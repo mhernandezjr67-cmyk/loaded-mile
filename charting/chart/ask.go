@@ -214,6 +214,11 @@ func (s *State) ask(now time.Time) {
 		blank("situation/complaint", "The chief complaint is blank. What did the patient or caller say was wrong?")
 		blank("situation/impression", "The primary impression is blank. What was the crew's impression?")
 		blank("situation/possible_injury", "The chart does not say whether an injury was possible. Was one?")
+		if care && service == "2205001" {
+			blank("situation/symptom", "The main symptom is blank. What was it?")
+			blank("situation/onset", "The time symptoms began is blank. When did they start?")
+			blank("situation/acuity", "The patient's condition when first seen is blank. What was it?")
+		}
 		if len(s.Items["vitals"]) == 0 {
 			missing("No vital signs are recorded. Were any taken?", "vitals")
 		}
