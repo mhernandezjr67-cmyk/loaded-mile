@@ -122,7 +122,7 @@ type UnverifiedItem struct {
 }
 
 var Unverified = []UnverifiedItem{
-	{"U01", "The X12 implementation guides (TR3) for the 837P, 999 and 277CA are sold by X12 and were not read.", "The 837P follows CMS's published edit list and Office Ally's guide. The files have not been run through a certified X12 validator."},
+	{"U01", "The X12 implementation guides (TR3) for the 837P, 999 and 277CA are sold by X12 and were not read.", "The 837P follows CMS's published edit list and Office Ally's guide. The files pass the open-source checker pyx12, but not yet a certified X12 validator."},
 	{"U02", "Medicare Advantage rules for PCS, signatures, mileage rounding, authorization and deadlines.", "Holds unless the plan's own contract terms are entered under payers[].contract."},
 	{"U03", "Commercial, auto, liability, workers' compensation and other-state Medicaid rules, apart from the Texas 95-day limit.", "Holds unless the terms are entered under payers[].contract."},
 	{"U04", "Which procedures each State reserves for ALS staff.", "Uses each agency's own als_procedures and bls_procedures lists. A procedure on neither list holds the trip."},

@@ -246,8 +246,8 @@ func (r *Reply) read277(f *File, t Transaction) {
 				r.Outcomes[cur].PayerClaimNumber = s.At(2)
 			}
 		case "STC":
-			if level == "21" && cur < 0 {
-				// A verdict on the whole batch matters only when it is a refusal.
+			if (level == "21" || level == "19") && cur < 0 {
+				// A verdict on the whole batch or agency matters only when it is a refusal.
 				if categoryStatus[f.Part(s.At(1), 1)] == Rejected {
 					open(Outcome{BatchRef: batch, Status: Unclear})
 				}

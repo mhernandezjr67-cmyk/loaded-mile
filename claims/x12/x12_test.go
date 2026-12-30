@@ -1,6 +1,7 @@
 package x12_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,8 +36,15 @@ func write(t *testing.T, cs ...*engine.Claim) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Set CLAIMS_DUMP_DIR to keep each file, to run through an outside validator.
+	if d := os.Getenv("CLAIMS_DUMP_DIR"); d != "" {
+		dumped++
+		os.WriteFile(filepath.Join(d, fmt.Sprintf("%s_%02d.837", strings.ReplaceAll(t.Name(), "/", "_"), dumped)), o.Body, 0o600)
+	}
 	return string(o.Body)
 }
+
+var dumped int
 
 // The whole file for one claim, segment by segment, so any change is noticed.
 func TestWholeFile(t *testing.T) {
@@ -290,6 +298,10 @@ func Test277CA(t *testing.T) {
 	r := read(t, "x", wrap("HN", "005010X214", head+"STC*A3:24*20261230*U*1~"))
 	if len(r.Outcomes) != 1 || r.Outcomes[0].Status != x12.Rejected || r.Outcomes[0].BatchRef != "000000007-0001" || r.From != x12.FromPayer {
 		t.Errorf("batch refusal: %+v", r)
+	}
+	r = read(t, "x", wrap("HN", "005010X214", head+"STC*A1:19:PR*20261230*WQ*1~HL*3*2*19*0~NM1*85*2*X*****XX*9~TRN*1*0~STC*A8:562:85*20261230*U*1~"))
+	if len(r.Outcomes) != 1 || r.Outcomes[0].Status != x12.Rejected {
+		t.Errorf("agency refusal: %+v", r)
 	}
 	if _, err := x12.Read("x", wrap("HN", "005010X212", head)); err == nil {
 		t.Error("a claim status answer (276/277) was taken for a 277CA")

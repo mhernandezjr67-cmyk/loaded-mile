@@ -4,7 +4,7 @@ It takes ambulance trips as JSON, checks each one, fixes what the records prove,
 
 **Made-up data only.** Every person, agency and number in this folder is invented. Nothing here connects to a live system: the connector refuses any computer but its own unless `allow_live` is set.
 
-**This is not ready for real claims.** Read [Not verified](#not-verified) first. The files have not been through a certified X12 validator or a real Office Ally test.
+**This is not ready for real claims.** Read [Not verified](#not-verified) first. The claim files pass pyx12, an open-source checker, but they have not been through a certified X12 validator or a real Office Ally test.
 
 ## Try it
 
@@ -511,7 +511,7 @@ These could not be confirmed from an official page. The engine takes the careful
 
 | ID | Not verified | What the engine does instead |
 |---|---|---|
-| U01 | The X12 implementation guides (TR3) for the 837P, 999 and 277CA are sold by X12 and were not read. | The 837P follows CMS's published edit list and Office Ally's guide. The files have not been run through a certified X12 validator. |
+| U01 | The X12 implementation guides (TR3) for the 837P, 999 and 277CA are sold by X12 and were not read. | The 837P follows CMS's published edit list and Office Ally's guide. The files pass the open-source checker pyx12, but not yet a certified X12 validator. |
 | U02 | Medicare Advantage rules for PCS, signatures, mileage rounding, authorization and deadlines. | Holds unless the plan's own contract terms are entered under payers[].contract. |
 | U03 | Commercial, auto, liability, workers' compensation and other-state Medicaid rules, apart from the Texas 95-day limit. | Holds unless the terms are entered under payers[].contract. |
 | U04 | Which procedures each State reserves for ALS staff. | Uses each agency's own als_procedures and bls_procedures lists. A procedure on neither list holds the trip. |
@@ -585,6 +585,12 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tx-authorization` | [1 Tex. Admin. Code 354.1115](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115) | (3) |
 | `tx-handbook` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2 to 2.4 |
 | `tx-one-claim` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.4.2 (reminder) |
+
+## Checking the files with another tool
+
+    pip install pyx12
+    mkdir /tmp/out && CLAIMS_DUMP_DIR=/tmp/out go test ./x12 -count=1
+    x12valid /tmp/out/*.837
 
 ## Folders
 
