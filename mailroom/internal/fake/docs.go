@@ -22,6 +22,7 @@ type Doc struct {
 	Items              []string // records asked for
 	Person             []string // reasons a person must see it; empty means it can go on by itself
 	Received           time.Time
+	FromReceipt        int // days to answer, counted from the day it came
 }
 
 func (d *Doc) set(name string, v any) { d.Facts[name] = v }
@@ -150,6 +151,9 @@ type maker struct {
 	r  *rand.Rand
 	df string
 	l  look
+	// used keeps one kind of paper from being made twice for one trip.
+	used map[string]bool
+	kind string
 }
 
 func (m *maker) date(s string) string { return on(s).Format(m.df) }
@@ -157,7 +161,8 @@ func (m *maker) date(s string) string { return on(s).Format(m.df) }
 func (m *maker) trip(ok func(*match.Trip) bool) *match.Trip {
 	for i := 0; i < 5000; i++ {
 		t := &m.w.Trips[m.r.IntN(len(m.w.Trips))]
-		if ok == nil || ok(t) {
+		if (ok == nil || ok(t)) && (i > 4000 || !m.used[m.kind+t.TripID]) {
+			m.used[m.kind+t.TripID] = true
 			return t
 		}
 	}
@@ -258,18 +263,17 @@ func (m *maker) pcs(layout, kase string) *Doc {
 	if how == "signed" || how == "electronic" {
 		d.set("signature_date", signed.Format(day))
 	}
-	if how != "blank" {
-		d.set("signer_name", doc)
-	}
+	d.set("signer_name", doc) // printed under the line, signed or not
 	sd := signed.Format(m.df)
 	c := d.page()
 	switch layout {
 	case "A":
+		d.set("member_id", t.MemberID)
 		c.Center(120, l.bold, 40, "PHYSICIAN CERTIFICATION STATEMENT")
 		c.Center(165, l.reg, 27, "For Non-Emergency Ambulance Transportation")
 		y := c.form(l, 130, 260, 1440, [][]cell{
 			{{"Patient Name", "patient_name", nm}, {"Date of Birth", "patient_dob", dob}},
-			{{"Date of Transport", "service_date", m.date(t.ServiceDate)}, {"Medicare/Member ID", "", t.MemberID}},
+			{{"Date of Transport", "service_date", m.date(t.ServiceDate)}, {"Medicare/Member ID", "member_id", t.MemberID}},
 			{{"Transported From", "origin", t.Origin}, {"Transported To", "destination", t.Destination}},
 			{{"Ambulance Service", "", m.agency(t.AgencyID)}},
 		})
@@ -352,13 +356,16 @@ func (m *maker) authorization(layout, kase string) *Doc {
 		word = "NOT APPROVED"
 		d.person("not_approved")
 	}
+	if layout != "B" {
+		d.set("decision", word)
+	}
 	c := d.page()
 	switch layout {
 	case "A":
 		c.head(l, t.Payer, addr(r), false)
 		c.Center(290, l.bold, 38, "NOTICE OF PRIOR AUTHORIZATION")
 		y := c.form(l, 130, 390, 1440, [][]cell{
-			{{"Authorization Number", "auth_number", t.AuthNumber}, {"Status", "", word}},
+			{{"Authorization Number", "auth_number", t.AuthNumber}, {"Status", "decision", word}},
 			{{"Member Name", "patient_name", nm}, {"Member ID", "member_id", t.MemberID}},
 			{{"Date of Birth", "patient_dob", dob}, {"Provider", "", m.agency(t.AgencyID)}},
 			{{"Effective Date", "valid_from", from.Format(m.df)}, {"Expiration Date", "valid_to", to.Format(m.df)}},
@@ -386,7 +393,7 @@ func (m *maker) authorization(layout, kase string) *Doc {
 		c.head(l, t.Payer, addr(r), true)
 		c.Center(260, l.bold, 34, "Transportation Authorization Approval Form")
 		c.form(look{l.reg, l.bold, l.size, 1}, 130, 350, 1440, [][]cell{
-			{{"AUTHORIZATION NO.", "auth_number", t.AuthNumber}, {"DECISION", "", word}, {"UNITS APPROVED", "", fmt.Sprint(units)}},
+			{{"AUTHORIZATION NO.", "auth_number", t.AuthNumber}, {"DECISION", "decision", word}, {"UNITS APPROVED", "", fmt.Sprint(units)}},
 			{{"MEMBER", "patient_name", nm}, {"MEMBER NUMBER", "member_id", t.MemberID}, {"DATE OF BIRTH", "patient_dob", dob}},
 			{{"START DATE", "valid_from", from.Format(m.df)}, {"END DATE", "valid_to", to.Format(m.df)}, {"HCPCS CODE", "service_code", code}},
 			{{"FROM", "", t.Origin}, {"TO", "", t.Destination}},
@@ -605,18 +612,19 @@ func (m *maker) denial(layout, kase string) *Doc {
 	case "stated":
 		how = "Your written appeal must be received by {reply_by|" + due.Format("January 2, 2006") + "}."
 	case "words":
-		how = fmt.Sprintf("You have the right to appeal. {reply_by|You must file your appeal within %s (%d) days from the date of this letter.}", numWords[n], n)
+		how = fmt.Sprintf("You have the right to appeal. You must file your appeal {reply_by|within %s (%d) days from the date of this letter.}", numWords[n], n)
 	case "receipt":
 		due = d.Received.AddDate(0, 0, n)
-		how = fmt.Sprintf("{reply_by|Appeals must be submitted within %d calendar days of receipt of this notice.}", n)
+		d.FromReceipt = n
+		how = fmt.Sprintf("Appeals must be submitted {reply_by|within %d calendar days of receipt of this notice.}", n)
 	case "no_deadline":
 		due = time.Time{}
 		how = "You may appeal this decision by writing to the address above."
 		d.person("no_deadline_found")
 	case "two":
-		how = fmt.Sprintf("A peer-to-peer call may be requested within 14 days of the date of this letter. {reply_by|To appeal, send a written request within %d days of the date of this letter.} We will answer an appeal within 30 days.", n)
+		how = fmt.Sprintf("A peer-to-peer call may be requested within 14 days of the date of this letter. To appeal, send a written request {reply_by|within %d days of the date of this letter.} We will answer an appeal within 30 days.", n)
 	default:
-		how = fmt.Sprintf("If you disagree, {reply_by|you may request an appeal within %d days of the date of this notice.}", n)
+		how = fmt.Sprintf("If you disagree, you may request an appeal {reply_by|within %d days of the date of this notice.}", n)
 	}
 	if !due.IsZero() {
 		d.ReplyBy = due.Format(day)
@@ -716,20 +724,18 @@ func (m *maker) request(layout, kase string) *Doc {
 		who = "Haldane & Pruett, Attorneys at Law"
 		d.person("legal")
 	case "patient_unsigned":
-		who = "Patient records request"
+		who = natural(t.Patient.Name)
 		d.Signed = "no"
 		d.person("unsigned")
 	case "patient_signed":
-		who = "Patient records request"
+		who = natural(t.Patient.Name)
 		d.Signed = "yes"
 	case "no_deadline":
 		due = time.Time{}
 		d.person("no_deadline_found")
 	}
-	if who != "Patient records request" {
-		d.set("requester_name", who)
-	}
-	dueText := fmt.Sprintf("{reply_by|Please respond within %d days of the date of this letter.}", n)
+	d.set("requester_name", who)
+	dueText := fmt.Sprintf("Please respond {reply_by|within %d days of the date of this letter.}", n)
 	switch {
 	case due.IsZero():
 		dueText = "Please send the records as soon as you can."
@@ -948,6 +954,7 @@ func (m *maker) check(layout, kase string) *Doc {
 	d.set("payment_number", no)
 	d.set("check_date", dt.Format(day))
 	d.set("amount_cents", cents)
+	d.set("amount_in_words_cents", cents)
 	d.set("claim_id", t.ClaimID)
 	d.Signed = "yes"
 	inWords := cents
@@ -957,6 +964,7 @@ func (m *maker) check(layout, kase string) *Doc {
 		d.person("unsigned")
 	case "amounts_differ":
 		inWords += 20000
+		d.set("amount_in_words_cents", inWords)
 		d.person("check_amounts_differ")
 	case "no_claim":
 		delete(d.Facts, "claim_id")
@@ -965,7 +973,6 @@ func (m *maker) check(layout, kase string) *Doc {
 	}
 	w := words(inWords / 100)
 	w = strings.ToUpper(w[:1]) + w[1:] + fmt.Sprintf(" and %02d/100", inWords%100)
-	memo := "Claim " + t.ClaimID
 	c := &Canvas{W: 1700, H: 760}
 	if layout == "B" { // a check with its stub on one sheet
 		c = &Canvas{W: 1700, H: 2200}
@@ -989,7 +996,8 @@ func (m *maker) check(layout, kase string) *Doc {
 		c.Text(1350, 375, l.reg, l.size, "DOLLARS")
 		c.Text(80, 560, l.reg, 25, "MEMO")
 		if kase != "no_claim" {
-			c.Fact("claim_id", 190, 560, l.reg, l.size, memo)
+			w := c.Text(190, 560, l.reg, l.size, "Claim ")
+			c.Fact("claim_id", 190+w, 560, l.reg, l.size, t.ClaimID)
 		}
 		c.Line(2, 180, 568, 800, 568)
 		c.Line(2, 1000, 560, 1600, 560)
@@ -1006,7 +1014,8 @@ func (m *maker) check(layout, kase string) *Doc {
 		c.Text(80, 390, l.reg, l.size, "To the order of: "+m.agency(t.AgencyID))
 		if kase != "no_claim" {
 			c.Text(80, 520, l.reg, l.size, "For:")
-			c.Fact("claim_id", 150, 520, l.reg, l.size, t.ClaimID+" "+natural(t.Patient.Name))
+			w := c.Fact("claim_id", 150, 520, l.reg, l.size, t.ClaimID)
+			c.Text(165+w, 520, l.reg, l.size, natural(t.Patient.Name))
 		}
 		c.Line(2, 1000, 600, 1600, 600)
 		c.Text(1180, 632, l.reg, 23, "Signature")
@@ -1018,10 +1027,10 @@ func (m *maker) check(layout, kase string) *Doc {
 		c.Line(2, 0, 800, 1700, 800)
 		c.Text(80, 900, l.bold, l.size, "Remittance detail - detach before depositing")
 		c.form(l, 80, 980, 1500, [][]cell{
-			{{"Check No", "", no}, {"Amount", "", money(cents)}},
+			{{"Check No", "payment_number", no}, {"Amount", "amount_cents", money(cents)}},
 		})
 		if kase != "no_claim" {
-			c.form(l, 80, 1050, 1500, [][]cell{{{"Claim", "", t.ClaimID}, {"Patient", "", t.Patient.Name}}, {{"Date of Service", "", m.date(t.ServiceDate)}}})
+			c.form(l, 80, 1050, 1500, [][]cell{{{"Claim", "claim_id", t.ClaimID}, {"Patient", "", t.Patient.Name}}, {{"Date of Service", "", m.date(t.ServiceDate)}}})
 		}
 	}
 	return d
@@ -1046,29 +1055,34 @@ func (m *maker) legal(layout, kase string) *Doc {
 	case "A": // subpoena
 		cause := "2026-" + digits(r, 5)
 		c.Center(150, l.bold, 34, "CAUSE NO. "+cause)
-		c.Text(130, 240, l.reg, l.size, strings.ToUpper(nm)+", Plaintiff")
+		c.Fact("patient_name", 130, 240, l.reg, l.size, strings.ToUpper(nm))
+		c.Text(130+width(l.reg, l.size, strings.ToUpper(nm)), 240, l.reg, l.size, ", Plaintiff")
 		c.Text(130, 290, l.reg, l.size, "v.")
 		c.Text(130, 340, l.reg, l.size, "HOLLOWAY FREIGHT CO., Defendant")
 		c.Text(1000, 290, l.reg, l.size, "IN THE DISTRICT COURT")
 		c.Center(450, l.bold, 38, "SUBPOENA DUCES TECUM")
-		y := c.Para(130, 530, 1440, l.reg, l.size, "TO: Custodian of Records, "+m.agency(t.AgencyID)+". You are commanded to produce the records of {patient_name|"+nm+"}, date of birth "+dob+", for care on {service_date|"+m.date(t.ServiceDate)+"}. {reply_by|You must produce the records on or before "+due.Format("January 2, 2006")+".} Failure to obey this subpoena may be treated as contempt of court.")
-		c.Text(130, y+60, l.reg, l.size, "Issued "+ld)
+		y := c.Para(130, 530, 1440, l.reg, l.size, "TO: Custodian of Records, "+m.agency(t.AgencyID)+". You are commanded to produce the records of {patient_name|"+nm+"}, date of birth {patient_dob|"+dob+"}, for care on {service_date|"+m.date(t.ServiceDate)+"}. You must produce the records on or before {reply_by|"+due.Format("January 2, 2006")+"}. Failure to obey this subpoena may be treated as contempt of court.")
+		c.Para(130, y+60, 800, l.reg, l.size, "Issued {letter_date|"+ld+"}")
+		d.set("letter_date", letter.Format(day))
+		d.set("patient_dob", t.Patient.DOB)
 		d.set("service_date", t.ServiceDate)
 		d.set("reference_number", cause)
 	case "B": // letter of representation and lien
 		c.head(l, firm, addr(r), true)
 		c.Fact("letter_date", 130, 280, l.reg, l.size, ld)
-		c.Text(130, 350, l.reg, l.size, "Re: Our client "+nm+", injury of "+m.date(t.ServiceDate))
-		y := c.Para(130, 440, 1440, l.reg, l.size, "Please be advised that this firm represents {patient_name|"+nm+"} for injuries sustained on {service_date|"+m.date(t.ServiceDate)+"}. Stop all collection activity and send any notice of lien to this office. {reply_by|Please reply in writing by "+due.Format("January 2, 2006")+".}")
+		c.Para(130, 350, 1440, l.reg, l.size, "Re: Our client {patient_name|"+nm+"}, injury of {service_date|"+m.date(t.ServiceDate)+"}")
+		d.set("sender_name", firm)
+		y := c.Para(130, 440, 1440, l.reg, l.size, "Please be advised that this firm represents {patient_name|"+nm+"} for injuries sustained on {service_date|"+m.date(t.ServiceDate)+"}. Stop all collection activity and send any notice of lien to this office. Please reply in writing by {reply_by|"+due.Format("January 2, 2006")+"}.")
 		c.Text(130, y+60, l.reg, l.size, "Very truly yours,")
 		c.Sign(r, 150, y+150, 320)
 		d.set("letter_date", letter.Format(day))
 		d.set("service_date", t.ServiceDate)
 	default: // demand to preserve evidence
 		c.head(l, firm, addr(r), false)
-		c.Text(130, 280, l.reg, l.size, "Date: "+ld)
+		c.Para(130, 280, 900, l.reg, l.size, "Date: {letter_date|"+ld+"}")
+		d.set("sender_name", firm)
 		c.Text(130, 350, l.bold, l.size, "NOTICE TO PRESERVE EVIDENCE AND NOTICE OF CLAIM")
-		y := c.Para(130, 430, 1440, l.reg, l.size, "To "+m.agency(t.AgencyID)+": Our office has been retained by the family of {patient_name|"+nm+"}. You are asked to preserve all vehicle, dispatch and crew records from {service_date|"+m.date(t.ServiceDate)+"}. {reply_by|Confirm in writing no later than "+due.Format(m.df)+"} that you will do so. Litigation may follow.")
+		y := c.Para(130, 430, 1440, l.reg, l.size, "To "+m.agency(t.AgencyID)+": Our office has been retained by the family of {patient_name|"+nm+"}. You are asked to preserve all vehicle, dispatch and crew records from {service_date|"+m.date(t.ServiceDate)+"}. Confirm in writing no later than {reply_by|"+due.Format(m.df)+"} that you will do so. Litigation may follow.")
 		c.Text(130, y+60, l.reg, l.size, "Counsel for the family")
 		d.set("letter_date", letter.Format(day))
 		d.set("service_date", t.ServiceDate)

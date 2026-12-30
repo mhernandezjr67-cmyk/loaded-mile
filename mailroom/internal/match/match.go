@@ -14,6 +14,7 @@ type Clues struct {
 	From, To                                  string // dates an approval covers
 	AgencyID                                  string // whose mailbox it came to, when known
 	NamedAgency                               string // agency named on the page
+	Payer                                     string
 }
 
 // Result is who the document is about. Status is trip, patient (the patient is
@@ -208,7 +209,25 @@ func weigh(t *Trip, c Clues) scored {
 			s.n += 0.5
 		}
 	}
+	if c.Payer != "" && t.Payer != "" && letters(c.Payer) == letters(t.Payer) {
+		s.n += 0.5
+		// A check often names no patient. Our own claim or trip number, with the
+		// payer and the agency both agreeing, is enough.
+		if c.Name == "" && c.NamedAgency == t.AgencyID && (has(s.agreed, "claim_id") || has(s.agreed, "trip_id")) {
+			s.who = true
+			s.agreed = append(s.agreed, "payer_name")
+		}
+	}
 	return s
+}
+
+func has(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 // Find ties the clues to the trip list. A match needs two things that agree

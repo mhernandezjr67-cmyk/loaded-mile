@@ -143,6 +143,7 @@ type face struct {
 	no, of int
 	ids    map[string]bool
 	head   string
+	who    string // the patient named on the page
 }
 
 // Canon folds letters and digits that scans confuse, for comparing numbers.
@@ -202,6 +203,9 @@ func looksAt(p *Page) face {
 	}
 	f.ids = p.idSet()
 	f.head = strings.ToLower(p.headline())
+	if v, _, _ := p.pull(fPatient); v.val != nil {
+		f.who, _ = v.val.(string)
+	}
 	return f
 }
 
@@ -244,6 +248,9 @@ func (a face) ties(b face) float64 {
 		if b.ids[id] {
 			n += 2
 		}
+	}
+	if a.who != "" && strings.EqualFold(a.who, b.who) {
+		n += 1.5
 	}
 	if len(a.head) > 5 && near(strings.ReplaceAll(a.head, " ", ""), strings.ReplaceAll(b.head, " ", "")) {
 		n += 0.5

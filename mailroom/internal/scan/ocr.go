@@ -115,8 +115,41 @@ func Read(ctx context.Context, p Page) (*Reading, error) {
 	}
 	if n < 8 && best.Ink < 0.004 {
 		best.Blank = true
+		return best, nil
 	}
+	// Words can be passed over beside boxes and stains, so the page is read once
+	// more looking for scattered text, and what was missed is added.
+	more, err := ocr(ctx, best.Clean, "11")
+	if err != nil {
+		return nil, err
+	}
+	best.merge(more)
 	return best, nil
+}
+
+// merge adds words that cover ground no confident word has.
+func (r *Reading) merge(more []Word) {
+	area := func(b image.Rectangle) int { return b.Dx() * b.Dy() }
+	for _, m := range more {
+		if m.Conf < 0.4 {
+			continue
+		}
+		ok := true
+		var keep []Word
+		for _, w := range r.Words {
+			if o := area(w.Box.Intersect(m.Box)); o*4 > min(area(w.Box), area(m.Box)) {
+				if w.Conf >= 0.3 || w.Conf >= m.Conf {
+					ok = false
+					break
+				}
+				continue // the new word replaces a doubtful one
+			}
+			keep = append(keep, w)
+		}
+		if ok {
+			r.Words = append(keep, m)
+		}
+	}
 }
 
 // Look reads small areas of a page again, each alone and enlarged. It is a

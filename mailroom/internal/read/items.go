@@ -77,11 +77,10 @@ func (s *Sheet) items(g *Group) {
 		if start < 0 {
 			continue
 		}
-		left := 1 << 20
-		for _, l := range p.Lines {
-			if x := p.W[l[0]].Box.Min.X; len(l) > 2 {
-				left = min(left, x)
-			}
+		left := p.W[p.Lines[start][0]].Box.Min.X
+		cueEnd := 0
+		if m := askCue.FindStringIndex(p.join(p.Lines[start])); m != nil {
+			cueEnd = p.off[p.Lines[start][0]] + m[0]
 		}
 		type entry struct {
 			line        int
@@ -99,11 +98,17 @@ func (s *Sheet) items(g *Group) {
 				inList = false
 				continue
 			}
+			if len(es) > 0 && (p.box(l).Min.Y > p.box(es[len(es)-1].words).Max.Y+p.high*5 || within.MatchString(t) || dueBy.MatchString(t)) {
+				break
+			}
 			var hits []entry
 			for typ, phs := range recordWords {
 				for _, ph := range phs {
 					done := false
 					for _, i := range l {
+						if p.off[i] < cueEnd {
+							continue // before the asking starts
+						}
 						if n := p.phraseAt(i, ph); n > 0 {
 							hits = append(hits, entry{line: k, typ: typ, words: seq(i, n)})
 							done = true

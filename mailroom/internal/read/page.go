@@ -6,6 +6,7 @@ package read
 
 import (
 	"image"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -50,10 +51,60 @@ func NewPage(r *scan.Reading, no int) *Page {
 			p.W = append(p.W, a, b)
 			continue
 		}
+		// "Renfrew,DO" is two words with the space lost.
+		if m := lostSpace.FindStringSubmatchIndex(w.Text); m != nil {
+			x := w.Box.Min.X + w.Box.Dx()*m[4]/len(w.Text)
+			a, b := w, w
+			a.Text, a.Box.Max.X = w.Text[:m[3]]+",", x-1
+			b.Text, b.Box.Min.X = w.Text[m[4]:], x
+			p.W = append(p.W, a, b)
+			continue
+		}
+		// "JuanitaL" is a first name and an initial.
+		if n := len(w.Text); initialOn.MatchString(w.Text) {
+			x := w.Box.Max.X - w.Box.Dx()/n
+			a, b := w, w
+			a.Text, a.Box.Max.X = w.Text[:n-1], x-1
+			b.Text, b.Box.Min.X = w.Text[n-1:], x
+			p.W = append(p.W, a, b)
+			continue
+		}
 		p.W = append(p.W, w)
 	}
 	p.setLines()
 	return p
+}
+
+var initialOn = regexp.MustCompile(`^[A-Z][a-z]{2,}[A-Z]$`)
+
+var lostSpace = regexp.MustCompile(`^([A-Za-z'\-]{2,}),[.]?([A-Za-z]{2,}.*)$`)
+
+var (
+	thousands = regexp.MustCompile(`^[*]*[$S]?\d{1,3}(?:,\d{3})*,$`)
+	threeOn   = regexp.MustCompile(`^\d{3}(?:\.\d\d|,\d{3}\.\d\d)\D?$`)
+)
+
+// rejoin mends "$1," and "420.32", one amount that was read as two words.
+func (p *Page) rejoin() {
+	for i := 0; i < len(p.W); i++ {
+		if !thousands.MatchString(p.W[i].Text) {
+			continue
+		}
+		a := p.W[i].Box
+		for j := i + 1; j < len(p.W); j++ {
+			b := p.W[j].Box
+			if b.Min.X-a.Max.X > a.Dy() {
+				break
+			}
+			if threeOn.MatchString(p.W[j].Text) && b.Min.Y < a.Max.Y && b.Max.Y > a.Min.Y {
+				p.W[i].Text += p.W[j].Text
+				p.W[i].Box = a.Union(b)
+				p.W[i].Conf = min(p.W[i].Conf, p.W[j].Conf)
+				p.W = append(p.W[:j], p.W[j+1:]...)
+				break
+			}
+		}
+	}
 }
 
 func (p *Page) setLines() {
@@ -61,6 +112,7 @@ func (p *Page) setLines() {
 		return
 	}
 	sort.SliceStable(p.W, func(i, j int) bool { return p.W[i].Box.Min.X < p.W[j].Box.Min.X })
+	p.rejoin()
 	var hs []int
 	for _, w := range p.W {
 		if len(w.Text) > 2 {
@@ -192,6 +244,9 @@ func near(got, want string) bool {
 	n := len(want)
 	if n < 4 || got == "" {
 		return n >= 3 && len(got) == n && plain(got) == plain(want)
+	}
+	if n <= 5 && len(got) != n {
+		return false // "for" is not "form"
 	}
 	lim := 1
 	if n >= 9 {

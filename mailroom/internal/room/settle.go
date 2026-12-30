@@ -56,7 +56,7 @@ func str(s *read.Sheet, name string) string {
 
 func (r *Room) clues(d *Document, s *read.Sheet, agency string) match.Clues {
 	c := match.Clues{ClaimID: str(s, "claim_id"), PayerClaim: str(s, "payer_claim_number"), TripID: str(s, "trip_id"), Member: str(s, "member_id"), Auth: str(s, "auth_number"),
-		Name: str(s, "patient_name"), DOB: str(s, "patient_dob"), Service: str(s, "service_date"), Origin: str(s, "origin"), Dest: str(s, "destination"), AgencyID: agency}
+		Name: str(s, "patient_name"), DOB: str(s, "patient_dob"), Service: str(s, "service_date"), Origin: str(s, "origin"), Dest: str(s, "destination"), AgencyID: agency, Payer: str(s, "payer_name")}
 	if s.Kind == read.Auth {
 		c.From, c.To = str(s, "valid_from"), str(s, "valid_to")
 	}
@@ -153,7 +153,7 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 		case "same":
 			o.Checked = "read_twice"
 		case "different":
-			o.Checked = "readings_differ"
+			o.Checked, o.Other = "readings_differ", f.Other
 		}
 		if t := res.Trip; t != nil && d.Match.AgencyID != "" && s.Kind != read.Statement {
 			if v, ok := listed(t, s.Kind, name); ok && v != "" && (has(res.Agreed, name) || name == "patient_name" && has(res.Differs, "patient_name_spelling") && len(res.Agreed) >= 2) {
@@ -225,6 +225,19 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 	for _, n := range s.Order {
 		if f := s.Get(n); f != nil && !sure[n] && !has(need[s.Kind], n) && s.Kind != read.Other && s.Kind != read.Legal {
 			d.why("unsure_fact", "%s is hard to read. Please check it.", upper(called(n)))
+		}
+	}
+
+	for _, n := range s.Unread {
+		if !has(need[s.Kind], n) {
+			d.why("unsure_fact", "%s has a label on the page, but what follows it could not be read.", upper(called(n)))
+		}
+	}
+	if f := s.Get("payer_name"); f != nil && s.Kind != read.Other {
+		if !has(r.known.Payers, f.Str()) {
+			d.why("payer_not_known", "The payer was read as \"%s\", which is not a payer in the trip list.", f.Str())
+		} else if res.Trip != nil && d.Match.Patient != nil && res.Trip.Payer != "" && f.Str() != res.Trip.Payer && s.Kind != read.Statement {
+			d.why("payer_differs", "The payer on the paper is not the one on file for this trip.")
 		}
 	}
 

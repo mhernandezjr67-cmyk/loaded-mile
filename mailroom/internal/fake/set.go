@@ -133,8 +133,9 @@ func Build(dir, set string, n int, seed uint64) error {
 		return err
 	}
 	b := &builder{r: r, dir: dir, truth: &Truth{Set: set, Seed: seed}}
+	used := map[string]bool{}
 	newDoc := func(rc recipe, k int) *Doc {
-		m := &maker{w: w, r: r, df: pick(r, dateStyles), l: pick(r, theme)}
+		m := &maker{used: used, kind: rc.kind, w: w, r: r, df: pick(r, dateStyles), l: pick(r, theme)}
 		lay, kase := rc.layouts[k%len(rc.layouts)], rc.cases[(k/len(rc.layouts)+k)%len(rc.cases)]
 		d := rc.make(m, lay, kase)
 		d.Layout, d.Case = lay, kase
@@ -340,8 +341,16 @@ func (b *builder) batch(g []item) error {
 	type sheetOf struct{ doc, sheet int }
 	var all []sheetOf
 	first := g[0].d
+	for _, it := range g {
+		if it.d.Received.After(first.Received) {
+			first.Received = it.d.Received
+		}
+	}
 	for i, it := range g {
 		it.d.Received = first.Received
+		if it.d.FromReceipt > 0 {
+			it.d.ReplyBy = first.Received.AddDate(0, 0, it.d.FromReceipt).Format(day)
+		}
 		for j := range it.d.Sheets {
 			all = append(all, sheetOf{i, j})
 		}

@@ -97,6 +97,9 @@ func ParseMoney(s string) (int64, bool) {
 	if m == nil {
 		return 0, false
 	}
+	if m[1][0] == '0' && len(m[1]) > 1 {
+		return 0, false // "051.03" has lost its front
+	}
 	n, err := strconv.ParseInt(strings.ReplaceAll(m[1], ",", "")+m[2], 10, 64)
 	return n, err == nil
 }
@@ -104,7 +107,7 @@ func ParseMoney(s string) (int64, bool) {
 var notNames = map[string]bool{}
 
 func init() {
-	for _, w := range strings.Fields("report signature form care request number date service care claim id member patient name insurance plan health medical records record hospital center transport ambulance ems the of for and or to from birth dob mrn sex self group policy address phone owes share responsibility statement account services information advantage mutual trust community certification sheet summary code amount status provider confined listed above below days appeal notice") {
+	for _, w := range strings.Fields("report signature form care request number date service care claim id member patient name insurance plan health medical records record hospital center transport ambulance ems the of for and or to from birth dob mrn sex self group policy address phone owes share responsibility statement account services information advantage mutual trust community certification sheet summary code amount status provider confined authorization reference rxpcn rxbin adv claim auth payer decision approved denied effective expiration units listed above below days appeal notice") {
 		notNames[w] = true
 	}
 }

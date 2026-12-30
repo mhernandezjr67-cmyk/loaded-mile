@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"loadedmile/mailroom/internal/fake"
+	"loadedmile/mailroom/internal/read"
 	"loadedmile/mailroom/internal/room"
+	"loadedmile/mailroom/internal/scan"
 	"loadedmile/mailroom/internal/score"
 )
 
@@ -23,6 +25,7 @@ const usage = `usage: mailroom <command> [flags]
   run      read every file in a folder        -in DIR -trips FILE -out DIR
   serve    the review screen and intake       -trips FILE -out DIR [-addr 127.0.0.1:8787]
   samples  make a set of made-up mail         -out DIR [-set dev|heldout] [-n 240] [-seed 1]
+  look     print what is read from one file   FILE
   score    hold a run against its answer key  -truth FILE -out DIR [-report FILE.json]
 `
 
@@ -50,6 +53,8 @@ func main() {
 		err = fake.Build(*out, *set, *n, *seed)
 	case "run":
 		err = run(ctx, *in, *out, *trips, *today)
+	case "look":
+		err = look(ctx, fs.Args())
 	case "score":
 		err = grade(*truth, *out, *report)
 	default:
@@ -104,6 +109,39 @@ func run(ctx context.Context, in, out, trips, today string) error {
 	})
 	fmt.Printf("%d sent on, %d for a person. Output is in %s\n", clear, review, out)
 	return err
+}
+
+// look shows the plain reading of a file, for finding out why a paper went
+// where it did.
+func look(ctx context.Context, files []string) error {
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		for _, part := range scan.Open(ctx, f, b) {
+			fmt.Printf("== %s %s\n", part.Name, part.Err)
+			for i, p := range part.Pages {
+				if p.Err != "" {
+					fmt.Printf("-- page %d: %s\n", i+1, p.Err)
+					continue
+				}
+				r, err := scan.Read(ctx, p)
+				if err != nil {
+					return err
+				}
+				q := read.NewPage(r, i+1)
+				fmt.Printf("-- page %d: turned %d, tilt %.1f, blank %v, from the PDF itself %v\n", i+1, r.Turn*90, r.Skew, r.Blank, r.Typed)
+				for _, l := range q.Lines {
+					for _, w := range l {
+						fmt.Printf("%s{%.0f@%d,%d+%dx%d} ", q.W[w].Text, q.W[w].Conf*100, q.W[w].Box.Min.X, q.W[w].Box.Min.Y, q.W[w].Box.Dx(), q.W[w].Box.Dy())
+					}
+					fmt.Println()
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func grade(truth, out, report string) error {

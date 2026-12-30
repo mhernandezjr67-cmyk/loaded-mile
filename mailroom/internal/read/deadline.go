@@ -1,6 +1,7 @@
 package read
 
 import (
+	"image"
 	"regexp"
 	"strconv"
 	"strings"
@@ -124,6 +125,9 @@ func (s *Sheet) SetDeadline(received string) {
 				}
 				if m[4] >= 0 {
 					d.Count = p.fact("days", "days", valueAt{p.span(z.a+m[4], z.a+m[5]), t[m[4]:m[5]]})
+					// Take in "within" and "days" when they share the line: a lone
+					// number is too little to read well.
+					d.Count.Box = p.sameLine(p.span(z.a+m[0], z.a+m[10]), d.Count.Box)
 				}
 				d.Quote = p.fact("reply_by", "text", valueAt{p.span(z.a+m[0], z.a+m[1]), d.Date})
 				all = append(all, d)
@@ -165,6 +169,15 @@ func (s *Sheet) SetDeadline(received string) {
 			s.Others = append(s.Others, d)
 		}
 	}
+}
+
+func (p *Page) sameLine(ws []int, b image.Rectangle) image.Rectangle {
+	for _, w := range ws {
+		if q := p.W[w].Box; q.Min.Y < b.Max.Y-b.Dy()/3 && q.Max.Y > b.Min.Y+b.Dy()/3 {
+			b = b.Union(q)
+		}
+	}
+	return b
 }
 
 func use(t string) string {

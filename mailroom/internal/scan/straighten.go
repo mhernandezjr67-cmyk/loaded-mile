@@ -77,6 +77,7 @@ type Upright struct {
 // evens out the lighting.
 func Straighten(src *image.Gray, turn int, level bool) *Upright {
 	w0, h0 := src.Rect.Dx(), src.Rect.Dy()
+	src = dropEdges(src)
 	q, w, h := quarter(turn, w0, h0)
 	ink := inkPoints(even(shrinkWarp(src, q, w, h, 3)))
 	deg := 0.0
@@ -95,7 +96,7 @@ func Straighten(src *image.Gray, turn int, level bool) *Upright {
 	}
 	u := &Upright{Back: m, Skew: deg, Turn: turn & 3, W0: w0, H0: h0}
 	u.Img = warp(src, m, W, H)
-	u.Clean = even(dropEdges(u.Img))
+	u.Clean = even(u.Img)
 	if n := specks(u.Clean); n > 0.35 {
 		u.Clean = median(u.Clean)
 	}
@@ -115,6 +116,7 @@ func (u *Upright) Size() (float64, float64) { return float64(u.W0), float64(u.H0
 
 // Sideways reports whether the lines of text run up the page.
 func Sideways(src *image.Gray) bool {
+	src = dropEdges(src)
 	w, h := src.Rect.Dx(), src.Rect.Dy()
 	id, _, _ := quarter(0, w, h)
 	small := even(shrinkWarp(src, id, w, h, 3))
@@ -289,15 +291,25 @@ func even(g *image.Gray) *image.Gray {
 	return out
 }
 
-// dropEdges whitens the dark band a scanner leaves around a page.
+// dropEdges whitens what lies around the page: the dark band a scanner leaves,
+// or the table under a photographed sheet.
 func dropEdges(g *image.Gray) *image.Gray {
 	out := image.NewGray(g.Rect)
 	copy(out.Pix, g.Pix)
 	w, h := g.Rect.Dx(), g.Rect.Dy()
+	var hist [256]int
+	for _, p := range g.Pix {
+		hist[p]++
+	}
+	need, paper := len(g.Pix)/5, 255
+	for ; paper > 0 && need >= hist[paper]; paper-- {
+		need -= hist[paper]
+	}
+	dark := uint8(paper * 6 / 10)
 	seen := make([]bool, w*h)
 	var stack []int
 	push := func(x, y int) {
-		if i := y*w + x; !seen[i] && g.Pix[y*g.Stride+x] < 90 {
+		if i := y*w + x; !seen[i] && g.Pix[y*g.Stride+x] < dark {
 			seen[i] = true
 			stack = append(stack, i)
 		}
@@ -310,7 +322,7 @@ func dropEdges(g *image.Gray) *image.Gray {
 		push(0, y)
 		push(w-1, y)
 	}
-	lim := min(w, h) / 9
+	lim := min(w, h) / 6
 	for len(stack) > 0 {
 		i := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]

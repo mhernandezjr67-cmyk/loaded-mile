@@ -254,9 +254,7 @@ func (p *Page) below(i, e int) []int {
 }
 
 // pull finds the best value for one field on one page.
-func (p *Page) pull(f field) (valueAt, float64) {
-	var best valueAt
-	top := 0.0
+func (p *Page) pull(f field) (best valueAt, top float64, seen bool) {
 	for li, l := range f.labels {
 		for i := range p.W {
 			n := p.phraseAt(i, l)
@@ -264,7 +262,7 @@ func (p *Page) pull(f field) (valueAt, float64) {
 				continue
 			}
 			form := p.form(i, n)
-			if len(l) == 1 && len(l[0]) <= 4 && form < 2 || f.typ == "text" && form < 2 {
+			if len(l) == 1 && len(l[0]) <= 4 && form < 2 && !(f.typ == "date" && form == 1) || f.typ == "text" && form < 2 {
 				continue
 			}
 			if f.typ != "date" && f.typ != "money" && f.typ != "code" && form < 1 {
@@ -285,6 +283,11 @@ func (p *Page) pull(f field) (valueAt, float64) {
 				v, ok = bv, true
 			}
 			if !ok {
+				// The label is there and what follows it cannot be read. One-word
+				// labels are too common in running text to count.
+				if form >= 2 && (len(l) > 1 || l[0] == "dob" || l[0] == "mrn" || l[0] == "group" || l[0] == "grp") && f.typ != "text" && f.typ != "signer" {
+					seen = true
+				}
 				continue
 			}
 			s := 1 + float64(form)*0.5 - float64(li)*0.04 + p.conf(v.words)*0.3 - float64(p.line[i])*0.002
@@ -296,7 +299,7 @@ func (p *Page) pull(f field) (valueAt, float64) {
 			}
 		}
 	}
-	return best, top
+	return best, top, seen
 }
 
 func seq(i, n int) []int {
@@ -344,6 +347,7 @@ type Sheet struct {
 	Items      []Item
 	Everything bool
 	Rows       []*Row
+	Unread     []string // facts whose label is there but whose value cannot be read
 	NoTable    bool
 }
 
@@ -369,6 +373,7 @@ type Known struct {
 var (
 	validText = regexp.MustCompile(`(?i)(?:valid|effective|approved|good)\s+(?:for\s+dates\s+)?(?:from\s+)?(` + DateText + `)\s+(?:through|thru|to|until|-)\s+(` + DateText + `)`)
 	eSigned   = regexp.MustCompile(`(?i)(?:electronically|digitally|e-?)\s*signed\s+by:?\s+([^\n]{4,60}?)\s+(?:on\s+)?(` + DateText + `)`)
+	datedText = regexp.MustCompile(`(?i)\b(?:issued|dated|date|entered)\b:?\s*(?:on\s+)?(` + DateText + `)`)
 	aboutText = regexp.MustCompile(`(?i)(?:claim (?:for|of)|represents|records (?:of|for)|family of|client,?|for)\s+([A-Z][A-Za-z'\-]+(?:\s+[A-Z]\.?)?\s+[A-Z][A-Za-z'\-]+)\s*(?:,|\.|for injuries|date|born|who)`)
 )
 
@@ -379,18 +384,29 @@ func Extract(g *Group, k Known) *Sheet {
 	for _, f := range wanted[g.Kind] {
 		top := 0.0
 		var hit *Fact
+		blank := false
 		for n, p := range g.Pages {
-			if v, sc := p.pull(f); sc > 0 {
+			v, sc, seen := p.pull(f)
+			if seen && n == 0 {
+				blank = true
+			}
+			if sc > 0 {
 				if sc -= float64(n) * 0.6; sc > top {
 					top, hit = sc, p.fact(f.name, f.typ, v)
 				}
 			}
+		}
+		if hit == nil && blank {
+			s.Unread = append(s.Unread, f.name)
 		}
 		s.Put(hit)
 	}
 	s.running(g)
 	s.spot(g, k)
 	s.payer(first, k)
+	if g.Kind == Card && s.Get("patient_name") == nil {
+		s.Put(first.loneName())
+	}
 	switch g.Kind {
 	case Check:
 		s.check(first)
@@ -568,8 +584,34 @@ func knownPayer(s string, k Known) string {
 	return s
 }
 
+// loneName finds a line that is nothing but a person's name, as many cards
+// print it.
+func (p *Page) loneName() *Fact {
+	for _, l := range p.Lines {
+		for a := 0; a < len(l); {
+			b := a + 1
+			for b < len(l) && p.gapBefore(l[b]) < 2*p.W[l[b]].Box.Dy() {
+				b++
+			}
+			if b-a >= 2 && b-a <= 4 && p.conf(l[a:b]) > 0.5 {
+				if v, ok := ParseName(p.join(l[a:b])); ok {
+					return p.fact("patient_name", "name", valueAt{l[a:b], v})
+				}
+			}
+			a = b
+		}
+	}
+	return nil
+}
+
 // topDate is an unlabelled date above the body of a letter.
 func (p *Page) topDate() *Fact {
+	flat := strings.ReplaceAll(p.Text, "\n", " ")
+	if m := datedText.FindStringSubmatchIndex(flat); m != nil {
+		if v, ok := ParseDate(flat[m[2]:m[3]]); ok {
+			return p.fact("letter_date", "date", valueAt{p.span(m[2], m[3]), v})
+		}
+	}
 	lim := p.Img.Rect.Dy() * 40 / 100
 	for _, m := range anyDate.FindAllStringIndex(p.Text, -1) {
 		ws := p.span(m[0], m[1])
@@ -577,7 +619,7 @@ func (p *Page) topDate() *Fact {
 			continue
 		}
 		l := p.Lines[p.line[ws[0]]]
-		if len(l) > len(ws)+3 && ws[0] != l[0] { // inside a sentence
+		if dueBy.MatchString(flat[max(0, m[0]-20):m[1]]) || len(l) > len(ws)+3 { // inside a sentence
 			continue
 		}
 		if ws[0] > 0 && p.line[ws[0]-1] == p.line[ws[0]] && p.gapBefore(ws[0]) < p.high*2 && p.low[ws[0]-1] != "date" && p.low[ws[0]-1] != "dated" && p.low[ws[0]-1] != "issued" {

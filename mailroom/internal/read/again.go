@@ -37,10 +37,11 @@ func (s *Sheet) Again(ctx context.Context, k Known) {
 			add(d.Count)
 		}
 	}
+	defer s.amountsAgree()
 	for p, fs := range by {
 		var areas []image.Rectangle
 		for _, f := range fs {
-			areas = append(areas, f.Box)
+			areas = append(areas, p.roomy(f.Box))
 		}
 		got, err := p.Look(ctx, areas)
 		if err != nil {
@@ -52,17 +53,39 @@ func (s *Sheet) Again(ctx context.Context, k Known) {
 	}
 }
 
+// roomy widens a box to its neighbours, so that letters the first reading cut
+// off are seen by the second.
+func (p *Page) roomy(b image.Rectangle) image.Rectangle {
+	l, r := b.Min.X-2*p.high, b.Max.X+2*p.high
+	for _, w := range p.W {
+		if w.Conf < 0.3 || w.Box.Max.Y < b.Min.Y+b.Dy()/3 || w.Box.Min.Y > b.Max.Y-b.Dy()/3 {
+			continue
+		}
+		if w.Box.Max.X <= b.Min.X+2 {
+			l = max(l, w.Box.Max.X+4)
+		}
+		if w.Box.Min.X >= b.Max.X-2 {
+			r = min(r, w.Box.Min.X-4)
+		}
+	}
+	return image.Rect(min(l, b.Min.X), b.Min.Y, max(r, b.Max.X), b.Max.Y)
+}
+
 func (f *Fact) compare(ws []scan.Word, p *Page, k Known) {
 	f.Again = "unread"
 	q := &Page{Reading: p.Reading}
 	c := 1.0
 	for _, w := range ws {
+		// The edge of the last word or a colon often shows at the side.
+		if w.Text = strings.TrimLeft(w.Text, "~:;.,|_-—–'‘’\"“”*«»()[]{}"); norm(w.Text) == "" {
+			continue
+		}
 		q.W = append(q.W, w)
 		q.low = append(q.low, norm(w.Text))
 		q.line = append(q.line, 0)
 		c = min(c, w.Conf)
 	}
-	if len(ws) == 0 {
+	if len(q.W) == 0 {
 		return
 	}
 	all := seq(0, len(q.W))
@@ -98,6 +121,25 @@ func (f *Fact) compare(ws []scan.Word, p *Page, k Known) {
 		} else if a != f.Name && b == f.Name {
 			f.Value, f.Other = v, f.Value
 			f.Again = "same"
+		}
+	}
+}
+
+// amountsAgree settles a check whose figures and words say the same: two
+// separate prints of one amount are better proof than reading either again.
+func (s *Sheet) amountsAgree() {
+	a, w := s.Get("amount_cents"), s.Get("amount_in_words_cents")
+	if a == nil || w == nil {
+		return
+	}
+	for _, x := range []any{a.Value, a.Other} {
+		for _, y := range []any{w.Value, w.Other} {
+			if x != nil && x == y {
+				a.Value, w.Value = x, x
+				a.Again, w.Again = "same", "same"
+				a.Conf, w.Conf = max(a.Conf, 0.9), max(w.Conf, 0.9)
+				return
+			}
 		}
 	}
 }

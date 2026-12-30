@@ -24,7 +24,8 @@ type Fact struct {
 	Value      any     `json:"value"`
 	AsRead     string  `json:"as_read"`
 	Confidence float64 `json:"confidence"`
-	Checked    string  `json:"checked"` // trip_list, read_twice, read_once, readings_differ or person
+	Checked    string  `json:"checked"`                 // trip_list, read_twice, read_once, readings_differ or person
+	Other      any     `json:"other_reading,omitempty"` // what the second look gave, when it differed
 	Box        *Box    `json:"box"`
 }
 
