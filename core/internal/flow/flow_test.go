@@ -765,6 +765,36 @@ func TestRolesAndTaking(t *testing.T) {
 	w.at("A", "finished/closed_by_manager")
 }
 
+func TestPayerNobodyCouldReachIsNotSlow(t *testing.T) {
+	// The freeze-heavy crash test found this one. Days when the payer could not
+	// be reached must not count as days it kept us waiting.
+	w := setup(t, pretend.Faults{})
+	w.house.Off(true)
+	w.take("A", "", func(t obj) {
+		t["payers"] = []any{obj{"kind": "texas_medicaid", "name": "Texas Medicaid", "member_id": "TEST-SLOWAUTH"}}
+		t["call"] = obj{"immediate_response": false, "scheduled": true, "repetitive": false}
+		t["origin"], t["destination"] = t["destination"], t["origin"]
+	})
+	for range 20 {
+		w.idle()
+		w.now = w.now.AddDate(0, 0, 1)
+	}
+	if s := w.see("A"); s.Stage != "authorization" || s.Status != "moving" {
+		t.Fatalf("the test missed the moment: %+v", s)
+	}
+	w.house.Off(false)
+	for range 4 {
+		time.Sleep(60 * time.Millisecond) // let the outage mark cool off
+		w.days(1)
+	}
+	if s := w.see("A"); s.Stage != "awaiting_payment" {
+		t.Fatalf("%+v", s)
+	}
+	if w.billed("claim") != 1 {
+		t.Fatal("not billed")
+	}
+}
+
 // ---- Answers from outside ----
 
 func TestAnswersPushed(t *testing.T) {

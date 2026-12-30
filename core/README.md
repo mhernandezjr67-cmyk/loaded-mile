@@ -34,22 +34,31 @@ To use the real `patients` folder in place of the pretend one, set `PATIENTS_URL
 
 ### Crash test result, 2026-12-30
 
-10,000 trips for four agencies, about two months of business in 5 minutes 20 seconds, with three worker programs:
+10,000 trips for four agencies with three worker programs, run twice. The second run freezes workers far more often (`-freezers 20`).
 
-| | |
-| --- | ---: |
-| Workers killed with `kill -9` | 232 |
-| Workers frozen past their time limit, then woken | 20 |
-| Database crashes | 14 |
-| Clearinghouse outages | 9 |
-| Replies lost on purpose | 1,526 |
-| Trips picked up after a worker died holding them | 400 |
-| Sends with no clear answer that had arrived, and were not sent again | 519 |
-| Sends that never arrived, and were sent again | 567 |
-| **Claims expected / accepted / billed twice** | **8,826 / 8,826 / 0** |
-| Trips finished with no person / sent to a person | 8,868 / 1,132 |
+| | Normal | Many freezes |
+| --- | ---: | ---: |
+| Real time / business days covered | 5m25s / 74 | 6m39s / 90 |
+| Workers killed with `kill -9` | 237 | 285 |
+| Workers frozen past their time limit, then woken | 21 | 502 |
+| Database crashes | 16 | 18 |
+| Clearinghouse outages | 9 | 10 |
+| Replies lost on purpose | 1,582 | 1,476 |
+| Trips picked up after a worker died holding them | 383 | 1,444 |
+| Sends with no clear answer that had arrived, and were not sent again | 494 | 616 |
+| Sends that never arrived, and were sent again | 867 | 1,106 |
+| **Claims expected / accepted** | **8,826 / 8,826** | **8,826 / 8,826** |
+| **Billed twice** | **0** | **0** |
+| Trips finished with no person / sent to a person | 8,868 / 1,132 | 8,868 / 1,132 |
 
-Every trip ended where it should, for the reason it should. With the double-billing guard taken out on purpose, the same test fails and lists the trips billed twice.
+In both, every trip ended where it should, for the reason it should.
+
+This test found two real faults, both fixed, each now with its own small test:
+
+- **A trip billed twice.** An earlier 10,000-trip run passed and the next one billed one trip twice. A worker had frozen in the instant between saving "sending" and sending, and its time limit had not started yet. With that fix undone, the many-freezes run bills a trip twice again and fails.
+- **A payer blamed for our outage.** Days when a payer could not be reached counted toward the 14-day wait for an authorization, so trips went to a person too early.
+
+One clean run is not proof. Run it with `-freezers 20` after any change to the worker.
 
 ## The stages
 
@@ -89,7 +98,7 @@ Medicare takes appeals for [120 days after its notice arrives](https://www.ecfr.
 4. **No late sends.** Each send has a time limit, and the clock starts before "sending" is saved. A worker that freezes and wakes up checks the clock at the moment it writes to the line, and does not send if its time is over.
 5. **One ride, one trip.** A second trip for the same patient, day and pickup goes to a person.
 
-What this rests on: the clearinghouse must be able to say whether a send arrived and how far it has caught up. The pretend one can. **Before connecting a real one, confirm that it can too.** If it cannot, an unclear send must go to a person.
+What this rests on: the clearinghouse must be able to say whether a send arrived and how far it has caught up. The pretend one can. **Before connecting a real one, confirm that it can too.** If it cannot, an unclear send must go to a person. Also ask it to refuse a second claim with the same claim number: a worker that froze between looking at the clock and writing to the line, a few millionths of a second, could still send late, and only the receiver can close that gap.
 
 ## How it recovers
 

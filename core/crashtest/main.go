@@ -31,12 +31,13 @@ import (
 )
 
 var (
-	core    = flag.String("core", "./core", "the built program")
-	trips   = flag.Int("trips", 10000, "how many trips")
-	workers = flag.Int("workers", 3, "worker programs at once")
-	speed   = flag.Float64("speed", 20000, "how much faster than real time business runs")
-	crashDB = flag.String("crash-db", "", "shell command that crashes the database and starts it again")
-	limit   = flag.Duration("limit", 25*time.Minute, "give up after this long")
+	core     = flag.String("core", "./core", "the built program")
+	trips    = flag.Int("trips", 10000, "how many trips")
+	workers  = flag.Int("workers", 3, "worker programs at once")
+	speed    = flag.Float64("speed", 20000, "how much faster than real time business runs")
+	crashDB  = flag.String("crash-db", "", "shell command that crashes the database and starts it again")
+	freezers = flag.Int("freezers", 1, "how many workers may be frozen at once")
+	limit    = flag.Duration("limit", 25*time.Minute, "give up after this long")
 )
 
 func must[T any](v T, err error) T {
@@ -222,7 +223,7 @@ func main() {
 	every(700*time.Millisecond, 2*time.Second, func() {
 		p.do(func(i int, c *exec.Cmd) { c.Process.Kill(); kills.Add(1); p.start(i) })
 	})
-	every(4*time.Second, 9*time.Second, func() {
+	freeze := func() {
 		// Freeze one long enough for its lease to run out and others to take
 		// over, then let it wake up and carry on as if nothing happened.
 		var c *exec.Cmd
@@ -233,7 +234,10 @@ func main() {
 			time.Sleep(2 * time.Second)
 			c.Process.Kill()
 		}
-	})
+	}
+	for range *freezers {
+		every(4*time.Second, 9*time.Second, freeze)
+	}
 	every(25*time.Second, 35*time.Second, func() {
 		house.Off(true)
 		outages.Add(1)

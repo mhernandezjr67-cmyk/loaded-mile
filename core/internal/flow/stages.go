@@ -204,9 +204,6 @@ func (t *Tx) authorization(tr *Trip) (Next, *Call, error) {
 	if p == nil || len(c.Payers) > 1 && tr.State.KnownPayers == 0 || tr.State.ClaimID != "" || !needsAuth(c, p) || hasAuth(c, p) {
 		return goTo(InsuranceReview, ""), nil, nil
 	}
-	if tr.State.AuthAskedOn == "" {
-		tr.State.AuthAskedOn = t.Today.Format(time.DateOnly)
-	}
 	ask := AuthAsk{RequestID: t.Agency.ID + "/" + tr.ID + "/" + p.key(), AgencyID: t.Agency.ID, TripID: tr.ID, Payer: *p,
 		DateOfService: c.DateOfService, On: t.Today.Format(time.DateOnly)}
 	var got AuthAnswer
@@ -222,6 +219,11 @@ func (t *Tx) authorization(tr *Trip) (Next, *Call, error) {
 				return goTo(InsuranceReview, "authorization "+got.Number), nil
 			case "denied":
 				return stuck("authorization_denied", "%s refused to authorize the trip: %s", ask.Payer.Name, got.Reason), nil
+			}
+			// The wait starts when the payer has really been reached, so days when
+			// nobody could be reached do not count against it.
+			if tr.State.AuthAskedOn == "" {
+				tr.State.AuthAskedOn = ask.On
 			}
 			asked, _ := time.Parse(time.DateOnly, tr.State.AuthAskedOn)
 			if days(asked, t.Today) >= 14 {
