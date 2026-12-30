@@ -114,7 +114,14 @@ jobs:
           cache-dependency-path: "**/go.sum"
       - name: Test the operations program
         working-directory: ops
-        run: go test ./...
+        shell: bash
+        run: |
+          set -o pipefail
+          go test ./... 2>&1 | tee "$RUNNER_TEMP/test.txt" || {
+            said="$(grep -v '^ok\|no test files' "$RUNNER_TEMP/test.txt" | tail -n 40 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::error title=Tests on Windows::$said"
+            exit 1
+          }
       - name: One command, as a person would type it
         working-directory: ops
         shell: cmd

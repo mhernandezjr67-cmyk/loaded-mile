@@ -60,6 +60,31 @@ type field struct {
 	staff []*clerk
 }
 
+// story keeps the last things the watchdog said, so a failed drill can be understood.
+type story struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+var said story
+
+func (s *story) add(line string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lines = append(s.lines, time.Now().Format("15:04:05.0 ")+line)
+	if len(s.lines) > 30 {
+		s.lines = s.lines[1:]
+	}
+}
+
+func (s *story) take() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := strings.Join(s.lines, "\n")
+	s.lines = nil
+	return t
+}
+
 type inbox struct {
 	*httptest.Server
 	mu  sync.Mutex
@@ -133,6 +158,7 @@ func newField(ctx context.Context, repo string, dir string) (*field, error) {
 	c.Limit, c.Reserve = 2<<30, 32<<20
 	c.Senders = []alert.Sender{alert.Webhook{URL: f.inbox.URL}}
 	c.Say = func(s string) {
+		said.add(s)
 		if os.Getenv("LM_LOUD") != "" {
 			fmt.Println("      ", s)
 		}
@@ -380,6 +406,7 @@ func Run(ctx context.Context, repo, only, report string) error {
 			return ctx.Err()
 		}
 		start := time.Now()
+		said.take()
 		found, err := one(ctx, repo, d)
 		res := Result{Name: d.name, Does: d.does, Found: found, Took: time.Since(start)}
 		mark := "ok  "
@@ -392,6 +419,14 @@ func Run(ctx context.Context, repo, only, report string) error {
 		}
 		out = append(out, res)
 		fmt.Printf("%s %s: %s%s\n", mark, d.does, res.Found, res.Err)
+		if res.Err == "" {
+			continue
+		}
+		t := said.take()
+		fmt.Println(t)
+		if os.Getenv("GITHUB_ACTIONS") != "" { // shown beside the commit, without opening the log
+			fmt.Printf("::error title=%s::%s\n", d.name, strings.NewReplacer("%", "%25", "\r", "", "\n", "%0A").Replace(res.Err+"\n"+t))
+		}
 	}
 	if len(out) == 0 {
 		return fmt.Errorf("no drill is called %q", only)
