@@ -79,7 +79,7 @@ func (s *Service) Assign(ctx context.Context, agencyID, dispatcher, tripID, shif
 		if j.NeedsPerson() {
 			at = maxTime(at, o.now)
 		}
-		if !at.Before(u.End) || at.Before(u.from().Add(-time.Hour)) {
+		if !at.Before(u.End) || !o.now.Before(u.End) || at.Before(u.from().Add(-time.Hour)) {
 			return conflict("off_shift", "%s is not on shift at that time.", u.VehicleName)
 		}
 		if j.NeedsPerson() {
@@ -212,7 +212,8 @@ func (s *Service) Ready(ctx context.Context, agencyID, dispatcher, tripID string
 }
 
 // Cancel closes a trip that will not happen, and the return leg that depended on it.
-func (s *Service) Cancel(ctx context.Context, agencyID, dispatcher, tripID, reason string) error {
+// handedTo names the outside service that took the patient; only then can a trip waiting for relief be closed.
+func (s *Service) Cancel(ctx context.Context, agencyID, dispatcher, tripID, reason, handedTo string) error {
 	return s.run(ctx, agencyID, true, func(o *op) error {
 		if err := o.dispatcher(dispatcher); err != nil {
 			return err
@@ -227,8 +228,11 @@ func (s *Service) Cancel(ctx context.Context, agencyID, dispatcher, tripID, reas
 		if !t.open() {
 			return conflict("trip_closed", "That trip is already %s.", t.Status)
 		}
-		if t.Status == "transporting" || t.Status == "arrived" || t.NeedsRelief {
-			return conflict("patient_aboard", "The patient is already with a crew. Finish the trip instead.")
+		if t.Status == "transporting" || t.Status == "arrived" || (t.NeedsRelief && handedTo == "") {
+			return conflict("patient_aboard", "The patient is already with a crew. Finish the trip, or say which service took over.")
+		}
+		if handedTo != "" {
+			reason = "Handed to " + strings.TrimSpace(handedTo) + ": " + reason
 		}
 		if err := o.cancel(t, dispatcher, reason); err != nil {
 			return err
@@ -329,6 +333,13 @@ func (s *Service) EditTrip(ctx context.Context, agencyID, dispatcher, tripID str
 		}
 		if err := o.log(dispatcher, "edited", tripID, "%s", e.fields()); err != nil {
 			return err
+		}
+		if e.DestinationID != nil && *e.DestinationID != t.DestinationID && t.Leg == "out" && t.RoundID != nil {
+			// The patient will not be where the ride home was going to start.
+			if err := o.cancelWhere(dispatcher, "first leg went to a different place; book the ride home from there",
+				`AND t.round_id = $2 AND t.leg = 'return' AND t.status IN ('booked','assigned')`, *t.RoundID); err != nil {
+				return err
+			}
 		}
 		return o.linkPaperwork()
 	})
@@ -503,7 +514,7 @@ func (o *op) makeShifts() (made int, clashes map[string]string, err error) {
 	}
 	list, err := collect[due](o, `SELECT p.pattern_id, p.vehicle_id, p.crew, p.weekdays, to_char(p.start_local,'HH24:MI') AS start_local, p.hours,
 		p.start_date::text AS start_date, p.end_date::text AS end_date, d.day::date::text AS day
-		FROM shift_patterns p CROSS JOIN generate_series($2::date, $2::date + $3::int, interval '1 day') AS d(day)
+		FROM shift_patterns p CROSS JOIN generate_series($2::date - 1, $2::date + $3::int, interval '1 day') AS d(day)
 		WHERE p.agency_id = $1 AND extract(dow FROM d.day)::int = ANY(p.weekdays) AND d.day >= p.start_date AND (p.end_date IS NULL OR d.day <= p.end_date)
 		AND NOT EXISTS (SELECT 1 FROM shifts h WHERE h.pattern_id = p.pattern_id AND h.service_date = d.day)
 		ORDER BY d.day, p.pattern_id`, o.AgencyID, o.date(o.now), o.BookAhead)

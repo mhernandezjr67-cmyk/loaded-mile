@@ -83,6 +83,9 @@ func (o *op) repair(st *state, r *TickReport) error {
 	for _, u := range st.units {
 		for _, j := range u.Jobs {
 			why := u.cannot(j)
+			if why == "" && !o.now.Before(u.End) {
+				why = "shift ended before the crew set off"
+			}
 			if j.underway() || why == "" {
 				continue
 			}
@@ -157,12 +160,9 @@ func (o *op) watch(st *state, r *TickReport, raise func(kind, subject, severity,
 		j := t.job()
 		if t.ShiftID == nil {
 			if j.NeedsPerson() {
-				best := "No unit can take it now."
-				if list := st.suggest(t, o.now); len(list) > 0 && list[0].OK {
-					best = fmt.Sprintf("Closest: %s, %s.", list[0].VehicleName, list[0].Reasons[0])
-				}
+				best := advice(st.suggest(t, o.now))
 				if t.NeedsRelief {
-					raise("relief_needed", t.TripID, "critical", "Patient needs a relief crew: %s. %s Confirm a unit.", label(t), best)
+					raise("relief_needed", t.TripID, "critical", "Patient needs a relief crew, waiting for you to confirm one: %s. %s", label(t), best)
 				} else {
 					raise("confirm_emergency", t.TripID, "critical", "Emergency waiting for you to confirm a unit: %s. %s", label(t), best)
 				}
@@ -175,6 +175,9 @@ func (o *op) watch(st *state, r *TickReport, raise func(kind, subject, severity,
 			}
 			raise("no_crew", t.TripID, severity, "No unit can take this trip on time: %s at %s.", label(t), t.PickupAt.Format("15:04"))
 			continue
+		}
+		if j.NeedsPerson() && t.Status == "assigned" && t.ConfirmedAt != nil && o.now.Sub(*t.ConfirmedAt) >= 5*time.Minute {
+			raise("not_moving", t.TripID, "critical", "%s was confirmed at %s but is not driving yet: %s. Call the crew or send another.", *t.VehicleName, t.ConfirmedAt.Format("15:04"), label(t))
 		}
 		if t.LateMinutes >= o.LateWarn && (t.Status == "assigned" || t.Status == "enroute") {
 			severity := "warning"

@@ -18,6 +18,9 @@ const (
 	levelPenalty = 12.0 // minutes, per level above what the trip needs
 	maxLateMin   = 45.0 // autopilot will not plan a trip later than this
 	moveGainMin  = 20.0 // a planned trip only moves for at least this much gain
+	promiseMin   = 12.0 // a new trip may not make another one later than this
+	slackMin     = 8.0  // arriving with less than this to spare costs a little, so small delays do no harm
+	farMin       = 30.0 // an emergency crew further away than this means asking for outside help
 )
 
 var levelRank = map[string]int{"WC": 1, "BLS": 2, "ALS": 3, "CCT": 4}
@@ -251,6 +254,7 @@ func (u *Unit) timeline(now time.Time, jobs []*Job) ([]Stop, float64) {
 		default:
 			s.Arrive = t.Add(dead)
 			if !j.NeedsPerson() {
+				cost += min(slackMin, math.Max(0, slackMin-due.Sub(s.Arrive).Minutes()))
 				s.Arrive = maxTime(s.Arrive, due)
 			}
 			s.Drop = s.Arrive.Add(SceneTime(j.Level) + ride)
@@ -299,9 +303,10 @@ func (u *Unit) place(now time.Time, j *Job) (float64, bool) {
 	if s.overEnd || math.Max(s.Late, s.ApptLate) > lateLimit(j, now) {
 		return 0, false
 	}
-	for _, b := range before { // do not push somebody else past the limit or past the end of shift
+	for _, b := range before { // a new trip may not break a promise already made to somebody else
 		a := stopFor(stops, b.TripID)
-		if (a.overEnd && !b.overEnd) || (a.Late > maxLateMin && a.Late > b.Late) {
+		was, is := math.Max(b.Late, b.ApptLate), math.Max(a.Late, a.ApptLate)
+		if (a.overEnd && !b.overEnd) || (is > promiseMin && is > was+1) {
 			return 0, false
 		}
 	}
@@ -330,7 +335,39 @@ func best(units []*Unit, j *Job, now time.Time, skip *Unit) (*Unit, float64) {
 // Plan decides who takes every trip that autopilot may place. units carry their current jobs; open has none.
 // It returns only the changes: trip_id to shift_id, "" when a trip has to come off its unit.
 // Emergencies and relief crews are never placed here.
+// It repeats until nothing more is worth changing, so a second run straight after finds nothing to do.
 func Plan(units []*Unit, open []*Job, now time.Time) map[string]string {
+	changes := map[string]string{}
+	original := map[string]string{}
+	all := slices.Clone(open)
+	for _, u := range units {
+		for _, j := range u.Jobs {
+			original[j.TripID] = u.ShiftID
+			all = append(all, j)
+		}
+	}
+	for range 8 {
+		step := planOnce(units, open, now)
+		if len(step) == 0 {
+			break
+		}
+		for id, to := range step {
+			if changes[id] = to; to == original[id] {
+				delete(changes, id)
+			}
+		}
+		placed := map[string]bool{}
+		for _, u := range units {
+			for _, j := range u.Jobs {
+				placed[j.TripID] = true
+			}
+		}
+		open = slices.DeleteFunc(slices.Clone(all), func(j *Job) bool { return placed[j.TripID] })
+	}
+	return changes
+}
+
+func planOnce(units []*Unit, open []*Job, now time.Time) map[string]string {
 	was := map[string]string{}
 	jobs := map[string]*Job{}
 	where := map[string]*Unit{}
@@ -474,6 +511,7 @@ type Suggestion struct {
 	Displaces   []string   `json:"displaces_trip_ids"`
 	Reasons     []string   `json:"reasons"`
 	cost        float64
+	away        float64 // minutes, for an emergency
 }
 
 // Suggest rates every unit for a trip, best first. For an emergency, a unit without a patient aboard may be pulled off its work.
@@ -484,7 +522,10 @@ func Suggest(units []*Unit, j *Job, now time.Time) []Suggestion {
 		jobs := slices.DeleteFunc(slices.Clone(u.Jobs), func(k *Job) bool { return k.TripID == j.TripID })
 		if why := u.cannot(j); why != "" {
 			s.Reasons = []string{why}
-			s.cost = math.Inf(1)
+			s.cost, s.away = math.Inf(1), math.Inf(1)
+			if j.NeedsPerson() && u.usable() && u.Level != "" && u.Level != "WC" && !slices.ContainsFunc(jobs, (*Job).underway) && !u.from().After(now) {
+				s.away = Travel(u.Pos, j.From, emergencyMPH).Minutes()
+			}
 			out = append(out, s)
 			continue
 		}
@@ -508,6 +549,7 @@ func Suggest(units []*Unit, j *Job, now time.Time) []Suggestion {
 		if j.NeedsPerson() {
 			mins := int(math.Ceil(st.Arrive.Sub(now).Minutes()))
 			s.Reasons = append(s.Reasons, fmt.Sprintf("about %d minutes away", mins))
+			s.away = float64(mins)
 			s.cost = float64(mins) + 4*float64(levelRank[u.Level]-levelRank[j.Level]) + 3*float64(len(s.Displaces))
 			if len(s.Displaces) > 0 {
 				s.Reasons = append(s.Reasons, "would be pulled off a trip it is driving to")
@@ -519,6 +561,8 @@ func Suggest(units []*Unit, j *Job, now time.Time) []Suggestion {
 				s.OK, s.Reasons = false, append(s.Reasons, "not on shift yet")
 			} else if !now.Before(u.End) {
 				s.OK, s.Reasons = false, append(s.Reasons, "shift is over")
+			} else if !st.Arrive.Before(u.End) || (len(jobs) > 0 && !st.Arrive.Add(-Travel(jobs[len(jobs)-1].To, j.From, emergencyMPH)).Before(u.End)) {
+				s.OK, s.Reasons = false, append(s.Reasons, "shift ends before it could get there")
 			}
 		} else {
 			s.cost = c1 - c0
@@ -556,4 +600,25 @@ func Suggest(units []*Unit, j *Job, now time.Time) []Suggestion {
 		return out[a].ShiftID < out[b].ShiftID
 	})
 	return out
+}
+
+// advice sums up the choices for an emergency in one or two sentences, including when no choice is good enough.
+func advice(list []Suggestion) string {
+	msg := "No unit on duty can take it."
+	if len(list) > 0 && list[0].OK {
+		msg = fmt.Sprintf("Closest: %s, %s.", list[0].VehicleName, list[0].Reasons[0])
+		if list[0].away <= farMin {
+			return msg
+		}
+	}
+	var near *Suggestion
+	for i := range list {
+		if s := &list[i]; !s.OK && s.away <= farMin && (near == nil || s.away < near.away) {
+			near = s
+		}
+	}
+	if near != nil {
+		msg += fmt.Sprintf(" %s (%s crew) is free %d minutes away for first help.", near.VehicleName, near.Level, int(math.Ceil(near.away)))
+	}
+	return msg + " Call for outside help now."
 }

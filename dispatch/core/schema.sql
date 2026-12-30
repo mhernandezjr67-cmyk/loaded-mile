@@ -258,7 +258,7 @@ CREATE INDEX IF NOT EXISTS trips_by_auth ON trips (auth_id) WHERE auth_id IS NOT
 CREATE TABLE IF NOT EXISTS alerts (
   alert_id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   agency_id  text NOT NULL REFERENCES agencies,
-  kind       text NOT NULL CHECK (kind IN ('confirm_emergency','relief_needed','late','no_crew','crew_problem','paperwork')),
+  kind       text NOT NULL CHECK (kind IN ('confirm_emergency','relief_needed','not_moving','late','no_crew','crew_problem','paperwork')),
   subject_id text NOT NULL,                  -- trip_id, shift_id or repeat_id
   severity   text NOT NULL CHECK (severity IN ('critical','warning','task')),
   message    text NOT NULL,
