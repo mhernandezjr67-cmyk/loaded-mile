@@ -445,9 +445,11 @@ Then read them, as often as needed, with `after` set to the last `seq` you finis
 ## Tests
 
 ```
-go test -race ./...
+go test ./...
 go build -o workspace . && node test/open.js
 ```
+
+`go test` checks all 100,000 made-up trips and takes about half a minute. `-short` checks 10,000. With `-race` the full check takes about 8 minutes.
 
 `node test/open.js` needs Playwright with Chromium. It starts the server with 100,000 trips and uses every screen and every key in a real browser. It also checks names, headings, contrast and sizes, two people at once, a restart, dark colors, a wide screen, 200% zoom and a phone, and it measures speed. `SHOTS=1` saves pictures in `test/shots`.
 
