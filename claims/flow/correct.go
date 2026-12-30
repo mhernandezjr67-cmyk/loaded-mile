@@ -1,0 +1,288 @@
+package flow
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+
+	"loadedmile/claims/engine"
+	"loadedmile/claims/x12"
+)
+
+// fixable lists the refusals that may be corrected without a person, and the
+// only claim fields each one may change. The codes are X12's public claim status
+// codes. A code that is not here always goes to a person.
+var fixable = map[string][]string{
+	"157": {"payer.subscriber.sex", "patient.sex"},
+	"158": {"payer.subscriber.birth_date", "patient.birth_date"},
+	"164": {"payer.member_id"},
+	"178": {"lines", "total_cents"},
+	"252": {"authorization"},
+	"254": {"diagnoses"},
+	"255": {"diagnoses"},
+	"400": {"lines", "total_cents"},
+	"453": {"lines", "total_cents"},
+	"454": {"lines", "total_cents"},
+	"476": {"lines", "total_cents", "ambulance.miles"},
+	"500": zips("zip"),
+	"501": zips("state"),
+	"502": zips("city"),
+	"503": zips("street"),
+	"504": {"payer.subscriber.last_name", "patient.last_name"},
+	"505": {"payer.subscriber.first_name", "patient.first_name"},
+}
+
+// These only say "look at the other code".
+var pointers = map[string]bool{"21": true, "511": true, "512": true, "732": true}
+
+func zips(part string) []string {
+	out := []string{}
+	for _, p := range []string{"agency.address", "patient.address", "payer.subscriber.address", "ambulance.origin.address", "ambulance.destination.address"} {
+		out = append(out, p+"."+part)
+	}
+	return out
+}
+
+// corrections decides every refused claim: send it again corrected, or stop it.
+func (r *Runner) corrections(b *engine.Batch) []outgoing {
+	out := []outgoing{}
+	ids := []string{}
+	for id, rec := range r.Store.Claims {
+		if rec.Status == WasRejected {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		rec := r.Store.Claims[id]
+		o, why := r.correct(b, rec)
+		if o == nil {
+			rec.stop(rec.Reason+" "+why, "status-codes")
+			r.Store.note(r.now(), id, "stopped for a person: "+why)
+			continue
+		}
+		r.Store.note(r.now(), id, "corrected: "+o.why)
+		out = append(out, *o)
+	}
+	return out
+}
+
+func (r *Runner) correct(b *engine.Batch, rec *Record) (*outgoing, string) {
+	last := rec.last()
+	if len(rec.Attempts) >= MaxAttempts {
+		return nil, fmt.Sprintf("It has been sent %d times, which is the limit without a person.", len(rec.Attempts))
+	}
+	codes, reused := []string{}, false
+	for _, a := range last.Answers {
+		if a.Status != x12.Rejected {
+			continue
+		}
+		if a.Kind == "999" {
+			return nil, "The 999 found a format problem at " + where(a.Errors) + ". That points to the software, not to the trip."
+		}
+		for _, c := range a.Codes {
+			switch {
+			case c.Category == "TA1" && c.Code == "025":
+				reused = true
+			case c.Category == "TA1":
+				return nil, "The whole file was refused with note code " + c.Code + "."
+			case !slices.Contains([]string{"A3", "A6", "A7", "A8"}, c.Category):
+				return nil, "Status " + c.Category + ":" + c.Code + " is not a plain refusal."
+			case pointers[c.Code]:
+			case !slices.Contains(codes, c.Code):
+				codes = append(codes, c.Code)
+			}
+		}
+	}
+	// The same number was used before, so the file was never opened. The claim
+	// itself is fine and goes again in a new file.
+	if reused && len(codes) == 0 {
+		return &outgoing{claim: last.Claim, why: "the file number had been used before, so the same claim goes in a new file"}, ""
+	}
+	if len(codes) == 0 {
+		return nil, "The reply gives no standard code, so nothing can be corrected safely."
+	}
+	for _, c := range codes {
+		if fixable[c] == nil {
+			return nil, "Status code " + c + " is not one that may be corrected without a person."
+		}
+	}
+	now := r.fresh(b, rec)
+	if now == nil {
+		return nil, "The trip is not in today's records."
+	}
+	if now.Claim == nil {
+		why := "it is not ready"
+		if len(now.Holds) > 0 {
+			why = now.Holds[0].Reason
+		}
+		return nil, "Today's records hold the trip: " + why
+	}
+	if now.Claim.ClaimID != rec.ClaimID {
+		return nil, "Today's records bill a different payer, so this would be a new claim."
+	}
+	changes := Compare(last.Claim, now.Claim)
+	if len(changes) == 0 {
+		return nil, "The records still show the same values, so there is no proof of what is right."
+	}
+	allowed := []string{}
+	for _, c := range codes {
+		hit := false
+		for _, ch := range changes {
+			hit = hit || within(ch.Field, fixable[c])
+		}
+		if !hit {
+			return nil, "Nothing in the records changes the part that status code " + c + " refused."
+		}
+		allowed = append(allowed, fixable[c]...)
+	}
+	names := []string{}
+	for _, ch := range changes {
+		if !within(ch.Field, allowed) {
+			return nil, "The records also changed " + strings.ReplaceAll(ch.Field, "_", " ") + ", which the payer did not ask about."
+		}
+		names = append(names, fmt.Sprintf("%s from %s to %s", ch.Field, ch.Before, ch.After))
+	}
+	for _, a := range rec.Attempts {
+		if len(Compare(a.Claim, now.Claim)) == 0 {
+			return nil, "The corrected claim is the same as one that was already refused."
+		}
+	}
+	return &outgoing{claim: now.Claim, changes: changes, why: strings.Join(names, "; ")}, ""
+}
+
+// Release sends a stopped claim again because a person says so. The person has
+// fixed the records or, with notReceived, has heard from Office Ally that the
+// file never came. The engine still checks the trip.
+func (r *Runner) Release(b *engine.Batch, claimID string, notReceived bool) (*SendResult, error) {
+	rec := r.Store.Claims[claimID]
+	if rec == nil {
+		return nil, fmt.Errorf("claim %s is not in the state file", claimID)
+	}
+	if rec.Status != NeedsPerson {
+		return nil, fmt.Errorf("claim %s is marked %s, so it is not waiting for a person", claimID, rec.Status)
+	}
+	last := rec.last()
+	refused := last.SentAt == "never"
+	if len(last.Answers) > 0 {
+		status, _, _ := judge(last)
+		refused = status == WasRejected
+		notReceived = false // it was answered, so it did arrive
+	}
+	for _, a := range rec.Attempts {
+		for _, n := range a.Answers {
+			if n.Status == x12.Accepted && n.From == x12.FromPayer {
+				return nil, fmt.Errorf("the payer accepted claim %s at some point, so sending it again could bill twice", claimID)
+			}
+		}
+	}
+	if !refused && !notReceived {
+		return nil, fmt.Errorf("claim %s was not refused. Send it again only if Office Ally says the file never came", claimID)
+	}
+	now := r.fresh(b, rec)
+	if now == nil {
+		return nil, fmt.Errorf("trip %s is not in the batch", rec.TripID)
+	}
+	res := &SendResult{Report: &engine.Report{AsOf: b.AsOf, Results: []engine.Result{*now}}, Files: []*x12.Output{}}
+	if now.Claim == nil {
+		return res, fmt.Errorf("the trip is still held: %s", now.Holds[0].Reason)
+	}
+	if now.Claim.ClaimID != claimID {
+		return res, fmt.Errorf("the records now bill a different payer, so this is a new claim. Use send")
+	}
+	r.Store.note(r.now(), claimID, "released by a person")
+	return res, r.dispatch([]outgoing{{now.Claim, Compare(last.Claim, now.Claim), "released by a person"}}, res)
+}
+
+// fresh checks the one trip again with today's records.
+func (r *Runner) fresh(b *engine.Batch, rec *Record) *engine.Result {
+	if b == nil {
+		return nil
+	}
+	c := *b
+	c.Trips = nil
+	for _, t := range b.Trips {
+		if t.AgencyID == rec.AgencyID && t.TripID == rec.TripID {
+			c.Trips = append(c.Trips, t)
+		}
+	}
+	if len(c.Trips) != 1 {
+		return nil
+	}
+	c.History = slices.DeleteFunc(slices.Clone(b.History), func(h engine.PriorClaim) bool { return h.ClaimID == rec.ClaimID })
+	return &r.check(&c, rec.ClaimID).Results[0]
+}
+
+func where(es []x12.FieldError) string {
+	if len(es) == 0 {
+		return "an unnamed place"
+	}
+	e := es[0]
+	s := e.Loop + " " + e.Segment
+	if e.Element != "" {
+		s += fmt.Sprintf(", element %s", e.Element)
+	}
+	return strings.TrimSpace(s)
+}
+
+func within(field string, allowed []string) bool {
+	for _, a := range allowed {
+		if field == a || strings.HasPrefix(field, a+".") || strings.HasPrefix(field, a+"[") {
+			return true
+		}
+	}
+	return false
+}
+
+// Compare lists every field that differs between two versions of a claim. The
+// filing deadline is left out because it is not part of the claim file.
+func Compare(a, b *engine.Claim) []Change {
+	flat := func(c *engine.Claim) map[string]string {
+		raw, _ := json.Marshal(c)
+		var v map[string]any
+		d := json.NewDecoder(strings.NewReader(string(raw)))
+		d.UseNumber()
+		d.Decode(&v)
+		delete(v, "filing_deadline")
+		out := map[string]string{}
+		flatten("", v, out)
+		return out
+	}
+	x, y := flat(a), flat(b)
+	keys := map[string]bool{}
+	for k := range x {
+		keys[k] = true
+	}
+	for k := range y {
+		keys[k] = true
+	}
+	out := []Change{}
+	for k := range keys {
+		if x[k] != y[k] {
+			out = append(out, Change{k, x[k], y[k]})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Field < out[j].Field })
+	return out
+}
+
+func flatten(at string, v any, out map[string]string) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, x := range t {
+			p := k
+			if at != "" {
+				p = at + "." + k
+			}
+			flatten(p, x, out)
+		}
+	case []any:
+		for i, x := range t {
+			flatten(fmt.Sprintf("%s[%d]", at, i), x, out)
+		}
+	default:
+		out[at] = fmt.Sprint(t)
+	}
+}

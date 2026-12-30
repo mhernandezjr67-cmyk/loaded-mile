@@ -1,0 +1,326 @@
+package x12
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"loadedmile/claims/engine"
+)
+
+// Office Ally's own identifiers, from its companion guide.
+const (
+	OfficeAllyID   = "330897513"
+	OfficeAllyName = "OFFICE ALLY"
+	Version        = "005010X222A1"
+)
+
+// Sender is the company that sends the file.
+type Sender struct {
+	ID           string `json:"submitter_id"`
+	Name         string `json:"submitter_name"`
+	ContactName  string `json:"contact_name"`
+	ContactPhone string `json:"contact_phone"`
+}
+
+// Envelope is what changes from file to file.
+type Envelope struct {
+	Sender  Sender
+	Control int       // unique for every file ever sent
+	Time    time.Time // when the file was made
+	Test    bool
+}
+
+// Sent says where each claim sits in the file, so a reply can find it again.
+type Sent struct {
+	ClaimID    string `json:"claim_id"`
+	SetControl string `json:"set_control"`
+	BatchRef   string `json:"batch_ref"`
+}
+
+// Output is a finished 837P file.
+type Output struct {
+	Name    string `json:"file_name"`
+	Control string `json:"control_number"`
+	Body    []byte `json:"-"`
+	Claims  []Sent `json:"claims"`
+}
+
+// MaxClaims is Office Ally's limit of transaction sets in one file.
+const MaxClaims = 5000
+
+type writer struct {
+	b     strings.Builder
+	count int
+	err   error
+}
+
+func (w *writer) seg(parts ...string) {
+	for len(parts) > 1 && parts[len(parts)-1] == "" {
+		parts = parts[:len(parts)-1]
+	}
+	w.b.WriteString(strings.Join(parts, "*"))
+	w.b.WriteString("~")
+	w.count++
+}
+
+var folded = strings.NewReplacer("Á", "A", "À", "A", "Â", "A", "Ä", "A", "Ã", "A", "É", "E", "È", "E", "Ê", "E", "Ë", "E", "Í", "I", "Ì", "I", "Î", "I", "Ï", "I",
+	"Ó", "O", "Ò", "O", "Ô", "O", "Ö", "O", "Õ", "O", "Ú", "U", "Ù", "U", "Û", "U", "Ü", "U", "Ñ", "N", "Ç", "C", "’", "'", "–", "-")
+
+// text prepares a value typed by a person. It writes capitals, writes accented
+// letters plainly, and refuses anything that could break the file or be cut off.
+func (w *writer) text(what, s string, max int) string {
+	s = folded.Replace(strings.ToUpper(strings.Join(strings.Fields(s), " ")))
+	if s == "" && max > 0 && w.err == nil {
+		w.err = fmt.Errorf("the %s is empty", what)
+	}
+	for _, c := range s {
+		if (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune(" .,'-&/()#+=;!\"?%@_", c) && w.err == nil {
+			w.err = fmt.Errorf("the %s has a character that a claim file cannot carry: %q", what, c)
+		}
+	}
+	if len(s) > max && max > 0 && w.err == nil {
+		w.err = fmt.Errorf("the %s is longer than %d characters", what, max)
+	}
+	return s
+}
+
+func zip(z string) string { return strings.ReplaceAll(z, "-", "") }
+
+func (w *writer) address(what string, a engine.Address) {
+	w.seg("N3", w.text(what+" street", a.Street, 55))
+	w.seg("N4", w.text(what+" city", a.City, 30), a.State, zip(a.Zip))
+}
+
+func (w *writer) person(code string, p engine.ClaimPerson, idKind, id string) {
+	middle := ""
+	if p.MiddleName != "" {
+		middle = w.text("middle name", p.MiddleName, 25)
+	}
+	w.seg("NM1", code, "1", w.text("last name", p.LastName, 60), w.text("first name", p.FirstName, 35), middle, "", "", idKind, id)
+}
+
+// Write makes one 837P file. Each claim gets its own transaction set, so one bad
+// claim cannot take the others down with it.
+func Write(e Envelope, claims []*engine.Claim) (*Output, error) {
+	if len(claims) == 0 || len(claims) > MaxClaims {
+		return nil, fmt.Errorf("a file needs between 1 and %d claims, not %d", MaxClaims, len(claims))
+	}
+	if e.Control < 1 || e.Control > 999_999_999 {
+		return nil, fmt.Errorf("control number %d is out of range", e.Control)
+	}
+	id := e.Sender.ID
+	if len(id) < 2 || len(id) > 15 || strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
+		return nil, fmt.Errorf("the submitter ID must be 2 to 15 capital letters or digits")
+	}
+	w := &writer{}
+	usage := "P"
+	if e.Test {
+		usage = "T"
+	}
+	ctrl := fmt.Sprintf("%09d", e.Control)
+	day, clock := e.Time.Format("20060102"), e.Time.Format("1504")
+	w.seg("ISA", "00", strings.Repeat(" ", 10), "00", strings.Repeat(" ", 10), "ZZ", fmt.Sprintf("%-15s", id), "ZZ", fmt.Sprintf("%-15s", OfficeAllyID),
+		e.Time.Format("060102"), clock, "^", "00501", ctrl, "0", usage, ":")
+	w.seg("GS", "HC", id, "OA", day, clock, fmt.Sprint(e.Control), "X", Version)
+	out := &Output{Control: ctrl}
+	seen := map[string]bool{}
+	for i, c := range claims {
+		if seen[c.ClaimID] {
+			return nil, fmt.Errorf("claim %s is in the file twice", c.ClaimID)
+		}
+		if c.TestData && !e.Test {
+			return nil, fmt.Errorf("claim %s is test data and cannot go in a production file", c.ClaimID)
+		}
+		seen[c.ClaimID] = true
+		s := Sent{ClaimID: c.ClaimID, SetControl: fmt.Sprintf("%04d", i+1)}
+		s.BatchRef = ctrl + "-" + s.SetControl
+		w.count = 0
+		w.claim(e, c, s, day, clock)
+		if w.err != nil {
+			return nil, fmt.Errorf("claim %s: %w", c.ClaimID, w.err)
+		}
+		out.Claims = append(out.Claims, s)
+	}
+	w.seg("GE", fmt.Sprint(len(claims)), fmt.Sprint(e.Control))
+	w.seg("IEA", "1", ctrl)
+	out.Body = []byte(w.b.String())
+	// Read the finished file back before anyone can send it.
+	f, err := Parse(out.Body)
+	if err != nil {
+		return nil, fmt.Errorf("the finished file does not read back: %w", err)
+	}
+	for i, t := range f.Transactions() {
+		if errs := CheckSet(f, t); len(errs) > 0 {
+			return nil, fmt.Errorf("claim %s would be refused: %+v", out.Claims[i].ClaimID, errs[0])
+		}
+	}
+	return out, nil
+}
+
+func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
+	w.seg("ST", "837", s.SetControl, Version)
+	w.seg("BHT", "0019", "00", s.BatchRef, day, clock, "CH")
+	w.seg("NM1", "41", "2", w.text("submitter name", e.Sender.Name, 35), "", "", "", "", "46", e.Sender.ID)
+	phone := strings.Map(func(r rune) rune {
+		if r < '0' || r > '9' {
+			return -1
+		}
+		return r
+	}, e.Sender.ContactPhone)
+	if len(phone) != 10 && w.err == nil {
+		w.err = fmt.Errorf("the submitter's phone number must have ten digits")
+	}
+	w.seg("PER", "IC", w.text("submitter contact", e.Sender.ContactName, 60), "TE", phone)
+	w.seg("NM1", "40", "2", OfficeAllyName, "", "", "", "", "46", OfficeAllyID)
+
+	// Billing agency
+	w.seg("HL", "1", "", "20", "1")
+	if c.Agency.Taxonomy != "" {
+		w.seg("PRV", "BI", "PXC", c.Agency.Taxonomy)
+	}
+	w.seg("NM1", "85", "2", w.text("agency name", c.Agency.Name, 60), "", "", "", "", "XX", c.Agency.NPI)
+	w.address("agency", c.Agency.Address)
+	w.seg("REF", "EI", c.Agency.TaxID)
+
+	// Policy holder and payer
+	p := c.Payer
+	self := p.Relationship == "18"
+	child, rel := "1", ""
+	if self {
+		child, rel = "0", "18"
+	}
+	group := ""
+	if p.GroupNumber != "" {
+		group = w.text("group number", p.GroupNumber, 50)
+	}
+	w.seg("HL", "2", "1", "22", child)
+	w.seg("SBR", p.Position, rel, group, "", p.InsuranceType, "", "", "", p.FilingCode)
+	if self && c.Patient.DeathDate != "" {
+		w.seg("PAT", "", "", "", "", "D8", c.Patient.DeathDate.Compact())
+	}
+	w.person("IL", p.Subscriber, "MI", w.text("member ID", p.MemberID, 80))
+	w.address("policy holder", p.Subscriber.Address)
+	w.seg("DMG", "D8", p.Subscriber.BirthDate.Compact(), p.Subscriber.Sex)
+	w.seg("NM1", "PR", "2", w.text("payer name", p.Name, 35), "", "", "", "", "PI", w.text("payer ID", p.OfficeAllyID, 80))
+	if !self {
+		w.seg("HL", "3", "2", "23", "0")
+		if c.Patient.DeathDate != "" {
+			w.seg("PAT", p.Relationship, "", "", "", "D8", c.Patient.DeathDate.Compact())
+		} else {
+			w.seg("PAT", p.Relationship)
+		}
+		w.person("QC", c.Patient, "", "")
+		w.address("patient", c.Patient.Address)
+		w.seg("DMG", "D8", c.Patient.BirthDate.Compact(), c.Patient.Sex)
+	}
+
+	// Claim
+	assigns := "N"
+	if c.AssignsBenefit {
+		assigns = "Y"
+	}
+	cause := ""
+	if a := c.Accident; a != nil {
+		cause = map[string]string{"auto": "AA", "work": "EM", "other": "OA"}[a.Kind]
+		if a.Kind == "auto" {
+			cause += ":::" + a.State
+		}
+	}
+	w.seg("CLM", c.ClaimID, engine.Dollars(c.TotalCents), "", "", "41:B:1", "Y", c.AssignmentCode, assigns, c.ReleaseCode, "", cause)
+	if c.Accident != nil {
+		w.seg("DTP", "439", "D8", c.Accident.Date.Compact())
+	}
+	if c.Authorization != "" {
+		w.seg("REF", "G1", w.text("authorization number", c.Authorization, 50))
+	}
+	if c.PCSNote != "" {
+		w.seg("NTE", "CER", w.text("certification note", c.PCSNote, 80))
+	}
+	amb := c.Ambulance
+	if amb.Transported {
+		unit, weight := "", ""
+		if amb.WeightLb > 0 {
+			unit, weight = "LB", fmt.Sprint(amb.WeightLb)
+		}
+		w.seg("CR1", unit, weight, "", amb.TransportCode, "DH", amb.Miles.String())
+		if len(amb.ConditionCodes) > 0 {
+			w.seg(append([]string{"CRC", "07", "Y"}, amb.ConditionCodes...)...)
+		}
+	}
+	hi := []string{"HI"}
+	for i, d := range c.Diagnoses {
+		k := "ABF:"
+		if i == 0 {
+			k = "ABK:"
+		}
+		hi = append(hi, k+d)
+	}
+	w.seg(hi...)
+	w.seg("NM1", "PW", "2")
+	w.address("pickup", amb.Origin.Address)
+	if amb.Transported {
+		w.seg("NM1", "45", "2", w.text("drop-off name", amb.Destination.Name, 60))
+		w.address("drop-off", amb.Destination.Address)
+	}
+
+	// Other payers
+	for _, o := range c.OtherPayers {
+		og := ""
+		if o.GroupNumber != "" {
+			og = w.text("group number", o.GroupNumber, 50)
+		}
+		w.seg("SBR", o.Position, o.Relationship, og, "", "", "", "", "", o.FilingCode)
+		if a := o.Adjudication; a != nil {
+			paid := int64(0)
+			for _, l := range a.Lines {
+				paid += l.PaidCents
+			}
+			w.seg("AMT", "D", engine.Dollars(paid))
+		}
+		w.seg("OI", "", "", assigns, "", "", c.ReleaseCode)
+		w.person("IL", o.Subscriber, "MI", w.text("other member ID", o.MemberID, 80))
+		w.address("other policy holder", o.Subscriber.Address)
+		w.seg("NM1", "PR", "2", w.text("other payer name", o.Name, 60), "", "", "", "", "PI", w.text("other payer ID", o.OfficeAllyID, 80))
+	}
+
+	// Lines
+	point := "1"
+	for i := 2; i <= len(c.Diagnoses) && i <= 4; i++ {
+		point += fmt.Sprintf(":%d", i)
+	}
+	for i, l := range c.Lines {
+		code := "HC:" + strings.Join(append([]string{l.HCPCS}, l.Modifiers...), ":")
+		w.seg("LX", fmt.Sprint(i+1))
+		w.seg("SV1", code, engine.Dollars(l.ChargeCents), "UN", l.Units.String(), "", "", point)
+		w.seg("DTP", "472", "D8", c.DateOfService.Compact())
+		if amb.PatientsOnBoard > 1 {
+			w.seg("QTY", "PT", fmt.Sprint(amb.PatientsOnBoard))
+		}
+		w.seg("REF", "6R", fmt.Sprintf("%s-%d", c.ClaimID, i+1))
+		for _, o := range c.OtherPayers {
+			if o.Adjudication == nil {
+				continue
+			}
+			a := o.Adjudication.Lines[i]
+			w.seg("SVD", o.OfficeAllyID, engine.Dollars(a.PaidCents), code, "", l.Units.String())
+			groups, by := []string{}, map[string][]string{}
+			for _, adj := range a.Adjustments {
+				if by[adj.Group] == nil {
+					groups = append(groups, adj.Group)
+				} else {
+					by[adj.Group] = append(by[adj.Group], "") // no quantity
+				}
+				by[adj.Group] = append(by[adj.Group], adj.Reason, engine.Dollars(adj.AmountCents))
+				if len(by[adj.Group]) > 17 && w.err == nil {
+					w.err = fmt.Errorf("an earlier payer gave more than six adjustments of one kind")
+				}
+			}
+			for _, g := range groups {
+				w.seg(append([]string{"CAS", g}, by[g]...)...)
+			}
+			w.seg("DTP", "573", "D8", o.Adjudication.Date.Compact())
+		}
+	}
+	w.seg("SE", fmt.Sprint(w.count+1), s.SetControl)
+}

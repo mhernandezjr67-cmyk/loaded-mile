@@ -1,0 +1,198 @@
+// Package flow runs a claim from "ready" to "the payer has it": it sends files,
+// reads what comes back, corrects the refusals it can prove, and hands the rest
+// to a person with a plain reason.
+package flow
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"loadedmile/claims/engine"
+	"loadedmile/claims/x12"
+)
+
+// Where a claim stands.
+const (
+	Sending      = "sending"      // written down just before the upload starts
+	Sent         = "sent"         // delivered, no answer yet
+	Received     = "received"     // its format passed
+	ClearingTook = "at_payer"     // the clearinghouse passed it on
+	PayerTook    = "accepted"     // the payer accepted it for processing
+	WasRejected  = "rejected"     // refused, and a correction is about to be tried
+	NeedsPerson  = "needs_person" // stopped, with a reason
+)
+
+// State is everything remembered between runs, kept in one JSON file.
+type State struct {
+	NextControl int                `json:"next_control"`
+	Claims      map[string]*Record `json:"claims"`
+	Files       map[string]*Sheet  `json:"files"`   // by our own file name
+	Replies     map[string]string  `json:"replies"` // reply file name to what we did with it
+	Log         []Event            `json:"log"`
+}
+
+// Record is one claim and every time it was sent.
+type Record struct {
+	ClaimID  string          `json:"claim_id"`
+	AgencyID string          `json:"agency_id"`
+	TripID   string          `json:"trip_id"`
+	Status   string          `json:"status"`
+	Reason   string          `json:"reason,omitempty"`
+	Sources  []engine.Source `json:"sources,omitempty"`
+	Attempts []*Attempt      `json:"attempts"`
+}
+
+func (r *Record) last() *Attempt { return r.Attempts[len(r.Attempts)-1] }
+
+// Attempt is one sending of a claim.
+type Attempt struct {
+	FileName   string        `json:"file_name"`
+	SetControl string        `json:"set_control"`
+	BatchRef   string        `json:"batch_ref"`
+	SentAt     string        `json:"sent_at"`
+	Changes    []Change      `json:"changes,omitempty"` // what was corrected before this sending
+	Why        string        `json:"why,omitempty"`
+	Answers    []Answer      `json:"answers"`
+	Claim      *engine.Claim `json:"claim"`
+}
+
+// Answer is one reply about one attempt.
+type Answer struct {
+	Reply   string           `json:"reply_file"`
+	Kind    string           `json:"kind"`
+	From    string           `json:"from"`
+	Status  string           `json:"status"`
+	Codes   []x12.StatusCode `json:"codes,omitempty"`
+	Errors  []x12.FieldError `json:"errors,omitempty"`
+	Message string           `json:"message"`
+}
+
+// Change is one field that differs from the last sending.
+type Change struct {
+	Field  string `json:"field"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+// Sheet is one file we made.
+type Sheet struct {
+	Control  string   `json:"control_number"`
+	FileID   string   `json:"office_ally_file_id,omitempty"`
+	ClaimIDs []string `json:"claim_ids"`
+}
+
+// Event is one line of the history.
+type Event struct {
+	At      string `json:"at"`
+	ClaimID string `json:"claim_id,omitempty"`
+	What    string `json:"what"`
+}
+
+func newState() *State {
+	return &State{NextControl: 1, Claims: map[string]*Record{}, Files: map[string]*Sheet{}, Replies: map[string]string{}, Log: []Event{}}
+}
+
+// Store keeps the state on disk and lets one run at a time touch it.
+type Store struct {
+	Path string
+	lock string
+	*State
+}
+
+// OpenStore reads the state file, or starts a new one.
+func OpenStore(path string) (*Store, error) {
+	s := &Store{Path: path, lock: path + ".lock", State: newState()}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(s.lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("another run is using %s. If none is, delete %s and try again", path, s.lock)
+		}
+		return nil, err
+	}
+	f.Close()
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(raw, s.State)
+	} else if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	if err != nil {
+		os.Remove(s.lock)
+		return nil, fmt.Errorf("could not read %s: %w", path, err)
+	}
+	// A run that stopped halfway through an upload leaves this mark. Nobody
+	// knows whether the file arrived, so it must not simply go again.
+	for _, r := range s.Claims {
+		if r.Status == Sending {
+			r.stop("The last run stopped during the upload, so this claim may or may not have arrived. Ask Office Ally whether it has file "+r.last().FileName+".", "office-ally")
+		}
+	}
+	return s, nil
+}
+
+// Save replaces the file in one step, so a crash leaves the old one whole.
+func (s *Store) Save() error {
+	raw, err := json.MarshalIndent(s.State, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := s.Path + ".new"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(raw); err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.Path)
+}
+
+// Close lets the next run in.
+func (s *Store) Close() { os.Remove(s.lock) }
+
+func (s *State) note(at time.Time, claimID, what string) {
+	for i := len(s.Log) - 1; i >= 0; i-- {
+		if s.Log[i].ClaimID == claimID {
+			if s.Log[i].What == what {
+				return // nothing new since last time
+			}
+			break
+		}
+	}
+	s.Log = append(s.Log, Event{at.UTC().Format(time.RFC3339), claimID, what})
+}
+
+func (r *Record) stop(why string, src ...string) {
+	r.Status, r.Reason, r.Sources = NeedsPerson, why, engine.Src(src...)
+}
+
+// History turns the state into the list the duplicate and repeating trip rules read.
+func (s *State) History() []engine.PriorClaim {
+	out := []engine.PriorClaim{}
+	for _, r := range s.Claims {
+		if len(r.Attempts) == 0 {
+			continue
+		}
+		c := r.last().Claim
+		p := engine.PriorClaim{ClaimID: r.ClaimID, AgencyID: r.AgencyID, TripID: r.TripID, MemberID: c.Payer.MemberID, NPI: c.Agency.NPI, DateOfService: c.DateOfService,
+			HCPCS: c.Lines[0].HCPCS, RouteModifier: c.Lines[0].Modifiers[0], TotalCents: c.TotalCents, Status: r.Status}
+		if r.Status == WasRejected {
+			p.Status = "being_corrected" // Poll owns it, so Send must leave it alone
+		}
+		out = append(out, p)
+	}
+	return out
+}

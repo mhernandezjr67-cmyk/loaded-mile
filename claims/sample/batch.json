@@ -1,0 +1,640 @@
+{
+  "as_of": "2026-12-30",
+  "test_data": true,
+  "agencies": [
+    {
+      "agency_id": "BAY",
+      "name": "Bayline EMS",
+      "npi": "9000000015",
+      "tax_id": "00-1234567",
+      "address": {
+        "street": "12 Dock St",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77089-0001"
+      },
+      "institution_based": false,
+      "accepts_assignment": true,
+      "als_procedures": [
+        "IV access",
+        "Cardiac monitor"
+      ],
+      "bls_procedures": [
+        "Splinting",
+        "Vital signs"
+      ],
+      "prices_cents": {
+        "A0425": 2200,
+        "A0426": 110000,
+        "A0427": 165000,
+        "A0428": 87500,
+        "A0429": 115000,
+        "A0433": 195000,
+        "A0434": 230000
+      },
+      "map_tolerance_percent": 15
+    }
+  ],
+  "trips": [
+    {
+      "agency_id": "BAY",
+      "trip_id": "2001",
+      "date_of_service": "2026-12-21",
+      "pickup_time": "09:05",
+      "dropoff_time": "09:41",
+      "vehicle": "ground",
+      "outcome": "transported",
+      "patient": {
+        "last_name": "Pickering",
+        "first_name": "Dale",
+        "birth_date": "1944-07-15",
+        "sex": "M",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "medicare_basis": "age"
+      },
+      "patients_on_board": 1,
+      "call": {
+        "emergency_line": true,
+        "immediate_response": true
+      },
+      "crew": [
+        {
+          "name": "J. Okafor",
+          "level": "paramedic"
+        },
+        {
+          "name": "T. Lindqvist",
+          "level": "emt"
+        }
+      ],
+      "care": {
+        "procedures": [
+          {
+            "name": "IV access",
+            "done_by": "J. Okafor"
+          },
+          {
+            "name": "Cardiac monitor",
+            "done_by": "J. Okafor"
+          }
+        ],
+        "medications": []
+      },
+      "origin": {
+        "kind": "residence",
+        "name": "Residence",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "is_patients_home": true
+      },
+      "destination": {
+        "kind": "hospital",
+        "name": "St. Brendan Medical Center",
+        "address": {
+          "street": "4100 Heron Bay Ln",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77030"
+        }
+      },
+      "nearest_appropriate": true,
+      "mileage": {
+        "odometer_at_pickup": 48210.2,
+        "odometer_at_destination": 48219.6,
+        "charted_miles": 9.4
+      },
+      "necessity": {
+        "why_other_transport_unsafe": "hip pain after a fall, unable to stand",
+        "moved_by_stretcher": true
+      },
+      "diagnoses": [
+        "M25.551"
+      ],
+      "signature": {
+        "kind": "patient",
+        "signed_date": "2026-12-21",
+        "authorizes_billing": true,
+        "assigns_benefits": true,
+        "releases_information": true
+      },
+      "payers": [
+        {
+          "kind": "medicare",
+          "name": "Medicare Part B",
+          "office_ally_payer_id": "T0001",
+          "member_id": "0F62-HN3-DA80",
+          "active_on_date_of_service": true
+        }
+      ],
+      "draft": {
+        "hcpcs": "A0429",
+        "modifiers": [
+          "SH"
+        ],
+        "mileage_units": 10
+      }
+    },
+    {
+      "agency_id": "BAY",
+      "trip_id": "2002",
+      "date_of_service": "2026-12-21",
+      "pickup_time": "09:05",
+      "dropoff_time": "09:41",
+      "vehicle": "ground",
+      "outcome": "transported",
+      "patient": {
+        "last_name": "Broussard",
+        "first_name": "Corinne",
+        "birth_date": "1949-05-18",
+        "sex": "F",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "medicare_basis": "age"
+      },
+      "patients_on_board": 1,
+      "call": {
+        "emergency_line": true,
+        "immediate_response": true
+      },
+      "crew": [
+        {
+          "name": "J. Okafor",
+          "level": "paramedic"
+        },
+        {
+          "name": "T. Lindqvist",
+          "level": "emt"
+        }
+      ],
+      "care": {
+        "procedures": [
+          {
+            "name": "Splinting",
+            "done_by": "T. Lindqvist"
+          }
+        ],
+        "medications": []
+      },
+      "origin": {
+        "kind": "residence",
+        "name": "Residence",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "is_patients_home": true
+      },
+      "destination": {
+        "kind": "hospital",
+        "name": "St. Brendan Medical Center",
+        "address": {
+          "street": "4100 Heron Bay Ln",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77030"
+        }
+      },
+      "nearest_appropriate": true,
+      "mileage": {
+        "odometer_at_pickup": 48210.2,
+        "odometer_at_destination": 48219.6,
+        "charted_miles": 9.4
+      },
+      "necessity": {
+        "why_other_transport_unsafe": "hip pain after a fall, unable to stand",
+        "moved_by_stretcher": true
+      },
+      "diagnoses": [
+        "M25.551"
+      ],
+      "signature": {
+        "kind": "patient",
+        "signed_date": "2026-12-21",
+        "authorizes_billing": true,
+        "assigns_benefits": true,
+        "releases_information": true
+      },
+      "payers": [
+        {
+          "kind": "medicare",
+          "name": "Medicare Part B",
+          "office_ally_payer_id": "T0001",
+          "member_id": "0D97-QG2-VU45",
+          "active_on_date_of_service": true
+        }
+      ]
+    },
+    {
+      "agency_id": "BAY",
+      "trip_id": "2003",
+      "date_of_service": "2026-12-21",
+      "pickup_time": "09:05",
+      "dropoff_time": "09:41",
+      "vehicle": "ground",
+      "outcome": "transported",
+      "patient": {
+        "last_name": "Ibarra",
+        "first_name": "Yolanda",
+        "birth_date": "1951-11-22",
+        "sex": "F",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "medicare_basis": "age"
+      },
+      "patients_on_board": 1,
+      "call": {
+        "emergency_line": true,
+        "immediate_response": true
+      },
+      "crew": [
+        {
+          "name": "J. Okafor",
+          "level": "paramedic"
+        },
+        {
+          "name": "T. Lindqvist",
+          "level": "emt"
+        }
+      ],
+      "care": {
+        "procedures": [
+          {
+            "name": "Splinting",
+            "done_by": "T. Lindqvist"
+          }
+        ],
+        "medications": []
+      },
+      "origin": {
+        "kind": "residence",
+        "name": "Residence",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "is_patients_home": true
+      },
+      "destination": {
+        "kind": "hospital",
+        "name": "St. Brendan Medical Center",
+        "address": {
+          "street": "4100 Heron Bay Ln",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77030"
+        }
+      },
+      "nearest_appropriate": true,
+      "mileage": {
+        "odometer_at_pickup": 48210.2,
+        "odometer_at_destination": 48219.6,
+        "charted_miles": 9.4
+      },
+      "necessity": {
+        "why_other_transport_unsafe": "hip pain after a fall, unable to stand",
+        "moved_by_stretcher": true
+      },
+      "diagnoses": [
+        "M25.551"
+      ],
+      "signature": {
+        "kind": "patient",
+        "signed_date": "2026-12-21",
+        "authorizes_billing": true,
+        "assigns_benefits": true,
+        "releases_information": true
+      },
+      "payers": [
+        {
+          "kind": "medicare",
+          "name": "Medicare Part B",
+          "office_ally_payer_id": "T0001",
+          "member_id": "0P52-HT9-NK71",
+          "active_on_date_of_service": true
+        }
+      ]
+    },
+    {
+      "agency_id": "BAY",
+      "trip_id": "2004",
+      "date_of_service": "2026-12-21",
+      "pickup_time": "09:05",
+      "dropoff_time": "09:41",
+      "vehicle": "ground",
+      "outcome": "transported",
+      "patient": {
+        "last_name": "Rutledge",
+        "first_name": "Floyd",
+        "birth_date": "1946-09-04",
+        "sex": "M",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "medicare_basis": "age",
+        "facility_resident": true,
+        "under_physician_care": true
+      },
+      "patients_on_board": 1,
+      "call": {
+        "emergency_line": false,
+        "scheduled": true,
+        "repetitive": false
+      },
+      "crew": [
+        {
+          "name": "J. Okafor",
+          "level": "paramedic"
+        },
+        {
+          "name": "T. Lindqvist",
+          "level": "emt"
+        }
+      ],
+      "care": {
+        "procedures": [
+          {
+            "name": "Splinting",
+            "done_by": "T. Lindqvist"
+          }
+        ],
+        "medications": []
+      },
+      "origin": {
+        "kind": "hospital",
+        "name": "St. Brendan Medical Center",
+        "address": {
+          "street": "4100 Heron Bay Ln",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77030"
+        }
+      },
+      "destination": {
+        "kind": "skilled_nursing",
+        "name": "Ridgeline Skilled Nursing",
+        "address": {
+          "street": "720 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77060"
+        }
+      },
+      "nearest_appropriate": true,
+      "mileage": {
+        "odometer_at_pickup": 48210.2,
+        "odometer_at_destination": 48219.6,
+        "charted_miles": 9.4
+      },
+      "necessity": {
+        "why_other_transport_unsafe": "hip pain after a fall, unable to stand",
+        "moved_by_stretcher": true
+      },
+      "diagnoses": [
+        "M25.551"
+      ],
+      "signature": {
+        "kind": "patient",
+        "signed_date": "2026-12-21",
+        "authorizes_billing": true,
+        "assigns_benefits": true,
+        "releases_information": true
+      },
+      "payers": [
+        {
+          "kind": "medicare",
+          "name": "Medicare Part B",
+          "office_ally_payer_id": "T0001",
+          "member_id": "0W18-JC5-MK63",
+          "active_on_date_of_service": true
+        }
+      ],
+      "snf_stay": {
+        "part_a_covered": false
+      },
+      "transport_reason": "nearest_facility",
+      "pcs": {
+        "signer_name": "D. Castellan",
+        "signer_role": "emt",
+        "signer_employer": "ambulance_company",
+        "signed_date": "2026-12-21",
+        "certifies_necessity": true
+      }
+    },
+    {
+      "agency_id": "BAY",
+      "trip_id": "2005",
+      "date_of_service": "2026-12-21",
+      "pickup_time": "09:05",
+      "dropoff_time": "09:41",
+      "vehicle": "ground",
+      "outcome": "transported",
+      "patient": {
+        "last_name": "Dinh",
+        "first_name": "Anh",
+        "birth_date": "1988-02-11",
+        "sex": "F",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        }
+      },
+      "patients_on_board": 1,
+      "call": {
+        "emergency_line": true,
+        "immediate_response": true
+      },
+      "crew": [
+        {
+          "name": "J. Okafor",
+          "level": "paramedic"
+        },
+        {
+          "name": "T. Lindqvist",
+          "level": "emt"
+        }
+      ],
+      "care": {
+        "procedures": [
+          {
+            "name": "Splinting",
+            "done_by": "T. Lindqvist"
+          }
+        ],
+        "medications": []
+      },
+      "origin": {
+        "kind": "residence",
+        "name": "Residence",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "is_patients_home": true
+      },
+      "destination": {
+        "kind": "hospital",
+        "name": "St. Brendan Medical Center",
+        "address": {
+          "street": "4100 Heron Bay Ln",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77030"
+        }
+      },
+      "nearest_appropriate": true,
+      "mileage": {
+        "odometer_at_pickup": 48210.2,
+        "odometer_at_destination": 48219.6,
+        "charted_miles": 9.4
+      },
+      "necessity": {
+        "why_other_transport_unsafe": "hip pain after a fall, unable to stand",
+        "moved_by_stretcher": true
+      },
+      "diagnoses": [
+        "M25.551"
+      ],
+      "signature": {
+        "kind": "patient",
+        "signed_date": "2026-12-21",
+        "authorizes_billing": true,
+        "assigns_benefits": true,
+        "releases_information": true
+      },
+      "payers": [
+        {
+          "kind": "texas_medicaid",
+          "name": "Texas Medicaid",
+          "office_ally_payer_id": "T0002",
+          "member_id": "012345678",
+          "active_on_date_of_service": true
+        }
+      ]
+    },
+    {
+      "agency_id": "BAY",
+      "trip_id": "2006",
+      "date_of_service": "2026-12-21",
+      "pickup_time": "09:05",
+      "dropoff_time": "09:41",
+      "vehicle": "ground",
+      "outcome": "no_transport",
+      "patient": {
+        "last_name": "Jessup",
+        "first_name": "Otis",
+        "birth_date": "1948-03-09",
+        "sex": "M",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "medicare_basis": "age"
+      },
+      "patients_on_board": 1,
+      "call": {
+        "emergency_line": true,
+        "immediate_response": true
+      },
+      "crew": [
+        {
+          "name": "J. Okafor",
+          "level": "paramedic"
+        },
+        {
+          "name": "T. Lindqvist",
+          "level": "emt"
+        }
+      ],
+      "care": {
+        "procedures": [
+          {
+            "name": "Splinting",
+            "done_by": "T. Lindqvist"
+          }
+        ],
+        "medications": []
+      },
+      "origin": {
+        "kind": "residence",
+        "name": "Residence",
+        "address": {
+          "street": "2716 Juniper Pass",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77089"
+        },
+        "is_patients_home": true
+      },
+      "destination": {
+        "kind": "hospital",
+        "name": "St. Brendan Medical Center",
+        "address": {
+          "street": "4100 Heron Bay Ln",
+          "city": "Houston",
+          "state": "TX",
+          "zip": "77030"
+        }
+      },
+      "nearest_appropriate": true,
+      "mileage": {
+        "odometer_at_pickup": 48210.2,
+        "odometer_at_destination": 48219.6,
+        "charted_miles": 9.4
+      },
+      "necessity": {
+        "why_other_transport_unsafe": "hip pain after a fall, unable to stand",
+        "moved_by_stretcher": true
+      },
+      "diagnoses": [
+        "M25.551"
+      ],
+      "signature": {
+        "kind": "patient",
+        "signed_date": "2026-12-21",
+        "authorizes_billing": true,
+        "assigns_benefits": true,
+        "releases_information": true
+      },
+      "payers": [
+        {
+          "kind": "medicare",
+          "name": "Medicare Part B",
+          "office_ally_payer_id": "T0001",
+          "member_id": "0K41-RT7-WE29",
+          "active_on_date_of_service": true
+        }
+      ]
+    }
+  ],
+  "history": []
+}

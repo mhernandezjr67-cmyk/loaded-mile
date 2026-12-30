@@ -1,0 +1,372 @@
+package x12_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"loadedmile/claims/engine"
+	"loadedmile/claims/sample"
+	"loadedmile/claims/x12"
+)
+
+var when = time.Date(2026, 12, 30, 14, 5, 0, 0, time.UTC)
+
+func envelope() x12.Envelope {
+	return x12.Envelope{Sender: x12.Sender{ID: "PRETENDBILL", Name: "Pretend Billing", ContactName: "Pat Example", ContactPhone: "(555) 555-0100"}, Control: 7, Time: when, Test: true}
+}
+
+func claims(t *testing.T) []*engine.Claim {
+	t.Helper()
+	out := []*engine.Claim{}
+	for _, r := range sample.Batch().Check().Results {
+		if r.Claim != nil {
+			out = append(out, r.Claim)
+		}
+	}
+	return out
+}
+
+func write(t *testing.T, cs ...*engine.Claim) string {
+	t.Helper()
+	o, err := x12.Write(envelope(), cs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(o.Body)
+}
+
+// The whole file for one claim, segment by segment, so any change is noticed.
+func TestWholeFile(t *testing.T) {
+	c := claims(t)[0]
+	got := strings.ReplaceAll(write(t, c), "~", "~\n")
+	want := `ISA*00*          *00*          *ZZ*PRETENDBILL    *ZZ*330897513      *261230*1405*^*00501*000000007*0*T*:~
+GS*HC*PRETENDBILL*OA*20261230*1405*7*X*005010X222A1~
+ST*837*0001*005010X222A1~
+BHT*0019*00*000000007-0001*20261230*1405*CH~
+NM1*41*2*PRETEND BILLING*****46*PRETENDBILL~
+PER*IC*PAT EXAMPLE*TE*5555550100~
+NM1*40*2*OFFICE ALLY*****46*330897513~
+HL*1**20*1~
+NM1*85*2*BAYLINE EMS*****XX*9000000015~
+N3*12 DOCK ST~
+N4*HOUSTON*TX*770890001~
+REF*EI*001234567~
+HL*2*1*22*0~
+SBR*P*18*******MB~
+NM1*IL*1*PICKERING*DALE****MI*0F62HN3DA80~
+N3*2716 JUNIPER PASS~
+N4*HOUSTON*TX*77089~
+DMG*D8*19440715*M~
+NM1*PR*2*MEDICARE PART B*****PI*T0001~
+CLM*` + c.ClaimID + `*1856.8***41:B:1*Y*A*Y*Y~
+CR1****A*DH*9.4~
+CRC*07*Y*04*06*09~
+HI*ABK:M25551~
+NM1*PW*2~
+N3*2716 JUNIPER PASS~
+N4*HOUSTON*TX*77089~
+NM1*45*2*ST. BRENDAN MEDICAL CENTER~
+N3*4100 HERON BAY LN~
+N4*HOUSTON*TX*77030~
+LX*1~
+SV1*HC:A0427:RH*1650*UN*1***1~
+DTP*472*D8*20261221~
+REF*6R*` + c.ClaimID + `-1~
+LX*2~
+SV1*HC:A0425:RH*206.8*UN*9.4***1~
+DTP*472*D8*20261221~
+REF*6R*` + c.ClaimID + `-2~
+SE*36*0001~
+GE*1*7~
+IEA*1*000000007~
+`
+	if got != want {
+		g, w := strings.Split(got, "\n"), strings.Split(want, "\n")
+		for i := range w {
+			if i >= len(g) || g[i] != w[i] {
+				t.Fatalf("line %d\n got %s\nwant %s", i+1, g[min(i, len(g)-1)], w[i])
+			}
+		}
+		t.Fatal("extra lines at the end")
+	}
+}
+
+func contains(t *testing.T, body string, wants ...string) {
+	t.Helper()
+	for _, w := range wants {
+		if !strings.Contains(body, w+"~") {
+			t.Errorf("missing %s in\n%s", w, strings.ReplaceAll(body, "~", "~\n"))
+		}
+	}
+}
+
+func TestEveryOptionalPart(t *testing.T) {
+	c := *claims(t)[0]
+	c.Authorization, c.PCSNote = "TESTUTN0001", "PCS ON FILE 20261220"
+	c.Accident = &engine.Accident{Kind: "auto", Date: "2026-12-20", State: "TX"}
+	c.Diagnoses = []string{"M25551", "R55", "R42", "R11", "R10"}
+	c.Ambulance.WeightLb, c.Ambulance.PatientsOnBoard = 180, 2
+	c.Agency.Taxonomy, c.Patient.MiddleName = "341600000X", "Ray"
+	c.Payer.GroupNumber = "GRP1"
+	contains(t, write(t, &c), "REF*G1*TESTUTN0001", "NTE*CER*PCS ON FILE 20261220", "DTP*439*D8*20261220", "HI*ABK:M25551*ABF:R55*ABF:R42*ABF:R11*ABF:R10", "CR1*LB*180**A*DH*9.4",
+		"QTY*PT*2", "PRV*BI*PXC*341600000X", "SBR*P*18*GRP1******MB", "SV1*HC:A0427:RH*1650*UN*1***1:2:3:4")
+	if !strings.Contains(write(t, &c), "*Y*A*Y*Y**AA:::TX~") {
+		t.Error("the accident code is wrong")
+	}
+
+	// The patient is covered through someone else.
+	c = *claims(t)[0]
+	c.Payer.Relationship = "01"
+	c.Payer.Subscriber = engine.ClaimPerson{LastName: "Pickering", FirstName: "Marjorie", BirthDate: "1946-01-02", Sex: "F", Address: c.Patient.Address}
+	c.Patient.DeathDate = "2026-12-21"
+	contains(t, write(t, &c), "HL*2*1*22*1", "SBR*P********MB", "NM1*IL*1*PICKERING*MARJORIE****MI*0F62HN3DA80", "HL*3*2*23*0", "PAT*01****D8*20261221", "NM1*QC*1*PICKERING*DALE")
+
+	// An earlier payer has paid, with two adjustments in one group.
+	c = *claims(t)[0]
+	first := c.Payer
+	first.Name, first.OfficeAllyID, first.MemberID, first.FilingCode, first.Position = "Job Plan", "T0009", "0JOB1", "CI", "P"
+	first.Adjudication = &engine.Adjudication{Date: "2026-12-28", Lines: []engine.AdjudicatedLine{
+		{HCPCS: "A0427", PaidCents: 100000, Adjustments: []engine.Adjustment{{Group: "CO", Reason: "45", AmountCents: 40000}, {Group: "CO", Reason: "97", AmountCents: 5000}, {Group: "PR", Reason: "2", AmountCents: 20000}}},
+		{HCPCS: "A0425", PaidCents: 20680}}}
+	c.OtherPayers = []engine.ClaimPayer{first}
+	c.Payer.Position, c.Payer.InsuranceType = "S", "12"
+	contains(t, write(t, &c), "SBR*S*18***12****MB", "SBR*P*18*******CI", "AMT*D*1206.8", "OI***Y***Y", "NM1*PR*2*JOB PLAN*****PI*T0009", "SVD*T0009*1000*HC:A0427:RH**1", "CAS*CO*45*400**97*50", "CAS*PR*2*200", "SVD*T0009*206.8*HC:A0425:RH**9.4", "DTP*573*D8*20261228")
+
+	// Died before loading: no trip details, no mileage.
+	c = *claims(t)[0]
+	c.Lines = []engine.ClaimLine{{HCPCS: "A0429", Modifiers: []string{"QL"}, Units: 1000, ChargeCents: 115000}}
+	c.TotalCents, c.Ambulance.Transported, c.Patient.DeathDate = 115000, false, "2026-12-21"
+	body := write(t, &c)
+	contains(t, body, "SV1*HC:A0429:QL*1150*UN*1***1", "PAT*****D8*20261221")
+	for _, no := range []string{"CR1*", "CRC*", "NM1*45*", "A0425"} {
+		if strings.Contains(body, no) {
+			t.Errorf("%s should not be there", no)
+		}
+	}
+}
+
+func TestNamesAreMadeSafe(t *testing.T) {
+	c := *claims(t)[0]
+	c.Patient.LastName, c.Payer.Subscriber.LastName = "Muñoz  Peña", "Muñoz  Peña"
+	contains(t, write(t, &c), "NM1*IL*1*MUNOZ PENA*DALE****MI*0F62HN3DA80")
+	for _, bad := range []string{"Pick~ering", "Pick*ering", "Pick:ering", "Pick^ering", "李", "", strings.Repeat("A", 61)} {
+		c.Payer.Subscriber.LastName = bad
+		if _, err := x12.Write(envelope(), []*engine.Claim{&c}); err == nil {
+			t.Errorf("accepted the last name %q", bad)
+		}
+	}
+}
+
+func TestWriterRefusals(t *testing.T) {
+	c := claims(t)[0]
+	for name, f := range map[string]func(*x12.Envelope, *engine.Claim){
+		"control 0": func(e *x12.Envelope, _ *engine.Claim) { e.Control = 0 }, "control too big": func(e *x12.Envelope, _ *engine.Claim) { e.Control = 1_000_000_000 },
+		"sender": func(e *x12.Envelope, _ *engine.Claim) { e.Sender.ID = "a*b" }, "phone": func(e *x12.Envelope, _ *engine.Claim) { e.Sender.ContactPhone = "12" },
+		"test claim in a real file": func(e *x12.Envelope, _ *engine.Claim) { e.Test = false }, "total wrong": func(_ *x12.Envelope, c *engine.Claim) { c.TotalCents++ },
+		"agency ZIP": func(_ *x12.Envelope, c *engine.Claim) { c.Agency.Address.Zip = "77089" }, "no diagnosis": func(_ *x12.Envelope, c *engine.Claim) { c.Diagnoses = nil },
+	} {
+		e, copy := envelope(), *c
+		f(&e, &copy)
+		if _, err := x12.Write(e, []*engine.Claim{&copy}); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	if _, err := x12.Write(envelope(), nil); err == nil {
+		t.Error("an empty file was accepted")
+	}
+	if _, err := x12.Write(envelope(), []*engine.Claim{c, c}); err == nil {
+		t.Error("the same claim twice was accepted")
+	}
+}
+
+func TestDamagedFilesAreRefused(t *testing.T) {
+	good := write(t, claims(t)...)
+	if _, err := x12.Parse([]byte(good)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := x12.Parse([]byte("\ufeff" + strings.ReplaceAll(good, "~", "~\r\n"))); err != nil {
+		t.Error("line breaks should be fine:", err)
+	}
+	for n := 0; n < len(good)-1; n += 7 { // cut anywhere
+		if _, err := x12.Parse([]byte(good[:n])); err == nil {
+			t.Fatalf("a file cut at %d of %d was accepted", n, len(good))
+		}
+	}
+	for _, seg := range []string{"SE*", "GE*", "GS*", "ST*837*0002", "HL*1", "IEA*"} { // drop one segment
+		i := strings.Index(good, "~"+seg)
+		j := i + 1 + strings.Index(good[i+1:], "~")
+		if _, err := x12.Parse([]byte(good[:i] + good[j:])); err == nil {
+			t.Errorf("a file without %s was accepted", seg)
+		}
+	}
+	for _, s := range []string{good + good, good + "ST*1~", strings.Replace(good, "ISA*00", "ISA|00", 1)} {
+		if _, err := x12.Parse([]byte(s)); err == nil {
+			t.Error("a strange file was accepted")
+		}
+	}
+}
+
+const isa = "ISA*00*          *00*          *ZZ*330897513      *ZZ*PRETENDBILL    *261230*1500*^*00501*000000001*0*T*:~"
+
+func wrap(kind, version string, segs string) []byte {
+	n := strings.Count(segs, "~") + 2
+	return []byte(isa + "GS*" + kind + "*OA*PRETENDBILL*20261230*1500*1*X*" + version + "~ST*" + map[string]string{"FA": "999", "HN": "277"}[kind] + "*0001*" + version + "~" + segs + "SE*" + itoa(n) + "*0001~GE*1*1~IEA*1*000000001~")
+}
+
+func itoa(n int) string {
+	if n < 10 {
+		return string(rune('0' + n))
+	}
+	return itoa(n/10) + itoa(n%10)
+}
+
+func read(t *testing.T, name string, body []byte) *x12.Reply {
+	t.Helper()
+	r, err := x12.Read(name, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func Test999(t *testing.T) {
+	r := read(t, "7_PRETENDBILL_OATEST_837P_000000007.837_999.999", wrap("FA", "005010X231A1",
+		"AK1*HC*7*005010X222A1~AK2*837*0001~IK5*A~AK2*837*0002~IK3*N4*17*2010BA*8~IK4*3*116*4*7~IK4*1*19*1~IK5*R*5~AK2*837*0003~IK5*E~AK2*837*0004~AK9*P*4*4*2~"))
+	want := []string{x12.Received, x12.Rejected, x12.Received, x12.Unclear}
+	for i, w := range want {
+		if o := r.Outcomes[i]; o.Status != w || o.GroupControl != "7" {
+			t.Errorf("set %d: %+v", i+1, o)
+		}
+	}
+	if e := r.Outcomes[1].Errors; len(e) != 2 || e[0].Loop != "2010BA" || e[0].Element != "3" || e[0].Value != "7" || e[1].Element != "1" {
+		t.Errorf("%+v", e)
+	}
+	if r.Kind != "999" || r.FileID != "7" {
+		t.Errorf("%+v", r)
+	}
+	for _, c := range []struct{ segs, want string }{
+		{"AK1*HC*7~AK9*R*1*1*0~", x12.Rejected}, {"AK1*HC*7~AK9*A*1*1*1~", x12.Received}, {"AK1*HC*7~AK9*Q*1*1*1~", x12.Unclear},
+		{"AK1*HC*7~AK2*837*0001~IK5*A~AK9*R*1*1*0~", x12.Unclear}, {"AK1*HC*7~AK2*837*0001~IK5*Z~AK9*A*1*1*1~", x12.Unclear},
+	} {
+		if o := read(t, "x", wrap("FA", "005010X231A1", c.segs)).Outcomes[0]; o.Status != c.want {
+			t.Errorf("%s gave %s", c.segs, o.Status)
+		}
+	}
+}
+
+func TestTA1(t *testing.T) {
+	for code, want := range map[string]string{"A": x12.Received, "E": x12.Received, "R": x12.Rejected, "?": x12.Unclear} {
+		r := read(t, "x", []byte(isa+"TA1*000000007*261230*1405*"+code+"*025~IEA*0*000000001~"))
+		if o := r.Outcomes[0]; r.Kind != "TA1" || o.Status != want || o.InterchangeControl != "000000007" || o.Codes[0].Code != "025" {
+			t.Errorf("%s: %+v", code, o)
+		}
+	}
+}
+
+func Test277CA(t *testing.T) {
+	head := "BHT*0085*08*1*20261230*1500*TH~HL*1**20*1~NM1*PR*2*PRETEND*****46*P~HL*2*1*21*1~NM1*41*2*X*****46*P~TRN*2*000000007-0001~"
+	pt := func(rest string) []byte {
+		return wrap("HN", "005010X214", head+"STC*A1:19:PR*20261230*WQ*1~HL*3*2*19*1~NM1*85*2*X*****XX*9~HL*4*3*PT~NM1*QC*1*A*B~TRN*2*LMABC~"+rest)
+	}
+	for _, c := range []struct{ name, rest, want string }{
+		{"accepted", "STC*A2:20:PR*20261230*WQ*1~REF*1K*P123~", x12.Accepted}, {"received", "STC*A1:19:PR*20261230*WQ*1~", x12.Received},
+		{"missing", "STC*A6:164:IL*20261230*U*1~", x12.Rejected}, {"invalid", "STC*A7:500:PW*20261230*U*1~", x12.Rejected}, {"returned", "STC*A3:54*20261230*U*1~", x12.Rejected}, {"related", "STC*A8:400*20261230*U*1~", x12.Rejected},
+		{"not found", "STC*A4:35*20261230*U*1~", x12.Unclear}, {"split", "STC*A5:0*20261230*WQ*1~", x12.Unclear}, {"unknown category", "STC*Z9:1*20261230*WQ*1~", x12.Unclear},
+		{"category and action argue", "STC*A7:500*20261230*WQ*1~", x12.Unclear}, {"action refuses, category accepts", "STC*A2:20*20261230*U*1~", x12.Unclear},
+		{"no status", "REF*1K*P~", x12.Unclear}, {"claim accepted but a line refused", "STC*A2:20*20261230*WQ*1~SVC*HC:A0427*1~STC*A7:453*20261230*U~", x12.Unclear},
+	} {
+		o := read(t, "x", pt(c.rest)).Outcomes[0]
+		if o.Status != c.want || o.ClaimID != "LMABC" || o.BatchRef != "000000007-0001" || o.Message == "" {
+			t.Errorf("%s: %+v", c.name, o)
+		}
+	}
+	o := read(t, "x", pt("STC*A7:164:IL*20261230*U*1******A7:158:IL*A7:21~")).Outcomes[0]
+	if len(o.Codes) != 3 || o.Codes[1].Code != "158" || o.Codes[1].Entity != "IL" || !strings.Contains(o.Message, "birth date") {
+		t.Errorf("%+v", o)
+	}
+	r := read(t, "x", wrap("HN", "005010X214", head+"STC*A3:24*20261230*U*1~"))
+	if len(r.Outcomes) != 1 || r.Outcomes[0].Status != x12.Rejected || r.Outcomes[0].BatchRef != "000000007-0001" || r.From != x12.FromPayer {
+		t.Errorf("batch refusal: %+v", r)
+	}
+	if _, err := x12.Read("x", wrap("HN", "005010X212", head)); err == nil {
+		t.Error("a claim status answer (276/277) was taken for a 277CA")
+	}
+}
+
+func row(fields ...any) string {
+	line := []rune(strings.Repeat(" ", 260))
+	for i := 0; i < len(fields); i += 2 {
+		copy(line[fields[i].(int)-1:], []rune(fields[i+1].(string)))
+	}
+	return strings.TrimRight(string(line), " ")
+}
+
+func TestOfficeAllyTextReports(t *testing.T) {
+	claim := func(n, id, errs string) string {
+		return row(1, n, 8, "5000000001", 38, "PICKERING,DALE", 122, id, 137, "900000001", 147, "T0001", 154, errs)
+	}
+	body := "File Summary\r\nTotal rejected claims: 1\r\n" + claim("1", "LMBEFORE", "") + "\r\nERROR CLAIM DETAIL\r\n" + claim("1", "LMBAD", "12,34") + "\r\nACCEPTED CLAIM DETAIL\r\n" + claim("2", "LMGOOD", "") + "\r\nPENDING CLAIM DETAIL\r\n" + claim("3", "LMWAIT", "") + "\r\nOTHER CLAIM DETAIL\r\n" + claim("4", "LMODD", "")
+	r := read(t, "FS_HCFA_700000001_IN_C.txt", []byte(body))
+	want := map[string]string{"LMBEFORE": x12.Unclear, "LMBAD": x12.Rejected, "LMGOOD": x12.Accepted, "LMWAIT": x12.Received, "LMODD": x12.Unclear}
+	if len(r.Outcomes) != len(want) || r.FileID != "700000001" || r.From != x12.FromClearinghouse {
+		t.Fatalf("%+v", r)
+	}
+	for _, o := range r.Outcomes {
+		if want[o.ClaimID] != o.Status {
+			t.Errorf("%+v", o)
+		}
+	}
+	if !strings.Contains(r.Outcomes[1].Message, "12,34") {
+		t.Error("the error text was lost")
+	}
+	line := func(id, st, msg string) string {
+		return row(5, "700000001", 15, "5000000001", 27, id, 42, "PICKERING,DALE", 62, "1856.8", 123, "REF1", 143, st, 153, msg)
+	}
+	r = read(t, "700000001_EDI_STATUS_20261230.txt", []byte(strings.Join([]string{"header", line("LMA", "ACCEPTED", "ok"), line("LMB", "REJECTED", "bad member"), line("LMC", "PENDED", "")}, "\n")))
+	if len(r.Outcomes) != 3 || r.Outcomes[0].Status != x12.Accepted || r.Outcomes[1].Status != x12.Rejected || r.Outcomes[1].Message != "bad member" || r.Outcomes[2].Status != x12.Unclear || r.From != x12.FromPayer {
+		t.Errorf("%+v", r.Outcomes)
+	}
+}
+
+func TestOtherFiles(t *testing.T) {
+	if r := read(t, "notes.txt", []byte("hello")); r.Kind != "unknown" {
+		t.Error(r.Kind)
+	}
+	if _, err := x12.Read("7_x.837_999.999", []byte(isa+"GS*FA")); err == nil {
+		t.Error("a cut 999 was accepted")
+	}
+}
+
+func FuzzRead(f *testing.F) {
+	f.Add("FS_HCFA_1_IN_C.txt", []byte("ERROR CLAIM DETAIL\n1"))
+	f.Add("1_EDI_STATUS_20261230.txt", []byte(strings.Repeat("1", 300)))
+	f.Add("x", wrap("HN", "005010X214", "HL*1**PT~STC*A7~TRN*2~STC~"))
+	f.Add("x", wrap("FA", "005010X231A1", "IK5*A~IK4~AK2~IK4~IK3~IK4~IK4~AK9~"))
+	f.Add("x", []byte(isa+"TA1~IEA*0*000000001~"))
+	f.Fuzz(func(t *testing.T, name string, body []byte) {
+		if r, err := x12.Read(name, body); err == nil && r == nil {
+			t.Error("no reply and no error")
+		}
+	})
+}
+
+// The licensed guide is not here, but CMS's own list is public. This compares the
+// checker's idea of the allowed values with the list when a copy is nearby.
+func TestAgainstCMSList(t *testing.T) {
+	path := os.Getenv("CMS_837P_EDITS")
+	if path == "" {
+		t.Skip("set CMS_837P_EDITS to a text copy of CMS Transmittal 1947 to run this")
+	}
+	raw, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{`2310E.NM101 must be "PW"`, `2310F.NM101 must be "45"`, `2300.CR105 must be "DH"`, `2300.CRC01 must be "07"`, `2300.CLM05-3 must be "1"`, `2000B.SBR09 must be "MB"`, `2400.QTY01 must be "PT"`} {
+		if !strings.Contains(string(raw), s) {
+			t.Errorf("CMS's list no longer says %s", s)
+		}
+	}
+}
