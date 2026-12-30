@@ -197,6 +197,10 @@ func (e *engine) claimWork(s *claimState) {
 			case e.protected(p, "medicaid", day), e.protected(p, "workers_comp", day):
 				note("other_coverage", "the patient has coverage that must be billed instead", true, l.none)
 				waiting += l.none
+			case e.billedLate(c) != "":
+				note("billed_too_late", lateWhy(e.billedLate(c)), true, l.none)
+				blocked += l.none
+				l.none = 0
 			case found || !none:
 				note("coverage_not_checked", "a self-pay bill needs a coverage search that found nothing", false, l.none)
 				waiting += l.none
@@ -276,6 +280,9 @@ func (e *engine) claimWork(s *claimState) {
 			to := p.GuarantorName
 			if to == "" {
 				to = p.FirstName + " " + p.LastName
+			}
+			if len(c.Coverages) == 0 {
+				e.prepared("first_bill:" + c.ClaimID)
 			}
 			sid := id("stm", c.ClaimID, fmt.Sprint(due))
 			e.out.Statements = append(e.out.Statements, Statement{StatementID: sid, AgencyID: c.AgencyID, ClaimID: c.ClaimID, PatientID: c.PatientID, BillTo: to, AmountCents: due, Lines: lines, PatientPaidCents: netPaid, PreparedOn: e.prepared(sid), Status: "prepared"})

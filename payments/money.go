@@ -112,6 +112,15 @@ func addDays(s string, n int) string {
 	return d.AddDate(0, 0, n).Format(layout)
 }
 
+// firstOfMonth is the first day of the nth month after a date.
+func firstOfMonth(s string, n int) string {
+	d, err := time.Parse(layout, s)
+	if err != nil {
+		return ""
+	}
+	return time.Date(d.Year(), d.Month()+time.Month(n), 1, 0, 0, 0, 0, time.UTC).Format(layout)
+}
+
 func daysBetween(a, b string) int {
 	x, e1 := time.Parse(layout, a)
 	y, e2 := time.Parse(layout, b)

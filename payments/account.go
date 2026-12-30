@@ -183,6 +183,57 @@ func (e *engine) protected(p *Patient, kind, day string) bool {
 	return false
 }
 
+// sinceTrip reports whether a protection was in force at any time from the trip
+// until now. One that has ended still counts: when a bankruptcy case closes, the
+// old debts are usually wiped out, not owed again.
+func (e *engine) sinceTrip(p *Patient, kind, day string) bool {
+	for _, x := range p.Protections {
+		if x.Kind == kind && x.From <= e.in.AsOf && (x.To == "" || x.To >= day) {
+			return true
+		}
+	}
+	return false
+}
+
+// billedLate returns the last day the first bill could go out, when nothing went
+// out by then. Texas bars charging a patient after that (Civil Practice and
+// Remedies Code 146.002 and 146.003): the first bill, to the health plan or the
+// patient, is due by the first day of the 11th month after the trip.
+func (e *engine) billedLate(c *Claim) string {
+	if !texasZip(c.PickupZip) {
+		return ""
+	}
+	day, first := "", ""
+	for _, l := range c.Lines {
+		if d := e.trip[l.TripID].ServiceDate; day == "" || d < day {
+			day = d
+		}
+	}
+	for _, v := range c.Coverages {
+		if v.SubmittedOn != "" && (first == "" || v.SubmittedOn < first) {
+			first = v.SubmittedOn
+		}
+	}
+	if first == "" { // no payer was billed, so the patient's own bill is the first one
+		first = e.st.Prepared["first_bill:"+c.ClaimID]
+	}
+	if first == "" {
+		first = e.in.AsOf
+	}
+	if by := firstOfMonth(day, 11); first > by {
+		return by
+	}
+	return ""
+}
+
+func lateWhy(by string) string {
+	return "the first bill had to go out by " + by + ", and Texas law does not let the patient be charged after that"
+}
+
+func texasZip(zip string) bool {
+	return len(zip) >= 5 && (zip[:2] >= "75" && zip[:2] <= "79" || zip[:3] == "733" || zip[:3] == "885")
+}
+
 // patientRule decides whether the patient legally owes one amount. The default
 // is no: an amount needs a rule that says yes. share is the deductible,
 // coinsurance or copay on an allowed service; anything else is a payer
@@ -196,16 +247,27 @@ func (e *engine) patientRule(s *lineState, a Adjustment, share bool) (verdict, r
 	if s.last < 0 {
 		return ask, "no_answer", "no payer has answered"
 	}
+	// Any payer on the claim counts, whatever its place in line.
+	medicare, medicaid := false, false
+	for _, v := range s.c.Coverages {
+		k := e.payer[v.PayerID].Kind
+		medicare = medicare || k == "medicare" || k == "medicare_advantage"
+		medicaid = medicaid || k == "medicaid"
+	}
 	kind := e.payer[s.c.Coverages[s.last].PayerID].Kind
-	first := e.payer[s.c.Coverages[0].PayerID].Kind
-	medicare := first == "medicare" || first == "medicare_advantage"
-	if kind == "medicaid" || first == "medicaid" || e.protected(p, "medicaid", day) {
+	if medicaid || e.protected(p, "medicaid", day) {
 		return never, "medicaid", "the patient had Medicaid on the trip date, and Medicaid's payment is payment in full"
 	}
 	if kind == "workers_comp" || e.protected(p, "workers_comp", day) {
 		return never, "workers_comp", "a work injury is billed to the employer's insurer, not the patient"
 	}
+	if by := e.billedLate(s.c); by != "" {
+		return never, "billed_too_late", lateWhy(by)
+	}
 	if share {
+		if e.protected(p, "membership", day) {
+			return never, "membership", "the patient's ambulance membership covers their share"
+		}
 		qmb := e.protected(p, "qmb", day)
 		for _, x := range s.active {
 			if x != nil {
@@ -214,6 +276,9 @@ func (e *engine) patientRule(s *lineState, a Adjustment, share bool) (verdict, r
 		}
 		if qmb && medicare {
 			return never, "qmb", "the patient is a Qualified Medicare Beneficiary, who cannot be billed Medicare deductibles or coinsurance"
+		}
+		if qmb {
+			return ask, "medicare_not_billed", "the patient is a Qualified Medicare Beneficiary, so they have Medicare, and it is not on this claim; bill it first"
 		}
 		return owes, "patient_share", ""
 	}
@@ -266,11 +331,17 @@ func (e *engine) patientHolds(c *Claim) (out [][2]string) {
 	if p.CoverageCheckedOn < day || p.CoverageCheckedOn == "" {
 		add("coverage_not_checked", "nobody has looked for Medicaid, QMB or other coverage since the trip")
 	}
-	if e.protected(p, "bankruptcy", e.in.AsOf) {
-		add("bankruptcy", "a bankruptcy case stops all billing of the patient")
+	if e.sinceTrip(p, "bankruptcy", day) {
+		add("bankruptcy", "the patient filed for bankruptcy; a debt from before the case may be wiped out for good, so a person must check")
 	}
-	if e.protected(p, "hardship", e.in.AsOf) {
-		add("hardship", "a hardship request is open or approved")
+	if e.sinceTrip(p, "hardship", day) {
+		add("hardship", "a hardship request is open or was approved")
+	}
+	if e.sinceTrip(p, "accident_claim", day) {
+		add("accident_claim", "another person or insurer may owe this because of an accident")
+	}
+	if e.protected(p, "in_custody", day) {
+		add("in_custody", "the patient was in custody on the trip date, and the agency that held them may owe this")
 	}
 	if p.Deceased {
 		add("deceased", "the patient has died; a person decides whether to file with the estate")

@@ -29,7 +29,7 @@ func Decode(r io.Reader) (*Input, error) {
 }
 
 var payerKinds = []string{"medicare", "medicare_advantage", "medicaid", "commercial", "auto", "supplement", "workers_comp"}
-var protectionKinds = []string{"qmb", "medicaid", "workers_comp", "bankruptcy", "hardship"}
+var protectionKinds = []string{"qmb", "medicaid", "workers_comp", "bankruptcy", "hardship", "accident_claim", "in_custody", "membership"}
 var documentKinds = []string{"run_report", "dispatch_record", "physician_certification", "signature", "prior_authorization", "filing_acceptance", "eligibility", "abn"}
 var methods = []string{"fee_schedule", "percent_of_charge", "patient_share"}
 

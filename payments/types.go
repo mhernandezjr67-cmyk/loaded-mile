@@ -72,7 +72,7 @@ type Patient struct {
 }
 
 type Protection struct {
-	Kind string `json:"kind"` // qmb, medicaid, workers_comp, bankruptcy, hardship
+	Kind string `json:"kind"` // qmb, medicaid, workers_comp, bankruptcy, hardship, accident_claim, in_custody, membership
 	From string `json:"from"`
 	To   string `json:"to,omitempty"`
 }

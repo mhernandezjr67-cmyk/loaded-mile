@@ -36,7 +36,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **contracts**: `contract_id`, `agency_id` (empty for all), `from`, `to`, `method`, `rates_cents` (by code; A0425 is per mile), `percent_bps`, `coinsurance_bps`, `sequestration_bps`, `dialysis_cut_bps`. Methods: `fee_schedule`, `percent_of_charge`, `patient_share` (a supplement that pays the first payer's coinsurance and copay).
 
-**patients**: `patient_id`, `last_name`, `first_name`, `birth_date`, `guarantor_name`, `deceased`, `coverage_checked_on` (last look for Medicaid, QMB and other coverage), `protections` (`kind`, `from`, `to`; kinds `qmb`, `medicaid`, `workers_comp`, `bankruptcy`, `hardship`).
+**patients**: `patient_id`, `last_name`, `first_name`, `birth_date`, `guarantor_name`, `deceased`, `coverage_checked_on` (last look for Medicaid, QMB and other coverage), `protections` (`kind`, `from`, `to`; kinds `qmb`, `medicaid`, `workers_comp`, `bankruptcy`, `hardship`, `accident_claim`, `in_custody`, `membership`). Keep a protection on file after it ends: a closed bankruptcy still stops bills for older trips.
 
 **trips**: `trip_id`, `agency_id`, `patient_id`, `service_date`, `round_trip_id` (the same on both legs), `origin_type` and `destination_type` (one modifier letter each), `pickup_zip`, `loaded_miles_tenths`, `emergency`, `documents`.
 
@@ -128,7 +128,9 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 - a non-emergency trip where the patient signed a notice (ABN) beforehand;
 - no coverage existed, and a search on or after the trip date shows it.
 
-Never billed: Medicaid patients, Qualified Medicare Beneficiaries (Medicare share), work injuries, and any amount denied for late filing, missing authorization, coding or paperwork, whatever the payer says about the patient. Bankruptcy, hardship, death, and minors with no responsible adult on file stop the bill for a person to decide. Patients are never billed the gap between the charge and a plan's allowed amount.
+Never billed: Medicaid patients, Qualified Medicare Beneficiaries (Medicare share, wherever Medicare stands in line), work injuries, members of an ambulance membership plan, and any amount denied for late filing, missing authorization, coding or paperwork, whatever the payer says about the patient. For a Texas pick-up ZIP, nobody is billed when the first bill, to the plan or the patient, went out after the first day of the 11th month after the trip (Texas Civil Practice and Remedies Code 146.002 and 146.003).
+
+Stopped until a person decides: bankruptcy or hardship at any time since the trip, an open accident claim, custody on the trip date, death, a minor with no responsible adult on file, and a Qualified Medicare Beneficiary whose claim does not list Medicare. Patients are never billed the gap between the charge and a plan's allowed amount.
 
 **Approvals** need a person's name, the exact amount, and a proposal an earlier run showed. If the claim changes, the old approval no longer counts.
 
