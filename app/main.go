@@ -97,9 +97,26 @@ func settings(file, addr, data string) (*prove.Config, error) {
 	return c, nil
 }
 
+// folder finds a part's web pages: where the setting says, or in this repository.
+func folder(setting, path string) string {
+	if v := os.Getenv(setting); v != "" {
+		return v
+	}
+	tries := []string{filepath.Join("..", path), path}
+	if exe, err := os.Executable(); err == nil {
+		tries = append(tries, filepath.Join(filepath.Dir(exe), "..", path), filepath.Join(filepath.Dir(exe), path))
+	}
+	for _, p := range tries {
+		if _, err := os.Stat(filepath.Join(p, "index.html")); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
 func options(c *prove.Config, patients string) join.Options {
 	o := join.Options{DSN: c.DatabaseURL, Data: c.Data, SetupFile: c.SetupFile, Clock: prove.RealClock{}, FileEvery: 15 * time.Minute, Rest: time.Second, Workers: 4, BriefDays: 1,
-		Tune: core.Tune{Lease: 2 * time.Minute, Send: 30 * time.Second, Margin: 30 * time.Second, Cool: time.Minute}, Chaos: c.Chaos, PatientSite: patients, ChartWeb: os.Getenv("LM_CHART_WEB")}
+		Tune: core.Tune{Lease: 2 * time.Minute, Send: 30 * time.Second, Margin: 30 * time.Second, Cool: time.Minute}, Chaos: c.Chaos, PatientSite: patients, ChartWeb: folder("LM_CHART_WEB", "charting/web")}
 	if c.ClockFile != "" {
 		o.Clock, o.Stepped, o.FileEvery, o.Rest = &prove.FileClock{Path: c.ClockFile}, true, 0, 25*time.Millisecond
 		o.Workers, o.BriefDays = 6, 30
@@ -160,8 +177,16 @@ func serve(ctx context.Context, args []string) error {
 		}
 	}
 	defer a.Close()
-	a.Links = []join.Link{{Name: "Patient bills", At: site(prove.SitePatients)}, {Name: "Charting", At: site(prove.SiteCharting)}, {Name: "Dispatch", At: site(prove.SiteDispatch)}, {Name: "Billing work pages", At: site(prove.SiteCore)}}
-	for i, h := range []http.Handler{a.Site(), a.Patients.Service.Handler(), a.ChartSite, a.DispatchSite, a.Core.Service.Handler()} {
+	a.Links = []join.Link{{Name: "Patient bills", At: site(prove.SitePatients)}, {Name: "Charting", At: site(prove.SiteCharting)}, {Name: "Dispatch", At: site(prove.SiteDispatch)}, {Name: "Work screen", At: site(prove.SiteWork)}}
+	var screen http.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "The work screen is off. Start the program where it can find the folder workspace/web, or name it in LM_WORKSPACE_WEB.", http.StatusNotFound)
+	})
+	if pages := folder("LM_WORKSPACE_WEB", "workspace/web"); pages != "" && !c.NoScreen {
+		if screen, err = a.Desk(ctx, os.DirFS(pages)); err != nil {
+			return err
+		}
+	}
+	for i, h := range []http.Handler{a.Site(), a.Patients.Service.Handler(), a.ChartSite, a.DispatchSite, screen} {
 		s := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 		go func() {
 			if err := s.Serve(lns[i]); !errors.Is(err, http.ErrServerClosed) {
@@ -220,6 +245,7 @@ func up(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("up", flag.ContinueOnError)
 	p := plan(fs)
 	fs.DurationVar(&p.Slow, "day", 2*time.Second, "how long one made-up day takes")
+	fs.BoolVar(&p.NoOffice, "by-hand", false, "nobody answers the questions but you, on the work screen or with a key")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -261,6 +287,7 @@ func proveIt(ctx context.Context, args []string) error {
 	if p.Dir == "" {
 		return errors.New("name an empty folder for the run with -dir")
 	}
+	p.NoScreen = true // nobody looks
 	r, err := begin(ctx, p)
 	if err != nil {
 		return err

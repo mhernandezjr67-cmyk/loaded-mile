@@ -14,6 +14,7 @@ require (
 	loadedmile/ops v0.0.0-00010101000000-000000000000
 	loadedmile/patients/bridge v0.0.0-00010101000000-000000000000
 	loadedmile/rulebook v0.0.0-00010101000000-000000000000
+	loadedmile/workspace v0.0.0-00010101000000-000000000000
 )
 
 require (
@@ -61,4 +62,5 @@ replace (
 	loadedmile/patients => ../patients
 	loadedmile/patients/bridge => ./bridge/patients
 	loadedmile/rulebook => ../rulebook
+	loadedmile/workspace => ../workspace
 )

@@ -41,7 +41,7 @@ const (
 	oaSupplement = "T0006"
 )
 
-const crewsEach = 12
+const crewsEach = 5
 
 var (
 	crewFirst = []string{"Jude", "Tilda", "Rosa", "Seth", "Ngozi", "Emil"}

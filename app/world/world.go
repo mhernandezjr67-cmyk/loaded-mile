@@ -346,6 +346,12 @@ func (w *World) call(ctx context.Context, method, at string, headers map[string]
 		if resp.StatusCode >= 400 {
 			var e struct{ Code, Message string }
 			json.Unmarshal(raw, &e) //nolint:errcheck // shown as it came
+			var in struct {
+				Error struct{ Code, Message string }
+			} // dispatch puts it one level down
+			if e.Code == "" && json.Unmarshal(raw, &in) == nil {
+				e.Code, e.Message = in.Error.Code, in.Error.Message
+			}
 			return &refusal{resp.StatusCode, e.Code, e.Message + strings.TrimSpace(string(raw[:min(300, len(raw))]))}
 		}
 		if out == nil {

@@ -32,6 +32,7 @@ type Config struct {
 	SetupFile   string             `json:"setup_file"`
 	ClockFile   string             `json:"clock_file,omitempty"` // tests move the time by writing here
 	Chaos       float64            `json:"chaos,omitempty"`
+	NoScreen    bool               `json:"no_screen,omitempty"` // leave out the biller's screen
 	Outside     *world.Connections `json:"outside,omitempty"`
 }
 
@@ -69,6 +70,8 @@ type Plan struct {
 	KillEvery time.Duration // about how often the program is killed from outside
 	DropEvery time.Duration // about how often the database server is stopped dead
 	Slow      time.Duration // a pause after each day, so a person can watch
+	NoScreen  bool
+	NoOffice  bool // leave every question to a person at the screen
 	Say       func(string, ...any)
 }
 
@@ -130,7 +133,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 		}
 	}
 	at := r.World.Connections()
-	r.cfg = Config{Addr: p.Addr, DatabaseURL: r.DSN, Data: filepath.Join(p.Dir, "data"), SetupFile: filepath.Join(p.Dir, "setup.json"), ClockFile: filepath.Join(p.Dir, "clock"), Chaos: p.Chaos, Outside: &at}
+	r.cfg = Config{Addr: p.Addr, DatabaseURL: r.DSN, Data: filepath.Join(p.Dir, "data"), SetupFile: filepath.Join(p.Dir, "setup.json"), ClockFile: filepath.Join(p.Dir, "clock"), Chaos: p.Chaos, NoScreen: p.NoScreen, Outside: &at}
 	r.World.At, err = Sites(p.Addr)
 	if err != nil {
 		return r, err
@@ -313,10 +316,14 @@ func (r *Run) Season(ctx context.Context) error {
 		if err := r.World.Day(ctx, morning); err != nil {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 		}
-		if err := r.settle(ctx, day.Add(23*time.Hour)); err != nil {
+		err := r.settle(ctx, day.Add(23*time.Hour))
+		if err != nil {
 			return err
 		}
-		answered, err := r.World.Office(ctx)
+		var answered int
+		if !r.NoOffice {
+			answered, err = r.World.Office(ctx)
+		}
 		if err != nil {
 			return fmt.Errorf("%s: the office: %w", day.Format(time.DateOnly), err)
 		}

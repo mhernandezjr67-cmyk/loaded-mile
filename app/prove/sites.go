@@ -16,7 +16,7 @@ const (
 	SitePatients
 	SiteCharting
 	SiteDispatch
-	SiteCore
+	SiteWork
 	siteCount
 )
 
