@@ -113,6 +113,12 @@ Run `run` once a day. Keep `rules.json` between runs, because it holds the appro
 
 Go code can call the package directly: `ReadFile`, `Train`, `Predict`, `FindLost`, `UpdateRules`, `AnswerQuestions`, `DailyBriefs`, `AddForecasts`, `MonthlyReports`, `Measure`, `WatchPayers`, `ForecastCash`, `CompareContracts`.
 
+## In the Loaded Mile app
+
+The **Learning** screen in the Windows app runs this package through `learn.go` and `desk/`. The page hands over its own trips and answers without names, birth dates or member numbers. `desk` adds a made-up year of history for the same three agencies, because the app's own 600 trips are too few to learn from. The page keeps the rule book with the rest of its saved work.
+
+In this demo a rule that is on can answer one kind of question by itself: a missing authorization. A web page cannot run Go, so the live demo shows results saved in the page. After changing this package or the sample trips, run `node tools/learned.js` from the main folder.
+
 ## Shared rules
 
 - IDs are text: `agency_id`, `trip_id`, `claim_id`.

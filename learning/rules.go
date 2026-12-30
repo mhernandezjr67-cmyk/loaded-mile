@@ -134,20 +134,29 @@ type RuleBook struct {
 
 // ReadRules loads the rules file. A missing file is an empty book.
 func ReadRules(path string) (*RuleBook, error) {
-	rb := &RuleBook{Rules: []Rule{}}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return rb, nil
+		return &RuleBook{Rules: []Rule{}}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	rb, err := ParseRules(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return rb, nil
+}
+
+// ParseRules reads a rule book and refuses one that was changed after a person approved it.
+func ParseRules(raw []byte) (*RuleBook, error) {
+	rb := &RuleBook{Rules: []Rule{}}
 	if err := json.Unmarshal(raw, rb); err != nil {
-		return nil, fmt.Errorf("%s is not a valid rules file: %w", path, err)
+		return nil, fmt.Errorf("this is not a valid rule book: %w", err)
 	}
 	for _, r := range rb.Rules {
 		if err := r.check(); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, err
 		}
 	}
 	return rb, nil

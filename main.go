@@ -62,7 +62,7 @@ func main() {
 		BackgroundColour: options.NewRGB(255, 255, 255),
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        func(ctx context.Context) { updater.ctx = ctx },
-		Bind:             []any{updater},
+		Bind:             []any{updater, &Learning{}},
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: "loaded-mile-demo-5f0c1f6e",
 		},
