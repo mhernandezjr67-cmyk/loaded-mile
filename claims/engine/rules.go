@@ -81,11 +81,9 @@ func (x *run) places() {
 		if !dKnown {
 			need = "The record does not say whether the destination is the patient's home."
 		}
-	case o == "N" || (d == "N"):
-		covered = true
 	}
-	if o == "N" && (d == "D" || d == "P") || d == "N" && (o == "D" || o == "P") {
-		covered = true // nearest supplier of care the SNF does not have, and back
+	if o == "N" && (d == "D" || d == "P") {
+		covered = true // the nearest supplier of care the nursing facility does not have
 	}
 	if need != "" {
 		x.hold(rule, need, "places")
@@ -121,7 +119,12 @@ func (x *run) partA(o, d, rule string) {
 		return
 	}
 	dialysis := strings.ContainsAny(o+d, "GJ")
-	if yes(t.SNFStay.PartA) && !dialysis && blank(t.SNFStay.Exclusion) {
+	if no(t.SNFStay.PartA) || dialysis {
+		return
+	}
+	switch e := t.SNFStay.Exclusion; {
+	case e == "admission_day" && d == "N", e == "discharge_home" && o == "N" && (d == "R" || d == "E"), e == "excluded_hospital_service" && (o == "H" || d == "H"):
+	default:
 		x.hold(rule, "The patient was in a nursing facility stay covered by Part A. Record which exception lets this trip be billed to Part B, or bill the facility.", "snf")
 	}
 }
@@ -289,7 +292,7 @@ func (x *run) isRepetitive() {
 	}
 	days := []int{0}
 	for _, h := range x.b.History {
-		if h.MemberID == x.payer.MemberID && (h.HCPCS == "A0428" || h.HCPCS == "A0426") && !(h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
+		if memberKey(h.MemberID) == memberKey(x.payer.MemberID) && (h.HCPCS == "A0428" || h.HCPCS == "A0426") && !(h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
 			if ago := Days(h.DateOfService, x.t.DateOfService); ago >= 0 {
 				days = append(days, ago)
 			}
@@ -324,19 +327,8 @@ func (x *run) certification() {
 		return
 	}
 	if !x.nonEmergency() || x.neverLoaded() {
-		if x.code == "A0433" || x.code == "A0434" {
-			if !x.emerg && x.medicare() && p == nil {
-				x.hold(rule, "This was not an emergency response, so a physician certification is needed, and none is on file.", "pcs-other")
-				return
-			}
-			if x.emerg || !x.medicare() {
-				x.notNeeded(rule, "No certification rule applies to this trip.")
-				return
-			}
-		} else {
-			x.notNeeded(rule, "Emergency trips do not need a physician certification.")
-			return
-		}
+		x.notNeeded(rule, "Certification applies to the non-emergency codes, A0426 and A0428. This trip is "+x.code+".")
+		return
 	}
 	if !x.medicare() {
 		if x.texas() {
@@ -634,6 +626,10 @@ func (x *run) authorization() {
 			x.notNeeded(rule, "Texas Medicaid does not ask for authorization for emergencies.")
 			return
 		}
+		if yes(x.payer.QMBOnly) {
+			x.notNeeded(rule, "The patient has only Qualified Medicare Beneficiary coverage, which needs no Medicaid authorization.")
+			return
+		}
 		a, bad := find("texas_medicaid")
 		if a == nil {
 			if bad == "" {
@@ -688,7 +684,7 @@ func (x *run) duplicates() {
 			x.hold(rule, "Claim "+h.ClaimID+" for this trip and payer was already sent and is marked "+h.Status+".", "duplicates")
 			return
 		}
-		if h.MemberID != x.payer.MemberID || h.DateOfService != x.t.DateOfService || (h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
+		if memberKey(h.MemberID) != memberKey(x.payer.MemberID) || h.DateOfService != x.t.DateOfService || (h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
 			continue
 		}
 		if h.HCPCS == x.code && (h.RouteModifier == route || h.RouteModifier == "") {
@@ -881,6 +877,10 @@ func (x *run) claim() *Claim {
 	} else if (s == nil || s.ReleasesInformation == nil) && !died {
 		edit("The record does not say whether the patient agreed to release information for billing.")
 	}
+	c.ReleaseCode = "Y"
+	if s == nil || !yes(s.ReleasesInformation) {
+		c.ReleaseCode = "I"
+	}
 	c.AssignmentCode = "A"
 	if p.Kind != Medicare && p.Kind != TexasMedicaid && p.Kind != OtherMedicaid {
 		if a.AcceptsAssignment == nil {
@@ -937,7 +937,7 @@ func (x *run) claim() *Claim {
 func (x *run) claimPayer(i int) ClaimPayer {
 	const rule = "claim_data"
 	p, pt := x.ordered[i], x.t.Patient
-	cp := ClaimPayer{Position: []string{"P", "S", "T"}[i], Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: strings.ToUpper(strings.ReplaceAll(p.MemberID, "-", "")), GroupNumber: p.GroupNumber,
+	cp := ClaimPayer{Position: []string{"P", "S", "T"}[i], Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: memberKey(p.MemberID), GroupNumber: p.GroupNumber,
 		Relationship: "18", Subscriber: ClaimPerson{pt.LastName, pt.FirstName, pt.MiddleName, pt.BirthDate, pt.DeathDate, pt.Sex, pt.Address}, Adjudication: p.Adjudication}
 	if s := p.Subscriber; s != nil && s.Relationship != "18" {
 		cp.Relationship = s.Relationship

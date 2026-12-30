@@ -378,6 +378,7 @@ type Claim struct {
 	PCSNote        string       `json:"pcs_note,omitempty"`
 	AssignmentCode string       `json:"assignment_code"`
 	AssignsBenefit bool         `json:"assigns_benefits"`
+	ReleaseCode    string       `json:"release_code"`
 	Accident       *Accident    `json:"accident,omitempty"`
 	Ambulance      Ambulance    `json:"ambulance"`
 }

@@ -37,11 +37,16 @@ func same(a, b []string) bool {
 
 func blank(s string) bool { return strings.TrimSpace(s) == "" }
 
+// memberKey is a member ID without the dashes people type.
+func memberKey(id string) string {
+	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(id), "-", ""))
+}
+
 // ClaimID is the same for the same trip and payer every time, so a second run
-// can never create a second claim. It is 14 characters because Office Ally's EDI
-// Status report shows only 14.
-func ClaimID(agencyID, tripID, payerKind, memberID string) string {
-	h := sha256.Sum256([]byte(strings.Join([]string{agencyID, tripID, payerKind, memberID}, "\x00")))
+// can never create a second claim. A corrected member ID does not change it. It
+// is 14 characters because Office Ally's EDI Status report shows only 14.
+func ClaimID(agencyID, tripID, payer string) string {
+	h := sha256.Sum256([]byte(strings.Join([]string{agencyID, tripID, payer}, "\x00")))
 	return "LM" + base32.StdEncoding.EncodeToString(h[:])[:12]
 }
 

@@ -85,7 +85,7 @@ func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 	x.basics()
 	x.payerOrder()
 	if x.payer != nil {
-		x.r.ClaimID = ClaimID(t.AgencyID, t.TripID, x.payer.Kind, x.payer.MemberID)
+		x.r.ClaimID = ClaimID(t.AgencyID, t.TripID, x.payerKey())
 		x.identity()
 	}
 	x.level()
@@ -159,6 +159,18 @@ func (x *run) finishChecks() {
 }
 
 // ---- small questions the rules ask ----
+
+// payerKey names the payer being billed. The count keeps two policies with the
+// same company apart.
+func (x *run) payerKey() string {
+	n := 0
+	for i := 0; i < x.at; i++ {
+		if x.ordered[i].Kind == x.payer.Kind && x.ordered[i].OfficeAllyID == x.payer.OfficeAllyID {
+			n++
+		}
+	}
+	return fmt.Sprintf("%s/%s/%d", x.payer.Kind, x.payer.OfficeAllyID, n)
+}
 
 func (x *run) kind() string {
 	if x.payer == nil {
