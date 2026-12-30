@@ -73,7 +73,13 @@ func (c *Config) FromEnv() error {
 	str("LM_PAGE", &c.Page)
 	str("LM_DATABASE_ADMIN_URL", &c.AdminDB)
 	str("LM_BACKUP_DIR", &c.Backups)
-	str("LM_BACKUP_PUBLIC_KEY", &c.PublicKey)
+	if f := os.Getenv("LM_BACKUP_PUBLIC_KEY_FILE"); f != "" {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return fmt.Errorf("the backup public key could not be read: %w", err)
+		}
+		c.PublicKey = strings.TrimSpace(string(b))
+	}
 	str("LM_BACKUP_KEY_FILE", &c.KeyFile)
 	var errs []error
 	for _, d := range []struct {

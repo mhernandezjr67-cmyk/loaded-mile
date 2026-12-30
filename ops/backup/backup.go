@@ -80,9 +80,10 @@ type Keep struct{ Recent, Daily, Weekly, Monthly int }
 // DefaultKeep holds the last 8, then one a day for two weeks, one a week for two months and one a month for a year.
 var DefaultKeep = Keep{Recent: 8, Daily: 14, Weekly: 8, Monthly: 12}
 
-// NewKey makes a key pair. The private half goes to file, which must not exist.
+// NewKey makes a key pair that also stands up to future quantum computers. The
+// private half goes to file, which must not exist, and the public half beside it.
 func NewKey(file string) (public string, err error) {
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	if err != nil {
 		return "", err
 	}
@@ -94,8 +95,11 @@ func NewKey(file string) (public string, err error) {
 		return "", err
 	}
 	defer f.Close()
-	_, err = fmt.Fprintf(f, "# Loaded Mile backup key. Anyone with this file can read the backups.\n# public key: %s\n%s\n", id.Recipient(), id)
-	return id.Recipient().String(), err
+	if _, err := fmt.Fprintf(f, "# Loaded Mile backup key. Anyone with this file can read the backups.\n%s\n", id); err != nil {
+		return "", err
+	}
+	public = id.Recipient().String()
+	return public, os.WriteFile(file+".pub", []byte(public+"\n"), 0o600)
 }
 
 // Public reads the public half from a private key file.
@@ -104,7 +108,7 @@ func Public(file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if x, ok := ids[0].(*age.X25519Identity); ok {
+	if x, ok := ids[0].(*age.HybridIdentity); ok {
 		return x.Recipient().String(), nil
 	}
 	return "", errors.New("not a key made by this program")
@@ -146,7 +150,7 @@ func seal(ctx context.Context, path, public string, cmd *exec.Cmd) (File, error)
 }
 
 func sealWith(ctx context.Context, path, public string, write func(io.Writer) error) (File, error) {
-	to, err := age.ParseX25519Recipient(public)
+	to, err := age.ParseHybridRecipient(strings.TrimSpace(public))
 	if err != nil {
 		return File{}, fmt.Errorf("the backup public key is not valid: %w", err)
 	}

@@ -51,6 +51,7 @@ type unit struct {
 	why      string
 	pid      int
 	path     string // the page that proved it is working
+	loose    bool   // it answers, but has no page we know, so any answer without an error counts
 	bare     bool   // no page to check, so only the process is watched
 	since    time.Time
 	restarts int
@@ -188,6 +189,9 @@ func (u *unit) check(ctx context.Context) error {
 		if err != nil {
 			return errors.New("no answer")
 		}
+		if u.anyAnswer() && code < 500 {
+			return nil
+		}
 		if !good(code) {
 			return fmt.Errorf("%s answered %d", p, code)
 		}
@@ -198,7 +202,7 @@ func (u *unit) check(ctx context.Context) error {
 		return errNoPage
 	}
 	c.Close()
-	last := errors.New("no page answers")
+	last, answered := errors.New("no page answers"), false
 	for _, p := range usualPages {
 		code, err := u.get(ctx, p)
 		if err == nil && good(code) {
@@ -207,13 +211,22 @@ func (u *unit) check(ctx context.Context) error {
 			u.mu.Unlock()
 			return nil
 		}
+		answered = answered || err == nil
 		if err == nil && code >= 500 {
 			last = fmt.Errorf("%s answered %d", p, code)
-			break // it has a health page, and the page says no
+			return last // it has a health page, and the page says no
 		}
+	}
+	if answered {
+		u.mu.Lock()
+		u.path, u.loose = "/", true
+		u.mu.Unlock()
+		return nil
 	}
 	return last
 }
+
+func (u *unit) anyAnswer() bool { u.mu.Lock(); defer u.mu.Unlock(); return u.loose }
 
 func (u *unit) page() string {
 	u.mu.Lock()

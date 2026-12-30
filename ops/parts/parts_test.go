@@ -3,6 +3,7 @@ package parts
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -71,7 +72,7 @@ func TestDetect(t *testing.T) {
 func TestReadsHowToStart(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, map[string]string{
-		"patients/cmd/pb/main.go":   "package main\nfunc main() { switch cmd := a[0]; { case cmd == \"serve\": }; if a[0] == \"migrate\" {} }\n",
+		"patients/cmd/pb/main.go":   "package main\nfunc main() { switch cmd := a[0]; { case cmd == \"serve\": }; if a[0] == \"migrate\" {}; fs.String(\"addr\", \"\", \"\") }\n",
 		"patients/web/web.go":       "package web\nvar _ = srv.ListenAndServe()\n",
 		"claims/cmd/claims/main.go": "package main\nfunc main() { switch os.Args[1] { case \"check\": } }\n",
 		"claims/x_test.go":          "package claims\nvar _ = srv.ListenAndServe()\n",
@@ -83,7 +84,7 @@ func TestReadsHowToStart(t *testing.T) {
 	if c := got[0]; !c.Command || len(c.Processes) != 0 || c.Problem != "" {
 		t.Errorf("claims is a command and must not be kept running: %+v", c)
 	}
-	if p := got[1].Processes; len(p) != 1 || len(p[0].Args) != 1 || p[0].Args[0] != "serve" || len(p[0].Setup) != 1 || p[0].Setup[0] != "migrate" {
+	if p := got[1].Processes; len(p) != 1 || strings.Join(p[0].Args, " ") != "serve -addr {addr}" || len(p[0].Setup) != 1 || p[0].Setup[0] != "migrate" {
 		t.Errorf("%+v", p)
 	}
 }

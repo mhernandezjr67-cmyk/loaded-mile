@@ -18,6 +18,52 @@ import (
 	"loadedmile/ops/run"
 )
 
+// realParts does to the software itself what the other drills do to the samples.
+func realParts(f *field) (string, error) {
+	c := run.Default(f.home)
+	c.Dir, c.Page, c.Senders, c.Say = f.conf.Dir, f.conf.Page, f.conf.Senders, f.conf.Say
+	c.KeyFile, c.Backups, c.BackupEvery, c.TestEvery = f.conf.KeyFile, f.conf.Backups, 0, 0
+	c.Poll, c.Limit, c.Reserve = f.conf.Poll, 4<<30, f.conf.Reserve
+	f.conf = c
+	var err error
+	if f.r, err = run.Open(f.ctx, c); err != nil {
+		return "", err
+	}
+	f.r.Guard()
+	if err := f.r.Up(f.ctx); err != nil {
+		return "", err
+	}
+	s := f.r.Status()
+	if len(s.Parts) == 0 {
+		return "", skip("No real part stays running yet")
+	}
+	if len(s.Missing) > 0 {
+		return "", fmt.Errorf("%s: %s", s.Missing[0].Name, s.Missing[0].Why)
+	}
+	if err := f.r.Settle(f.ctx, 90*time.Second); err != nil {
+		return "", err
+	}
+	var words []string
+	for _, p := range f.r.Status().Parts {
+		if err := f.kill(p.Name); err != nil {
+			return "", err
+		}
+		took, err := f.until(p.Name, p.Pid, 40*time.Second)
+		if err != nil {
+			return "", err
+		}
+		words = append(words, fmt.Sprintf("%s in %s", p.Name, short(took)))
+	}
+	if _, err := f.r.Backup(f.ctx, "by-hand"); err != nil {
+		return "", err
+	}
+	res := f.r.TestRestore(f.ctx, "")
+	if !res.OK {
+		return "", errors.New(res.Error)
+	}
+	return fmt.Sprintf("Each was killed and came back: %s. Their %d tables and %d separate file(s) were then backed up and restored on an empty server with nothing different.", strings.Join(words, ", "), res.Tables, res.Files), nil
+}
+
 func crashPart(f *field) (string, error) {
 	if err := f.start(); err != nil {
 		return "", err
@@ -384,6 +430,10 @@ func restoreBackup(f *field) (string, error) {
 	if err := srv.Exec(f.ctx, "lm_frontdesk", `drop table claims`); err != nil {
 		return "", err
 	}
+	papers := filepath.Join(f.conf.Dir, "data", "frontdesk", "received.txt")
+	if err := os.WriteFile(papers, []byte("scribbled over\n"), 0o600); err != nil {
+		return "", err
+	}
 	start := time.Now()
 	if err := f.r.Restore(f.ctx, m.ID); err != nil {
 		return "", err
@@ -396,6 +446,9 @@ func restoreBackup(f *field) (string, error) {
 	want := m.Databases[0].Contents.Tables["public.claims"].Rows
 	if int64(len(have)) != want || want < many {
 		return "", fmt.Errorf("%d claims came back, not %d", len(have), want)
+	}
+	if b, err := os.ReadFile(papers); err != nil || !strings.Contains(string(b), c.saved[0]+"\n") || strings.Contains(string(b), "scribbled") {
+		return "", errors.New("the part's own file did not come back")
 	}
 	if err := srv.Exec(f.ctx, "lm_frontdesk", `delete from audit`); err == nil {
 		return "", errors.New("the audit record can be edited after a restore")
@@ -412,7 +465,7 @@ func restoreBackup(f *field) (string, error) {
 	if n, err := more.leave(); err != nil || n == 0 {
 		return "", fmt.Errorf("new claims cannot be saved after the restore: %w", err)
 	}
-	return fmt.Sprintf("The backup first passed a restore on an empty server, with every row compared. Then the claims table was dropped, and the restore brought back all %d claims and the uneditable audit record in %s. The damaged data was set aside, not deleted.", want, short(took)), nil
+	return fmt.Sprintf("The backup first passed a restore on an empty server, with every row compared. Then the claims table was dropped and a file scribbled over. The restore brought back all %d claims, the file and the uneditable audit record in %s. The damaged data was set aside, not deleted.", want, short(took)), nil
 }
 
 func damagedBackup(f *field) (string, error) {

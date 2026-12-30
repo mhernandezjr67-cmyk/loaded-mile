@@ -1,0 +1,209 @@
+# Tests every part of the billing software on every push. New parts are found by
+# themselves. Nothing here deploys, buys or sends anything, and all data is made up.
+name: Billing software
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 9 * * *" # 3:17 AM in Texas: the drills, and a look for newly found weaknesses
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: 1.27.x
+
+jobs:
+  find:
+    name: Find the parts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      parts: ${{ steps.list.outputs.parts }}
+      drills: ${{ steps.changed.outputs.drills }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: ops/go.sum
+      - id: list
+        working-directory: ops
+        run: |
+          go run . parts
+          echo "parts=$(go run . parts --json | jq -c 'map(.name)')" >> "$GITHUB_OUTPUT"
+      - id: changed
+        name: Are the drills needed?
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          need=true
+          if [ "$EVENT" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+            git diff --quiet "$BEFORE" HEAD -- ops .github/workflows/ops.yml; then need=false; fi
+          echo "drills=$need" >> "$GITHUB_OUTPUT"
+
+  part:
+    name: Test ${{ matrix.part }}
+    needs: find
+    if: needs.find.outputs.parts != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.find.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: |
+            ops/go.sum
+            ${{ matrix.part }}/go.sum
+      - name: Test it with an empty database
+        working-directory: ops
+        env:
+          PART: ${{ matrix.part }}
+        run: go run . test -race "$PART"
+
+  together:
+    name: Start everything together
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: "**/go.sum"
+      - name: One command, then a backup and a restore test
+        working-directory: ops
+        run: go run . up --once
+      - name: The last lines of each log, already cleaned
+        if: failure()
+        working-directory: ops
+        run: tail -n 40 .run/logs/*.log .run/samples/logs/*.log 2>/dev/null || true
+
+  windows:
+    name: Start on Windows
+    needs: find
+    if: needs.find.outputs.drills == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: "**/go.sum"
+      - name: Test the operations program
+        working-directory: ops
+        run: go test ./...
+      - name: One command, as a person would type it
+        working-directory: ops
+        shell: cmd
+        run: call start.cmd --once
+      - name: Crash, restore and update
+        working-directory: ops
+        run: go run . prove
+      - name: The last lines of each log, already cleaned
+        if: failure()
+        working-directory: ops
+        run: Get-ChildItem .run -Recurse -Filter *.log | ForEach-Object { $_.FullName; Get-Content $_ -Tail 40 }
+
+  ops:
+    name: Test the operations program
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: ops/go.sum
+      - working-directory: ops
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+          GOOS=windows go vet ./...
+          GOOS=darwin go vet ./...
+          go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+          go test -race -count=1 ./...
+          for p in samples/*/; do (cd "$p" && go vet ./...); done
+
+  drills:
+    name: Crash, fill, restore and undo
+    needs: find
+    if: needs.find.outputs.drills == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: "**/go.sum"
+      - working-directory: ops
+        run: go run . prove -report "$RUNNER_TEMP/proof.md"
+      - if: always()
+        run: cat "$RUNNER_TEMP/proof.md" >> "$GITHUB_STEP_SUMMARY" || true
+
+  safety:
+    name: Passwords, patient details and known weaknesses
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: ops/go.sum
+      - name: No passwords or patient details in the code
+        working-directory: ops
+        run: go run . scan
+      - name: No passwords anywhere in the history
+        if: always()
+        run: go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --no-banner --redact -c ops/gitleaks.toml .
+      - name: No known weaknesses in what we use
+        if: always()
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          bad=0
+          while read -r mod; do
+            dir="$(dirname "$mod")"
+            echo "::group::$dir"
+            if [ "$dir" = . ]; then # the demo only builds for Windows; payments shares its module
+              (GOOS=windows govulncheck -tags desktop,production . && if [ -d payments ]; then govulncheck ./payments/...; fi) || bad=1
+            else
+              (cd "$dir" && govulncheck ./...) || bad=1
+            fi
+            echo "::endgroup::"
+          done < <(git ls-files 'go.mod' '*/go.mod')
+          exit "$bad"
+      - name: No risky code
+        if: always()
+        # Left out: rules about command-line tools opening the files they are told to,
+        # number conversions, and random numbers in made-up data.
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 -quiet -severity high -confidence medium -exclude G115,G122,G204,G301,G304,G306,G404,G702,G703 -exclude-dir .run ./...
+      - name: These workflows are sound
+        if: always()
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/ops.yml

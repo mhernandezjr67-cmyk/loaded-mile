@@ -1,0 +1,4 @@
+[
+  {"file": "ops/leaks/leaks_test.go", "why": "Made-up passwords and numbers that test the log guard"},
+  {"file": "ops/leaks/scan_test.go", "why": "Made-up passwords and numbers that test this scanner"}
+]

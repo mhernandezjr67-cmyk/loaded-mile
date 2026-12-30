@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -95,6 +96,10 @@ func main() {
 			log.Printf("claim_id=%s could not be saved", id)
 			http.Error(w, "not saved", http.StatusServiceUnavailable)
 			return
+		}
+		if f, err := os.OpenFile(filepath.Join(os.Getenv("DATA_DIR"), "received.txt"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			_, _ = fmt.Fprintln(f, id)
+			_ = f.Close()
 		}
 		w.WriteHeader(http.StatusCreated)
 	})

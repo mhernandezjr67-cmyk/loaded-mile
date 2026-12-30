@@ -1,0 +1,11 @@
+title = "Loaded Mile"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up passwords and keys that test the log guard, the scanner and the parts"
+paths = ['''^ops/leaks/(leaks|scan)_test\.go$''', '''_test\.go$''']
+regexTarget = "line"
+condition = "AND"
+regexes = ['''(?i)hunter|QWERTYUIOPASDFGH|ABCDEFGHIJKLMNOP|made.?up|sample|test|demo|GEZDGNBVGY3TQOJQ''']

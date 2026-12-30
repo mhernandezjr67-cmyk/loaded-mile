@@ -29,6 +29,7 @@ func TestCleanHides(t *testing.T) {
 		{`call (555) 555-0142 or 555-555-0143 or dale@example.com`, []string{"555-0142", "555-0143", "dale@"}},
 		{`narrative="Found patient seated in kitchen" step=code`, []string{"kitchen"}},
 		{`password="never closes and runs on`, []string{"never", "runs on"}},
+		{`address="2716 Juniper Pass" trip_id=T-1`, []string{"Juniper"}},
 		{`one password=aaa111 two password=bbb222`, []string{"aaa111", "bbb222"}},
 	}
 	for _, c := range cases {
@@ -49,6 +50,8 @@ func TestCleanKeepsUsefulLines(t *testing.T) {
 		`trip_id=T-126400 claim_id=LM126400 moved from coding to filing in 12ms`,
 		`{"level":"error","msg":"payer answered 503","agency_id":"BAY","attempt":3,"amount_cents":115000}`,
 		`listening on 127.0.0.1:8081`,
+		`INFO listening address=127.0.0.1:8102 mode=test`,
+		`{"msg":"listening","address":":8080","mode":"test"}`,
 		`2026-12-18 14:03:11 service date 2026-12-17 filed`,
 		`password reset page opened`, `token expired`, `patient balance worker started`, `patient_id=84412 opened`,
 	} {

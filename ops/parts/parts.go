@@ -168,6 +168,9 @@ func detectOne(root, name string, s Setting) (Part, bool, error) {
 		if !q.Worker && anyFile(dir, takesServe) {
 			q.Args = []string{"serve"}
 		}
+		if !q.Worker && anyFile(dir, takesAddr) {
+			q.Args = append(q.Args, "-addr", "{addr}")
+		}
 		if anyFile(dir, takesMigrate) {
 			q.Setup = []string{"migrate"}
 		}
@@ -201,6 +204,7 @@ func background(leaf string) bool { return leaf == "worker" || leaf == "schedule
 var (
 	listens      = regexp.MustCompile(`\.(?:ListenAndServe|ListenAndServeTLS)\(|\bhttp\.Serve(?:TLS)?\(`)
 	takesServe   = regexp.MustCompile(`(?:case|==)\s*(?:"[a-z-]+",\s*)*"serve"|"serve":`)
+	takesAddr    = regexp.MustCompile(`\.String\("addr",`)
 	takesMigrate = regexp.MustCompile(`(?:case|==)\s*(?:"[a-z-]+",\s*)*"migrate"|"migrate":`)
 )
 

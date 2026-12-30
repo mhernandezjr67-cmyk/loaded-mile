@@ -116,7 +116,7 @@ func cleanLabelled(line string, hit func(string) string) string {
 		_ = e
 		end, quoted := valueEnd(rest, valueAt)
 		v := strings.TrimSpace(rest[valueAt:end])
-		if v == "" || v == "null" || v == "nil" || v == "true" || v == "false" || v == "{" || v == "[" {
+		if network.MatchString(strings.Trim(v, `"'`)) || v == "" || v == "null" || v == "nil" || v == "true" || v == "false" || v == "{" || v == "[" {
 			b.WriteString(rest[:max(end, valueAt)])
 			rest = rest[max(end, valueAt):]
 			continue
@@ -168,6 +168,9 @@ func labelKind(word string) string {
 	}
 	return ""
 }
+
+// An address on a network is not where somebody lives.
+var network = regexp.MustCompile(`^(?:https?://|unix:)?(?:localhost|\[?::[0-9a-f]*\]?|\d{1,3}(?:\.\d{1,3}){3})?(?::\d{1,5})?(?:/[\w./-]*)?$`)
 
 // valueEnd finds where a labelled value stops. quoted is the length of the
 // quote mark on each side. When it cannot tell, it hides too much, not too little.

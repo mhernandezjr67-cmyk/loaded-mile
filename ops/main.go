@@ -33,6 +33,7 @@ Every day
   up             build and start everything on this computer, for testing
   status         say how everything is doing
   parts          list the parts found and what will be started
+  test [part]    run the parts' own tests, each with an empty database
 
 Data
   backup         make an encrypted backup now
@@ -94,8 +95,12 @@ func cli(args []string) error {
 		}
 		printParts(found)
 		return nil
-	case "prepare": // used by the automatic tests
-		return prepare(ctx, repo, args)
+	case "test":
+		race := fs.Bool("race", false, "also look for two things touching the same data at once (Linux only)")
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		return testParts(ctx, repo, *race, fs.Args())
 	case "scan":
 		staged := fs.Bool("staged", false, "only what is about to be committed")
 		if err := fs.Parse(args); err != nil {
@@ -108,11 +113,10 @@ func cli(args []string) error {
 		if len(args) != 1 {
 			return errors.New("say where to put the private key, for example keygen /media/usb/loadedmile.key")
 		}
-		pub, err := backup.NewKey(args[0])
-		if err != nil {
+		if _, err := backup.NewKey(args[0]); err != nil {
 			return err
 		}
-		fmt.Printf("Private key: %s\nKeep it off the server, with a second copy somewhere safe. Without it the backups cannot be opened.\n\nOn the server set:\nLM_BACKUP_PUBLIC_KEY=%s\n", args[0], pub)
+		fmt.Printf("Private key: %s\nKeep it off the server, with a second copy somewhere safe. Without it the backups cannot be opened.\n\nPublic key: %s.pub\nCopy this one to the server and set LM_BACKUP_PUBLIC_KEY_FILE to where it is.\n", args[0], args[0])
 		return nil
 	case "prove":
 		only := fs.String("only", "", "run the drills whose name contains this")
@@ -128,20 +132,6 @@ func cli(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("there is no command %q. Run ops help", cmd)
-}
-
-// prepare runs a part's build steps in place, for the automatic tests.
-func prepare(ctx context.Context, repo string, args []string) error {
-	set, err := parts.Settings(filepath.Join(repo, "ops", "parts.json"))
-	if err != nil {
-		return err
-	}
-	for _, name := range args {
-		if err := run.Steps(ctx, filepath.Join(repo, name), set[name].Build); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-	}
-	return nil
 }
 
 func repoRoot() (string, error) {

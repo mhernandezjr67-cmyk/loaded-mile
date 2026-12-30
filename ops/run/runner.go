@@ -137,7 +137,7 @@ func Open(ctx context.Context, c Config) (*Runner, error) {
 	if r.PublicKey == "" {
 		if r.PublicKey, err = backup.Public(r.KeyFile); errors.Is(err, fs.ErrNotExist) {
 			if !r.Testing {
-				return nil, errors.New("backups have no key. Make one with \"keygen\" on another computer, keep the file there, and set LM_BACKUP_PUBLIC_KEY here")
+				return nil, errors.New("backups have no key. Make one with \"keygen\" on another computer, keep the file there, and set LM_BACKUP_PUBLIC_KEY_FILE here to the .pub file")
 			}
 			r.PublicKey, err = backup.NewKey(r.KeyFile)
 		}
@@ -391,7 +391,7 @@ func (r *Runner) Up(ctx context.Context) error {
 	id := "work-" + time.Now().UTC().Format("20060102T150405")
 	rel := r.path("releases", id)
 	r.say("Copying and building the code")
-	if err := copyTree(r.Root, filepath.Join(rel, "src"), r.Dir); err != nil {
+	if err := CopyTree(r.Root, filepath.Join(rel, "src"), r.Dir); err != nil {
 		return err
 	}
 	set, err := parts.Settings(r.Settings)
@@ -500,7 +500,8 @@ func (r *Runner) tidy() {
 	}
 }
 
-func copyTree(from, to, skip string) error {
+// CopyTree copies the code, leaving out this program, Git and whatever is in skip.
+func CopyTree(from, to, skip string) error {
 	from, err := filepath.Abs(from)
 	if err != nil {
 		return err
@@ -741,7 +742,11 @@ func (r *Runner) backup(ctx context.Context, why string) (backup.Manifest, error
 		return m, err
 	}
 	r.desk.Clear("backup", "Backups are working again")
-	r.say("Backed up %s and the files of %s in %s", count(len(m.Databases), "database"), count(len(m.Folders), "part"), m.Took)
+	files := ""
+	if n := len(m.Folders); n > 0 {
+		files = " and the files of " + count(n, "part")
+	}
+	r.say("Backed up %s%s in %s", count(len(m.Databases), "database"), files, m.Took)
 	return m, nil
 }
 

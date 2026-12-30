@@ -30,6 +30,7 @@ type drill struct {
 }
 
 var drills = []drill{
+	{"real-parts", "Kill every real part in this repository, one after another", realParts},
 	{"crash-a-part", "Kill a part while claims are being entered", crashPart},
 	{"freeze-a-part", "Freeze a part so it runs but does not answer", freezePart},
 	{"kill-a-worker", "Kill the background worker", killWorker},
@@ -52,6 +53,7 @@ type field struct {
 	ctx   context.Context
 	dir   string
 	repo  string
+	home  string // the real repository
 	r     *run.Runner
 	conf  run.Config
 	inbox *inbox
@@ -107,7 +109,7 @@ func git(dir string, args ...string) (string, error) {
 }
 
 func newField(ctx context.Context, repo string, dir string) (*field, error) {
-	f := &field{ctx: ctx, dir: dir, repo: filepath.Join(dir, "repo"), inbox: newInbox()}
+	f := &field{ctx: ctx, home: repo, dir: dir, repo: filepath.Join(dir, "repo"), inbox: newInbox()}
 	if err := os.CopyFS(f.repo, os.DirFS(filepath.Join(repo, "ops", "samples"))); err != nil {
 		return nil, err
 	}
