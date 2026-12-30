@@ -1,0 +1,4 @@
+/core
+shots/
+node_modules/
+*.jsonl

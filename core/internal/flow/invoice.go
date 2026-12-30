@@ -1,0 +1,296 @@
+package flow
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+)
+
+// PatientBalance is the JSON the patients folder takes at POST /v1/balances.
+type PatientBalance struct {
+	MessageID     string `json:"message_id"`
+	AgencyID      string `json:"agency_id"`
+	TripID        string `json:"trip_id"`
+	ClaimID       string `json:"claim_id"`
+	AsOf          string `json:"as_of"`
+	DateOfService string `json:"date_of_service"`
+	ServiceState  string `json:"service_state"`
+	Transport     string `json:"transport"`
+	Emergency     bool   `json:"emergency"`
+	RefileEventID string `json:"refile_event_id"`
+	Patient       struct {
+		FirstName    string `json:"first_name"`
+		LastName     string `json:"last_name"`
+		DateOfBirth  string `json:"date_of_birth"`
+		Language     string `json:"language"`
+		Email        string `json:"email"`
+		EmailConsent bool   `json:"email_consent"`
+		Phone        string `json:"phone"`
+		TextConsent  bool   `json:"text_consent"`
+		Address      struct {
+			Line1 string `json:"line1"`
+			Line2 string `json:"line2"`
+			City  string `json:"city"`
+			State string `json:"state"`
+			Zip   string `json:"zip"`
+		} `json:"address"`
+		DeceasedOn string `json:"deceased_on"`
+	} `json:"patient"`
+	GuardianName string `json:"guardian_name"`
+	Coverage     struct {
+		Type            string `json:"type"`
+		PayerName       string `json:"payer_name"`
+		ClaimStatus     string `json:"claim_status"`
+		DenialReason    string `json:"denial_reason"`
+		InNetwork       *bool  `json:"in_network,omitempty"`
+		StateRegulated  *bool  `json:"state_regulated,omitempty"`
+		QMB             bool   `json:"qmb"`
+		AlsoMedicaid    bool   `json:"also_medicaid"`
+		NoticeSigned    bool   `json:"notice_signed"`
+		CompFinalDenial bool   `json:"comp_final_denial"`
+	} `json:"coverage"`
+	Amounts struct {
+		Charge                int64 `json:"charge_cents"`
+		InsurancePaid         int64 `json:"insurance_paid_cents"`
+		Adjustment            int64 `json:"adjustment_cents"`
+		Deductible            int64 `json:"deductible_cents"`
+		Coinsurance           int64 `json:"coinsurance_cents"`
+		Copay                 int64 `json:"copay_cents"`
+		PatientResponsibility int64 `json:"patient_responsibility_cents"`
+	} `json:"amounts"`
+	Lines []BalanceLine `json:"lines"`
+}
+
+// BalanceLine is one charge as the patient sees it.
+type BalanceLine struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+	Spanish     string `json:"description_es"`
+	Quantity    string `json:"quantity"`
+	ChargeCents int64  `json:"charge_cents"`
+}
+
+var patientCoverage = map[string]string{Medicare: "medicare", Advantage: "medicare_advantage", Supplement: "other", TexasMedicaid: "medicaid",
+	OtherMedicaid: "medicaid", Commercial: "commercial", Auto: "other", Liability: "other", WorkersComp: "workers_comp", VA: "va"}
+
+// balance adds up a trip for patient billing. Whether the patient may be
+// billed is that folder's decision, so everything it needs is passed along.
+func (t *Tx) balance(tr *Trip) (*PatientBalance, error) {
+	c, st := &tr.Chart, &tr.State
+	all, err := t.claims(tr.ID)
+	if err != nil {
+		return nil, err
+	}
+	b := &PatientBalance{MessageID: fmt.Sprintf("core-%s-%d", tr.ID, st.Balances+1), AgencyID: t.Agency.ID, TripID: tr.ID, ClaimID: "SELF-" + tr.ID,
+		AsOf: t.Today.Format(time.DateOnly), DateOfService: c.DateOfService, ServiceState: strings.ToUpper(c.Origin.Address.State), Transport: "ground",
+		Emergency: isTrue(c.Call.ImmediateResponse), RefileEventID: st.RefileEventID, GuardianName: c.Patient.GuardianName}
+	if len(b.MessageID) > 64 { // their limit
+		b.MessageID = fmt.Sprintf("core-%x-%d", hash(tr.ID)[:16], st.Balances+1)
+	}
+	if strings.Contains(c.Vehicle, "air") || strings.Contains(c.Vehicle, "wing") {
+		b.Transport = "air"
+	}
+	p := &b.Patient
+	p.FirstName, p.LastName, p.DateOfBirth, p.Language = c.Patient.FirstName, c.Patient.LastName, c.Patient.BirthDate, c.Patient.Language
+	p.Email, p.EmailConsent, p.Phone, p.TextConsent = c.Patient.Email, c.Patient.EmailConsent, c.Patient.Phone, c.Patient.TextConsent
+	p.Address.Line1, p.Address.City, p.Address.State, p.Address.Zip = c.Patient.Address.Street, c.Patient.Address.City, c.Patient.Address.State, c.Patient.Address.Zip
+	if c.Patient.DeathDate >= c.DateOfService {
+		p.DeceasedOn = c.Patient.DeathDate
+	}
+
+	// The last payer that paid sets the patient's share. If none paid, the
+	// last denial explains why the bill is the patient's.
+	var main, last *Claim
+	var paid int64
+	for i := range all {
+		switch all[i].Status {
+		case "paid":
+			paid += all[i].Paid
+			main = &all[i]
+		case "denied", "appealed":
+			last = &all[i]
+		}
+	}
+	cv := &b.Coverage
+	cv.Type, cv.ClaimStatus = "none", "none"
+	am := &b.Amounts
+	am.Charge = total(st.Lines)
+	lines := st.Lines
+	if main == nil {
+		main = last
+	}
+	if main != nil {
+		b.ClaimID, lines, am.Charge = main.ID, main.Lines, main.Charge
+		cv.Type, cv.PayerName, cv.ClaimStatus, cv.DenialReason = patientCoverage[main.Payer.Kind], main.Payer.Name, main.Status, main.DenialReason
+		cv.InNetwork, cv.StateRegulated = main.Payer.InNetwork, main.Payer.TexasRegulated
+		if main.Status == "paid" {
+			am.InsurancePaid, am.Deductible, am.Coinsurance, am.Copay = paid, main.Deductible, main.Coinsurance, main.Copay
+			am.Adjustment = max(0, am.Charge-paid-main.Deductible-main.Coinsurance-main.Copay)
+		} else {
+			cv.ClaimStatus = "denied"
+		}
+	}
+	for i := range all {
+		pr := all[i].Payer
+		if oneOf(all[i].Status, "rejected") || all[i].DenialReason == "coverage_inactive" {
+			continue
+		}
+		cv.QMB = cv.QMB || pr.QMB
+		cv.AlsoMedicaid = cv.AlsoMedicaid || pr.medicaid() && cv.Type != "medicaid"
+		// The payer that started the chain names the coverage.
+		if all[i].Status == "paid" && pr.Kind != Supplement && cv.Type == "other" {
+			cv.Type = patientCoverage[pr.Kind]
+		}
+	}
+	am.PatientResponsibility = max(0, am.Charge-am.InsurancePaid-am.Adjustment)
+	for _, l := range lines {
+		b.Lines = append(b.Lines, BalanceLine{l.Code, l.Description, l.Spanish, l.Quantity, l.ChargeCents})
+	}
+	return b, nil
+}
+
+func (t *Tx) invoicing(tr *Trip) (Next, *Call, error) {
+	agency, id := t.Agency.ID, tr.ID
+	if !tr.State.BalanceSent {
+		if tr.State.Balance == nil {
+			b, err := t.balance(tr)
+			if err != nil {
+				return Next{}, nil, err
+			}
+			if b.Amounts.PatientResponsibility == 0 && tr.State.Balances == 0 {
+				return Next{Finish: "paid_by_insurance"}, nil, nil
+			}
+			tr.State.Balance = b
+			tr.State.Balances++
+		}
+		b := *tr.State.Balance
+		return Next{}, &Call{Service: serviceOf[Invoicing],
+			Do: func(ctx context.Context) error { return t.svc.Out.Bill(ctx, agency, b) },
+			Then: func(t *Tx, tr *Trip, _ error) (Next, error) {
+				tr.State.BalanceSent, tr.State.Balance, tr.State.RefileEventID = true, nil, ""
+				return Next{At: t.Now.Add(time.Hour), Note: "patient billing has " + Dollars(b.Amounts.PatientResponsibility)}, nil
+			}}, nil
+	}
+	var status string
+	return Next{}, &Call{Service: serviceOf[Invoicing],
+		Do: func(ctx context.Context) (err error) { status, err = t.svc.Out.PatientStatus(ctx, agency, id); return },
+		Then: func(t *Tx, tr *Trip, _ error) (Next, error) {
+			if end := map[string]string{"paid": "paid_by_patient", "closed": "written_off", "not_billable": "patient_owes_nothing"}[status]; end != "" {
+				return Next{Finish: end}, nil
+			}
+			return waitUntil(t.Now.AddDate(0, 0, 7)), nil
+		}}, nil
+}
+
+// patientEvent is the part of patient billing's events that core acts on.
+type patientEvent struct {
+	EventID   string `json:"event_id"`
+	Type      string `json:"type"`
+	TripID    string `json:"trip_id"`
+	Replaces  string `json:"replaces_event_id"`
+	Cancelled string `json:"refile_event_id"`
+	Insurance struct {
+		Kind        string `json:"kind"`
+		PayerName   string `json:"payer_name"`
+		MemberID    string `json:"member_id"`
+		GroupNumber string `json:"group_number"`
+	} `json:"insurance"`
+}
+
+// PullPatientEvents brings back what patients did: above all, insurance they
+// told us about, which sends the trip back to be filed.
+func (s *Service) PullPatientEvents(ctx context.Context, agencyID string) error {
+	events, err := s.Out.PatientEvents(ctx, agencyID)
+	if err != nil {
+		return err
+	}
+	for _, raw := range events {
+		var e patientEvent
+		if err := json.Unmarshal(raw, &e); err != nil || e.EventID == "" {
+			slog.Error("patient event", "agency", agencyID, "error", err)
+			continue
+		}
+		done, err := s.patientEvent(ctx, agencyID, e)
+		if err != nil && !isNotFound(err) {
+			return err
+		}
+		if err == nil && !done {
+			continue // a person is on this trip; the event stays and comes back
+		}
+		if err := s.Out.AckPatientEvent(ctx, agencyID, e.EventID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) patientEvent(ctx context.Context, agencyID string, e patientEvent) (done bool, err error) {
+	if e.Type != "claim.refile_requested" && e.Type != "claim.refile_cancelled" {
+		return true, nil // patient billing keeps its own books; invoicing asks how it ended
+	}
+	err = s.In(ctx, agencyID, func(t *Tx) error {
+		done = false
+		var seen bool
+		tr, err := t.Trip(e.TripID)
+		if err != nil {
+			return err
+		}
+		if err := t.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM intake WHERE agency_id=$1 AND message_id=$2)", agencyID, e.EventID).Scan(&seen); err != nil {
+			return err
+		}
+		if seen {
+			done = true
+			return nil
+		}
+		if tr.Status == "needs_person" {
+			return nil
+		}
+		st := &tr.State
+		claimOut := oneOf(tr.Stage, AwaitingPayment, Appeal) || tr.Stage == Transmission
+		if e.Type == "claim.refile_cancelled" {
+			if st.RefileEventID == e.Cancelled && !claimOut && tr.Stage != Finished {
+				st.RefileEventID, st.BalanceSent, st.Balance = "", true, nil
+				if err := t.move(tr, Next{Stage: Invoicing, At: t.Now.AddDate(0, 0, 7), Note: "that insurance was no good"}, "patient billing"); err != nil {
+					return err
+				}
+			}
+		} else {
+			if claimOut { // wait for the claim that is out; the event comes back
+				return nil
+			}
+			p := Payer{Kind: e.Insurance.Kind, Name: e.Insurance.PayerName, MemberID: e.Insurance.MemberID, GroupNumber: e.Insurance.GroupNumber}
+			switch p.Kind {
+			case "medicaid":
+				p.Kind = OtherMedicaid
+				if strings.EqualFold(tr.Chart.Origin.Address.State, "TX") {
+					p.Kind = TexasMedicaid
+				}
+			case "other":
+				p.Kind = Auto
+			}
+			list := slices.Clone(tr.Chart.Payers)
+			at := slices.IndexFunc(list, func(x Payer) bool { return x.key() == p.key() })
+			if at < 0 {
+				at, list = len(list), append(list, p)
+			}
+			if err := tr.fix("payers", list); err != nil {
+				return err
+			}
+			if err := tr.fix("core_self_pay", false); err != nil {
+				return err
+			}
+			st.Payer, st.KnownPayers, st.RefileEventID, st.BalanceSent, st.Searched = at, len(list), e.EventID, false, true
+			st.Replaces, st.Balance = "", nil
+			if err := t.move(tr, Next{Stage: InsuranceReview, Note: "the patient added " + p.Name}, "patient billing"); err != nil {
+				return err
+			}
+		}
+		done = true
+		return t.exec("INSERT INTO intake (agency_id, message_id, body_hash, answer, received_at) VALUES ($1,$2,$3,'{}',$4)", agencyID, e.EventID, hash(e.EventID), t.Now)
+	})
+	return
+}

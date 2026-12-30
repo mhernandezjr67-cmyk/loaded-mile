@@ -1,0 +1,415 @@
+// Package web serves the browser work queues and the JSON interface.
+package web
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"html/template"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"loadedmile/core/internal/flow"
+)
+
+//go:embed templates/*.html static/*
+var files embed.FS
+
+type server struct {
+	s      *flow.Service
+	secure bool
+	pages  map[string]*template.Template
+}
+
+var kindNames = [][2]string{{flow.Medicare, "Medicare"}, {flow.Advantage, "Medicare Advantage"}, {flow.Supplement, "Medicare supplement"},
+	{flow.TexasMedicaid, "Texas Medicaid"}, {flow.OtherMedicaid, "Another state's Medicaid"}, {flow.Commercial, "Commercial or employer plan"},
+	{flow.Auto, "Auto insurance"}, {flow.Liability, "Liability"}, {flow.WorkersComp, "Workers' compensation"}, {flow.VA, "Veterans Affairs"}}
+
+var placeNames = [][2]string{{"residence", "Home"}, {"scene", "Scene"}, {"hospital", "Hospital"}, {"skilled_nursing", "Skilled nursing facility"},
+	{"custodial_facility", "Assisted living or custodial"}, {"dialysis_center", "Dialysis center"}, {"hospital_dialysis", "Hospital dialysis"},
+	{"physician_office", "Doctor's office"}, {"diagnostic_site", "Diagnostic or treatment site"}, {"transfer_point", "Transfer point"}}
+
+var levels = [][2]string{{"A0429", "Basic, emergency"}, {"A0428", "Basic, not an emergency"}, {"A0427", "Advanced, emergency"}, {"A0426", "Advanced, not an emergency"},
+	{"A0433", "Advanced, level 2"}, {"A0434", "Specialty care"}}
+
+// StageNames are the words people see.
+var StageNames = map[string]string{flow.Received: "Received", flow.QA: "QA", flow.Authorization: "Authorization", flow.InsuranceReview: "Insurance review",
+	flow.Coding: "Coding", flow.Filing: "Filing", flow.Transmission: "Transmission", flow.AwaitingPayment: "Awaiting payment", flow.Appeal: "Appeal",
+	flow.Invoicing: "Invoicing", flow.Finished: "Finished"}
+
+// New builds the handler for everything.
+func New(s *flow.Service) http.Handler {
+	w := &server{s: s, pages: map[string]*template.Template{}}
+	pick := func(pairs [][2]string) func() [][2]string { return func() [][2]string { return pairs } }
+	funcs := template.FuncMap{
+		"money": flow.Dollars, "stage": func(s string) string { return StageNames[s] }, "title": func(r string) string { return flow.Reasons[r].Title },
+		"actions": func(r string) []string { return flow.Reasons[r].Actions }, "words": func(s string) string { return strings.ReplaceAll(s, "_", " ") },
+		"day": func(v any) string {
+			switch d := v.(type) {
+			case time.Time:
+				return d.Format(time.DateOnly)
+			case *time.Time:
+				if d != nil {
+					return d.Format(time.DateOnly)
+				}
+			}
+			return ""
+		},
+		"stamp": func(t time.Time) string { return t.Format("2006-01-02 15:04") },
+		"kinds": pick(kindNames), "places": pick(placeNames), "levels": pick(levels), "stages": func() []string { return flow.Stages },
+		"truth": func(b *bool) string {
+			if b == nil {
+				return "not charted"
+			}
+			return map[bool]string{true: "yes", false: "no"}[*b]
+		},
+		"detail": func(s string) string { return readable(s) },
+	}
+	for _, name := range []string{"signin", "board", "queue", "trip", "find", "audit"} {
+		w.pages[name] = template.Must(template.New("layout.html").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
+	}
+	m := http.NewServeMux()
+	m.HandleFunc("GET /static/{file}", func(rw http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(rw, r, files, "static/"+r.PathValue("file"))
+	})
+	m.HandleFunc("GET /signin", func(rw http.ResponseWriter, r *http.Request) { w.render(rw, 200, "signin", page{Title: "Sign in"}) })
+	m.HandleFunc("POST /signin", w.signIn)
+	m.HandleFunc("POST /signout", w.signOut)
+	m.HandleFunc("GET /{$}", w.user(func(rw http.ResponseWriter, r *http.Request, p page) {
+		http.Redirect(rw, r, "/a/"+p.Places[0].ID, http.StatusSeeOther)
+	}))
+	m.HandleFunc("GET /a/{agency}", w.user(w.board))
+	m.HandleFunc("GET /a/{agency}/queue", w.user(w.queue))
+	m.HandleFunc("GET /a/{agency}/find", w.user(w.find))
+	m.HandleFunc("GET /a/{agency}/audit", w.user(w.audit))
+	m.HandleFunc("GET /a/{agency}/trip/{trip}", w.user(func(rw http.ResponseWriter, r *http.Request, p page) { w.trip(rw, r, p, 200) }))
+	m.HandleFunc("POST /a/{agency}/trip/{trip}/{action}", w.user(w.act))
+	w.api(m)
+	return safeHeaders(http.NewCrossOriginProtection().Handler(m))
+}
+
+func safeHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("X-Robots-Tag", "noindex")
+		if !strings.HasPrefix(r.URL.Path, "/static/") {
+			h.Set("Cache-Control", "no-store")
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		next.ServeHTTP(w, r)
+	})
+}
+
+type page struct {
+	Title, Err, Done, Here string
+	Who                    flow.User
+	Places                 []flow.Workplace
+	Place                  flow.Workplace
+	Board                  flow.Board
+	Tasks                  []flow.Task
+	Stage, Mine            string
+	D                      *flow.Detail
+	CanWork                bool
+	F                      url.Values
+	Q                      string
+	Found                  []flow.Found
+	Log                    []flow.Entry
+}
+
+func (w *server) render(rw http.ResponseWriter, status int, name string, p page) {
+	if p.F == nil {
+		p.F = url.Values{}
+	}
+	var b bytes.Buffer
+	if err := w.pages[name].Execute(&b, p); err != nil {
+		slog.Error("page", "page", name, "error", err)
+		http.Error(rw, "Something went wrong. Try again in a minute.", 500)
+		return
+	}
+	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+	rw.WriteHeader(status)
+	b.WriteTo(rw)
+}
+
+func problem(err error) (int, string) {
+	var p *flow.Problem
+	if errors.As(err, &p) {
+		return p.Status, p.Text
+	}
+	slog.Error("request", "error", err)
+	return 500, "Something went wrong. Nothing was saved. Try again."
+}
+
+func (w *server) cookie(rw http.ResponseWriter, r *http.Request, value string, age time.Duration) {
+	http.SetCookie(rw, &http.Cookie{Name: "core", Value: value, Path: "/", HttpOnly: true, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https",
+		SameSite: http.SameSiteLaxMode, MaxAge: int(age.Seconds())})
+}
+
+func token(r *http.Request) string {
+	if c, err := r.Cookie("core"); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+func (w *server) signIn(rw http.ResponseWriter, r *http.Request) {
+	t, err := w.s.SignIn(r.Context(), r.FormValue("email"), r.FormValue("password"), r.FormValue("code"))
+	if err != nil {
+		status, msg := problem(err)
+		w.render(rw, status, "signin", page{Title: "Sign in", Err: msg, F: url.Values{"email": {r.FormValue("email")}}})
+		return
+	}
+	w.cookie(rw, r, t, 8*time.Hour)
+	http.Redirect(rw, r, "/", http.StatusSeeOther)
+}
+
+func (w *server) signOut(rw http.ResponseWriter, r *http.Request) {
+	if err := w.s.SignOut(r.Context(), token(r)); err != nil {
+		slog.Error("sign out", "error", err)
+	}
+	w.cookie(rw, r, "", -time.Second)
+	http.Redirect(rw, r, "/signin", http.StatusSeeOther)
+}
+
+// user lets signed-in people through, and only to agencies they work for.
+func (w *server) user(f func(http.ResponseWriter, *http.Request, page)) http.HandlerFunc {
+	return func(rw http.ResponseWriter, r *http.Request) {
+		who, places, err := w.s.Session(r.Context(), token(r))
+		if err != nil || len(places) == 0 {
+			if err != nil && !errors.Is(err, flow.ErrSignIn) {
+				problem(err)
+			}
+			http.Redirect(rw, r, "/signin", http.StatusSeeOther)
+			return
+		}
+		p := page{Who: who, Places: places}
+		if id := r.PathValue("agency"); id != "" {
+			for _, a := range places {
+				if a.ID == id {
+					p.Place, p.Who.Role = a, a.Role
+				}
+			}
+			if p.Place.ID == "" {
+				http.NotFound(rw, r)
+				return
+			}
+		}
+		if r.URL.Query().Has("done") {
+			p.Done = "Saved. The trip is moving again."
+		}
+		f(rw, r, p)
+	}
+}
+
+func (w *server) board(rw http.ResponseWriter, r *http.Request, p page) {
+	b, err := w.s.Board(r.Context(), p.Place.ID)
+	if err != nil {
+		_, p.Err = problem(err)
+	}
+	p.Title, p.Here, p.Board = "Work", "board", b
+	w.render(rw, 200, "board", p)
+}
+
+func (w *server) queue(rw http.ResponseWriter, r *http.Request, p page) {
+	p.Stage = r.URL.Query().Get("stage")
+	if StageNames[p.Stage] == "" {
+		p.Stage = ""
+	}
+	p.Title, p.Here = "Waiting for a person", "queue"
+	mine := ""
+	if r.URL.Query().Has("mine") {
+		mine, p.Mine, p.Title, p.Here = p.Who.ID, "1", "My work", "mine"
+	} else if p.Stage != "" {
+		p.Title = StageNames[p.Stage] + ": waiting for a person"
+	}
+	var err error
+	if p.Tasks, err = w.s.Queue(r.Context(), p.Place.ID, p.Stage, mine, 200); err != nil {
+		_, p.Err = problem(err)
+	}
+	w.render(rw, 200, "queue", p)
+}
+
+func (w *server) find(rw http.ResponseWriter, r *http.Request, p page) {
+	p.Title, p.Here, p.Q = "Find a trip", "find", strings.TrimSpace(r.URL.Query().Get("q"))
+	if p.Q != "" {
+		var err error
+		if p.Found, err = w.s.Find(r.Context(), p.Place.ID, p.Q); err != nil {
+			_, p.Err = problem(err)
+		}
+	}
+	w.render(rw, 200, "find", p)
+}
+
+func (w *server) audit(rw http.ResponseWriter, r *http.Request, p page) {
+	if p.Who.Role != "manager" {
+		http.NotFound(rw, r)
+		return
+	}
+	p.Title, p.Here = "Audit log", "audit"
+	var err error
+	if p.Log, err = w.s.Audit(r.Context(), p.Place.ID, r.URL.Query().Get("who"), 300); err != nil {
+		_, p.Err = problem(err)
+	}
+	w.render(rw, 200, "audit", p)
+}
+
+func (w *server) trip(rw http.ResponseWriter, r *http.Request, p page, status int) {
+	d, err := w.s.Detail(r.Context(), p.Place.ID, r.PathValue("trip"))
+	if err != nil {
+		if s, _ := problem(err); s == 404 {
+			http.NotFound(rw, r)
+			return
+		}
+		http.Error(rw, "Something went wrong. Try again in a minute.", 500)
+		return
+	}
+	p.Title, p.D, p.F = "Trip "+d.Trip.ID, &d, r.PostForm
+	p.CanWork = d.Task != nil && p.Who.CanWork(d.Task.Stage)
+	w.render(rw, status, "trip", p)
+}
+
+func (w *server) act(rw http.ResponseWriter, r *http.Request, p page) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(rw, "That form could not be read.", 400)
+		return
+	}
+	f := flow.Form{}
+	for k := range r.PostForm {
+		f[k] = r.PostFormValue(k)
+	}
+	trip, action := r.PathValue("trip"), r.PathValue("action")
+	back := "/a/" + p.Place.ID + "/trip/" + trip
+	var err error
+	switch action {
+	case "take", "give_back":
+		err = w.s.Take(r.Context(), p.Place.ID, trip, p.Who, action == "take")
+	default:
+		err = w.s.Act(r.Context(), p.Place.ID, trip, p.Who, action, f)
+		back += "?done"
+	}
+	if err != nil {
+		var status int
+		status, p.Err = problem(err)
+		w.trip(rw, r, p, status)
+		return
+	}
+	http.Redirect(rw, r, back, http.StatusSeeOther)
+}
+
+// readable turns an audit entry's JSON into a short line.
+func readable(s string) string {
+	var m map[string]any
+	if json.Unmarshal([]byte(s), &m) != nil {
+		return s
+	}
+	str := func(k string) string {
+		switch v := m[k].(type) {
+		case string:
+			return v
+		case float64:
+			if strings.HasSuffix(k, "_cents") {
+				return flow.Dollars(int64(v))
+			}
+			return strconv.FormatFloat(v, 'f', -1, 64)
+		}
+		return ""
+	}
+	if to := str("to"); to != "" {
+		return strings.TrimSuffix(StageNames[str("from")]+" to "+StageNames[to]+". "+str("note"), " ")
+	}
+	var out []string
+	for _, k := range []string{"stage", "from", "reason", "outcome", "claim_id", "paid_cents", "denial_reason", "detail", "note", "times"} {
+		if v := str(k); v != "" && v != "$0.00" {
+			if k == "stage" || k == "from" {
+				v = StageNames[v]
+			}
+			out = append(out, strings.ReplaceAll(v, "_", " "))
+		}
+	}
+	return strings.Join(out, ". ")
+}
+
+// ---- JSON interface ----
+
+func writeJSON(rw http.ResponseWriter, status int, v any) {
+	rw.Header().Set("Content-Type", "application/json")
+	rw.WriteHeader(status)
+	json.NewEncoder(rw).Encode(v)
+}
+
+func jsonError(rw http.ResponseWriter, err error) {
+	var p *flow.Problem
+	if !errors.As(err, &p) {
+		slog.Error("api", "error", err)
+		p = &flow.Problem{Status: 500, Code: "server_error", Text: "Something went wrong here. Nothing was saved. Send it again."}
+	}
+	writeJSON(rw, p.Status, p)
+}
+
+func (w *server) api(m *http.ServeMux) {
+	key := func(f func(ctx context.Context, r *http.Request, agency string, body []byte) (any, error)) http.HandlerFunc {
+		return func(rw http.ResponseWriter, r *http.Request) {
+			k, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if !ok {
+				jsonError(rw, &flow.Problem{Status: 401, Code: "bad_key", Text: "Send the key as Authorization: Bearer <key>."})
+				return
+			}
+			agency, err := w.s.KeyAgency(r.Context(), k)
+			var body []byte
+			if err == nil {
+				if body, err = io.ReadAll(r.Body); err != nil {
+					err = &flow.Problem{Status: 413, Code: "too_big", Text: "Send less than 1 MB."}
+				}
+			}
+			var out any
+			if err == nil {
+				out, err = f(r.Context(), r, agency, body)
+			}
+			if err != nil {
+				jsonError(rw, err)
+				return
+			}
+			writeJSON(rw, 200, out)
+		}
+	}
+	m.HandleFunc("GET /v1/health", func(rw http.ResponseWriter, r *http.Request) {
+		if err := w.s.DB.Ping(r.Context()); err != nil {
+			jsonError(rw, err)
+			return
+		}
+		writeJSON(rw, 200, map[string]any{"ok": true, "mode": "test"})
+	})
+	m.HandleFunc("POST /v1/trips", key(func(ctx context.Context, r *http.Request, agency string, body []byte) (any, error) {
+		return w.s.TakeTrip(ctx, agency, body)
+	}))
+	m.HandleFunc("GET /v1/trips/{trip_id}", key(func(ctx context.Context, r *http.Request, agency string, _ []byte) (any, error) {
+		return w.s.Status(ctx, agency, r.PathValue("trip_id"))
+	}))
+	m.HandleFunc("POST /v1/answers", key(func(ctx context.Context, r *http.Request, agency string, body []byte) (any, error) {
+		return w.s.TakeAnswer(ctx, agency, body)
+	}))
+	m.HandleFunc("GET /v1/events", key(func(ctx context.Context, r *http.Request, agency string, _ []byte) (any, error) {
+		n, err := strconv.Atoi(r.URL.Query().Get("limit"))
+		if err != nil || n < 1 || n > 500 {
+			n = 100
+		}
+		ev, err := w.s.Events(ctx, agency, n)
+		if ev == nil {
+			ev = []json.RawMessage{}
+		}
+		return map[string]any{"events": ev}, err
+	}))
+	m.HandleFunc("POST /v1/events/{event_id}/ack", key(func(ctx context.Context, r *http.Request, agency string, _ []byte) (any, error) {
+		return map[string]any{"event_id": r.PathValue("event_id"), "acked": true}, w.s.Ack(ctx, agency, r.PathValue("event_id"))
+	}))
+}

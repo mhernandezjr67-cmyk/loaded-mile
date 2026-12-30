@@ -1,0 +1,3 @@
+{{define "main"}}{{$p := .}}<h1>Audit log</h1><p>The newest 300 entries. Nobody can change or delete them, not even through the database owner's login.</p>
+<div class="scroll"><table><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Trip</th></tr>
+{{range .Log}}<tr><td class="time">{{stamp .At}}</td><td>{{if .Name}}<a href="?who={{.Who}}">{{.Name}}</a>{{else}}<a href="?who={{.Who}}">{{.Who}}</a>{{end}}</td><td>{{words .Action}}<br><span class="quiet">{{detail .Detail}}</span></td><td>{{if .TripID}}<a href="/a/{{$p.Place.ID}}/trip/{{.TripID}}">{{.TripID}}</a>{{end}}</td></tr>{{end}}</table></div>{{end}}

@@ -1,0 +1,5 @@
+{{define "main"}}{{$p := .}}<h1>Find a trip</h1>
+<form class="narrow"><label for="q">Trip number, claim number, or patient's name</label><input id="q" name="q" value="{{.Q}}" required autocomplete="off"><button>Find</button></form>
+{{if .Q}}{{if not .Found}}<p>No trip matches “{{.Q}}”.</p>{{else}}<div class="scroll"><table><tr><th scope="col">Trip</th><th scope="col">Patient</th><th scope="col">Trip date</th><th scope="col">Where it is</th></tr>
+{{range .Found}}<tr><td><a href="/a/{{$p.Place.ID}}/trip/{{.TripID}}">{{.TripID}}</a></td><td>{{.Patient}}</td><td>{{day .ServiceDate}}</td><td>{{stage .Stage}}{{if eq .Status "needs_person"}}, waiting for a person{{else if .Outcome}}: {{words .Outcome}}{{end}}</td></tr>{{end}}</table></div>
+{{if eq (len .Found) 100}}<p class="quiet">The newest 100 are shown.</p>{{end}}{{end}}{{end}}{{end}}

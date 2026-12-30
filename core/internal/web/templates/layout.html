@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>{{.Title}}</title><link rel="stylesheet" href="/static/site.css"></head>
+<body><a class="skip" href="#main">Skip to the page</a>
+<p class="test">Test mode. Made-up trips only. No claim is really sent.</p>
+<header class="top"><strong>{{if .Place.ID}}{{.Place.Name}}{{else}}Ambulance billing{{end}}</strong>
+{{if .Who.ID}}{{$b := printf "/a/%s" .Place.ID}}<nav>
+<a href="{{$b}}"{{if eq .Here "board"}} aria-current="page"{{end}}>Work</a>
+<a href="{{$b}}/queue"{{if eq .Here "queue"}} aria-current="page"{{end}}>Waiting</a>
+<a href="{{$b}}/queue?mine"{{if eq .Here "mine"}} aria-current="page"{{end}}>My work</a>
+<a href="{{$b}}/find"{{if eq .Here "find"}} aria-current="page"{{end}}>Find</a>
+{{if eq .Who.Role "manager"}}<a href="{{$b}}/audit"{{if eq .Here "audit"}} aria-current="page"{{end}}>Audit log</a>{{end}}</nav>
+<form method="post" action="/signout"><span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span> <button class="link">Sign out</button></form>{{end}}</header>
+<main id="main">{{if .Err}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}{{if .Done}}<p class="note good" role="status">{{.Done}}</p>{{end}}
+{{block "main" .}}{{end}}</main>
+{{if .Who.ID}}{{$cur := .Place.ID}}{{if gt (len .Places) 1}}<footer>Other agencies: {{range .Places}}{{if ne .ID $cur}}<a href="/a/{{.ID}}">{{.Name}}</a> {{end}}{{end}}</footer>{{end}}{{end}}
+</body></html>
