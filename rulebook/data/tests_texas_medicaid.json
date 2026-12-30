@@ -1,1 +1,1532 @@
-[]
+[
+ {
+  "name": "ALS intervention on an emergency",
+  "rules": [
+   "texas_medicaid.level.ground@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": true,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0427"
+  }
+ },
+ {
+  "name": "Texas does not list blood transfusion as ALS 2",
+  "rules": [
+   "texas_medicaid.level.ground@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": true,
+    "iv_medication_doses": 0,
+    "als2_procedures": [
+     "prehospital_blood_transfusion"
+    ],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0427"
+  }
+ },
+ {
+  "name": "Specialty care between hospitals",
+  "rules": [
+   "texas_medicaid.level.specialty_care@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": true,
+    "origin": "H",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0434"
+  }
+ },
+ {
+  "name": "Airplane trip",
+  "rules": [
+   "texas_medicaid.level.air@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "fixed_wing",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0430"
+  }
+ },
+ {
+  "name": "Treatment in place uses an emergency code",
+  "rules": [
+   "texas_medicaid.level.treatment_in_place@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "W",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0429"
+  }
+ },
+ {
+  "name": "Treatment in place has no mileage",
+  "rules": [
+   "texas_medicaid.level.treatment_in_place@2024-01-01"
+  ],
+  "ask": {
+   "question": "mileage",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "W",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "units": "0"
+  }
+ },
+ {
+  "name": "Died after the call and before loading",
+  "rules": [
+   "texas_medicaid.level.death@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "patient_died": "after_dispatch_before_loading"
+   }
+  },
+  "expect": {
+   "status": "needs_person"
+  }
+ },
+ {
+  "name": "Whole miles are billed as they are",
+  "rules": [
+   "texas_medicaid.mileage.actual@2024-01-01"
+  ],
+  "ask": {
+   "question": "mileage",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "units": "10",
+   "hcpcs": "A0425"
+  }
+ },
+ {
+  "name": "Part of a mile is not confirmed",
+  "rules": [
+   "texas_medicaid.mileage.part_miles@2024-01-01"
+  ],
+  "ask": {
+   "question": "mileage",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10.3",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "refused",
+   "automatic": false
+  }
+ },
+ {
+  "name": "Emergency claim carries the route and ET",
+  "rules": [
+   "texas_medicaid.modifiers.route@2024-01-01",
+   "texas_medicaid.modifiers.emergency@2024-01-01"
+  ],
+  "ask": {
+   "question": "modifiers",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "modifiers": [
+    "SH",
+    "ET"
+   ]
+  }
+ },
+ {
+  "name": "Two clients add GM",
+  "rules": [
+   "texas_medicaid.modifiers.multiple@2024-01-01"
+  ],
+  "ask": {
+   "question": "modifiers",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 2,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "modifiers": [
+    "SH",
+    "ET",
+    "GM"
+   ]
+  }
+ },
+ {
+  "name": "Emergency trip to the nearest hospital",
+  "rules": [
+   "texas_medicaid.destination.emergency@2024-01-01"
+  ],
+  "ask": {
+   "question": "destination",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "covered": true
+  }
+ },
+ {
+  "name": "Discharge home is a nonemergency trip",
+  "rules": [
+   "texas_medicaid.destination.nonemergency@2024-01-01"
+  ],
+  "ask": {
+   "question": "destination",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "R",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "covered": true
+  }
+ },
+ {
+  "name": "Trip during a hospital stay",
+  "rules": [
+   "texas_medicaid.destination.inpatient@2024-01-01"
+  ],
+  "ask": {
+   "question": "destination",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": true,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "covered": false
+  }
+ },
+ {
+  "name": "A nurse may sign a one-time request",
+  "rules": [
+   "texas_medicaid.pcs.request_form@2024-01-01"
+  ],
+  "ask": {
+   "question": "pcs",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "R",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "authorization": {
+     "number": "PAN1",
+     "decision": "approved",
+     "kind": "one_time",
+     "requested_date": "2026-10-05",
+     "signer_role": "registered_nurse",
+     "signed_date": "2026-10-04",
+     "valid_from": "2026-10-05",
+     "valid_to": "2026-10-05"
+    }
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "required": true,
+   "met": true
+  }
+ },
+ {
+  "name": "A nurse may not sign a recurring request",
+  "rules": [
+   "texas_medicaid.pcs.request_form@2024-01-01"
+  ],
+  "ask": {
+   "question": "pcs",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "R",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "authorization": {
+     "number": "PAN1",
+     "decision": "approved",
+     "kind": "recurring",
+     "requested_date": "2026-10-05",
+     "signer_role": "registered_nurse",
+     "signed_date": "2026-10-04",
+     "valid_from": "2026-10-05",
+     "valid_to": "2026-10-05"
+    }
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "met": false
+  }
+ },
+ {
+  "name": "A form signed after the trip is denied",
+  "rules": [
+   "texas_medicaid.pcs.request_form@2024-01-01"
+  ],
+  "ask": {
+   "question": "pcs",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "R",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "authorization": {
+     "number": "PAN1",
+     "decision": "approved",
+     "kind": "one_time",
+     "requested_date": "2026-10-05",
+     "signer_role": "registered_nurse",
+     "signed_date": "2026-10-06",
+     "valid_from": "2026-10-05",
+     "valid_to": "2026-10-05"
+    }
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "met": false
+  }
+ },
+ {
+  "name": "No client signature is needed",
+  "rules": [
+   "texas_medicaid.signature.patient@2024-01-01"
+  ],
+  "ask": {
+   "question": "signature",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "met": true,
+   "patient_signature_required": false
+  }
+ },
+ {
+  "name": "A paper claim needs the provider to sign",
+  "rules": [
+   "texas_medicaid.signature.provider@2024-01-01"
+  ],
+  "ask": {
+   "question": "signature",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": true,
+    "signature": {
+     "signer": "",
+     "provider_signed": false
+    }
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "met": false
+  }
+ },
+ {
+  "name": "Friday trip, one-time request on Monday",
+  "rules": [
+   "texas_medicaid.prior_auth.nonemergency@2024-01-01"
+  ],
+  "ask": {
+   "question": "prior_auth",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-02",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "R",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "authorization": {
+     "number": "PAN1",
+     "decision": "approved",
+     "kind": "one_time",
+     "requested_date": "2026-10-05",
+     "signer_role": "registered_nurse",
+     "signed_date": "2026-10-04",
+     "valid_from": "2026-10-02",
+     "valid_to": "2026-10-02"
+    }
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "needed": "yes",
+   "met": true
+  }
+ },
+ {
+  "name": "Friday trip, one-time request on Tuesday",
+  "rules": [
+   "texas_medicaid.prior_auth.nonemergency@2024-01-01"
+  ],
+  "ask": {
+   "question": "prior_auth",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-02",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "R",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "authorization": {
+     "number": "PAN1",
+     "decision": "approved",
+     "kind": "one_time",
+     "requested_date": "2026-10-06",
+     "signer_role": "registered_nurse",
+     "signed_date": "2026-10-04",
+     "valid_from": "2026-10-02",
+     "valid_to": "2026-10-02"
+    }
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "met": false
+  }
+ },
+ {
+  "name": "Nonemergency trip with no authorization",
+  "rules": [
+   "texas_medicaid.prior_auth.nonemergency@2024-01-01"
+  ],
+  "ask": {
+   "question": "prior_auth",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "R",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "needed": "yes",
+   "met": false
+  }
+ },
+ {
+  "name": "Emergency trip out of state by a distant provider",
+  "rules": [
+   "texas_medicaid.prior_auth.out_of_state@2024-01-01"
+  ],
+  "ask": {
+   "question": "prior_auth",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": true,
+    "paper_claim": false,
+    "provider_near_texas_border": false
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "needed": "yes",
+   "met": false
+  }
+ },
+ {
+  "name": "QMB only client needs no authorization",
+  "rules": [
+   "texas_medicaid.prior_auth.qmb@2024-01-01"
+  ],
+  "ask": {
+   "question": "prior_auth",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "emergency_condition": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "R",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": true,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "needed": "no"
+  }
+ },
+ {
+  "name": "95 days lands on a Saturday",
+  "rules": [
+   "texas_medicaid.deadline.filing@2024-01-01",
+   "texas_medicaid.deadline.holidays@2026-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-06-15"
+  }
+ },
+ {
+  "name": "95 days lands on June 19, 2024",
+  "rules": [
+   "texas_medicaid.deadline.holidays@2024-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2024-03-16",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2024-06-20"
+  }
+ },
+ {
+  "name": "95 days lands on Thanksgiving 2025",
+  "rules": [
+   "texas_medicaid.deadline.holidays@2025-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2025-08-24",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2025-12-01"
+  }
+ },
+ {
+  "name": "Deadline in a year with no holiday list yet",
+  "rules": [
+   "texas_medicaid.deadline.filing@2024-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-11-01",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2027-02-04",
+   "may_be_later": true
+  }
+ },
+ {
+  "name": "Out-of-state provider has 365 days",
+  "rules": [
+   "texas_medicaid.deadline.out_of_state@2024-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-01-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": true,
+    "out_of_state_trip": false,
+    "paper_claim": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2027-01-05"
+  }
+ },
+ {
+  "name": "95 days after Medicare decides",
+  "rules": [
+   "texas_medicaid.deadline.after_medicare@2024-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-05-01",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "medicare_decision_date": "2026-08-01"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-11-04"
+  }
+ },
+ {
+  "name": "95 days after another insurer decides",
+  "rules": [
+   "texas_medicaid.deadline.after_other@2024-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-05-01",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "other_payer_decision_date": "2026-08-01"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-11-04"
+  }
+ },
+ {
+  "name": "Eligibility added late, 365 days comes first",
+  "rules": [
+   "texas_medicaid.deadline.added_later@2024-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2025-12-20",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "eligibility_added_date": "2026-11-01"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-12-20"
+  }
+ },
+ {
+  "name": "First appeal",
+  "rules": [
+   "texas_medicaid.deadline.appeal@2024-01-01"
+  ],
+  "ask": {
+   "question": "appeal_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2025-12-01",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "appeal_level": "appeal",
+    "notice_date": "2026-01-12"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-05-12"
+  }
+ },
+ {
+  "name": "Second appeal, 18 months from the trip comes first",
+  "rules": [
+   "texas_medicaid.deadline.second_appeal@2024-01-01"
+  ],
+  "ask": {
+   "question": "appeal_deadline",
+   "payer": "texas_medicaid",
+   "trip_date": "2025-01-15",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "appeal_level": "second_appeal",
+    "notice_date": "2026-06-01"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-07-15"
+  }
+ },
+ {
+  "name": "Fees from September 2026: $433.26 and 10 at $7.78",
+  "rules": [
+   "texas_medicaid.rates.transport@2026-09-01",
+   "texas_medicaid.rates.lesser_of@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0398": 9999,
+     "A0422": 9999
+    },
+    "hcpcs": "A0427"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 51106
+  }
+ },
+ {
+  "name": "Fees on August 31, 2026: $285.28 and 10 at $5.89",
+  "rules": [
+   "texas_medicaid.rates.transport@2026-02-10"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-08-31",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0398": 9999,
+     "A0422": 9999
+    },
+    "hcpcs": "A0427"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 34418
+  }
+ },
+ {
+  "name": "Fees in 2025 are not confirmed",
+  "rules": [
+   "texas_medicaid.rates.transport@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "texas_medicaid",
+   "trip_date": "2025-05-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0398": 9999,
+     "A0422": 9999
+    },
+    "hcpcs": "A0427"
+   }
+  },
+  "expect": {
+   "status": "refused",
+   "automatic": false
+  }
+ },
+ {
+  "name": "ALS supplies and oxygen are added",
+  "rules": [
+   "texas_medicaid.rates.supplies@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0398": 9999,
+     "A0422": 9999
+    },
+    "hcpcs": "A0427",
+    "supplies": {
+     "A0398": 1,
+     "A0422": 1
+    }
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 54412
+  }
+ },
+ {
+  "name": "BLS supplies do not go with an ALS trip",
+  "rules": [
+   "texas_medicaid.rates.supplies@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0398": 9999,
+     "A0422": 9999
+    },
+    "hcpcs": "A0427",
+    "supplies": {
+     "A0382": 1
+    }
+   }
+  },
+  "expect": {
+   "status": "refused"
+  }
+ },
+ {
+  "name": "Two clients: 80 percent and half the miles",
+  "rules": [
+   "texas_medicaid.rates.multiple@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "texas_medicaid",
+   "trip_date": "2026-10-05",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "emergency_condition": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 2,
+    "qmb_only": false,
+    "out_of_state_provider": false,
+    "out_of_state_trip": false,
+    "paper_claim": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0398": 9999,
+     "A0422": 9999
+    },
+    "hcpcs": "A0427",
+    "all_patients_texas_medicaid": true
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 38551
+  }
+ }
+]

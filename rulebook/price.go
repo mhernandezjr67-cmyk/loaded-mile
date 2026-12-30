@@ -15,7 +15,7 @@ type pricer struct {
 	x     *asker
 	lines []Line
 	total int64
-	open  bool // a charge is missing, so there is no total
+	open  []string // charges nobody recorded, so there is no total
 }
 
 // add prices one line at the lesser of the charge and the fee.
@@ -29,8 +29,7 @@ func (pr *pricer) add(code, units string, fee amount) {
 		l.ChargeCents, l.AllowedCents = &c, &allowed
 		pr.total += allowed
 	} else {
-		pr.x.need(false, "charges_cents."+code)
-		pr.open = true
+		pr.open = append(pr.open, "charges_cents."+code)
 	}
 	pr.lines = append(pr.lines, l)
 }
@@ -41,9 +40,10 @@ func (pr *pricer) finish() {
 		fees += l.FeeScheduleCents
 	}
 	pr.x.a.Result["lines"], pr.x.a.Result["fee_schedule_cents"] = pr.lines, fees
-	if pr.open {
-		pr.x.halt()
+	for _, field := range pr.open {
+		pr.x.need(false, field)
 	}
+	pr.x.halt()
 	pr.x.a.Result["allowed_cents"] = pr.total
 }
 

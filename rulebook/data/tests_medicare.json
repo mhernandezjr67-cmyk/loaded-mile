@@ -1,1 +1,2486 @@
-[]
+[
+ {
+  "name": "An IV start on a 9-1-1 call is ALS 1 emergency",
+  "rules": [
+   "medicare.level.ground@2025-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": true,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "automatic": true,
+   "hcpcs": "A0427"
+  }
+ },
+ {
+  "name": "Nonemergency trip with no ALS care is BLS",
+  "rules": [
+   "medicare.level.ground@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2024-06-03",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0428"
+  }
+ },
+ {
+  "name": "Blood transfusion was not an ALS 2 procedure in 2024",
+  "rules": [
+   "medicare.level.ground@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2024-12-31",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": true,
+    "iv_medication_doses": 0,
+    "als2_procedures": [
+     "prehospital_blood_transfusion"
+    ],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0427"
+  }
+ },
+ {
+  "name": "Blood transfusion is an ALS 2 procedure from 2025",
+  "rules": [
+   "medicare.level.ground@2025-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2025-01-01",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": true,
+    "iv_medication_doses": 0,
+    "als2_procedures": [
+     "prehospital_blood_transfusion"
+    ],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0433"
+  }
+ },
+ {
+  "name": "Three IV doses make ALS 2",
+  "rules": [
+   "medicare.level.ground@2025-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": true,
+    "iv_medication_doses": 3,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0433"
+  }
+ },
+ {
+  "name": "An ALS assessment on a nonemergency trip stays BLS",
+  "rules": [
+   "medicare.level.ground@2025-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": true,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0428"
+  }
+ },
+ {
+  "name": "Nobody recorded whether ALS care was given",
+  "rules": [],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "automatic": false,
+   "missing": [
+    "als_intervention"
+   ]
+  }
+ },
+ {
+  "name": "Specialty care between two hospitals",
+  "rules": [
+   "medicare.level.specialty_care@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": true,
+    "origin": "H",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0434"
+  }
+ },
+ {
+  "name": "Specialty care from a scene needs a person",
+  "rules": [
+   "medicare.level.specialty_care@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": true,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "needs_person"
+  }
+ },
+ {
+  "name": "Helicopter trip",
+  "rules": [
+   "medicare.level.air@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "rotary_wing",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0431"
+  }
+ },
+ {
+  "name": "Paramedic intercept is not confirmed for Texas",
+  "rules": [
+   "medicare.level.paramedic_intercept@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "hcpcs": "A0432",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "refused",
+   "automatic": false
+  }
+ },
+ {
+  "name": "Died before the ambulance reached the patient",
+  "rules": [
+   "medicare.level.death@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "patient_died": "after_dispatch_before_loading"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0429"
+  }
+ },
+ {
+  "name": "Died before dispatch",
+  "rules": [
+   "medicare.level.death@2024-01-01"
+  ],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "patient_died": "before_dispatch"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "billable": false
+  }
+ },
+ {
+  "name": "QL replaces the route letters after a death before loading",
+  "rules": [
+   "medicare.level.death@2024-01-01"
+  ],
+  "ask": {
+   "question": "modifiers",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "patient_died": "after_dispatch_before_loading"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "modifiers": [
+    "QL"
+   ]
+  }
+ },
+ {
+  "name": "12.34 miles bills as 12.4",
+  "rules": [
+   "medicare.mileage.rounding@2024-01-01"
+  ],
+  "ask": {
+   "question": "mileage",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "12.34",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "hcpcs": "A0425",
+   "units": "12.4"
+  }
+ },
+ {
+  "name": "100.2 miles bills as 101",
+  "rules": [
+   "medicare.mileage.rounding@2024-01-01"
+  ],
+  "ask": {
+   "question": "mileage",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "100.2",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "units": "101"
+  }
+ },
+ {
+  "name": "Miles past the nearest facility are not covered",
+  "rules": [
+   "medicare.mileage.nearest@2024-01-01"
+  ],
+  "ask": {
+   "question": "mileage",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": false,
+    "hospital_inpatient": false,
+    "loaded_miles": "30",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "miles_to_nearest": "12.5"
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "covered_miles": "12.5",
+   "miles_not_covered": "17.5"
+  }
+ },
+ {
+  "name": "Scene to hospital is SH",
+  "rules": [
+   "medicare.modifiers.route@2024-01-01"
+  ],
+  "ask": {
+   "question": "modifiers",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "modifiers": [
+    "SH"
+   ]
+  }
+ },
+ {
+  "name": "Urgent care letter U is not on the Medicare list",
+  "rules": [
+   "medicare.modifiers.route@2024-01-01"
+  ],
+  "ask": {
+   "question": "modifiers",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "U",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "refused"
+  }
+ },
+ {
+  "name": "Two patients add GM",
+  "rules": [
+   "medicare.modifiers.multiple@2024-01-01"
+  ],
+  "ask": {
+   "question": "modifiers",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 2,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "modifiers": [
+    "SH",
+    "GM"
+   ]
+  }
+ },
+ {
+  "name": "Hospital owned service billing directly adds QN",
+  "rules": [
+   "medicare.modifiers.institution@2024-01-01"
+  ],
+  "ask": {
+   "question": "modifiers",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": true,
+    "cms_data_penalty": false,
+    "under_arrangement": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "modifiers": [
+    "SH",
+    "QN"
+   ]
+  }
+ },
+ {
+  "name": "Scene to the nearest hospital is covered",
+  "rules": [
+   "medicare.destination.covered@2024-01-01"
+  ],
+  "ask": {
+   "question": "destination",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "covered": true
+  }
+ },
+ {
+  "name": "A doctor's office is not a covered destination",
+  "rules": [
+   "medicare.destination.covered@2024-01-01"
+  ],
+  "ask": {
+   "question": "destination",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "P",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "covered": false
+  }
+ },
+ {
+  "name": "Home to dialysis without end-stage kidney disease",
+  "rules": [
+   "medicare.destination.covered@2024-01-01"
+  ],
+  "ask": {
+   "question": "destination",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "J",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "esrd": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "covered": false
+  }
+ },
+ {
+  "name": "Inpatient trip belongs to the hospital",
+  "rules": [
+   "medicare.destination.inpatient@2024-01-01"
+  ],
+  "ask": {
+   "question": "destination",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "H",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": true,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "covered": false
+  }
+ },
+ {
+  "name": "Repetitive trip with a statement 60 days old",
+  "rules": [
+   "medicare.pcs.repetitive@2024-01-01"
+  ],
+  "ask": {
+   "question": "pcs",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "J",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "repetitive": true,
+    "esrd": true,
+    "hcpcs": "A0428",
+    "pcs": {
+     "signer_role": "attending_physician",
+     "signed_date": "2026-01-09"
+    }
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "required": true,
+   "met": true
+  }
+ },
+ {
+  "name": "Repetitive trip with a statement 61 days old",
+  "rules": [
+   "medicare.pcs.repetitive@2024-01-01"
+  ],
+  "ask": {
+   "question": "pcs",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "J",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "repetitive": true,
+    "esrd": true,
+    "hcpcs": "A0428",
+    "pcs": {
+     "signer_role": "attending_physician",
+     "signed_date": "2026-01-08"
+    }
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "met": false
+  }
+ },
+ {
+  "name": "Facility resident, nurse signs two days later",
+  "rules": [
+   "medicare.pcs.nonrepetitive@2024-01-01"
+  ],
+  "ask": {
+   "question": "pcs",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "N",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "repetitive": false,
+    "facility_resident": true,
+    "under_physician_care": true,
+    "pcs": {
+     "signer_role": "registered_nurse",
+     "signed_date": "2026-03-12"
+    }
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "met": true
+  }
+ },
+ {
+  "name": "No statement, 21 days not yet over",
+  "rules": [
+   "medicare.pcs.nonrepetitive@2024-01-01"
+  ],
+  "ask": {
+   "question": "pcs",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "N",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "repetitive": false,
+    "facility_resident": true,
+    "under_physician_care": true,
+    "submit_date": "2026-03-31",
+    "pcs_attempts_documented": true
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "met": false,
+   "may_file_without_it_from": "2026-04-01"
+  }
+ },
+ {
+  "name": "No statement, 21 days over and attempts on file",
+  "rules": [
+   "medicare.pcs.nonrepetitive@2024-01-01"
+  ],
+  "ask": {
+   "question": "pcs",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "N",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "repetitive": false,
+    "facility_resident": true,
+    "under_physician_care": true,
+    "submit_date": "2026-04-01",
+    "pcs_attempts_documented": true
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "met": true
+  }
+ },
+ {
+  "name": "Emergency trip needs no statement",
+  "rules": [
+   "medicare.pcs.nonrepetitive@2024-01-01"
+  ],
+  "ask": {
+   "question": "pcs",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "required": false
+  }
+ },
+ {
+  "name": "Guardian signs for a patient who cannot",
+  "rules": [
+   "medicare.signature.who@2024-01-01"
+  ],
+  "ask": {
+   "question": "signature",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "signature": {
+     "signer": "legal_guardian",
+     "patient_cannot_sign": true
+    }
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "met": true
+  }
+ },
+ {
+  "name": "Patient refuses to sign",
+  "rules": [
+   "medicare.signature.who@2024-01-01"
+  ],
+  "ask": {
+   "question": "signature",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "signature": {
+     "signer": "patient_refused"
+    }
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "met": false
+  }
+ },
+ {
+  "name": "Crew signs with all the paperwork",
+  "rules": [
+   "medicare.signature.crew@2024-01-01"
+  ],
+  "ask": {
+   "question": "signature",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "signature": {
+     "signer": "ambulance_crew",
+     "patient_cannot_sign": true,
+     "nobody_else_could_sign": true,
+     "crew_statement": true,
+     "trip_details_kept": true,
+     "facility_proof": "signed_trip_report"
+    }
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "met": true
+  }
+ },
+ {
+  "name": "Crew signs without a crew statement",
+  "rules": [
+   "medicare.signature.crew@2024-01-01"
+  ],
+  "ask": {
+   "question": "signature",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "signature": {
+     "signer": "ambulance_crew",
+     "patient_cannot_sign": true,
+     "nobody_else_could_sign": true,
+     "crew_statement": false,
+     "trip_details_kept": true,
+     "facility_proof": "signed_trip_report"
+    }
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "met": false
+  }
+ },
+ {
+  "name": "Third round trip may be billed without authorization",
+  "rules": [
+   "medicare.prior_auth.rsnat@2024-01-01"
+  ],
+  "ask": {
+   "question": "prior_auth",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "J",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "repetitive": true,
+    "esrd": true,
+    "hcpcs": "A0428",
+    "round_trip_number": 3
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "needed": "voluntary",
+   "met": true
+  }
+ },
+ {
+  "name": "Fourth round trip without authorization needs a person",
+  "rules": [
+   "medicare.prior_auth.rsnat@2024-01-01"
+  ],
+  "ask": {
+   "question": "prior_auth",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "J",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "repetitive": true,
+    "esrd": true,
+    "hcpcs": "A0428",
+    "round_trip_number": 4
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "met": false
+  }
+ },
+ {
+  "name": "Decision took 10 business days in 2024",
+  "rules": [
+   "medicare.prior_auth.review_time@2024-01-01"
+  ],
+  "ask": {
+   "question": "prior_auth",
+   "payer": "medicare",
+   "trip_date": "2024-07-01",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "J",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "repetitive": true,
+    "esrd": true,
+    "hcpcs": "A0428",
+    "round_trip_number": 4,
+    "authorization": {
+     "number": "UTN1",
+     "decision": "affirmed",
+     "requested_date": "2024-06-10"
+    }
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "decision_due": "2024-06-25"
+  }
+ },
+ {
+  "name": "Decision takes 7 calendar days from 2025-01-09",
+  "rules": [
+   "medicare.prior_auth.review_time@2025-01-09"
+  ],
+  "ask": {
+   "question": "prior_auth",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "J",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "repetitive": true,
+    "esrd": true,
+    "hcpcs": "A0428",
+    "round_trip_number": 4,
+    "authorization": {
+     "number": "UTN1",
+     "decision": "affirmed",
+     "requested_date": "2026-02-20"
+    }
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "decision_due": "2026-02-27"
+  }
+ },
+ {
+  "name": "One year from the trip, moved off a Sunday",
+  "rules": [
+   "medicare.deadline.filing@2024-01-01",
+   "medicare.deadline.holidays@2024-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "medicare",
+   "trip_date": "2026-03-14",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2027-03-15"
+  }
+ },
+ {
+  "name": "February 29 trip is due February 28",
+  "rules": [
+   "medicare.deadline.filing@2024-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "medicare",
+   "trip_date": "2024-02-29",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2025-02-28"
+  }
+ },
+ {
+  "name": "Deadline moves past a weekend and Independence Day",
+  "rules": [
+   "medicare.deadline.holidays@2024-01-01"
+  ],
+  "ask": {
+   "question": "filing_deadline",
+   "payer": "medicare",
+   "trip_date": "2026-07-03",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2027-07-06"
+  }
+ },
+ {
+  "name": "Redetermination",
+  "rules": [
+   "medicare.deadline.redetermination@2024-01-01"
+  ],
+  "ask": {
+   "question": "appeal_deadline",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "appeal_level": "redetermination",
+    "notice_date": "2026-05-01"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-09-03"
+  }
+ },
+ {
+  "name": "Reconsideration",
+  "rules": [
+   "medicare.deadline.reconsideration@2024-01-01"
+  ],
+  "ask": {
+   "question": "appeal_deadline",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "appeal_level": "reconsideration",
+    "notice_date": "2026-05-01"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-11-02"
+  }
+ },
+ {
+  "name": "Hearing before a judge, enough in dispute in 2026",
+  "rules": [
+   "medicare.deadline.alj_hearing@2024-01-01",
+   "medicare.deadline.minimums@2026-01-01"
+  ],
+  "ask": {
+   "question": "appeal_deadline",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "appeal_level": "alj_hearing",
+    "notice_date": "2026-05-01",
+    "submit_date": "2026-06-30",
+    "amount_in_dispute_cents": 20000
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-07-05",
+   "minimum_cents": 20000,
+   "enough_in_dispute": true
+  }
+ },
+ {
+  "name": "Council review",
+  "rules": [
+   "medicare.deadline.council@2024-01-01"
+  ],
+  "ask": {
+   "question": "appeal_deadline",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "appeal_level": "council",
+    "notice_date": "2026-05-01"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "due": "2026-07-05"
+  }
+ },
+ {
+  "name": "Federal court, too little in dispute in 2027",
+  "rules": [
+   "medicare.deadline.court@2024-01-01",
+   "medicare.deadline.minimums@2027-01-01"
+  ],
+  "ask": {
+   "question": "appeal_deadline",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "appeal_level": "court",
+    "received_date": "2026-12-01",
+    "submit_date": "2027-01-04",
+    "amount_in_dispute_cents": 199999
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "due": "2027-01-30",
+   "minimum_cents": 200000,
+   "enough_in_dispute": false
+  }
+ },
+ {
+  "name": "Hearing minimum in 2024 was $180",
+  "rules": [
+   "medicare.deadline.minimums@2024-01-01"
+  ],
+  "ask": {
+   "question": "appeal_deadline",
+   "payer": "medicare",
+   "trip_date": "2024-01-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "appeal_level": "alj_hearing",
+    "notice_date": "2024-05-01",
+    "submit_date": "2024-06-01",
+    "amount_in_dispute_cents": 18500
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "minimum_cents": 18000,
+   "enough_in_dispute": true
+  }
+ },
+ {
+  "name": "Hearing minimum in 2025 was $190",
+  "rules": [
+   "medicare.deadline.minimums@2025-01-01"
+  ],
+  "ask": {
+   "question": "appeal_deadline",
+   "payer": "medicare",
+   "trip_date": "2024-01-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "appeal_level": "alj_hearing",
+    "notice_date": "2025-05-01",
+    "submit_date": "2025-06-01",
+    "amount_in_dispute_cents": 18500
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "minimum_cents": 19000,
+   "enough_in_dispute": false
+  }
+ },
+ {
+  "name": "Houston 2024, BLS emergency, 10 miles: $445.56 and $89.40",
+  "rules": [
+   "medicare.rates.fee_schedule@2024-01-01",
+   "medicare.rates.add_ons@2024-01-01",
+   "medicare.rates.zip_areas@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2024-06-03",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0429",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 53496,
+   "area": "urban"
+  }
+ },
+ {
+  "name": "Rural pickup in early 2025, 20.4 miles: 17 at $13.86 and 3.4 at $9.24",
+  "rules": [
+   "medicare.rates.fee_schedule@2025-01-01",
+   "medicare.rates.add_ons@2025-01-01",
+   "medicare.rates.rural_miles@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2025-02-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "20.4",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0428",
+    "pickup_zip": "75102"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 54333,
+   "area": "rural"
+  }
+ },
+ {
+  "name": "Houston, June 2025",
+  "rules": [
+   "medicare.rates.fee_schedule@2025-01-01",
+   "medicare.rates.add_ons@2025-04-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2025-06-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 63330
+  }
+ },
+ {
+  "name": "Super rural pickup while the add-ons had lapsed and were restored",
+  "rules": [
+   "medicare.rates.add_ons@2025-10-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2025-11-15",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "79830"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 78218,
+   "area": "super_rural"
+  }
+ },
+ {
+  "name": "Houston 2026, 12.34 miles: $548.77 and 12.4 at $9.33",
+  "rules": [
+   "medicare.rates.fee_schedule@2026-01-01",
+   "medicare.rates.add_ons@2026-01-31"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "12.34",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 66446
+  }
+ },
+ {
+  "name": "ZIP 75143 is urban in 2026",
+  "rules": [
+   "medicare.rates.zip_areas@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-12-31",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "75143"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "area": "urban",
+   "allowed_cents": 62509
+  }
+ },
+ {
+  "name": "ZIP 75143 turns rural in 2027",
+  "rules": [
+   "medicare.rates.fee_schedule@2027-01-01",
+   "medicare.rates.zip_areas@2027-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2027-01-01",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "75143"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "area": "rural",
+   "allowed_cents": 69653
+  }
+ },
+ {
+  "name": "ZIP 77352 did not exist yet in early 2026",
+  "rules": [
+   "medicare.rates.zip_areas@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "77352"
+   }
+  },
+  "expect": {
+   "status": "refused"
+  }
+ },
+ {
+  "name": "Two patients: 75 percent and half the miles",
+  "rules": [
+   "medicare.rates.multiple@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 2,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 45823
+  }
+ },
+ {
+  "name": "Three patients: 60 percent and a third of the miles",
+  "rules": [
+   "medicare.rates.multiple@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 3,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 36036
+  }
+ },
+ {
+  "name": "Dialysis trip is cut 23 percent",
+  "rules": [
+   "medicare.rates.dialysis_cut@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "J",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "8",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0428",
+    "pickup_zip": "77002",
+    "esrd": true
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 27987
+  }
+ },
+ {
+  "name": "Agency under the CMS data reporting cut",
+  "rules": [
+   "medicare.rates.data_reporting_cut@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": true,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 57786
+  }
+ },
+ {
+  "name": "A charge below the fee is what counts",
+  "rules": [
+   "medicare.rates.lesser_of@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0427": 40000,
+     "A0425": 99999
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 49330
+  }
+ },
+ {
+  "name": "Airplane from El Paso, 100.2 miles bills 101 at $10.96",
+  "rules": [
+   "medicare.level.air@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "fixed_wing",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "100.2",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "pickup_zip": "79901"
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 487011
+  }
+ },
+ {
+  "name": "No charge recorded, so no allowed amount",
+  "rules": [
+   "medicare.rates.fee_schedule@2026-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "hcpcs": "A0427",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "needs_person",
+   "fee_schedule_cents": 64207,
+   "missing": [
+    "charges_cents.A0427",
+    "charges_cents.A0425"
+   ]
+  }
+ },
+ {
+  "name": "Inflation factor for 2024",
+  "rules": [
+   "medicare.rates.inflation@2024-01-01"
+  ],
+  "ask": {
+   "question": "rule",
+   "payer": "medicare",
+   "trip_date": "2024-06-01",
+   "rule_id": "medicare.rates.inflation",
+   "trip": {}
+  },
+  "expect": {
+   "status": "answered",
+   "params": {
+    "tenths_percent": 26
+   }
+  }
+ },
+ {
+  "name": "Inflation factor for 2025",
+  "rules": [
+   "medicare.rates.inflation@2025-01-01"
+  ],
+  "ask": {
+   "question": "rule",
+   "payer": "medicare",
+   "trip_date": "2025-06-01",
+   "rule_id": "medicare.rates.inflation",
+   "trip": {}
+  },
+  "expect": {
+   "status": "answered",
+   "params": {
+    "tenths_percent": 24
+   }
+  }
+ },
+ {
+  "name": "Inflation factor for 2026",
+  "rules": [
+   "medicare.rates.inflation@2026-01-01"
+  ],
+  "ask": {
+   "question": "rule",
+   "payer": "medicare",
+   "trip_date": "2026-06-01",
+   "rule_id": "medicare.rates.inflation",
+   "trip": {}
+  },
+  "expect": {
+   "status": "answered",
+   "params": {
+    "tenths_percent": 20
+   }
+  }
+ },
+ {
+  "name": "Inflation factor for 2027",
+  "rules": [
+   "medicare.rates.inflation@2027-01-01"
+  ],
+  "ask": {
+   "question": "rule",
+   "payer": "medicare",
+   "trip_date": "2027-06-01",
+   "rule_id": "medicare.rates.inflation",
+   "trip": {}
+  },
+  "expect": {
+   "status": "answered",
+   "params": {
+    "tenths_percent": 25
+   }
+  }
+ },
+ {
+  "name": "No rule before 2024",
+  "rules": [],
+  "ask": {
+   "question": "level",
+   "payer": "medicare",
+   "trip_date": "2023-12-31",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": true,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false
+   }
+  },
+  "expect": {
+   "status": "refused",
+   "automatic": false
+  }
+ },
+ {
+  "name": "Rates stop at the end of 2027",
+  "rules": [],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2028-01-01",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": true,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "S",
+    "destination": "H",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "10",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0427",
+    "pickup_zip": "77002"
+   }
+  },
+  "expect": {
+   "status": "refused",
+   "automatic": false
+  }
+ }
+]
