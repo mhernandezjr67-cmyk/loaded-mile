@@ -1,6 +1,7 @@
 package desk
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -272,7 +273,7 @@ func (d *Desk) answer(itemID, answerID string) (*records.Answer, string) {
 	if it := d.items[itemID]; it != nil {
 		for i, x := range it.Answers {
 			if x.AnswerID == answerID {
-				return &it.Answers[i], x.Label
+				return &it.Answers[i], cmp.Or(x.Together, x.Label)
 			}
 		}
 	}

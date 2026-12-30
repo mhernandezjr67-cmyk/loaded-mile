@@ -1,1 +1,35 @@
 <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loaded Mile</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 28 28%22%3E%3Crect x=%221%22 y=%226%22 width=%2226%22 height=%2214%22 rx=%223%22 fill=%22%230b48a0%22/%3E%3Crect x=%221%22 y=%2212%22 width=%2226%22 height=%223.4%22 fill=%22%23e8590c%22/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/next-2.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<a class="skip" href="#main" id="skip">Skip to the work</a>
+<div id="app">
+<header>
+<div class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="6" width="26" height="14" rx="3" fill="currentColor"/><rect x="1" y="12" width="26" height="3.4" class="stripe"/><circle cx="8" cy="21" r="4" fill="currentColor" class="wheel"/><circle cx="20" cy="21" r="4" fill="currentColor" class="wheel"/></svg><span>Loaded Mile</span></div>
+<form class="find" id="findform" role="search"><label class="sr" for="find">Find a trip by patient, trip, claim, member number or date</label><input id="find" type="search" placeholder="Find a trip, patient or claim" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">/</kbd></form>
+<button type="button" class="btn" data-do="ask">Ask a question <kbd aria-hidden="true">q</kbd></button>
+<div class="pilot">
+<button type="button" class="btn quiet" data-do="undo">Undo <kbd aria-hidden="true">u</kbd></button>
+<button type="button" class="btn quiet" data-do="keys">Keys <kbd aria-hidden="true">?</kbd></button>
+<label class="sr" for="user">Working as</label><select id="user"></select>
+</div>
+</header>
+<nav id="nav" aria-label="Screens"></nav>
+<main id="main" tabindex="-1"><p class="empty">Opening the book.</p></main>
+</div>
+<div id="toast" hidden></div>
+<div id="say" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="alarm" class="sr" role="alert" aria-atomic="true"></div>
+<dialog id="dlg" aria-labelledby="dlgh"></dialog>
+<noscript><p>This screen needs JavaScript.</p></noscript>
+</body>
+</html>

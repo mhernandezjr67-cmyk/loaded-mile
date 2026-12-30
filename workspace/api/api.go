@@ -190,7 +190,7 @@ func (s *server) inbox(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "sort has to be money, oldest or due.")
 		return
 	}
-	send(w, r, s.d.List(f, me, offset, limit))
+	send(w, r, s.d.List(f, me, offset, limit, q.Get("at")))
 }
 
 func (s *server) item(w http.ResponseWriter, r *http.Request) {

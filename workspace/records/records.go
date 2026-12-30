@@ -215,6 +215,7 @@ type Rule struct {
 type Answer struct {
 	AnswerID string `json:"answer_id"`
 	Label    string `json:"label"`
+	Together string `json:"together"`  // the label when many items are answered at once, if it differs
 	Says     string `json:"says"`      // how the history will tell it
 	Next     string `json:"next"`      // what happens after
 	WaitDays int    `json:"wait_days"` // 0 settles it, otherwise it comes back after this many days

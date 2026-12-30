@@ -299,6 +299,7 @@ type Inbox struct {
 	ByState     map[string]Count `json:"by_state"`
 	AllQueues   Count            `json:"all_queues"`
 	AllAgencies Count            `json:"all_agencies"`
+	At          int              `json:"at"` // where the item asked about with at is, or -1
 	Offset      int              `json:"offset"`
 	Rows        []Row            `json:"rows"`
 }
@@ -335,11 +336,12 @@ func (d *Desk) row(it *item, s State) Row {
 	return Row{it.ItemID, t.AgencyID, t.TripID, t.ClaimID, t.PatientName, t.DateOfService, t.Payer, it.Queue, it.Kind, it.Title, it.AmountCents, it.Since, it.Due, notes, s}
 }
 
-// List is one page of the inbox for one person.
-func (d *Desk) List(f Filter, me string, offset, limit int) Inbox {
+// List is one page of the inbox for one person. An item_id in at asks where that
+// item is in the whole list.
+func (d *Desk) List(f Filter, me string, offset, limit int, at ...string) Inbox {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	out := Inbox{AsOf: d.about.AsOf, Seq: len(d.log), ByQueue: map[string]Count{}, ByAgency: map[string]Count{}, ByState: map[string]Count{}, Offset: offset, Rows: []Row{}}
+	out := Inbox{AsOf: d.about.AsOf, Seq: len(d.log), ByQueue: map[string]Count{}, ByAgency: map[string]Count{}, ByState: map[string]Count{}, At: -1, Offset: offset, Rows: []Row{}}
 	words := searchWords(f.Q)
 	add := func(m map[string]Count, k string, cents int64) {
 		c := m[k]
@@ -374,6 +376,9 @@ func (d *Desk) List(f Filter, me string, offset, limit int) Inbox {
 		}
 	}
 	d.resort(found, f.Sort)
+	if len(at) > 0 {
+		out.At = slices.IndexFunc(found, func(it *item) bool { return it.ItemID == at[0] })
+	}
 	for i := offset; i < min(len(found), offset+limit); i++ {
 		out.Rows = append(out.Rows, d.row(found[i], d.state(found[i])))
 	}

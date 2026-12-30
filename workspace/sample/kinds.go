@@ -61,7 +61,7 @@ var (
 	ruleTwin    = rule("Only the unit that carried the patient bills the trip. Medicare denies exact copies.", "Medicare Claims Processing Manual, chapter 1, section 120", ch1)
 	ruleID      = rule("The name, birth date and number have to match what the payer has on file.", "House rule", "")
 	ruleAppeal  = rule("A request for redetermination is due within 120 days of getting the notice, and the notice is presumed to take 5 days to arrive.", "42 CFR 405.942", cfr("405.942"))
-	rulePlan    = rule("The plan's contract sets how long you have to appeal.", "The plan's contract", "")
+	rulePlan    = rule("Each plan sets how long you have to appeal.", "The plan's contract", "")
 	ruleLate    = rule("Medicare allows one calendar year from the trip, counted to the day the claim was received.", "42 CFR 424.44", cfr("424.44"))
 	ruleRefund  = rule("Money Medicare or Medicaid overpaid has to go back within 60 days of finding it.", "42 CFR 401.305", cfr("401.305"))
 	ruleShare   = rule("The agency's own policy decides. Lowering what a patient owes needs a look at that person's finances.", "The agency's policy", "")
@@ -75,6 +75,8 @@ func say(id, label, says, next string, wait int) records.Answer {
 // meets marks an answer that itself meets the deadline.
 func meets(a records.Answer) records.Answer { a.MeetsDue = true; return a }
 
+func together(label string, a records.Answer) records.Answer { a.Together = label; return a }
+
 func ask(a records.Answer, label, typ, hint string) records.Answer {
 	a.Input = &records.Input{Label: label, Type: typ, Hint: hint}
 	return a
@@ -82,6 +84,9 @@ func ask(a records.Answer, label, typ, hint string) records.Answer {
 
 // item leaves something for a person.
 func (b *build) item(queue, title, why string, cents int64, since, due, dueWhy string, r records.Rule, proof []records.Proof, answers ...records.Answer) {
+	if b.hold.stage == beforeClaim {
+		b.check("hold", title, "stop", why)
+	}
 	owner := ""
 	if i := strings.Index("BAYCFANLMGULPRXSALTWOHRNMESLANPINCOPBLURDGOAKTIDWILKESFENJUNLRKMAGCUTSTB", b.t.AgencyID) / 3; b.n%4 != 0 {
 		owner = users[i%len(users)].UserID
@@ -278,8 +283,8 @@ var kinds = []*kind{
 			why := fmt.Sprintf("The odometer gives %s miles and the crew charted %s. Only one can be right.", tenths(b.miles), wrong)
 			pr := b.stopped(on, why, p("chart-miles", "Odometer", "the readings give "+tenths(b.miles)), p("chart-miles", "What the crew charted", "The crew charted "+wrong+" loaded miles"))
 			b.item("coding", "Two different mile counts", why, b.planShare(), on, "", "", ruleMiles, pr,
-				say("odometer", "Bill "+tenths(b.miles)+", the odometer", "Confirmed "+tenths(b.miles)+" miles from the odometer", "The claim goes with the next batch.", 0),
-				say("charted", "Bill "+wrong+", what the crew charted", "Confirmed "+wrong+" miles from the crew's chart", "The claim goes with the next batch.", 0),
+				together("Bill the odometer miles on each", say("odometer", "Bill "+tenths(b.miles)+", the odometer", "Confirmed "+tenths(b.miles)+" miles from the odometer", "The claim goes with the next batch.", 0)),
+				together("Bill what each crew charted", say("charted", "Bill "+wrong+", what the crew charted", "Confirmed "+wrong+" miles from the crew's chart", "The claim goes with the next batch.", 0)),
 				say("ask-crew", "Ask the crew", "Asked the crew which mile count is right", "The question goes to the crew's phones.", 2))
 		}},
 	{id: "walked", stage: beforeClaim, from: 1, to: 12, weight: 7, payers: []string{"medicare", "advantage"}, calls: []string{"discharge"},
