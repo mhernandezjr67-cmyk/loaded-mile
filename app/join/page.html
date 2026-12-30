@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="5">
+<title>Loaded Mile billing</title>
+<style>
+:root{color-scheme:light dark;--line:#8886;--soft:#8881}
+body{font:16px/1.5 system-ui,sans-serif;max-width:64rem;margin:0 auto;padding:1.5rem 1rem 4rem}
+h1{font-size:1.5rem;margin:0}h2{font-size:1.2rem;margin:2.5rem 0 .5rem}
+p{margin:.3rem 0 0}.note{opacity:.75}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:1rem 2rem}
+table{border-collapse:collapse;width:100%}caption{text-align:left;font-weight:600;padding:.6rem 0 .2rem}
+td{padding:.3rem 0;border-top:1px solid var(--line)}td+td{text-align:right;font-variant-numeric:tabular-nums}
+</style></head><body>
+<h1>Loaded Mile billing</h1>
+<p class="note">Made-up data in test mode. The program's clock says {{.Clock}}. This page refreshes itself.</p>
+{{range .Agencies}}<h2>{{.Name}}</h2>
+<p>{{if .Brief}}{{.Brief}}. {{end}}{{.Asks}} {{if eq .Asks 1}}question waits{{else}}questions wait{{end}} for a person in the books.</p>
+<div class="two">
+<table><caption>Trips now</caption>{{range $k,$n := .Stages}}<tr><td>{{words $k}}</td><td>{{$n}}</td></tr>{{else}}<tr><td>No trips yet</td><td></td></tr>{{end}}</table>
+<table><caption>How closed trips ended</caption>{{range $k,$n := .Outcomes}}<tr><td>{{words $k}}</td><td>{{$n}}</td></tr>{{else}}<tr><td>None closed yet</td><td></td></tr>{{end}}</table>
+<table><caption>Books</caption>{{range $k,$n := .Books}}<tr><td>{{words $k}}</td><td>{{money $n}}</td></tr>{{else}}<tr><td>No entries yet</td><td></td></tr>{{end}}</table>
+</div>{{end}}
+</body></html>

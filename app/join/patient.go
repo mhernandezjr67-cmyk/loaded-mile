@@ -1,0 +1,246 @@
+package join
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+
+	"loadedmile/app/parts"
+	"loadedmile/demo/payments"
+)
+
+// This file stands between core and patient billing. Core talks to the patients
+// part directly in its own test setup; here each balance is first compared with
+// the books, and every payment a patient makes is booked before core hears of it.
+
+func (a *App) patientRoutes(m *http.ServeMux) {
+	on := func(route string, f func(ctx context.Context, agency string, r *http.Request, body []byte) (any, error)) {
+		m.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+			agency := ""
+			key, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			for id, k := range a.houseKeys {
+				if k == key {
+					agency = id
+				}
+			}
+			if agency == "" {
+				answerJSON(w, 401, map[string]string{"error": "bad_key", "message": "This key is not valid."})
+				return
+			}
+			var body json.RawMessage
+			if r.Method == "POST" {
+				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil && r.ContentLength > 0 {
+					answerJSON(w, 400, map[string]string{"error": "bad_json", "message": err.Error()})
+					return
+				}
+			}
+			out, err := f(r.Context(), agency, r, body)
+			if no, ok := parts.IsRefused(err); ok {
+				answerJSON(w, no.Status, map[string]string{"error": no.Code, "message": no.Text})
+				return
+			}
+			if err != nil {
+				answerJSON(w, 503, map[string]string{"error": "try_again", "message": err.Error()})
+				return
+			}
+			answerJSON(w, 200, out)
+		})
+	}
+	on("POST /v1/balances", func(ctx context.Context, agency string, _ *http.Request, body []byte) (any, error) {
+		return a.billPatient(ctx, agency, body)
+	})
+	on("GET /v1/trips/{trip}", func(ctx context.Context, agency string, r *http.Request, _ []byte) (any, error) {
+		raw, err := a.Patients.Status(ctx, agency, r.PathValue("trip"))
+		if err != nil {
+			return nil, err
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return nil, err
+		}
+		if m["status"] == "collections" { // core has no word for it and would ask forever
+			m["status"] = "closed"
+		}
+		return m, nil
+	})
+	on("GET /v1/events", func(ctx context.Context, agency string, _ *http.Request, _ []byte) (any, error) {
+		list := []json.RawMessage{}
+		err := a.In(ctx, agency, func(t *Tx) error {
+			raws, err := rowsOf[[]byte](t, "SELECT body FROM events WHERE agency_id=$1 AND NOT core_took_it ORDER BY seq LIMIT 200", agency)
+			list = list[:0]
+			for _, r := range raws {
+				list = append(list, r)
+			}
+			return err
+		})
+		return map[string]any{"events": list}, err
+	})
+	on("POST /v1/events/{event}/ack", func(ctx context.Context, agency string, r *http.Request, _ []byte) (any, error) {
+		return map[string]bool{"acked": true}, a.In(ctx, agency, func(t *Tx) error {
+			return t.exec("UPDATE events SET core_took_it=true WHERE agency_id=$1 AND event_id=$2", agency, r.PathValue("event"))
+		})
+	})
+}
+
+// billPatient checks core's balance against the books and passes it on.
+func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json.RawMessage, error) {
+	var b map[string]any
+	if err := json.Unmarshal(body, &b); err != nil {
+		return nil, err
+	}
+	trip, _ := b["trip_id"].(string)
+	amounts, _ := b["amounts"].(map[string]any)
+	cents := func(k string) int64 { v, _ := amounts[k].(float64); return int64(v) }
+	err := a.In(ctx, agency, func(t *Tx) error {
+		tr, err := t.trip(trip)
+		if err != nil {
+			return err
+		}
+		if tr == nil {
+			return &parts.Refused{Status: 404, Code: "not_found", Text: "No such trip."}
+		}
+		if len(tr.Rec.Lines) == 0 { // nobody was billed first, so this bill is the charge
+			f, err := tr.facts()
+			if err != nil {
+				return err
+			}
+			c, why := t.probe(f)
+			if c == nil {
+				return &parts.Refused{Status: 409, Code: "not_coded", Text: why}
+			}
+			if err := tr.charge(c); err != nil {
+				return err
+			}
+		}
+		if cents("charge_cents") != tr.charged() {
+			return &parts.Refused{Status: 409, Code: "charge_differs", Text: fmt.Sprintf("Core bills %s and the books say %s.", Dollars(cents("charge_cents")), Dollars(tr.charged()))}
+		}
+		in, err := t.payInput([]*Trip{tr})
+		if err != nil {
+			return err
+		}
+		out, err := payments.Run(in)
+		if err != nil {
+			return err
+		}
+		// Payments and patients each have rules on what a patient owes. Both must
+		// agree on the amount. Whether it may be billed is the patients part's call.
+		owes := out.Claims[0].OpenPatientCents + out.Claims[0].PatientPaidCents
+		if got := cents("patient_responsibility_cents"); got != owes {
+			return &parts.Refused{Status: 409, Code: "balance_differs", Text: fmt.Sprintf("Core bills the patient %s and the books say %s.", Dollars(got), Dollars(owes))}
+		}
+		b["first_billed_on"] = t.Today
+		for _, c := range in.Claims[0].Coverages {
+			if c.SubmittedOn != "" && c.SubmittedOn < b["first_billed_on"].(string) {
+				b["first_billed_on"] = c.SubmittedOn
+			}
+		}
+		if cv, ok := b["coverage"].(map[string]any); ok {
+			for _, c := range tr.Rec.covers() {
+				if c.QMB {
+					cv["qmb"] = true
+				}
+			}
+		}
+		if err := tr.step("core", "patient.billed", map[string]any{"cents": owes, "message_id": b["message_id"]}); err != nil {
+			return err
+		}
+		return tr.save()
+	})
+	if err != nil {
+		return nil, err
+	}
+	// The first date must not move when core sends the same message again on a later day.
+	if err := a.In(ctx, agency, func(t *Tx) error {
+		name := "bill:" + fmt.Sprint(b["message_id"])
+		had, err := t.cursor(name)
+		if err != nil {
+			return err
+		}
+		if had == "" {
+			return t.setCursor(name, string(mustJSON(b)))
+		}
+		return json.Unmarshal([]byte(had), &b)
+	}); err != nil {
+		return nil, err
+	}
+	a.crash("before billing the patient")
+	return a.Patients.Bill(ctx, agency, mustJSON(b))
+}
+
+type patientEvent struct {
+	EventID string `json:"event_id"`
+	Type    string `json:"type"`
+	TripID  string `json:"trip_id"`
+	Date    string `json:"date"`
+	Cents   int64  `json:"amount_cents"`
+	Reason  string `json:"reason"`
+}
+
+var forCore = []string{"claim.refile_requested", "claim.refile_cancelled"}
+
+// pullPatients books what patients did. Each event is saved with its entries,
+// then acknowledged. A crash in between brings the event back, and it is known.
+func (a *App) pullPatients(ctx context.Context, agency string) (did int, err error) {
+	list, err := a.Patients.Events(ctx, agency)
+	if err != nil {
+		return 0, fmt.Errorf("patients: %w", err)
+	}
+	for _, raw := range list {
+		var e patientEvent
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return did, err
+		}
+		if err := a.In(ctx, agency, func(t *Tx) error {
+			fresh, err := t.event(e.EventID, "patients", e.Type, e.TripID, raw, slices.Contains(forCore, e.Type))
+			if err != nil || !fresh {
+				return err
+			}
+			tr, err := t.trip(e.TripID)
+			if err != nil || tr == nil {
+				return err
+			}
+			key := "patient:" + e.EventID
+			switch e.Type {
+			case "payment.posted":
+				_, err = t.book(key, tr.ID, "patient_payment", e.Date, "", entry{"card_payments", e.Cents}, entry{"owed", -e.Cents})
+			case "refund.posted":
+				_, err = t.book(key, tr.ID, "patient_refund", e.Date, "", entry{"card_payments", -e.Cents}, entry{"owed", e.Cents})
+			case "write_off.posted":
+				_, err = t.book(key, tr.ID, "write_off_patient", e.Date, "", entry{"written_off", e.Cents}, entry{"owed", -e.Cents})
+			case "collections.placed":
+				_, err = t.book(key, tr.ID, "collections", e.Date, "", entry{"collections", e.Cents}, entry{"owed", -e.Cents})
+			case "collections.recall":
+				var now map[string]int64
+				if now, err = tr.balances(); err == nil {
+					_, err = t.book(key, tr.ID, "collections_recalled", e.Date, "", entry{"collections", -now["collections"]}, entry{"owed", now["collections"]})
+				}
+			}
+			if err != nil {
+				return err
+			}
+			if err := tr.step("the patient", e.Type, map[string]any{"cents": e.Cents, "why": e.Reason}); err != nil {
+				return err
+			}
+			if e.Cents != 0 || e.Type == "collections.recall" {
+				tr.Rec.Money = true
+				tr.wake(t.Now)
+				if tr.Stage == Closed {
+					tr.Stage, tr.Outcome = Settling, ""
+				}
+			}
+			return tr.save()
+		}); err != nil {
+			return did, err
+		}
+		a.crash("before telling patients we have it")
+		if err := a.Patients.Ack(ctx, agency, e.EventID); err != nil {
+			return did, err
+		}
+		did++
+	}
+	return did, nil
+}

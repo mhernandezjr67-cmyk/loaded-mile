@@ -1,0 +1,336 @@
+package join
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"loadedmile/app/parts"
+	core "loadedmile/core/bridge"
+	"loadedmile/demo/payments"
+	patients "loadedmile/patients/bridge"
+)
+
+// Work is one thing a person must look at, whichever part asks. Three parts keep
+// lists of their own: core, patient billing and these books. A person sees one.
+type Work struct {
+	WorkID      string          `json:"work_id"`
+	From        string          `json:"from"` // core, patients or books
+	AgencyID    string          `json:"agency_id"`
+	TripID      string          `json:"trip_id"`
+	Code        string          `json:"code"`
+	Why         string          `json:"why"`
+	AmountCents int64           `json:"amount_cents"`
+	Actions     []string        `json:"actions"`
+	Since       string          `json:"since"`
+	Detail      json.RawMessage `json:"detail,omitempty"`
+}
+
+// Reply is a person's answer.
+type Reply struct {
+	Action string            `json:"action"`
+	Words  string            `json:"words,omitempty"`
+	Fields map[string]string `json:"fields,omitempty"`
+	Fix    json.RawMessage   `json:"fix,omitempty"` // corrections to the claims trip, as JSON laid over it
+}
+
+var patientActions = map[string][]string{"insurance": {"answer"}, "help": {"answer", "write_off"}, "dispute": {"answer", "write_off"}, "needs_review": {"review"},
+	"bankruptcy": {"write_off"}, "death": {"write_off"}, "payer_pending": {}, "approval:write_off": {"approve", "reject"}, "approval:refund": {"approve", "reject"}, "approval:collections": {"approve", "reject"}}
+
+// WorkList gathers what waits for a person at one agency, oldest first.
+func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, error) {
+	out := []Work{}
+	tasks, err := a.Core.Tasks(ctx, agency, limit)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range tasks {
+		out = append(out, Work{WorkID: "core/" + k.ID, From: "core", AgencyID: agency, TripID: k.TripID, Code: k.Reason, Why: k.Detail, Actions: k.Actions, Since: k.Since.Format(time.DateOnly)})
+	}
+	items, err := a.Patients.Work(ctx, agency)
+	if err != nil {
+		return nil, err
+	}
+	for _, i := range items {
+		out = append(out, Work{WorkID: "patients/" + i.Kind + "/" + i.ID, From: "patients", AgencyID: agency, TripID: i.TripID, Code: i.Kind, Why: i.Text, AmountCents: i.Cents, Actions: patientActions[i.Kind], Since: i.Since.Format(time.DateOnly), Detail: i.Body})
+	}
+	err = a.In(ctx, agency, func(t *Tx) error {
+		rows, err := t.Query(ctx, "SELECT ask_id, trip_id, code, why, amount_cents, actions, opened_at, body FROM asks WHERE agency_id=$1 AND closed_at IS NULL ORDER BY opened_at, ask_id LIMIT $2", agency, limit)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			w := Work{From: "books", AgencyID: agency}
+			var since time.Time
+			var body []byte
+			if err := rows.Scan(&w.WorkID, &w.TripID, &w.Code, &w.Why, &w.AmountCents, &w.Actions, &since, &body); err != nil {
+				return err
+			}
+			w.WorkID, w.Since, w.Detail = "books/"+w.WorkID, since.Format(time.DateOnly), body
+			out = append(out, w)
+		}
+		return rows.Err()
+	})
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Since < out[j].Since })
+	return out, err
+}
+
+// Who finds the person behind a key.
+func (a *App) Who(agency, key string) *parts.Person {
+	ag := a.agency(agency)
+	if ag == nil || key == "" {
+		return nil
+	}
+	h := sha256.Sum256([]byte(key))
+	for i := range ag.People {
+		if ag.People[i].KeyHash == hex.EncodeToString(h[:]) {
+			return &ag.People[i]
+		}
+	}
+	return nil
+}
+
+func no(code, text string, a ...any) error {
+	return &parts.Refused{Status: 409, Code: code, Text: fmt.Sprintf(text, a...)}
+}
+
+// Answer carries out what a person decided.
+func (a *App) Answer(ctx context.Context, agency, workID string, who *parts.Person, r Reply) error {
+	from, id, _ := strings.Cut(workID, "/")
+	switch from {
+	case "core":
+		return a.answerCore(ctx, agency, id, who, r)
+	case "patients":
+		kind, id, _ := strings.Cut(id, "/")
+		return a.answerPatients(ctx, agency, kind, id, who, r)
+	case "books":
+		return a.answerBooks(ctx, agency, id, who, r)
+	}
+	return no("bad_id", "There is no work item %q.", workID)
+}
+
+func (a *App) answerCore(ctx context.Context, agency, id string, who *parts.Person, r Reply) error {
+	tasks, err := a.Core.Tasks(ctx, agency, 100000)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(tasks, func(k core.Task) bool { return k.ID == id })
+	if i < 0 {
+		return no("nothing_waiting", "Someone already took care of this.")
+	}
+	role := "biller"
+	if who.Can("write_off") { // closing a trip in core gives up money
+		role = "manager"
+	}
+	form := map[string]string{"task": id, "words": r.Words}
+	for k, v := range r.Fields {
+		form[k] = v
+	}
+	user, err := a.coreUser(ctx, agency, who, role)
+	if err != nil {
+		return err
+	}
+	err = a.Core.Act(ctx, agency, tasks[i].TripID, user, who.Name, role, r.Action, form)
+	if status, code, text, ok := core.Refused(err); ok {
+		return &parts.Refused{Status: status, Code: code, Text: text}
+	}
+	return err
+}
+
+func (a *App) coreUser(ctx context.Context, agency string, who *parts.Person, role string) (string, error) {
+	k := "core/" + agency + "/" + who.Email
+	if v, ok := a.users.Load(k); ok {
+		return v.(string), nil
+	}
+	id, err := a.Core.Person(ctx, agency, who.Email, who.Name, newID("no-password-login"), role)
+	if err == nil {
+		a.users.Store(k, id)
+	}
+	return id, err
+}
+
+func (a *App) answerPatients(ctx context.Context, agency, kind, id string, who *parts.Person, r Reply) error {
+	items, err := a.Patients.Work(ctx, agency)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(items, func(x patients.Item) bool { return x.Kind == kind && x.ID == id })
+	if i < 0 {
+		return no("nothing_waiting", "Someone already took care of this.")
+	}
+	role := "biller"
+	if strings.HasPrefix(kind, "approval:") {
+		if role = "approver"; !who.Can("write_off") {
+			return &parts.Refused{Status: 403, Code: "not_approver", Text: "Only an approver can decide this."}
+		}
+	}
+	k := "patients/" + agency + "/" + who.Email
+	staff, ok := a.users.Load(k)
+	if !ok {
+		s, err := a.Patients.Person(ctx, agency, who.Email, who.Name, newID("no-password-login"), role)
+		if err != nil {
+			return err
+		}
+		a.users.Store(k, s)
+		staff = s
+	}
+	trip, sid := items[i].TripID, staff.(string)
+	cents, _ := strconv.ParseInt(r.Fields["cents"], 10, 64)
+	switch {
+	case strings.HasPrefix(kind, "approval:") && (r.Action == "approve" || r.Action == "reject"):
+		err = a.Patients.Decide(ctx, agency, id, sid, who.Name, r.Action == "approve", r.Words)
+	case r.Action == "answer":
+		err = a.Patients.Answer(ctx, agency, trip, sid, who.Name, kind, r.Words)
+	case r.Action == "write_off":
+		err = a.Patients.AskWriteOff(ctx, agency, trip, sid, who.Name, kind, cents, r.Words)
+	case r.Action == "review" && kind == "needs_review":
+		err = a.Patients.Review(ctx, agency, trip, sid, who.Name, cents, r.Fields["guardian"], r.Words)
+	default:
+		return no("wrong_action", "That does not fit this item.")
+	}
+	if patients.Settled(err) {
+		return no("nothing_waiting", "%s", err)
+	}
+	return err
+}
+
+func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Person, r Reply) error {
+	return a.In(ctx, agency, func(t *Tx) error {
+		var trip, code string
+		var actions []string
+		var raw []byte
+		// Trip first, then the question: the same order everything else locks in.
+		if ok, err := t.one("SELECT trip_id FROM asks WHERE agency_id=$1 AND ask_id=$2", []any{agency, id}, &trip); err != nil {
+			return err
+		} else if !ok {
+			return no("nothing_waiting", "There is no such question.")
+		}
+		var tr *Trip
+		var err error
+		if trip != "" {
+			if tr, err = t.trip(trip); err != nil {
+				return err
+			}
+		}
+		var closed *time.Time
+		var subject string
+		var cents int64
+		if err := t.QueryRow(ctx, "SELECT code, subject, actions, body, closed_at, amount_cents FROM asks WHERE agency_id=$1 AND ask_id=$2 FOR UPDATE", agency, id).Scan(&code, &subject, &actions, &raw, &closed, &cents); err != nil {
+			return err
+		}
+		if closed != nil {
+			return no("nothing_waiting", "Someone already took care of this.")
+		}
+		if !slices.Contains(actions, r.Action) {
+			return no("wrong_action", "Choose one of: %s.", strings.Join(actions, ", "))
+		}
+		var body struct {
+			ApprovalID string `json:"approval_id"`
+			ClaimID    string `json:"claim_id"`
+			File       string `json:"file"`
+			Trace      string `json:"trace"`
+			Payer      string `json:"office_ally_payer_id"`
+		}
+		if err := json.Unmarshal(raw, &body); err != nil {
+			return err
+		}
+		if err := t.exec("UPDATE asks SET closed_at=$3, closed_by=$4, action=$5, note=$6 WHERE agency_id=$1 AND ask_id=$2", agency, id, t.Now, who.Name, r.Action, r.Words); err != nil {
+			return err
+		}
+		switch r.Action {
+		case "it_arrived":
+			return joinErr(t.exec("UPDATE files SET status='sent', changed_at=$3, note='a person asked' WHERE agency_id=$1 AND name=$2", agency, body.File, t.Now), t.markSent(body.File))
+		case "it_did_not":
+			return t.exec("UPDATE files SET status='ready', changed_at=$3, note='a person asked' WHERE agency_id=$1 AND name=$2", agency, body.File, t.Now)
+		}
+		letter := parts.Letter{LetterID: "ask-" + id, AgencyID: agency, NPI: t.Agency.Billing.NPI, Text: r.Words, AmountCents: cents}
+		switch r.Action {
+		case "asked_the_bank":
+			letter.Kind, letter.ClaimNumber = "bank_question", body.Trace
+			return t.send("letter", letter.LetterID, trip, letter)
+		case "asked_the_payer":
+			letter.Kind, letter.ClaimNumber, letter.PayerID = "question", body.ClaimID, body.Payer
+			if err := t.send("letter", letter.LetterID, trip, letter); err != nil {
+				return err
+			}
+		}
+		if tr == nil {
+			return nil
+		}
+		if err := tr.step(who.Name, "person."+r.Action, map[string]any{"about": code, "words": r.Words}); err != nil {
+			return err
+		}
+		tr.wake(t.Now)
+		switch r.Action {
+		case "approve", "reject":
+			kind := strings.TrimPrefix(code, "approve_")
+			if !who.Can(kind) {
+				return &parts.Refused{Status: 403, Code: "not_approver", Text: "You may not decide this."}
+			}
+			tr.Rec.Decide = append(tr.Rec.Decide, payments.Decision{ApprovalID: body.ApprovalID, Decision: r.Action, Person: who.Name, Date: t.Today, AmountCents: cents, Note: r.Words})
+			tr.Rec.Money = true
+		case "accept":
+			tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "chart accepted"), true
+		case "fix", "resend":
+			if len(r.Fix) > 0 {
+				var base, patch map[string]any
+				if len(tr.Rec.Fixes) > 0 {
+					if err := json.Unmarshal(tr.Rec.Fixes, &base); err != nil {
+						return err
+					}
+				}
+				if err := json.Unmarshal(r.Fix, &patch); err != nil {
+					return no("bad_json", "The correction is not a JSON object.")
+				}
+				tr.Rec.Fixes = mustJSON(merge(base, patch))
+				if _, err := tr.facts(); err != nil {
+					return no("bad_fix", "%s", err)
+				}
+			}
+			tr.Rec.Changed = tr.Rec.Changed || tr.Stage == Preparing
+			if body.ClaimID != "" { // the claim was never taken by a payer, so it may go again
+				if err := t.exec("UPDATE filings SET status='queued', flow=NULL, refusals='{}' WHERE agency_id=$1 AND filing_id=$2 AND status='needs_person'", agency, body.ClaimID); err != nil {
+					return err
+				}
+			}
+		case "give_up":
+			if !who.Can("write_off") {
+				return &parts.Refused{Status: 403, Code: "not_approver", Text: "Giving up a claim takes an approver."}
+			}
+			// Core hears it as a denial nobody will appeal, and asks how to go on.
+			f, err := t.filings("filing_id=$2", body.ClaimID)
+			if err != nil || len(f) == 0 {
+				return joinErr(err, errors.New("no such claim"))
+			}
+			ans := Answer{MessageID: "gave-up-" + f[0].ID, AgencyID: agency, ClaimID: f[0].Core, AnsweredOn: t.Today, Result: "denied", DenialReason: "provider_error", DenialText: "The claim was never accepted. " + r.Words}
+			if err := t.exec("UPDATE filings SET status='accepted', answer=$3 WHERE agency_id=$1 AND filing_id=$2", agency, f[0].ID, mustJSON(ans)); err != nil {
+				return err
+			}
+		case "write_off":
+			if !who.Can("write_off") {
+				return &parts.Refused{Status: 403, Code: "not_approver", Text: "You may not write money off."}
+			}
+			if _, err := t.book("by_person:"+id, tr.ID, "write_off_by_person", t.Today, who.Name, entry{"written_off", cents}, entry{"owed", -cents}); err != nil {
+				return err
+			}
+			tr.Rec.Money = true
+		case "close":
+			if tr.Stage == Preparing {
+				if !who.Can("write_off") {
+					return &parts.Refused{Status: 403, Code: "not_approver", Text: "Closing a trip without billing it takes an approver."}
+				}
+				return tr.close("not_billed", r.Words)
+			}
+		}
+		return tr.save()
+	})
+}

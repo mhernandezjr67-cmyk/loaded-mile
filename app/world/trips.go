@@ -1,0 +1,297 @@
+package world
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"time"
+
+	"loadedmile/app/parts"
+	"loadedmile/claims/engine"
+)
+
+// Person is one made-up patient.
+type Person struct {
+	Last, First, Birth, Sex, Street, Zip, Phone string
+	Basis                                       string
+	QMB                                         bool
+}
+
+// Policy is one cover a person really has. Number can change; the payer keeps
+// the old ones only to say no.
+type Policy struct {
+	OA, Number string
+	Old        string // what the card still says
+	Name       string // last name on the payer's file, when it differs
+	LateUntil  string // the payer's front door does not know the member before this day
+	Ended      bool   // the payer says yes when asked early, and later says the cover had ended
+}
+
+// Truth is what really happened on one trip, and what really happened to its
+// money, as the outside world saw it. The program never sees this record.
+type Truth struct {
+	N               int
+	Agency          string `json:"agency_id"`
+	TripID          string `json:"trip_id"`
+	Day             string `json:"day"`
+	Kind            string `json:"kind"`
+	Booked          bool   `json:"booked"`
+	Cancelled       bool   `json:"cancelled,omitempty"`
+	Person          Person `json:"-"`
+	Covers          []Policy
+	Hidden          *Policy // cover the patient finds only after a bill comes
+	From, To        parts.Place
+	Miles           int // tenths
+	ALS             bool
+	Emergency       bool
+	Dx, Call        string
+	Leg             int
+	NoMiles         bool // the crew forgot the miles
+	Paper           string
+	PCSDay, AuthNo  string
+	SNF             bool
+	Payer, Patient  string // what the payer and the patient will do
+	Second          string // what a second payer will do
+	DepositTrouble  string
+	Said            bool // the crew wrote the insurance down
+	created, closed bool
+
+	// What happened, in the outside world's own books.
+	Taken       []Taken          `json:"claims_taken"` // every claim a payer's front door accepted
+	Refused     int              `json:"claims_refused"`
+	PayerPaid   map[string]int64 `json:"payer_paid_cents"`
+	PatientPaid int64            `json:"patient_paid_cents"`
+	Refunded    int64            `json:"refunded_to_payers_cents"`
+	Letters     int              `json:"statements_received"`
+	Agreed      int64            `json:"agency_agreed_to_collections_cents"`
+
+	decided  map[string]int // answers given so far, by payer
+	share    map[string]int64
+	oldPart  map[string]line2
+	appeals  int
+	plan     int
+	helped   bool
+	disputed bool
+	told     bool
+	paidDone bool
+}
+
+type line2 struct{ ded, coins int64 }
+
+// Taken is one claim a payer accepted for processing.
+type Taken struct {
+	OA        string `json:"payer"`
+	ClaimID   string `json:"claim_id"`
+	Frequency string `json:"frequency"`
+	Cents     int64  `json:"charge_cents"`
+	On        string `json:"on"`
+}
+
+var (
+	firsts = []string{"Avery", "Blair", "Casey", "Devon", "Emery", "Finley", "Harper", "Indigo", "Jules", "Kendall", "Lane", "Marlow", "Nico", "Oakley", "Perry", "Quinn", "Reese", "Sage", "Tatum", "Vale", "Wren", "Arden", "Briar", "Cleo", "Dorian", "Ellis", "Frances", "Greer", "Hollis", "Ira"}
+	lasts  = []string{"Testwood", "Samplin", "Mockridge", "Fakenham", "Demoray", "Placeholt", "Pretenda", "Trialsen", "Exampleton", "Fixturio", "Stubbs", "Dummond", "Madeup", "Notreal", "Inventado", "Fictor", "Shammond", "Fauxley", "Ersatzky", "Mocker"}
+	homes  = []string{"77089", "77062", "77036", "77004", "77058", "77060", "77002"}
+	number = "ACDEFGHJKMNPQRTUVWXY"
+)
+
+func pick[T any](r *rand.Rand, list []T) T { return list[r.IntN(len(list))] }
+
+func (w *World) person(r *rand.Rand, n int, old bool) Person {
+	born := 1940 + r.IntN(20)
+	if !old {
+		born = 1962 + r.IntN(42)
+	}
+	p := Person{Last: pick(r, lasts) + string(rune('a'+n%26)), First: pick(r, firsts), Birth: fmt.Sprintf("%d-%02d-%02d", born, 1+r.IntN(12), 1+r.IntN(28)), Sex: pick(r, []string{"F", "M"}),
+		Street: fmt.Sprintf("%d Example Bend", 100+n), Zip: pick(r, homes), Phone: fmt.Sprintf("555-01%d-%04d", r.IntN(9), n%10000)}
+	if old {
+		p.Basis = "age"
+	}
+	return p
+}
+
+// medicareNumber follows the public pattern and starts with 0, which no real one does.
+func medicareNumber(r *rand.Rand) string {
+	l := func() byte { return number[r.IntN(len(number))] }
+	d := func() byte { return byte('0' + r.IntN(10)) }
+	return string([]byte{'0', l(), d(), d(), l(), d(), d(), l(), l(), d(), d()})
+}
+
+func policy(r *rand.Rand, oa string) Policy {
+	if oa == oaMedicare {
+		return Policy{OA: oa, Number: medicareNumber(r)}
+	}
+	return Policy{OA: oa, Number: fmt.Sprintf("T%s%08d", oa[4:], r.IntN(100000000))}
+}
+
+// covers draws who covers a patient. The shares are choices, not statistics.
+func covers(r *rand.Rand) (list []Policy, old bool) {
+	switch x := r.IntN(100); {
+	case x < 26:
+		return []Policy{policy(r, oaMedicare)}, true
+	case x < 43:
+		return []Policy{policy(r, oaMedicare), policy(r, oaSupplement)}, true
+	case x < 50:
+		return []Policy{policy(r, oaMedicare), policy(r, oaMedicaid)}, true
+	case x < 61:
+		return []Policy{policy(r, oaAdvantage)}, true
+	case x < 71:
+		return []Policy{policy(r, oaMedicaid)}, false
+	case x < 81:
+		return []Policy{policy(r, oaCommercial)}, false
+	case x < 90:
+		return []Policy{policy(r, oaUnion)}, false
+	}
+	return nil, false
+}
+
+// weighted draws one name. Weights are out of 1,000 and the rest is "".
+func weighted(r *rand.Rand, list []choice) string {
+	x := r.IntN(1000)
+	for _, c := range list {
+		if x -= c.w; x < 0 {
+			return c.name
+		}
+	}
+	return ""
+}
+
+type choice struct {
+	name string
+	w    int
+}
+
+var payerWays = []choice{{"necessity", 30}, {"necessity_upheld", 15}, {"new_number", 20}, {"door_number", 25}, {"door_name", 10}, {"door_late", 4}, {"no_auth", 15}, {"records", 10}, {"not_covered", 6}, {"silent", 8},
+	{"short", 15}, {"takeback", 10}, {"twice", 6}, {"interest", 15}, {"resent", 15}, {"ended", 5}}
+var patientWays = []choice{{"second", 120}, {"third", 100}, {"plan", 80}, {"never", 120}, {"help", 50}, {"dispute", 25}, {"declined_first", 40}, {"part", 50}}
+
+// makeTrips draws the whole season in advance, so the same seed gives the same season.
+func (w *World) makeTrips(n int, from time.Time, days int) {
+	r := rand.New(rand.NewPCG(w.Seed, 835))
+	type rider struct {
+		agency string
+		who    Person
+		covers []Policy
+		home   parts.Place
+		center parts.Place
+	}
+	riders := []rider{}
+	place := func(g *parts.Agency, kind string) parts.Place {
+		list := []parts.Place{}
+		for _, p := range g.Places {
+			if p.Kind == kind {
+				list = append(list, p)
+			}
+		}
+		return pick(r, list)
+	}
+	add := func(t *Truth) {
+		t.N = len(w.Trips) + 1
+		t.PayerPaid, t.decided, t.share, t.oldPart = map[string]int64{}, map[string]int{}, map[string]int64{}, map[string]line2{}
+		if len(t.Covers) > 0 {
+			t.Payer = weighted(r, payerWays)
+			// Not every way fits every trip.
+			switch {
+			case t.Payer == "no_auth" && (t.Emergency || t.Covers[0].OA != oaCommercial && t.Covers[0].OA != oaAdvantage), t.Payer == "short" && t.Covers[0].OA == oaMedicaid,
+				(t.Payer == "door_number" || t.Payer == "door_name" || t.Payer == "door_late" || t.Payer == "ended" || t.Payer == "new_number") && t.Kind == "dialysis":
+				t.Payer = ""
+			}
+			p := &t.Covers[0]
+			switch t.Payer {
+			case "door_number", "new_number":
+				p.Old = p.Number
+				p.Number = policy(r, p.OA).Number
+			case "door_name":
+				p.Name = t.Person.Last + "-Hale"
+			case "door_late":
+				p.LateUntil = at(t.Day).AddDate(0, 0, 14).Format(time.DateOnly)
+			case "ended":
+				p.Ended = true
+				t.Covers = t.Covers[:1]
+			}
+		}
+		if len(t.Covers) > 1 {
+			t.Second = weighted(r, []choice{{"itself", 650}, {"silent", 5}, {"deny", 10}})
+		}
+		t.Patient = weighted(r, patientWays)
+		t.DepositTrouble = weighted(r, []choice{{"late", 10}, {"wrong", 3}})
+		w.Trips = append(w.Trips, t)
+	}
+	perDay := (n + days - 1) / days
+	for d := 0; d < days; d++ {
+		day := from.AddDate(0, 0, d)
+		date := day.Format(time.DateOnly)
+		made := 0
+		// Standing rides: three round trips a week for each dialysis patient.
+		if len(riders) < 3+d/9 {
+			g := &w.Set.Agencies[r.IntN(len(w.Set.Agencies))]
+			c := []Policy{policy(r, pick(r, []string{oaMedicare, oaMedicare, oaUnion}))}
+			who := w.person(r, 50000+len(riders), c[0].OA == oaMedicare)
+			riders = append(riders, rider{g.AgencyID, who, c, place(g, "skilled_nursing"), place(g, "dialysis_center")})
+		}
+		for i, x := range riders {
+			if (int(day.Weekday())+i)%2 == 0 || day.Weekday() == time.Sunday {
+				continue
+			}
+			first := from
+			signed := at(date).AddDate(0, 0, -(d % 45))
+			if signed.Before(first) {
+				signed = at(date)
+			}
+			for leg := range 2 {
+				if len(w.Trips) >= n {
+					return
+				}
+				t := &Truth{Agency: x.agency, Day: date, Kind: "dialysis", Person: x.who, Covers: append([]Policy{}, x.covers...), From: x.home, To: x.center, Miles: 40 + 10*(i%9), Dx: "N18.6", Call: "2301071", Leg: leg, Said: true,
+					PCSDay: signed.Format(time.DateOnly), AuthNo: fmt.Sprintf("UTN%010d", 1000+i), Booked: r.IntN(3) == 0}
+				if leg == 1 {
+					t.From, t.To = x.center, x.home
+				}
+				add(t)
+				made++
+			}
+		}
+		for made < perDay && len(w.Trips) < n {
+			g := &w.Set.Agencies[r.IntN(len(w.Set.Agencies))]
+			c, old := covers(r)
+			who := w.person(r, len(w.Trips), old)
+			t := &Truth{Agency: g.AgencyID, Day: date, Person: who, Covers: c, Miles: 21 + r.IntN(240), Said: r.IntN(12) > 0}
+			home := parts.Place{Kind: "residence", Name: "Residence", Address: engine.Address{Street: who.Street, City: "Houston", State: "TX", Zip: who.Zip}}
+			medicaidOnly := len(c) > 0 && c[0].OA == oaMedicaid
+			if medicaidOnly {
+				t.Miles = t.Miles/10*10 + 10 // Texas Medicaid pays whole miles only
+			}
+			switch x := r.IntN(100); {
+			case x < 4:
+				t.Kind, t.Emergency, t.From, t.Dx, t.Call = "refusal", true, home, "S99.91", "2301033"
+			case x < 82 || medicaidOnly:
+				t.Kind, t.Emergency, t.From, t.To = "emergency", true, home, place(g, "hospital")
+				t.ALS = r.IntN(100) < 55
+				t.Dx, t.Call = pick(r, []string{"M25.551", "S72.001A", "R55"}), "2301033"
+				if t.ALS {
+					t.Dx, t.Call = pick(r, []string{"I20.9", "R07.9", "I63.9"}), pick(r, []string{"2301021", "2301067", "2301013"})
+				}
+			default:
+				t.Kind, t.From, t.To, t.SNF = "discharge", place(g, "hospital"), place(g, "skilled_nursing"), false
+				t.Dx, t.Call, t.Booked, t.PCSDay, t.AuthNo = "I69.351", "2301071", r.IntN(2) == 0, date, fmt.Sprintf("AUTH%07d", len(w.Trips))
+				t.Cancelled = t.Booked && r.IntN(12) == 0
+			}
+			if t.Kind != "refusal" {
+				t.NoMiles = r.IntN(250) == 0
+				t.Paper = weighted(r, []choice{{"signature_late", 25}, {"signature_very_late", 3}, {"pcs_late", 150}})
+				if t.Paper == "pcs_late" && (t.Kind != "discharge" || len(c) == 0 || c[0].OA != oaMedicare) {
+					t.Paper = ""
+				}
+				if len(c) > 0 && c[0].OA == oaMedicare && r.IntN(12) == 0 {
+					t.Person.QMB = true
+				}
+				if len(c) == 0 && r.IntN(5) == 0 {
+					h := policy(r, oaUnion)
+					t.Hidden = &h
+				}
+			}
+			add(t)
+			made++
+		}
+	}
+}
+
+func at(day string) time.Time { d, _ := time.Parse(time.DateOnly, day); return d }

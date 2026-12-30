@@ -1,0 +1,348 @@
+package join
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"loadedmile/app/parts"
+	"loadedmile/claims/engine"
+	"loadedmile/demo/payments"
+)
+
+// Stages of a trip in our books. Core keeps its own eleven stages in between.
+const (
+	WaitingForChart = "waiting_for_chart"
+	Preparing       = "preparing"
+	InCore          = "in_core"
+	Settling        = "settling" // core is done and some money or question is still open
+	Closed          = "closed"
+)
+
+// Record is everything we hold on one trip. Sources are kept as they came; the
+// claims trip is worked out from them each time, so a better source or a
+// person's fix is never lost under an older copy.
+type Record struct {
+	Chart    *parts.ChartDoc `json:"chart,omitempty"`
+	Booking  *parts.Booking  `json:"booking,omitempty"`
+	Papers   []Paper         `json:"papers,omitempty"`
+	Coverage *parts.Coverage `json:"coverage,omitempty"`
+	Added    []parts.Cover   `json:"added,omitempty"` // insurance the patient told us about later
+	Fixes    json.RawMessage `json:"fixes,omitempty"` // a person's corrections, laid over the claims trip
+
+	Changed  bool     `json:"changed,omitempty"`   // a source changed since core last saw the trip
+	Given    int      `json:"given,omitempty"`     // versions handed to core
+	GivenSum string   `json:"given_sum,omitempty"` // of the last one
+	Asked    []string `json:"asked,omitempty"`     // papers we have asked for
+
+	Order    []string                     `json:"order,omitempty"` // payers in billing order
+	Lines    []payments.ClaimLine         `json:"lines,omitempty"`
+	Emerg    bool                         `json:"emergency,omitempty"`
+	Rates    map[string]map[string]int64  `json:"rates,omitempty"` // official prices, by payer and code
+	Prepared map[string]string            `json:"prepared,omitempty"`
+	Actions  []payments.Action            `json:"actions,omitempty"`
+	Shown    map[string]payments.Proposal `json:"shown,omitempty"`
+	Decide   []payments.Decision          `json:"decide,omitempty"` // a person's answers the payments part has not seen yet
+
+	Money     bool     `json:"money,omitempty"`     // something about money changed
+	Rechecked []string `json:"rechecked,omitempty"` // denials for which we asked the payer again who is covered
+	Letters   []string `json:"letters,omitempty"`   // appeals sent
+	Terms     int      `json:"terms,omitempty"`     // how often the terms were posted
+	HandOff   int64    `json:"hand_off_cents,omitempty"`
+	SelfPay   bool     `json:"self_pay,omitempty"`
+
+	CoreOutcome string `json:"core_outcome,omitempty"`
+	ClosedBy    string `json:"closed_by,omitempty"`
+}
+
+// Paper is what we keep of one paper from the mailroom.
+type Paper struct {
+	DocID string            `json:"doc_id"`
+	Kind  string            `json:"kind"`
+	Date  string            `json:"date"`
+	Facts map[string]string `json:"facts"`
+}
+
+// Trip is one trip, locked for this transaction.
+type Trip struct {
+	t                         *Tx
+	ID, Claim, Stage, Outcome string
+	Person, ServiceDate       string
+	Rec                       Record
+	Wake                      *time.Time
+	steps                     int
+}
+
+const tripColumns = "trip_id, claim_id, stage, outcome, person, coalesce(service_date::text,''), record, wake_at, steps"
+
+func (t *Tx) scanTrip(sql string, args ...any) (*Trip, error) {
+	tr := &Trip{t: t}
+	var raw []byte
+	ok, err := t.one(sql, args, &tr.ID, &tr.Claim, &tr.Stage, &tr.Outcome, &tr.Person, &tr.ServiceDate, &raw, &tr.Wake, &tr.steps)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return tr, json.Unmarshal(raw, &tr.Rec)
+}
+
+// trip loads and locks one trip. It returns nil when there is none.
+func (t *Tx) trip(id string) (*Trip, error) {
+	return t.scanTrip("SELECT "+tripColumns+" FROM trips WHERE agency_id=$1 AND trip_id=$2 FOR UPDATE", t.Agency.AgencyID, id)
+}
+
+// tripOrNew makes the row the first time anything is heard about a trip.
+func (t *Tx) tripOrNew(id, from string) (*Trip, error) {
+	claim := engine.ClaimID(t.Agency.AgencyID, id, "the whole trip")
+	tag, err := t.Exec(t.ctx, `INSERT INTO trips (agency_id, trip_id, claim_id, stage, record, created_at) VALUES ($1,$2,$3,$4,'{}',$5) ON CONFLICT DO NOTHING`,
+		t.Agency.AgencyID, id, claim, WaitingForChart, t.Now)
+	if err != nil {
+		return nil, err
+	}
+	tr, err := t.trip(id)
+	if err == nil && tag.RowsAffected() == 1 {
+		err = tr.step(from, "trip.started", nil)
+	}
+	return tr, err
+}
+
+// step writes one line of the trip's history. It is saved with the change itself.
+func (tr *Trip) step(who, what string, detail any) error {
+	tr.steps++
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	return tr.t.exec("INSERT INTO steps (agency_id, trip_id, seq, at, who, what, detail) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+		tr.t.Agency.AgencyID, tr.ID, tr.steps, tr.t.Now, who, what, mustJSON(detail))
+}
+
+// wake says when to look at the trip again. The earliest time wins.
+func (tr *Trip) wake(at time.Time) {
+	if tr.Wake == nil || at.Before(*tr.Wake) {
+		tr.Wake = &at
+	}
+}
+
+func (tr *Trip) save() error {
+	var day any
+	if tr.ServiceDate != "" {
+		day = tr.ServiceDate
+	}
+	return tr.t.exec(`UPDATE trips SET stage=$3, outcome=$4, service_date=$5, person=$6, record=$7, steps=$8, wake_at=$9,
+		closed_at = CASE WHEN $3='closed' THEN coalesce(closed_at, $10) END WHERE agency_id=$1 AND trip_id=$2`,
+		tr.t.Agency.AgencyID, tr.ID, tr.Stage, tr.Outcome, day, tr.Person, mustJSON(tr.Rec), tr.steps, tr.Wake, tr.t.Now)
+}
+
+// covers lists every policy we know of, newest knowledge last.
+func (r *Record) covers() []parts.Cover {
+	var out []parts.Cover
+	if r.Coverage != nil {
+		out = append(out, r.Coverage.Covers...)
+	}
+	for _, c := range r.Added {
+		if !slices.ContainsFunc(out, func(x parts.Cover) bool { return x.OfficeAllyID == c.OfficeAllyID }) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func yes(b *bool) bool { return b != nil && *b }
+
+// Facts is the claims trip and what else billing needs, worked out from a record.
+type Facts struct {
+	engine.Trip
+	Phone   string
+	Words   string
+	Review  []string
+	NoRide  string
+	Unknown []string // payers that are not on the agency's list
+}
+
+// facts joins chart, booking, papers and coverage, then lays a person's fixes over them.
+func (tr *Trip) facts() (*Facts, error) {
+	r, a := &tr.Rec, tr.t.Agency
+	if r.Chart == nil {
+		return nil, fmt.Errorf("trip %s has no finished chart", tr.ID)
+	}
+	c, err := parts.TranslateChart(a, tr.ID, r.Chart.Doc)
+	if err != nil {
+		return nil, err
+	}
+	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Review: c.Review, NoRide: c.NoRide}
+	t := &f.Trip
+	if b := r.Booking; b != nil {
+		if t.Necessity.Reason == "" {
+			t.Necessity.Reason = b.WhyAmbulance
+		}
+		if t.Mileage.Charted == nil && b.MilesLoaded != nil {
+			t.Mileage.Charted = ptr(engine.Quantity(*b.MilesLoaded * 100)) // tenths into thousandths
+		}
+		if t.Patient.WeightLb == 0 && b.Weight != nil {
+			t.Patient.WeightLb = *b.Weight
+		}
+		if b.Priority != "emergency" {
+			t.Call.Repetitive = ptr(b.RepeatID != nil || yes(t.Call.Repetitive))
+		}
+	}
+	for _, p := range r.Papers {
+		on := engine.Date(p.Facts["signed_on"])
+		switch p.Kind {
+		case "pcs":
+			t.PCS = &engine.PCS{SignerName: p.Facts["signer_name"], SignerRole: p.Facts["signer_role"], SignerEmployer: "treating_facility", KnowsPatient: ptr(true),
+				PhysicianUnavailable: ptr(true), SignedDate: on, ObtainedDate: engine.Date(p.Date), CertifiesNecessity: ptr(true)}
+			if t.PCS.SignerRole == "attending_physician" {
+				t.PCS.SignerEmployer = "attending_physician"
+			}
+		case "signature":
+			t.Signature = &engine.Signature{Kind: "patient", SignerName: p.Facts["signer_name"], SignedDate: on, AuthorizesBilling: ptr(true), AssignsBenefits: ptr(a.FormAssigns), ReleasesInformation: ptr(a.FormReleases)}
+		}
+	}
+	day := string(t.DateOfService)
+	for _, cv := range r.covers() {
+		p := a.PayerByOA(cv.OfficeAllyID)
+		if p == nil {
+			f.Unknown = append(f.Unknown, cv.OfficeAllyID)
+			continue
+		}
+		x := engine.Payer{Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: cv.MemberID, Active: ptr(true), FilingCode: p.FilingCode, GroupPlan: cv.GroupPlan,
+			QMBOnly: cv.QMBOnly, TexasRegulated: cv.TexasPlan,
+			Eligibility: &engine.Eligibility{CheckedDate: engine.Date(r.Coverage.CheckedOn), MemberID: cv.MemberID, LastName: cv.LastName, FirstName: cv.FirstName, BirthDate: engine.Date(cv.BirthDate), Sex: cv.Sex}}
+		if p.ContractID != "" {
+			x.Contract = &engine.Contract{Source: "contract " + p.ContractID, FilingLimitDays: ptr(p.FilingDays), AuthForNonEmergency: p.AuthNonEmergency, PCSForNonEmergency: p.PCSNonEmergency}
+		}
+		if cv.MedicareBasis != "" {
+			t.Patient.MedicareBasis = cv.MedicareBasis
+		}
+		if cv.SNFPartA != nil {
+			t.SNFStay = &engine.SNFStay{PartA: cv.SNFPartA}
+		}
+		if z := cv.Authorization; z != nil && z.Number != "" {
+			kind := map[string]string{engine.Medicare: "medicare_rsnat", engine.TexasMedicaid: "texas_medicaid"}[p.Kind]
+			if kind == "" {
+				kind = "plan"
+			}
+			t.Authorizations = append(t.Authorizations, engine.Authorization{Kind: kind, Number: z.Number, Decision: z.Decision, ValidFrom: engine.Date(z.From), ValidTo: engine.Date(z.To), RequestedBy: z.RequestedBy})
+		}
+		t.Payers = append(t.Payers, x)
+	}
+	if len(r.Fixes) > 0 {
+		var m, patch map[string]any
+		if err := json.Unmarshal(mustJSON(t), &m); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(r.Fixes, &patch); err != nil {
+			return nil, err
+		}
+		fixed := engine.Trip{}
+		if err := json.Unmarshal(mustJSON(merge(m, patch)), &fixed); err != nil {
+			return nil, fmt.Errorf("the correction does not fit the trip: %w", err)
+		}
+		f.Trip = fixed
+		t = &f.Trip
+	}
+	tr.ServiceDate = day
+	tr.Person = personKey(&t.Patient)
+	return f, nil
+}
+
+// merge lays patch over base. A null removes a value.
+func merge(base, patch map[string]any) map[string]any {
+	if base == nil {
+		base = map[string]any{}
+	}
+	for k, v := range patch {
+		if v == nil {
+			delete(base, k)
+			continue
+		}
+		if sub, ok := v.(map[string]any); ok {
+			was, _ := base[k].(map[string]any)
+			base[k] = merge(was, sub)
+			continue
+		}
+		base[k] = v
+	}
+	return base
+}
+
+func personKey(p *engine.Patient) string {
+	n := func(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
+	if p.LastName == "" {
+		return ""
+	}
+	return sum(n(p.LastName), n(p.FirstName), string(p.BirthDate))
+}
+
+// batch wraps one trip the way the claims part wants to see it.
+func (t *Tx) batch(trips []engine.Trip, history []engine.PriorClaim) *engine.Batch {
+	return &engine.Batch{AsOf: engine.Date(t.Today), TestData: true, Agencies: []engine.Agency{t.Agency.Billing}, Trips: trips, History: history}
+}
+
+// history lists what we sent for the same people lately, for the duplicate and
+// repeating trip rules.
+func (t *Tx) history(people []string, except []string) ([]engine.PriorClaim, error) {
+	rows, err := t.Query(t.ctx, `SELECT f.engine_id, f.trip_id, f.status, f.flow->'attempts'->-1->'claim' FROM trips t JOIN filings f USING (agency_id, trip_id)
+		WHERE t.agency_id=$1 AND t.person = ANY($2) AND NOT t.trip_id = ANY($3) AND f.flow IS NOT NULL AND f.status NOT IN ('replaced','given_up')`, t.Agency.AgencyID, people, except)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []engine.PriorClaim{}
+	for rows.Next() {
+		var p engine.PriorClaim
+		var raw []byte
+		if err := rows.Scan(&p.ClaimID, &p.TripID, &p.Status, &raw); err != nil {
+			return nil, err
+		}
+		var c engine.Claim
+		if err := json.Unmarshal(raw, &c); err != nil || len(c.Lines) == 0 {
+			continue
+		}
+		p.AgencyID, p.MemberID, p.NPI, p.DateOfService = t.Agency.AgencyID, c.Payer.MemberID, c.Agency.NPI, c.DateOfService
+		p.HCPCS, p.TotalCents = c.Lines[0].HCPCS, c.TotalCents
+		if len(c.Lines[0].Modifiers) > 0 {
+			p.RouteModifier = c.Lines[0].Modifiers[0]
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// ask keeps one question for a person open. It is one question however often it is raised.
+type ask struct {
+	Code, Subject, Why string
+	Cents              int64
+	Actions            []string
+	Body               any
+}
+
+func (t *Tx) ask(trip string, q ask) error {
+	if q.Body == nil {
+		q.Body = map[string]any{}
+	}
+	if len(q.Actions) == 0 {
+		q.Actions = []string{"done"}
+	}
+	return t.exec(`INSERT INTO asks (ask_id, agency_id, trip_id, code, subject, why, amount_cents, actions, body, opened_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		ON CONFLICT (agency_id, trip_id, code, subject) WHERE closed_at IS NULL DO NOTHING`, newID("ask"), t.Agency.AgencyID, trip, q.Code, q.Subject, q.Why, q.Cents, q.Actions, mustJSON(q.Body), t.Now)
+}
+
+// asks makes the open questions of one group match what is still true. A
+// question that settled itself is closed without troubling anyone.
+func (tr *Trip) asks(group string, now []ask) error {
+	t := tr.t
+	keep := []string{}
+	for _, q := range now {
+		q.Subject = group + ":" + q.Subject
+		keep = append(keep, q.Code+"|"+q.Subject)
+		if err := t.ask(tr.ID, q); err != nil {
+			return err
+		}
+	}
+	return t.exec(`UPDATE asks SET closed_at=$4, closed_by='the program', action='settled itself' WHERE agency_id=$1 AND trip_id=$2 AND closed_at IS NULL
+		AND subject LIKE $3 || ':%' AND NOT (code || '|' || subject) = ANY($5)`, t.Agency.AgencyID, tr.ID, group, t.Now, keep)
+}

@@ -1,0 +1,535 @@
+package join
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"loadedmile/app/parts"
+	"loadedmile/claims/engine"
+)
+
+// ---- bringing trips in ----
+
+// pullBookings takes trips from dispatch: the last few days and today.
+func (a *App) pullBookings(ctx context.Context, agency string) (did int, err error) {
+	if a.Bookings == nil {
+		return 0, nil
+	}
+	ag := a.agency(agency)
+	now := a.Clock.Now().In(ag.Location())
+	list, err := a.Bookings.Between(ctx, agency, now.AddDate(0, 0, -4).Format(time.DateOnly), now.Format(time.DateOnly))
+	if err != nil {
+		return 0, fmt.Errorf("dispatch: %w", err)
+	}
+	for _, b := range list {
+		if b.Status != "completed" && b.Status != "cancelled" {
+			continue // still on the road
+		}
+		err := a.In(ctx, agency, func(t *Tx) error {
+			// The same booking comes again and again. Look before taking the lock.
+			var had []byte
+			if ok, err := t.one("SELECT record->'booking' FROM trips WHERE agency_id=$1 AND trip_id=$2", []any{agency, b.TripID}, &had); err != nil {
+				return err
+			} else if ok && len(had) > 0 {
+				var old parts.Booking
+				if json.Unmarshal(had, &old) == nil && old.Same(&b) {
+					return nil
+				}
+			}
+			tr, err := t.tripOrNew(b.TripID, "dispatch")
+			if err != nil {
+				return err
+			}
+			did++
+			if tr.Rec.Booking != nil && tr.Stage != WaitingForChart && tr.Stage != Preparing {
+				tr.Rec.Booking = &b // our own claim number coming back, or news after billing started
+				return tr.save()
+			}
+			tr.Rec.Booking = &b
+			if err := tr.step("dispatch", "booking."+b.Status, map[string]any{"service_date": b.ServiceDate, "level": b.Level, "gaps": b.Gaps}); err != nil {
+				return err
+			}
+			tr.ServiceDate = b.ServiceDate
+			if b.Status == "cancelled" {
+				return tr.close("cancelled", "the trip was cancelled: "+b.CancelReason)
+			}
+			tr.Rec.Changed = true
+			if tr.Rec.Chart != nil {
+				tr.Stage = Preparing
+				tr.wake(t.Now)
+			} else {
+				tr.wake(t.Now.AddDate(0, 0, daysForChart))
+			}
+			return tr.save()
+		})
+		if err != nil {
+			return did, err
+		}
+	}
+	return did, nil
+}
+
+const daysForChart = 5
+
+// pullCharts takes finished charts. The place we read up to is saved together
+// with the charts, so a crash neither loses one nor takes one twice.
+func (a *App) pullCharts(ctx context.Context, agency string) (did int, err error) {
+	if a.Charts == nil {
+		return 0, nil
+	}
+	var after int64
+	if err := a.In(ctx, agency, func(t *Tx) error {
+		v, err := t.cursor("charts")
+		after, _ = strconv.ParseInt(v, 10, 64)
+		return err
+	}); err != nil {
+		return 0, err
+	}
+	docs, next, err := a.Charts.After(ctx, agency, after)
+	if err != nil {
+		return 0, fmt.Errorf("charting: %w", err)
+	}
+	if next == after {
+		return 0, nil
+	}
+	slices.SortFunc(docs, func(x, y parts.ChartDoc) int { return strings.Compare(x.TripID, y.TripID) })
+	return len(docs) + 1, a.In(ctx, agency, func(t *Tx) error {
+		for i := range docs {
+			tr, err := t.tripOrNew(docs[i].TripID, "charting")
+			if err != nil {
+				return err
+			}
+			if tr.Rec.Chart != nil && tr.Rec.Chart.LastSeq >= docs[i].LastSeq {
+				continue
+			}
+			what := "chart.finished"
+			if tr.Rec.Chart != nil {
+				what = "chart.changed"
+			}
+			tr.Rec.Chart, tr.Rec.Changed = &docs[i], true
+			if err := tr.step("charting", what, map[string]any{"last_seq": docs[i].LastSeq}); err != nil {
+				return err
+			}
+			if tr.Stage == WaitingForChart {
+				tr.Stage = Preparing
+			}
+			tr.wake(t.Now)
+			if err := tr.save(); err != nil {
+				return err
+			}
+		}
+		return t.setCursor("charts", strconv.FormatInt(next, 10))
+	})
+}
+
+// pullPapers takes what the mailroom read and filed as clear.
+func (a *App) pullPapers(ctx context.Context, agency string) (did int, err error) {
+	if a.Mail == nil {
+		return 0, nil
+	}
+	list, err := a.Mail.New(ctx, agency)
+	if err != nil {
+		return 0, fmt.Errorf("mailroom: %w", err)
+	}
+	for _, p := range list {
+		if err := a.In(ctx, agency, func(t *Tx) error { return t.takePaper(p) }); err != nil {
+			return did, err
+		}
+		a.Mail.Took(agency, p.DocID)
+		did++
+	}
+	return did, nil
+}
+
+func (t *Tx) takePaper(p parts.Paper) error {
+	tag, err := t.Exec(t.ctx, `INSERT INTO papers (agency_id, doc_id, trip_id, kind, body, at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+		t.Agency.AgencyID, p.DocID, p.Match.TripID, p.Kind, mustJSON(p), t.Now)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err // filed before
+	}
+	tr, err := t.trip(p.Match.TripID)
+	if err != nil {
+		return err
+	}
+	if tr == nil || p.Match.Status != "trip" {
+		return t.ask("", ask{Code: "paper_without_trip", Subject: p.DocID, Why: "The mailroom read a " + strings.ReplaceAll(p.Kind, "_", " ") + " and we have no trip " + p.Match.TripID + "."})
+	}
+	k := Paper{DocID: p.DocID, Kind: p.Kind, Date: p.Source.ReceivedOn, Facts: map[string]string{}}
+	switch {
+	case p.Kind == "pcs":
+		k.Facts["signer_name"], k.Facts["signer_role"], k.Facts["signed_on"] = p.Fact("signer_name"), signerRole(p.Fact("signer_title")), p.Fact("signature_date")
+	case p.Kind == "other" && p.Fact("form") == "signature_form", p.Kind == "face_sheet" && p.Signature != nil && p.Signature.Present == "yes":
+		k.Kind, k.Facts["signer_name"], k.Facts["signed_on"] = "signature", p.Fact("signer_name"), p.Fact("signature_date")
+	}
+	if p.Signature != nil && p.Signature.SignedOn != "" {
+		k.Facts["signed_on"] = p.Signature.SignedOn
+	}
+	if err := tr.step("mailroom", "paper."+k.Kind, map[string]any{"doc_id": p.DocID}); err != nil {
+		return err
+	}
+	if k.Kind != "pcs" && k.Kind != "signature" {
+		// Denial letters, records requests and the rest: a person reads what the mailroom drafted.
+		return joinErr(tr.save(), t.ask(tr.ID, ask{Code: "paper_to_read", Subject: "paper:" + p.DocID, Why: "A " + strings.ReplaceAll(p.Kind, "_", " ") + " came in the mail for this trip."}))
+	}
+	tr.Rec.Papers, tr.Rec.Changed = append(tr.Rec.Papers, k), true
+	tr.wake(t.Now)
+	return tr.save()
+}
+
+func joinErr(errs ...error) error {
+	for _, e := range errs {
+		if e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+func signerRole(title string) string {
+	switch strings.ToUpper(strings.TrimSpace(title)) {
+	case "MD", "DO":
+		return "attending_physician"
+	case "NP":
+		return "nurse_practitioner"
+	case "PA":
+		return "physician_assistant"
+	case "CNS":
+		return "clinical_nurse_specialist"
+	case "LPN", "LVN":
+		return "licensed_practical_nurse"
+	case "SW":
+		return "social_worker"
+	case "CM":
+		return "case_manager"
+	case "DP":
+		return "discharge_planner"
+	}
+	return "registered_nurse"
+}
+
+// ---- getting a trip ready for core ----
+
+// Holds that core works on by itself: it asks for the paper or the authorization.
+var coreChases = []string{"pcs", "signature", "authorization"}
+
+// question asks who covers the patient, with what the crew wrote down.
+func (tr *Trip) question(f *Facts) parts.CoverageQuestion {
+	p := &f.Patient
+	q := parts.CoverageQuestion{AgencyID: tr.t.Agency.AgencyID, TripID: tr.ID, LastName: p.LastName, FirstName: p.FirstName, BirthDate: string(p.BirthDate), Sex: p.Sex, ServiceDate: string(f.DateOfService)}
+	if c, err := parts.TranslateChart(tr.t.Agency, tr.ID, tr.Rec.Chart.Doc); err == nil {
+		q.PayerName, q.MemberID = c.PayerName, c.MemberID
+	}
+	if b := tr.Rec.Booking; b != nil && q.MemberID == "" {
+		q.MemberID = b.MemberID
+		if b.PayerName != nil {
+			q.PayerName = *b.PayerName
+		}
+	}
+	return q
+}
+
+// coverQuestion says whether a full coverage search is needed first. Searching
+// is a talk with the outside, so it happens between two transactions.
+func (a *App) coverQuestion(ctx context.Context, agency, trip string) (q *parts.CoverageQuestion, err error) {
+	err = a.In(ctx, agency, func(t *Tx) error {
+		q = nil
+		tr, err := t.trip(trip)
+		if err != nil || tr == nil || tr.Stage != Preparing || tr.Rec.Chart == nil || tr.Rec.Coverage != nil {
+			return err
+		}
+		f, err := tr.facts()
+		if err != nil {
+			return err
+		}
+		if f.Outcome == engine.Transported && f.Patient.LastName != "" && f.Patient.BirthDate != "" {
+			x := tr.question(f)
+			q = &x
+		}
+		return nil
+	})
+	return
+}
+
+// prepare turns a finished chart into a trip core can run with, or asks a person
+// for the one fact that stands in the way.
+func (tr *Trip) prepare() error {
+	t, r := tr.t, &tr.Rec
+	f, err := tr.facts()
+	if err != nil {
+		return err
+	}
+	need := []ask{}
+	fix := []string{"fix", "close"}
+	if len(f.Review) > 0 {
+		need = append(need, ask{Code: "chart_needs_review", Subject: "chart", Why: "Charting says this chart must be looked at first: " + strings.ReplaceAll(strings.Join(f.Review, ", "), "_", " ") + ".", Actions: []string{"accept", "close"}})
+		if slices.Contains(r.Asked, "chart accepted") {
+			need = need[:0]
+		}
+	}
+	for _, id := range f.Unknown {
+		need = append(need, ask{Code: "unknown_payer", Subject: id, Why: "Payer " + id + " covers the patient but is not on the agency's payer list.", Actions: []string{"close"}})
+	}
+	if f.Outcome != engine.Transported {
+		if t.Agency.BillsNoTransport && f.NoRide != "" {
+			need = append(need, ask{Code: "no_transport", Subject: "outcome", Why: "Nobody was carried, and this agency bills some of those: " + f.NoRide + ".", Actions: []string{"close"}})
+		}
+	} else if len(need) == 0 {
+		why, err := tr.look(f)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			need = append(need, ask{Code: "missing_facts", Subject: "facts", Why: why, Actions: fix})
+		}
+	}
+	if err := tr.asks("prepare", need); err != nil {
+		return err
+	}
+	if len(need) > 0 {
+		r.Changed = false
+		return tr.step("the program", "needs_person", map[string]any{"why": need[0].Why})
+	}
+	body, err := tr.forCore(f)
+	if err != nil {
+		return err
+	}
+	r.Changed = false
+	mark := sum(string(body))
+	if mark == r.GivenSum {
+		return nil // nothing core would see differently
+	}
+	r.Given++
+	r.GivenSum = mark
+	id := fmt.Sprintf("join-%s-%d", tr.ID, r.Given)
+	if len(id) > 64 {
+		id = fmt.Sprintf("join-%s-%d", sum(tr.ID), r.Given)
+	}
+	if err := t.send("core_trip", id, tr.ID, map[string]any{"message_id": id, "trip": json.RawMessage(body)}); err != nil {
+		return err
+	}
+	if tr.Stage == Preparing {
+		tr.Stage = InCore
+	}
+	return tr.step("the program", "handed_to_core", map[string]any{"version": r.Given, "payers": r.Order})
+}
+
+// look runs the claims rules once before core starts. It returns what only a
+// person can supply. What core chases itself is not a reason to stop.
+func (tr *Trip) look(f *Facts) (string, error) {
+	t, r := tr.t, &tr.Rec
+	r.SelfPay = len(f.Payers) == 0
+	if !r.SelfPay {
+		past, err := t.history([]string{tr.Person}, []string{tr.ID})
+		if err != nil {
+			return "", err
+		}
+		x := f.Trip
+		if x.Signature == nil { // core asks for it; do not let it hide other gaps
+			x.Signature = signedToday(x.DateOfService)
+		}
+		res := t.batch([]engine.Trip{x}, past).Check().Results[0]
+		why := []string{}
+		for _, h := range res.Holds {
+			if !slices.Contains(coreChases, h.Rule) {
+				why = append(why, h.Reason)
+			}
+		}
+		if len(why) > 0 {
+			return strings.Join(why, " "), nil
+		}
+	}
+	c, why := t.probe(f)
+	if c == nil {
+		return why, nil
+	}
+	r.Emerg = yes(f.Call.EmergencyLine) && yes(f.Call.ImmediateResponse)
+	r.Order = r.Order[:0]
+	if !r.SelfPay {
+		for _, p := range append([]engine.ClaimPayer{c.Payer}, c.OtherPayers...) {
+			r.Order = append(r.Order, t.Agency.PayerByOA(p.OfficeAllyID).PayerID)
+		}
+	}
+	return "", nil
+}
+
+func signedToday(day engine.Date) *engine.Signature {
+	return &engine.Signature{Kind: "patient", SignedDate: day, AuthorizesBilling: ptr(true), AssignsBenefits: ptr(true), ReleasesInformation: ptr(true)}
+}
+
+// probe asks the claims rules how the trip would be coded if every paper were
+// on file. Papers do not change the code, the miles or the price.
+func (t *Tx) probe(f *Facts) (*engine.Claim, string) {
+	x := f.Trip
+	day := x.DateOfService
+	x.PCS = &engine.PCS{SignerName: "probe", SignerRole: "attending_physician", SignerEmployer: "attending_physician", KnowsPatient: ptr(true), SignedDate: day, ObtainedDate: day, CertifiesNecessity: ptr(true)}
+	x.Signature = signedToday(day)
+	x.Authorizations = nil
+	for _, k := range []string{"medicare_rsnat", "texas_medicaid", "plan"} {
+		x.Authorizations = append(x.Authorizations, engine.Authorization{Kind: k, Number: "PROBE", Decision: "approved", ValidFrom: day, ValidTo: day, RequestedBy: "facility"})
+	}
+	if len(x.Payers) == 0 { // nobody to bill, yet the bill still needs a code and miles
+		x.Payers = []engine.Payer{{Kind: engine.Commercial, Name: "PROBE", OfficeAllyID: "PROBE", MemberID: "PROBE", Active: ptr(true), Contract: &engine.Contract{Source: "probe",
+			FilingLimitDays: ptr(3650), AuthForNonEmergency: ptr(false), PCSForNonEmergency: ptr(false)}}}
+	}
+	res := t.batch([]engine.Trip{x}, nil).Check().Results[0]
+	if res.Claim == nil {
+		why := "The claims rules cannot code this trip."
+		if len(res.Holds) > 0 {
+			why = res.Holds[0].Reason
+		}
+		return nil, why
+	}
+	return res.Claim, ""
+}
+
+// corePayer is a payer in the form core reads. Core takes qmb_only to mean "a
+// Qualified Medicare Beneficiary", while claims means "has nothing but that".
+type corePayer struct {
+	engine.Payer
+	QMB bool `json:"qmb_only"`
+}
+
+// forCore writes the trip the way core reads it. Core has a plain coder of its
+// own, so the care section is written so that it reaches the same code, miles
+// and price as the full claims rules.
+func (tr *Trip) forCore(f *Facts) ([]byte, error) {
+	t, a := tr.t, tr.t.Agency
+	var m map[string]any
+	if err := json.Unmarshal(mustJSON(f.Trip), &m); err != nil {
+		return nil, err
+	}
+	if f.Outcome != engine.Transported {
+		return json.Marshal(m)
+	}
+	patient := m["patient"].(map[string]any)
+	patient["language"], patient["phone"], patient["text_consent"] = "en", f.Phone, false
+	c, why := t.probe(f)
+	if c == nil {
+		return nil, fmt.Errorf("trip %s: %s", tr.ID, why)
+	}
+	care := map[string]any{"procedures": []any{}, "medications": []any{}}
+	switch c.Lines[0].HCPCS {
+	case "A0428", "A0429":
+	case "A0426", "A0427":
+		care["procedures"] = []any{map[string]string{"name": a.Billing.ALSProcedures[0]}}
+	default:
+		// Core cannot reach A0433 or A0434 alone. Three doses make it ask a person.
+		care["medications"] = []any{map[string]any{"name": "care that supports " + c.Lines[0].HCPCS, "administrations": 3}}
+	}
+	m["care"] = care
+	call, _ := m["call"].(map[string]any)
+	call["immediate_response"] = yes(f.Call.EmergencyLine) && yes(f.Call.ImmediateResponse)
+	m["mileage"] = map[string]any{"charted_miles": json.Number(c.Ambulance.Miles.String())}
+	list := []corePayer{}
+	for _, id := range tr.Rec.Order {
+		for _, p := range f.Payers {
+			if q := a.PayerByOA(p.OfficeAllyID); q != nil && q.PayerID == id {
+				x := corePayer{Payer: p}
+				x.Contract, x.Eligibility, x.GroupPlan = nil, nil, nil
+				for _, cv := range tr.Rec.covers() {
+					x.QMB = x.QMB || cv.OfficeAllyID == p.OfficeAllyID && cv.QMB
+				}
+				list = append(list, x)
+			}
+		}
+	}
+	m["payers"] = list
+	if len(list) > 1 {
+		m["payer_order_proof"] = "coverage search and the claims rules"
+	}
+	auths := []map[string]string{}
+	for _, z := range f.Authorizations {
+		kind := map[string]string{"medicare_rsnat": engine.Medicare, "texas_medicaid": engine.TexasMedicaid}[z.Kind]
+		if kind == "" && len(list) > 0 {
+			kind = list[0].Kind
+		}
+		auths = append(auths, map[string]string{"kind": kind, "number": z.Number, "decision": z.Decision, "valid_from": string(z.ValidFrom), "valid_to": string(z.ValidTo)})
+	}
+	m["authorizations"] = auths
+	delete(m, "draft")
+	return json.Marshal(m)
+}
+
+// ---- what core tells us ----
+
+type coreEvent struct {
+	EventID  string `json:"event_id"`
+	Type     string `json:"type"`
+	TripID   string `json:"trip_id"`
+	Document string `json:"document"`
+	Outcome  string `json:"outcome"`
+}
+
+var eventID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
+
+// once saves an event the first time it is seen.
+func (t *Tx) event(id, source, typ, trip string, body []byte, forCore bool) (fresh bool, err error) {
+	if !eventID.MatchString(id) {
+		return false, fmt.Errorf("%s sent an event with no usable event_id", source)
+	}
+	tag, err := t.Exec(t.ctx, `INSERT INTO events (agency_id, event_id, source, type, trip_id, body, at, core_took_it) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
+		t.Agency.AgencyID, id, source, typ, trip, body, t.Now, !forCore)
+	return err == nil && tag.RowsAffected() == 1, err
+}
+
+func (a *App) pullCore(ctx context.Context, agency string) (did int, err error) {
+	list, err := a.Core.Events(ctx, agency)
+	if err != nil {
+		return 0, fmt.Errorf("core: %w", err)
+	}
+	for _, raw := range list {
+		var e coreEvent
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return did, err
+		}
+		closer := ""
+		if e.Type == "trip.finished" && e.Outcome == "closed_by_manager" {
+			if closer, err = a.Core.WhoDid(ctx, agency, e.TripID, "close"); err != nil {
+				return did, err
+			}
+		}
+		if err := a.In(ctx, agency, func(t *Tx) error {
+			fresh, err := t.event(e.EventID, "core", e.Type, e.TripID, raw, false)
+			if err != nil || !fresh {
+				return err
+			}
+			tr, err := t.trip(e.TripID)
+			if err != nil || tr == nil {
+				return err
+			}
+			switch e.Type {
+			case "document.needed":
+				if !slices.Contains(tr.Rec.Asked, e.Document) {
+					tr.Rec.Asked = append(tr.Rec.Asked, e.Document)
+					if err := t.send("letter", "paper-"+tr.ID+"-"+e.Document, tr.ID, parts.Letter{LetterID: "paper-" + agency + "-" + tr.ID + "-" + e.Document, Kind: "paper_request",
+						AgencyID: agency, NPI: t.Agency.Billing.NPI, ClaimNumber: tr.ID, Text: e.Document}); err != nil {
+						return err
+					}
+				}
+			case "trip.finished":
+				tr.Rec.CoreOutcome, tr.Rec.ClosedBy, tr.Rec.Money = e.Outcome, closer, true
+				if tr.Stage != Closed {
+					tr.Stage = Settling
+				}
+				tr.wake(t.Now)
+			}
+			if err := tr.step("core", e.Type, map[string]any{"document": e.Document, "outcome": e.Outcome}); err != nil {
+				return err
+			}
+			return tr.save()
+		}); err != nil {
+			return did, err
+		}
+		if err := a.Core.Ack(ctx, agency, e.EventID); err != nil {
+			return did, err
+		}
+		did++
+	}
+	return did, nil
+}

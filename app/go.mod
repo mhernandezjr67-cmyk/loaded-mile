@@ -1,0 +1,54 @@
+module loadedmile/app
+
+go 1.26.0
+
+require (
+	github.com/jackc/pgx/v5 v5.14.1
+	loadedmile/charting v0.0.0-00010101000000-000000000000
+	loadedmile/claims v0.0.0
+	loadedmile/core/bridge v0.0.0-00010101000000-000000000000
+	loadedmile/demo v0.0.0-00010101000000-000000000000
+	loadedmile/dispatch v0.0.0-00010101000000-000000000000
+	loadedmile/learning v0.0.0-00010101000000-000000000000
+	loadedmile/patients/bridge v0.0.0-00010101000000-000000000000
+	loadedmile/rulebook v0.0.0-00010101000000-000000000000
+)
+
+require (
+	github.com/dustin/go-humanize v1.1.0 // indirect
+	github.com/google/uuid v1.6.0 // indirect
+	github.com/jackc/pgpassfile v1.0.0 // indirect
+	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
+	github.com/kr/fs v0.1.0 // indirect
+	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e // indirect
+	github.com/mattn/go-isatty v0.0.24 // indirect
+	github.com/ncruces/go-strftime v1.1.0 // indirect
+	github.com/pkg/sftp v1.13.13 // indirect
+	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
+	loadedmile/core v0.0.0 // indirect
+	loadedmile/patients v0.0.0 // indirect
+	modernc.org/libc v1.80.1 // indirect
+	modernc.org/mathutil v1.7.1 // indirect
+	modernc.org/memory v1.12.1 // indirect
+	modernc.org/sqlite v1.64.0 // indirect
+)
+
+// Every part is used as it stands in this repository.
+replace (
+	loadedmile/charting => ../charting
+	loadedmile/claims => ../claims
+	loadedmile/core => ../core
+	loadedmile/core/bridge => ./bridge/core
+	loadedmile/demo => ..
+	loadedmile/dispatch => ../dispatch
+	loadedmile/learning => ../learning
+	loadedmile/ops => ../ops
+	loadedmile/patients => ../patients
+	loadedmile/patients/bridge => ./bridge/patients
+	loadedmile/rulebook => ../rulebook
+)
