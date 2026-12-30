@@ -1,0 +1,631 @@
+package read
+
+import (
+	"image"
+	"regexp"
+	"strings"
+)
+
+// Fact is one thing the document says, and where it says it.
+type Fact struct {
+	Name   string
+	Type   string // name, date, money, id, text
+	Value  any    // text, or int64 cents
+	AsRead string
+	Page   *Page
+	Box    image.Rectangle // on the straightened page
+	Conf   float64
+	Again  string // what a second look at the same spot gave: same, different, unread
+	Other  any    // the second value when it was different
+}
+
+func (f *Fact) Str() string  { s, _ := f.Value.(string); return s }
+func (f *Fact) Cents() int64 { n, _ := f.Value.(int64); return n }
+
+type field struct {
+	name, typ string
+	labels    [][]string
+}
+
+func fl(name, typ string, labels ...string) field {
+	f := field{name: name, typ: typ}
+	for _, l := range labels {
+		f.labels = append(f.labels, split(l))
+	}
+	return f
+}
+
+var (
+	fPatient  = fl("patient_name", "name", "patient name", "name of patient", "patients name", "patient", "member name", "name of member", "member", "subscriber name", "subscriber", "insured name", "insured", "beneficiary name", "beneficiary", "enrollee", "enrollee name", "claimant", "name")
+	fDOB      = fl("patient_dob", "date", "date of birth", "dob", "birth date", "birthdate", "patient dob", "born")
+	fService  = fl("service_date", "date", "date of service", "service date", "dates of service", "dos", "date of transport", "transport date", "trip date", "date of trip", "run date", "date of call", "incident date")
+	fAdmit    = fl("admit_date", "date", "admit date", "admission date", "date of admission", "admitted", "date admitted", "adm date", "arrival date", "registration date")
+	fLetter   = fl("letter_date", "date", "letter date", "notice date", "date of notice", "date of letter", "request date", "date of request", "mailing date", "date mailed", "date")
+	fCheckDt  = fl("check_date", "date", "check date", "issue date", "date issued", "date")
+	fPayDt    = fl("payment_date", "date", "payment date", "date paid", "paid date", "issue date", "check date", "check issue date", "date")
+	fClaim    = fl("claim_id", "id", "claim no", "claim id", "provider claim no", "your claim no", "acct no", "account no", "patient control no", "patient account no", "claim", "provider account no")
+	fPayClaim = fl("payer_claim_number", "id", "our claim no", "payer claim no", "claim control no", "payer claim control no", "icn", "internal control no", "plan claim no")
+	fTrip     = fl("trip_id", "id", "trip no", "trip id", "run no", "incident no", "call no")
+	fMember   = fl("member_id", "id", "member id", "member no", "member id no", "subscriber id", "subscriber no", "policy no", "policy id", "insured id", "identification no", "id no", "member identification no", "medicare no", "id", "enrollee id", "health plan id")
+	fGroup    = fl("group_number", "id", "group no", "group", "grp", "grp no", "group id", "employer group")
+	fAuth     = fl("auth_number", "id", "authorization no", "auth no", "prior authorization no", "auth", "authorization", "authorization id", "auth id", "approval no", "certification no", "pa no", "reference no")
+	fFrom     = fl("valid_from", "date", "effective date", "start date", "valid from", "from date", "begin date", "approved from", "effective", "from", "first date")
+	fTo       = fl("valid_to", "date", "expiration date", "end date", "valid through", "valid to", "expires", "through", "thru", "approved through", "expiration", "last date", "to", "valid until")
+	fCode     = fl("service_code", "code", "procedure code", "hcpcs code", "hcpcs", "service", "cpt code", "service code", "code")
+	fPayer    = fl("payer_name", "text", "insurance company", "primary payer", "plan name", "payer name", "payer", "insurance", "health plan", "carrier", "primary insurance", "insurer", "insurance name", "insurance plan")
+	fMRN      = fl("medical_record_number", "id", "mrn", "medical record no", "med rec no", "mr no", "medical record", "record no", "unit no", "hospital no")
+	fPayNo    = fl("payment_number", "id", "check no", "eft check no", "check eft no", "eft no", "payment no", "trace no", "check", "warrant no", "remittance no", "check trace no")
+	fTotal    = fl("total_paid_cents", "money", "total paid", "payment amount", "check amount", "total payment", "net payment", "amount paid", "amount of check", "total amount paid", "amount")
+	fDenied   = fl("denied_cents", "money", "amount denied", "denied amount", "billed amount denied", "total denied", "billed amount", "amount billed", "charge", "total charge", "charges", "amount")
+	fRef      = fl("reference_number", "id", "reference no", "case no", "ref no", "reference", "ref", "request no", "request id", "cause no", "audit no", "review no", "file no", "our file no", "docket no", "case id", "tracking no", "case", "control no")
+	fOrigin   = fl("origin", "text", "transported from", "pick up location", "pickup location", "origin", "from", "pick up", "pickup", "picked up at", "point of pickup", "sending facility")
+	fDest     = fl("destination", "text", "transported to", "destination", "to", "drop off", "drop off location", "dropoff", "receiving facility", "taken to", "delivered to")
+	fSigner   = fl("signer_name", "signer", "printed name", "print name", "name printed", "physician name", "name of physician", "name and title", "printed name and title", "name of signer")
+	fDue      = fl("due_date", "date", "due date", "response due", "respond by", "reply by", "return by", "due by", "response due date", "deadline", "records due", "due", "appeal by", "appeal deadline", "last day to appeal", "reply due")
+	fDecision = fl("decision", "text", "status", "decision", "determination", "outcome")
+)
+
+var wanted = map[string][]field{
+	PCS:       {fPatient, fDOB, fService, fOrigin, fDest, fTrip, fClaim, fMember, fSigner},
+	Auth:      {fPatient, fDOB, fAuth, fMember, fFrom, fTo, fCode, fDecision, fService},
+	Face:      {fPatient, fDOB, fMRN, fAdmit, fPayer, fMember},
+	Statement: {fPayNo, fPayDt, fTotal},
+	Denial:    {fPatient, fDOB, fService, fClaim, fPayClaim, fLetter, fDenied, fMember, fRef, fDue, fTrip},
+	Records:   {fPatient, fDOB, fService, fClaim, fPayClaim, fLetter, fRef, fMember, fDue, fTrip},
+	Card:      {fPatient, fMember, fGroup},
+	Check:     {fPayNo, fCheckDt, fClaim, fTrip, fPayClaim},
+	Legal:     {fPatient, fDOB, fService, fLetter, fRef, fClaim, fDue},
+	Other:     {fPatient, fDOB, fService, fClaim, fTrip, fLetter},
+}
+
+// Every label known, so a value stops where the next label starts.
+var allLabels = func() [][]string {
+	seen := map[string]bool{}
+	var out [][]string
+	add := func(l []string) {
+		if k := strings.Join(l, " "); !seen[k] {
+			seen[k] = true
+			out = append(out, l)
+		}
+	}
+	for _, f := range []field{fPatient, fDOB, fService, fAdmit, fLetter, fCheckDt, fPayDt, fClaim, fPayClaim, fTrip, fMember, fGroup, fAuth, fFrom, fTo, fCode, fPayer, fMRN, fPayNo, fTotal, fDenied, fRef, fOrigin, fDest, fSigner, fDue, fDecision} {
+		for _, l := range f.labels {
+			if len(l) > 1 || len(l[0]) > 3 || l[0] == "dob" || l[0] == "mrn" || l[0] == "dos" {
+				add(l)
+			}
+		}
+	}
+	for _, s := range []string{"sex", "phone", "fax", "ssn", "address", "city", "age", "units", "units approved", "status", "decision", "provider", "payee", "group", "relationship", "account no", "npi", "copay", "plan", "terms", "ambulance service", "attending physician", "street", "emergency contact", "medicare member id", "room", "next of kin", "home address", "payer id", "rxbin", "rxpcn", "subscriber", "arrived by", "admitting diagnosis", "patient share", "patient owes", "date signed", "signature date"} {
+		add(split(s))
+	}
+	return out
+}()
+
+// labelAt tells whether a label that stands on its own starts at word i.
+func (p *Page) labelAt(i int) bool {
+	for _, l := range allLabels {
+		if n := p.phraseAt(i, l); n > 0 && p.form(i, n) >= 2 {
+			return true
+		}
+	}
+	return false
+}
+
+// form scores how much words i..i+n look like a form label and not running text.
+func (p *Page) form(i, n int) int {
+	s := 0
+	e := i + n - 1
+	if t := p.W[e].Text; strings.HasSuffix(t, ":") {
+		s += 2
+	} else if strings.HasSuffix(t, ".") && !strings.EqualFold(t, "no.") && len(t) > 4 {
+		s--
+	}
+	if p.gapBefore(i) > 2*p.W[i].Box.Dy()*8/10 {
+		s++
+	}
+	if e+1 >= len(p.W) || p.gapBefore(e+1) > 2*p.W[e].Box.Dy()*8/10 {
+		s++
+	}
+	return s
+}
+
+type valueAt struct {
+	words []int
+	val   any
+}
+
+func (p *Page) parse(typ string, ws []int) (valueAt, bool) {
+	none := valueAt{}
+	if len(ws) == 0 {
+		return none, false
+	}
+	switch typ {
+	case "date":
+		for s := 0; s < min(2, len(ws)); s++ {
+			for _, n := range []int{3, 1, 2, 4} {
+				if s+n <= len(ws) {
+					if v, ok := ParseDate(p.join(ws[s : s+n])); ok {
+						return valueAt{ws[s : s+n], v}, true
+					}
+				}
+			}
+		}
+	case "money":
+		for s := 0; s < min(2, len(ws)); s++ {
+			for _, n := range []int{1, 2} {
+				if s+n <= len(ws) {
+					if v, ok := ParseMoney(p.join(ws[s : s+n])); ok {
+						return valueAt{ws[s : s+n], v}, true
+					}
+				}
+			}
+		}
+	case "id":
+		for s := 0; s < min(2, len(ws)); s++ {
+			if v, ok := ParseID(p.W[ws[s]].Text); ok {
+				return valueAt{ws[s : s+1], v}, true
+			}
+			if s+2 <= len(ws) && len(ws) <= 3 { // a number the reader broke in two
+				if v, ok := ParseID(strings.ReplaceAll(p.join(ws[s:s+2]), " ", "")); ok && len(v) >= 6 && !strings.ContainsAny(p.W[ws[s]].Text, "abcdefghijklmnopqrstuvwxyz") {
+					return valueAt{ws[s : s+2], v}, true
+				}
+			}
+		}
+	case "days":
+		for _, w := range ws {
+			if d := strings.Trim(p.W[w].Text, "().,;:"); d != "" && strings.Trim(digitFix.Replace(d), "0123456789") == "" {
+				return valueAt{[]int{w}, digitFix.Replace(d)}, true
+			}
+		}
+	case "code":
+		if t := strings.Trim(p.W[ws[0]].Text, ".,;:"); codeShape.MatchString(t) {
+			return valueAt{ws[:1], strings.ToUpper(t[:1]) + digitFix.Replace(t[1:])}, true
+		}
+	case "name", "signer":
+		if typ == "signer" { // drop the title after the name
+			cut := len(ws)
+			for i, w := range ws {
+				if i >= 2 && titles[p.low[w]] {
+					cut = i
+					break
+				}
+			}
+			ws = ws[:cut]
+		}
+		for n := min(5, len(ws)); n >= 2; n-- {
+			if v, ok := ParseName(p.join(ws[:n])); ok {
+				return valueAt{ws[:n], v}, true
+			}
+		}
+	case "text":
+		s := strings.Trim(p.join(ws), " .,;:|")
+		if len(s) >= 3 {
+			return valueAt{ws, s}, true
+		}
+	}
+	return none, false
+}
+
+var titles = map[string]bool{"md": true, "do": true, "np": true, "pa": true, "rn": true, "pac": true, "cns": true, "lvn": true, "lpn": true, "dpm": true}
+
+// right gives the words beside a label, up to a wide gap or the next label.
+func (p *Page) right(e int) (ws []int, gap int) {
+	for i := e + 1; i < len(p.W) && p.line[i] == p.line[e]; i++ {
+		g := p.gapBefore(i)
+		if len(ws) == 0 {
+			gap = g
+		} else if g > 2*p.W[i-1].Box.Dy() && g > p.high*3/2 {
+			break
+		}
+		if p.labelAt(i) {
+			break
+		}
+		ws = append(ws, i)
+	}
+	return ws, gap
+}
+
+// below gives the words under a label, as in a boxed form.
+func (p *Page) below(i, e int) []int {
+	b := p.W[i].Box
+	h := max(b.Dy(), p.high*6/10)
+	right := p.W[e].Box.Max.X
+	for k := p.line[i] + 1; k < len(p.Lines) && k <= p.line[i]+3; k++ {
+		var ws []int
+		for _, w := range p.Lines[k] {
+			q := p.W[w].Box
+			if q.Min.Y < b.Max.Y-h/3 || q.Min.Y > b.Max.Y+h*9/4 {
+				continue
+			}
+			if len(ws) == 0 {
+				if q.Min.X < b.Min.X-h || q.Min.X > max(right, b.Min.X+2*h) {
+					continue
+				}
+			} else if p.gapBefore(w) > 2*q.Dy() {
+				break
+			}
+			ws = append(ws, w)
+		}
+		if len(ws) > 0 {
+			return ws
+		}
+	}
+	return nil
+}
+
+// pull finds the best value for one field on one page.
+func (p *Page) pull(f field) (valueAt, float64) {
+	var best valueAt
+	top := 0.0
+	for li, l := range f.labels {
+		for i := range p.W {
+			n := p.phraseAt(i, l)
+			if n == 0 || p.longerLabel(i, n, f) {
+				continue
+			}
+			form := p.form(i, n)
+			if len(l) == 1 && len(l[0]) <= 4 && form < 2 || f.typ == "text" && form < 2 {
+				continue
+			}
+			if f.typ != "date" && f.typ != "money" && f.typ != "code" && form < 1 {
+				continue
+			}
+			r, gap := p.right(i + n - 1)
+			b := p.below(i, i+n-1)
+			rv, rok := p.parse(f.typ, r)
+			bv, bok := p.parse(f.typ, b)
+			colon := strings.HasSuffix(p.W[i+n-1].Text, ":")
+			v, ok := rv, rok
+			if bok && !colon {
+				taller := p.box(b).Dy() > p.box(seq(i, n)).Dy()*115/100
+				if !rok || taller && gap > p.high*2 {
+					v, ok = bv, true
+				}
+			} else if bok && !rok && len(r) == 0 {
+				v, ok = bv, true
+			}
+			if !ok {
+				continue
+			}
+			s := 1 + float64(form)*0.5 - float64(li)*0.04 + p.conf(v.words)*0.3 - float64(p.line[i])*0.002
+			if len(l) > 1 {
+				s += 0.4
+			}
+			if s > top {
+				best, top = v, s
+			}
+		}
+	}
+	return best, top
+}
+
+func seq(i, n int) []int {
+	out := make([]int, n)
+	for k := range out {
+		out[k] = i + k
+	}
+	return out
+}
+
+// longerLabel guards "patient" against matching inside "patient signature" or
+// "date" inside "date of birth": some longer known label covers these words.
+func (p *Page) longerLabel(i, n int, own field) bool {
+	for _, l := range allLabels {
+		mine := false
+		for _, o := range own.labels {
+			if len(o) == len(l) && strings.Join(o, " ") == strings.Join(l, " ") {
+				mine = true
+			}
+		}
+		if mine {
+			continue
+		}
+		for s := max(0, i-3); s <= i; s++ {
+			if m := p.phraseAt(s, l); m > 0 && s+m >= i+n && m > n {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (p *Page) fact(name, typ string, v valueAt) *Fact {
+	return &Fact{Name: name, Type: typ, Value: v.val, AsRead: p.join(v.words), Page: p, Box: p.box(v.words), Conf: p.conf(v.words)}
+}
+
+// Sheet is what one document says.
+type Sheet struct {
+	*Group
+	Facts      map[string]*Fact
+	Order      []string
+	Sign       *Signature
+	Deadline   *Deadline
+	Others     []*Deadline
+	Items      []Item
+	Everything bool
+	Rows       []*Row
+	NoTable    bool
+}
+
+func (s *Sheet) Put(f *Fact) {
+	if f == nil {
+		return
+	}
+	if _, ok := s.Facts[f.Name]; !ok {
+		s.Order = append(s.Order, f.Name)
+	}
+	s.Facts[f.Name] = f
+}
+
+func (s *Sheet) Get(name string) *Fact { return s.Facts[name] }
+
+// Known is what the trip list lets the reader recognize without a label.
+type Known struct {
+	Payers []string
+	// IDs maps a folded number to the kind of number it is.
+	IDs map[string]string
+}
+
+var (
+	validText = regexp.MustCompile(`(?i)(?:valid|effective|approved|good)\s+(?:for\s+dates\s+)?(?:from\s+)?(` + DateText + `)\s+(?:through|thru|to|until|-)\s+(` + DateText + `)`)
+	eSigned   = regexp.MustCompile(`(?i)(?:electronically|digitally|e-?)\s*signed\s+by:?\s+([^\n]{4,60}?)\s+(?:on\s+)?(` + DateText + `)`)
+	aboutText = regexp.MustCompile(`(?i)(?:claim (?:for|of)|represents|records (?:of|for)|family of|client,?|for)\s+([A-Z][A-Za-z'\-]+(?:\s+[A-Z]\.?)?\s+[A-Z][A-Za-z'\-]+)\s*(?:,|\.|for injuries|date|born|who)`)
+)
+
+// Extract pulls the facts for the kind of paper this is.
+func Extract(g *Group, k Known) *Sheet {
+	s := &Sheet{Group: g, Facts: map[string]*Fact{}}
+	first := g.Pages[0]
+	for _, f := range wanted[g.Kind] {
+		top := 0.0
+		var hit *Fact
+		for n, p := range g.Pages {
+			if v, sc := p.pull(f); sc > 0 {
+				if sc -= float64(n) * 0.6; sc > top {
+					top, hit = sc, p.fact(f.name, f.typ, v)
+				}
+			}
+		}
+		s.Put(hit)
+	}
+	s.running(g)
+	s.spot(g, k)
+	s.payer(first, k)
+	switch g.Kind {
+	case Check:
+		s.check(first)
+	case Statement:
+		s.table(g)
+	case Records:
+		s.items(g)
+	}
+	if g.Kind == Denial || g.Kind == Records || g.Kind == Legal {
+		if s.Get("letter_date") == nil {
+			s.Put(first.topDate())
+		}
+	}
+	s.sign(g)
+	return s
+}
+
+// running reads facts out of sentences.
+func (s *Sheet) running(g *Group) {
+	for _, p := range g.Pages {
+		if g.Kind == Auth {
+			if m := validText.FindStringSubmatchIndex(p.Text); m != nil {
+				for i, n := range []string{"valid_from", "valid_to"} {
+					ws := p.span(m[2+2*i], m[3+2*i])
+					if v, ok := ParseDate(p.Text[m[2+2*i]:m[3+2*i]]); ok {
+						s.Put(p.fact(n, "date", valueAt{ws, v}))
+					}
+				}
+			}
+		}
+		if s.Get("service_code") == nil && g.Kind == Auth {
+			for i, w := range p.W {
+				if codeShape.MatchString(strings.Trim(w.Text, ".,;:")) {
+					v, _ := p.parse("code", []int{i})
+					s.Put(p.fact("service_code", "code", v))
+					break
+				}
+			}
+		}
+		if g.Kind == Denial && s.Get("denial_code") == nil {
+			if m := denyShape.FindStringSubmatchIndex(p.Text); m != nil {
+				grp := strings.NewReplacer("C0", "CO", "0A", "OA", "P1", "PI", "PL", "PI").Replace(strings.ToUpper(p.Text[m[2]:m[3]]))
+				s.Put(p.fact("denial_code", "code", valueAt{p.span(m[0], m[1]), grp + "-" + digitFix.Replace(p.Text[m[4]:m[5]])}))
+			}
+		}
+		if s.Get("patient_name") == nil && (g.Kind == Legal || g.Kind == Denial || g.Kind == Records || g.Kind == Other) {
+			flat := strings.ReplaceAll(p.Text, "\n", " ")
+			for _, m := range aboutText.FindAllStringSubmatchIndex(flat, -1) {
+				if v, ok := ParseName(flat[m[2]:m[3]]); ok {
+					s.Put(p.fact("patient_name", "name", valueAt{p.span(m[2], m[3]), v}))
+					break
+				}
+			}
+		}
+		if s.Get("denied_cents") == nil && g.Kind == Denial {
+			for i, w := range p.W {
+				if v, ok := ParseMoney(w.Text); ok {
+					s.Put(p.fact("denied_cents", "money", valueAt{[]int{i}, v}))
+					break
+				}
+			}
+		}
+	}
+	// Court papers give the date of care in a sentence.
+	if s.Get("service_date") == nil && g.Kind == Legal {
+		p := g.Pages[0]
+		flat := strings.ReplaceAll(p.Text, "\n", " ")
+		if m := regexp.MustCompile(`(?i)(?:care|sustained|records|injured|accident|transport\w*|treat\w*|incident|collision)\s+(?:\w+\s+)?(?:on|from|of)\s+(` + DateText + `)`).FindStringSubmatchIndex(flat); m != nil {
+			if v, ok := ParseDate(flat[m[2]:m[3]]); ok {
+				s.Put(p.fact("service_date", "date", valueAt{p.span(m[2], m[3]), v}))
+			}
+		}
+	}
+}
+
+// spot recognizes numbers from the trip list wherever they are printed.
+func (s *Sheet) spot(g *Group, k Known) {
+	found := map[string]*Fact{}
+	many := map[string]bool{}
+	for _, p := range g.Pages {
+		for i, w := range p.W {
+			v, ok := ParseID(w.Text)
+			if !ok || len(v) < 6 {
+				continue
+			}
+			c := Canon(v)
+			name := k.IDs[c]
+			if name == "" {
+				continue
+			}
+			if o := found[name]; o != nil && Canon(o.Str()) != c {
+				many[name] = true
+				continue
+			}
+			if found[name] == nil {
+				found[name] = p.fact(name, "id", valueAt{[]int{i}, v})
+			}
+		}
+	}
+	for _, name := range []string{"claim_id", "trip_id", "payer_claim_number", "auth_number", "member_id"} {
+		f := found[name]
+		if f == nil || many[name] || g.Kind == Statement || g.Kind == Card && name != "member_id" {
+			continue
+		}
+		have := s.Get(name)
+		if have == nil || k.IDs[Canon(have.Str())] != name {
+			s.Put(f)
+		}
+	}
+}
+
+func squeeze(s string) string {
+	var b strings.Builder
+	for _, c := range strings.ToLower(s) {
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' {
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+// payer names who sent it, from a label, a payer in the trip list, or the
+// letterhead.
+func (s *Sheet) payer(p *Page, k Known) {
+	name := ""
+	switch s.Kind {
+	case Auth, Statement, Denial, Card, Check:
+		name = "payer_name"
+	case Records:
+		name = "requester_name"
+	case Legal:
+		name = "sender_name"
+	case Face:
+		name = "facility_name"
+	default:
+		return
+	}
+	head := p.headWords()
+	if s.Kind == Face {
+		if len(head) > 0 {
+			s.Put(p.fact(name, "text", valueAt{head, strings.Trim(p.join(head), " .,;:|")}))
+		}
+		if f := s.Get("payer_name"); f != nil {
+			f.Value = knownPayer(f.Str(), k)
+		}
+		return
+	}
+	if name == "payer_name" || name == "requester_name" {
+		// A payer from the trip list, high on the page.
+		for _, l := range p.Lines[:min(len(p.Lines), 6)] {
+			for a := range l {
+				for n := 2; n <= 4 && a+n <= len(l); n++ {
+					got := squeeze(p.join(l[a : a+n]))
+					for _, py := range k.Payers {
+						if want := squeeze(py); got != "" && edits(got, want, 2) <= 2 {
+							s.Put(p.fact(name, "text", valueAt{l[a : a+n], py}))
+							return
+						}
+					}
+				}
+			}
+		}
+	}
+	if len(head) > 0 {
+		s.Put(p.fact(name, "text", valueAt{head, strings.Trim(p.join(head), " .,;:|")}))
+	}
+}
+
+func knownPayer(s string, k Known) string {
+	for _, py := range k.Payers {
+		if edits(squeeze(s), squeeze(py), 2) <= 2 {
+			return py
+		}
+	}
+	return s
+}
+
+// topDate is an unlabelled date above the body of a letter.
+func (p *Page) topDate() *Fact {
+	lim := p.Img.Rect.Dy() * 40 / 100
+	for _, m := range anyDate.FindAllStringIndex(p.Text, -1) {
+		ws := p.span(m[0], m[1])
+		if len(ws) == 0 || p.box(ws).Min.Y > lim {
+			continue
+		}
+		l := p.Lines[p.line[ws[0]]]
+		if len(l) > len(ws)+3 && ws[0] != l[0] { // inside a sentence
+			continue
+		}
+		if ws[0] > 0 && p.line[ws[0]-1] == p.line[ws[0]] && p.gapBefore(ws[0]) < p.high*2 && p.low[ws[0]-1] != "date" && p.low[ws[0]-1] != "dated" && p.low[ws[0]-1] != "issued" {
+			continue
+		}
+		if v, ok := ParseDate(p.Text[m[0]:m[1]]); ok {
+			return p.fact("letter_date", "date", valueAt{ws, v})
+		}
+	}
+	return nil
+}
+
+// check reads the parts of a check that carry no label.
+func (s *Sheet) check(p *Page) {
+	stub := p.Img.Rect.Dy()
+	if c, ws, ok := p.AmountInWords(); ok {
+		s.Put(p.fact("amount_in_words_cents", "money", valueAt{ws, c}))
+		if p.Img.Rect.Dy() > p.Img.Rect.Dx() {
+			stub = p.box(ws).Max.Y + p.Img.Rect.Dx()*18/100
+		}
+	}
+	type cand struct {
+		i int
+		v int64
+	}
+	var best *cand
+	for i, w := range p.W {
+		if v, ok := ParseMoney(w.Text); ok && w.Box.Min.Y < stub {
+			if best == nil || w.Box.Min.X > p.W[best.i].Box.Min.X {
+				best = &cand{i, v}
+			}
+		}
+	}
+	if best != nil {
+		s.Put(p.fact("amount_cents", "money", valueAt{[]int{best.i}, best.v}))
+	}
+	// The check number stands alone in the top right corner.
+	W, H := p.Img.Rect.Dx(), min(p.Img.Rect.Dy(), p.Img.Rect.Dx()*45/100)
+	var no *Fact
+	for i, w := range p.W {
+		if w.Box.Min.X > W*65/100 && w.Box.Min.Y < H*30/100 {
+			if v, ok := ParseID(w.Text); ok && len(v) >= 3 && strings.Trim(v, "0123456789") == "" {
+				no = p.fact("payment_number", "id", valueAt{[]int{i}, v})
+				break
+			}
+		}
+	}
+	if no != nil {
+		s.Put(no)
+	}
+}

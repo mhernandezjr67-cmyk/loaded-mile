@@ -63,22 +63,26 @@ func warp(src *image.Gray, m Affine, w, h int) *image.Gray {
 
 // Upright is a page after straightening and cleaning.
 type Upright struct {
-	Img   *image.Gray // what a person is shown
-	Clean *image.Gray // even background, strong ink, no ruled lines: for reading
-	Rules []image.Rectangle
-	Back  Affine // from Img to the page as it arrived
-	Skew  float64
-	Turn  int     // quarter turns clockwise that were needed
-	Ink   float64 // share of the page that is ink
+	Img    *image.Gray // what a person is shown
+	Clean  *image.Gray // even background, strong ink, no ruled lines: for reading
+	Rules  []image.Rectangle
+	Back   Affine // from Img to the page as it arrived
+	Skew   float64
+	W0, H0 int     // size of the page as it arrived
+	Turn   int     // quarter turns clockwise that were needed
+	Ink    float64 // share of the page that is ink
 }
 
 // Straighten turns the page by the given quarter turns, removes any tilt and
 // evens out the lighting.
-func Straighten(src *image.Gray, turn int) *Upright {
+func Straighten(src *image.Gray, turn int, level bool) *Upright {
 	w0, h0 := src.Rect.Dx(), src.Rect.Dy()
 	q, w, h := quarter(turn, w0, h0)
 	ink := inkPoints(even(shrinkWarp(src, q, w, h, 3)))
-	deg := bestAngle(ink, w/3, h/3)
+	deg := 0.0
+	if level {
+		deg = bestAngle(ink, w/3, h/3)
+	}
 	m := q
 	W, H := w, h
 	if math.Abs(deg) >= 0.15 {
@@ -89,7 +93,7 @@ func Straighten(src *image.Gray, turn int) *Upright {
 	} else {
 		deg = 0
 	}
-	u := &Upright{Back: m, Skew: deg, Turn: turn & 3}
+	u := &Upright{Back: m, Skew: deg, Turn: turn & 3, W0: w0, H0: h0}
 	u.Img = warp(src, m, W, H)
 	u.Clean = even(dropEdges(u.Img))
 	if n := specks(u.Clean); n > 0.35 {
@@ -105,6 +109,9 @@ func Straighten(src *image.Gray, turn int) *Upright {
 	u.Ink = float64(n) / float64(len(u.Clean.Pix))
 	return u
 }
+
+// Size is the width and height of the page as it arrived.
+func (u *Upright) Size() (float64, float64) { return float64(u.W0), float64(u.H0) }
 
 // Sideways reports whether the lines of text run up the page.
 func Sideways(src *image.Gray) bool {

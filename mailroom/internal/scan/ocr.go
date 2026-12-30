@@ -79,14 +79,14 @@ type Reading struct {
 // Read finds which way up the page is and reads it.
 func Read(ctx context.Context, p Page) (*Reading, error) {
 	if len(p.Words) > 0 {
-		return &Reading{Upright: Straighten(p.Img, 0), Words: p.Words, Typed: true}, nil
+		return &Reading{Upright: Straighten(p.Img, 0, false), Words: p.Words, Typed: true}, nil
 	}
 	turn := 0
 	if Sideways(p.Img) {
 		turn = 1
 	}
 	try := func(t int) (*Reading, error) {
-		u := Straighten(p.Img, t)
+		u := Straighten(p.Img, t, true)
 		if u.Ink < 0.0008 {
 			return &Reading{Upright: u, Blank: true}, nil
 		}

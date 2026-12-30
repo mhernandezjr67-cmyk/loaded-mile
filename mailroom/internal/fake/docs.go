@@ -787,6 +787,18 @@ func (m *maker) request(layout, kase string) *Doc {
 		}
 		return y
 	}
+	if kase != "everything" {
+		for _, k := range items {
+			on := false
+			for _, x := range t.Records {
+				on = on || x.Type == k
+			}
+			if !on {
+				d.person("record_not_on_file")
+				break
+			}
+		}
+	}
 	var y float64
 	switch layout {
 	case "A":
