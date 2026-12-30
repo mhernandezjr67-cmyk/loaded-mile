@@ -8,6 +8,7 @@ on:
       - dist/**
       - test/**
       - internal/**
+      - learning/**
       - tools/**
       - winres/**
       - .github/workflows/web.yml

@@ -8,6 +8,7 @@ A Windows desktop demo of ambulance billing software. It bills each trip by itse
 - `main.go`: the Windows app around it (Wails, using the WebView2 engine in Windows)
 - `updater.go`, `internal/update/`: looks for a new version, checks it and installs it
 - `updates.json`: where updates come from. Empty means the app never goes online
+- `learn.go`, `learning/`: predicts denials, finds lost money and proposes rules. It runs inside the Windows app. The web page shows results saved by `node tools/learned.js`
 - `winres/`: icon and version details
 - `test/`: the click-through and the update tests
 - `docs/RELEASING.md`: how to put out a new version
@@ -30,6 +31,8 @@ By hand, with Node and `npm ci && npx playwright install chromium`:
     go test ./internal/...
     node test/clickthrough.js
     node test/queues.js
+    node test/learning.js
+    node tools/learned.js --check
     node test/update-screen.js
 
 "Loaded Mile" is a placeholder name. The fonts are under the SIL Open Font License; see `licenses/`.

@@ -38,6 +38,10 @@ jobs:
       - name: Test the updater
         run: go vet -tags desktop,production ./... && go test ./internal/...
 
+      - name: Test the learning engine
+        run: |
+          (cd learning && go vet ./... && go test ./...)
+
       - name: Build the app
         run: ./build.sh
 
@@ -53,6 +57,8 @@ jobs:
           export APP="$(cygpath -w "$exe")"
           node test/clickthrough.js
           node test/queues.js
+          node test/learning.js
+          CHANNEL=msedge node tools/learned.js --check
 
       - name: Every update message
         run: CHANNEL=msedge node test/update-screen.js
