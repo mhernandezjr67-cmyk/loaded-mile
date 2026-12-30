@@ -1,0 +1,6 @@
+# Built program, and data folders made while trying it out. A data folder holds
+# whole charts, so it must never be committed.
+/compliance-tool
+/compliance-tool.exe
+/*-data/
+/in.json
