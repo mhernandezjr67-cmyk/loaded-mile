@@ -45,7 +45,7 @@ type World struct {
 	Surprises map[string]int // questions the office did not expect
 	Handled   map[string]int // questions people answered, by kind
 	Letters   map[string]parts.Letter
-	Statement int
+	LetGo     int // takebacks a payer dropped for want of other claims
 
 	mu       sync.Mutex
 	now      time.Time
@@ -69,6 +69,7 @@ type World struct {
 	r        *rand.Rand
 	files    int
 	seen     map[string]bool
+	held     map[string]int
 	linked   int
 }
 
@@ -99,7 +100,7 @@ type claimRef struct {
 func New(dir string, seed uint64, n, days int, from time.Time) (*World, error) {
 	w := &World{Seed: seed, Dir: dir, Set: Setup(), Surprises: map[string]int{}, Handled: map[string]int{}, Letters: map[string]parts.Letter{}, byKey: map[string]*Truth{}, byTrip: map[string]*Truth{},
 		byClaim: map[string]claimRef{}, byICN: map[string]*Truth{}, jobs: map[string][]func(){}, answers: map[string][]answer{}, token: map[string]string{}, client: &http.Client{Timeout: 30 * time.Second}, now: from,
-		r: rand.New(rand.NewPCG(seed, 999)), seen: map[string]bool{}}
+		r: rand.New(rand.NewPCG(seed, 999)), seen: map[string]bool{}, held: map[string]int{}}
 	for _, d := range []string{"clearinghouse", "mail/clear", "sent"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err

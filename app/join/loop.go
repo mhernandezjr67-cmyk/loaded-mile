@@ -277,6 +277,7 @@ func (a *App) stepTrip(ctx context.Context, agency, id string) error {
 			q, done, err = tr.work()
 			return err
 		})
+		a.crash("after working a trip")
 		if err != nil || done {
 			return err
 		}

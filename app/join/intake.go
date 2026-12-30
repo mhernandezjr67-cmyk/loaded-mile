@@ -534,6 +534,7 @@ func (a *App) pullCore(ctx context.Context, agency string) (did int, err error) 
 		}); err != nil {
 			return did, err
 		}
+		a.crash("before telling core we have it")
 		if err := a.Core.Ack(ctx, agency, e.EventID); err != nil {
 			return did, err
 		}

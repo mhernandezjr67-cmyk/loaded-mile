@@ -556,6 +556,13 @@ func (t *Tx) matchBank() error {
 		keep := []string{}
 		for trace, cents := range found {
 			keep = append(keep, "trace:"+trace)
+			var asked bool // give the bank a month to answer
+			if err := t.QueryRow(t.ctx, "SELECT EXISTS (SELECT 1 FROM asks WHERE agency_id=$1 AND code=$2 AND subject=$3 AND closed_at > $4 AND closed_by <> 'the program')", agency, q.code, "trace:"+trace, t.Now.AddDate(0, 0, -30)).Scan(&asked); err != nil {
+				return err
+			}
+			if asked {
+				continue
+			}
 			if err := t.ask("", ask{Code: q.code, Subject: "trace:" + trace, Why: q.why, Cents: cents, Actions: []string{"asked_the_bank"}, Body: map[string]string{"trace": trace}}); err != nil {
 				return err
 			}
@@ -1105,6 +1112,15 @@ func (tr *Trip) finish(out *payments.Output) error {
 		}
 		owed = now["owed"]
 	}
+	if owed == 0 { // whatever was missing has turned up
+		if err := tr.asks("rest", nil); err != nil {
+			return err
+		}
+	}
+	if out != nil && slices.ContainsFunc(out.State.Payments, func(p *payments.PaymentRecord) bool { return p.Status == "waiting_for_deposit" && p.PaymentCents != 0 }) {
+		tr.wake(t.Now.AddDate(0, 0, daysForDeposit+1)) // the money itself is still on its way
+		return nil
+	}
 	var open, live int
 	if err := t.QueryRow(t.ctx, "SELECT count(*) FROM asks WHERE agency_id=$1 AND trip_id=$2 AND closed_at IS NULL", t.Agency.AgencyID, tr.ID).Scan(&open); err != nil {
 		return err
@@ -1156,7 +1172,7 @@ func (tr *Trip) billAgain(out *payments.Output, now map[string]int64) (bool, err
 	}
 	m, _ := b["amounts"].(map[string]any)
 	was, _ := m["patient_responsibility_cents"].(float64)
-	owes := out.Claims[0].OpenPatientCents + out.Claims[0].PatientPaidCents
+	owes := patientShare(b, &out.Claims[0])
 	paid, charge := now["payer_cash_due"]+now["bank"], tr.charged()
 	if int64(was) == owes || paid < 0 || charge-paid-owes < 0 {
 		return false, nil

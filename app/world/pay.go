@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -454,6 +455,10 @@ func (w *World) pay() error {
 	for _, k := range keys {
 		oa, agency, _ := strings.Cut(k, "|")
 		list := w.answers[k]
+		if len(list) == 0 {
+			delete(w.answers, k)
+			continue
+		}
 		var total, interest int64
 		trouble, again := "", false
 		for _, a := range list {
@@ -467,10 +472,26 @@ func (w *World) pay() error {
 			again = again || a.t.Payer == "resent" && oa == a.t.first()
 		}
 		if total+interest < 0 {
-			w.later(1, func() {}) // a payer never sends a bill; it waits until it owes more than it takes back
+			// A payer never sends a bill. It waits until it owes more than it takes
+			// back, and after six weeks without other claims it lets the money go.
+			if w.held[k]++; w.held[k] < 42 {
+				w.later(1, func() {})
+				continue
+			}
+			drop := map[*Truth]bool{}
+			for _, a := range list {
+				if a.status == "22" {
+					drop[a.t] = true
+				}
+			}
+			w.answers[k] = slices.DeleteFunc(list, func(a answer) bool { return drop[a.t] })
+			delete(w.held, k)
+			w.LetGo++
+			w.later(1, func() {})
 			continue
 		}
 		delete(w.answers, k)
+		delete(w.held, k)
 		w.trace++
 		c := &Check{OA: oa, Agency: agency, Trace: fmt.Sprintf("%s%07d", oa[4:], w.trace), Date: w.today(), Cents: total + interest, Interest: interest, Claims: len(list)}
 		w.Checks = append(w.Checks, c)

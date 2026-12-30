@@ -128,7 +128,7 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 		}
 		// Payments and patients each have rules on what a patient owes. Both must
 		// agree on the amount. Whether it may be billed is the patients part's call.
-		owes := out.Claims[0].OpenPatientCents + out.Claims[0].PatientPaidCents
+		owes := patientShare(b, &out.Claims[0])
 		if got := cents("patient_responsibility_cents"); got != owes {
 			return &parts.Refused{Status: 409, Code: "balance_differs", Text: fmt.Sprintf("Core bills the patient %s and the books say %s.", Dollars(got), Dollars(owes))}
 		}
@@ -170,6 +170,16 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 	}
 	a.crash("before billing the patient")
 	return a.Patients.Bill(ctx, agency, mustJSON(b))
+}
+
+// patientShare is what the books leave to the patient. Core also offers the
+// patient a charge no payer covered. To payments that is still a denial.
+func patientShare(bill map[string]any, a *payments.ClaimAccount) int64 {
+	n := a.OpenPatientCents + a.PatientPaidCents
+	if cv, _ := bill["coverage"].(map[string]any); cv != nil && cv["claim_status"] == "denied" {
+		n += a.OpenDeniedCents
+	}
+	return n
 }
 
 type patientEvent struct {
