@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"loadedmile/payments"
+	"loadedmile/demo/payments"
 )
 
 func tripOf(in *payments.Input, claim string) *payments.Trip {

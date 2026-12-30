@@ -3,7 +3,7 @@ package sample
 import (
 	"strings"
 
-	"loadedmile/payments"
+	"loadedmile/demo/payments"
 )
 
 func one(s string) []string { return []string{s} }

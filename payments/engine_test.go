@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"loadedmile/payments"
+	"loadedmile/demo/payments"
 )
 
 // scene loads the sample data with only the first file of each named scenario.

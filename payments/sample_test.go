@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"loadedmile/payments"
-	"loadedmile/payments/internal/sample"
+	"loadedmile/demo/payments"
+	"loadedmile/demo/payments/internal/sample"
 )
 
 // load reads the files on disk, the way a real run does.

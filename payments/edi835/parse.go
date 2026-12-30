@@ -1,6 +1,6 @@
-// Package x12 reads X12 005010X221A1 (835) payment files. It keeps going past
+// Package edi835 reads X12 005010X221A1 (835) payment files. It keeps going past
 // damage: a bad element spoils only the line, claim or payment it belongs to.
-package x12
+package edi835
 
 import (
 	"errors"

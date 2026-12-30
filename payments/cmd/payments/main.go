@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"sort"
 
-	"loadedmile/payments"
-	"loadedmile/payments/internal/sample"
+	"loadedmile/demo/payments"
+	"loadedmile/demo/payments/internal/sample"
 )
 
 func main() {

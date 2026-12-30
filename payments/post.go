@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"loadedmile/payments/x12"
+	"loadedmile/demo/payments/edi835"
 )
 
 const stateVersion = 1
@@ -91,7 +91,7 @@ func (c *Claim) coverage(payer string) (int, *Coverage) {
 
 type parsedPayment struct {
 	file int
-	tx   *x12.Transaction
+	tx   *edi835.Transaction
 }
 
 // readFiles parses every file, then posts payments oldest first, so a reversal
@@ -102,7 +102,7 @@ func (e *engine) readFiles() {
 	for i, pf := range e.in.PaymentFiles {
 		r := &results[i]
 		*r = FileResult{FileName: pf.FileName, Payments: []string{}, Problems: []string{}}
-		f := x12.Parse(pf.Content)
+		f := edi835.Parse(pf.Content)
 		r.Problems = append(r.Problems, f.Problems...)
 		if f.Fatal != "" {
 			r.Problems = append(r.Problems, f.Fatal)
@@ -185,7 +185,7 @@ var providerMeaning = map[string]string{
 	"CS": "adjustment", "AP": "advance payment applied", "J1": "nonreimbursable amount", "B2": "rebate", "IR": "tax withheld", "LE": "levy", "50": "late filing reduction", "51": "interest penalty", "AH": "origination fee", "E3": "withholding", "OB": "offset for affiliated providers",
 }
 
-func (e *engine) postPayment(t *x12.Transaction, r *FileResult) {
+func (e *engine) postPayment(t *edi835.Transaction, r *FileResult) {
 	where := "payment " + t.Trace
 	if t.Trace == "" {
 		where = "payment " + t.Control
@@ -346,7 +346,7 @@ type poster struct {
 	e            *engine
 	rec          *PaymentRecord
 	r            *FileResult
-	c            *x12.Claim
+	c            *edi835.Claim
 	answer       string
 	claim        *Claim
 	posted, held int64
@@ -606,13 +606,13 @@ func (p *poster) matchLines(ts []target) [][]target {
 	lines := p.c.Lines
 	out := make([][]target, len(lines))
 	used := make([]bool, len(ts))
-	billed := func(l *x12.Line) (string, []string) {
+	billed := func(l *edi835.Line) (string, []string) {
 		if l.OrigCode != "" {
 			return l.OrigCode, l.OrigMods
 		}
 		return l.Code, l.Mods
 	}
-	ours := func(l *x12.Line, t target) bool {
+	ours := func(l *edi835.Line, t target) bool {
 		code, mods := billed(l)
 		pl := place(mods)
 		return code == t.l.Code && (pl == "" || place(t.l.Modifiers) == "" || pl == place(t.l.Modifiers))
