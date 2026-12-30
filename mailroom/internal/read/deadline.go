@@ -22,15 +22,15 @@ type Deadline struct {
 }
 
 var (
-	dueBy = regexp.MustCompile(`(?i)\b(?:by|before|than|until|is|due|:|on)\s+(?:close of business\s+)?(?:on\s+)?(?:\w+day,?\s+)?(` + DateText + `)`)
+	dueBy = regexp.MustCompile(`(?i)(?:\b(?:by|before|than|until)|\b(?:due|deadline|last day|date to|respond|reply)\b[^.]{0,50}?(?:\bis|\bon|:))\s+(?:close of business\s+)?(?:on\s+)?(?:\w+day,?\s+)?(` + DateText + `)`)
 	days  = `(?:([a-z][a-z\- ]{2,24}?)\s*)?\(?\s*(\d{1,3})?\s*\)?[.,]?\s*`
 	// "within thirty (30) calendar days from the date of this letter"
 	within = regexp.MustCompile(`(?i)\b(?:within|in|have|allows?|has|no later than|not later than|no more than)\s+(?:the next\s+)?` + days + `(calendar|business|working)?\s*days?\b\s*(of|from|after|following|to)?\s*([^.;]{0,60})`)
 
-	dueCue  = regexp.MustCompile(`(?i)respon|reply|receiv|return|submit|send|sent\b|file|filed|due\b|deadline|produce|confirm|provide|postmark|appeal|request|dispute|reconsider|answer|furnish|forward|mail`)
-	notOurs = regexp.MustCompile(`(?i)\bwe (?:will|shall|must|answer)|\bwill be (?:paid|processed|mailed|decided)|\bour (?:decision|answer|reply)|you will (?:receive|hear)|date of (?:service|birth)|valid|services? (?:rendered|provided)`)
+	dueCue  = regexp.MustCompile(`(?i)last day|\bask\b|\bget\b|hear (?:from|back)|hand over|\bwrite|\bcontact|\bmust\b|\bbring|complete|object|\bact\b|comply|needed|respon|reply|receiv|return|submit|send|sent\b|file|filed|due\b|deadline|produce|confirm|provide|postmark|appeal|request|dispute|reconsider|answer|furnish|forward|mail`)
+	notOurs = regexp.MustCompile(`(?i)\bwe (?:will|shall|answer|must (?:decide|answer|reply))|\bwill be (?:paid|processed|mailed|decided)|\bour (?:decision|answer|reply)|you will (?:receive|hear)|date of (?:service|birth)|valid|services? (?:rendered|provided)`)
 	forCall = regexp.MustCompile(`(?i)peer[- ]to[- ]peer|telephone|phone call|\bcall\b`)
-	appeal  = regexp.MustCompile(`(?i)appeal|reconsider|redetermin|dispute|grievance`)
+	appeal  = regexp.MustCompile(`(?i)second look|another review|appeal|reconsider|redetermin|dispute|grievance`)
 )
 
 type sentence struct{ a, b int }
@@ -78,7 +78,7 @@ func (s *Sheet) SetDeadline(received string) {
 				if !dueCue.MatchString(lead) || notOurs.MatchString(lead) {
 					continue
 				}
-				if v, ok := ParseDate(t[m[2]:m[3]]); ok {
+				if v, ok := ParseDate(t[m[2]:m[3]]); ok && v > letter {
 					d := &Deadline{Date: v, How: "stated", For: use(t), Quote: p.fact("reply_by", "date", valueAt{p.span(z.a+m[2], z.a+m[3]), v})}
 					all = append(all, d)
 				}

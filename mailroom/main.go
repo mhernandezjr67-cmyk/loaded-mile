@@ -18,12 +18,14 @@ import (
 	"loadedmile/mailroom/internal/room"
 	"loadedmile/mailroom/internal/scan"
 	"loadedmile/mailroom/internal/score"
+	"loadedmile/mailroom/internal/web"
 )
 
 const usage = `usage: mailroom <command> [flags]
 
   run      read every file in a folder        -in DIR -trips FILE -out DIR
-  serve    the review screen and intake       -trips FILE -out DIR [-addr 127.0.0.1:8787]
+  serve    the review screen, and reading a   -trips FILE -out DIR [-in DIR] [-addr 127.0.0.1:8787]
+           folder as files are dropped in it
   samples  make a set of made-up mail         -out DIR [-set dev|heldout] [-n 240] [-seed 1]
   look     print what is read from one file   FILE
   score    hold a run against its answer key  -truth FILE -out DIR [-report FILE.json]
@@ -43,6 +45,7 @@ func main() {
 	today := fs.String("today", time.Now().Format("2006-01-02"), "today's date, for drafts and late papers")
 	set := fs.String("set", "dev", "which sample set to make")
 	n := fs.Int("n", 240, "how many documents to make")
+	addr := fs.String("addr", "127.0.0.1:8787", "where the review screen listens; this computer only")
 	seed := fs.Uint64("seed", 1, "sample seed")
 	truth := fs.String("truth", "truth.json", "answer key")
 	report := fs.String("report", "", "write the full report here as JSON")
@@ -53,6 +56,14 @@ func main() {
 		err = fake.Build(*out, *set, *n, *seed)
 	case "run":
 		err = run(ctx, *in, *out, *trips, *today)
+	case "serve":
+		watch := ""
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "in" {
+				watch = *in
+			}
+		})
+		err = serve(ctx, *addr, watch, *out, *trips, *today)
 	case "look":
 		err = look(ctx, fs.Args())
 	case "score":
@@ -93,7 +104,7 @@ func run(ctx context.Context, in, out, trips, today string) error {
 		return err
 	}
 	clear, review := 0, 0
-	err = r.Folder(ctx, in, func(name string, docs []*room.Document) {
+	err = r.Folder(ctx, in, nil, func(name string, docs []*room.Document) {
 		for _, d := range docs {
 			if d.Status == "review" {
 				review++
@@ -109,6 +120,26 @@ func run(ctx context.Context, in, out, trips, today string) error {
 	})
 	fmt.Printf("%d sent on, %d for a person. Output is in %s\n", clear, review, out)
 	return err
+}
+
+func serve(ctx context.Context, addr, in, out, trips, today string) error {
+	r, err := open(out, trips, today)
+	if err != nil {
+		return err
+	}
+	if in != "" {
+		go func() {
+			err := r.Watch(ctx, in, 5*time.Second, func(name string, docs []*room.Document) {
+				for _, d := range docs {
+					fmt.Printf("%s %s %s %s\n", name, d.DocID, d.Status, d.Kind)
+				}
+			})
+			if err != nil && ctx.Err() == nil {
+				fmt.Fprintln(os.Stderr, "mailroom: the folder is no longer being read:", err)
+			}
+		}()
+	}
+	return web.Serve(ctx, addr, r)
 }
 
 // look shows the plain reading of a file, for finding out why a paper went

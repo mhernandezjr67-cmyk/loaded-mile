@@ -43,7 +43,7 @@ var clues = func() []clue {
 	add(Auth, 5, "prior authorization", "authorization approval", "transportation authorization", "notice of authorization", "preauthorization", "precertification", "authorization notice", "approval notice", "service authorization")
 	add(Auth, 3, "authorization no", "auth no", "authorization is valid", "utilization management", "units approved", "authorized units", "has been approved", "approved units", "not a guarantee of payment")
 	add(Auth, 1, "expiration date", "effective date", "procedure code", "units", "hcpcs code", "approved")
-	add(Face, 5, "face sheet", "facesheet", "admission record", "registration summary", "patient demographics", "patient registration", "admission summary", "patient information sheet", "registration form")
+	add(Face, 5, "face sheet", "facesheet", "admission record", "registration summary", "patient demographics", "patient registration", "admission summary", "patient information sheet", "patient registration form")
 	add(Face, 2, "mrn", "medical record no", "med rec no", "admit date", "admission date", "date of admission", "admitting diagnosis", "next of kin", "emergency contact", "attending physician", "primary insurance", "account no")
 	add(Face, 1, "ssn", "sex", "marital status", "demographics", "room", "guarantor", "insurance information", "home address")
 	add(Statement, 5, "explanation of benefits", "remittance advice", "provider payment statement", "explanation of payment", "remittance statement", "payment voucher", "provider remittance", "claims payment summary", "payment summary")
@@ -66,6 +66,65 @@ var clues = func() []clue {
 }()
 
 var amountWords = regexp.MustCompile(`(?i)\band\s+(?:no|\d\d)\s*/\s*(?:100|xx)`)
+
+// idea is a thought a page can put in many words. Each counts once however
+// often it is said, so a page is sorted by what it is about and not by one
+// exact phrase.
+type idea struct {
+	name string
+	re   *regexp.Regexp
+}
+
+var ideas = func() []idea {
+	var out []idea
+	add := func(name, re string) { out = append(out, idea{name, regexp.MustCompile(`(?i)` + re)}) }
+	add("ambulance", `\bambulance|\bparamedic|\bEMS\b|\bstretcher|\bnon-?emergency`)
+	add("transport", `\btransport|\bpick ?-?up\b|\borigin\b|\bdestination\b`)
+	add("necessity", `medical(?:ly)?\s+necess|necessity|contraindicat|bed[- ]?confined|\bstretcher|by (?:any )?other means|cannot (?:sit|be moved|walk|safely)|unsafe|physician'?s? (?:order|certif)`)
+	add("certify", `\bcertif(?:y|ies|ication|icate)|\battest|\bphysician'?s?\s+(?:order|statement)`)
+	add("doctor signs", `(?:signature|signed)[^.\n]{0,40}(?:physician|clinician|practitioner|professional|doctor|provider)|(?:physician|clinician|practitioner|doctor|provider)'?s?\s+signature|ordering physician|electronically signed`)
+	add("authorize", `\bpre-?auth|\bauth(?:orization|orized|orize)?\b|\bpre-?cert|\bprior approval|\bapproval\b|\breferral\b`)
+	add("approved", `\bapproved\b|\bapproval\b|\bcertified days|\bunits\b|\bqty\b|has been (?:authorized|granted)|not (?:a guarantee|promise)|does not (?:guarantee|promise)`)
+	add("code", `\bA0[34]\d\d\b|\bHCPCS|\bCPT\b|procedure code|service code`)
+	add("date span", `(?:valid|effective|approved|covers|from)\b[^.]{0,60}?`+DateText+`\s*(?:to|through|thru|until|-|–)\s*`+DateText+`|expir`)
+	add("refused", `\bden(?:y|ied|ial|ies)\b|\bdisallow|\breject|not\s+(?:able|going)\s+to\s+pay|unable\s+to\s+pay|cannot\s+(?:pay|be\s+paid)|will\s+not\s+pay|not\s+(?:payable|covered|paid)|non-?covered|adverse|did\s+not\s+pay|no\s+payment`)
+	add("appeal", `\bappeal|\breconsider|\bredetermin|\bdisput|\bgrievance|disagree|do not agree|second look|another review`)
+	add("claim", `\bclaim`)
+	add("deny code", `\b(?:CO|PR|OA|PI)\s*[- ]\s*\d{1,3}\b`)
+	add("ask", `\bplease\s+(?:send|provide|submit|furnish|forward|return|mail|fax|supply|include)|\bsend\s+(?:us|a|the|copies)|we\s+(?:need|require|request|must have)|\brequest(?:ed|ing)?\b|\bneeded\b|\brequired\b|hand over|items?\s+(?:needed|requested)|return (?:these|the|this)`)
+	add("records", `\brecords?\b|\bdocument(?:s|ation)\b|\bpaperwork\b|\bpapers\b|\bcop(?:y|ies)\s+of`)
+	add("paid", `\bpaid\b|\bpayment\b|\bremit`)
+	add("statement", `explanation of (?:benefits|payment)|remittance|payment (?:summary|statement|detail|voucher)|claims? (?:paid|payment)|\bpayee\b|pay to\b`)
+	add("columns", `\b(?:billed|submitted|charges?|charged)\b[^\n]*\b(?:allowed|approved|covered)\b[^\n]*\b(?:paid|payment)\b`)
+	add("owes", `(?:patient|member|pt|mbr|subscriber)\s+(?:owes|resp\w*|share|balance|liability|pays)|co-?ins`)
+	add("hospital number", `\bMRN\b|med(?:ical)?\.?\s*rec(?:ord)?\.?\s*(?:no|num|#)|medical record number|\bunit no|\bvisit no|\bencounter\b|\bCSN\b`)
+	add("admitted", `\badmi(?:t|ssion|tted)\b|\barrival\b|\bregistration\b|\bfin class|\bdischarge\b|\binpatient\b`)
+	add("family", `next of kin|emergency contact|guarantor|\bspouse\b|\bnotify\b|relationship|marital|\bemployer\b|rel\.? to|\breligion\b|\bPCP\b|attending`)
+	add("face", `face\s*-?\s*sheet|demographic|patient registration|registration (?:record|summary)|admission record|patient information`)
+	add("insurance", `\binsurance\b|\bcoverage\b|\bsubscriber\b|\bpolicy\b|\binsured\b|\bins\b|\bpayer\b`)
+	add("member no", `\b(?:member|subscriber|enrollee|insured|identification|policy|card|cert\w*)\s*(?:id|no|num\w*|#)?\b`)
+	add("card talk", `rx\s*-?\s*(?:bin|pcn|grp)|\bBIN\b|\bPCN\b|co-?pay|deductible|emergency room|\bER\b|office visit|\bPCP\b|specialist|this card|customer service|member services|provider line|mail claims|submit claims|\bPPO\b|\bHMO\b|\bRx\b`)
+	add("group", `\bgroup\b|\bgrp\b`)
+	add("pay order", `order\s+of\b|pay\s+to\s+the|\bpay\s+exactly|\bvoid after|not negotiable|\bdollars\b`)
+	add("memo", `\bmemo\b|\bauthorized signature|\bcheck\s+(?:no|num|date|#)|\bdisbursement`)
+	add("court", `\bsubpoena|\b(?:district|county|superior|supreme|federal|municipal|justice|probate|circuit|state|appeals)\s+court|\bcourt\s+(?:of|at law|order|clerk|reporter|costs)|\b(?:the|of|this)\s+court\b|\bsummons|\bdeposition|\bplaintiff|\bdefendant|\bcause no|\bcase no\.?\s*\d+[- ]?(?:cv|dcv|cr)|\baffidavit|\binterrogator|\bjudge\b|\bnotary|\bin the matter of`)
+	add("lawyer", `\battorneys?\b|\blaw\s+(?:firm|office|group)|\blawyers?\b|\bLLP\b|\bPLLC\b|\bP\.?C\.?,|\besq\b|\bcounsel\b|\bcounselor|\bparalegal`)
+	add("dispute at law", `our client|represent(?:s|ed|ing)?\b[^.]{0,40}(?:client|injur|for|in)|\blitigation|file suit|\blawsuit|\bsue\b|legal action|\blien\b|preserve|\bdemand\b|\bsettlement\b|\bliabilit|\bstatute|\bnegligen|contempt|custodian`)
+	return out
+}()
+
+// points says how much each idea speaks for each kind.
+var points = map[string]map[string]float64{
+	PCS:       {"ambulance": 2, "transport": 2, "necessity": 4, "certify": 3, "doctor signs": 4},
+	Auth:      {"authorize": 5, "approved": 3, "code": 2, "date span": 3, "ambulance": 0.5, "member no": 0.5},
+	Face:      {"hospital number": 4, "admitted": 3, "family": 3, "face": 5, "insurance": 1},
+	Statement: {"statement": 4, "columns": 7, "owes": 2, "paid": 2, "claim": 0.5},
+	Denial:    {"refused": 5, "appeal": 4, "claim": 1.5, "deny code": 2.5},
+	Records:   {"ask": 3.5, "records": 3.5, "claim": 0.5},
+	Card:      {"card talk": 4, "member no": 2.5, "group": 2.5, "insurance": 1},
+	Check:     {"pay order": 5, "memo": 3, "paid": 0.5},
+	Legal:     {"court": 6, "lawyer": 6, "dispute at law": 4},
+}
 
 type score map[string]float64
 
@@ -92,14 +151,68 @@ func (p *Page) kinds() score {
 			}
 			best = max(best, w)
 		}
-		s[c.kind] += best
+		if c.weight >= 4 { // titles; the ideas below cover the rest
+			s[c.kind] = max(s[c.kind], best)
+		}
 	}
-	if amountWords.MatchString(p.Text) {
-		s[Check] += 5
+	flat := strings.ReplaceAll(p.Text, "\n", " ")
+	has := map[string]bool{}
+	for _, x := range ideas {
+		t := flat
+		if x.name == "columns" {
+			t = p.Text
+		}
+		if !x.re.MatchString(t) {
+			continue
+		}
+		has[x.name] = true
+		for k, m := range points {
+			s[k] += m[x.name]
+		}
+	}
+	listed := 0
+	for _, phs := range recordWords {
+	next:
+		for _, ph := range phs {
+			for i := range p.W {
+				if p.phraseAt(i, ph) > 0 {
+					listed++
+					break next
+				}
+			}
+		}
+	}
+	if has["ask"] && listed >= 2 { // names several records and asks for something
+		s[Records] += 5
+		s[PCS] *= 0.6
+		s[Denial] *= 0.7
+	}
+	if has["refused"] && has["appeal"] { // the way to appeal often asks for records too
+		s[Records] *= 0.6
+		s[Statement] *= 0.6
+	}
+	if !has["doctor signs"] {
+		s[PCS] *= 0.6
+	}
+	if amountWords.MatchString(flat) {
+		s[Check] += 6
+	} else {
+		s[Check] *= 0.6
+	}
+	if !has["hospital number"] && !has["face"] {
+		s[Face] *= 0.5
+	}
+	if !has["columns"] && !has["statement"] {
+		s[Statement] *= 0.6
+	}
+	if len(p.W) > 90 { // nobody prints an essay on a card
+		s[Card] *= 0.3
 	}
 	// A card is small. The same words on a full sheet belong to something else.
 	if w, h := p.Img.Rect.Dx(), p.Img.Rect.Dy(); float64(w) < 1.25*float64(h) {
 		s[Card] *= 0.35
+	} else if !amountWords.MatchString(flat) && (has["member no"] || has["group"]) {
+		s[Card] += 3
 	}
 	return s
 }
@@ -116,7 +229,7 @@ func (s score) best() (kind string, top, next float64) {
 	return
 }
 
-const sureKind = 6 // points needed before a page can start a document of its own
+const sureKind = 7 // points needed before a page can start a document of its own
 
 var (
 	pageOf    = regexp.MustCompile(`(?i)\b(?:page|pg|paqe)[.:]?\s*(\d{1,3})\s*(?:of|/|0f)\s*(\d{1,3})\b`)
@@ -324,7 +437,11 @@ func Sort(pages []*Page) (groups []*Group, blank, covers []int) {
 	for _, f := range alone {
 		// With one document in the file and nothing that disagrees, the page is
 		// kept with it, and a person is told.
-		if len(docs) == 1 && (f.no == 0 || docs[0].first.of == f.of && !hasPage(docs[0].by, f.no)) {
+		// A page that names someone else, or carries numbers of its own, is
+		// not a stray page of the only document here.
+		own := len(docs) == 1 && (f.who != "" && docs[0].first.who != "" && !strings.EqualFold(f.who, docs[0].first.who) ||
+			f.no == 0 && len(f.ids) > 0 && f.ties(docs[0].first) < 2)
+		if len(docs) == 1 && !own && (f.no == 0 || docs[0].first.of == f.of && !hasPage(docs[0].by, f.no)) {
 			docs[0].weak = true
 			if f.no > 0 {
 				docs[0].by[f.no] = f

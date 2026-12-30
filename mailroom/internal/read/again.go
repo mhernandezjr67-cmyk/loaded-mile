@@ -119,6 +119,9 @@ func (f *Fact) compare(ws []scan.Word, p *Page, k Known) {
 	if !ok {
 		return
 	}
+	if x, _ := v.(string); f.Name == "patient_dob" && len(x) == 10 && len(f.Str()) == 10 && x[2:] == f.Str()[2:] {
+		v = f.Value // the century was settled above
+	}
 	if v == f.Value {
 		f.Again = "same"
 		f.Conf = max(f.Conf, c) // two readings agree, and the enlarged one is the clearer

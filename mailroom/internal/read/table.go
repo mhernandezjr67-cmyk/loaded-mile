@@ -1,5 +1,7 @@
 package read
 
+import "sort"
+
 // Row is one claim on a payment statement.
 type Row struct {
 	Claim, Name, Date           *Fact
@@ -10,14 +12,14 @@ type Row struct {
 
 var columns = func() map[string][][]string {
 	in := map[string][]string{
-		"claim":   {"provider claim no", "your claim no", "claim no", "claim id", "acct no", "account no", "patient control no", "patient account", "claim"},
-		"name":    {"patient name", "member name", "patient", "member", "subscriber", "name"},
-		"date":    {"service date", "date of service", "dos", "dates of service", "svc date", "from date"},
-		"billed":  {"billed amount", "billed", "charges", "charge", "submitted", "amount billed", "billed amt", "total charge"},
-		"allowed": {"allowed amount", "allowed amt", "allowed", "approved", "contract amount"},
-		"paid":    {"amount paid", "paid amount", "payment", "paid", "net paid", "plan paid", "benefit paid", "paid amt"},
-		"owes":    {"patient owes", "patient share", "pt resp", "patient resp", "patient responsibility", "member owes", "you may bill", "member resp", "patient balance"},
-		"other":   {"adjustment", "not covered", "discount", "deductible", "copay", "coinsurance", "reason", "remark", "write off", "contractual"},
+		"claim":   {"pt account", "patient acct", "pt acct", "account", "claim ref", "claim reference", "control no", "provider claim no", "your claim no", "claim no", "claim id", "acct no", "account no", "patient control no", "patient account", "claim"},
+		"name":    {"pt name", "insured", "enrollee", "beneficiary", "recipient", "patient name", "member name", "patient", "member", "subscriber", "name"},
+		"date":    {"date of svc", "serv date", "date", "service", "dates", "service dates", "service date", "date of service", "dos", "dates of service", "svc date", "from date"},
+		"billed":  {"submitted charge", "charged", "total billed", "bill amount", "gross", "billed amount", "billed", "charges", "charge", "submitted", "amount billed", "billed amt", "total charge"},
+		"allowed": {"eligible", "covered", "allowable", "contracted", "approved amount", "allowed amount", "allowed amt", "allowed", "approved", "contract amount"},
+		"paid":    {"amt paid", "payment amount", "we paid", "check amount", "benefit", "net payment", "amount paid", "paid amount", "payment", "paid", "net paid", "plan paid", "benefit paid", "paid amt"},
+		"owes":    {"pt owes", "pt share", "member share", "member pays", "patient pays", "you owe", "mbr resp", "patient liability", "patient due", "pt liability", "pt balance", "patient owes", "patient share", "pt resp", "patient resp", "patient responsibility", "member owes", "you may bill", "member resp", "patient balance"},
+		"other":   {"adjusted", "adj", "adjustments", "disallowed", "savings", "withheld", "denied", "adjustment", "not covered", "discount", "deductible", "copay", "coinsurance", "reason", "remark", "write off", "contractual"},
 	}
 	out := map[string][][]string{}
 	for k, v := range in {
@@ -64,14 +66,64 @@ func full(c []column) bool {
 	return false
 }
 
+// stacked reads a heading set on two lines, "Plan" over "Paid".
+func (p *Page) stacked(k int) []column {
+	ws := append(append([]int{}, p.Lines[k]...), p.Lines[k+1]...)
+	if p.box(p.Lines[k+1]).Min.Y-p.box(p.Lines[k]).Max.Y > p.high*2 {
+		return nil
+	}
+	sort.SliceStable(ws, func(i, j int) bool { return p.W[ws[i]].Box.Min.X < p.W[ws[j]].Box.Min.X })
+	var out []column
+	for a := 0; a < len(ws); {
+		x0, x1 := p.W[ws[a]].Box.Min.X, p.W[ws[a]].Box.Max.X
+		b := a + 1
+		for b < len(ws) && p.W[ws[b]].Box.Min.X < x1+p.high*9/10 {
+			x1 = max(x1, p.W[ws[b]].Box.Max.X)
+			b++
+		}
+		cell := append([]int{}, ws[a:b]...)
+		sort.Ints(cell) // back to reading order: upper line first
+		var got []string
+		for _, w := range cell {
+			if p.low[w] != "" {
+				got = append(got, p.low[w])
+			}
+		}
+		a = b
+		kind, n := "", 0
+		for c, phs := range columns {
+			for _, ph := range phs {
+				if len(ph) > n && len(ph) == len(got) {
+					ok := true
+					for i := range ph {
+						ok = ok && near(got[i], ph[i])
+					}
+					if ok {
+						kind, n = c, len(ph)
+					}
+				}
+			}
+		}
+		if n > 0 {
+			out = append(out, column{kind, x0, x1})
+		}
+	}
+	return out
+}
+
 // table reads the claims on a payment statement.
 func (s *Sheet) table(g *Group) {
 	// The clearest heading serves every page, in case it is damaged on one.
 	var best []column
 	for _, p := range g.Pages {
-		for _, l := range p.Lines {
+		for k, l := range p.Lines {
 			if c := p.header(l); len(c) > len(best) && full(c) {
 				best = c
+			}
+			if k+1 < len(p.Lines) {
+				if c := p.stacked(k); len(c) > len(best) && full(c) {
+					best = c
+				}
 			}
 		}
 	}
@@ -84,7 +136,7 @@ func (s *Sheet) table(g *Group) {
 			for _, x := range c {
 				has[x.kind] = true
 			}
-			if len(has) >= 4 && (has["date"] || has["claim"]) && len(c) > len(cols) {
+			if len(has) >= 3 && (has["date"] || has["claim"]) && len(c) > len(cols) {
 				cols, at = c, k
 			}
 		}

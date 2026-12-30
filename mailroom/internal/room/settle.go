@@ -57,6 +57,7 @@ func str(s *read.Sheet, name string) string {
 func (r *Room) clues(d *Document, s *read.Sheet, agency string) match.Clues {
 	c := match.Clues{ClaimID: str(s, "claim_id"), PayerClaim: str(s, "payer_claim_number"), TripID: str(s, "trip_id"), Member: str(s, "member_id"), Auth: str(s, "auth_number"),
 		Name: str(s, "patient_name"), DOB: str(s, "patient_dob"), Service: str(s, "service_date"), Origin: str(s, "origin"), Dest: str(s, "destination"), AgencyID: agency, Payer: str(s, "payer_name")}
+	c.Card = s.Kind == read.Card
 	if s.Kind == read.Auth {
 		c.From, c.To = str(s, "valid_from"), str(s, "valid_to")
 	}
@@ -83,6 +84,52 @@ func swap(s *read.Sheet, t *match.Trip) bool {
 	if f := s.Get("patient_name"); f != nil && f.Again == "different" {
 		if o, _ := f.Other.(string); match.SameName(o, t.Patient.Name) > match.SameName(f.Str(), t.Patient.Name) {
 			f.Value, f.Other = f.Other, f.Value
+			did = true
+		}
+	}
+	return did
+}
+
+// unlabelled takes a date of service or birth printed without a label the
+// reader knows, when it is the only date on the paper that fits the patient.
+func (r *Room) unlabelled(s *read.Sheet, c match.Clues, res match.Result) bool {
+	if c.Name == "" {
+		return false
+	}
+	did := false
+	born, rode := map[string]bool{}, map[string]bool{}
+	for i := range r.Book.Trips {
+		t := &r.Book.Trips[i]
+		if match.SameName(c.Name, t.Patient.Name) == match.Same && (c.NamedAgency == "" || c.NamedAgency == t.AgencyID) {
+			born[t.Patient.DOB] = true
+			rode[t.ServiceDate] = true
+		}
+	}
+	name := "service_date"
+	if s.Kind == read.Face {
+		name = "admit_date"
+	}
+	for field, fits := range map[string]map[string]bool{"patient_dob": born, name: rode} {
+		if s.Get(field) != nil {
+			continue
+		}
+		var hit *read.Fact
+		many := false
+		for _, f := range s.Dates() {
+			if !fits[f.Str()] {
+				continue
+			}
+			if hit != nil && hit.Str() != f.Str() {
+				many = true
+			}
+			if hit == nil {
+				hit = f
+			}
+		}
+		if hit != nil && !many {
+			hit.Name = field
+			hit.Again = "same" // the trip list is the second witness
+			s.Put(hit)
 			did = true
 		}
 	}
@@ -116,6 +163,10 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 	agency := d.mailbox
 	c := r.clues(d, s, agency)
 	res := r.Book.Find(c)
+	if s.Kind != read.Statement && s.Kind != read.Card && r.unlabelled(s, c, res) {
+		c = r.clues(d, s, agency)
+		res = r.Book.Find(c)
+	}
 	if res.Trip != nil && len(res.Differs) > 0 && swap(s, res.Trip) {
 		c = r.clues(d, s, agency)
 		res = r.Book.Find(c)
@@ -519,16 +570,26 @@ func (r *Room) records(d *Document, s *read.Sheet, res match.Result, at func(*re
 	if res.Status != "trip" || s.Everything || len(s.Items) == 0 {
 		return nil // no draft: it is not certain whose records, or which
 	}
+	return r.draft(d, res.Trip)
+}
+
+// draft writes the reply for the trip the request is tied to.
+func (r *Room) draft(d *Document, t *match.Trip) error {
 	var holds []string
 	for _, w := range d.Reasons {
 		holds = append(holds, w.Message)
 	}
-	dr := reply.Write(d.DocID, str(s, "requester_name"), str(s, "reference_number"), "", r.Today, res.Trip, r.agencyName(res.Trip.AgencyID), s.Items, holds)
-	if d.Deadline != nil {
-		dr.ReplyBy = d.Deadline.ReplyBy
+	var asks []reply.Ask
+	for _, q := range d.Requested {
+		asks = append(asks, reply.Ask{Type: q.RecordType, AsRead: q.AsRead})
 	}
+	due := ""
+	if d.Deadline != nil {
+		due = d.Deadline.ReplyBy
+	}
+	dr := reply.Write(d.DocID, d.text("requester_name"), d.text("reference_number"), due, r.Today, t, r.agencyName(t.AgencyID), asks, holds)
 	d.ReplyDraft = "replies/" + d.DocID + ".json"
-	if len(dr.NotOnFile) > 0 {
+	if len(dr.NotOnFile) > 0 && d.Reviewed == nil {
 		d.why("record_not_on_file", "Asked for but not on file: %s.", strings.Join(dr.NotOnFile, ", "))
 		dr.Status = "hold"
 		dr.HoldReasons = append(dr.HoldReasons, d.Reasons[len(d.Reasons)-1].Message)
@@ -537,6 +598,16 @@ func (r *Room) records(d *Document, s *read.Sheet, res match.Result, at func(*re
 		return err
 	}
 	return write(filepath.Join(r.Store.Dir, "replies", d.DocID+".txt"), []byte(dr.Letter))
+}
+
+func (d *Document) text(name string) string {
+	for _, f := range d.Facts {
+		if f.Name == name {
+			s, _ := f.Value.(string)
+			return s
+		}
+	}
+	return ""
 }
 
 // related spots a second copy of a paper, and ties a check to its statement.

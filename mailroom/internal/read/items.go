@@ -109,7 +109,7 @@ func (s *Sheet) items(g *Group) {
 						if p.off[i] < cueEnd {
 							continue // before the asking starts
 						}
-						if n := p.phraseAt(i, ph); n > 0 {
+						if n := p.phrase(i, ph, true); n > 0 {
 							hits = append(hits, entry{line: k, typ: typ, words: seq(i, n)})
 							done = true
 							break
@@ -147,6 +147,38 @@ func (s *Sheet) items(g *Group) {
 				es = append(es, h)
 			}
 		}
+		if len(es) > 0 && es[0].line == start {
+			// The records are named in a sentence. Every part of it must be one the
+			// mailroom knows, or a person is asked: a reply must not leave out
+			// something that was wanted.
+			from := cueEnd
+			if m := askCue.FindStringIndex(p.Text[cueEnd:]); m != nil {
+				from += m[1]
+			}
+			flat := strings.ReplaceAll(p.Text[from:], "\n", " ")
+			if z := sentences(flat); len(z) > 0 {
+				flat = flat[:z[0].b]
+			}
+			at := 0
+			for _, m := range append(partEnd.FindAllStringIndex(flat, -1), []int{len(flat), len(flat)}) {
+				ws := p.span(from+at, from+m[0])
+				at = m[1]
+				known, words := false, 0
+				for _, w := range ws {
+					for _, e := range es {
+						for _, x := range e.words {
+							known = known || x == w
+						}
+					}
+					if len(p.low[w]) >= 3 && !smallWord[p.low[w]] {
+						words++
+					}
+				}
+				if !known && words > 0 {
+					es = append(es, entry{line: p.line[ws[0]], words: ws})
+				}
+			}
+		}
 		for i := range es {
 			if es[i].boxed, es[i].tick = p.ticked(es[i].words[0]); es[i].boxed {
 				boxes++
@@ -166,6 +198,11 @@ func (s *Sheet) items(g *Group) {
 	}
 }
 
+var (
+	partEnd   = regexp.MustCompile(`[,;:]|\band\b|\bas well as\b|\bplus\b`)
+	smallWord = map[string]bool{"the": true, "any": true, "your": true, "all": true, "following": true, "records": true, "documents": true, "copies": true, "copy": true, "also": true, "his": true, "her": true, "their": true, "this": true, "these": true, "for": true, "patient": true, "please": true, "send": true}
+)
+
 func from(l []int, i int) []int {
 	for k, w := range l {
 		if w == i {
@@ -184,6 +221,11 @@ func (p *Page) ticked(i int) (boxed, tick bool) {
 	a := image.Rect(b.Min.X-h*3, b.Min.Y-h*3/4, b.Min.X-h/6, b.Max.Y+h/2).Intersect(p.Clean.Rect)
 	if a.Dx() < h {
 		return
+	}
+	for k, w := range p.W { // a word stands there, so there is no box
+		if k != i && w.Conf > 0.6 && len(p.low[k]) >= 2 && w.Box.Overlaps(a.Inset(h/4)) {
+			return
+		}
 	}
 	dark := func(x, y int) bool { return p.Clean.Pix[y*p.Clean.Stride+x] < 150 }
 	// The left and right sides of a square are columns of nearly solid ink.

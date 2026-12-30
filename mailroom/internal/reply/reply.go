@@ -18,6 +18,9 @@ type Enclosure struct {
 	File       string `json:"file"`
 }
 
+// Ask is one record asked for. Type is empty when it is not a known kind.
+type Ask struct{ Type, AsRead string }
+
 type Draft struct {
 	DocID         string      `json:"doc_id"`
 	Status        string      `json:"status"` // ready_to_check or hold
@@ -46,7 +49,7 @@ func long(d string) string {
 }
 
 // Write drafts a reply. holds are the reasons a person must settle first.
-func Write(docID, to, ref, replyBy, today string, t *match.Trip, agency string, asked []read.Item, holds []string) *Draft {
+func Write(docID, to, ref, replyBy, today string, t *match.Trip, agency string, asked []Ask, holds []string) *Draft {
 	d := &Draft{DocID: docID, Status: "ready_to_check", HoldReasons: holds, To: to, Reference: ref, AgencyID: t.AgencyID, TripID: t.TripID, ClaimID: t.ClaimID,
 		ReplyBy: replyBy, Enclosures: []Enclosure{}, NotOnFile: []string{}, NotRecognized: []string{}, OnFileNotAsked: []string{}}
 	if d.HoldReasons == nil {
@@ -55,7 +58,7 @@ func Write(docID, to, ref, replyBy, today string, t *match.Trip, agency string, 
 	want := map[string]bool{}
 	for _, a := range asked {
 		if a.Type == "" {
-			d.NotRecognized = append(d.NotRecognized, a.Fact.Str())
+			d.NotRecognized = append(d.NotRecognized, a.AsRead)
 			continue
 		}
 		want[a.Type] = true

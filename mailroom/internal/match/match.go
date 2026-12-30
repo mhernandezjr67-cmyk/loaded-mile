@@ -15,6 +15,7 @@ type Clues struct {
 	AgencyID                                  string // whose mailbox it came to, when known
 	NamedAgency                               string // agency named on the page
 	Payer                                     string
+	Card                                      bool // an insurance card, which rarely says more than a name and a number
 }
 
 // Result is who the document is about. Status is trip, patient (the patient is
@@ -40,6 +41,9 @@ const (
 	closeTo
 	same
 )
+
+// Same is SameName's answer when two names are the same.
+const Same = same
 
 // sameID compares two numbers, allowing for letters and digits that scans mix
 // up. One other wrong character makes them close, never the same.
@@ -236,7 +240,7 @@ func has(l []string, s string) bool {
 func (b *Book) Find(c Clues) Result {
 	var all []scored
 	for i := range b.Trips {
-		if s := weigh(&b.Trips[i], c); s.n > 2 {
+		if s := weigh(&b.Trips[i], c); s.n > 2 || c.Card && s.n > 1 {
 			all = append(all, s)
 		}
 	}
@@ -255,6 +259,12 @@ func (b *Book) Find(c Clues) Result {
 			}
 			r.Close = append(r.Close, s.t)
 		}
+	}
+	if c.Card && top.who && !otherPerson && len(top.differs) == 1 && top.differs[0] == "member_id" && letters(c.Payer) == letters(top.t.Payer) {
+		// Right name, right payer, new number: say whose it seems to be, and let
+		// a person confirm.
+		r.Status, r.Trips = "patient", []*Trip{top.t}
+		return r
 	}
 	strong := top.n >= 5.5 && len(top.agreed) >= 2 && top.who
 	if !strong || otherPerson {
@@ -300,12 +310,19 @@ func (b *Book) Find(c Clues) Result {
 
 // Known is what the reader may recognize without a label.
 func (b *Book) Known() read.Known {
-	k := read.Known{IDs: map[string]string{}}
+	k := read.Known{IDs: map[string]string{}, Names: map[string]string{}}
 	seen := map[string]bool{}
 	for _, t := range b.Trips {
 		if t.Payer != "" && !seen[t.Payer] {
 			seen[t.Payer] = true
 			k.Payers = append(k.Payers, t.Payer)
+		}
+		if l, f, ok := strings.Cut(t.Patient.Name, ", "); ok {
+			fs := strings.Fields(f)
+			key := letters(fs[0]) + " " + letters(l)
+			if o := k.Names[key]; o == "" || o == t.Patient.Name {
+				k.Names[key] = t.Patient.Name
+			}
 		}
 		for name, v := range map[string]string{"claim_id": t.ClaimID, "trip_id": t.TripID, "payer_claim_number": t.PayerClaimNumber, "auth_number": t.AuthNumber, "member_id": t.MemberID} {
 			if len(v) >= 6 {

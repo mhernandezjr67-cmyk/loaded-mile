@@ -2,6 +2,8 @@ package read
 
 import (
 	"image"
+	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -14,26 +16,69 @@ type Signature struct {
 	Date    *Fact
 }
 
-var signLabels = func() map[string][][]string {
-	in := map[string][]string{
-		PCS:     {"signature of physician or authorized clinician", "signature of physician", "physician signature", "physicians signature", "signature of attending physician", "signature of practitioner", "provider signature", "clinician signature", "signature of certifying clinician", "signed by", "signature", "signed"},
-		Records: {"signature of patient", "patient signature", "signature of patient or representative", "authorized representative signature", "signature of requester", "signature"},
-		Check:   {"authorized signature", "authorized signer", "signature", "authorized by"},
+var (
+	signWord  = regexp.MustCompile(`(?i)\b(?:signature|signed(?:\s+by)?|signer|sign\s+here)\b`)
+	signNot   = regexp.MustCompile(`(?i)date\s+signed|signature\s+date|signature\s+form|signature\s+page|\bbelow\b|\bsection\b|\bwitness|on\s+file|electronically|signed\s+(?:pcs|copy|form)`)
+	signOther = regexp.MustCompile(`(?i)\bpatient|\bcrew|\bbeneficiary|\brepresentative|\bguardian|\bemt\b|\bparamedic|\bdriver|\breceiving`)
+	signRole  = regexp.MustCompile(`(?i)physician|clinician|practitioner|professional|provider|doctor|authorized|attending`)
+)
+
+// signPlaces finds the labels that mark where to sign, best first.
+func (p *Page) signPlaces(kind string) [][]int {
+	type place struct {
+		ws []int
+		n  float64
 	}
-	out := map[string][][]string{}
-	for k, v := range in {
-		for _, s := range v {
-			out[k] = append(out[k], split(s))
+	var all []place
+	for k, l := range p.Lines {
+		for a := 0; a < len(l); {
+			b := a + 1
+			for b < len(l) && p.gapBefore(l[b]) < p.high*3/2 && !strings.HasSuffix(p.W[l[b-1]].Text, ":") {
+				b++
+			}
+			var ws []int
+			for _, i := range l[a:b] { // not pen strokes caught between the words
+				if p.W[i].Conf >= 0.4 {
+					ws = append(ws, i)
+				}
+			}
+			a = b
+			t := p.join(ws)
+			for _, i := range ws { // "Signattire" on a poor copy
+				if g := p.low[i]; g != "signature" && len(g) >= 8 && edits(g, "signature", 2) <= 2 {
+					t = strings.Replace(t, p.W[i].Text, "Signature", 1)
+				}
+			}
+			if len(ws) == 0 || len(ws) > 11 || !signWord.MatchString(t) || signNot.MatchString(t) || strings.HasSuffix(t, ".") {
+				continue
+			}
+			n := float64(k) * 0.01 // lower on the page is likelier
+			if signRole.MatchString(t) {
+				n += 2
+			}
+			if signOther.MatchString(t) {
+				if kind == PCS && !signRole.MatchString(t) {
+					continue
+				}
+				if kind == Records {
+					n += 2
+				}
+			}
+			all = append(all, place{ws, n})
 		}
 	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].n > all[j].n })
+	var out [][]int
+	for _, x := range all {
+		out = append(out, x.ws)
+	}
 	return out
-}()
+}
 
 // sign looks for ink where a signature belongs. It does not judge whose
 // signature it is.
 func (s *Sheet) sign(g *Group) {
-	labels := signLabels[g.Kind]
-	if labels == nil {
+	if g.Kind != PCS && g.Kind != Records && g.Kind != Check {
 		return
 	}
 	for _, p := range g.Pages {
@@ -55,23 +100,8 @@ func (s *Sheet) sign(g *Group) {
 		}
 	}
 	for _, p := range g.Pages {
-		for _, l := range labels {
-			at, n := -1, 0
-			for i := len(p.W) - 1; i >= 0; i-- { // the last one on the page
-				if m := p.phraseAt(i, l); m > 0 {
-					first := i == p.Lines[p.line[i]][0] || p.gapBefore(i) > p.high*2
-					next := i + m
-					ends := next >= len(p.W) || p.line[next] != p.line[i] || strings.HasSuffix(p.W[next-1].Text, ":") || p.gapBefore(next) > p.high*3/2
-					if first && ends || p.form(i, m) >= 2 {
-						at, n = i, m
-						break
-					}
-				}
-			}
-			if at < 0 {
-				continue
-			}
-			s.Sign = p.signedAt(at, n)
+		if at := p.signPlaces(g.Kind); len(at) > 0 {
+			s.Sign = p.signedAt(at[0])
 			if s.Sign.Date != nil {
 				s.Put(s.Sign.Date)
 			}
@@ -80,17 +110,9 @@ func (s *Sheet) sign(g *Group) {
 	}
 }
 
-func (p *Page) signedAt(at, n int) *Signature {
-	var words []int
-	for _, i := range seq(at, n) {
-		if p.W[i].Conf >= 0.4 || n == 1 { // not pen strokes caught between the words
-			words = append(words, i)
-		}
-	}
-	if words == nil {
-		words = seq(at, n)
-	}
+func (p *Page) signedAt(words []int) *Signature {
 	lab := p.box(words)
+	last := words[len(words)-1]
 	h := max(p.high, lab.Dy())
 	W := p.Img.Rect.Dx()
 	// Where is the line to sign on: after the label, or above it?
@@ -112,7 +134,7 @@ func (p *Page) signedAt(at, n int) *Signature {
 	case over != nil:
 		place = image.Rect(over.Min.X, over.Min.Y-3*h, over.Max.X, over.Max.Y+h/3)
 	default:
-		if strings.HasSuffix(p.W[at+n-1].Text, ":") {
+		if strings.HasSuffix(p.W[last].Text, ":") {
 			place = image.Rect(lab.Max.X+h/3, lab.Min.Y-2*h, min(W, lab.Max.X+W*35/100), lab.Max.Y+h/2)
 		} else {
 			place = image.Rect(max(0, lab.Min.X-2*h), lab.Min.Y-3*h, min(W, max(lab.Max.X+2*h, lab.Min.X+W*30/100)), lab.Min.Y-h/6)
@@ -129,7 +151,7 @@ func (p *Page) signedAt(at, n int) *Signature {
 	default:
 		s.Present, s.How = "no", ""
 	}
-	s.Date = p.dateNear(lab, place, at+n)
+	s.Date = p.dateNear(lab, place)
 	return s
 }
 
@@ -195,7 +217,7 @@ func (p *Page) scrawl(a image.Rectangle) (int, image.Rectangle) {
 }
 
 // dateNear finds the date written beside a signature.
-func (p *Page) dateNear(lab, place image.Rectangle, after int) *Fact {
+func (p *Page) dateNear(lab, place image.Rectangle) *Fact {
 	zone := image.Rect(lab.Min.X, min(place.Min.Y, lab.Min.Y)-p.high, p.Img.Rect.Dx(), max(place.Max.Y, lab.Max.Y)+p.high*3/2)
 	for _, m := range anyDate.FindAllStringIndex(p.Text, -1) {
 		ws := p.span(m[0], m[1])

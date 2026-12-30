@@ -159,7 +159,7 @@ func (r *Room) before(name, sum string, m Meta) ([]*Document, bool, error) {
 }
 
 // Folder reads every file in a folder, oldest first.
-func (r *Room) Folder(ctx context.Context, dir string, each func(name string, docs []*Document)) error {
+func (r *Room) Folder(ctx context.Context, dir string, take func(os.DirEntry) bool, each func(name string, docs []*Document)) error {
 	es, err := os.ReadDir(dir)
 	if err != nil {
 		return err
@@ -172,7 +172,7 @@ func (r *Room) Folder(ctx context.Context, dir string, each func(name string, do
 	var jobs []*job
 	for _, e := range es {
 		n := e.Name()
-		if !e.Type().IsRegular() || strings.HasSuffix(n, ".meta.json") || strings.HasPrefix(n, ".") {
+		if !e.Type().IsRegular() || strings.HasSuffix(n, ".meta.json") || strings.HasPrefix(n, ".") || take != nil && !take(e) {
 			continue
 		}
 		j := &job{name: n, done: make(chan *opened, 1)}
@@ -234,6 +234,39 @@ func (r *Room) Folder(ctx context.Context, dir string, each func(name string, do
 		}
 	}
 	return nil
+}
+
+// Watch reads new files as they are dropped into a folder. A file is taken
+// once it has kept the same size for one round, so half-copied files wait.
+func (r *Room) Watch(ctx context.Context, dir string, every time.Duration, each func(name string, docs []*Document)) error {
+	type state struct {
+		size int64
+		mod  time.Time
+	}
+	last, done := map[string]state{}, map[string]state{}
+	for {
+		err := r.Folder(ctx, dir, func(e os.DirEntry) bool {
+			i, err := e.Info()
+			if err != nil {
+				return false
+			}
+			now := state{i.Size(), i.ModTime()}
+			ready := last[e.Name()] == now && done[e.Name()] != now
+			last[e.Name()] = now
+			if ready {
+				done[e.Name()] = now
+			}
+			return ready
+		}, each)
+		if err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(every):
+		}
+	}
 }
 
 func round(f float64) float64 { return math.Round(f*10000) / 10000 }

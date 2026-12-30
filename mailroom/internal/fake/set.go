@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"loadedmile/mailroom/internal/scan"
@@ -101,7 +102,9 @@ func (m *maker) addSecond(d *Doc) bool {
 	} else if d.Kind == "authorization" {
 		id = "Authorization " + d.Trip.AuthNumber
 	}
-	c.Text(130, 180, m.l.reg, m.l.size, "Patient: "+natural(d.Trip.Patient.Name)+"     "+id)
+	name, _, _ := strings.Cut(id, " ")
+	fact := map[string]string{"Claim": "claim_id", "Reference": "reference_number", "Authorization": "auth_number"}[name]
+	c.Para(130, 180, 1440, m.l.reg, m.l.size, "Patient: {patient_name|"+natural(d.Trip.Patient.Name)+"} "+name+" {"+fact+"|"+strings.TrimPrefix(id, name+" ")+"}")
 	c.Text(130, 290, m.l.bold, m.l.size+3, t[0])
 	y := c.Para(130, 350, 1440, m.l.reg, m.l.size, t[1])
 	c.Para(130, y+30, 1440, m.l.reg, m.l.size, t[2])
@@ -132,6 +135,8 @@ func Build(dir, set string, n int, seed uint64) error {
 	if err := os.MkdirAll(filepath.Join(dir, "inbox"), 0o755); err != nil {
 		return err
 	}
+	defer func() { today = "" }()
+	today = "2026-12-30"
 	b := &builder{r: r, dir: dir, truth: &Truth{Set: set, Seed: seed}}
 	used := map[string]bool{}
 	newDoc := func(rc recipe, k int) *Doc {
@@ -238,8 +243,14 @@ func (b *builder) shoot(c *Canvas, how string) shot {
 	return s
 }
 
+// today is the day the sets are meant to be read on.
+var today string
+
 func (b *builder) record(it item, file, channel string, part int, pages []int, shots []shot) {
 	d := it.d
+	if d.ReplyBy != "" && d.ReplyBy < today {
+		d.person("deadline_passed")
+	}
 	t := TruthDoc{Kind: d.Kind, Layout: d.Layout, Case: d.Case, Damage: it.damage, File: file, Part: part, Pages: pages,
 		PatientOnly: d.PatientOnly, Signed: d.Signed, ReplyBy: d.ReplyBy, Items: d.Items, Person: d.Person, Mixed: it.mixed, Channel: channel}
 	if d.Trip != nil {

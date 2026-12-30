@@ -34,6 +34,9 @@ func month(s string) int {
 }
 
 func ymd(y, m, d int) (string, bool) {
+	if y < 0 {
+		return "", false
+	}
 	if y < 100 {
 		if y += 2000; y > 2040 {
 			y -= 100
@@ -59,7 +62,13 @@ func ParseDate(s string) (string, bool) {
 		}
 	}
 	f = kept
-	num := func(s string) int { n, _ := strconv.Atoi(strings.TrimRight(strings.ToLower(s), "sthndr.")); return n }
+	num := func(s string) int {
+		n, err := strconv.Atoi(strings.TrimRight(strings.ToLower(s), "sthndr."))
+		if err != nil {
+			return -1 // not a number, so no date comes of it
+		}
+		return n
+	}
 	if len(f) == 1 {
 		c := digitFix.Replace(f[0])
 		if m := numDate.FindStringSubmatch(c); m != nil {
@@ -90,7 +99,7 @@ func ParseDate(s string) (string, bool) {
 	return "", false
 }
 
-var moneyShape = regexp.MustCompile(`^[*]*\(?\$?[*]*(\d{1,3}(?:,\d{3})+|\d{1,7})\.(\d{2})\)?$`)
+var moneyShape = regexp.MustCompile(`^[*]*\(?\$?[*]*(\d{1,3}(?:,\d{3})+|\d{1,7})\.(\d{2})\)?[*%#"']*$`)
 
 // ParseMoney reads dollars into whole cents. The cents must be printed: a lost
 // decimal point would otherwise turn 804.56 into 80,456 dollars.
@@ -181,15 +190,21 @@ var suffix = map[string]bool{"jr": true, "sr": true, "ii": true, "iii": true, "i
 
 var (
 	idShape   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9\-/]{2,24}$`)
-	codeShape = regexp.MustCompile(`(?i)^A[0O]\d{3}$`)
+	codeShape = regexp.MustCompile(`(?i)^A[0OQØ®D][0-9OQØ®]{3}$`)
 	denyShape = regexp.MustCompile(`(?i)\b(C{1,2}[O0]|PR|[O0]A|P[I1l])\s*[-–—]?\s*([0-9OlI]{1,3})\b`)
 )
+
+// zeros undoes the slashed zero some type faces print.
+var zeros = strings.NewReplacer("O", "0", "o", "0", "Q", "0", "Ø", "0", "®", "0", "D", "0")
 
 // ParseID accepts a number with at least two digits in it.
 func ParseID(s string) (string, bool) {
 	s = strings.Trim(strings.TrimSpace(s), ".,;:()[]|_—*'\"")
 	s = strings.NewReplacer("—", "-", "–", "-", "§", "5").Replace(s)
 	if !idShape.MatchString(s) || anyDate.MatchString(s) && len(s) <= 10 && strings.Count(s, "-")+strings.Count(s, "/") == 2 {
+		return "", false
+	}
+	if hasDate.MatchString(s) { // a label run into a date
 		return "", false
 	}
 	n := 0
@@ -200,6 +215,8 @@ func ParseID(s string) (string, bool) {
 	}
 	return strings.ToUpper(s), n >= 2
 }
+
+var hasDate = regexp.MustCompile(`\d{4}-\d\d-\d\d$|\d\d[-/]\d\d[-/](?:19|20)\d\d$`)
 
 var wordNum = map[string]int64{"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
 	"twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100, "thousand": 1000, "million": 1000000}

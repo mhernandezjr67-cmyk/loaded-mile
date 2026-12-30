@@ -107,12 +107,38 @@ func (p *Page) rejoin() {
 	}
 }
 
+// dropStrokes takes out single characters that are really bits of a form's
+// ruled lines. They stand taller or far thinner than the letters around them
+// and would tie two lines of text together.
+func (p *Page) dropStrokes() {
+	var hs []int
+	for _, w := range p.W {
+		if len(w.Text) > 2 {
+			hs = append(hs, w.Box.Dy())
+		}
+	}
+	if len(hs) == 0 {
+		return
+	}
+	sort.Ints(hs)
+	h := hs[len(hs)/2]
+	keep := p.W[:0]
+	for _, w := range p.W {
+		if len([]rune(w.Text)) == 1 && w.Conf < 0.7 && (w.Box.Dy() > h*5/4 || w.Box.Dx() < h/4) {
+			continue
+		}
+		keep = append(keep, w)
+	}
+	p.W = keep
+}
+
 func (p *Page) setLines() {
 	if len(p.W) == 0 {
 		return
 	}
 	sort.SliceStable(p.W, func(i, j int) bool { return p.W[i].Box.Min.X < p.W[j].Box.Min.X })
 	p.rejoin()
+	p.dropStrokes()
 	var hs []int
 	for _, w := range p.W {
 		if len(w.Text) > 2 {
@@ -284,13 +310,16 @@ func edits(a, b string, lim int) int {
 }
 
 // phraseAt reports how many words of the page match the phrase from word i on.
-func (p *Page) phraseAt(i int, phrase []string) int {
+func (p *Page) phraseAt(i int, phrase []string) int { return p.phrase(i, phrase, false) }
+
+// phrase can follow a sentence onto its next line when wrap is set.
+func (p *Page) phrase(i int, phrase []string, wrap bool) int {
 	j, k, stray := i, 0, 0
 	for k < len(phrase) {
-		if j >= len(p.W) || p.line[j] != p.line[i] {
+		if j >= len(p.W) || p.line[j] != p.line[i] && !(wrap && p.line[j] == p.line[i]+1) {
 			return 0
 		}
-		if j > i && p.W[j].Box.Min.X-p.W[j-1].Box.Max.X > p.W[i].Box.Dy()*2 {
+		if j > i && p.line[j] == p.line[j-1] && p.W[j].Box.Min.X-p.W[j-1].Box.Max.X > p.W[i].Box.Dy()*2 {
 			return 0
 		}
 		g := p.low[j]

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loaded Mile mailroom</title>
+<style>
+/* The same livery as the Loaded Mile demo: white body, orange stripe, blue lettering. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#101317);--panel:light-dark(#f5f5f3,#181c21);--raise:light-dark(#fff,#1e2329);
+--ink:light-dark(#14181d,#eceef0);--mute:light-dark(#565e67,#a6aeb7);--line:light-dark(#dddfe0,#2d333a);--line2:light-dark(#8b9299,#69727c);
+--blue:light-dark(#0b48a0,#8bb8ff);--bluefill:light-dark(#0b48a0,#1d58b4);--bluewash:light-dark(#e8effa,#18273f);
+--orange:light-dark(#b93a08,#ff9a63);--orangefill:#e8590c;--orangewash:light-dark(#fdeee5,#37210f);
+--good:light-dark(#0b6b3a,#63cf90);--goodwash:light-dark(#e6f3eb,#14291d);
+--sans:"Atkinson Hyperlegible Next","Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;--mono:"Atkinson Hyperlegible Mono",ui-monospace,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100vh;background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--sans);display:grid;grid-template:auto 1fr/300px minmax(0,1fr) 400px;overflow:hidden}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #257de0;outline-offset:2px;border-radius:4px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:20px;padding:10px 20px;border-bottom:4px solid var(--orangefill)}
+header h1{font-size:20px;color:var(--blue)}
+#tabs{display:flex;gap:4px}
+#tabs button{border:0;background:none;padding:8px 12px;border-radius:6px}
+#tabs button[aria-pressed=true]{background:var(--bluewash);color:var(--blue);font-weight:700}
+header .note{margin-left:auto;color:var(--mute);font-size:14px}
+#list{overflow:auto;border-right:1px solid var(--line);background:var(--panel)}
+#list button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 16px}
+#list button[aria-current=true]{background:var(--raise);box-shadow:inset 4px 0 var(--orangefill)}
+#list b{display:block}
+#list span{display:block;color:var(--mute);font-size:14px}
+#list .due{color:var(--orange);font-weight:600}
+#sheet{overflow:auto;background:light-dark(#e6e7e8,#0b0d10);padding:20px}
+.page{position:relative;max-width:960px;margin:0 auto 20px;background:#fff}
+.page img{display:block;width:100%}
+.mark{position:absolute;margin:-5px 0 0 -6px;border:2px solid rgba(11,72,160,.75);background:rgba(37,125,224,.07);border-radius:4px;padding:0}
+.mark.on{border-color:#e8590c;background:rgba(232,89,12,.12);box-shadow:0 0 0 4px rgba(232,89,12,.3)}
+#side{overflow:auto;border-left:1px solid var(--line);padding:18px 20px 32px}
+#side h2{font-size:20px;line-height:1.2}
+#side h3{font-size:15px;margin:22px 0 8px}
+.mute{color:var(--mute);font-size:14px}
+.why{background:var(--orangewash);border-radius:6px;padding:10px 12px;margin-top:12px}
+.why li+li{margin-top:6px}
+.ok{background:var(--goodwash);color:var(--good);border-radius:6px;padding:10px 12px;margin-top:12px}
+.row{display:grid;grid-template-columns:130px 1fr;gap:4px 10px;align-items:start;padding:5px 0;border-bottom:1px solid var(--line)}
+.row label{font-size:14px;color:var(--mute);padding-top:6px}
+.row input,.row select{width:100%;border:1px solid var(--line2);background:var(--raise);border-radius:5px;padding:5px 8px}
+.row input:disabled,.row select:disabled{border-color:transparent;background:none;opacity:1;-webkit-text-fill-color:currentColor}
+.row small{grid-column:2;color:var(--mute);font-size:13px}
+.row small.bad{color:var(--orange)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:5px 6px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;font-family:var(--mono);white-space:nowrap}
+pre{white-space:pre-wrap;font:14px/1.5 var(--sans);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;margin:0}
+textarea{width:100%;border:1px solid var(--line2);background:var(--raise);border-radius:5px;padding:6px 8px}
+.go{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.go button{border-radius:6px;padding:9px 16px;border:1px solid var(--line2);background:var(--raise)}
+.go .main{background:var(--bluefill);border-color:var(--bluefill);color:#fff;font-weight:700}
+#say{min-height:1.4em;margin-top:10px;color:var(--orange)}
+.empty{padding:28px 20px;color:var(--mute)}
+@media(max-width:1000px){body{display:block;height:auto;overflow:auto}#list,#side,#sheet{border:0;max-height:none}#list{max-height:240px}header{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<header><h1>Mailroom</h1><nav id="tabs"></nav><p class="note">Made-up data only. Papers are read on this computer.</p></header>
+<nav id="list" aria-label="Papers"></nav>
+<main id="sheet"></main>
+<aside id="side" aria-label="What it says"></aside>
+<script>
+const $=s=>document.querySelector(s), el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.filter(x=>x!=null));return e};
+const KIND={pcs:'PCS form',authorization:'Authorization',face_sheet:'Hospital face sheet',payment_statement:'Payment statement',denial_letter:'Denial letter',records_request:'Records request',insurance_card:'Insurance card',check:'Check',legal_letter:'Legal letter',other:'Other'};
+const TAB={review:'For a person',clear:'Sent on',handled:'Closed'};
+const SEEN={trip_list:'Agrees with the trip list',read_twice:'Read twice, both the same',read_once:'Read once. Please check it.',readings_differ:'Two readings differ. Please check it.',person:'Set by a person'};
+let tab='review',docs=[],cur=null;
+const words=n=>{const s=n.replace(/_cents$/,'').replace(/_/g,' ').replace(/\bdob\b/,'birth date').replace(/\bid\b/,'number');return s[0].toUpperCase()+s.slice(1)};
+const cash=c=>c==null?'':'$'+(c/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const toCents=s=>{const m=s.replace(/[$,\s]/g,'').match(/^(\d+)(?:\.(\d\d))?$/);return m?+m[1]*100+ +(m[2]||0):null};
+async function call(u,o){const r=await fetch(u,o);const j=await r.json().catch(()=>({error:'The mailroom did not answer.'}));if(!r.ok)throw Error((j.error||'Something went wrong.').replace(/^not accepted: /,''));return j}
+async function load(keep){
+  const all=(await call('/api/documents')).documents;
+  $('#tabs').replaceChildren(...Object.keys(TAB).map(t=>el('button',{type:'button',ariaPressed:String(t===tab),onclick:()=>{tab=t;cur=null;load()}},`${TAB[t]} (${all.filter(d=>d.status===t).length})`)));
+  docs=all.filter(d=>d.status===tab).sort((a,b)=>(a.deadline?.reply_by||'9')<(b.deadline?.reply_by||'9')?-1:(a.deadline?.reply_by||'9')>(b.deadline?.reply_by||'9')?1:a.source.received_on<b.source.received_on?-1:1);
+  if(!keep||!docs.some(d=>d.doc_id===cur?.doc_id))cur=docs[0]||null;
+  draw()}
+function draw(){
+  $('#list').replaceChildren(...(docs.length?docs.map(d=>el('button',{type:'button',ariaCurrent:String(d===cur),onclick:()=>{cur=d;draw()}},el('b',{},KIND[d.kind]),
+    el('span',{},d.match.patient?.name||d.facts.find(f=>f.name==='patient_name')?.value||d.source.file),el('span',{},`Came ${d.source.received_on} by ${d.source.channel}`),d.deadline?el('span',{className:'due'},'Answer by '+d.deadline.reply_by):null))
+    :[el('p',{className:'empty'},tab==='review'?'Nothing is waiting for a person.':'Nothing here yet.')]));
+  $('#list [aria-current=true]')?.scrollIntoView({block:'nearest'});
+  sheet();side()}
+function sheet(){
+  if(!cur){$('#sheet').replaceChildren();return}
+  const spots=[...cur.facts.map(f=>[f.name,f.box]),...cur.payment_lines.map((l,i)=>['line'+i,l.box]),...cur.requested_records.map((r,i)=>['ask'+i,r.box]),['signature',cur.signature?.box],['reply_by',cur.deadline?.box]];
+  $('#sheet').replaceChildren(...(cur.pages.length?cur.pages.map(p=>{const q=el('div',{className:'page'},el('img',{src:'/'+p.image,alt:`Page ${p.page}`}));
+    for(const[n,b]of spots)if(b&&b.page===p.page){const m=el('button',{type:'button',className:'mark',title:words(n),onclick:()=>{light(n);$(`[data-f="${n}"]`)?.focus()}});m.dataset.m=n;Object.assign(m.style,{left:b.x*100+'%',top:b.y*100+'%',width:`calc(${b.w*100}% + 12px)`,height:`calc(${b.h*100}% + 10px)`});q.append(m)}
+    return q}):[el('p',{className:'empty'},'There is no picture of this paper.')]))}
+function light(n,go){document.querySelectorAll('.mark').forEach(m=>m.classList.toggle('on',m.dataset.m===n));if(go)document.querySelector('.mark.on')?.scrollIntoView({block:'center',behavior:'smooth'})}
+function field(name,value,o={}){const i=el('input',{value,disabled:cur.status!=='review',id:'f-'+name});i.dataset.f=name;if(o.type)i.dataset.t=o.type;i.dataset.was=value;i.onfocus=()=>light(name,true);
+  const r=el('div',{className:'row',onmouseenter:()=>light(name)},el('label',{htmlFor:'f-'+name},o.label||words(name)),i);if(o.hint)r.append(el('small',{className:o.bad?'bad':''},o.hint));return r}
+async function side(){
+  const s=$('#side'),d=cur;if(!d){s.replaceChildren();return}
+  const open=d.status==='review',part=[];
+  part.push(el('h2',{},KIND[d.kind]),el('p',{className:'mute'},`${d.source.file}${d.source.attachment?', '+d.source.attachment:''}, page ${d.source.pages.join(', ')||'none'}`));
+  part.push(d.reasons.length?el('ul',{className:'why'},...d.reasons.map(r=>el('li',{},r.message))):el('p',{className:'ok'},'Clear. Sent on without a person.'));
+  if(d.reviewed)part.push(el('p',{className:'ok'},`${d.status==='clear'?'Sent on':'Closed'} by ${d.reviewed.by}.${d.reviewed.note?' '+d.reviewed.note:''}`));
+  part.push(el('h3',{},'Whose it is'));
+  const m=d.match;
+  part.push(el('p',{},m.patient?`${m.patient.name}, born ${m.patient.dob}`:m.status==='lines'?`${m.trip_ids.length} trips, listed below`:'Not certain'));
+  if(open||m.trip_id||m.trip_ids.length)part.push(field('trip_id',m.trip_id||(open?'':m.trip_ids.length+' trips'),{label:'Trip',hint:open?'Type a name, trip or claim number to search.':m.trip_ids.length>1?'Covers '+m.trip_ids.join(', '):null}));
+  const found=el('div',{className:'mute'});part.push(found);
+  if(['denial_letter','records_request','legal_letter'].includes(d.kind)||d.deadline)part.push(field('reply_by',d.deadline?.reply_by||'',{label:'Answer by',hint:d.deadline?(d.deadline.how==='counted'?`Counted: ${d.deadline.days} ${d.deadline.working_days?'working ':''}days from ${d.deadline.counted_from==='received_on'?'the day it came':'the letter date'}`:d.deadline.how==='stated'?'Printed on the paper':'Set by a person'):'No date was found. Use YYYY-MM-DD.',bad:!d.deadline}));
+  if(d.signature)part.push(el('p',{},{yes:'Signed.',no:'Not signed.',unclear:'It is not clear whether it is signed.'}[d.signature.present]));
+  part.push(el('h3',{},'What it says'));
+  const kind=el('select',{id:'kind',disabled:!open},...Object.entries(KIND).map(([k,v])=>el('option',{value:k,selected:k===d.kind},v)));
+  part.push(el('div',{className:'row'},el('label',{htmlFor:'kind'},'Kind'),kind));
+  for(const f of d.facts)part.push(field(f.name==='trip_id'?'trip_read':f.name,f.type==='money'?cash(f.value):f.value,{type:f.type,hint:SEEN[f.checked]+(f.other_reading!=null?` The other: ${f.type==='money'?cash(f.other_reading):f.other_reading}`:''),bad:/read_once|differ/.test(f.checked)}));
+  if(d.not_found.length)part.push(el('p',{className:'mute'},'Not found: '+d.not_found.map(n=>words(n).toLowerCase()).join(', ')+'.'));
+  if(d.payment_lines.length)part.push(el('h3',{},'Claims paid'),el('table',{},el('tr',{},...['Trip','Patient','Paid'].map((h,i)=>el('th',{className:i===2?'n':''},h))),...d.payment_lines.map((l,i)=>el('tr',{onmouseenter:()=>light('line'+i)},el('td',{},l.trip_id||'No match'),el('td',{},l.patient_name),el('td',{className:'n'},cash(l.paid_cents))))));
+  if(d.requested_records.length)part.push(el('h3',{},'Records asked for'),el('ul',{},...d.requested_records.map((r,i)=>el('li',{onmouseenter:()=>light('ask'+i)},r.as_read+(r.record_type?'':' (not a kind the mailroom knows)')))));
+  if(d.reply_draft){try{const r=await call('/api/replies/'+d.doc_id);if(cur!==d)return;part.push(el('h3',{},r.status==='hold'?'Draft reply, on hold':'Draft reply, ready to check'),el('pre',{},r.letter));if(r.on_file_not_asked.length)part.push(el('p',{className:'mute'},'Left out because it was not asked for: '+r.on_file_not_asked.join(', ')+'.'))}catch{}}
+  if(open){part.push(el('h3',{},'Decide'),el('div',{className:'row'},el('label',{htmlFor:'by'},'Your name'),el('input',{id:'by',value:sessionStorage.by||''})),el('label',{htmlFor:'note',className:'mute'},'Note'),el('textarea',{id:'note',rows:2}));
+    part.push(el('div',{className:'go'},['legal_letter','other'].includes(d.kind)?null:el('button',{type:'button',className:'main',onclick:()=>decide('release')},'Send on'),el('button',{type:'button',onclick:()=>decide('handled')},'Close as handled')),el('p',{id:'say',role:'status'}))}
+  s.replaceChildren(...part);s.scrollTop=0;
+  const t=$('#f-trip_id');let wait;if(open)t.oninput=()=>{clearTimeout(wait);wait=setTimeout(async()=>{const r=await call('/api/trips?q='+encodeURIComponent(t.value)).catch(()=>({trips:[]}));found.replaceChildren(...r.trips.slice(0,6).map(x=>el('button',{type:'button',style:'display:block;width:100%;text-align:left;border:0;background:none;padding:5px 0;color:var(--blue)',onclick:()=>{t.value=x.trip_id;found.replaceChildren()}},`${x.trip_id}: ${x.patient.name}, ${x.service_date}, to ${x.destination}`)))},200)}}
+async function decide(action){
+  const say=t=>$('#say').textContent=t,b={action,by:$('#by').value.trim(),note:$('#note').value.trim(),facts:{}};
+  if(!b.by)return say('Enter your name first.');sessionStorage.by=b.by;
+  if($('#kind').value!==cur.kind)b.kind=$('#kind').value;
+  for(const i of document.querySelectorAll('#side [data-f]')){if(i.value.trim()===i.dataset.was)continue;const n=i.dataset.f,v=i.value.trim();
+    if(n==='trip_id')b.trip_id=v;else if(n==='reply_by')b.reply_by=v;else if(i.dataset.t==='money'){const c=toCents(v);if(c==null)return say(words(n)+' needs dollars and cents, such as 804.56.');b.facts[n]=c}else b.facts[n==='trip_read'?'trip_id':n]=v}
+  try{await call(`/api/documents/${cur.doc_id}/decision`,{method:'POST',headers:{'X-Mailroom':'1','Content-Type':'application/json'},body:JSON.stringify(b)});cur=null;await load()}catch(e){say(e.message)}}
+load().catch(e=>$('#sheet').replaceChildren(el('p',{className:'empty'},e.message)));
+</script>
+</body>
+</html>

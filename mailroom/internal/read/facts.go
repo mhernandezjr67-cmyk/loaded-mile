@@ -4,6 +4,7 @@ import (
 	"image"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Fact is one thing the document says, and where it says it.
@@ -37,33 +38,33 @@ func fl(name, typ string, labels ...string) field {
 }
 
 var (
-	fPatient  = fl("patient_name", "name", "patient name", "name of patient", "patients name", "patient", "member name", "name of member", "member", "subscriber name", "subscriber", "insured name", "insured", "beneficiary name", "beneficiary", "enrollee", "enrollee name", "claimant", "name")
-	fDOB      = fl("patient_dob", "date", "date of birth", "dob", "birth date", "birthdate", "patient dob", "born")
-	fService  = fl("service_date", "date", "date of service", "service date", "dates of service", "dos", "date of transport", "transport date", "trip date", "date of trip", "run date", "date of call", "incident date")
-	fAdmit    = fl("admit_date", "date", "admit date", "admission date", "date of admission", "admitted", "date admitted", "adm date", "arrival date", "registration date")
-	fLetter   = fl("letter_date", "date", "letter date", "notice date", "date of notice", "date of letter", "request date", "date of request", "mailing date", "date mailed", "date")
-	fCheckDt  = fl("check_date", "date", "check date", "issue date", "date issued", "date")
-	fPayDt    = fl("payment_date", "date", "payment date", "date paid", "paid date", "issue date", "check date", "check issue date", "date")
-	fClaim    = fl("claim_id", "id", "claim no", "claim id", "provider claim no", "your claim no", "acct no", "account no", "patient control no", "patient account no", "claim", "provider account no")
-	fPayClaim = fl("payer_claim_number", "id", "our claim no", "payer claim no", "claim control no", "payer claim control no", "icn", "internal control no", "plan claim no")
-	fTrip     = fl("trip_id", "id", "trip no", "trip id", "run no", "incident no", "call no")
-	fMember   = fl("member_id", "id", "member id", "member no", "member id no", "subscriber id", "subscriber no", "policy no", "policy id", "insured id", "identification no", "id no", "member identification no", "medicare no", "id", "enrollee id", "health plan id")
-	fGroup    = fl("group_number", "id", "group no", "group", "grp", "grp no", "group id", "employer group")
-	fAuth     = fl("auth_number", "id", "authorization no", "auth no", "prior authorization no", "auth", "authorization", "authorization id", "auth id", "approval no", "certification no", "pa no", "reference no")
-	fFrom     = fl("valid_from", "date", "effective date", "start date", "valid from", "from date", "begin date", "approved from", "effective", "from", "first date")
-	fTo       = fl("valid_to", "date", "expiration date", "end date", "valid through", "valid to", "expires", "through", "thru", "approved through", "expiration", "last date", "to", "valid until")
+	fPatient  = fl("patient_name", "name", "patient name", "name of patient", "patients name", "patient", "member name", "name of member", "member", "subscriber name", "subscriber", "insured name", "insured", "beneficiary name", "beneficiary", "enrollee", "enrollee name", "claimant", "name", "pt name", "pt", "legal name", "full name", "name of insured", "recipient name", "recipient", "resident name", "resident", "client name", "covered person", "participant", "employee name", "cardholder", "patient legal name", "member name full", "last name first name")
+	fDOB      = fl("patient_dob", "date", "date of birth", "dob", "birth date", "birthdate", "patient dob", "born", "d o b", "birth dt", "bdate", "birthday", "date birth", "dob date", "patient date of birth")
+	fService  = fl("service_date", "date", "date of service", "service date", "dates of service", "dos", "date of transport", "transport date", "trip date", "date of trip", "run date", "date of call", "incident date", "svc date", "date of svc", "service dates", "trip date time", "date you gave the service", "date service was given", "date of ambulance service", "date of transportation", "service from", "dos from", "date s of service", "transport date time", "date of the service", "date of care", "ambulance date", "date of pickup", "treatment date", "date services provided")
+	fAdmit    = fl("admit_date", "date", "admit date", "admission date", "date of admission", "admitted", "date admitted", "adm date", "arrival date", "registration date", "admission date time", "admit date time", "admit dt", "adm dt", "visit date", "encounter date", "date of visit", "reg date", "admitted on", "arrival", "arrival date time", "arrived", "check in date", "date of arrival", "registered")
+	fLetter   = fl("letter_date", "date", "letter date", "notice date", "date of notice", "date of letter", "request date", "date of request", "mailing date", "date mailed", "date", "mailed", "issued", "date issued", "mail date", "print date", "notice mailed", "letter dated", "dated", "date of issue", "sent", "date sent")
+	fCheckDt  = fl("check_date", "date", "check date", "issue date", "date issued", "date", "dated", "date of check")
+	fPayDt    = fl("payment_date", "date", "payment date", "date paid", "paid date", "issue date", "check date", "check issue date", "date", "paid on", "payment issued", "date of payment", "paid", "deposit date", "remit date", "remittance date", "eft date", "check eft date", "payment issue date")
+	fClaim    = fl("claim_id", "id", "claim no", "claim id", "provider claim no", "your claim no", "acct no", "account no", "patient control no", "patient account no", "claim", "provider account no", "pt account", "patient acct", "pt acct", "pt acct no", "pt account no", "claim reference", "claim ref", "providers claim no", "provider account", "your account no", "your reference", "your claim", "patient account", "account")
+	fPayClaim = fl("payer_claim_number", "id", "our claim no", "payer claim no", "claim control no", "payer claim control no", "icn", "internal control no", "plan claim no", "payers claim no", "plan claim", "health plan claim no", "dcn", "tcn", "carrier claim no", "our claim", "claim control")
+	fTrip     = fl("trip_id", "id", "trip no", "trip id", "run no", "incident no", "call no", "run", "trip", "incident", "pcr no", "trip ticket no", "transport no")
+	fMember   = fl("member_id", "id", "member id", "member no", "member id no", "subscriber id", "subscriber no", "policy no", "policy id", "insured id", "identification no", "id no", "member identification no", "medicare no", "id", "enrollee id", "health plan id", "policy", "recipient id", "medicaid no", "medicaid id", "mbi", "hicn", "certificate no", "card no", "insureds id", "member", "enrollee no", "subscriber", "medicare id", "insured id no", "plan id", "policy id no", "member id card")
+	fGroup    = fl("group_number", "id", "group no", "group", "grp", "grp no", "group id", "employer group", "employer group no", "group plan", "plan group")
+	fAuth     = fl("auth_number", "id", "authorization no", "auth no", "prior authorization no", "auth", "authorization", "authorization id", "auth id", "approval no", "certification no", "pa no", "reference no", "reference auth no", "auth reference no", "precert no", "pre cert no", "precertification no", "confirmation no", "referral no", "case reference no", "prior auth no", "authorization reference", "authorization code", "pre auth no", "approval code", "approval")
+	fFrom     = fl("valid_from", "date", "effective date", "start date", "valid from", "from date", "begin date", "approved from", "effective", "from", "first date", "service from", "approved start", "beginning", "service dates", "dates of service", "approved dates", "valid dates", "coverage dates", "authorized dates", "begins", "authorization dates", "starts", "start")
+	fTo       = fl("valid_to", "date", "expiration date", "end date", "valid through", "valid to", "expires", "through", "thru", "approved through", "expiration", "last date", "to", "valid until", "approved end", "ending", "ends", "valid thru", "expires on", "last covered date", "service to", "finish", "end")
 	fCode     = fl("service_code", "code", "procedure code", "hcpcs code", "hcpcs", "service", "cpt code", "service code", "code")
-	fPayer    = fl("payer_name", "text", "insurance company", "primary payer", "plan name", "payer name", "payer", "insurance", "health plan", "carrier", "primary insurance", "insurer", "insurance name", "insurance plan")
-	fMRN      = fl("medical_record_number", "id", "mrn", "medical record no", "med rec no", "mr no", "medical record", "record no", "unit no", "hospital no")
-	fPayNo    = fl("payment_number", "id", "check no", "eft check no", "check eft no", "eft no", "payment no", "trace no", "check", "warrant no", "remittance no", "check trace no")
-	fTotal    = fl("total_paid_cents", "money", "total paid", "payment amount", "check amount", "total payment", "net payment", "amount paid", "amount of check", "total amount paid", "amount")
-	fDenied   = fl("denied_cents", "money", "amount denied", "denied amount", "billed amount denied", "total denied", "billed amount", "amount billed", "charge", "total charge", "charges", "amount")
-	fRef      = fl("reference_number", "id", "reference no", "case no", "ref no", "reference", "ref", "request no", "request id", "cause no", "audit no", "review no", "file no", "our file no", "docket no", "case id", "tracking no", "case", "control no")
-	fOrigin   = fl("origin", "text", "transported from", "pick up location", "pickup location", "origin", "from", "pick up", "pickup", "picked up at", "point of pickup", "sending facility")
-	fDest     = fl("destination", "text", "transported to", "destination", "to", "drop off", "drop off location", "dropoff", "receiving facility", "taken to", "delivered to")
-	fSigner   = fl("signer_name", "signer", "printed name", "print name", "name printed", "physician name", "name of physician", "name and title", "printed name and title", "name of signer")
-	fDue      = fl("due_date", "date", "due date", "response due", "respond by", "reply by", "return by", "due by", "response due date", "deadline", "records due", "due", "appeal by", "appeal deadline", "last day to appeal", "reply due")
-	fDecision = fl("decision", "text", "status", "decision", "determination", "outcome")
+	fPayer    = fl("payer_name", "text", "insurance company", "primary payer", "plan name", "payer name", "payer", "insurance", "health plan", "carrier", "primary insurance", "insurer", "insurance name", "insurance plan", "coverage", "coverage 1", "ins 1", "primary coverage", "insurance 1", "primary ins", "ins co", "insurance co", "payor", "primary payor", "insurance plan name", "health insurance", "plan", "company", "financial class", "ins")
+	fMRN      = fl("medical_record_number", "id", "mrn", "medical record no", "med rec no", "mr no", "medical record", "record no", "unit no", "hospital no", "med record no", "mr", "patient id", "chart no", "hospital id", "medical record id", "patient no", "med rec")
+	fPayNo    = fl("payment_number", "id", "check no", "eft check no", "check eft no", "eft no", "payment no", "trace no", "check", "warrant no", "remittance no", "check trace no", "payment reference", "payment id", "payment ref", "reference", "draft no", "deposit no", "payment control no", "eft trace no", "payment", "voucher no", "check eft", "remittance id")
+	fTotal    = fl("total_paid_cents", "money", "total paid", "payment amount", "check amount", "total payment", "net payment", "amount paid", "amount of check", "total amount paid", "amount", "net paid", "total amount", "total payments", "payment total", "amount of payment", "total net payment", "total payment amount", "net amount paid", "check total", "total amount", "grand total paid", "paid amount")
+	fDenied   = fl("denied_cents", "money", "amount denied", "denied amount", "billed amount denied", "total denied", "billed amount", "amount billed", "charge", "total charge", "charges", "amount", "amount not paid", "not paid", "disallowed", "amount disallowed", "not covered", "charges denied", "submitted charge", "claim amount", "claim total", "amount of claim", "billed", "total billed", "unpaid amount")
+	fRef      = fl("reference_number", "id", "reference no", "case no", "ref no", "reference", "ref", "request no", "request id", "cause no", "audit no", "review no", "file no", "our file no", "docket no", "case id", "tracking no", "case", "control no", "our file", "tracking", "request", "ticket no", "letter id", "correspondence id", "inquiry no", "reference id", "audit id", "docket", "matter no", "our reference", "file")
+	fOrigin   = fl("origin", "text", "transported from", "pick up location", "pickup location", "origin", "from", "pick up", "pickup", "picked up at", "point of pickup", "sending facility", "transport from", "origin facility", "from facility", "transfer from", "point of origin", "patient picked up from", "pickup address", "leaving from", "from location", "transported from facility", "transport from facility")
+	fDest     = fl("destination", "text", "transported to", "destination", "to", "drop off", "drop off location", "dropoff", "receiving facility", "taken to", "delivered to", "transport to", "destination facility", "to facility", "transfer to", "dropped off at", "drop off address", "going to", "to location", "transported to facility", "transport to facility", "receiving hospital", "dropoff location")
+	fSigner   = fl("signer_name", "signer", "printed name", "print name", "name printed", "physician name", "name of physician", "name and title", "printed name and title", "name of signer", "ordering physician", "certifying physician", "physician", "attending physician", "printed name and credentials", "name of certifying clinician", "provider name", "name credentials", "doctor", "name print", "clinician name")
+	fDue      = fl("due_date", "date", "due date", "response due", "respond by", "reply by", "return by", "due by", "response due date", "deadline", "records due", "due", "appeal by", "appeal deadline", "last day to appeal", "reply due", "records due by", "last day to respond", "please respond by", "answer by", "needed by", "respond no later than", "must be received by", "return no later than", "last day to file", "documents due", "submit by")
+	fDecision = fl("decision", "text", "status", "decision", "determination", "outcome", "request status", "auth status", "review outcome", "result")
 )
 
 var wanted = map[string][]field{
@@ -184,7 +185,7 @@ func (p *Page) parse(typ string, ws []int) (valueAt, bool) {
 		}
 	case "code":
 		if t := strings.Trim(p.W[ws[0]].Text, ".,;:"); codeShape.MatchString(t) {
-			return valueAt{ws[:1], strings.ToUpper(t[:1]) + digitFix.Replace(t[1:])}, true
+			return valueAt{ws[:1], "A" + zeros.Replace(t[1:])}, true
 		}
 	case "name", "signer":
 		if typ == "signer" { // drop the title after the name
@@ -258,6 +259,28 @@ func (p *Page) below(i, e int) []int {
 	return nil
 }
 
+// above gives the words over a label, as on a signature line.
+func (p *Page) above(i int) []int {
+	b := p.W[i].Box
+	for k := p.line[i] - 1; k >= 0 && k >= p.line[i]-2; k-- {
+		var ws []int
+		for _, w := range p.Lines[k] {
+			q := p.W[w].Box
+			if q.Max.Y < b.Min.Y-3*p.high || q.Min.X < b.Min.X-p.high*2 {
+				continue
+			}
+			if len(ws) > 0 && p.gapBefore(w) > 2*q.Dy() {
+				break
+			}
+			ws = append(ws, w)
+		}
+		if len(ws) > 0 {
+			return ws
+		}
+	}
+	return nil
+}
+
 // pull finds the best value for one field on one page.
 func (p *Page) pull(f field) (best valueAt, top float64, seen bool) {
 	for li, l := range f.labels {
@@ -270,7 +293,7 @@ func (p *Page) pull(f field) (best valueAt, top float64, seen bool) {
 			if len(l) == 1 && len(l[0]) <= 4 && form < 2 && !(f.typ == "date" && form == 1) || f.typ == "text" && form < 2 {
 				continue
 			}
-			if f.typ != "date" && f.typ != "money" && f.typ != "code" && form < 1 {
+			if f.typ != "date" && f.typ != "money" && f.typ != "code" && form < 1 && !(f.typ == "id" && len(l) > 1) {
 				continue
 			}
 			r, gap := p.right(i + n - 1)
@@ -286,6 +309,15 @@ func (p *Page) pull(f field) (best valueAt, top float64, seen bool) {
 				}
 			} else if bok && !rok && len(r) == 0 {
 				v, ok = bv, true
+			}
+			if ok && f.typ == "id" && form < 1 { // in a sentence: the number must follow at once and be long
+				t, _ := v.val.(string)
+				ok = v.words[0] == i+n && len(strings.Trim(t, "ABCDEFGHIJKLMNOPQRSTUVWXYZ-")) >= 5
+			}
+			if !ok && f.typ == "signer" { // the name often stands on a line above its label
+				if v, ok = p.parse(f.typ, p.above(i)); ok && len(v.words) == 0 {
+					ok = false
+				}
 			}
 			if !ok {
 				// The label is there and what follows it cannot be read. One-word
@@ -419,10 +451,13 @@ type Known struct {
 	Payers []string
 	// IDs maps a folded number to the kind of number it is.
 	IDs map[string]string
+	// Names maps "first last", letters only, to the name as listed.
+	Names map[string]string
 }
 
 var (
-	validText = regexp.MustCompile(`(?i)(?:valid|effective|approved|good)\s+(?:for\s+dates\s+)?(?:from\s+)?(` + DateText + `)\s+(?:through|thru|to|until|-)\s+(` + DateText + `)`)
+	validText = regexp.MustCompile(`(?i)(` + DateText + `)\s*(?:through|thru|to|until|and|-|–|—)\s*(` + DateText + `)`)
+	fileText  = regexp.MustCompile(`(?i)\b(?:cause|case|docket|file|matter)?\s*no\.?\s*:?\s*(\d[\w-]{5,20})`)
 	eSigned   = regexp.MustCompile(`(?i)(?:electronically|digitally|e-?)\s*signed\s+by:?\s+([^\n]{4,60}?)\s+(?:on\s+)?(` + DateText + `)`)
 	datedText = regexp.MustCompile(`(?i)\b(?:issued|dated|date|entered)\b:?\s*(?:on\s+)?(` + DateText + `)`)
 	aboutText = regexp.MustCompile(`(?i)(?:claim (?:for|of)|represents|records (?:of|for)|family of|client,?|for)\s+([A-Z][A-Za-z'\-]+(?:\s+[A-Z]\.?)?\s+[A-Z][A-Za-z'\-]+)\s*(?:,|\.|for injuries|date|born|who)`)
@@ -452,9 +487,16 @@ func Extract(g *Group, k Known) *Sheet {
 		}
 		s.Put(hit)
 	}
+	if f := s.Get("patient_dob"); f != nil && f.Str() > time.Now().Format(Day) {
+		// "32" on a birth date is 1932.
+		if t, err := time.Parse(Day, f.Str()); err == nil {
+			f.Value = t.AddDate(-100, 0, 0).Format(Day)
+		}
+	}
 	s.running(g)
 	s.spot(g, k)
 	s.payer(first, k)
+	s.spotName(g, k)
 	if g.Kind == Card && s.Get("patient_name") == nil {
 		s.Put(first.loneName())
 	}
@@ -479,12 +521,19 @@ func Extract(g *Group, k Known) *Sheet {
 func (s *Sheet) running(g *Group) {
 	for _, p := range g.Pages {
 		if g.Kind == Auth {
-			if m := validText.FindStringSubmatchIndex(p.Text); m != nil {
+			if m := validText.FindStringSubmatchIndex(strings.ReplaceAll(p.Text, "\n", " ")); m != nil {
 				for i, n := range []string{"valid_from", "valid_to"} {
 					ws := p.span(m[2+2*i], m[3+2*i])
 					if v, ok := ParseDate(p.Text[m[2+2*i]:m[3+2*i]]); ok {
 						s.Put(p.fact(n, "date", valueAt{ws, v}))
 					}
+				}
+			}
+		}
+		if s.Get("reference_number") == nil && g.Kind == Legal {
+			if m := fileText.FindStringSubmatchIndex(p.Text); m != nil {
+				if v, ok := ParseID(p.Text[m[2]:m[3]]); ok {
+					s.Put(p.fact("reference_number", "id", valueAt{p.span(m[2], m[3]), v}))
 				}
 			}
 		}
@@ -569,6 +618,68 @@ func (s *Sheet) spot(g *Group, k Known) {
 	}
 }
 
+// spotName finds a patient from the trip list by name, when no label or
+// sentence gave one. Two different patients on one paper settle nothing.
+func (s *Sheet) spotName(g *Group, k Known) {
+	if s.Get("patient_name") != nil || g.Kind == Statement {
+		return
+	}
+	var hit *Fact
+	for _, p := range g.Pages {
+		flat := squeezeMap(p)
+		for i := range p.W {
+			for n := 2; n <= 3 && i+n <= len(p.W); n++ {
+				if p.line[i+n-1]-p.line[i] > 1 {
+					break
+				}
+				a, b := flat[i], flat[i+n-1]
+				if len(a) < 2 || len(b) < 2 || n == 3 && len(flat[i+1]) != 1 && len(b) != 1 {
+					continue
+				}
+				name := k.Names[a+" "+b]
+				if name == "" { // "Last, First" and "Last, First M"
+					name = k.Names[flat[i+1]+" "+a]
+				}
+				if name == "" {
+					continue
+				}
+				if hit != nil && hit.Str() != name {
+					return
+				}
+				if hit == nil {
+					hit = p.fact("patient_name", "name", valueAt{seq(i, n), name})
+					if v, ok := ParseName(hit.AsRead); ok {
+						hit.Value = v
+					}
+				}
+			}
+		}
+	}
+	s.Put(hit)
+}
+
+func squeezeMap(p *Page) []string {
+	out := make([]string, len(p.W))
+	for i, w := range p.W {
+		out[i] = strings.TrimFunc(squeeze(w.Text), func(r rune) bool { return r >= '0' && r <= '9' })
+	}
+	return out
+}
+
+// Dates lists every date printed on the paper.
+func (s *Sheet) Dates() []*Fact {
+	var out []*Fact
+	for _, p := range s.Pages {
+		flat := strings.ReplaceAll(p.Text, "\n", " ")
+		for _, m := range anyDate.FindAllStringIndex(flat, -1) {
+			if v, ok := ParseDate(flat[m[0]:m[1]]); ok {
+				out = append(out, p.fact("", "date", valueAt{p.span(m[0], m[1]), v}))
+			}
+		}
+	}
+	return out
+}
+
 func squeeze(s string) string {
 	var b strings.Builder
 	for _, c := range strings.ToLower(s) {
@@ -603,27 +714,49 @@ func (s *Sheet) payer(p *Page, k Known) {
 		if f := s.Get("payer_name"); f != nil {
 			f.Value = knownPayer(f.Str(), k)
 		}
+		if f := s.Get("payer_name"); f == nil || !isPayer(f.Str(), k) {
+			if ws, py := p.anyPayer(k, len(p.Lines)); ws != nil {
+				s.Put(p.fact("payer_name", "text", valueAt{ws, py}))
+			}
+		}
 		return
 	}
 	if name == "payer_name" || name == "requester_name" {
 		// A payer from the trip list, high on the page.
-		for _, l := range p.Lines[:min(len(p.Lines), 6)] {
-			for a := range l {
-				for n := 2; n <= 4 && a+n <= len(l); n++ {
-					got := squeeze(p.join(l[a : a+n]))
-					for _, py := range k.Payers {
-						if want := squeeze(py); got != "" && edits(got, want, 2) <= 2 {
-							s.Put(p.fact(name, "text", valueAt{l[a : a+n], py}))
-							return
-						}
-					}
-				}
-			}
+		if ws, py := p.anyPayer(k, 6); ws != nil {
+			s.Put(p.fact(name, "text", valueAt{ws, py}))
+			return
 		}
 	}
 	if len(head) > 0 {
 		s.Put(p.fact(name, "text", valueAt{head, strings.Trim(p.join(head), " .,;:|")}))
 	}
+}
+
+func isPayer(s string, k Known) bool {
+	for _, py := range k.Payers {
+		if py == s {
+			return true
+		}
+	}
+	return false
+}
+
+// anyPayer finds the first payer from the trip list in the top lines.
+func (p *Page) anyPayer(k Known, lines int) ([]int, string) {
+	for _, l := range p.Lines[:min(len(p.Lines), lines)] {
+		for a := range l {
+			for n := 2; n <= 4 && a+n <= len(l); n++ {
+				got := squeeze(p.join(l[a : a+n]))
+				for _, py := range k.Payers {
+					if want := squeeze(py); got != "" && edits(got, want, 2) <= 2 {
+						return l[a : a+n], py
+					}
+				}
+			}
+		}
+	}
+	return nil, ""
 }
 
 func knownPayer(s string, k Known) string {
@@ -706,6 +839,16 @@ func (s *Sheet) check(p *Page) {
 	}
 	if best != nil {
 		s.Put(p.fact("amount_cents", "money", valueAt{[]int{best.i}, best.v}))
+	}
+	if s.Get("check_date") == nil { // often printed with no label
+		flat := strings.ReplaceAll(p.Text, "\n", " ")
+		for _, m := range anyDate.FindAllStringIndex(flat, -1) {
+			ws := p.span(m[0], m[1])
+			if v, ok := ParseDate(flat[m[0]:m[1]]); ok && len(ws) > 0 && p.box(ws).Max.Y < stub {
+				s.Put(p.fact("check_date", "date", valueAt{ws, v}))
+				break
+			}
+		}
 	}
 	// The check number stands alone in the top right corner.
 	W, H := p.Img.Rect.Dx(), min(p.Img.Rect.Dy(), p.Img.Rect.Dx()*45/100)

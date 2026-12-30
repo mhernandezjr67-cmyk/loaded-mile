@@ -869,6 +869,7 @@ func (m *maker) card(layout, kase string) *Doc {
 	if kase == "new_id" {
 		mem = member(r, t.Payer)
 		d.person("new_member_id")
+		d.PatientOnly = true // whose it is can be told; the number is for a person
 	}
 	d.set("patient_name", t.Patient.Name)
 	d.set("payer_name", t.Payer)
