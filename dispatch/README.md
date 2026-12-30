@@ -219,12 +219,27 @@ The billing feed holds every trip of the dates asked for, cancelled ones include
 
     createdb dispatch_test && createdb dispatch_sim
     TEST_DATABASE_URL=postgres://localhost/dispatch_test go test ./...      # wipes that database
-    DATABASE_URL=postgres://localhost/dispatch_sim go run . simulate -days 30 -seed 1 -out sim/report.json
+    DATABASE_URL=postgres://localhost/dispatch_sim go run . simulate -days 30 -seed 1 -out report.json
     node screentest/screen.js http://127.0.0.1:8090                         # needs Playwright and a freshly seeded server
 
 Without `TEST_DATABASE_URL`, the tests that need PostgreSQL are skipped. `simulate` needs an empty database and takes several minutes. Add `-calm` for a month without breakdowns, sick calls or cancellations.
 
-@@RESULTS@@
+### Results
+
+30 simulated days, 2027-03-01 to 2027-03-30, for both sample agencies. The clocks change on March 14. Full reports are in `sim/results/`.
+
+| Month | Agency | Trips | Breakdowns / crews out / people sick | Cancelled | Booked rides on time | Same-day rides on time | Ready call to pickup (median) | Emergencies to outside help | Turned away | Rules broken |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | AGY-MESA | 613 | 9 / 4 / 17 | 197 | 88.8% | 68.1% | 10 min | 10 | 33 | 0 |
+| 1 | AGY-CEDAR | 1118 | 16 / 8 / 16 | 140 | 85.1% | 78.3% | 20 min | 6 | 20 | 0 |
+| 2 | AGY-MESA | 611 | 13 / 11 / 15 | 167 | 89.9% | 74.5% | 20 min | 19 | 35 | 0 |
+| 2 | AGY-CEDAR | 1063 | 8 / 7 / 10 | 156 | 91.3% | 79.7% | 15 min | 3 | 4 | 0 |
+| calm | AGY-MESA | 631 | 0 / 0 / 0 | 34 | 83.1% | 61.3% | 25 min | 13 | 16 | 0 |
+| calm | AGY-CEDAR | 1098 | 0 / 0 / 0 | 10 | 89% | 66.9% | 20 min | 1 | 7 | 0 |
+
+On time means within 15 minutes. "Turned away" means nobody could go for three hours and the caller went elsewhere. The sample fleets are small and busy on purpose; most late rides follow an emergency that took their crew. Travel times in the simulation are the same estimate the planner uses plus random delay, so these figures test the logic and do not predict a real service.
+
+Rules are checked by separate SQL every five simulated minutes, among them: no emergency on a unit without a dispatcher, no crew on two trips at once, no trip left on a dropped crew, broken vehicle or ended shift, no crew below the level or certificates a trip needs, no unstaffed or overdue trip without a warning, every repeat ride present exactly once at the right clock time, no authorization used past its limit, and a second autopilot pass that changes nothing.
 
 ## Before real use
 
