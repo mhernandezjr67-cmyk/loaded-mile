@@ -293,3 +293,64 @@ func TestKeep(t *testing.T) {
 		t.Error("the only backup must never be dropped")
 	}
 }
+
+// A cloud provider runs the database and gives us an administrator who is not
+// all-powerful: it can make users and databases, and little else.
+func TestLimitedAdministrator(t *testing.T) {
+	ctx := t.Context()
+	own := server(t)
+	if err := own.Exec(ctx, "postgres", `create role cloud_admin login createrole createdb bypassrls password 'made-up'`, `grant pg_signal_backend, pg_monitor to cloud_admin`); err != nil {
+		t.Fatal(err)
+	}
+	srv := pg.Remote(own.Bin, strings.Replace(own.Admin, pg.Admin+":", "cloud_admin:", 1))
+	c, err := pgx.ParseConfig(own.Admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Admin = pg.Address("127.0.0.1", int(c.Port), "cloud_admin", "made-up", "postgres")
+	addr, err := srv.Ensure(ctx, "lm_core", strings.Repeat("ab", 24))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, strings.ReplaceAll(schema, "lm_reader_test", "lm_limited_reader")); err != nil {
+		t.Fatal(err)
+	}
+	conn.Close(ctx)
+	dir := t.TempDir()
+	key := filepath.Join(dir, "k")
+	public, err := NewKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := Store{Dir: filepath.Join(dir, "backups")}
+	m, err := st.Make(ctx, srv, "", public, "by-hand")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := m.Databases[0].Contents.Tables["public.claims"].Rows; n != 2000 {
+		t.Fatalf("counted %d claims", n)
+	}
+	if r := st.Rehearse(ctx, m, key, srv.Bin, dirFor(t), nil); !r.OK {
+		t.Fatal(r.Error)
+	}
+	if err := Freeze(ctx, srv, "lm_core", "lm_core_before_1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Swap(ctx, srv, "lm_core", "lm_core_before_1", "lm_core_failed_1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Replace(ctx, m, "lm_core", key, srv, "replaced"); err != nil {
+		t.Fatal(err)
+	}
+	if conn, err = pgx.Connect(ctx, addr); err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `create table after_all(x int)`); err != nil {
+		t.Error(err)
+	}
+}

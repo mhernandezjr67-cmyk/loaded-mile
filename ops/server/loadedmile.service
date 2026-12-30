@@ -1,0 +1,24 @@
+# Example for the day there is a server. Nothing uses this file yet.
+# systemd starts the watchdog when the server starts, and again if it ever stops.
+[Unit]
+Description=Loaded Mile billing software
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=loadedmile
+WorkingDirectory=/opt/loaded-mile/ops
+EnvironmentFile=/etc/loadedmile/ops.env
+ExecStart=/opt/loaded-mile/bin/ops serve
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=120
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/loadedmile /opt/loaded-mile
+
+[Install]
+WantedBy=multi-user.target

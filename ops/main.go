@@ -338,13 +338,13 @@ func ask(ctx context.Context, repo, cmd string, args []string) error {
 			return errors.New("nothing was changed")
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+k.Addr+"/do/"+cmd+"?arg="+url.QueryEscape(arg), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+k.Addr+"/do/"+cmd+"?arg="+url.QueryEscape(arg), nil) // #nosec G704 -- the address comes from our own private file
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+k.Token)
 	fmt.Println("Working. The window that runs everything shows each step.")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := http.DefaultClient.Do(req) // #nosec G704 -- as above
 	if err != nil {
 		return errors.New("the running copy stopped answering")
 	}

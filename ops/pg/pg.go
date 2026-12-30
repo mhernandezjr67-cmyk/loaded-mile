@@ -331,6 +331,13 @@ func (s *Server) Ensure(ctx context.Context, db, pass string) (string, error) {
 		return "", errors.New("the database secret is damaged")
 	}
 	stmts := []string{fmt.Sprintf(`%s role %s login createrole password '%s'`, verb, id, pass)}
+	var all bool
+	if err := c.QueryRow(ctx, `select rolsuper from pg_roles where rolname=current_user`).Scan(&all); err != nil {
+		return "", err
+	}
+	if !all { // at a cloud provider we have to be a member of a role to act for it
+		stmts = append(stmts, `grant `+id+` to current_user`)
+	}
 	if !base {
 		stmts = append(stmts, `create database `+id+` owner `+id)
 	}

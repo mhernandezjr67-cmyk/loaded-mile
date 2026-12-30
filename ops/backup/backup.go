@@ -554,7 +554,9 @@ func (s Store) Roles(ctx context.Context, m Manifest, key string, to *pg.Server)
 		return err
 	}
 	for line := range strings.Lines(said.String()) {
-		if strings.Contains(line, "ERROR") && !strings.Contains(line, "already exists") {
+		// At a cloud provider we may not change the provider's own users. If one
+		// of ours were missing, restoring the tables would stop with an error.
+		if strings.Contains(line, "ERROR") && !strings.Contains(line, "already exists") && !strings.Contains(line, "permission denied") {
 			return errors.New(strings.TrimSpace(line))
 		}
 	}
@@ -568,7 +570,7 @@ func (s Store) Into(ctx context.Context, m Manifest, d Dump, key string, to *pg.
 		return err
 	}
 	defer r.Close()
-	if err := to.Exec(ctx, "postgres", `create database `+pgx.Identifier{name}.Sanitize()+` template template0`); err != nil {
+	if err := empty(ctx, to, name, d.Database); err != nil {
 		return err
 	}
 	cmd, err := tool(ctx, to.Bin, "pg_restore", to.DB(name), "--exit-on-error", "--dbname="+name)
@@ -591,6 +593,25 @@ func (s Store) Into(ctx context.Context, m Manifest, d Dump, key string, to *pg.
 		return fmt.Errorf("the restored copy is not the same: %s", strings.Join(diff[:min(len(diff), 5)], "; "))
 	}
 	return nil
+}
+
+// empty makes a database to restore into, owned by the part it belongs to.
+func empty(ctx context.Context, srv *pg.Server, name, owner string) error {
+	stmts := []string{`create database ` + pgx.Identifier{name}.Sanitize() + ` template template0`}
+	c, err := pgx.Connect(ctx, srv.Admin)
+	if err != nil {
+		return err
+	}
+	var there bool
+	err = c.QueryRow(ctx, `select exists(select from pg_roles where rolname=$1)`, owner).Scan(&there)
+	c.Close(ctx)
+	if err != nil {
+		return err
+	}
+	if there {
+		stmts = append(stmts, `alter database `+pgx.Identifier{name}.Sanitize()+` owner to `+pgx.Identifier{owner}.Sanitize())
+	}
+	return srv.Exec(ctx, "postgres", stmts...)
 }
 
 // Measure counts and fingerprints a live database.
@@ -769,7 +790,7 @@ func Copy(ctx context.Context, from, to *pg.Server, dbs []string) error {
 		return err
 	}
 	for _, db := range dbs {
-		if err := to.Exec(ctx, "postgres", `create database `+pgx.Identifier{db}.Sanitize()+` template template0`); err != nil {
+		if err := empty(ctx, to, db, db); err != nil {
 			return err
 		}
 		if err := pipe(ctx, from, to, db, db, "pg_dump", []string{"--format=custom", "--compress=0"}, "pg_restore", []string{"--exit-on-error", "--dbname=" + db}); err != nil {
@@ -788,9 +809,6 @@ func Copy(ctx context.Context, from, to *pg.Server, dbs []string) error {
 		}
 		c.Close(ctx)
 		if err != nil {
-			return err
-		}
-		if err := to.Exec(ctx, "postgres", `alter database `+pgx.Identifier{db}.Sanitize()+` owner to `+pgx.Identifier{db}.Sanitize()); err != nil {
 			return err
 		}
 	}
