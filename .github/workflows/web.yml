@@ -4,6 +4,20 @@ name: Web demo
 on:
   push:
     branches: [main]
+    paths: # only the demo; other folders in this repository have no part in it
+      - dist/**
+      - test/**
+      - internal/**
+      - tools/**
+      - winres/**
+      - .github/workflows/web.yml
+      - .github/workflows/windows.yml
+      - "*.go"
+      - go.mod
+      - go.sum
+      - build.sh
+      - updates.json
+      - package*.json
   workflow_dispatch:
 
 permissions:

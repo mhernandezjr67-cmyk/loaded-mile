@@ -6,7 +6,7 @@ const BROKEN = /undefined|NaN|\[object/;
 (async () => {
   const real = process.env.APP, o = real ? await openApp(real) : await openPage(), p = o.page;
   const errs = [], outside = [], home = real ? 'http://wails.localhost/' : o.url;
-  p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text() + ' ' + (m.location().url || '')));
   p.on('request', r => { if (!r.url().startsWith(home) && !r.url().startsWith('data:')) outside.push(r.url()); });
   const h1 = () => p.textContent('h1'), at = async v => { await p.evaluate(v => { closeDialog(); location.hash = v; }, v); await p.waitForTimeout(150); };
   if (!real) await p.goto(o.url);
