@@ -158,6 +158,7 @@ func TestEdges(t *testing.T) {
 		{"could sit, but not get up or walk", "clear", sample.Discharge, func(i *sample.Item) { i.Trip.Necessity.CannotSit = no }},
 		{"bleeding on the claim and in the chart", "clear", sample.Emergency, func(i *sample.Item) { codes("08", "04")(i); i.Trip.Necessity.Bleeding = yes }},
 		{"bleeding on the claim only", "medical_necessity|stop|visible bleeding", sample.Emergency, codes("08")},
+		{"restraint on the claim and in the chart", "clear", sample.Emergency, func(i *sample.Item) { codes("07")(i); i.Trip.Necessity.Restrained = yes }},
 		{"stretcher on the claim only", "medical_necessity|stop|by stretcher", sample.Emergency, func(i *sample.Item) { codes("04")(i); i.Trip.Necessity.Stretcher = nil }},
 		{"confined to a chair", "clear", sample.Dialysis, func(i *sample.Item) { i.Trip.Necessity.CannotSit = no }},
 		{"no diagnosis", "medical_necessity|review|no diagnosis", sample.Emergency, func(i *sample.Item) { i.Claim.Diagnoses = nil }},
@@ -180,6 +181,10 @@ func TestEdges(t *testing.T) {
 		{"asked by phone", "physician_certification|stop|no signed receipt", sample.Discharge, askedOn("2026-12-03", "phone_call")},
 		{"still inside the 21 days", "physician_certification|stop|Keep asking until 2027-01-04", sample.Discharge, func(i *sample.Item) { i.Trip.PCS = nil }},
 		{"not under a physician's care", "clear", sample.Discharge, func(i *sample.Item) { i.Trip.PCS, i.Trip.Patient.UnderPhysicianCare = nil, no }},
+		{"dated in the future", "physician_certification|stop|in the future", sample.Discharge, func(i *sample.Item) { i.Trip.PCS.SignedDate = sample.AsOf.Add(1) }},
+		{"nurse signed, and the physician could have", "physician_certification|stop|could not be had", sample.Discharge, func(i *sample.Item) { i.Trip.PCS.PhysicianUnavailable = nil }},
+		{"signed before a repeating trip, but came in after", "physician_certification|stop|came after", sample.Dialysis, func(i *sample.Item) { i.Trip.PCS.ObtainedDate = sample.Day.Add(1) }},
+		{"asked on the day itself", "clear", sample.Discharge, askedOn("2026-12-01", "delivery_service_receipt")},
 		{"nobody recorded if it repeats", "physician_certification|review|repeating", sample.Discharge, func(i *sample.Item) { i.Trip.Call.Repetitive = nil }},
 
 		// Plans.
@@ -217,6 +222,8 @@ func TestEdges(t *testing.T) {
 		{"100 miles or more goes to a whole mile", "clear", sample.Emergency, func(i *sample.Item) { drive(i, 1001, 1010) }},
 		{"but not two", "mileage|stop|supports 101 at most", sample.Emergency, func(i *sample.Item) { drive(i, 1001, 1020) }},
 		{"99.9 miles is not 100", "mileage|stop|supports 99.9 at most", sample.Emergency, func(i *sample.Item) { drive(i, 999, 1000) }},
+		{"only one odometer reading", "clear", sample.Emergency, func(i *sample.Item) { i.Trip.Mileage.OdometerAtDestination = nil }},
+		{"the two mileage figures differ", "mileage|stop|ambulance details say", sample.Emergency, func(i *sample.Item) { i.Claim.Ambulance.Miles = *q(93) }},
 		{"billed fewer miles", "mileage|note|supports 9.4", sample.Emergency, func(i *sample.Item) { drive(i, 94, 90) }},
 		{"just under 3 miles over the map", "clear", sample.Emergency, func(i *sample.Item) { drive(i, 94, 94); i.Trip.Mileage.Mapped = q(65) }},
 		{"3 miles over a short map", "mileage|review|the map shows 6.4", sample.Emergency, func(i *sample.Item) { drive(i, 94, 94); i.Trip.Mileage.Mapped = q(64) }},
@@ -243,6 +250,9 @@ func TestEdges(t *testing.T) {
 		{"the hospital's statement came a day late", "signature|stop|when the patient arrived", sample.CrewSigned, func(i *sample.Item) {
 			i.Trip.Signature.FacilityProof, i.Trip.Signature.FacilityProofDate = "facility_statement", sample.Day.Add(1)
 		}},
+		{"no date on the hospital's record", "signature|stop|date the facility's record", sample.CrewSigned, func(i *sample.Item) { i.Trip.Signature.FacilityProofDate = "" }},
+		{"signed the day the claim goes", "clear", sample.Emergency, func(i *sample.Item) { i.Trip.Signature.SignedDate = sample.AsOf }},
+		{"signature dated tomorrow", "signature|stop|in the future", sample.Emergency, func(i *sample.Item) { i.Trip.Signature.SignedDate = sample.AsOf.Add(1) }},
 		{"no arrival time", "signature|stop|date and time", sample.CrewSigned, func(i *sample.Item) { i.Trip.Signature.ReceivedTime = "" }},
 		{"no receiving hospital", "signature|stop|receiving facility", sample.CrewSigned, func(i *sample.Item) { i.Trip.Signature.ReceivingFacility = "" }},
 		{"someone else could have signed", "signature|stop|nobody else", sample.CrewSigned, func(i *sample.Item) { i.Trip.Signature.NobodyElseCouldSign = no }},

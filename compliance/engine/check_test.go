@@ -71,6 +71,11 @@ func TestGoodClaimsPass(t *testing.T) {
 		if r.Decision != "clear" {
 			t.Errorf("claim %s is %s: %s", r.ClaimID, r.Decision, strings.Join(bad(r.Findings), " | "))
 		}
+		for _, f := range r.Findings { // a note on a perfect claim is noise people learn to skip
+			if f.Result == "note" && f.Check != "right_patient" && r.ClaimID != "C-6" {
+				t.Errorf("claim %s has a needless note: %s", r.ClaimID, f.Why)
+			}
+		}
 	}
 	if out.Counts != (engine.CheckCounts{Clear: len(sample.Good())}) {
 		t.Errorf("the counts are %+v", out.Counts)

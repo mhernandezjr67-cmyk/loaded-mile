@@ -100,13 +100,13 @@ func TestExclusionListProblems(t *testing.T) {
 	_, err := b.Screen(engine.ScreenIn{AsOf: sample.AsOf, Path: list(t, "x"), ListDate: sample.ListDate})
 	refused(t, err, "staff list first")
 	must[engine.StaffOut](t)(b.StaffLoad(sample.Staff()))
-	bad := filepath.Join(t.TempDir(), "bad.csv")
-	if err := os.WriteFile(bad, []byte("NAME,DATE\nx,y\n"), 0o600); err != nil {
+	other := filepath.Join(t.TempDir(), "other.csv")
+	if err := os.WriteFile(other, []byte("NAME,DATE\nx,y\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	good := row("ZWICK", "PETRA", "", "", "19010101", "20250101", "00000000")
 	for want, in := range map[string]engine.ScreenIn{
-		"no LASTNAME column":  {Path: bad, ListDate: sample.ListDate},
+		"no LASTNAME column":  {Path: other, ListDate: sample.ListDate},
 		"is damaged":          {Path: list(t, good, "only,three,fields"), ListDate: sample.ListDate},
 		"list_date":           {Path: list(t, good)},
 		"could not be opened": {Path: "/no/such/file", ListDate: sample.ListDate},
@@ -123,6 +123,12 @@ func TestExclusionListProblems(t *testing.T) {
 	_, err = b.Screen(engine.ScreenIn{AsOf: sample.AsOf, Path: list(t, good), ListDate: "2026-10-08"})
 	refused(t, err, "a newer one")
 	finding(t, check(t, b, sample.Emergency("1"))["C-1"], "crew_not_excluded", "review", "more than a month before the trip")
+	b = empty(t)
+	must[engine.StaffOut](t)(b.StaffLoad(sample.Staff()))
+	screen(t, b, sample.Day.Add(-31), sample.AsOf)
+	if r := check(t, b, sample.Emergency("1"))["C-1"]; r.Decision != "clear" {
+		t.Errorf("a list from 31 days before is still good: %v", bad(r.Findings))
+	}
 }
 
 // A newer State list must not make an old or missing OIG list look current.

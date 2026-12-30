@@ -95,9 +95,9 @@ func (d *demo) run() {
 	}
 	step(d, b.Finish, engine.FinishIn{Claims: done})
 	sm := step(d, b.Sample, engine.SampleIn{AsOf: "2027-02-02", AgencyID: AgencyID, Month: "2027-01"})
-	for i, id := range sm.Claims {
+	for _, id := range sm.Claims {
 		r := engine.ReviewIn{Signer: Sign("ines"), AsOf: "2027-02-03", SampleID: sm.SampleID, ClaimID: id, Notes: "Read the chart."}
-		if i == 0 {
+		if id == "C-1" { // the draw is random, so name the claim
 			r.Errors, r.OverpaidCents = []engine.ReviewError{{Kind: "mileage", Note: "The odometer photo shows two miles less."}}, 4400
 		}
 		sm = step(d, b.ReviewClaim, r)

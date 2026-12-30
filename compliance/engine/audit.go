@@ -607,8 +607,7 @@ func (b *Book) LetterClose(in LetterCloseIn) (CaseView, error) {
 }
 
 func pdfRules() *model.Configuration {
-	api.DisableConfigDir()
-	c := model.NewDefaultConfiguration()
+	c := model.NewStatelessConfiguration() // reads and writes nothing in the user's own folders
 	c.ValidationMode = model.ValidationRelaxed
 	return c
 }
