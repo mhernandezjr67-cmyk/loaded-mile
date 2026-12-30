@@ -1,0 +1,99 @@
+{
+  "agency_id": "NLM",
+  "name": "Northline Medical Transport",
+  "date": "2026-12-18",
+  "headline": "7 deadlines fall in the next 14 days",
+  "paid_yesterday_cents": 435618,
+  "claims_paid_yesterday": 11,
+  "claims_denied_yesterday": 1,
+  "claims_waiting_to_go": 43,
+  "claims_likely_to_be_denied": 23,
+  "lost_money_still_collectible_cents": 3596545,
+  "lost_money_cents_by_kind": {
+    "missed_deadline": 4670310,
+    "unbilled_trip": 1353600,
+    "underpayment": 179025,
+    "unworked_denial": 2063920
+  },
+  "do_first": [
+    {
+      "kind": "deadline",
+      "trip_id": "T023128",
+      "claim_id": "C023129",
+      "amount_cents": 60030,
+      "due_on": "2026-12-24",
+      "what": "Denied 84 days ago (CO-252: Payer wants a document) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T024876",
+      "claim_id": "",
+      "amount_cents": 27850,
+      "due_on": "2026-12-26",
+      "what": "No claim was ever made. The chart was done 85 days ago.",
+      "do": "Find out what is holding it, fix that and send it."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T020343",
+      "claim_id": "C020344",
+      "amount_cents": 35920,
+      "due_on": "2026-12-28",
+      "what": "Denied 110 days ago (CO-50: Payer doubts the ambulance was needed) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T022882",
+      "claim_id": "",
+      "amount_cents": 79160,
+      "due_on": "2026-12-29",
+      "what": "No claim was ever made. The chart was done 107 days ago.",
+      "do": "Find out what is holding it, fix that and send it."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T020519",
+      "claim_id": "C020523",
+      "amount_cents": 33220,
+      "due_on": "2026-12-29",
+      "what": "Denied 79 days ago (CO-50: Payer doubts the ambulance was needed) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T019930",
+      "claim_id": "C019931",
+      "amount_cents": 34300,
+      "due_on": "2026-12-31",
+      "what": "Denied 107 days ago (CO-197: No prior authorization) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T021952",
+      "claim_id": "C021956",
+      "amount_cents": 32140,
+      "due_on": "2026-12-31",
+      "what": "Denied 77 days ago (CO-197: No prior authorization) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "unworked_denial",
+      "trip_id": "T028883",
+      "claim_id": "C028884",
+      "amount_cents": 100800,
+      "due_on": "2027-03-09",
+      "what": "Denied 9 days ago (CO-197: No prior authorization) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    }
+  ],
+  "more_tasks": 119,
+  "rules_waiting_for_approval": [
+    "When coverage is in doubt and eligibility names another payer, bill the other payer first.",
+    "When coverage is in doubt and eligibility was not checked, run eligibility again.",
+    "When the pickup address is incomplete, copy the pickup address from the dispatch record."
+  ],
+  "rules_switched_off": []
+}

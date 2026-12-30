@@ -1,0 +1,76 @@
+{
+  "agency_id": "NLM",
+  "name": "Northline Medical Transport",
+  "month": "2026-11",
+  "through": "2026-11-30",
+  "month_not_over": false,
+  "this_month": {
+    "trips": 253,
+    "claims_sent": 291,
+    "billed_cents": 33771150,
+    "paid_cents": 9343853,
+    "claims_answered": 326,
+    "claims_denied": 74,
+    "middle_days_from_trip_to_payment": 36
+  },
+  "month_before": {
+    "trips": 303,
+    "claims_sent": 355,
+    "billed_cents": 42097025,
+    "paid_cents": 10738551,
+    "claims_answered": 372,
+    "claims_denied": 81,
+    "middle_days_from_trip_to_payment": 33
+  },
+  "denials_by_reason": [
+    {
+      "reason": "authorization",
+      "words": "No prior authorization",
+      "claims_denied": 32
+    },
+    {
+      "reason": "necessity",
+      "words": "Payer doubts the ambulance was needed",
+      "claims_denied": 16
+    },
+    {
+      "reason": "document",
+      "words": "Payer wants a document",
+      "claims_denied": 9
+    },
+    {
+      "reason": "information",
+      "words": "Something on the claim is missing or wrong",
+      "claims_denied": 7
+    },
+    {
+      "reason": "coverage",
+      "words": "Wrong or inactive coverage",
+      "claims_denied": 4
+    },
+    {
+      "reason": "duplicate",
+      "words": "Payer sees a duplicate",
+      "claims_denied": 3
+    },
+    {
+      "reason": "other",
+      "words": "Another reason",
+      "claims_denied": 3
+    }
+  ],
+  "lost_money_cents_by_kind": {
+    "missed_deadline": 4397240,
+    "unbilled_trip": 1276420,
+    "underpayment": 179025,
+    "unworked_denial": 1864470
+  },
+  "lost_money_trips_by_kind": {
+    "missed_deadline": 98,
+    "unbilled_trip": 32,
+    "underpayment": 25,
+    "unworked_denial": 43
+  },
+  "lost_money_still_collectible_cents": 3319915,
+  "rules": []
+}

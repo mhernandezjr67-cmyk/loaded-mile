@@ -1,0 +1,161 @@
+{
+  "trained_to": "2026-07-31",
+  "test_from": "2026-08-01",
+  "test_to": "2026-10-19",
+  "trained_on_claims": 4304,
+  "test_claims": 2086,
+  "test_denied": 342,
+  "test_claims_never_answered": 21,
+  "flag_at_or_above": 0.26,
+  "model": {
+    "flagged": 246,
+    "denials_caught": 138,
+    "share_of_flags_that_were_right": 0.561,
+    "share_of_denials_caught": 0.404
+  },
+  "model_95_percent_range": [
+    0.502,
+    0.622,
+    0.352,
+    0.456
+  ],
+  "simple_checklist": {
+    "flagged": 236,
+    "denials_caught": 138,
+    "share_of_flags_that_were_right": 0.585,
+    "share_of_denials_caught": 0.404
+  },
+  "ranking_score_auc": 0.7522,
+  "checklist_ranking_score_auc": 0.6737,
+  "brier_error": 0.1118,
+  "brier_error_if_always_guessing_the_average": 0.1375,
+  "caught_denials_with_the_right_reason": 122,
+  "predicted_against_actual": [
+    {
+      "from": 0,
+      "to": 0.05,
+      "claims": 284,
+      "average_predicted": 0.042,
+      "actually_denied": 0.049
+    },
+    {
+      "from": 0.05,
+      "to": 0.1,
+      "claims": 904,
+      "average_predicted": 0.074,
+      "actually_denied": 0.096
+    },
+    {
+      "from": 0.1,
+      "to": 0.2,
+      "claims": 581,
+      "average_predicted": 0.132,
+      "actually_denied": 0.131
+    },
+    {
+      "from": 0.2,
+      "to": 0.4,
+      "claims": 147,
+      "average_predicted": 0.276,
+      "actually_denied": 0.415
+    },
+    {
+      "from": 0.4,
+      "to": 0.6,
+      "claims": 89,
+      "average_predicted": 0.501,
+      "actually_denied": 0.472
+    },
+    {
+      "from": 0.6,
+      "to": 0.8,
+      "claims": 69,
+      "average_predicted": 0.704,
+      "actually_denied": 0.768
+    },
+    {
+      "from": 0.8,
+      "to": 1,
+      "claims": 12,
+      "average_predicted": 0.86,
+      "actually_denied": 0.75
+    }
+  ],
+  "by_agency": [
+    {
+      "name": "BAY",
+      "claims": 759,
+      "denied": 79,
+      "flagged": 27,
+      "denials_caught": 19,
+      "share_of_flags_that_were_right": 0.704,
+      "share_of_denials_caught": 0.241
+    },
+    {
+      "name": "CFA",
+      "claims": 423,
+      "denied": 60,
+      "flagged": 23,
+      "denials_caught": 6,
+      "share_of_flags_that_were_right": 0.261,
+      "share_of_denials_caught": 0.1
+    },
+    {
+      "name": "NLM",
+      "claims": 904,
+      "denied": 203,
+      "flagged": 196,
+      "denials_caught": 113,
+      "share_of_flags_that_were_right": 0.577,
+      "share_of_denials_caught": 0.557
+    }
+  ],
+  "by_payer": [
+    {
+      "name": "gulfstar",
+      "claims": 447,
+      "denied": 120,
+      "flagged": 70,
+      "denials_caught": 41,
+      "share_of_flags_that_were_right": 0.586,
+      "share_of_denials_caught": 0.342
+    },
+    {
+      "name": "harbor",
+      "claims": 204,
+      "denied": 35,
+      "flagged": 56,
+      "denials_caught": 23,
+      "share_of_flags_that_were_right": 0.411,
+      "share_of_denials_caught": 0.657
+    },
+    {
+      "name": "medicare",
+      "claims": 769,
+      "denied": 84,
+      "flagged": 42,
+      "denials_caught": 18,
+      "share_of_flags_that_were_right": 0.429,
+      "share_of_denials_caught": 0.214
+    },
+    {
+      "name": "meridian",
+      "claims": 266,
+      "denied": 40,
+      "flagged": 35,
+      "denials_caught": 22,
+      "share_of_flags_that_were_right": 0.629,
+      "share_of_denials_caught": 0.55
+    },
+    {
+      "name": "txmedicaid",
+      "claims": 400,
+      "denied": 63,
+      "flagged": 43,
+      "denials_caught": 34,
+      "share_of_flags_that_were_right": 0.791,
+      "share_of_denials_caught": 0.54
+    }
+  ],
+  "words": "Trained on 4304 answered claims known by 2026-07-31, then tested on 2086 claims sent later. 342 of those were denied. It flagged 246 claims, was right on 138, and missed 204 denials. It named the right reason for 122 of the 138 it caught. A simple checklist of missing papers flags 236 and catches 138."
+}

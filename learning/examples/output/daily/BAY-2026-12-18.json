@@ -1,0 +1,99 @@
+{
+  "agency_id": "BAY",
+  "name": "Bayline EMS",
+  "date": "2026-12-18",
+  "headline": "7 deadlines fall in the next 14 days",
+  "paid_yesterday_cents": 573717,
+  "claims_paid_yesterday": 12,
+  "claims_denied_yesterday": 0,
+  "claims_waiting_to_go": 57,
+  "claims_likely_to_be_denied": 11,
+  "lost_money_still_collectible_cents": 4624265,
+  "lost_money_cents_by_kind": {
+    "missed_deadline": 3225370,
+    "unbilled_trip": 2610810,
+    "underpayment": 602735,
+    "unworked_denial": 1410720
+  },
+  "do_first": [
+    {
+      "kind": "deadline",
+      "trip_id": "T016943",
+      "claim_id": "",
+      "amount_cents": 72990,
+      "due_on": "2026-12-20",
+      "what": "No claim was ever made. The chart was done 177 days ago.",
+      "do": "Find out what is holding it, fix that and send it."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T022712",
+      "claim_id": "C022713",
+      "amount_cents": 73340,
+      "due_on": "2026-12-22",
+      "what": "Denied 86 days ago (CO-18: Payer sees a duplicate) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T024573",
+      "claim_id": "",
+      "amount_cents": 52830,
+      "due_on": "2026-12-22",
+      "what": "The chart is still open 91 days after the trip.",
+      "do": "Ask the crew to finish the chart."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T023469",
+      "claim_id": "C023470",
+      "amount_cents": 48330,
+      "due_on": "2026-12-22",
+      "what": "Denied 86 days ago (CO-252: Payer wants a document) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T001887",
+      "claim_id": "",
+      "amount_cents": 65340,
+      "due_on": "2026-12-24",
+      "what": "No claim was ever made. The chart was done 357 days ago.",
+      "do": "Find out what is holding it, fix that and send it."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T022446",
+      "claim_id": "C022447",
+      "amount_cents": 104430,
+      "due_on": "2026-12-25",
+      "what": "The claim was made but never sent. The chart was done 111 days ago.",
+      "do": "Find out what is holding it, fix that and send it."
+    },
+    {
+      "kind": "deadline",
+      "trip_id": "T019502",
+      "claim_id": "C019507",
+      "amount_cents": 57510,
+      "due_on": "2026-12-28",
+      "what": "Denied 80 days ago (CO-197: No prior authorization) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "risky_claim",
+      "trip_id": "T031052",
+      "claim_id": "C031053",
+      "amount_cents": 110870,
+      "due_on": null,
+      "what": "34% chance of denial. Payer wants a document. The run report is not attached. Harborstone Health denies this more often than most.",
+      "do": "Attach the run report."
+    }
+  ],
+  "more_tasks": 143,
+  "rules_waiting_for_approval": [
+    "When a claim has no authorization, ask the payer for a late authorization and hold the claim.",
+    "When coverage is in doubt and eligibility was not checked, run eligibility again.",
+    "When the payer may want the run report, attach the run report."
+  ],
+  "rules_switched_off": []
+}

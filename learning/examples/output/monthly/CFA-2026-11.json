@@ -1,0 +1,61 @@
+{
+  "agency_id": "CFA",
+  "name": "Cedar Fork Fire \u0026 EMS",
+  "month": "2026-11",
+  "through": "2026-11-30",
+  "month_not_over": false,
+  "this_month": {
+    "trips": 126,
+    "claims_sent": 137,
+    "billed_cents": 23799875,
+    "paid_cents": 6113882,
+    "claims_answered": 128,
+    "claims_denied": 18,
+    "middle_days_from_trip_to_payment": 34
+  },
+  "month_before": {
+    "trips": 128,
+    "claims_sent": 147,
+    "billed_cents": 24760500,
+    "paid_cents": 8331993,
+    "claims_answered": 185,
+    "claims_denied": 29,
+    "middle_days_from_trip_to_payment": 34
+  },
+  "denials_by_reason": [
+    {
+      "reason": "document",
+      "words": "Payer wants a document",
+      "claims_denied": 7
+    },
+    {
+      "reason": "information",
+      "words": "Something on the claim is missing or wrong",
+      "claims_denied": 6
+    },
+    {
+      "reason": "necessity",
+      "words": "Payer doubts the ambulance was needed",
+      "claims_denied": 3
+    },
+    {
+      "reason": "coverage",
+      "words": "Wrong or inactive coverage",
+      "claims_denied": 2
+    }
+  ],
+  "lost_money_cents_by_kind": {
+    "missed_deadline": 1178820,
+    "unbilled_trip": 1383370,
+    "underpayment": 203043,
+    "unworked_denial": 610120
+  },
+  "lost_money_trips_by_kind": {
+    "missed_deadline": 17,
+    "unbilled_trip": 21,
+    "underpayment": 19,
+    "unworked_denial": 9
+  },
+  "lost_money_still_collectible_cents": 2196533,
+  "rules": []
+}

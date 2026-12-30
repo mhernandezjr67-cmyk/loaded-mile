@@ -20,7 +20,7 @@
     {
       "trip_id": "T1",
       "agency_id": "BAY",
-      "service_date": "2026-11-01",
+      "date_of_service": "2026-11-01",
       "payer_id": "meridian",
       "base_code": "A0429",
       "origin": "R",
@@ -36,7 +36,7 @@
     {
       "trip_id": "T2",
       "agency_id": "BAY",
-      "service_date": "2026-11-20",
+      "date_of_service": "2026-11-20",
       "payer_id": "meridian",
       "base_code": "A0428",
       "origin": "H",

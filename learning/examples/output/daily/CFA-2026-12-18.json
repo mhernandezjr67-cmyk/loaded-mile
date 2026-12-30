@@ -1,0 +1,98 @@
+{
+  "agency_id": "CFA",
+  "name": "Cedar Fork Fire \u0026 EMS",
+  "date": "2026-12-18",
+  "headline": "One deadline falls in the next 14 days",
+  "paid_yesterday_cents": 50592,
+  "claims_paid_yesterday": 1,
+  "claims_denied_yesterday": 0,
+  "claims_waiting_to_go": 21,
+  "claims_likely_to_be_denied": 5,
+  "lost_money_still_collectible_cents": 2440358,
+  "lost_money_cents_by_kind": {
+    "missed_deadline": 1356570,
+    "unbilled_trip": 1335490,
+    "underpayment": 206368,
+    "unworked_denial": 898500
+  },
+  "do_first": [
+    {
+      "kind": "deadline",
+      "trip_id": "T025080",
+      "claim_id": "C025081",
+      "amount_cents": 46800,
+      "due_on": "2026-12-28",
+      "what": "The claim was made but never sent. The chart was done 83 days ago.",
+      "do": "Find out what is holding it, fix that and send it."
+    },
+    {
+      "kind": "unbilled_trip",
+      "trip_id": "T024977",
+      "claim_id": "C024978",
+      "amount_cents": 142770,
+      "due_on": "2027-03-22",
+      "what": "The claim was made but never sent. The chart was done 85 days ago.",
+      "do": "Find out what is holding it, fix that and send it."
+    },
+    {
+      "kind": "unworked_denial",
+      "trip_id": "T018470",
+      "claim_id": "C018471",
+      "amount_cents": 116310,
+      "due_on": "2027-01-24",
+      "what": "Denied 143 days ago (CO-252: Payer wants a document) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "unworked_denial",
+      "trip_id": "T029330",
+      "claim_id": "C029331",
+      "amount_cents": 111000,
+      "due_on": "2027-03-09",
+      "what": "Denied 9 days ago (CO-252: Payer wants a document) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    },
+    {
+      "kind": "unbilled_trip",
+      "trip_id": "T022724",
+      "claim_id": "C022725",
+      "amount_cents": 107490,
+      "due_on": "2027-02-25",
+      "what": "The claim was made but never sent. The chart was done 109 days ago.",
+      "do": "Find out what is holding it, fix that and send it."
+    },
+    {
+      "kind": "unbilled_trip",
+      "trip_id": "T025327",
+      "claim_id": "",
+      "amount_cents": 106770,
+      "due_on": "2027-01-25",
+      "what": "The chart is still open 82 days after the trip.",
+      "do": "Ask the crew to finish the chart."
+    },
+    {
+      "kind": "unbilled_trip",
+      "trip_id": "T003592",
+      "claim_id": "C003593",
+      "amount_cents": 93240,
+      "due_on": "2027-01-13",
+      "what": "The claim was made but never sent. The chart was done 337 days ago.",
+      "do": "Find out what is holding it, fix that and send it."
+    },
+    {
+      "kind": "unworked_denial",
+      "trip_id": "T028692",
+      "claim_id": "C028693",
+      "amount_cents": 88640,
+      "due_on": "2027-05-25",
+      "what": "Denied 22 days ago (CO-27: Wrong or inactive coverage) and nobody has worked it.",
+      "do": "Work it: correct and resend, or appeal."
+    }
+  ],
+  "more_tasks": 50,
+  "rules_waiting_for_approval": [
+    "When coverage is in doubt and eligibility names another payer, bill the other payer first.",
+    "When coverage is in doubt and eligibility was not checked, run eligibility again."
+  ],
+  "rules_switched_off": []
+}

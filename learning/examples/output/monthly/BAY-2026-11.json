@@ -1,0 +1,71 @@
+{
+  "agency_id": "BAY",
+  "name": "Bayline EMS",
+  "month": "2026-11",
+  "through": "2026-11-30",
+  "month_not_over": false,
+  "this_month": {
+    "trips": 306,
+    "claims_sent": 310,
+    "billed_cents": 48576575,
+    "paid_cents": 12982843,
+    "claims_answered": 298,
+    "claims_denied": 35,
+    "middle_days_from_trip_to_payment": 33
+  },
+  "month_before": {
+    "trips": 294,
+    "claims_sent": 298,
+    "billed_cents": 46127450,
+    "paid_cents": 12747700,
+    "claims_answered": 291,
+    "claims_denied": 27,
+    "middle_days_from_trip_to_payment": 34
+  },
+  "denials_by_reason": [
+    {
+      "reason": "information",
+      "words": "Something on the claim is missing or wrong",
+      "claims_denied": 9
+    },
+    {
+      "reason": "coverage",
+      "words": "Wrong or inactive coverage",
+      "claims_denied": 8
+    },
+    {
+      "reason": "document",
+      "words": "Payer wants a document",
+      "claims_denied": 8
+    },
+    {
+      "reason": "necessity",
+      "words": "Payer doubts the ambulance was needed",
+      "claims_denied": 7
+    },
+    {
+      "reason": "authorization",
+      "words": "No prior authorization",
+      "claims_denied": 2
+    },
+    {
+      "reason": "other",
+      "words": "Another reason",
+      "claims_denied": 1
+    }
+  ],
+  "lost_money_cents_by_kind": {
+    "missed_deadline": 2933530,
+    "unbilled_trip": 2308260,
+    "underpayment": 544694,
+    "unworked_denial": 1176510
+  },
+  "lost_money_trips_by_kind": {
+    "missed_deadline": 49,
+    "unbilled_trip": 42,
+    "underpayment": 65,
+    "unworked_denial": 20
+  },
+  "lost_money_still_collectible_cents": 4029464,
+  "rules": []
+}

@@ -1,0 +1,776 @@
+{
+  "as_of": "2026-12-18",
+  "rules": [
+    {
+      "rule_id": "rule-06d3b2eadf55",
+      "agency_id": "BAY",
+      "status": "proposed",
+      "words": "When a claim has no authorization, ask the payer for a late authorization and hold the claim.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "authorization",
+      "action": "request_late_authorization",
+      "conditions": {
+        "emergency": [
+          "no"
+        ],
+        "payer_id": [
+          "gulfstar",
+          "harbor",
+          "meridian",
+          "txmedicaid"
+        ],
+        "repetitive": [
+          "no"
+        ]
+      },
+      "decisions": 97,
+      "agreed": 92,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 33 of the 33 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 130,
+        "same_answer": 125,
+        "would_have_changed": 5,
+        "results_when_billers_did_this": {
+          "answered": 115,
+          "denied_or_too_late": 23
+        },
+        "results_when_they_did_not": {
+          "answered": 5,
+          "denied_or_too_late": 2
+        },
+        "changed_trips": [
+          {
+            "trip_id": "T004546",
+            "decided_on": "2026-01-28",
+            "biller_did": "send the claim without an authorization",
+            "rule_would": "ask the payer for a late authorization and hold the claim",
+            "what_happened": "Denied or too late"
+          },
+          {
+            "trip_id": "T005181",
+            "decided_on": "2026-02-02",
+            "biller_did": "send the claim without an authorization",
+            "rule_would": "ask the payer for a late authorization and hold the claim",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T008124",
+            "decided_on": "2026-03-12",
+            "biller_did": "send the claim without an authorization",
+            "rule_would": "ask the payer for a late authorization and hold the claim",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T008474",
+            "decided_on": "2026-03-15",
+            "biller_did": "send the claim without an authorization",
+            "rule_would": "ask the payer for a late authorization and hold the claim",
+            "what_happened": "Denied or too late"
+          },
+          {
+            "trip_id": "T016805",
+            "decided_on": "2026-06-22",
+            "biller_did": "send the claim without an authorization",
+            "rule_would": "ask the payer for a late authorization and hold the claim",
+            "what_happened": "Not denied"
+          }
+        ],
+        "words": "On 130 past decisions it gives the billers' answer 125 times and a different one 5 times. When billers did this, 23 of 115 claims were denied or too late. When they did something else, it was 2 of 5. Nobody can know how those trips would have ended with the other answer."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    },
+    {
+      "rule_id": "rule-71fd9426fdd5",
+      "agency_id": "BAY",
+      "status": "proposed",
+      "words": "When coverage is in doubt and eligibility was not checked, run eligibility again.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "coverage",
+      "action": "check_eligibility_again",
+      "conditions": {
+        "eligibility": [
+          "unchecked"
+        ],
+        "emergency": [
+          "no",
+          "yes"
+        ],
+        "payer_id": [
+          "gulfstar",
+          "harbor",
+          "medicare",
+          "meridian",
+          "txmedicaid"
+        ],
+        "repetitive": [
+          "no"
+        ]
+      },
+      "decisions": 78,
+      "agreed": 78,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 19 of the 19 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 97,
+        "same_answer": 97,
+        "would_have_changed": 0,
+        "results_when_billers_did_this": {
+          "answered": 91,
+          "denied_or_too_late": 10
+        },
+        "results_when_they_did_not": {
+          "answered": 0,
+          "denied_or_too_late": 0
+        },
+        "changed_trips": [],
+        "words": "On 97 past decisions it gives the billers' answer 97 times and a different one 0 times. When billers did this, 10 of 91 claims were denied or too late."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    },
+    {
+      "rule_id": "rule-ab30d5111284",
+      "agency_id": "BAY",
+      "status": "proposed",
+      "words": "When the payer may want the run report, attach the run report.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "document",
+      "action": "attach_run_report",
+      "conditions": {
+        "emergency": [
+          "no",
+          "yes"
+        ],
+        "payer_id": [
+          "harbor"
+        ],
+        "repetitive": [
+          "no"
+        ]
+      },
+      "decisions": 267,
+      "agreed": 261,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 88 of the 90 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 357,
+        "same_answer": 349,
+        "would_have_changed": 8,
+        "results_when_billers_did_this": {
+          "answered": 316,
+          "denied_or_too_late": 26
+        },
+        "results_when_they_did_not": {
+          "answered": 8,
+          "denied_or_too_late": 4
+        },
+        "changed_trips": [
+          {
+            "trip_id": "T001316",
+            "decided_on": "2025-12-20",
+            "biller_did": "send the claim without the run report",
+            "rule_would": "attach the run report",
+            "what_happened": "Denied or too late"
+          },
+          {
+            "trip_id": "T009645",
+            "decided_on": "2026-03-31",
+            "biller_did": "send the claim without the run report",
+            "rule_would": "attach the run report",
+            "what_happened": "Denied or too late"
+          },
+          {
+            "trip_id": "T013466",
+            "decided_on": "2026-05-15",
+            "biller_did": "send the claim without the run report",
+            "rule_would": "attach the run report",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T020121",
+            "decided_on": "2026-08-03",
+            "biller_did": "send the claim without the run report",
+            "rule_would": "attach the run report",
+            "what_happened": "Denied or too late"
+          },
+          {
+            "trip_id": "T021113",
+            "decided_on": "2026-08-11",
+            "biller_did": "send the claim without the run report",
+            "rule_would": "attach the run report",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T022475",
+            "decided_on": "2026-08-28",
+            "biller_did": "send the claim without the run report",
+            "rule_would": "attach the run report",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T026042",
+            "decided_on": "2026-10-07",
+            "biller_did": "send the claim without the run report",
+            "rule_would": "attach the run report",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T027157",
+            "decided_on": "2026-10-19",
+            "biller_did": "send the claim without the run report",
+            "rule_would": "attach the run report",
+            "what_happened": "Denied or too late"
+          }
+        ],
+        "words": "On 357 past decisions it gives the billers' answer 349 times and a different one 8 times. When billers did this, 26 of 316 claims were denied or too late. When they did something else, it was 4 of 8. Nobody can know how those trips would have ended with the other answer."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    },
+    {
+      "rule_id": "rule-d2b1e2d48e9c",
+      "agency_id": "CFA",
+      "status": "proposed",
+      "words": "When coverage is in doubt and eligibility names another payer, bill the other payer first.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "coverage",
+      "action": "bill_other_payer_first",
+      "conditions": {
+        "eligibility": [
+          "other_payer"
+        ],
+        "emergency": [
+          "no",
+          "yes"
+        ],
+        "payer_id": [
+          "gulfstar",
+          "harbor",
+          "medicare",
+          "meridian",
+          "txmedicaid"
+        ],
+        "repetitive": [
+          "no"
+        ]
+      },
+      "decisions": 59,
+      "agreed": 58,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 23 of the 23 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 82,
+        "same_answer": 81,
+        "would_have_changed": 1,
+        "results_when_billers_did_this": {
+          "answered": 74,
+          "denied_or_too_late": 3
+        },
+        "results_when_they_did_not": {
+          "answered": 1,
+          "denied_or_too_late": 0
+        },
+        "changed_trips": [
+          {
+            "trip_id": "T014447",
+            "decided_on": "2026-05-27",
+            "biller_did": "send the claim to the payer on the chart",
+            "rule_would": "bill the other payer first",
+            "what_happened": "Not denied"
+          }
+        ],
+        "words": "On 82 past decisions it gives the billers' answer 81 times and a different one once. When billers did this, 3 of 74 claims were denied or too late. When they did something else, it was 0 of 1. Nobody can know how those trips would have ended with the other answer."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    },
+    {
+      "rule_id": "rule-b86a970c599d",
+      "agency_id": "CFA",
+      "status": "proposed",
+      "words": "When coverage is in doubt and eligibility was not checked, run eligibility again.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "coverage",
+      "action": "check_eligibility_again",
+      "conditions": {
+        "eligibility": [
+          "unchecked"
+        ],
+        "emergency": [
+          "no",
+          "yes"
+        ],
+        "payer_id": [
+          "gulfstar",
+          "harbor",
+          "medicare",
+          "meridian",
+          "txmedicaid"
+        ],
+        "repetitive": [
+          "no"
+        ]
+      },
+      "decisions": 53,
+      "agreed": 53,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 15 of the 15 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 68,
+        "same_answer": 68,
+        "would_have_changed": 0,
+        "results_when_billers_did_this": {
+          "answered": 66,
+          "denied_or_too_late": 7
+        },
+        "results_when_they_did_not": {
+          "answered": 0,
+          "denied_or_too_late": 0
+        },
+        "changed_trips": [],
+        "words": "On 68 past decisions it gives the billers' answer 68 times and a different one 0 times. When billers did this, 7 of 66 claims were denied or too late."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    },
+    {
+      "rule_id": "rule-27ea9f747757",
+      "agency_id": "NLM",
+      "status": "withheld",
+      "words": "When a claim has no authorization, send the claim without an authorization.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "authorization",
+      "action": "send_without_authorization",
+      "conditions": {
+        "emergency": [
+          "no"
+        ],
+        "payer_id": [
+          "gulfstar",
+          "harbor",
+          "medicare",
+          "meridian",
+          "txmedicaid"
+        ],
+        "repetitive": [
+          "no",
+          "yes"
+        ]
+      },
+      "decisions": 399,
+      "agreed": 392,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 131 of the 133 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 532,
+        "same_answer": 523,
+        "would_have_changed": 9,
+        "results_when_billers_did_this": {
+          "answered": 483,
+          "denied_or_too_late": 283
+        },
+        "results_when_they_did_not": {
+          "answered": 9,
+          "denied_or_too_late": 4
+        },
+        "changed_trips": [
+          {
+            "trip_id": "T004836",
+            "decided_on": "2026-01-31",
+            "biller_did": "call the facility for the authorization number and hold the claim",
+            "rule_would": "send the claim without an authorization",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T008516",
+            "decided_on": "2026-03-15",
+            "biller_did": "call the facility for the authorization number and hold the claim",
+            "rule_would": "send the claim without an authorization",
+            "what_happened": "Denied or too late"
+          },
+          {
+            "trip_id": "T008671",
+            "decided_on": "2026-03-17",
+            "biller_did": "call the facility for the authorization number and hold the claim",
+            "rule_would": "send the claim without an authorization",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T009439",
+            "decided_on": "2026-03-26",
+            "biller_did": "call the facility for the authorization number and hold the claim",
+            "rule_would": "send the claim without an authorization",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T011149",
+            "decided_on": "2026-04-17",
+            "biller_did": "call the facility for the authorization number and hold the claim",
+            "rule_would": "send the claim without an authorization",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T018795",
+            "decided_on": "2026-07-20",
+            "biller_did": "call the facility for the authorization number and hold the claim",
+            "rule_would": "send the claim without an authorization",
+            "what_happened": "Denied or too late"
+          },
+          {
+            "trip_id": "T022051",
+            "decided_on": "2026-08-23",
+            "biller_did": "call the facility for the authorization number and hold the claim",
+            "rule_would": "send the claim without an authorization",
+            "what_happened": "Denied or too late"
+          },
+          {
+            "trip_id": "T026831",
+            "decided_on": "2026-10-19",
+            "biller_did": "call the facility for the authorization number and hold the claim",
+            "rule_would": "send the claim without an authorization",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T027615",
+            "decided_on": "2026-10-28",
+            "biller_did": "call the facility for the authorization number and hold the claim",
+            "rule_would": "send the claim without an authorization",
+            "what_happened": "Denied or too late"
+          }
+        ],
+        "words": "On 532 past decisions it gives the billers' answer 523 times and a different one 9 times. When billers did this, 283 of 483 claims were denied or too late. When they did something else, it was 4 of 9. Nobody can know how those trips would have ended with the other answer."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "Billers nearly always do this, but 283 of 483 claims were denied or too late. The habit needs a person's look, not a rule.",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    },
+    {
+      "rule_id": "rule-ee9849d5726c",
+      "agency_id": "NLM",
+      "status": "proposed",
+      "words": "When coverage is in doubt and eligibility names another payer, bill the other payer first.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "coverage",
+      "action": "bill_other_payer_first",
+      "conditions": {
+        "eligibility": [
+          "other_payer"
+        ],
+        "emergency": [
+          "no",
+          "yes"
+        ],
+        "payer_id": [
+          "gulfstar",
+          "harbor",
+          "medicare",
+          "meridian",
+          "txmedicaid"
+        ],
+        "repetitive": [
+          "no",
+          "yes"
+        ]
+      },
+      "decisions": 125,
+      "agreed": 124,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 39 of the 40 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 165,
+        "same_answer": 163,
+        "would_have_changed": 2,
+        "results_when_billers_did_this": {
+          "answered": 150,
+          "denied_or_too_late": 28
+        },
+        "results_when_they_did_not": {
+          "answered": 2,
+          "denied_or_too_late": 0
+        },
+        "changed_trips": [
+          {
+            "trip_id": "T018280",
+            "decided_on": "2026-07-11",
+            "biller_did": "run eligibility again",
+            "rule_would": "bill the other payer first",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T027462",
+            "decided_on": "2026-10-24",
+            "biller_did": "run eligibility again",
+            "rule_would": "bill the other payer first",
+            "what_happened": "Not denied"
+          }
+        ],
+        "words": "On 165 past decisions it gives the billers' answer 163 times and a different one 2 times. When billers did this, 28 of 150 claims were denied or too late. When they did something else, it was 0 of 2. Nobody can know how those trips would have ended with the other answer."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    },
+    {
+      "rule_id": "rule-715dd9695f34",
+      "agency_id": "NLM",
+      "status": "proposed",
+      "words": "When coverage is in doubt and eligibility was not checked, run eligibility again.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "coverage",
+      "action": "check_eligibility_again",
+      "conditions": {
+        "eligibility": [
+          "unchecked"
+        ],
+        "emergency": [
+          "no",
+          "yes"
+        ],
+        "payer_id": [
+          "gulfstar",
+          "harbor",
+          "medicare",
+          "meridian",
+          "txmedicaid"
+        ],
+        "repetitive": [
+          "no",
+          "yes"
+        ]
+      },
+      "decisions": 89,
+      "agreed": 89,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 35 of the 35 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 124,
+        "same_answer": 124,
+        "would_have_changed": 0,
+        "results_when_billers_did_this": {
+          "answered": 115,
+          "denied_or_too_late": 36
+        },
+        "results_when_they_did_not": {
+          "answered": 0,
+          "denied_or_too_late": 0
+        },
+        "changed_trips": [],
+        "words": "On 124 past decisions it gives the billers' answer 124 times and a different one 0 times. When billers did this, 36 of 115 claims were denied or too late."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    },
+    {
+      "rule_id": "rule-f93fbbc3c7bc",
+      "agency_id": "NLM",
+      "status": "withheld",
+      "words": "When coverage is in doubt and coverage is inactive, run eligibility again.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "coverage",
+      "action": "check_eligibility_again",
+      "conditions": {
+        "eligibility": [
+          "inactive"
+        ],
+        "emergency": [
+          "no",
+          "yes"
+        ],
+        "payer_id": [
+          "gulfstar",
+          "harbor",
+          "medicare",
+          "meridian",
+          "txmedicaid"
+        ],
+        "repetitive": [
+          "no",
+          "yes"
+        ]
+      },
+      "decisions": 26,
+      "agreed": 26,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 6 of the 6 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 32,
+        "same_answer": 32,
+        "would_have_changed": 0,
+        "results_when_billers_did_this": {
+          "answered": 30,
+          "denied_or_too_late": 10
+        },
+        "results_when_they_did_not": {
+          "answered": 0,
+          "denied_or_too_late": 0
+        },
+        "changed_trips": [],
+        "words": "On 32 past decisions it gives the billers' answer 32 times and a different one 0 times. When billers did this, 10 of 30 claims were denied or too late."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "Billers nearly always do this, but 10 of 30 claims were denied or too late. The habit needs a person's look, not a rule.",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    },
+    {
+      "rule_id": "rule-5621c41d1c7e",
+      "agency_id": "NLM",
+      "status": "proposed",
+      "words": "When the pickup address is incomplete, copy the pickup address from the dispatch record.",
+      "limits": "It answers only situations this agency's billers have already faced. A new payer, or a trip with a missing signature or certification, still goes to a person.",
+      "topic": "pickup_address",
+      "action": "use_dispatch_address",
+      "conditions": {
+        "emergency": [
+          "no",
+          "yes"
+        ],
+        "payer_id": [
+          "gulfstar",
+          "harbor",
+          "medicare",
+          "meridian",
+          "txmedicaid"
+        ],
+        "repetitive": [
+          "no",
+          "yes"
+        ]
+      },
+      "decisions": 182,
+      "agreed": 181,
+      "billers": 3,
+      "newest_decisions_test": "Billers also gave this answer on 60 of the 61 newest matching decisions, which were kept aside",
+      "replay": {
+        "past_decisions_matched": 243,
+        "same_answer": 241,
+        "would_have_changed": 2,
+        "results_when_billers_did_this": {
+          "answered": 219,
+          "denied_or_too_late": 45
+        },
+        "results_when_they_did_not": {
+          "answered": 1,
+          "denied_or_too_late": 0
+        },
+        "changed_trips": [
+          {
+            "trip_id": "T011149",
+            "decided_on": "2026-04-18",
+            "biller_did": "ask the crew for the pickup address",
+            "rule_would": "copy the pickup address from the dispatch record",
+            "what_happened": "Not denied"
+          },
+          {
+            "trip_id": "T030254",
+            "decided_on": "2026-12-02",
+            "biller_did": "ask the crew for the pickup address",
+            "rule_would": "copy the pickup address from the dispatch record",
+            "what_happened": "Not answered yet"
+          }
+        ],
+        "words": "On 243 past decisions it gives the billers' answer 241 times and a different one 2 times. When billers did this, 45 of 219 claims were denied or too late. When they did something else, it was 0 of 1. Nobody can know how those trips would have ended with the other answer."
+      },
+      "proposed_on": "2026-12-18",
+      "approved_by": "",
+      "approved_on": "",
+      "closed_by": "",
+      "closed_on": "",
+      "why": "",
+      "results_since_on": {
+        "answered": 0,
+        "denied_or_too_late": 0
+      },
+      "uses_since_on": 0,
+      "undone_since_on": 0
+    }
+  ]
+}
