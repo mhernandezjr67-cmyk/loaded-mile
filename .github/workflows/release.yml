@@ -1,0 +1,70 @@
+# Runs only when someone presses "Run workflow". Leaving "publish" unticked makes
+# the signed files for review and puts nothing online. See docs/RELEASING.md.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Put this version online, where every copy of the app will offer it
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/windows.yml
+
+  sign:
+    needs: test
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.x
+          cache: false
+      - run: ./build.sh
+      # A code-signing step goes here once a certificate is chosen: after the build, before the checksum is taken.
+      - name: Make and check the update files
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          go run ./tools/release pack -out release
+          go run ./tools/release verify -dir release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          compression-level: 0
+          retention-days: 30
+
+  publish:
+    needs: sign
+    if: inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: publish
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Upload to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.PAGES_PROJECT }}
+        run: |
+          printf '/latest.json\n  Cache-Control: no-cache\n' > release/_headers
+          npx --yes wrangler@4.177.0 pages deploy release --project-name "$PROJECT" --branch main

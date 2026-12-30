@@ -6,8 +6,12 @@ A Windows desktop demo of ambulance billing software. It bills each trip by itse
 
 - `dist/index.html`: the whole demo, one page with its fonts built in
 - `main.go`: the Windows app around it (Wails, using the WebView2 engine in Windows)
+- `updater.go`, `internal/update/`: looks for a new version, checks it and installs it
+- `updates.json`: where updates come from. Empty means the app never goes online
 - `winres/`: icon and version details
-- `test/clickthrough.js`: opens every screen and checks the main flows
+- `test/`: the click-through and the update tests
+- `docs/RELEASING.md`: how to put out a new version
+- `docs/HOSTING-AND-SIGNING.md`: where to host updates, and what removes the Windows warning
 
 ## Build
 
@@ -15,8 +19,12 @@ A Windows desktop demo of ambulance billing software. It bills each trip by itse
 
 ## Test
 
-Needs Node with Playwright and its Chromium.
+GitHub runs everything on Windows after each push and keeps the screenshots for 14 days: **Actions > Windows app > the newest run > Artifacts**.
 
+By hand, with Node and `npm ci && npx playwright install chromium`:
+
+    go test ./internal/...
     node test/clickthrough.js
+    node test/update-screen.js
 
 "Loaded Mile" is a placeholder name. The fonts are under the SIL Open Font License; see `licenses/`.

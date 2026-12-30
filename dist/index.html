@@ -39,7 +39,7 @@ code,.mono{font-family:var(--mono);font-size:.94em}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 /* frame */
-#app{height:100%;display:grid;grid-template:auto minmax(0,1fr)/216px minmax(0,1fr);grid-template-areas:"top top" "rail main"}
+#app{height:100%;display:grid;grid-template:auto auto minmax(0,1fr)/216px minmax(0,1fr);grid-template-areas:"top top" "note note" "rail main"}
 header{grid-area:top;display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:5px solid var(--orangefill);background:var(--bg)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.01em;color:var(--blue);white-space:nowrap;width:184px}
 .brand svg{width:28px;height:28px;flex:none}
@@ -154,11 +154,15 @@ dialog::backdrop{background:rgba(10,14,20,.5)}
 .dlg{padding:24px;display:grid;gap:16px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:12px 18px;display:flex;gap:16px;align-items:center;max-width:min(620px,calc(100vw - 32px));z-index:20;font-size:15px;line-height:1.4}
 #toast[hidden]{display:none}#toast button{background:none;border:0;color:inherit;text-decoration:underline;font-weight:700;white-space:nowrap}
+/* version note under the header, and the What's New screen */
+#note{grid-area:note;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 20px;background:var(--bluewash);border-bottom:1px solid var(--line2)}
+#note[hidden]{display:none}#note p{flex:1 1 280px}
+.news{display:grid;gap:26px}.news ul,#updates ul{list-style:disc;margin:8px 0 0;padding-left:1.2em;display:grid;gap:6px;max-width:66ch}
 .empty{border:1px dashed var(--line2);border-radius:8px;padding:34px 20px;text-align:center;display:grid;gap:8px;justify-items:center}
 
 @media(max-width:1080px){.two{grid-template-columns:minmax(0,1fr)}.inbox{grid-template-columns:260px minmax(0,1fr)}}
 @media(max-width:860px){
-#app{grid-template:auto auto minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"top" "rail" "main"}
+#app{grid-template:auto auto auto minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"top" "note" "rail" "main"}
 header{padding:8px 16px;flex-wrap:wrap}.brand{width:auto}.find{order:3;flex-basis:100%;max-width:none}.find kbd{display:none}
 nav{flex-direction:row;overflow-x:auto;scrollbar-width:none;border-right:0;border-bottom:1px solid var(--line);padding:6px 10px;gap:4px}nav a{flex:none}nav .foot{display:none}
 main{padding-top:20px}
@@ -180,11 +184,26 @@ main{padding-top:20px}
 <form class="find" id="findform" role="search"><label class="sr" for="find">Find a trip, patient or claim</label><input id="find" placeholder="Find a trip, patient or claim" autocomplete="off"><kbd>/</kbd></form>
 <div class="pilot" id="pilot"></div>
 </header>
+<div id="note" role="status" hidden></div>
 <nav id="nav" aria-label="Screens"></nav>
 <main id="main" tabindex="-1"></main>
 </div>
 <div id="toast" role="status" hidden></div>
 <dialog id="dlg"></dialog>
+<!-- Newest first. The first version here is the app's version everywhere. -->
+<script type="application/json" id="releases">
+[
+  {"version": "1.1.0", "date": "2026-12-30", "notes": [
+    "The app looks for a new version when it opens. It tells you when one is ready and changes nothing until you say so.",
+    "Every update is checked before it is installed. If a new version does not start, the one you had comes back by itself.",
+    "Without internet everything works as before.",
+    "This screen lists what changed in each version. The version number is at the bottom of the menu."
+  ]},
+  {"version": "1.0.0", "date": "2026-12-30", "notes": [
+    "The first Loaded Mile demo: today's run, the items that need you, trips, clearinghouse, denials, payments, patient balances, agency reports and autopilot limits."
+  ]}
+]
+</script>
 <script>
 /* Core: formatting, state with undo, routing, dialogs, keyboard, run board. No billing rules live here. */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -882,16 +901,17 @@ function drawFrame(r) {
   $('#nav').innerHTML = NAV.map(([k, label]) => {
     const c = n[k], loud = k === 'needs-you' && c > 0;
     return `<a href="#${k}"${k === at ? ' aria-current="page"' : ''}>${label}${c === undefined ? '' : `<span class="n${loud ? '' : ' q'}">${c.toLocaleString('en-US')}</span>`}</a>`;
-  }).join('') + `<p class="foot">Sample day: ${fdateY(TODAY)}. Every patient and agency is made up.<br><button type="button" class="link" data-do="reset">Start the demo over</button></p>`;
+  }).join('') + `<p class="foot">Sample day: ${fdateY(TODAY)}. Every patient and agency is made up.<br><button type="button" class="link" data-do="reset">Start the demo over</button><br><button type="button" class="link" data-do="go" data-to="whats-new">Version ${VERSION}, what's new</button></p>`;
   $('#pilot').innerHTML = `<button type="button" class="btn quiet" data-do="keys">Shortcuts <kbd>?</kbd></button><button type="button" class="switch" role="switch" aria-checked="${S.pilotOn}" aria-label="Autopilot" data-do="pilot"><i></i><span class="lbl">Autopilot ${S.pilotOn ? 'on' : 'paused'}</span></button>`;
-  const title = r.view === 'trip' ? 'Trip ' + r.id : NAV.find(x => x[0] === at)[1];
+  const title = r.view === 'trip' ? 'Trip ' + r.id : r.view === 'whats-new' ? "What's new" : NAV.find(x => x[0] === at)[1];
   document.title = title + ' - Loaded Mile demo';
 }
 DO.pilot = () => act(S.pilotOn ? 'Autopilot paused. Nothing goes out until you turn it back on.' : 'Autopilot is back on', s => { s.pilotOn = !s.pilotOn; note(s, 'h', null, s.pilotOn ? 'Turned autopilot on' : 'Paused autopilot'); if (s.pilotOn && s.ran) batch(s).filter(t => !t.held && !t.wait).forEach(t => runOut(s, t)); });
 DO.reset = () => dialog(`<h2>Start the demo over?</h2><p>This clears every decision made so far and puts the sample day back to the morning.</p><div class="acts"><button type="button" class="btn go" data-do="resetNow">Start over</button><button type="button" class="btn" data-do="close">Keep going</button></div>`);
 DO.resetNow = () => { closeDialog(); clearInterval(running); running = null; undoStack = []; S = freshState(); save(); go('today'); render(); toast('Back to the morning of ' + fdate(TODAY)); };
-const SHORTCUTS = [['/', 'Find a trip, patient or claim'], ['j  k', 'Next or previous item in a list'], ['Enter', 'Take the suggested action'], ['o', 'Open the whole trip'], ['u', 'Undo the last thing you did'], ['g', 'Run the next batch'], ['1 to 9', 'Jump to a screen'], ['?', 'Show this list']];
-DO.keys = () => dialog(`<h2>Keyboard shortcuts</h2><dl class="kv">${SHORTCUTS.map(([k, t]) => `<dt>${k.split('  ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd>`).join('')}</dl><div class="acts"><button type="button" class="btn go" data-do="close">Close</button></div>`);
+const SHORTCUTS = [['/', 'Find a trip, patient or claim'], ['j  k', 'Next or previous item in a list'], ['Enter', 'Take the suggested action'], ['o', 'Open the whole trip'], ['u', 'Undo the last thing you did'], ['g', 'Run the next batch'], ['1 to 9', 'Jump to a screen'], ['v', "See what's new"], ['?', 'Show this list']];
+DO.keys = () => dialog(`<h2>Keyboard shortcuts</h2><dl class="kv">${SHORTCUTS.map(([k, t]) => `<dt>${k.split('  ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd>`).join('')}</dl><div class="acts"><button type="button" class="btn go" data-do="close">Close</button><button type="button" class="btn" data-do="go" data-to="whats-new">Version ${VERSION}, what's new</button></div>`);
+KEYS.all.v = () => go('whats-new');
 NAV.forEach(([k], i) => { KEYS.all[i + 1] = () => go(k); });
 
 /* Search matches trip number, patient name, member ID, claim number or unit. One hit opens it. */
@@ -1183,9 +1203,58 @@ DO.limit = d => { const l = LIMITS.find(x => x.id === d.id), w = d.v === 'auto' 
 DO.cap = (d, el) => act(+el.value ? `It will ask before any claim over ${dollars(+el.value)}` : 'No claim size limit', s => { s.limits.cap = +el.value; note(s, 'h', null, +el.value ? `Set the claim limit to ${dollars(+el.value)}` : 'Removed the claim limit'); });
 DO.copylog = () => { const text = S.log.map(l => [clock(l.m), l.who === 'h' ? 'Person' : 'Autopilot', l.trip || '', l.text].join('\t')).join('\n'); navigator.clipboard.writeText(text).then(() => toast('Copied the record'), () => toast('Windows would not allow copying')); };
 
+/* Versions and updates. The page lists releases and shows what the Windows app reports. The checking, downloading and
+   installing happen in updater.go. In a plain browser there is no updater, and nothing here asks for one. */
+const RELEASES = JSON.parse($('#releases').textContent), VERSION = RELEASES[0].version, SEEN = 'loaded-mile-seen-version';
+const app = window.go?.main?.Updater;
+let up = { state: app ? 'checking' : 'web' }, later = '', fresh = false;
+const UPWORDS = {
+  web: () => ['', 'You are looking at the web copy, which is always the newest.'],
+  off: () => ['', 'This copy does not look for updates yet.'],
+  checking: () => ['out', 'Looking for a new version'],
+  current: () => ['ok', 'You have the newest version'],
+  offline: () => ['', 'Could not reach the update address. Everything still works, and it will look again next time the app opens.'],
+  downloading: u => ['out', `Getting version ${u.version}${u.percent ? `, ${u.percent}%` : ''}`],
+  ready: u => ['ok', `Version ${u.version} is checked and ready`],
+  installing: u => ['out', `Closing to install version ${u.version}. The app opens again by itself.`],
+  blocked: u => ['hold', u.message],
+  failed: u => ['hold', u.message],
+};
+const upButtons = () => up.state === 'ready' ? '<button type="button" class="btn go" data-do="upInstall">Restart and update</button>' : app && ['current', 'offline', 'blocked', 'failed'].includes(up.state) ? '<button type="button" class="btn" data-do="upCheck">Check now</button>' : '';
+const newsList = notes => `<ul>${(notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+VIEWS['whats-new'] = () => {
+  const [k, w] = (UPWORDS[up.state] || UPWORDS.off)(up);
+  return `<div class="wrap"><div><h1>What's new</h1><p class="lede">You have version ${VERSION}, from ${fdateY(RELEASES[0].date)}.</p></div>
+  <section class="part" id="updates"><h2>Updates</h2><p><span class="st ${k}" style="white-space:normal">${esc(w)}</span></p>${up.state === 'ready' ? `${newsList(up.notes)}<p class="mute">It takes a few seconds. Your work in the demo is kept.</p>` : ''}<div class="acts">${upButtons()}</div></section>
+  <section class="news">${RELEASES.map(r => `<div><h2>Version ${r.version}</h2><p class="mute">${fdateY(r.date)}</p>${newsList(r.notes)}</div>`).join('')}</section></div>`;
+};
+/* One line under the header, only when there is something to do or know. */
+function drawNote() {
+  const n = $('#note'), on = route().view === 'whats-new';
+  const html = up.state === 'ready' && later !== up.version && !on ? `<p><b>Version ${esc(up.version)} is ready.</b> It takes a few seconds and keeps your work.</p><div class="acts"><button type="button" class="btn go" data-do="upInstall">Restart and update</button><button type="button" class="btn" data-do="go" data-to="whats-new">What's in it</button><button type="button" class="btn quiet" data-do="upLater">Later</button></div>`
+    : up.state === 'failed' && later !== 'failed' && !on ? `<p>${esc(up.message)}</p><div class="acts"><button type="button" class="btn quiet" data-do="upLater">Close</button></div>`
+    : fresh && !on ? `<p><b>You now have version ${VERSION}.</b></p><div class="acts"><button type="button" class="btn" data-do="go" data-to="whats-new">See what's new</button><button type="button" class="btn quiet" data-do="upSeen">Close</button></div>` : '';
+  if (n.dataset.html !== html) { n.dataset.html = html; n.innerHTML = html; n.hidden = !html; drawBoard(); }
+}
+const seen = () => { fresh = false; try { localStorage.setItem(SEEN, VERSION); } catch { /* private window */ } };
+AFTER['whats-new'] = seen;
+DO.upSeen = () => { seen(); drawNote(); };
+DO.upLater = () => { later = up.state === 'failed' ? 'failed' : up.version; drawNote(); };
+DO.upCheck = () => app.Check();
+DO.upInstall = () => { if (running) return toast('Let the batch finish first, then update.'); save(); app.Install(); };
+function heard(u) { up = u; if (route().view === 'whats-new') render(); drawNote(); }
+function startUpdates(hadWork) {
+  try { const v = localStorage.getItem(SEEN); if (!v && !hadWork) seen(); else fresh = v !== VERSION; } catch { /* private window */ }
+  drawNote();
+  if (!app) return;
+  window.runtime.EventsOn('update', heard);
+  app.Status().then(heard).then(() => app.Ready());
+}
+addEventListener('hashchange', drawNote);
+
 /* Start: saved work if it still fits this version, else a fresh morning. Version 5 changed the sample world, so older saved work is dropped. */
 const fits = x => x && x.v === 5 && Array.isArray(x.trips), hot = window.claude?.hot;
-function start(held) { const saved = load(); S = fits(held) ? held : fits(saved) ? saved : freshState(); render(); }
+function start(held) { const saved = load(); S = fits(held) ? held : fits(saved) ? saved : freshState(); render(); startUpdates(!!saved); }
 addEventListener('claude:export', e => {
   if ($('#triplist')) e.detail.setRows('#triplist', (S.filter.q ? findTrips(S.filter.q) : S.trips).filter(t => !S.filter.agency || t.agency === S.filter.agency).map(t => ({ Trip: t.id, Patient: t.patient.name, Date: t.dos, Agency: AGENCIES[t.agency].name, Payer: PAYER[t.payer].name, Level: codeTrip(t).level.code, Charge: money(chargeOf(t)), Balance: money(balance(t)), Status: stateOf(t)[1] })));
   if ($('#owelist')) e.detail.setRows('#owelist', S.trips.filter(t => patientOwes(t) > 0 && !t.qmb).map(t => ({ Patient: t.patient.name, 'Trip date': t.dos, Agency: AGENCIES[t.agency].name, 'Why they owe': whyOwes(t), Owes: money(patientOwes(t)) })));

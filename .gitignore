@@ -3,3 +3,6 @@
 *.syso
 node_modules/
 test/shots/
+.testbuild/
+/release/
+*.key
