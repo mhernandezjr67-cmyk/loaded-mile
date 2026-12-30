@@ -124,12 +124,10 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err := r.World.Start(); err != nil {
 		return r, err
 	}
-	port, err := pg.FreePort(0)
 	if p.Addr == "" {
-		p.Addr = fmt.Sprintf("127.0.0.1:%d", port)
-	}
-	if err != nil {
-		return r, err
+		if p.Addr, err = freePorts(); err != nil {
+			return r, err
+		}
 	}
 	at := r.World.Connections()
 	r.cfg = Config{Addr: p.Addr, DatabaseURL: r.DSN, Data: filepath.Join(p.Dir, "data"), SetupFile: filepath.Join(p.Dir, "setup.json"), ClockFile: filepath.Join(p.Dir, "clock"), Chaos: p.Chaos, Outside: &at}
@@ -308,14 +306,14 @@ func (r *Run) Season(ctx context.Context) error {
 			return fmt.Errorf("after %d days some trips are still open", n)
 		}
 		r.SimDays = n + 1
-		morning := day.Add(15 * time.Hour)
+		morning := day.Add(22 * time.Hour)
 		if err := r.settle(ctx, morning); err != nil {
 			return err
 		}
 		if err := r.World.Day(ctx, morning); err != nil {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 		}
-		if err := r.settle(ctx, day.Add(21*time.Hour)); err != nil {
+		if err := r.settle(ctx, day.Add(23*time.Hour)); err != nil {
 			return err
 		}
 		answered, err := r.World.Office(ctx)

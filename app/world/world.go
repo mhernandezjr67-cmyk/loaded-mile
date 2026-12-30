@@ -101,7 +101,7 @@ func New(dir string, seed uint64, n, days int, from time.Time) (*World, error) {
 	w := &World{Seed: seed, Dir: dir, Set: Setup(), Surprises: map[string]int{}, Handled: map[string]int{}, Letters: map[string]parts.Letter{}, byKey: map[string]*Truth{}, byTrip: map[string]*Truth{},
 		byClaim: map[string]claimRef{}, byICN: map[string]*Truth{}, jobs: map[string][]func(){}, answers: map[string][]answer{}, token: map[string]string{}, client: &http.Client{Timeout: 30 * time.Second}, now: from,
 		r: rand.New(rand.NewPCG(seed, 999)), seen: map[string]bool{}, held: map[string]int{}}
-	for _, d := range []string{"clearinghouse", "mail/clear", "sent"} {
+	for _, d := range []string{"clearinghouse", "mail/clear", "sent", "lists"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
 		}
@@ -111,6 +111,9 @@ func New(dir string, seed uint64, n, days int, from time.Time) (*World, error) {
 		return nil, err
 	}
 	w.makeTrips(n, from, days)
+	if err := WriteList(filepath.Join(dir, "lists"), from); err != nil {
+		return nil, err
+	}
 	w.house = &pretend.House{User: "loadedmile", Now: func() time.Time { return w.now }}
 	for _, t := range w.Trips {
 		w.enroll(t)
@@ -202,6 +205,19 @@ func (w *World) Start() (err error) {
 	return nil
 }
 
+// WriteList publishes this month's list of people barred from Federal programs,
+// in the columns of the real one. The one name on it works for nobody here.
+func WriteList(dir string, now time.Time) error {
+	path := filepath.Join(dir, "exclusions-"+now.Format("2006-01")+"-01.csv")
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	if err := os.WriteFile(path+".new", []byte("LASTNAME,FIRSTNAME,MIDNAME,BUSNAME,NPI,DOB,EXCLDATE,REINDATE,WVRSTATE\nMadeupson,Barred,,,,19700101,20250115,,\n"), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".new", path)
+}
+
 func (w *World) Close() {
 	if w.http != nil {
 		w.http.Close()
@@ -219,10 +235,11 @@ type Connections struct {
 	User    string `json:"user"`
 	HostKey string `json:"host_key"`
 	MailDir string `json:"mail_dir"`
+	Lists   string `json:"exclusion_lists_dir"`
 }
 
 func (w *World) Connections() Connections {
-	return Connections{Outside: w.outside, Host: "127.0.0.1", Port: w.clearing.Port, User: "loadedmile", HostKey: w.clearing.HostKey, MailDir: filepath.Join(w.Dir, "mail")}
+	return Connections{Outside: w.outside, Host: "127.0.0.1", Port: w.clearing.Port, User: "loadedmile", HostKey: w.clearing.HostKey, MailDir: filepath.Join(w.Dir, "mail"), Lists: filepath.Join(w.Dir, "lists")}
 }
 
 // Password is the made-up clearinghouse password.
@@ -262,7 +279,10 @@ func (w *World) Day(ctx context.Context, now time.Time) error {
 			f()
 		}
 	}
-	err := w.clear()
+	err := WriteList(filepath.Join(w.Dir, "lists"), now)
+	if err == nil {
+		err = w.clear()
+	}
 	if err == nil {
 		err = w.pay()
 	}
@@ -361,15 +381,15 @@ func (w *World) crews(ctx context.Context) error {
 		if !t.Cancelled {
 			for _, e := range w.chart(t) {
 				raw, _ := json.Marshal(e)
-				batch[t.Agency] = append(batch[t.Agency], raw)
+				batch[t.lead()] = append(batch[t.lead()], raw)
 			}
 		}
 		w.next++
 	}
-	for agency, list := range batch {
+	for user, list := range batch {
 		for len(list) > 0 {
 			n := min(len(list), 200)
-			if err := w.sync(ctx, agency, list[:n]); err != nil {
+			if err := w.sync(ctx, user, list[:n]); err != nil {
 				return err
 			}
 			list = list[n:]
@@ -378,14 +398,13 @@ func (w *World) crews(ctx context.Context) error {
 	return nil
 }
 
-func (w *World) sync(ctx context.Context, agency string, events []json.RawMessage) error {
-	user := agency + "-101"
+func (w *World) sync(ctx context.Context, user string, events []json.RawMessage) error {
 	for try := 0; ; try++ {
 		if w.token[user] == "" {
 			var in struct {
 				Token string `json:"token"`
 			}
-			if err := w.call(ctx, "POST", w.At.Charting+"/api/v1/sign-in", nil, map[string]string{"user_id": user, "pin": "246810", "device_id": "tablet-" + agency}, &in); err != nil {
+			if err := w.call(ctx, "POST", w.At.Charting+"/api/v1/sign-in", nil, map[string]string{"user_id": user, "pin": "246810", "device_id": "tablet-" + user[:3]}, &in); err != nil {
 				return fmt.Errorf("tablet sign-in: %w", err)
 			}
 			w.token[user] = in.Token
@@ -510,9 +529,9 @@ func (t *Truth) card(i int) string {
 func (w *World) chart(t *Truth) []chart.Event {
 	loc, _ := time.LoadLocation("America/Chicago")
 	d := at(t.Day)
-	start := time.Date(d.Year(), d.Month(), d.Day(), 1+(t.N%3)+3*t.Leg, t.N%60, 0, 0, loc)
+	start := time.Date(d.Year(), d.Month(), d.Day(), t.Slot, t.N%8, 0, 0, loc)
 	when := func(min int) string { return start.Add(time.Duration(min) * time.Minute).Format(time.RFC3339) }
-	s := newScript(t.Agency, t.TripID, t.Agency+"-101", start)
+	s := newScript(t.Agency, t.TripID, t.lead(), start)
 	p := t.Person
 	sex := "9919003"
 	if p.Sex == "F" {
@@ -528,7 +547,7 @@ func (w *World) chart(t *Truth) []chart.Event {
 	if !t.ALS && t.Emergency || !t.Emergency {
 		first = "9925005" // a basic crew
 	}
-	v = append(v, "crew/aaaa01/user_id", t.Agency+"-101", "crew/aaaa01/level", first, "crew/aaaa02/user_id", t.Agency+"-102", "crew/aaaa02/level", second,
+	v = append(v, "crew/aaaa01/user_id", t.lead(), "crew/aaaa01/level", first, "crew/aaaa02/user_id", t.mate(), "crew/aaaa02/level", second,
 		"times/dispatched", when(0), "times/en_route", when(1), "times/at_scene", when(8), "times/at_patient", when(10), "times/left_scene", when(20), "times/at_destination", when(38), "times/transfer_of_care", when(42), "times/available", when(50),
 		"patient/last_name", p.Last, "patient/first_name", p.First, "patient/birth_date", p.Birth, "patient/sex", sex, "patient/weight_kg", 74.5, "patient/address", p.Street, "patient/home_city", "Houston", "patient/home_state", "TX", "patient/home_zip", p.Zip, "patient/home_county", "48201", "patient/phone", p.Phone,
 		"situation/complaint", "Made-up complaint", "situation/impression", t.Dx, "situation/possible_injury", "9922001", "situation/cardiac_arrest", "3001001",
@@ -552,13 +571,13 @@ func (w *World) chart(t *Truth) []chart.Event {
 		v = append(v, "coverage/payment_method", "2601011")
 	}
 	if t.ALS {
-		v = append(v, "treatments/dddd01/time", when(13), "treatments/dddd01/procedure", "268400002", "treatments/dddd01/by", t.Agency+"-101", "treatments/dddd02/time", when(14), "treatments/dddd02/procedure", "392230005", "treatments/dddd02/by", t.Agency+"-101")
+		v = append(v, "treatments/dddd01/time", when(13), "treatments/dddd01/procedure", "268400002", "treatments/dddd01/by", t.lead(), "treatments/dddd02/time", when(14), "treatments/dddd02/procedure", "392230005", "treatments/dddd02/by", t.lead())
 	}
 	types := map[string][2]string{"residence": {"Y92.09", "4221001"}, "hospital": {"Y92.23", "4221003"}, "dialysis_center": {"Y92.538", "4221025"}, "skilled_nursing": {"Y92.12", "4221033"}}
 	v = append(v, "transport/pickup_type", types[t.From.Kind][0], "transport/pickup_name", t.From.Name, "transport/pickup_address", t.From.Address.Street, "transport/pickup_city", "Houston", "transport/pickup_state", "TX", "transport/pickup_zip", t.From.Address.Zip, "transport/pickup_county", "48201")
 	if t.Kind == "refusal" {
 		v = append(v, "transport/contact", "4227001", "transport/evaluation", "4228003", "transport/crew_outcome", "4229013", "transport/outcome", "4230009")
-		return s.set(v...).set("signatures/ffff01/signer", "4512015", "signatures/ffff01/status", "4515031", "signatures/ffff01/last_name", p.Last, "signatures/ffff01/first_name", p.First, "signatures/ffff01/time", when(16), "signatures/ffff01/reasons", []string{"4513009", "4513021"}, "signatures/ffff01/strokes", scrawl).close()
+		return s.set(v...).set("signatures/ffff01/signer", "4512015", "signatures/ffff01/status", "4515031", "signatures/ffff01/last_name", p.Last, "signatures/ffff01/first_name", p.First, "signatures/ffff01/time", when(16), "signatures/ffff01/reasons", []string{"4513009", "4513021"}, "signatures/ffff01/strokes", scrawl(t.N)).close()
 	}
 	reasons := []string{"4220001"}
 	v = append(v, "transport/contact", "4227001", "transport/evaluation", "4228001", "transport/crew_outcome", "4229001", "transport/outcome", "4230001",
@@ -572,7 +591,7 @@ func (w *World) chart(t *Truth) []chart.Event {
 		v = append(v, "mileage/odo_scene", from, "mileage/odo_destination", float64(int64(from*10+0.5)+int64(t.Miles))/10)
 	}
 	if t.Paper != "signature_late" && t.Paper != "signature_very_late" {
-		v = append(v, "signatures/ffff01/signer", "4512015", "signatures/ffff01/status", "4515031", "signatures/ffff01/last_name", p.Last, "signatures/ffff01/first_name", p.First, "signatures/ffff01/time", when(36), "signatures/ffff01/reasons", []string{"4513005", "4513019"}, "signatures/ffff01/strokes", scrawl)
+		v = append(v, "signatures/ffff01/signer", "4512015", "signatures/ffff01/status", "4515031", "signatures/ffff01/last_name", p.Last, "signatures/ffff01/first_name", p.First, "signatures/ffff01/time", when(36), "signatures/ffff01/reasons", []string{"4513005", "4513019"}, "signatures/ffff01/strokes", scrawl(t.N))
 	}
 	return s.set(v...).close()
 }

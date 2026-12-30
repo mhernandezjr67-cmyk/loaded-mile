@@ -155,6 +155,23 @@ func (a *App) hand(ctx context.Context, agency, kind, trip string, body []byte) 
 			return err
 		}
 		return a.Post.Send(ctx, l)
+	case "compliance_sent":
+		var m sentClaim
+		if err := json.Unmarshal(body, &m); err != nil {
+			return err
+		}
+		return a.Guard.Sent(m.Today, m.Claim)
+	case "compliance_done":
+		var m struct {
+			ClaimID string `json:"claim_id"`
+			Date    string `json:"date"`
+			Outcome string `json:"outcome"`
+			Paid    int64  `json:"paid_cents"`
+		}
+		if err := json.Unmarshal(body, &m); err != nil {
+			return err
+		}
+		return a.Guard.Finished(agency, m.ClaimID, m.Date, m.Outcome, m.Paid)
 	case "patient_bill":
 		if _, err := a.Patients.Bill(ctx, agency, body); err != nil {
 			return err
@@ -166,13 +183,28 @@ func (a *App) hand(ctx context.Context, agency, kind, trip string, body []byte) 
 		var st struct {
 			Status string `json:"status"`
 		}
-		if err := json.Unmarshal(raw, &st); err != nil || st.Status != "not_billable" {
+		if err := json.Unmarshal(raw, &st); err != nil || st.Status != "not_billable" && st.Status != "collections" {
+			return err
+		}
+		var b struct {
+			MessageID string `json:"message_id"`
+		}
+		if err := json.Unmarshal(body, &b); err != nil {
 			return err
 		}
 		return a.In(ctx, agency, func(t *Tx) error { // the law says no: what is left is ours to settle
 			tr, err := t.trip(trip)
 			if err != nil {
 				return err
+			}
+			if st.Status == "collections" { // the collector now looks for the new amount
+				now, err := tr.balances()
+				if err != nil {
+					return err
+				}
+				if _, err := t.book("collections:"+b.MessageID, tr.ID, "collections_changed", t.Today, "", entry{"collections", now["owed"]}, entry{"owed", -now["owed"]}); err != nil {
+					return err
+				}
 			}
 			tr.Rec.BillEnd, tr.Rec.Money = st.Status, true
 			tr.wake(t.Now)

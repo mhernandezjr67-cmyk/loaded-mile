@@ -45,6 +45,7 @@ type Truth struct {
 	Emergency       bool
 	Dx, Call        string
 	Leg             int
+	Crew, Slot      int  // which ambulance, and which hour of the day
 	NoMiles         bool // the crew forgot the miles
 	Paper           string
 	PCSDay, AuthNo  string
@@ -181,7 +182,28 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 		}
 		return pick(r, list)
 	}
+	busy := map[string]map[int]bool{} // each ambulance takes one trip an hour
+	seat := func(t *Truth) {
+		k := t.Agency + t.Day
+		if busy[k] == nil {
+			busy[k] = map[int]bool{}
+		}
+		from := 0
+		if t.Leg == 1 {
+			from = w.Trips[len(w.Trips)-1].Slot + 4 // the ride home, after four hours of dialysis
+		}
+		for slot := from; slot < 15; slot++ {
+			for crew := range crewsEach {
+				if !busy[k][slot*100+crew] && (t.Leg == 0 || slot >= from) && (t.Kind != "dialysis" || t.Leg == 1 || slot < 9) {
+					busy[k][slot*100+crew], t.Slot, t.Crew = true, slot, crew
+					return
+				}
+			}
+		}
+		panic("the made-up day is too full")
+	}
 	add := func(t *Truth) {
+		seat(t)
 		t.N = len(w.Trips) + 1
 		t.PayerPaid, t.decided, t.share, t.Asked = map[string]int64{}, map[string]int{}, map[string]int64{}, map[string]int{}
 		if len(t.Covers) > 0 {
@@ -293,3 +315,6 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 }
 
 func at(day string) time.Time { d, _ := time.Parse(time.DateOnly, day); return d }
+
+func (t *Truth) lead() string { return crewID(t.Agency, 2*t.Crew) }
+func (t *Truth) mate() string { return crewID(t.Agency, 2*t.Crew+1) }

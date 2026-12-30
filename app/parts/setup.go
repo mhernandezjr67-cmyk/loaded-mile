@@ -75,6 +75,12 @@ type Crew struct {
 	UserID string `json:"user_id"`
 	Name   string `json:"name"`
 	Level  string `json:"level"`
+
+	// The compliance part checks these before every claim.
+	BirthDate  string `json:"birth_date,omitempty"`
+	CertNumber string `json:"certificate_number,omitempty"`
+	CertFrom   string `json:"certificate_from,omitempty"`
+	CertTo     string `json:"certificate_to,omitempty"`
 }
 
 type Place struct {

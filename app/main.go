@@ -86,6 +86,12 @@ func settings(file, addr, data string) (*prove.Config, error) {
 			if err := os.WriteFile(c.SetupFile, raw, 0o600); err != nil {
 				return nil, err
 			}
+			if err := os.MkdirAll(filepath.Join(c.Data, "exclusions"), 0o700); err != nil {
+				return nil, err
+			}
+			if err := world.WriteList(filepath.Join(c.Data, "exclusions"), time.Now()); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return c, nil
@@ -98,8 +104,9 @@ func options(c *prove.Config, patients string) join.Options {
 		o.Clock, o.Stepped, o.FileEvery, o.Rest = &prove.FileClock{Path: c.ClockFile}, true, 0, 25*time.Millisecond
 		o.Workers, o.BriefDays = 6, 30
 	}
+	o.Lists = filepath.Join(c.Data, "exclusions")
 	if x := c.Outside; x != nil {
-		o.Outside, o.MailDir = x.Outside, x.MailDir
+		o.Outside, o.MailDir, o.Lists = x.Outside, x.MailDir, x.Lists
 		o.Clearing = &oa.Config{Host: x.Host, Port: x.Port, Username: x.User, PasswordEnv: prove.PasswordEnv, HostKey: x.HostKey, Inbound: "inbound", Outbound: "outbound", TimeoutSeconds: 20, Test: true}
 	}
 	return o
@@ -265,7 +272,7 @@ func proveIt(ctx context.Context, args []string) error {
 	if err := r.World.Save(filepath.Join(r.Dir, "world.json")); err != nil || ctx.Err() != nil {
 		return errors.Join(late, err)
 	}
-	rep, err := prove.Audit(ctx, r.DSN, filepath.Join(r.Dir, "world.json"))
+	rep, err := prove.Audit(ctx, r.DSN, r.Dir)
 	if err != nil {
 		return err
 	}
@@ -308,7 +315,7 @@ func audit(ctx context.Context, args []string) error {
 		}
 		dsn = d
 	}
-	rep, err := prove.Audit(ctx, dsn, filepath.Join(*dir, "world.json"))
+	rep, err := prove.Audit(ctx, dsn, *dir)
 	if err != nil {
 		return err
 	}

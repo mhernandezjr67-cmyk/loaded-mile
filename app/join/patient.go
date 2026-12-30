@@ -175,7 +175,7 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 // patientShare is what the books leave to the patient. Core also offers the
 // patient a charge no payer covered. To payments that is still a denial.
 func patientShare(bill map[string]any, a *payments.ClaimAccount) int64 {
-	n := a.OpenPatientCents + a.PatientPaidCents
+	n := a.OpenPatientCents + a.PatientPaidCents - a.PatientCreditCents
 	if cv, _ := bill["coverage"].(map[string]any); cv != nil && cv["claim_status"] == "denied" {
 		n += a.OpenDeniedCents
 	}

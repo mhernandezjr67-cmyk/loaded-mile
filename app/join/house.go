@@ -459,12 +459,16 @@ func (tr *Trip) takeClaim(q sendAsk) (*sendAnswer, error) {
 	if len(o.Rates) > 0 {
 		tr.Rec.Rates[p.PayerID] = o.Rates
 	}
-	near, err := tr.neighbours(f)
+	var before string
+	if _, err := t.one("SELECT filing_id FROM filings WHERE agency_id=$1 AND trip_id=$2 AND payer_id=$3 ORDER BY attempt DESC LIMIT 1", []any{a.AgencyID, tr.ID, p.PayerID}, &before); err != nil {
+		return nil, err
+	}
+	why, err := tr.guard(f, c, q.ClaimID, before)
 	if err != nil {
 		return nil, err
 	}
-	if stop := t.a.Guard.Review(c, near); len(stop) > 0 {
-		return refused("Compliance stopped it: %s", strings.Join(stop, " ")), nil
+	if why != "" {
+		return refused("Compliance stopped it: %s", why), nil
 	}
 	if err := tr.charge(c); err != nil {
 		return nil, err
@@ -560,6 +564,84 @@ func differs(q sendAsk, c *engine.Claim) string {
 		}
 	}
 	return ""
+}
+
+// sentClaim is what compliance hears once a claim is saved and on its way.
+type sentClaim struct {
+	Today string        `json:"today"`
+	Claim *engine.Claim `json:"claim"`
+}
+
+// guard shows one claim to the compliance part under the number the payer will
+// see. An empty answer lets it go. replaces names the claim it corrects.
+func (tr *Trip) guard(f *Facts, c *engine.Claim, id, replaces string) (string, error) {
+	t, x := tr.t, *c
+	x.ClaimID = id
+	near, err := tr.neighbours(f)
+	if err != nil {
+		return "", err
+	}
+	v, err := t.a.Guard.Review(&parts.GuardAsk{Agency: t.Agency, Trip: &f.Trip, Claim: &x, Narrative: f.Words, SignatureImage: f.Image, Replaces: replaces, Near: near, Today: t.Today})
+	if err != nil {
+		return "", err
+	}
+	ask := slices.DeleteFunc(slices.Clone(v.Ask), func(s string) bool { return slices.Contains(tr.Rec.Released, s) })
+	if len(v.Stop)+len(ask) > 0 {
+		tr.Rec.Held = ask
+		if err := tr.step("compliance", "claim.held", map[string]any{"claim_id": id, "stop": v.Stop, "ask": ask}); err != nil {
+			return "", err
+		}
+		why := strings.Join(v.Stop, " ")
+		if len(ask) > 0 {
+			why += " A person must decide: " + strings.Join(ask, " ")
+			proof, err := tr.corrects(replaces)
+			if err != nil {
+				return "", err
+			}
+			if proof != "" {
+				why += " Our records say: " + proof
+			}
+		}
+		return strings.TrimSpace(why), nil
+	}
+	tr.Rec.Held = nil
+	if len(v.Ask) > 0 { // a person let these points go; compliance keeps their name
+		if err := t.a.Guard.Release(t.Agency.AgencyID, id, tr.Rec.LetGoBy, t.Today, tr.Rec.LetGoWords); err != nil {
+			return "", err
+		}
+	}
+	n := fmt.Sprintf("sent-%s-%d", id, tr.steps)
+	return "", t.send("compliance_sent", n, tr.ID, sentClaim{t.Today, &x})
+}
+
+// corrects helps a person with compliance's question about a corrected claim:
+// could the payer pay both? It says what our records know about the first one.
+func (tr *Trip) corrects(id string) (string, error) {
+	if id == "" {
+		return "", nil
+	}
+	list, err := tr.t.filings("filing_id=$2", id)
+	if err != nil || len(list) == 0 {
+		return "", err
+	}
+	f := list[0]
+	said, err := tr.answers(f.Payer)
+	if err != nil {
+		return "", err
+	}
+	var paid int64
+	for _, a := range said {
+		for _, p := range a {
+			paid += p.PaidCents
+		}
+	}
+	switch {
+	case len(said) == 0 && slices.Contains([]string{"refused", "needs_person", "given_up", "queued"}, f.Status):
+		return "The payer never took claim " + id + ".", nil
+	case len(said) > 0 && paid == 0:
+		return "The payer decided claim " + id + " and paid nothing.", nil
+	}
+	return "", nil
 }
 
 // neighbours finds other trips that overlap this one, for the compliance check.

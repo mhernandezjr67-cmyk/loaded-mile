@@ -2,6 +2,8 @@ package parts
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -214,6 +216,7 @@ type chartDoc struct {
 		First   string  `json:"first_name"`
 		Time    string  `json:"time"`
 		Notes   string  `json:"notes"`
+		Strokes string  `json:"strokes"`
 	} `json:"signatures"`
 }
 
@@ -225,6 +228,7 @@ type Charted struct {
 	MemberID  string
 	Method    string // medicare, medicaid, insurance, self_pay or "" when nobody wrote it
 	Review    []string
+	Image     string // SHA-256 of the signature as it was drawn
 	Words     string // the crew's own words, for appeals
 	Emergency bool
 	NoRide    string // why nobody was carried, when nobody was
@@ -526,6 +530,10 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 			continue
 		}
 		t.Signature = g
+		if s.Strokes != "" {
+			h := sha256.Sum256([]byte(s.Strokes))
+			out.Image = hex.EncodeToString(h[:])
+		}
 		break
 	}
 	return out, nil

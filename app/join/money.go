@@ -737,6 +737,9 @@ func (tr *Trip) account() (*parts.CoverageQuestion, error) {
 		return nil, err
 	}
 	r.Money = false
+	if sent, err := tr.billAgain(out); err != nil || sent {
+		return nil, err
+	}
 	return nil, tr.finish(out)
 }
 
@@ -797,6 +800,9 @@ func (tr *Trip) refileDenied(out *payments.Output) error {
 			continue
 		}
 		f := list[len(list)-1]
+		if tr.Rec.Waiting == f.ID || tr.Rec.Waiting == "no "+f.ID {
+			continue
+		}
 		c, why, err := tr.claimNow(f.Cover)
 		if err != nil {
 			return err
@@ -812,6 +818,19 @@ func (tr *Trip) refileDenied(out *payments.Output) error {
 			frequency, no = "7", cc.Claim.OriginalPayerNo
 		}
 		id := engine.ClaimID(t.Agency.AgencyID, tr.ID, fmt.Sprintf("%s again %d", cc.PayerID, f.Attempt+1))
+		x, err := tr.facts()
+		if err != nil {
+			return err
+		}
+		if held, err := tr.guard(x, c, id, f.ID); err != nil {
+			return err
+		} else if held != "" {
+			tr.Rec.Waiting = f.ID // core is not told yet, so it does not start on the denial
+			if err := t.ask(tr.ID, ask{Code: "compliance_question", Subject: "filing:" + f.ID, Why: "The denied claim can be corrected and sent again. " + held, Actions: []string{"let_it_go", "do_not_send"}, Body: map[string]any{"claim_id": f.ID}}); err != nil {
+				return err
+			}
+			continue
+		}
 		f.Status = "replaced"
 		if err := joinErr(t.saveFiling(f), tr.addFiling(id, f.Core, f.Payer, f.Cover, f.Attempt+1, frequency, no, "queued", c),
 			tr.step("payments", "claim.corrected", map[string]any{"claim_id": id, "replaces": f.ID, "changes": cc.Changes})); err != nil {
@@ -846,7 +865,7 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 		return err
 	}
 	for _, f := range list {
-		if len(f.Answer) > 0 || !tr.newAnswer(f, out.State.Postings) {
+		if len(f.Answer) > 0 || r.Waiting == f.ID || !tr.newAnswer(f, out.State.Postings) {
 			continue
 		}
 		wait := ""
@@ -934,11 +953,13 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 		if err := t.exec("UPDATE filings SET answer=$3, status = CASE WHEN $4='paid' THEN 'answered' ELSE status END WHERE agency_id=$1 AND filing_id=$2", t.Agency.AgencyID, f.ID, mustJSON(a), a.Result); err != nil {
 			return err
 		}
+		if err := t.send("compliance_done", a.MessageID, tr.ID, map[string]any{"claim_id": f.ID, "date": t.Today, "outcome": a.Result, "paid_cents": a.Paid}); err != nil {
+			return err
+		}
 		if err := tr.step("payments", "answer."+a.Result, map[string]any{"claim_id": f.Core, "paid_cents": a.Paid, "why": a.DenialText}); err != nil {
 			return err
 		}
 	}
-	_ = r
 	return nil
 }
 
@@ -1128,11 +1149,6 @@ func (tr *Trip) finish(out *payments.Output) error {
 	if err := t.QueryRow(t.ctx, "SELECT count(*) FROM filings WHERE agency_id=$1 AND trip_id=$2 AND status IN ('queued','in_file','sent','received','at_payer','accepted','refused','needs_person','crossed_over') AND answer IS NULL", t.Agency.AgencyID, tr.ID).Scan(&live); err != nil {
 		return err
 	}
-	if out != nil && live == 0 && len(r.Bill) > 0 && r.CoreOutcome != "closed_by_manager" {
-		if sent, err := tr.billAgain(out, now); err != nil || sent {
-			return err
-		}
-	}
 	if owed != 0 && r.BillEnd == "open" { // patient billing has our new amount and is working it
 		tr.wake(t.Now.AddDate(0, 0, 30))
 		return nil
@@ -1163,9 +1179,25 @@ func (tr *Trip) finish(out *payments.Output) error {
 }
 
 // billAgain sends patient billing a new balance when a payer changed its answer
-// after core was done. Patient billing then asks for more, or offers a refund.
-func (tr *Trip) billAgain(out *payments.Output, now map[string]int64) (bool, error) {
+// after the patient was billed. Patient billing then asks for more, or offers a refund.
+func (tr *Trip) billAgain(out *payments.Output) (bool, error) {
 	t, r := tr.t, &tr.Rec
+	if len(r.Bill) == 0 || r.CoreOutcome == "closed_by_manager" || tr.Stage == Closed {
+		return false, nil // the patient has no bill, or a person ended the matter
+	}
+	for _, p := range out.State.Payments {
+		if p.Status == "waiting_for_deposit" && p.PaymentCents != 0 {
+			return false, nil
+		}
+	}
+	list, err := t.filings("trip_id=$2 AND status IN ('queued','in_file','sent','received','at_payer','accepted','refused','needs_person','crossed_over') AND answer IS NULL", tr.ID)
+	if err != nil || len(list) > 0 {
+		return false, err
+	}
+	now, err := tr.balances()
+	if err != nil {
+		return false, err
+	}
 	var b map[string]any
 	if err := json.Unmarshal(r.Bill, &b); err != nil {
 		return false, err

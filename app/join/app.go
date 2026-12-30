@@ -50,6 +50,7 @@ type Options struct {
 	Outside     string // the pretend outside world: eligibility, bank and mail
 	Clearing    *oa.Config
 	MailDir     string
+	Lists       string // folder with the monthly exclusion lists
 	ChartWeb    string
 	PatientSite string // address printed on statements
 	DispatchURL string // a dispatch part that runs elsewhere on this machine
@@ -110,7 +111,7 @@ func (a *App) Dial() (Clearing, error) {
 
 // Open builds every table, starts every part that runs inside, and connects them.
 func Open(ctx context.Context, o Options) (a *App, err error) {
-	a = &App{Options: o, dsn: o.DSN, houseKeys: map[string]string{}, RepeatsRefused: true, Guard: parts.BasicGuard{}}
+	a = &App{Options: o, dsn: o.DSN, houseKeys: map[string]string{}, RepeatsRefused: true}
 	defer func() {
 		if err != nil {
 			a.Close()
@@ -222,6 +223,10 @@ func Open(ctx context.Context, o Options) (a *App, err error) {
 	}
 	out := &parts.Outside{Remote: parts.Remote{URL: o.Outside}}
 	a.Cover, a.Bank, a.Post = out, out, out
+	if a.Guard, err = parts.OpenCompliance(filepath.Join(o.Data, "compliance"), o.Lists, a.Setup); err != nil {
+		return
+	}
+	a.closers = append(a.closers, func() { a.Guard.Close() }) //nolint:errcheck // each entry is on disk already
 	if a.Rules, err = parts.OpenRulebook(filepath.Join(o.Data, "rulebook")); err != nil {
 		return a, fmt.Errorf("rulebook: %w", err)
 	}

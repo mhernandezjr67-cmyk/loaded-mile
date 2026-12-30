@@ -297,6 +297,11 @@ func replacement(body []byte, claim, payerNo string) ([]byte, error) {
 }
 
 func (tr *Trip) filingAsk(f *filing, why string) error {
+	if point := "duplicate: This claim replaces " + f.ID + ". Confirm the payer will treat it as a correction, not a second bill."; f.SentOn != "" && !slices.Contains(tr.Rec.Held, point) {
+		// Compliance asks this about every claim that goes again. Ask it now, so the person answers once.
+		tr.Rec.Held = append(tr.Rec.Held, point)
+		why += " Sending it again needs your word on this: " + point
+	}
 	return tr.t.ask(tr.ID, ask{Code: "claim_stopped", Subject: "filing:" + f.ID, Why: why, Actions: []string{"fix", "resend", "give_up"}, Body: map[string]any{"claim_id": f.ID, "payer_id": f.Payer}})
 }
 
@@ -746,6 +751,21 @@ func (t *Tx) judge(list []*filing, trips map[string]*Trip, replies map[string][]
 		if box.put[last.FileName] != nil {
 			status = "in_file"
 			f.Refusals = []string{}
+			x, err := tr.facts()
+			if err != nil {
+				return nil, err
+			}
+			if held, err := tr.guard(x, last.Claim, f.ID, f.ID); err != nil {
+				return nil, err
+			} else if held != "" {
+				// Nothing leaves. The claim is made again after a person fixed the record.
+				delete(box.put, last.FileName)
+				f.Status = "needs_person"
+				if err := joinErr(t.saveFiling(f), tr.filingAsk(f, "The payer's record would correct the claim, and compliance objects: "+held), tr.save()); err != nil {
+					return nil, err
+				}
+				continue
+			}
 			if err := tr.step("claims", "claim.corrected", map[string]any{"claim_id": f.ID, "why": last.Why, "file": last.FileName}); err != nil {
 				return nil, err
 			}

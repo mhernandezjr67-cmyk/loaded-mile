@@ -128,7 +128,7 @@ func (w *World) open(ctx context.Context, t *Truth, l post) error {
 
 // QuickQMB says whether the law forbids billing this patient for covered care.
 func (t *Truth) QuickQMB() bool {
-	return len(t.Covers) > 0 && (t.Covers[0].OA == oaMedicare && t.Person.QMB || t.Covers[0].OA == oaMedicaid)
+	return len(t.Covers) > 0 && t.Payer != "ended" && (t.Covers[0].OA == oaMedicare && t.Person.QMB || t.Covers[0].OA == oaMedicaid)
 }
 
 func (w *World) signIn(ctx context.Context, l post) (string, error) {
@@ -280,6 +280,9 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return "", nil, fmt.Errorf("a question about trip %s, which never happened", k.TripID)
 	}
 	asked := 0
+	if t != nil && k.Code == "claim_stopped" && t.Covers[0].LateUntil != "" {
+		return "", nil, nil // the payer has not loaded the member yet; look again tomorrow
+	}
 	if t != nil {
 		t.Asked[k.From+" "+k.Code]++
 		asked = t.Asked[k.From+" "+k.Code]
@@ -318,7 +321,7 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return say("biller", "separate", "")
 	case "core claim_rejected":
 		if asked < 3 {
-			return say("biller", "resend", "")
+			return say("biller", "resend", "The payer paid nothing on the first claim.")
 		}
 		return say("approver", "close", "The claim was refused each time.")
 	case "core unexpected_answer", "core chart_changed":
@@ -349,8 +352,14 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return say("approver", "approve", "Agreed.")
 	case "patients payer_pending":
 		return "", nil, nil
+	case "books compliance_question":
+		return say("biller", "let_it_go", "The payer paid nothing on the first claim.")
 	case "books claim_stopped":
 		return w.fixClaim(t, k, asked)
+	case "books balance_left":
+		if k.AmountCents > 0 {
+			return say("approver", "write_off", "The payer will not pay and the patient may not be billed.")
+		}
 	case "books paid_too_much":
 		return say("biller", "done", "")
 	}
@@ -400,7 +409,10 @@ func (w *World) fixClaim(t *Truth, k work, asked int) (string, *reply, error) {
 	if t.NoMiles {
 		fix["mileage"] = map[string]any{"charted_miles": json.Number(fmt.Sprintf("%d.%d", t.Miles/10, t.Miles%10))}
 	}
-	return "biller", &reply{Action: "fix", Words: "Asked the crew.", Fix: fix}, nil
+	if t.Payer == "door_name" && len(t.Covers) > 0 { // the patient married and the chart has the old name
+		fix["patient"] = map[string]any{"last_name": t.Covers[0].Name}
+	}
+	return "biller", &reply{Action: "fix", Words: "Asked the crew and the patient.", Fix: fix}, nil
 }
 
 // Stages counts one agency's trips by stage, as its own page shows them.

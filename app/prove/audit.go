@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"loadedmile/app/world"
+	compliance "loadedmile/compliance/engine"
 )
 
 // The audit reads the program's tables with plain SQL and uses none of the
@@ -114,8 +116,8 @@ func (r *Report) Print(w io.Writer) {
 }
 
 // Audit compares the program's books with the outside world's.
-func Audit(ctx context.Context, dsn, worldFile string) (*Report, error) {
-	raw, err := os.ReadFile(worldFile)
+func Audit(ctx context.Context, dsn, dir string) (*Report, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "world.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +131,7 @@ func Audit(ctx context.Context, dsn, worldFile string) (*Report, error) {
 	}
 	defer c.Close(ctx) //nolint:errcheck // it only read
 	r := &Report{Outcomes: map[string]int{}, Money: map[string]int64{}, Ways: map[string]int{}, Questions: w.Handled, People: map[string]any{}, Agency: map[string]map[string]any{}, Trips: len(w.Trips)}
-	a := &auditor{c: c, r: r, w: &w, truth: map[string]*world.Truth{}}
+	a := &auditor{log: filepath.Join(dir, "data", "compliance"), c: c, r: r, w: &w, truth: map[string]*world.Truth{}}
 	for _, t := range w.Trips {
 		a.truth[t.Agency+"/"+t.TripID] = t
 		for _, x := range []string{"payer: " + t.Payer, "patient: " + t.Patient, "second payer: " + t.Second, "paper: " + t.Paper, "deposit: " + t.DepositTrouble} {
@@ -138,7 +140,7 @@ func Audit(ctx context.Context, dsn, worldFile string) (*Report, error) {
 			}
 		}
 	}
-	for _, f := range []func(context.Context) error{a.trips, a.money, a.claims, a.parts, a.people, a.apart} {
+	for _, f := range []func(context.Context) error{a.trips, a.money, a.claims, a.compliance, a.parts, a.people, a.apart} {
 		if err := f(ctx); err != nil {
 			return nil, err
 		}
@@ -147,6 +149,7 @@ func Audit(ctx context.Context, dsn, worldFile string) (*Report, error) {
 }
 
 type auditor struct {
+	log   string // the compliance part's folder
 	c     *pgx.Conn
 	r     *Report
 	w     *world.World
@@ -245,6 +248,20 @@ func (a *auditor) money(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
+	back := map[string]int64{} // what went back onto patients' cards; the test card network is inside patient billing
+	var backSum int64
+	if err := a.each(ctx, "SELECT trip_id, sum(amount_cents)::bigint FROM patients.ledger WHERE agency_id=current_setting('app.agency_id') AND kind='refund' GROUP BY 1", func(g string, scan func(...any) error) error {
+		var id string
+		var cents int64
+		if err := scan(&id, &cents); err != nil {
+			return err
+		}
+		back[g+"/"+id] = cents
+		backSum += cents
+		return nil
+	}); err != nil {
+		return err
+	}
 	owed, zero, paid, cards, off := []string{}, []string{}, []string{}, []string{}, []string{}
 	var paidSum, cardSum, refunds int64
 	for k, t := range a.truth {
@@ -265,8 +282,11 @@ func (a *auditor) money(ctx context.Context) error {
 		if got := b["payer_cash_due"]; got != payers {
 			paid = append(paid, fmt.Sprintf("%s: payers paid %s, the books say %s", k, dollars(payers), dollars(got)))
 		}
-		if got := b["card_payments"]; got != t.PatientPaid {
-			cards = append(cards, fmt.Sprintf("%s: the patient paid %s, the books say %s", k, dollars(t.PatientPaid), dollars(got)))
+		if got := b["card_payments"]; got != t.PatientPaid-back[k] {
+			cards = append(cards, fmt.Sprintf("%s: the patient paid %s and got back %s, the books say %s", k, dollars(t.PatientPaid), dollars(back[k]), dollars(got)))
+		}
+		if back[k] > t.PatientPaid {
+			cards = append(cards, k+": the patient got back more than they paid")
 		}
 		if got := -b["bank"]; got != t.Refunded {
 			cards = append(cards, fmt.Sprintf("%s: refunds of %s left, the payer got %s", k, dollars(got), dollars(t.Refunded)))
@@ -280,7 +300,7 @@ func (a *auditor) money(ctx context.Context) error {
 	a.r.check("Nothing is owed on any closed trip", owed, "every balance is zero")
 	a.r.check("Every trip's entries add up to zero", append(zero, off...), "charge = payers + patients + contract + write-offs + collections, trip by trip")
 	a.r.check("Payer money matches the payers' own records, trip by trip", paid, "%s paid", dollars(paidSum))
-	a.r.check("Patient money and refunds match, trip by trip", cards, "%s by card, %s refunded to payers", dollars(cardSum), dollars(refunds))
+	a.r.check("Patient money and refunds match, trip by trip", cards, "%s by card, %s of it put back, %s refunded to payers", dollars(cardSum), dollars(backSum), dollars(refunds))
 
 	// The bank, by agency.
 	bank, unmatched := []string{}, []string{}
@@ -394,6 +414,50 @@ func (a *auditor) claims(ctx context.Context) error {
 	return nil
 }
 
+// compliance reads that part's own log, which shows any line that was changed.
+func (a *auditor) compliance(context.Context) error {
+	v, err := compliance.Verify(a.log, compliance.VerifyIn{})
+	if err != nil {
+		return err
+	}
+	bad := []string{}
+	for _, p := range v.Problems {
+		bad = append(bad, p.Where+": "+p.Why)
+	}
+	raw, err := os.Open(filepath.Join(a.log, "log.jsonl"))
+	if err != nil {
+		return err
+	}
+	defer raw.Close()
+	checked, sent := map[string]bool{}, map[string]bool{}
+	d := json.NewDecoder(raw)
+	for d.More() {
+		var e struct {
+			Action string
+			Agency string `json:"agency_id"`
+			Claim  string `json:"claim_id"`
+		}
+		if err := d.Decode(&e); err != nil {
+			return err
+		}
+		switch e.Action {
+		case "claim_checked":
+			checked[e.Agency+"/"+e.Claim] = true
+		case "claim_sent":
+			sent[e.Agency+"/"+e.Claim] = true
+		}
+	}
+	for k, t := range a.truth {
+		for _, c := range t.Taken {
+			if id := t.Agency + "/" + c.ClaimID; !checked[id] || !sent[id] {
+				bad = append(bad, fmt.Sprintf("%s: claim %s went out without a pass", k, c.ClaimID))
+			}
+		}
+	}
+	a.r.check("Compliance passed every claim before a payer got it, and its log is unbroken", bad, "%d log lines, %d claims passed", v.Entries, len(sent))
+	return nil
+}
+
 // parts holds core's and patient billing's own records against ours.
 func (a *auditor) parts(ctx context.Context) error {
 	core, pat := []string{}, []string{}
@@ -416,6 +480,9 @@ func (a *auditor) parts(ctx context.Context) error {
 			return err
 		}
 		var net int64
+		if back != nil {
+			net += *back // compare what was paid in; refunds are checked against the books
+		}
 		if paid != nil {
 			net -= *paid
 		}

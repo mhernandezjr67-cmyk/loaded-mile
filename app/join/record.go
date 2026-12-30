@@ -46,17 +46,22 @@ type Record struct {
 	Shown    map[string]payments.Proposal `json:"shown,omitempty"`
 	Decide   []payments.Decision          `json:"decide,omitempty"` // a person's answers the payments part has not seen yet
 
-	Money     bool              `json:"money,omitempty"`     // something about money changed
-	Rechecked []string          `json:"rechecked,omitempty"` // denials for which we asked the payer again who is covered
-	Letters   []string          `json:"letters,omitempty"`   // appeals sent
-	LetterOn  string            `json:"letter_on,omitempty"` // when the last one left
-	Terms     int               `json:"terms,omitempty"`     // how often the terms were posted
-	Disputed  map[string]string `json:"disputed,omitempty"`  // short payments we wrote to the payer about, and when
-	Bill      json.RawMessage   `json:"bill,omitempty"`      // the last balance patient billing got
-	Bills     int               `json:"bills,omitempty"`     // how many of them came from these books and not from core
-	BillEnd   string            `json:"bill_end,omitempty"`  // what patient billing made of the last one of ours
-	HandOff   int64             `json:"hand_off_cents,omitempty"`
-	SelfPay   bool              `json:"self_pay,omitempty"`
+	Money      bool              `json:"money,omitempty"`     // something about money changed
+	Rechecked  []string          `json:"rechecked,omitempty"` // denials for which we asked the payer again who is covered
+	Held       []string          `json:"held,omitempty"`      // what compliance wants a person to decide
+	Released   []string          `json:"released,omitempty"`  // what a person let go
+	LetGoBy    string            `json:"let_go_by,omitempty"`
+	LetGoWords string            `json:"let_go_words,omitempty"`
+	Waiting    string            `json:"waiting,omitempty"`   // a corrected claim that waits for compliance's question
+	Letters    []string          `json:"letters,omitempty"`   // appeals sent
+	LetterOn   string            `json:"letter_on,omitempty"` // when the last one left
+	Terms      int               `json:"terms,omitempty"`     // how often the terms were posted
+	Disputed   map[string]string `json:"disputed,omitempty"`  // short payments we wrote to the payer about, and when
+	Bill       json.RawMessage   `json:"bill,omitempty"`      // the last balance patient billing got
+	Bills      int               `json:"bills,omitempty"`     // how many of them came from these books and not from core
+	BillEnd    string            `json:"bill_end,omitempty"`  // what patient billing made of the last one of ours
+	HandOff    int64             `json:"hand_off_cents,omitempty"`
+	SelfPay    bool              `json:"self_pay,omitempty"`
 
 	CoreOutcome string `json:"core_outcome,omitempty"`
 	ClosedBy    string `json:"closed_by,omitempty"`
@@ -162,6 +167,7 @@ type Facts struct {
 	engine.Trip
 	Phone   string
 	Words   string
+	Image   string
 	Review  []string
 	NoRide  string
 	Unknown []string // payers that are not on the agency's list
@@ -177,7 +183,7 @@ func (tr *Trip) facts() (*Facts, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Review: c.Review, NoRide: c.NoRide}
+	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Image: c.Image, Review: c.Review, NoRide: c.NoRide}
 	t := &f.Trip
 	if b := r.Booking; b != nil {
 		if t.Necessity.Reason == "" {

@@ -157,6 +157,17 @@ func (a *App) answerCore(ctx context.Context, agency, id string, who *parts.Pers
 			return err
 		}
 	}
+	if tasks[i].Reason == "claim_rejected" && r.Action == "resend" { // sending it again lets go what compliance asked about
+		if err := a.In(ctx, agency, func(t *Tx) error {
+			tr, err := t.trip(tasks[i].TripID)
+			if err != nil || tr == nil || len(tr.Rec.Held) == 0 {
+				return err
+			}
+			return joinErr(tr.letGo(who.Name, r.Words), tr.save())
+		}); err != nil {
+			return err
+		}
+	}
 	err = a.Core.Act(ctx, agency, tasks[i].TripID, user, who.Name, role, r.Action, form)
 	if status, code, text, ok := core.Refused(err); ok {
 		return &parts.Refused{Status: status, Code: code, Text: text}
@@ -316,10 +327,43 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			}
 			tr.Rec.Changed = tr.Rec.Changed || tr.Stage == Preparing
 			if body.ClaimID != "" { // the claim was never taken by a payer, so it may go again
+				if err := tr.letGo(who.Name, r.Words); err != nil {
+					return err
+				}
+				list, err := t.filings("filing_id=$2", body.ClaimID)
+				if err != nil || len(list) == 0 {
+					return joinErr(err, errors.New("no such claim"))
+				}
+				c, _, err := tr.claimNow(list[0].Cover)
+				if err != nil {
+					return err
+				}
+				if c != nil { // otherwise the claims rules say why, when the file is made
+					x, err := tr.facts()
+					if err != nil {
+						return err
+					}
+					again := ""
+					if list[0].SentOn != "" {
+						again = body.ClaimID
+					}
+					if held, err := tr.guard(x, c, body.ClaimID, again); err != nil {
+						return err
+					} else if held != "" {
+						return no("compliance", "Compliance holds it. %s", held)
+					}
+				}
 				if err := t.exec("UPDATE filings SET status='queued', flow=NULL, refusals='{}' WHERE agency_id=$1 AND filing_id=$2 AND status='needs_person'", agency, body.ClaimID); err != nil {
 					return err
 				}
 			}
+		case "let_it_go":
+			tr.Rec.Money, tr.Rec.Waiting = true, ""
+			if err := tr.letGo(who.Name, r.Words); err != nil {
+				return err
+			}
+		case "do_not_send":
+			tr.Rec.Money, tr.Rec.Waiting = true, "no "+body.ClaimID
 		case "give_up":
 			if !who.Can("write_off") {
 				return &parts.Refused{Status: 403, Code: "not_approver", Text: "Giving up a claim takes an approver."}
@@ -381,4 +425,14 @@ func (t *Tx) knownAs(trip, payer string) (id string, err error) {
 	_, err = t.one(`SELECT coalesce((SELECT b.filing_id FROM filings b WHERE b.agency_id=f.agency_id AND b.trip_id=f.trip_id AND f.status='crossed_over' AND b.cover=f.cover-1 ORDER BY b.attempt DESC LIMIT 1), f.filing_id)
 		FROM filings f WHERE f.agency_id=$1 AND f.trip_id=$2 AND f.payer_id=$3 ORDER BY f.attempt DESC LIMIT 1`, []any{t.Agency.AgencyID, trip, payer}, &id)
 	return
+}
+
+// letGo notes that a person decided the points compliance held.
+func (tr *Trip) letGo(who, words string) error {
+	if len(tr.Rec.Held) == 0 {
+		return nil
+	}
+	points := tr.Rec.Held
+	tr.Rec.Released, tr.Rec.Held, tr.Rec.LetGoBy, tr.Rec.LetGoWords = append(tr.Rec.Released, points...), nil, who, words
+	return tr.step(who, "compliance.let_go", map[string]any{"points": points, "words": words})
 }

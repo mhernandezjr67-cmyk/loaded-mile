@@ -68,4 +68,7 @@ func (s *script) close() []chart.Event {
 	return slices.Clone(s.events)
 }
 
-const scrawl = "80,600 140,320 200,640 260,300 330,620 380,420 450,610 520,380 600,600;640,560 720,540 820,570 930,520"
+// scrawl draws a signature. No two people, and no two trips, draw quite the same.
+func scrawl(n int) string {
+	return fmt.Sprintf("80,%d 140,%d 200,%d 260,%d 330,620 380,420 450,610 520,380 600,600;640,560 720,540 820,570 930,520", 500+n%97, 300+n%89, 600+n%83, 300+n/97%79)
+}

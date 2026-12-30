@@ -41,6 +41,15 @@ const (
 	oaSupplement = "T0006"
 )
 
+const crewsEach = 12
+
+var (
+	crewFirst = []string{"Jude", "Tilda", "Rosa", "Seth", "Ngozi", "Emil"}
+	crewLast  = []string{"Okafor", "Lindqvist", "Amador", "Pruitt"}
+)
+
+func crewID(agency string, i int) string { return fmt.Sprintf("%s-%d", agency, 101+i) }
+
 // Setup writes the made-up agencies the program starts with.
 func Setup() *parts.Setup {
 	s := &parts.Setup{MadeUp: true, Sender: parts.Sender{ID: "LOADEDMILE", Name: "LOADED MILE BILLING", ContactName: "TEST DESK", ContactPhone: "5550100100"}}
@@ -68,8 +77,13 @@ func Setup() *parts.Setup {
 			{PayerID: "SUP", Name: "Pelican Medicare Supplement", Kind: engine.MedicareSupp, OfficeAllyID: oaSupplement, RemitIDs: []string{"R0006"}, PayDays: 30, AppealDays: 180, FilingDays: 365, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
 				InNetwork: yes, AuthNonEmergency: no, PCSNonEmergency: no, ContractID: "SUP-2026", FilingCode: "CI"},
 		}
-		for i, c := range [][2]string{{"Jude Okafor", "paramedic"}, {"Tilda Lindqvist", "emt"}, {"Rosa Amador", "paramedic"}, {"Seth Pruitt", "emt"}} {
-			g.Crew = append(g.Crew, parts.Crew{UserID: fmt.Sprintf("%s-10%d", a.id, i+1), Name: c[0], Level: c[1]})
+		for i := range 2 * crewsEach { // a paramedic and an EMT on every ambulance
+			level, no := "paramedic", "P"
+			if i%2 == 1 {
+				level, no = "emt", "E"
+			}
+			g.Crew = append(g.Crew, parts.Crew{UserID: crewID(a.id, i), Name: crewFirst[i%len(crewFirst)] + " " + crewLast[i/len(crewFirst)], Level: level,
+				BirthDate: fmt.Sprintf("%d-0%d-15", 1975+i, 1+i%9), CertNumber: fmt.Sprintf("%s-%s-%03d", no, a.id, i+1), CertFrom: "2024-01-01", CertTo: "2029-12-31"})
 		}
 		for i, p := range []struct{ kind, name, street, zip string }{
 			{"hospital", "St. Brendan Medical Center", "4100 Heron Bay Ln", "77030"}, {"hospital", "Lakeshore General Hospital", "900 Cutwater Dr", "77058"}, {"hospital", "Mercy Pointe Hospital", "15 Bluebonnet Sq", "77004"},
