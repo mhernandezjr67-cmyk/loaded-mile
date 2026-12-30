@@ -1,0 +1,12 @@
+{
+  "charting": {
+    "build": [
+      {"run": ["go", "build", "-trimpath", "-o", "web/chart.wasm", "./wasm"], "env": {"GOOS": "js", "GOARCH": "wasm"}},
+      {"copy": ["{goroot}/lib/wasm/wasm_exec.js", "web/wasm_exec.js"]}
+    ],
+    "processes": [{"package": ".", "args": ["-addr", "{addr}", "-data", "{data}"], "health": "/"}]
+  },
+  "patients": {
+    "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "env": {"SITE_URL": "{url:patients}"}, "health": "/v1/health"}]
+  }
+}

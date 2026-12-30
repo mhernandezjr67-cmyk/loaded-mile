@@ -99,9 +99,18 @@ func TestBackupAndRestore(t *testing.T) {
 		t.Fatal("public key differs")
 	}
 	st := Store{Dir: filepath.Join(dir, "backups")}
-	m, err := st.Make(ctx, srv, public, "by-hand")
+	data := filepath.Join(dir, "data")
+	stop := liveSQLite(t, filepath.Join(data, "charting", "charts.db"))
+	if err := os.WriteFile(filepath.Join(data, "charting", "scan.txt"), []byte("made-up zebra document"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := st.Make(ctx, srv, data, public, "by-hand")
 	if err != nil {
 		t.Fatal(err)
+	}
+	stop()
+	if len(m.Folders) != 1 || m.Folders[0].Rows["charts.db: event"] < 100 || len(m.Folders[0].Files) != 2 {
+		t.Fatalf("the part's own files: %+v", m.Folders)
 	}
 	if n := m.Databases[0].Contents.Tables["public.claims"].Rows; n != 2000 {
 		t.Fatalf("counted %d claims: separated agencies must not hide rows from a backup", n)
@@ -123,7 +132,7 @@ func TestBackupAndRestore(t *testing.T) {
 		}
 		return nil
 	})
-	if !res.OK || res.Rows != 2052 {
+	if !res.OK || res.Rows != 2052+m.Folders[0].Rows["charts.db: event"] || res.Files != 2 {
 		t.Fatalf("restore test: %+v", res)
 	}
 
@@ -201,10 +210,19 @@ func TestBackupAndRestore(t *testing.T) {
 			t.Errorf("%+v", r)
 		}
 	})
+	t.Run("a damaged document is caught", func(t *testing.T) {
+		bad := m
+		f := m.Folders[0]
+		f.Files = map[string]string{"scan.txt": f.Files["scan.txt"], "charts.db": "0000"}
+		bad.Folders = []Folder{f}
+		if r := st.Rehearse(ctx, bad, key, srv.Bin, dirFor(t), nil); r.OK || !strings.Contains(r.Error, "charts.db is not the same") {
+			t.Errorf("%+v", r)
+		}
+	})
 	t.Run("a stopped backup leaves nothing", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
 		defer cancel()
-		if _, err := st.Make(ctx, srv, public, "by-hand"); err == nil {
+		if _, err := st.Make(ctx, srv, data, public, "by-hand"); err == nil {
 			t.Skip("finished before it could be stopped")
 		}
 		ents, _ := os.ReadDir(st.Dir)
@@ -212,6 +230,38 @@ func TestBackupAndRestore(t *testing.T) {
 			t.Errorf("left behind: %v", ents)
 		}
 	})
+}
+
+// liveSQLite writes to a SQLite file without pause, as a busy part would.
+func liveSQLite(t *testing.T, path string) (stop func()) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openSQLite(path, "rwc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`pragma journal_mode=wal; create table event(n integer primary key, body text)`); err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		if _, err := db.Exec(`insert into event(body) values ('made-up zebra chart')`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-end:
+				return
+			default:
+				_, _ = db.Exec(`insert into event(body) values ('made-up zebra chart')`)
+			}
+		}
+	}()
+	return func() { close(end); <-done; db.Close() }
 }
 
 func dirFor(t *testing.T) string {

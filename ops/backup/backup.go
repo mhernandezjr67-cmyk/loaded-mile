@@ -37,6 +37,7 @@ type Manifest struct {
 	Server    string    `json:"server"` // PostgreSQL version
 	Roles     File      `json:"roles"`
 	Databases []Dump    `json:"databases"`
+	Folders   []Folder  `json:"folders,omitempty"`
 	Reason    string    `json:"reason"` // schedule, before-update, by-hand
 }
 
@@ -131,9 +132,20 @@ func (c *counter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// seal runs a program and encrypts what it prints straight to a file, so patient
-// data is never on the disk unencrypted.
+// seal runs a program and encrypts what it prints straight to a file, so a
+// database dump is never on the disk unencrypted.
 func seal(ctx context.Context, path, public string, cmd *exec.Cmd) (File, error) {
+	return sealWith(ctx, path, public, func(w io.Writer) error {
+		var said strings.Builder
+		cmd.Stdout, cmd.Stderr = w, &limited{w: &said, left: 2000}
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("%s failed: %w: %s", filepath.Base(cmd.Path), err, firstLine(said.String()))
+		}
+		return nil
+	})
+}
+
+func sealWith(ctx context.Context, path, public string, write func(io.Writer) error) (File, error) {
 	to, err := age.ParseX25519Recipient(public)
 	if err != nil {
 		return File{}, fmt.Errorf("the backup public key is not valid: %w", err)
@@ -148,10 +160,8 @@ func seal(ctx context.Context, path, public string, cmd *exec.Cmd) (File, error)
 	if err != nil {
 		return File{}, err
 	}
-	var said strings.Builder
-	cmd.Stdout, cmd.Stderr = enc, &limited{w: &said, left: 2000}
-	if err := cmd.Run(); err != nil {
-		return File{}, fmt.Errorf("%s failed: %w: %s", filepath.Base(cmd.Path), err, firstLine(said.String()))
+	if err := write(enc); err != nil {
+		return File{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return File{}, err
@@ -195,8 +205,8 @@ func tool(ctx context.Context, bin, name, addr string, args ...string) (*exec.Cm
 	return cmd, nil
 }
 
-// Make backs up every database. A half-made backup is never left looking whole.
-func (s Store) Make(ctx context.Context, srv *pg.Server, public, reason string) (m Manifest, err error) {
+// Make backs up every database and every part's own files under data. A half-made backup is never left looking whole.
+func (s Store) Make(ctx context.Context, srv *pg.Server, data, public, reason string) (m Manifest, err error) {
 	start := time.Now()
 	m = Manifest{ID: start.UTC().Format(stamp), At: start.UTC(), Reason: reason}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
@@ -206,9 +216,6 @@ func (s Store) Make(ctx context.Context, srv *pg.Server, public, reason string) 
 	dbs, err := srv.Databases(ctx)
 	if err != nil {
 		return m, err
-	}
-	if len(dbs) == 0 {
-		return m, errors.New("there are no databases to back up yet")
 	}
 	tmp, err := os.MkdirTemp(s.Dir, "partial-")
 	if err != nil {
@@ -227,12 +234,19 @@ func (s Store) Make(ctx context.Context, srv *pg.Server, public, reason string) 
 		return m, err
 	}
 	for _, db := range dbs {
-		d, v, err := one(ctx, srv, tmp, db, public)
-		if err != nil {
-			return m, fmt.Errorf("database %s: %w", db, err)
+		d, v, e := one(ctx, srv, tmp, db, public)
+		if e != nil {
+			return m, fmt.Errorf("database %s: %w", db, e)
 		}
 		m.Server = v
 		m.Databases = append(m.Databases, d)
+	}
+	if m.Folders, err = folders(ctx, data, tmp, public); err != nil {
+		return m, err
+	}
+	if len(m.Databases)+len(m.Folders) == 0 {
+		err = errors.New("there is nothing to back up yet")
+		return m, err
 	}
 	m.Took = time.Since(start).Round(time.Millisecond).String()
 	b, err := json.MarshalIndent(m, "", " ")
@@ -598,6 +612,7 @@ type Result struct {
 	Took   string    `json:"took"`
 	Rows   int64     `json:"rows"`
 	Tables int       `json:"tables"`
+	Files  int       `json:"files"`
 	Error  string    `json:"error,omitempty"`
 }
 
@@ -642,6 +657,16 @@ func (s Store) Rehearse(ctx context.Context, m Manifest, key, bin, dir string, u
 		}
 		for _, t := range d.Contents.Tables {
 			res.Rows += t.Rows
+			res.Tables++
+		}
+	}
+	for _, f := range m.Folders {
+		if err := s.Unpack(ctx, m, f, key, filepath.Join(tmp, "files", f.Part)); err != nil {
+			return fail(fmt.Errorf("the files of %s: %w", f.Part, err))
+		}
+		res.Files += len(f.Files)
+		for _, n := range f.Rows {
+			res.Rows += n
 			res.Tables++
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,8 +129,8 @@ func (r *Runner) Update(ctx context.Context, ref string) (u Update, err error) {
 	r.say("Switching to %s", id)
 	away := time.Now()
 	r.stopParts(r.live())
-	job := &updating{To: id, Frozen: map[string]string{}}
 	tag := fmt.Sprint(time.Now().UnixMilli())
+	job := &updating{To: id, Frozen: map[string]string{}, Files: r.path("aside", "before-"+tag)}
 	for _, db := range dbs {
 		job.Frozen[db] = db + "_before_" + tag
 	}
@@ -143,6 +144,9 @@ func (r *Runner) Update(ctx context.Context, ref string) (u Update, err error) {
 		if err := backup.Freeze(ctx, r.srv, db, job.Frozen[db]); err != nil {
 			return u, r.undo(ctx, "the data could not be set aside: "+plain(err))
 		}
+	}
+	if err := backup.CopyFolder(ctx, r.path("data"), job.Files); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return u, r.undo(ctx, "the files could not be set aside: "+plain(err))
 	}
 	units, _, err := r.release(ctx, id, r.srv, false)
 	if err != nil {
@@ -253,6 +257,15 @@ func (r *Runner) undo(ctx context.Context, why string) error {
 		}
 		kept = append(kept, k)
 	}
+	if _, err := os.Stat(job.Files); err == nil && job.Files != "" {
+		k, err := backup.SwapFolder(r.path("data"), job.Files, r.path("aside"))
+		if err != nil {
+			return fail("the files could not be put back", err)
+		}
+		if k != "" {
+			kept = append(kept, k)
+		}
+	}
 	if err := r.again(ctx); err != nil {
 		return fail("the old version could not be started", err)
 	}
@@ -269,6 +282,9 @@ func (r *Runner) undo(ctx context.Context, why string) error {
 func (r *Runner) dropFrozen(job *updating) {
 	if job == nil {
 		return
+	}
+	if job.Files != "" {
+		_ = os.RemoveAll(job.Files)
 	}
 	for _, f := range job.Frozen {
 		_ = r.srv.Exec(r.ctx, "postgres", `drop database if exists "`+strings.ReplaceAll(f, `"`, `""`)+`" with (force)`)
@@ -321,6 +337,12 @@ func (r *Runner) trial(ctx context.Context, id, old string, dbs []string) error 
 	if err := backup.Copy(ctx, r.srv, srv, dbs); err != nil {
 		return err
 	}
+	parts, _ := os.ReadDir(r.path("data"))
+	for _, p := range parts {
+		if err := backup.CopyFolder(ctx, r.path("data", p.Name()), filepath.Join(srv.Dir, "data-"+p.Name())); err != nil {
+			return err
+		}
+	}
 	if err := r.tryOut(ctx, id, srv); err != nil {
 		return err
 	}
@@ -341,6 +363,9 @@ func (r *Runner) tryOut(ctx context.Context, id string, srv *pg.Server) error {
 		return err
 	}
 	for _, u := range units {
+		if err := u.prepare(ctx, r.StartMax); err != nil {
+			return fmt.Errorf("%s: %w", u.Name, err)
+		}
 		cmd, exited, err := u.launch()
 		if err != nil {
 			return fmt.Errorf("%s could not be started: %w", u.Name, err)

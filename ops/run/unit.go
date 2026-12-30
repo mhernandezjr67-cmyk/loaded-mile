@@ -114,6 +114,21 @@ func partEnv(p parts.Process, port int, db, data string, urls map[string]string,
 	return env
 }
 
+// prepare runs the part's setup command, if it has one.
+func (u *unit) prepare(ctx context.Context, longest time.Duration) error {
+	if len(u.Setup) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, longest)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, u.bin, u.Setup...)
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = u.dir, u.env, u.log, u.log, 2*time.Second
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s: %w. Its log has the reason", strings.Join(u.Setup, " "), err)
+	}
+	return nil
+}
+
 // launch starts the program once. The returned channel closes when it has ended.
 func (u *unit) launch() (*exec.Cmd, chan struct{}, error) {
 	cmd := exec.Command(u.bin, u.Args...)
@@ -318,6 +333,9 @@ func (r *Runner) keep(ctx context.Context, u *unit) {
 // once runs the part a single time and says why it ended.
 func (r *Runner) once(ctx context.Context, u *unit, working func()) (why string) {
 	u.set(Starting, "")
+	if err := u.prepare(ctx, r.StartMax); err != nil {
+		return "it could not prepare its database: " + plain(err)
+	}
 	cmd, exited, err := u.launch()
 	if err != nil {
 		return "it could not be started: " + plain(err)
@@ -393,6 +411,63 @@ func plain(err error) string {
 	return s
 }
 
+// Steps does what a part needs before it can be built.
+func Steps(ctx context.Context, dir string, steps []parts.Step) error {
+	root := ""
+	fix := func(s string) (string, error) {
+		if strings.Contains(s, "{goroot}") && root == "" {
+			b, err := exec.CommandContext(ctx, "go", "env", "GOROOT").Output()
+			if err != nil {
+				return "", err
+			}
+			root = strings.TrimSpace(string(b))
+		}
+		return filepath.FromSlash(strings.ReplaceAll(s, "{goroot}", root)), nil
+	}
+	for _, s := range steps {
+		if len(s.Copy) == 2 {
+			from, err := fix(s.Copy[0])
+			if err != nil {
+				return err
+			}
+			b, err := os.ReadFile(from)
+			if err == nil {
+				err = os.WriteFile(filepath.Join(dir, filepath.FromSlash(s.Copy[1])), b, 0o644)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if len(s.Run) > 0 {
+			cmd := exec.CommandContext(ctx, s.Run[0], s.Run[1:]...)
+			cmd.Dir, cmd.Env = dir, append(os.Environ(), "GOWORK=off", "GOFLAGS=-mod=readonly")
+			for k, v := range s.Env {
+				cmd.Env = append(cmd.Env, k+"="+v)
+			}
+			if b, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("%s: %s", s.Run[0], shortened(b))
+			}
+		}
+	}
+	return nil
+}
+
+func shortened(b []byte) string {
+	said, _ := leaks.Clean(strings.Join(strings.Fields(string(b[:min(len(b), 600)])), " "))
+	return said
+}
+
+// compile checks that a part made only of commands builds.
+func compile(ctx context.Context, src, name string) error {
+	cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "./...")
+	cmd.Dir = filepath.Join(src, name)
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=-mod=readonly")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("it does not build: %s", shortened(b))
+	}
+	return nil
+}
+
 // build compiles the programs of a release.
 func build(ctx context.Context, src, bin string, list []parts.Process) map[string]error {
 	out := map[string]error{}
@@ -411,8 +486,7 @@ func build(ctx context.Context, src, bin string, list []parts.Process) map[strin
 		cmd.Dir = filepath.Join(src, filepath.FromSlash(p.Module))
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=-mod=readonly")
 		if b, err := cmd.CombinedOutput(); err != nil {
-			said, _ := leaks.Clean(strings.Join(strings.Fields(string(b[:min(len(b), 600)])), " "))
-			out[p.Name] = fmt.Errorf("it does not build: %s", said)
+			out[p.Name] = fmt.Errorf("it does not build: %s", shortened(b))
 		}
 	}
 	return out

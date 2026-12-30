@@ -75,7 +75,8 @@ type Attempt struct {
 
 type updating struct {
 	To     string            `json:"to"`
-	Frozen map[string]string `json:"frozen"` // database to its untouched copy
+	Frozen map[string]string `json:"frozen"`          // database to its untouched copy
+	Files  string            `json:"files,omitempty"` // untouched copy of the parts' own files
 }
 
 func (r *Runner) path(p ...string) string { return filepath.Join(append([]string{r.Dir}, p...)...) }
@@ -278,13 +279,13 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			u := &unit{Process: q, bin: bin, port: ports[q.Name], state: Stopped, since: time.Now(), done: make(chan struct{})}
 			u.dir = filepath.Join(rel, "src", filepath.FromSlash(p.Name))
 			data := r.path("data", p.Name)
-			extra := []string{"LM_TEST=1"}
+			extra := []string{"LISTEN=" + fmt.Sprintf("127.0.0.1:%d", u.port), "LM_TEST=1"}
 			if trial {
 				data = filepath.Join(srv.Dir, "data-"+p.Name)
 				extra = append(extra, "LM_TRIAL=1")
 			}
 			if !r.Testing && !trial {
-				extra = nil
+				extra = extra[:1]
 			}
 			if err := os.MkdirAll(data, 0o700); err != nil {
 				return nil, err
@@ -300,6 +301,10 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			u.Args = slices.Clone(q.Args)
 			for i, a := range u.Args {
 				u.Args[i] = fill(a, u.port, dbs[p.Database], data, urls)
+			}
+			u.Setup = slices.Clone(q.Setup)
+			for i, a := range u.Setup {
+				u.Setup[i] = fill(a, u.port, dbs[p.Database], data, urls)
 			}
 			u.log = r.logFor(q.Name)
 			out = append(out, u)
@@ -424,6 +429,16 @@ func (r *Runner) buildAll(ctx context.Context, rel string, found []parts.Part) m
 	bad := map[string]string{}
 	for _, p := range found {
 		if p.Problem != "" {
+			continue
+		}
+		if err := Steps(ctx, filepath.Join(rel, "src", p.Name), p.Build); err != nil {
+			bad[p.Name] = "a build step failed: " + plain(err)
+			continue
+		}
+		if p.Command { // nothing to run, but it still has to be sound
+			if err := compile(ctx, filepath.Join(rel, "src"), p.Name); err != nil {
+				bad[p.Name] = err.Error()
+			}
 			continue
 		}
 		for name, err := range build(ctx, filepath.Join(rel, "src"), filepath.Join(rel, "bin"), p.Processes) {
@@ -701,7 +716,7 @@ func (r *Runner) Backup(ctx context.Context, why string) (backup.Manifest, error
 }
 
 func (r *Runner) backup(ctx context.Context, why string) (backup.Manifest, error) {
-	m, err := r.store.Make(ctx, r.srv, r.PublicKey, why)
+	m, err := r.store.Make(ctx, r.srv, r.path("data"), r.PublicKey, why)
 	if ctx.Err() != nil && err != nil {
 		return m, err
 	}
@@ -726,7 +741,7 @@ func (r *Runner) backup(ctx context.Context, why string) (backup.Manifest, error
 		return m, err
 	}
 	r.desk.Clear("backup", "Backups are working again")
-	r.say("Backed up %d databases in %s", len(m.Databases), m.Took)
+	r.say("Backed up %s and the files of %s in %s", count(len(m.Databases), "database"), count(len(m.Folders), "part"), m.Took)
 	return m, nil
 }
 
@@ -750,7 +765,7 @@ func (r *Runner) TestRestore(ctx context.Context, id string) backup.Result {
 	_ = r.save()
 	if res.OK {
 		r.desk.Clear("restore", "The restore test passes again")
-		r.say("Restore test passed: %d rows in %d tables came back the same, in %s", res.Rows, res.Tables, res.Took)
+		r.say("Restore test passed: %d rows in %d tables and %s came back the same, in %s", res.Rows, res.Tables, count(res.Files, "file"), res.Took)
 	} else {
 		r.desk.Raise("restore", alert.Critical, "A restore test failed", "The backups may not be usable: "+res.Error)
 		r.say("Restore test failed: %s", res.Error)
@@ -779,6 +794,23 @@ func (r *Runner) Restore(ctx context.Context, id string) error {
 		} else {
 			r.say("%s is restored", d.Database)
 		}
+	}
+	for _, f := range m.Folders {
+		incoming, err := os.MkdirTemp(r.path("data"), ".incoming-")
+		if err == nil {
+			err = r.store.Unpack(ctx, m, f, r.KeyFile, incoming)
+		}
+		var kept string
+		if err == nil {
+			kept, err = backup.SwapFolder(r.path("data", f.Part), incoming, r.path("aside"))
+		}
+		if err != nil {
+			_ = os.RemoveAll(incoming)
+			r.say("Restoring the files of %s failed: %s. The files that were live are still in place", f.Part, plain(err))
+			_ = r.again(ctx)
+			return err
+		}
+		r.say("The files of %s are restored. What was live before is kept in %s", f.Part, kept)
 	}
 	if err := r.again(ctx); err != nil {
 		return err

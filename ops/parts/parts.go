@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -24,7 +25,8 @@ type Process struct {
 	Part    string            `json:"part"`              // the top-level folder
 	Package string            `json:"package"`           // folder with func main, relative to the repository
 	Module  string            `json:"module"`            // folder with go.mod, relative to the repository
-	Args    []string          `json:"args,omitempty"`    // placeholders: {port} {addr} {db} {data}
+	Args    []string          `json:"args,omitempty"`    // placeholders: {port} {addr} {db} {data} {url:part}
+	Setup   []string          `json:"setup,omitempty"`   // arguments for a first run that prepares the database, such as migrate
 	Env     map[string]string `json:"env,omitempty"`     // same placeholders
 	Health  string            `json:"health,omitempty"`  // page that answers 200 when well; empty means try the usual ones
 	Worker  bool              `json:"worker,omitempty"`  // no web page, so only the process is watched
@@ -36,13 +38,25 @@ type Part struct {
 	Name      string    `json:"name"`
 	Database  string    `json:"database"`
 	Processes []Process `json:"processes"`
-	Tools     []string  `json:"tools,omitempty"`   // programs found but not kept running, such as a data generator
+	Tools     []string  `json:"tools,omitempty"` // programs found but not kept running, such as a data generator
+	Build     []Step    `json:"build,omitempty"`
+	Command   bool      `json:"command,omitempty"` // it is run when needed, so there is nothing to keep running
 	Problem   string    `json:"problem,omitempty"` // why nothing in it can be started
+}
+
+// Step is something to do before a part can be built. It runs in a copy of the
+// code. {goroot} stands for the folder Go is installed in.
+type Step struct {
+	Run  []string          `json:"run,omitempty"`
+	Env  map[string]string `json:"env,omitempty"`
+	Copy []string          `json:"copy,omitempty"` // from, to
 }
 
 // Setting overrides what detection guessed for one part. They live in ops/parts.json.
 type Setting struct {
 	Skip      bool      `json:"skip,omitempty"`
+	Command   bool      `json:"command,omitempty"`
+	Build     []Step    `json:"build,omitempty"`
 	Database  string    `json:"database,omitempty"`
 	Processes []Process `json:"processes,omitempty"`
 }
@@ -96,7 +110,7 @@ func Detect(root string, set map[string]Setting) ([]Part, error) {
 }
 
 func detectOne(root, name string, s Setting) (Part, bool, error) {
-	p := Part{Name: name, Database: DBName(name)}
+	p := Part{Name: name, Database: DBName(name), Build: s.Build}
 	if s.Database != "" {
 		p.Database = s.Database
 	}
@@ -106,6 +120,10 @@ func detectOne(root, name string, s Setting) (Part, bool, error) {
 	}
 	if goFiles == 0 {
 		return p, false, nil
+	}
+	if s.Command {
+		p.Command, p.Tools = true, mains
+		return p, true, nil
 	}
 	if len(s.Processes) > 0 {
 		used := map[string]bool{}
@@ -135,13 +153,24 @@ func detectOne(root, name string, s Setting) (Part, bool, error) {
 		return p, true, nil
 	}
 	pick := choose(name, mains)
+	if !slices.ContainsFunc(pick, func(m string) bool { return background(filepath.Base(m)) }) && !anyFile(filepath.Join(root, name), listens) {
+		p.Command, p.Tools = true, mains
+		return p, true, nil
+	}
 	for _, m := range mains {
 		if !slices.Contains(pick, m) {
 			p.Tools = append(p.Tools, m)
 			continue
 		}
 		leaf := filepath.Base(m)
-		q := Process{Name: name, Part: name, Package: m, Module: moduleOf(root, m), Worker: leaf == "worker" || leaf == "scheduler", NoTrial: leaf == "worker" || leaf == "scheduler"}
+		q := Process{Name: name, Part: name, Package: m, Module: moduleOf(root, m), Worker: background(leaf), NoTrial: background(leaf)}
+		dir := filepath.Join(root, filepath.FromSlash(m))
+		if !q.Worker && anyFile(dir, takesServe) {
+			q.Args = []string{"serve"}
+		}
+		if anyFile(dir, takesMigrate) {
+			q.Setup = []string{"migrate"}
+		}
 		if len(pick) > 1 && leaf != name {
 			q.Name = name + "-" + leaf
 		}
@@ -164,6 +193,33 @@ func choose(name string, mains []string) []string {
 		pick = mains[:1]
 	}
 	return pick
+}
+
+func background(leaf string) bool { return leaf == "worker" || leaf == "scheduler" }
+
+// Signs, in the code itself, of how a program is meant to be started.
+var (
+	listens      = regexp.MustCompile(`\.(?:ListenAndServe|ListenAndServeTLS)\(|\bhttp\.Serve(?:TLS)?\(`)
+	takesServe   = regexp.MustCompile(`(?:case|==)\s*(?:"[a-z-]+",\s*)*"serve"|"serve":`)
+	takesMigrate = regexp.MustCompile(`(?:case|==)\s*(?:"[a-z-]+",\s*)*"migrate"|"migrate":`)
+)
+
+func anyFile(dir string, sign *regexp.Regexp) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || found {
+			return fs.SkipAll
+		}
+		if d.IsDir() && slices.Contains([]string{"testdata", "vendor", "node_modules"}, d.Name()) {
+			return filepath.SkipDir
+		}
+		if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
+			b, err := os.ReadFile(path)
+			found = err == nil && sign.Match(b)
+		}
+		return nil
+	})
+	return found
 }
 
 func findMains(root, name string) (mains []string, goFiles int, err error) {

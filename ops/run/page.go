@@ -37,6 +37,7 @@ type Status struct {
 	DBStarts int            `json:"databaseRestarts"`
 	Parts    []PartStatus   `json:"parts"`
 	Missing  []Missing      `json:"notRunning"`
+	Commands []string       `json:"commands,omitempty"` // parts that are run when needed
 	Room     disk.Room      `json:"disk"`
 	Backup   *Attempt       `json:"backup"`
 	Backups  int            `json:"backups"`
@@ -96,6 +97,9 @@ func (r *Runner) Status() Status {
 		s.Parts = append(s.Parts, p)
 	}
 	for _, p := range r.found {
+		if p.Command && r.broken[p.Name] == "" {
+			s.Commands = append(s.Commands, p.Name)
+		}
 		if p.Problem != "" {
 			s.Missing = append(s.Missing, Missing{p.Name, p.Problem})
 		}

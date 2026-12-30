@@ -19,7 +19,7 @@ func write(t *testing.T, root string, files map[string]string) {
 	}
 }
 
-const prog = "package main\nfunc main() {}\n"
+const prog = "package main\nfunc main() { http.ListenAndServe(\"\", nil) }\n"
 
 func TestDetect(t *testing.T) {
 	root := t.TempDir()
@@ -65,6 +65,26 @@ func TestDetect(t *testing.T) {
 		if by[n].Problem == "" {
 			t.Errorf("%s has nothing to start and should say so: %+v", n, by[n])
 		}
+	}
+}
+
+func TestReadsHowToStart(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"patients/cmd/pb/main.go":   "package main\nfunc main() { switch cmd := a[0]; { case cmd == \"serve\": }; if a[0] == \"migrate\" {} }\n",
+		"patients/web/web.go":       "package web\nvar _ = srv.ListenAndServe()\n",
+		"claims/cmd/claims/main.go": "package main\nfunc main() { switch os.Args[1] { case \"check\": } }\n",
+		"claims/x_test.go":          "package claims\nvar _ = srv.ListenAndServe()\n",
+	})
+	got, err := Detect(root, map[string]Setting{})
+	if err != nil || len(got) != 2 {
+		t.Fatal(got, err)
+	}
+	if c := got[0]; !c.Command || len(c.Processes) != 0 || c.Problem != "" {
+		t.Errorf("claims is a command and must not be kept running: %+v", c)
+	}
+	if p := got[1].Processes; len(p) != 1 || len(p[0].Args) != 1 || p[0].Args[0] != "serve" || len(p[0].Setup) != 1 || p[0].Setup[0] != "migrate" {
+		t.Errorf("%+v", p)
 	}
 }
 

@@ -94,6 +94,8 @@ func cli(args []string) error {
 		}
 		printParts(found)
 		return nil
+	case "prepare": // used by the automatic tests
+		return prepare(ctx, repo, args)
 	case "scan":
 		staged := fs.Bool("staged", false, "only what is about to be committed")
 		if err := fs.Parse(args); err != nil {
@@ -126,6 +128,20 @@ func cli(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("there is no command %q. Run ops help", cmd)
+}
+
+// prepare runs a part's build steps in place, for the automatic tests.
+func prepare(ctx context.Context, repo string, args []string) error {
+	set, err := parts.Settings(filepath.Join(repo, "ops", "parts.json"))
+	if err != nil {
+		return err
+	}
+	for _, name := range args {
+		if err := run.Steps(ctx, filepath.Join(repo, name), set[name].Build); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return nil
 }
 
 func repoRoot() (string, error) {
@@ -162,7 +178,12 @@ func printParts(found []parts.Part) {
 			fmt.Printf("  runs %-22s from %s (%s)\n", q.Name, q.Package, kind)
 		}
 		for _, t := range p.Tools {
-			fmt.Printf("  found %s, not started: it looks like a tool\n", t)
+			if !p.Command {
+				fmt.Printf("  found %s, not started: it looks like a tool\n", t)
+			}
+		}
+		if p.Command {
+			fmt.Println("  run when needed, so there is nothing to keep running")
 		}
 		if p.Problem != "" {
 			fmt.Printf("  not started: %s\n", p.Problem)
@@ -232,6 +253,9 @@ func start(ctx context.Context, repo, cmd, root string, once, samples bool) erro
 	}
 	for _, m := range s.Missing {
 		fmt.Printf("  %-22s not running: %s\n", m.Name, m.Why)
+	}
+	if len(s.Commands) > 0 {
+		fmt.Printf("  Run when needed: %s\n", strings.Join(s.Commands, ", "))
 	}
 	fmt.Println()
 	if once {
