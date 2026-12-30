@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Seen is what a source said the last time a person dealt with it. The shipped
@@ -24,27 +26,29 @@ type Seen struct {
 
 // Draft is a proposed change. Nothing in it is used until a person approves it.
 type Draft struct {
-	DraftID     string            `json:"draft_id"`
-	Kind        string            `json:"kind"` // source_changed, source_problem, new_rates, review_due or by_hand
-	SourceID    string            `json:"source_id,omitempty"`
-	Title       string            `json:"title"`
-	URL         string            `json:"url,omitempty"`
-	FoundAt     string            `json:"found_at"`
-	ProposedBy  string            `json:"proposed_by"`
-	Summary     string            `json:"summary"`
-	NewText     []string          `json:"new_text"`
-	RemovedText []string          `json:"removed_text"`
-	Removed     int               `json:"removed_sentences"`
-	Proposals   []Proposal        `json:"proposals"`
-	StillThere  []string          `json:"rules_whose_words_did_not_change"`
-	Tables      map[string]string `json:"tables,omitempty"`
-	Tests       []TestCase        `json:"tests"`
-	Status      string            `json:"status"` // pending, approved, rejected or replaced
-	Affected    *AffectedReport   `json:"affected,omitempty"`
-	DecidedBy   string            `json:"decided_by,omitempty"`
-	DecidedAt   string            `json:"decided_at,omitempty"`
-	Note        string            `json:"note,omitempty"`
-	Seen        *Seen             `json:"seen,omitempty"`
+	DraftID     string     `json:"draft_id"`
+	Kind        string     `json:"kind"` // source_changed, source_problem, new_rates, review_due or by_hand
+	SourceID    string     `json:"source_id,omitempty"`
+	Title       string     `json:"title"`
+	URL         string     `json:"url,omitempty"`
+	FoundAt     string     `json:"found_at"`
+	ProposedBy  string     `json:"proposed_by"`
+	Summary     string     `json:"summary"`
+	NewText     []string   `json:"new_text"`
+	RemovedText []string   `json:"removed_text"`
+	Removed     int        `json:"removed_sentences"`
+	Proposals   []Proposal `json:"proposals"`
+	// ReadAgain lists rules that cite this source and whose own words are still
+	// in it. The change may still matter to them, for example a longer list.
+	ReadAgain []string          `json:"rules_to_read_again"`
+	Tables    map[string]string `json:"tables,omitempty"`
+	Tests     []TestCase        `json:"tests"`
+	Status    string            `json:"status"` // pending, approved, rejected or replaced
+	Affected  *AffectedReport   `json:"affected,omitempty"`
+	DecidedBy string            `json:"decided_by,omitempty"`
+	DecidedAt string            `json:"decided_at,omitempty"`
+	Note      string            `json:"note,omitempty"`
+	Seen      *Seen             `json:"seen,omitempty"`
 }
 
 // Proposal is one new rule version. Needs lists what a person must fill in.
@@ -183,7 +187,7 @@ func hashOf(parts ...string) string {
 
 func newDraft(kind string, src *Source, id, summary string) *Draft {
 	d := &Draft{DraftID: "draft-" + id, Kind: kind, ProposedBy: "watcher", Summary: summary, NewText: []string{}, RemovedText: []string{},
-		Proposals: []Proposal{}, StillThere: []string{}, Tables: map[string]string{}, Tests: []TestCase{}, Status: "pending"}
+		Proposals: []Proposal{}, ReadAgain: []string{}, Tables: map[string]string{}, Tests: []TestCase{}, Status: "pending"}
 	if src != nil {
 		d.SourceID, d.Title, d.URL = src.SourceID, src.Title, src.URL
 	}
@@ -194,7 +198,7 @@ func problemDraft(b *Book, src *Source, err error) *Draft {
 	d := newDraft("source_problem", src, hashOf(src.SourceID, err.Error()), "A person must look at this source: "+err.Error()+".")
 	for _, r := range b.Rules("", "", "") {
 		if slices.ContainsFunc(r.Sources, func(c Citation) bool { return c.SourceID == src.SourceID }) {
-			d.StillThere = append(d.StillThere, r.Version())
+			d.ReadAgain = append(d.ReadAgain, r.Version())
 		}
 	}
 	return d
@@ -246,7 +250,14 @@ func (s *Store) watchText(b *Book, src *Source, get Fetcher) (*Draft, string, er
 			return nil, address, fmt.Errorf("%w: %w", errMoved, err)
 		}
 	}
+	holidays := false
+	if src.SourceID == "tmppm-claims" {
+		holidays = s.proposeHolidays(b, p, d)
+	}
 	for _, r := range b.Rules("", "", "") {
+		if holidays && r.RuleID == "texas_medicaid.deadline.holidays" {
+			continue
+		}
 		if r.EndDate < s.today() && r.DateBasis == "trip_date" {
 			continue // an ended version is history; its source may move on
 		}
@@ -259,13 +270,13 @@ func (s *Store) watchText(b *Book, src *Source, get Fetcher) (*Draft, string, er
 			}
 			if prop := compare(r, c, p); prop != nil {
 				d.Proposals = append(d.Proposals, *prop)
-			} else if !has(d.StillThere, r.Version()) {
-				d.StillThere = append(d.StillThere, r.Version())
+			} else if !has(d.ReadAgain, r.Version()) {
+				d.ReadAgain = append(d.ReadAgain, r.Version())
 			}
 		}
 	}
-	d.Summary = fmt.Sprintf("%d new or changed sentences, %d removed. %d rules need a decision. %d rules cite this source and their words did not change.",
-		len(d.NewText), d.Removed, len(d.Proposals), len(d.StillThere))
+	d.Summary = fmt.Sprintf("%d new or changed sentences, %d removed. %d rules have a new or missing value. A person must read the new text against %d more rules that cite this source.",
+		len(d.NewText), d.Removed, len(d.Proposals), len(d.ReadAgain))
 	return d, address, nil
 }
 
@@ -351,6 +362,58 @@ func (s *Store) proposeTexasFees(b *Book, p *passage, d *Draft) error {
 	}
 	d.Proposals = append(d.Proposals, prop)
 	return nil
+}
+
+var (
+	holidayList = regexp.MustCompile(`onlythefollowingholidaysextendthedeadlinesin.*?federalholiday,butnotastateholiday`)
+	holidayDate = regexp.MustCompile(`(january|february|march|april|may|june|july|august|september|october|november|december)(\d{1,2}),(20\d\d)`)
+)
+
+// proposeHolidays reads TMHP's yearly list. It reports false when there is no
+// list it can read, and the rule is then handled like any other.
+func (s *Store) proposeHolidays(b *Book, p *passage, d *Draft) bool {
+	byYear := map[string]map[Date]bool{}
+	for _, m := range holidayDate.FindAllStringSubmatch(holidayList.FindString(p.bare), -1) {
+		day, err := time.Parse("January 2 2006", m[1]+" "+m[2]+" "+m[3])
+		if err != nil {
+			return false
+		}
+		if byYear[m[3]] == nil {
+			byYear[m[3]] = map[Date]bool{}
+		}
+		byYear[m[3]][Date(day.Format(time.DateOnly))] = true
+	}
+	if len(byYear) == 0 {
+		return false
+	}
+	list := b.rules["texas_medicaid.deadline.holidays"]
+	for _, year := range sortedKeys(byYear) {
+		if len(byYear[year]) < 10 {
+			return false // a year with so few holidays was not read properly
+		}
+		days := sortedDates(byYear[year])
+		r := clone(list[len(list)-1])
+		prop := Proposal{Rule: r, Changes: []Change{}, Needs: []string{}}
+		var was []Date
+		if cur := b.find(r.RuleID, days[0]); cur != nil {
+			was = param[[]Date](cur, "dates")
+			if slices.Equal(was, days) {
+				continue
+			}
+			prop.Replaces = cur.Version()
+		}
+		raw, _ := json.Marshal(days)
+		r.StartDate, r.EndDate, r.Title, r.CheckedOn = Date(year+"-01-01"), Date(year+"-12-31"), "Holidays that move deadlines, "+year, s.today()
+		r.Params = map[string]json.RawMessage{"dates": raw}
+		r.Sources = []Citation{{SourceID: d.SourceID, Section: "6.1.4", Quote: "November 11, " + year + " Veterans Day"}}
+		r.Status, r.WhyNot, r.ApprovedBy, r.ApprovedAt, r.DraftID = Unverified, "Drafted from TMHP's new list. Nobody has approved it.", "", "", ""
+		if !p.contains(r.Sources[0].Quote) {
+			prop.Needs = append(prop.Needs, "quote")
+		}
+		prop.Changes = append(prop.Changes, Change{"dates", was, days})
+		d.Proposals = append(d.Proposals, prop)
+	}
+	return true
 }
 
 func sortedDates(m map[Date]bool) []Date {

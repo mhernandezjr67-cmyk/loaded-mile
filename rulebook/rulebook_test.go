@@ -537,8 +537,13 @@ func TestChangeThatTouchesNoRule(t *testing.T) {
 		net[k] = v
 	}
 	_, d := watch(t, s, "ecfr-405.942")
-	if d == nil || len(d.Proposals) != 0 || len(d.StillThere) != 1 || len(d.NewText) != 1 {
+	if d == nil || len(d.Proposals) != 0 || len(d.ReadAgain) != 1 || len(d.NewText) != 1 {
 		t.Fatalf("got %+v", d)
+	}
+	q := medicareClaim()
+	q.Question, q.Trip.AppealLevel, q.Trip.NoticeDate = "appeal_deadline", "redetermination", "2026-05-01"
+	if rep, err := s.Affected(d.DraftID, []Request{q, texasClaim()}); err != nil || len(rep.Affected) != 0 || len(rep.MayChange) != 1 {
+		t.Errorf("got %+v %v", rep, err)
 	}
 	if _, err := s.Reject(d.DraftID, "Dana Test", ""); err == nil {
 		t.Error("a rejection needs a reason")
@@ -548,6 +553,39 @@ func TestChangeThatTouchesNoRule(t *testing.T) {
 	}
 	if r, _ := watch(t, s, "ecfr-405.942"); r.Status != "unchanged" {
 		t.Errorf("a rejected change came back: %+v", r)
+	}
+}
+
+func TestNewHolidayListIsDrafted(t *testing.T) {
+	list := func(year string, extra string) *passage {
+		text := "Only the following holidays extend the deadlines in " + year + ": Date Holiday "
+		for _, d := range []string{"January 1", "January 18", "February 15", "May 31", "June 19", "July 4", "September 6", "October 11", "November 11", "November 25", "November 26", "December 24"} {
+			text += d + ", " + year + " Made-up name "
+		}
+		return newPassage(strings.Replace(text, "November 11, "+year+" Made-up name", "November 11, "+year+" Veterans Day", 1) + extra + "*Federal holiday, but not a state holiday.")
+	}
+	s := open(t, nil)
+	b, _ := s.Book()
+	d := newDraft("source_changed", b.sources["tmppm-claims"], "x", "")
+	if !s.proposeHolidays(b, list("2027", ""), d) || len(d.Proposals) != 1 {
+		t.Fatalf("got %+v", d.Proposals)
+	}
+	p := d.Proposals[0]
+	if p.Rule.StartDate != "2027-01-01" || p.Replaces != "" || len(p.Needs) != 0 || len(param[[]Date](p.Rule, "dates")) != 12 {
+		t.Fatalf("got %+v", p.Rule)
+	}
+	if s.proposeHolidays(b, newPassage("The list is on another page."), d) {
+		t.Error("a missing list was taken as read")
+	}
+	// With the list approved, a deadline on a 2027 holiday moves.
+	if _, err := s.keepDraft(d); err != nil {
+		t.Fatal(err)
+	}
+	q := texasClaim()
+	q.TripDate = "2026-10-15" // 95 days later is Monday, January 18, 2027
+	rep, err := s.Affected(d.DraftID, []Request{q})
+	if err != nil || len(rep.Affected) != 1 || rep.Affected[0].After.Result["file_by"] != Date("2027-01-19") {
+		t.Fatalf("%+v %v", rep, err)
 	}
 }
 

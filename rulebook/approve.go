@@ -16,6 +16,15 @@ type AffectedReport struct {
 	Claims      int             `json:"claims_checked"`
 	SameResult  int             `json:"use_a_changed_rule_with_the_same_result"`
 	Affected    []AffectedClaim `json:"affected"`
+	// MayChange lists claims that rely on rules a person must read again.
+	MayChange []ClaimRef `json:"rely_on_rules_to_read_again"`
+}
+
+type ClaimRef struct {
+	AgencyID string   `json:"agency_id"`
+	TripID   string   `json:"trip_id"`
+	ClaimID  string   `json:"claim_id"`
+	Rules    []string `json:"rules"`
 }
 
 type AffectedClaim struct {
@@ -150,7 +159,7 @@ func (s *Store) Affected(id string, claims []Request) (*AffectedReport, error) {
 	for _, p := range d.Proposals {
 		changed[p.Rule.RuleID] = true
 	}
-	rep := &AffectedReport{DraftID: id, CheckedAt: s.stamp(), BookVersion: before.version, Claims: len(claims), Affected: []AffectedClaim{}}
+	rep := &AffectedReport{DraftID: id, CheckedAt: s.stamp(), BookVersion: before.version, Claims: len(claims), Affected: []AffectedClaim{}, MayChange: []ClaimRef{}}
 	for i, q := range claims {
 		if q.AgencyID == "" || q.TripID == "" || q.ClaimID == "" || q.TripDate == "" {
 			return nil, fmt.Errorf("claim %d needs agency_id, trip_id, claim_id and trip_date", i+1)
@@ -159,6 +168,15 @@ func (s *Store) Affected(id string, claims []Request) (*AffectedReport, error) {
 			q.Question = "claim"
 		}
 		a, z := before.Ask(q), after.Ask(q)
+		again := []string{}
+		for _, u := range a.Rules {
+			if has(d.ReadAgain, u.Version) {
+				again = append(again, u.Version)
+			}
+		}
+		if len(again) > 0 {
+			rep.MayChange = append(rep.MayChange, ClaimRef{q.AgencyID, q.TripID, q.ClaimID, again})
+		}
 		uses := []string{}
 		for _, u := range append(slices.Clone(a.Rules), z.Rules...) {
 			name, _, _ := strings.Cut(u.Version, "@")
