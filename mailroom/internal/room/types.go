@@ -124,6 +124,7 @@ type Document struct {
 	Source         Source      `json:"source"`
 	Match          Match       `json:"match"`
 	Facts          []Fact      `json:"facts"`
+	NotFound       []string    `json:"not_found"` // facts this kind usually carries that were not found
 	PaymentLines   []Line      `json:"payment_lines"`
 	Signature      *Signature  `json:"signature"`
 	Deadline       *Deadline   `json:"deadline"`

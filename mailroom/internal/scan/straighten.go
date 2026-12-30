@@ -398,7 +398,7 @@ func median(g *image.Gray) *image.Gray {
 // the level ones, because a signature line shows where a signature belongs.
 func dropRules(g *image.Gray) []image.Rectangle {
 	w, h := g.Rect.Dx(), g.Rect.Dy()
-	dark := func(x, y int) bool { return x >= 0 && y >= 0 && x < w && y < h && g.Pix[y*g.Stride+x] < 150 }
+	dark := func(x, y int) bool { return x >= 0 && y >= 0 && x < w && y < h && g.Pix[y*g.Stride+x] < 185 }
 	type run struct{ x0, x1, y int }
 	find := func(long, W, H, need int, at func(a, b int) bool) []run {
 		var runs []run
@@ -471,10 +471,10 @@ func dropRules(g *image.Gray) []image.Rectangle {
 	// Soft grey left along an erased line.
 	for _, k := range kill {
 		for d := -2; d <= 2; d++ {
-			if y := k.y + d; y >= 0 && y < h && g.Pix[y*g.Stride+k.x] >= 150 {
+			if y := k.y + d; y >= 0 && y < h && g.Pix[y*g.Stride+k.x] >= 185 {
 				g.Pix[y*g.Stride+k.x] = 255
 			}
-			if x := k.x + d; x >= 0 && x < w && g.Pix[k.y*g.Stride+x] >= 150 {
+			if x := k.x + d; x >= 0 && x < w && g.Pix[k.y*g.Stride+x] >= 185 {
 				g.Pix[k.y*g.Stride+x] = 255
 			}
 		}

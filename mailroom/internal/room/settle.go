@@ -171,6 +171,12 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 		d.Facts = append(d.Facts, o)
 	}
 
+	for _, n := range read.Expected[s.Kind] {
+		if s.Get(n) == nil {
+			d.NotFound = append(d.NotFound, n)
+		}
+	}
+
 	// Reasons for a person to look.
 	if s.Kind == read.Other {
 		d.why("unknown_kind", "This does not look like any of the nine kinds of paper the mailroom sorts.")
@@ -200,7 +206,7 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 		if res.Status == "trip" || res.Status == "patient" {
 			for _, n := range res.Differs {
 				switch n {
-				case "patient_name_spelling", "origin", "destination":
+				case "patient_name_spelling":
 				case "member_id":
 					d.why("new_member_id", "The member number here is not the one on file for this patient.")
 				default:

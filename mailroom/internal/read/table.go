@@ -55,8 +55,26 @@ func (p *Page) header(l []int) []column {
 	return out
 }
 
+func full(c []column) bool {
+	for _, x := range c {
+		if x.kind == "paid" {
+			return len(c) >= 4
+		}
+	}
+	return false
+}
+
 // table reads the claims on a payment statement.
 func (s *Sheet) table(g *Group) {
+	// The clearest heading serves every page, in case it is damaged on one.
+	var best []column
+	for _, p := range g.Pages {
+		for _, l := range p.Lines {
+			if c := p.header(l); len(c) > len(best) && full(c) {
+				best = c
+			}
+		}
+	}
 	for _, p := range g.Pages {
 		var cols []column
 		at := -1
@@ -66,12 +84,15 @@ func (s *Sheet) table(g *Group) {
 			for _, x := range c {
 				has[x.kind] = true
 			}
-			if has["paid"] && len(has) >= 4 && len(c) > len(cols) {
+			if len(has) >= 4 && (has["date"] || has["claim"]) && len(c) > len(cols) {
 				cols, at = c, k
 			}
 		}
-		if at < 0 {
+		if at < 0 || best == nil {
 			continue
+		}
+		if len(cols) < len(best) || !full(cols) {
+			cols = best
 		}
 		for k := at + 1; k < len(p.Lines); k++ {
 			l := p.Lines[k]

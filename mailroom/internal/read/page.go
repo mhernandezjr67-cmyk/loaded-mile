@@ -285,7 +285,7 @@ func edits(a, b string, lim int) int {
 
 // phraseAt reports how many words of the page match the phrase from word i on.
 func (p *Page) phraseAt(i int, phrase []string) int {
-	j, k := i, 0
+	j, k, stray := i, 0, 0
 	for k < len(phrase) {
 		if j >= len(p.W) || p.line[j] != p.line[i] {
 			return 0
@@ -306,6 +306,8 @@ func (p *Page) phraseAt(i int, phrase []string) int {
 			j, k = j+1, k+2
 		case strings.HasSuffix(g, "#") && strings.TrimSuffix(g, "#") == phrase[k] && k+1 < len(phrase) && phrase[k+1] == "no":
 			j, k = j+1, k+2
+		case k > 0 && p.W[j].Conf < 0.4 && stray == 0: // pen strokes read as a word
+			j, stray = j+1, 1
 		default:
 			return 0
 		}

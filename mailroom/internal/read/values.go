@@ -16,7 +16,7 @@ var (
 	numDate = regexp.MustCompile(`^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$`)
 	isoDate = regexp.MustCompile(`^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$`)
 	// DateText finds a date inside running text.
-	DateText = `(?:\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\s*[,.]?\s*\d{4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?,?\s+\d{4})`
+	DateText = `(?:\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?\s*[,.]?\s*(?:[-–—.]\s*)?\d{4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?,?\s+\d{4})`
 	anyDate  = regexp.MustCompile(`(?i)` + DateText)
 )
 
@@ -52,6 +52,13 @@ var digitFix = strings.NewReplacer("O", "0", "o", "0", "l", "1", "I", "1", "|", 
 func ParseDate(s string) (string, bool) {
 	s = strings.Trim(strings.TrimSpace(s), ".,;:")
 	f := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == ',' })
+	kept := f[:0]
+	for _, w := range f {
+		if norm(w) != "" { // a stray dash between
+			kept = append(kept, w)
+		}
+	}
+	f = kept
 	num := func(s string) int { n, _ := strconv.Atoi(strings.TrimRight(strings.ToLower(s), "sthndr.")); return n }
 	if len(f) == 1 {
 		c := digitFix.Replace(f[0])
@@ -107,7 +114,7 @@ func ParseMoney(s string) (int64, bool) {
 var notNames = map[string]bool{}
 
 func init() {
-	for _, w := range strings.Fields("report signature form care request number date service care claim id member patient name insurance plan health medical records record hospital center transport ambulance ems the of for and or to from birth dob mrn sex self group policy address phone owes share responsibility statement account services information advantage mutual trust community certification sheet summary code amount status provider confined authorization reference rxpcn rxbin adv claim auth payer decision approved denied effective expiration units listed above below days appeal notice") {
+	for _, w := range strings.Fields("report signature form care request number date service care claim id member patient name insurance plan health medical records record hospital center transport ambulance ems the of for and or to from birth dob mrn sex self group policy address phone trip db pcs owes share responsibility statement account services information advantage mutual trust community certification sheet summary code amount status provider confined authorization reference rxpcn rxbin adv claim auth payer decision approved denied effective expiration units listed above below days appeal notice") {
 		notNames[w] = true
 	}
 }
@@ -175,7 +182,7 @@ var suffix = map[string]bool{"jr": true, "sr": true, "ii": true, "iii": true, "i
 var (
 	idShape   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9\-/]{2,24}$`)
 	codeShape = regexp.MustCompile(`(?i)^A[0O]\d{3}$`)
-	denyShape = regexp.MustCompile(`(?i)\b(C[O0]|PR|[O0]A|P[I1l])\s*[-–—]?\s*([0-9OlI]{1,3})\b`)
+	denyShape = regexp.MustCompile(`(?i)\b(C{1,2}[O0]|PR|[O0]A|P[I1l])\s*[-–—]?\s*([0-9OlI]{1,3})\b`)
 )
 
 // ParseID accepts a number with at least two digits in it.

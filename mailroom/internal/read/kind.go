@@ -84,6 +84,9 @@ func (p *Page) kinds() score {
 			}
 			w := c.weight
 			b := p.W[i].Box
+			if l := p.Lines[p.line[i]]; l[0] != i && bullet.MatchString(strings.ToLower(p.W[l[0]].Text)) {
+				w *= 0.3 // an entry in a list names a paper; it is not that paper
+			}
 			if w >= 3 && b.Min.Y < H*45/100 && (b.Dy() > p.high*115/100 || strings.ToUpper(p.W[i].Text) == p.W[i].Text) {
 				w *= 1.5
 			}

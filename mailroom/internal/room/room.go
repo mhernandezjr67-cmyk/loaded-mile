@@ -264,7 +264,7 @@ func (r *Room) finish(o *opened) ([]*Document, error) {
 		d := &Document{Schema: Schema, DocID: fmt.Sprintf("d-%.12s-%d", o.sum+"000000000000", n), Kind: read.Other,
 			Source: Source{File: o.name, SHA256: o.sum, Channel: o.meta.Channel, ReceivedOn: o.meta.ReceivedOn, Pages: pages, PagesInFile: len(part.pages)},
 			Match:  Match{Status: "none", TripIDs: []string{}, Agreed: []string{}, Differs: []string{}},
-			Facts:  []Fact{}, PaymentLines: []Line{}, OtherDeadlines: []Deadline{}, Requested: []Requested{}, Related: []string{}, Reasons: []Reason{}, Pages: []PageOut{}}
+			Facts:  []Fact{}, NotFound: []string{}, PaymentLines: []Line{}, OtherDeadlines: []Deadline{}, Requested: []Requested{}, Related: []string{}, Reasons: []Reason{}, Pages: []PageOut{}}
 		d.mailbox = o.meta.AgencyID
 		if part.name != o.name {
 			d.Source.Attachment = part.name

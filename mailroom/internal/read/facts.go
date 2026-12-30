@@ -13,7 +13,8 @@ type Fact struct {
 	Value  any    // text, or int64 cents
 	AsRead string
 	Page   *Page
-	Box    image.Rectangle // on the straightened page
+	Box    image.Rectangle   // on the straightened page
+	Parts  []image.Rectangle // one for each line, when the value runs over
 	Conf   float64
 	Again  string // what a second look at the same spot gave: same, different, unread
 	Other  any    // the second value when it was different
@@ -144,7 +145,11 @@ func (p *Page) parse(typ string, ws []int) (valueAt, bool) {
 		for s := 0; s < min(2, len(ws)); s++ {
 			for _, n := range []int{3, 1, 2, 4} {
 				if s+n <= len(ws) {
-					if v, ok := ParseDate(p.join(ws[s : s+n])); ok {
+					t := p.join(ws[s : s+n])
+					if v, ok := ParseDate(t); ok {
+						return valueAt{ws[s : s+n], v}, true
+					}
+					if v, ok := ParseDate(strings.ReplaceAll(t, " ", "")); ok { // "2026- 10- 06"
 						return valueAt{ws[s : s+n], v}, true
 					}
 				}
@@ -333,7 +338,53 @@ func (p *Page) longerLabel(i, n int, own field) bool {
 }
 
 func (p *Page) fact(name, typ string, v valueAt) *Fact {
-	return &Fact{Name: name, Type: typ, Value: v.val, AsRead: p.join(v.words), Page: p, Box: p.box(v.words), Conf: p.conf(v.words)}
+	f := &Fact{Name: name, Type: typ, Value: v.val, AsRead: p.join(v.words), Page: p, Box: p.box(v.words), Conf: p.conf(v.words)}
+	// A value that runs onto a second line is pointed to by its longer part. A
+	// box around both would take in half the paragraph.
+	for a := 0; a < len(v.words); {
+		b := a + 1
+		for b < len(v.words) && p.line[v.words[b]] == p.line[v.words[a]] {
+			b++
+		}
+		f.Parts = append(f.Parts, p.box(v.words[a:b]))
+		a = b
+	}
+	if len(f.Parts) < 2 {
+		f.Parts = nil
+	}
+	for i, r := range f.Parts {
+		if i == 0 || r.Dx() > f.Box.Dx() {
+			f.Box = r
+		}
+	}
+	return f
+}
+
+func denyGroup(s string) string {
+	s = strings.ToUpper(s)
+	switch {
+	case s[0] == 'C':
+		return "CO"
+	case s == "PR":
+		return "PR"
+	case s[0] == 'P':
+		return "PI"
+	}
+	return "OA"
+}
+
+// Expected lists the facts each kind of paper usually carries. One that was
+// not found is named in the output, so a gap is never silent.
+var Expected = map[string][]string{
+	PCS:       {"patient_name", "patient_dob", "service_date", "origin", "destination", "signature_date"},
+	Auth:      {"patient_name", "auth_number", "member_id", "valid_from", "valid_to", "service_code", "payer_name"},
+	Face:      {"patient_name", "patient_dob", "medical_record_number", "admit_date", "facility_name", "payer_name", "member_id"},
+	Statement: {"payer_name", "payment_number", "payment_date", "total_paid_cents"},
+	Denial:    {"payer_name", "patient_name", "claim_id", "service_date", "letter_date", "denial_code", "denied_cents"},
+	Records:   {"requester_name", "patient_name", "service_date", "letter_date", "reference_number"},
+	Card:      {"patient_name", "payer_name", "member_id", "group_number"},
+	Check:     {"payer_name", "payment_number", "check_date", "amount_cents", "amount_in_words_cents", "claim_id"},
+	Legal:     {"patient_name", "service_date", "letter_date", "sender_name"},
 }
 
 // Sheet is what one document says.
@@ -448,7 +499,7 @@ func (s *Sheet) running(g *Group) {
 		}
 		if g.Kind == Denial && s.Get("denial_code") == nil {
 			if m := denyShape.FindStringSubmatchIndex(p.Text); m != nil {
-				grp := strings.NewReplacer("C0", "CO", "0A", "OA", "P1", "PI", "PL", "PI").Replace(strings.ToUpper(p.Text[m[2]:m[3]]))
+				grp := denyGroup(p.Text[m[2]:m[3]])
 				s.Put(p.fact("denial_code", "code", valueAt{p.span(m[0], m[1]), grp + "-" + digitFix.Replace(p.Text[m[4]:m[5]])}))
 			}
 		}

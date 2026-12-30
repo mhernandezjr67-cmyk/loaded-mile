@@ -40,15 +40,26 @@ func (s *Sheet) Again(ctx context.Context, k Known) {
 	defer s.amountsAgree()
 	for p, fs := range by {
 		var areas []image.Rectangle
-		for _, f := range fs {
-			areas = append(areas, p.roomy(f.Box))
+		from := make([]int, len(fs)+1)
+		for i, f := range fs {
+			for _, r := range f.Parts {
+				areas = append(areas, p.roomy(r))
+			}
+			if f.Parts == nil {
+				areas = append(areas, p.roomy(f.Box))
+			}
+			from[i+1] = len(areas)
 		}
 		got, err := p.Look(ctx, areas)
 		if err != nil {
 			continue // Again stays empty, so nothing counts as read twice
 		}
 		for i, f := range fs {
-			f.compare(got[i], p, k)
+			var ws []scan.Word
+			for _, g := range got[from[i]:from[i+1]] {
+				ws = append(ws, g...)
+			}
+			f.compare(ws, p, k)
 		}
 	}
 }
@@ -102,7 +113,7 @@ func (f *Fact) compare(ws []scan.Word, p *Page, k Known) {
 		}
 	} else if f.Name == "denial_code" {
 		if m := denyShape.FindStringSubmatch(q.join(all)); m != nil {
-			v, ok = strings.ToUpper(strings.NewReplacer("0", "O").Replace(m[1]))+"-"+digitFix.Replace(m[2]), true
+			v, ok = denyGroup(m[1])+"-"+digitFix.Replace(m[2]), true
 		}
 	}
 	if !ok {
@@ -110,6 +121,7 @@ func (f *Fact) compare(ws []scan.Word, p *Page, k Known) {
 	}
 	if v == f.Value {
 		f.Again = "same"
+		f.Conf = max(f.Conf, c) // two readings agree, and the enlarged one is the clearer
 		return
 	}
 	f.Again, f.Other = "different", v

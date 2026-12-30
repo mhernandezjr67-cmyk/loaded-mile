@@ -81,7 +81,16 @@ func (s *Sheet) sign(g *Group) {
 }
 
 func (p *Page) signedAt(at, n int) *Signature {
-	lab := p.box(seq(at, n))
+	var words []int
+	for _, i := range seq(at, n) {
+		if p.W[i].Conf >= 0.4 || n == 1 { // not pen strokes caught between the words
+			words = append(words, i)
+		}
+	}
+	if words == nil {
+		words = seq(at, n)
+	}
+	lab := p.box(words)
 	h := max(p.high, lab.Dy())
 	W := p.Img.Rect.Dx()
 	// Where is the line to sign on: after the label, or above it?
@@ -103,7 +112,7 @@ func (p *Page) signedAt(at, n int) *Signature {
 	case over != nil:
 		place = image.Rect(over.Min.X, over.Min.Y-3*h, over.Max.X, over.Max.Y+h/3)
 	default:
-		if r, _ := p.right(at + n - 1); len(r) == 0 && strings.HasSuffix(p.W[at+n-1].Text, ":") {
+		if strings.HasSuffix(p.W[at+n-1].Text, ":") {
 			place = image.Rect(lab.Max.X+h/3, lab.Min.Y-2*h, min(W, lab.Max.X+W*35/100), lab.Max.Y+h/2)
 		} else {
 			place = image.Rect(max(0, lab.Min.X-2*h), lab.Min.Y-3*h, min(W, max(lab.Max.X+2*h, lab.Min.X+W*30/100)), lab.Min.Y-h/6)
@@ -115,7 +124,7 @@ func (p *Page) signedAt(at, n int) *Signature {
 	switch {
 	case box.Dx() > W*8/100 && box.Dy() > h*8/10 && ink > h*8:
 		s.Present, s.Box = "yes", box
-	case box.Dx() > 2*h && ink > h*4:
+	case box.Dx() > 2*h && box.Dy() > h/2 && ink > h*4:
 		s.Present, s.Box = "unclear", box
 	default:
 		s.Present, s.How = "no", ""

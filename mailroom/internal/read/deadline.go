@@ -23,7 +23,7 @@ type Deadline struct {
 
 var (
 	dueBy = regexp.MustCompile(`(?i)\b(?:by|before|than|until|is|due|:|on)\s+(?:close of business\s+)?(?:on\s+)?(?:\w+day,?\s+)?(` + DateText + `)`)
-	days  = `(?:([a-z][a-z\- ]{2,24}?)\s*)?\(?\s*(\d{1,3})?\s*\)?\s*`
+	days  = `(?:([a-z][a-z\- ]{2,24}?)\s*)?\(?\s*(\d{1,3})?\s*\)?[.,]?\s*`
 	// "within thirty (30) calendar days from the date of this letter"
 	within = regexp.MustCompile(`(?i)\b(?:within|in|have|allows?|has|no later than|not later than|no more than)\s+(?:the next\s+)?` + days + `(calendar|business|working)?\s*days?\b\s*(of|from|after|following|to)?\s*([^.;]{0,60})`)
 
@@ -74,7 +74,7 @@ func (s *Sheet) SetDeadline(received string) {
 		for _, z := range sentences(flat) {
 			t := flat[z.a:z.b]
 			for _, m := range dueBy.FindAllStringSubmatchIndex(t, -1) {
-				lead := t[max(0, m[2]-110):m[2]]
+				lead := t[max(0, m[2]-90):m[2]]
 				if !dueCue.MatchString(lead) || notOurs.MatchString(lead) {
 					continue
 				}
@@ -84,7 +84,7 @@ func (s *Sheet) SetDeadline(received string) {
 				}
 			}
 			for _, m := range within.FindAllStringSubmatchIndex(t, -1) {
-				if notOurs.MatchString(t[:m[0]]) || !dueCue.MatchString(t) {
+				if notOurs.MatchString(t[max(0, m[0]-60):m[0]]) || !dueCue.MatchString(t) {
 					continue
 				}
 				n := 0
