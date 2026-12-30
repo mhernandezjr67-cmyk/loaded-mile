@@ -66,8 +66,14 @@ func (r *Remote) do(ctx context.Context, method, path string, headers map[string
 	var status int
 	var raw []byte
 	if r.Handler != nil {
+		if req.Body == nil {
+			req.Body = http.NoBody // a server never sees an empty body as nil
+		}
+		req.RemoteAddr, req.RequestURI = "127.0.0.1:0", req.URL.RequestURI()
 		w := httptest.NewRecorder()
-		r.Handler.ServeHTTP(w, req)
+		if err := answer(r.Handler, w, req); err != nil {
+			return err
+		}
 		status, raw = w.Code, w.Body.Bytes()
 	} else {
 		c := r.Client
@@ -109,4 +115,15 @@ func (r *Remote) do(ctx context.Context, method, path string, headers map[string
 		return nil
 	}
 	return json.Unmarshal(raw, out)
+}
+
+// answer keeps one part's panic from taking the others down, as a server does.
+func answer(h http.Handler, w http.ResponseWriter, r *http.Request) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("%s %s broke: %v", r.Method, r.URL.Path, p)
+		}
+	}()
+	h.ServeHTTP(w, r)
+	return nil
 }

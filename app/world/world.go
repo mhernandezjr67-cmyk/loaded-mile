@@ -11,7 +11,6 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -710,4 +709,21 @@ func (w *World) clear() error {
 		}
 	}
 	return nil
+}
+
+func readAll(resp *http.Response) (string, error) {
+	raw, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	return string(raw), err
+}
+
+// Save writes down everything the outside world knows, for the audit.
+func (w *World) Save(path string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	raw, err := json.Marshal(w)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, raw, 0o600)
 }

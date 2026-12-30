@@ -1,0 +1,412 @@
+package world
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// post is one piece of mail as the patient holds it.
+type post struct {
+	ID, AgencyID, TripID, Channel, Kind, Code, BirthDate string
+	SentAt                                               time.Time
+	BalanceCents                                         int64
+}
+
+// mail lets every patient open what came since last time and act on it.
+func (w *World) mail(ctx context.Context) error {
+	var in struct{ Letters []post }
+	if err := w.call(ctx, "GET", w.At.App+"/v1/test/letters?after="+url.QueryEscape(w.lastMail.Format(time.RFC3339Nano)), nil, nil, &in); err != nil {
+		return err
+	}
+	for _, l := range in.Letters {
+		if l.SentAt.After(w.lastMail) {
+			w.lastMail = l.SentAt
+		}
+		if w.seen["mail "+l.ID] {
+			continue
+		}
+		w.seen["mail "+l.ID] = true
+		t := w.byTrip[l.TripID]
+		if t == nil || t.Agency != l.AgencyID {
+			w.Problems = append(w.Problems, "a letter came for trip "+l.TripID+", which never happened")
+			continue
+		}
+		if t.Person.Birth != l.BirthDate {
+			w.Problems = append(w.Problems, "trip "+l.TripID+" was mailed to the wrong person")
+			continue
+		}
+		if l.Kind == "answer" {
+			continue
+		}
+		t.Letters++
+		if err := w.open(ctx, t, l); err != nil {
+			return fmt.Errorf("trip %s, %s letter: %w", t.TripID, l.Kind, err)
+		}
+	}
+	return nil
+}
+
+// open is one patient with one letter.
+func (w *World) open(ctx context.Context, t *Truth, l post) error {
+	if t.QuickQMB() && l.BalanceCents > 0 {
+		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: a patient Medicaid protects was sent a bill for %d cents", t.TripID, l.BalanceCents))
+	}
+	if t.Patient == "never" && t.Hidden == nil {
+		return nil
+	}
+	jar, err := w.signIn(ctx, l)
+	if err != nil {
+		return err
+	}
+	form := func(page string, v url.Values) (string, error) { return w.form(ctx, jar, page, v) }
+	pay := func(cents int64, card string) error {
+		if cents <= 0 {
+			return nil
+		}
+		code, err := form("pay", url.Values{"amount": {fmt.Sprintf("%d.%02d", cents/100, cents%100)}, "card": {card}, "once": {fmt.Sprintf("%s-%s-%d", l.ID, card, cents)}})
+		if err != nil {
+			return err
+		}
+		if card == "test_ok" {
+			if code != "" {
+				return fmt.Errorf("the card was good and the payment was refused: %s", code)
+			}
+			t.PatientPaid += cents
+		} else if code == "" {
+			return errors.New("a declined card was taken")
+		}
+		return nil
+	}
+	want := func(page string, v url.Values) error {
+		code, err := form(page, v)
+		if err == nil && code != "" {
+			w.Surprises["patient site refused "+page+": "+code]++
+		}
+		return err
+	}
+	if t.Hidden != nil && !t.told {
+		t.told = true
+		return want("insurance", url.Values{"kind": {"commercial"}, "payer": {"Harbor Union Plan"}, "member": {t.Hidden.Number}, "who": {"self"}})
+	}
+	switch way := t.Patient; {
+	case way == "second" && t.Letters < 2, way == "third" && t.Letters < 3:
+		return nil
+	case way == "help" && !t.helped:
+		t.helped = true
+		return want("help", url.Values{"people": {"3"}, "income": {"24000"}, "story": {"Made up: hours were cut at work."}})
+	case way == "dispute" && !t.disputed:
+		t.disputed = true
+		return want("dispute", url.Values{"reason": {"wrong_amount"}, "more": {"Made up: I thought it would be less."}})
+	case way == "declined_first" && t.Letters == 1:
+		if err := pay(l.BalanceCents, "test_declined"); err != nil {
+			return err
+		}
+	case way == "part" && t.Letters == 1:
+		return pay(l.BalanceCents/2, "test_ok")
+	case way == "plan" && t.plan == 0:
+		for _, months := range []int64{3, 2} {
+			code, err := form("plan", url.Values{"months": {fmt.Sprint(months)}})
+			if err != nil {
+				return err
+			}
+			if code == "" {
+				t.plan, t.each = int(months), (l.BalanceCents+months-1)/months
+				return nil
+			}
+		}
+	case way == "plan" && l.Kind == "plan_due":
+		return pay(min(t.each, l.BalanceCents), "test_ok")
+	}
+	return pay(l.BalanceCents, "test_ok")
+}
+
+// QuickQMB says whether the law forbids billing this patient for covered care.
+func (t *Truth) QuickQMB() bool {
+	return len(t.Covers) > 0 && (t.Covers[0].OA == oaMedicare && t.Person.QMB || t.Covers[0].OA == oaMedicaid)
+}
+
+func (w *World) signIn(ctx context.Context, l post) (string, error) {
+	resp, _, err := w.web(ctx, "", "/", url.Values{"code": {l.Code}, "birth": {l.BirthDate}})
+	if err != nil {
+		return "", err
+	}
+	for _, c := range resp.Cookies() {
+		if c.Name == "bill" && c.Value != "" {
+			return c.Value, nil
+		}
+	}
+	return "", fmt.Errorf("the code on the letter does not open the bill (%d)", resp.StatusCode)
+}
+
+// form fills in one page. The answer is empty when the site took it.
+func (w *World) form(ctx context.Context, jar, page string, v url.Values) (string, error) {
+	resp, body, err := w.web(ctx, jar, "/bill/"+page, v)
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode == http.StatusSeeOther {
+		if strings.HasPrefix(resp.Header.Get("Location"), "/bill?done=") {
+			return "", nil
+		}
+		return "signed out", nil
+	}
+	if i := strings.Index(body, `role="alert"`); i >= 0 {
+		body = body[i:]
+	}
+	return fmt.Sprintf("%d %s", resp.StatusCode, strings.Join(strings.Fields(body[:min(120, len(body))]), " ")), nil
+}
+
+// web sends a form until the site answers, as someone does whose page hangs.
+func (w *World) web(ctx context.Context, jar, path string, v url.Values) (*http.Response, string, error) {
+	c := &http.Client{Timeout: 30 * time.Second, Transport: w.client.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	var last error
+	for try := range 400 {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, "", ctx.Err()
+			case <-time.After(250 * time.Millisecond):
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, "POST", w.At.Patients+path, strings.NewReader(v.Encode()))
+		if err != nil {
+			return nil, "", err
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if jar != "" {
+			req.AddCookie(&http.Cookie{Name: "bill", Value: jar})
+		}
+		resp, err := c.Do(req)
+		if err != nil {
+			last = err
+			continue
+		}
+		body, err := readAll(resp)
+		if err != nil || resp.StatusCode >= 500 {
+			last = fmt.Errorf("%d %w", resp.StatusCode, err)
+			continue
+		}
+		return resp, body, nil
+	}
+	return nil, "", fmt.Errorf("the patient site never answered: %w", last)
+}
+
+// ---- the billing office ----
+
+type work struct {
+	WorkID      string          `json:"work_id"`
+	From        string          `json:"from"`
+	AgencyID    string          `json:"agency_id"`
+	TripID      string          `json:"trip_id"`
+	Code        string          `json:"code"`
+	Why         string          `json:"why"`
+	AmountCents int64           `json:"amount_cents"`
+	Actions     []string        `json:"actions"`
+	Since       string          `json:"since"`
+	Detail      json.RawMessage `json:"detail"`
+}
+
+type reply struct {
+	Action string            `json:"action"`
+	Words  string            `json:"words,omitempty"`
+	Fields map[string]string `json:"fields,omitempty"`
+	Fix    map[string]any    `json:"fix,omitempty"`
+}
+
+// Office is two people at each agency going through the work list once.
+func (w *World) Office(ctx context.Context) (answered int, err error) {
+	for _, a := range w.Set.Agencies {
+		var in struct{ Work []work }
+		if err := w.call(ctx, "GET", w.At.App+"/v1/agencies/"+a.AgencyID+"/work?limit=5000", w.as(a.AgencyID, "biller"), nil, &in); err != nil {
+			return answered, err
+		}
+		for _, k := range in.Work {
+			if k.AgencyID != a.AgencyID {
+				w.Problems = append(w.Problems, "agency "+a.AgencyID+" was shown work of "+k.AgencyID)
+				continue
+			}
+			who, r, err := w.think(ctx, k)
+			if err != nil {
+				return answered, err
+			}
+			if r == nil {
+				continue
+			}
+			err = w.call(ctx, "POST", w.At.App+"/v1/agencies/"+a.AgencyID+"/work/"+k.WorkID, w.as(a.AgencyID, who), r, nil)
+			var no *refusal
+			if errors.As(err, &no) {
+				if no.code != "nothing_waiting" { // the first try got through before a crash
+					w.Surprises[fmt.Sprintf("%s %s -> %s: %s", k.From, k.Code, r.Action, no.code)]++
+					if w.seen["shown "+k.Code+no.code] == false {
+						w.seen["shown "+k.Code+no.code] = true
+						w.Surprises["example: "+k.TripID+" "+no.text]++
+					}
+					continue
+				}
+				err = nil
+			}
+			if err != nil {
+				return answered, err
+			}
+			answered++
+			w.Handled[k.From+" "+k.Code+" -> "+r.Action]++
+		}
+	}
+	return answered, nil
+}
+
+func (w *World) as(agency, who string) map[string]string {
+	return map[string]string{"Authorization": "Bearer " + Key(agency, who)}
+}
+
+func (w *World) owed(ctx context.Context, k work) (int64, error) {
+	var in struct {
+		Books map[string]int64 `json:"books_cents"`
+	}
+	err := w.call(ctx, "GET", w.At.App+"/v1/agencies/"+k.AgencyID+"/trips/"+url.PathEscape(k.TripID), w.as(k.AgencyID, "biller"), nil, &in)
+	return in.Books["owed"], err
+}
+
+// think is what a careful person would do with one question.
+func (w *World) think(ctx context.Context, k work) (who string, r *reply, err error) {
+	t := w.byTrip[k.TripID]
+	if t == nil && k.TripID != "" {
+		return "", nil, fmt.Errorf("a question about trip %s, which never happened", k.TripID)
+	}
+	asked := 0
+	if t != nil {
+		t.Asked[k.From+" "+k.Code]++
+		asked = t.Asked[k.From+" "+k.Code]
+	}
+	say := func(who, action, words string) (string, *reply, error) {
+		return who, &reply{Action: action, Words: words}, nil
+	}
+	mile := func() string { return fmt.Sprintf("%d.%d", t.Miles/10, t.Miles%10) }
+	switch k.From + " " + k.Code {
+	case "core denied":
+		if strings.Contains(k.Why, "A letter is ready") && t.appeals == 0 {
+			t.appeals++
+			return say("biller", "appeal", "The records support this trip. Please look again.")
+		}
+		if t.Payer == "ended" || t.Payer == "not_covered" {
+			return say("biller", "to_patient", "The plan did not cover this trip.")
+		}
+		return say("approver", "close", "The payer upheld its answer. We are not billing the patient.")
+	case "core payer_silent":
+		if asked < 3 {
+			return say("biller", "wait", "")
+		}
+		return say("approver", "close", "The payer never answered.")
+	case "core missing_facts", "core miles_disagree":
+		action := "facts"
+		if k.Code == "miles_disagree" {
+			action = "miles"
+		}
+		return "biller", &reply{Action: action, Fields: map[string]string{"miles": mile()}}, nil
+	case "core missing_paper", "core no_price", "core service_refused", "core kept_failing", "core authorization_slow":
+		if asked < 4 {
+			return say("biller", "retry", "")
+		}
+		return say("approver", "close", "We could not get what the claim needs.")
+	case "core possible_duplicate":
+		return say("biller", "separate", "")
+	case "core claim_rejected":
+		if asked < 3 {
+			return say("biller", "resend", "")
+		}
+		return say("approver", "close", "The claim was refused each time.")
+	case "core unexpected_answer", "core chart_changed":
+		return say("biller", "dismiss", "Looked at it. Nothing to change.")
+	case "patients help":
+		if asked > 1 {
+			return "", nil, nil // it waits for the approver
+		}
+		owed, err := w.owed(ctx, k)
+		if err != nil || owed <= 0 {
+			return "biller", &reply{Action: "answer", Words: "There is nothing left to pay."}, err
+		}
+		return "biller", &reply{Action: "write_off", Words: "Forgiving half under the agency's help policy.", Fields: map[string]string{"cents": fmt.Sprint((owed + 1) / 2)}}, nil
+	case "patients dispute":
+		return say("biller", "answer", "We checked the bill against the chart. The amount is right.")
+	case "patients insurance":
+		if asked < 60 {
+			return "", nil, nil // the claim is being worked
+		}
+		return say("biller", "answer", "That insurance did not cover the trip.")
+	case "patients needs_review":
+		owed, err := w.owed(ctx, k)
+		if t.QuickQMB() {
+			owed = 0
+		}
+		return "biller", &reply{Action: "review", Words: "Checked with the chart and the payer's answer.", Fields: map[string]string{"cents": fmt.Sprint(max(0, owed))}}, err
+	case "patients approval:write_off", "patients approval:refund", "patients approval:collections":
+		return say("approver", "approve", "Agreed.")
+	case "patients payer_pending":
+		return "", nil, nil
+	case "books claim_stopped":
+		return w.fixClaim(t, k, asked)
+	case "books paid_too_much":
+		return say("biller", "done", "")
+	}
+	has := func(a string) bool {
+		for _, x := range k.Actions {
+			if x == a {
+				return true
+			}
+		}
+		return false
+	}
+	if k.From == "books" {
+		switch {
+		case strings.HasPrefix(k.Code, "approve_"):
+			return say("approver", "approve", "Agreed.")
+		case has("fix"):
+			return w.fixClaim(t, k, asked)
+		case has("asked_the_bank"):
+			return say("biller", "asked_the_bank", "Please look for this deposit.")
+		case has("asked_the_payer"):
+			return say("biller", "asked_the_payer", "Please tell us how you decided this claim.")
+		case has("asked_the_crew"):
+			return say("biller", "asked_the_crew", "")
+		case has("it_arrived"):
+			return say("biller", "it_did_not", "The clearinghouse says it never came.")
+		case has("done"):
+			return say("biller", "done", "")
+		}
+	}
+	w.Surprises[k.From+" "+k.Code+": "+k.Why]++
+	if has("close") && asked > 2 {
+		return say("approver", "close", "Nothing more can be done.")
+	}
+	return "", nil, nil
+}
+
+// fixClaim corrects what the chart left out, from what the crew says when asked.
+func (w *World) fixClaim(t *Truth, k work, asked int) (string, *reply, error) {
+	if asked > 4 {
+		for _, a := range k.Actions {
+			if a == "close" || a == "give_up" {
+				return "approver", &reply{Action: a, Words: "We could not make this claim right."}, nil
+			}
+		}
+	}
+	fix := map[string]any{}
+	if t.NoMiles {
+		fix["mileage"] = map[string]any{"charted_miles": json.Number(fmt.Sprintf("%d.%d", t.Miles/10, t.Miles%10))}
+	}
+	return "biller", &reply{Action: "fix", Words: "Asked the crew.", Fix: fix}, nil
+}
+
+// Stages counts one agency's trips by stage, as its own page shows them.
+func (w *World) Stages(ctx context.Context, agency string) (map[string]int, error) {
+	var in struct {
+		Stages map[string]int `json:"trips_by_stage"`
+	}
+	return in.Stages, w.call(ctx, "GET", w.At.App+"/v1/agencies/"+agency+"/totals", w.as(agency, "biller"), nil, &in)
+}

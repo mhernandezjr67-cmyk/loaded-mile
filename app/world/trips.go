@@ -66,16 +66,14 @@ type Truth struct {
 
 	decided  map[string]int // answers given so far, by payer
 	share    map[string]int64
-	oldPart  map[string]line2
 	appeals  int
 	plan     int
 	helped   bool
 	disputed bool
 	told     bool
-	paidDone bool
+	each     int64
+	Asked    map[string]int `json:"questions"`
 }
-
-type line2 struct{ ded, coins int64 }
 
 // Taken is one claim a payer accepted for processing.
 type Taken struct {
@@ -185,7 +183,7 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 	}
 	add := func(t *Truth) {
 		t.N = len(w.Trips) + 1
-		t.PayerPaid, t.decided, t.share, t.oldPart = map[string]int64{}, map[string]int{}, map[string]int64{}, map[string]line2{}
+		t.PayerPaid, t.decided, t.share, t.Asked = map[string]int64{}, map[string]int{}, map[string]int64{}, map[string]int{}
 		if len(t.Covers) > 0 {
 			t.Payer = weighted(r, payerWays)
 			// Not every way fits every trip.

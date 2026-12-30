@@ -505,9 +505,8 @@ func (a *App) pullCore(ctx context.Context, agency string) (did int, err error) 
 			}
 			switch e.Type {
 			case "document.needed":
-				if !slices.Contains(tr.Rec.Asked, e.Document) {
-					tr.Rec.Asked = append(tr.Rec.Asked, e.Document)
-					if err := t.send("letter", "paper-"+tr.ID+"-"+e.Document, tr.ID, parts.Letter{LetterID: "paper-" + agency + "-" + tr.ID + "-" + e.Document, Kind: "paper_request",
+				{ // each time core asks is a new request
+					if err := t.send("letter", "paper-"+tr.ID+"-"+e.EventID, tr.ID, parts.Letter{LetterID: "paper-" + agency + "-" + e.EventID, Kind: "paper_request",
 						AgencyID: agency, NPI: t.Agency.Billing.NPI, ClaimNumber: tr.ID, Text: e.Document}); err != nil {
 						return err
 					}

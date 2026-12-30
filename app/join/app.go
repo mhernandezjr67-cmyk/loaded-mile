@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"loadedmile/app/parts"
@@ -27,6 +31,9 @@ type Clearing interface {
 	flow.Mailbox
 	Close() error
 }
+
+// Link is one of the parts' own pages.
+type Link struct{ Name, At string }
 
 // Options are the settings of one running program.
 type Options struct {
@@ -72,6 +79,7 @@ type App struct {
 	RepeatsRefused bool
 
 	DispatchSite, ChartSite http.Handler
+	Links                   []Link // the parts' own pages, for the front page
 
 	dsn         string
 	houseKeys   map[string]string
@@ -261,4 +269,15 @@ func (a *App) Close() {
 		a.closers[i]()
 	}
 	a.closers = nil
+}
+
+// WorthWaiting says whether the database was merely away, so that starting
+// again a little later could help.
+func WorthWaiting(err error) bool {
+	var no *pgconn.PgError
+	if errors.As(err, &no) {
+		return strings.HasPrefix(no.Code, "08") || strings.HasPrefix(no.Code, "57P") || no.Code == "53300"
+	}
+	var c *pgconn.ConnectError
+	return errors.As(err, &c) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }

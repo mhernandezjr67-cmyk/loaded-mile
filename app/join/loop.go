@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"os"
 	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,7 +26,9 @@ import (
 func (a *App) crash(where string) {
 	if a.Chaos > 0 && rand.Float64() < a.Chaos {
 		slog.Warn("test: the program is killed here", "where", where)
-		syscall.Kill(syscall.Getpid(), syscall.SIGKILL) //nolint:errcheck // nothing runs after this
+		if p, err := os.FindProcess(os.Getpid()); err == nil {
+			p.Kill() //nolint:errcheck // nothing runs after this
+		}
 		select {}
 	}
 }

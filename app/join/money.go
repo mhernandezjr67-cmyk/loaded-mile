@@ -878,6 +878,19 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 			}
 		}
 		allowed = allowed || a.Deductible+a.Coinsurance+a.Copay > 0
+		uncovered := "" // nothing allowed, and the patient named as the one who owes it
+		if !allowed {
+			for _, p := range standing(said) {
+				for _, j := range p.Adjustments {
+					if j.Group == "PR" && j.AmountCents > 0 && uncovered != "coverage_inactive" {
+						uncovered = "not_covered"
+						if slices.Contains([]string{"22", "26", "27", "31", "32", "33"}, j.Reason) {
+							uncovered = "coverage_inactive"
+						}
+					}
+				}
+			}
+		}
 		a.MessageID = "pay-" + sum(f.ID, fmt.Sprint(len(said)))
 		denied := (*payments.Denial)(nil)
 		for i := range out.Denials {
@@ -896,6 +909,8 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 					a.DenialText += " A letter is ready."
 				}
 			}
+		} else if uncovered != "" {
+			a.Result, a.DenialReason, a.DenialText = "denied", uncovered, "The payer says the patient owes all of it."
 		} else {
 			// A second payer's own numbers. What earlier payers paid counts as settled.
 			a.Adjustment = charge - a.Paid - a.Deductible - a.Coinsurance - a.Copay

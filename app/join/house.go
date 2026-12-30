@@ -480,6 +480,8 @@ func (tr *Trip) takeClaim(q sendAsk) (*sendAnswer, error) {
 	if err := t.send("dispatch_claim", "dispatch-"+tr.ID, tr.ID, map[string]string{"claim_id": tr.Claim}); err != nil {
 		return nil, err
 	}
+	tr.Rec.Money = true
+	tr.wake(t.Now)
 	return &sendAnswer{Status: "accepted", Ref: tr.Claim}, nil
 }
 
@@ -492,6 +494,9 @@ func (tr *Trip) addFiling(id, coreClaim, payer string, cover, attempt int, frequ
 	var sent any
 	if status == "crossed_over" {
 		sent = t.Today
+		if attempt == 1 {
+			heard = 0 // the payer may already have answered the copy it got from the first payer
+		}
 	}
 	if err := t.route("claim", id); err != nil {
 		return err

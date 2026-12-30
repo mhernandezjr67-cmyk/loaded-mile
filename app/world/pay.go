@@ -32,8 +32,8 @@ type svc struct {
 func money(s string) int64 {
 	whole, part, _ := strings.Cut(s, ".")
 	var n, c int64
-	fmt.Sscan(whole, &n)                //nolint:errcheck // checked against the total below
-	fmt.Sscan((part + "00")[:2], &c)    //nolint:errcheck // the same
+	fmt.Sscan(whole, &n)             //nolint:errcheck // checked against the total below
+	fmt.Sscan((part + "00")[:2], &c) //nolint:errcheck // the same
 	return n*100 + c
 }
 
@@ -628,4 +628,3 @@ func (w *World) letter(r *http.Request) (any, error) {
 	}
 	return map[string]bool{"received": true}, nil
 }
-

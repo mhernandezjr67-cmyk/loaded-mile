@@ -133,7 +133,8 @@ func (a *App) Site() http.Handler {
 		data := struct {
 			Clock    string
 			Agencies []*Totals
-		}{Clock: a.Clock.Now().Format("January 2, 2006, 15:04")}
+			Links    []Link
+		}{Links: a.Links, Clock: a.Clock.Now().Format("January 2, 2006, 15:04")}
 		for i := range a.Setup.Agencies {
 			t, err := a.Totals(r.Context(), a.Setup.Agencies[i].AgencyID)
 			if err != nil {

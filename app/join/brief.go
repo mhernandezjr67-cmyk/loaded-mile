@@ -171,4 +171,3 @@ func (a *App) hand(ctx context.Context, agency, kind, trip string, body []byte) 
 	}
 	return fmt.Errorf("no such kind of message %q", kind)
 }
-
