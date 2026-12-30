@@ -326,6 +326,29 @@ func TestPauseRules(t *testing.T) {
 	}
 }
 
+func TestStaffSeeTheAgencysDates(t *testing.T) {
+	t.Setenv("TZ", "Asia/Tokyo")
+	w := setup(t)
+	w.now = time.Date(2026, 12, 31, 4, 0, 0, 0, time.UTC) // still December 30 in Texas
+	w.take("T1", nil)
+	w.ok(w.TakeNotice(w.ctx, w.agency, "system", Notice{"T1", "death", "2026-12-20", ""}))
+	w.ok(w.Dispute(w.ctx, w.agency, "T1", Dispute{"other", ""}))
+	items, err := w.Work(w.ctx, w.agency)
+	w.ok(err)
+	h, err := w.History(w.ctx, w.agency, "T1")
+	w.ok(err)
+	days := []time.Time{h.Ledger[0].At, h.Audit[0].At, h.Pauses[0].Opened}
+	for _, i := range items {
+		days = append(days, i.Since)
+	}
+	for _, d := range days {
+		if d.Format(time.DateOnly) != "2026-12-30" {
+			t.Errorf("shows %s", d.Format(time.DateOnly))
+		}
+	}
+	w.wants(w.TakeNotice(w.ctx, w.agency, "patient", Notice{"T1", "death", "2026-11-01", ""}), "bad_date")
+}
+
 func TestTwoPausesBothMustEnd(t *testing.T) {
 	w := setup(t)
 	w.take("T1", nil)
@@ -872,6 +895,7 @@ func TestBalanceMessages(t *testing.T) {
 		"lines":    {"bad_amount", func(b *Balance) { b.Lines[0].ChargeCents-- }},
 		"coverage": {"bad_value", func(b *Balance) { b.Coverage.Type = "medicade" }},
 		"denied":   {"bad_value", func(b *Balance) { b.Coverage.ClaimStatus = "denied" }},
+		"died":     {"bad_date", func(b *Balance) { b.Patient.DeceasedOn = "2026-11-30" }},
 		"name":     {"missing", func(b *Balance) { b.Patient.FirstName = " " }},
 	} {
 		_, err := w.post(w.balance("X"+name, c.change))

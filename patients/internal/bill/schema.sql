@@ -104,7 +104,7 @@ CREATE INDEX IF NOT EXISTS accounts_person ON accounts (agency_id, person_key);
 -- Every balance message we took, so a repeat gives the same answer.
 CREATE TABLE IF NOT EXISTS intake (
   agency_id text NOT NULL, message_id text NOT NULL,
-  body_hash bytea NOT NULL, answer jsonb NOT NULL, received_at timestamptz NOT NULL,
+  body_hash bytea NOT NULL, answer json NOT NULL, received_at timestamptz NOT NULL,
   PRIMARY KEY (agency_id, message_id)
 );
 

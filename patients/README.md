@@ -1,1 +1,310 @@
-# Patient billing (in progress)
+# Patient billing
+
+Takes a patient balance as JSON, works out who may be billed and how much, sends statements on a schedule, and gives patients a phone website in English and Spanish. **Made-up data only. Payments, email, texts and mail are always in test mode; there is no live mode to turn on.**
+
+This is software, not legal advice. Have a health care billing lawyer review the rules before any real use.
+
+## Run it
+
+Needs Go 1.26 or newer and PostgreSQL 16 or newer.
+
+    export DATABASE_URL=postgres://owner:password@localhost/patients
+    go build ./cmd/patientbilling
+    ./patientbilling migrate     # build or update the database; needs an owner login
+    ./patientbilling demo        # two made-up agencies, six trips, two staff logins (printed once)
+    ./patientbilling serve       # website, staff pages, JSON interface and worker
+
+Patients use `http://localhost:8080`. Staff use `http://localhost:8080/staff`. Run `./patientbilling` alone to see every command and setting. The program does its work as the limited database role `patients_app`, which `migrate` creates.
+
+## Test it
+
+    TEST_DATABASE_URL=postgres://owner:password@localhost/patients_test go test -race ./...
+    DATABASE_URL=postgres://owner:password@localhost/empty_db node test/walkthrough.js
+
+The first runs the rules, every pause and this README's own examples on a real database. The second clicks through the whole site at phone size and needs Node with Playwright. Without `TEST_DATABASE_URL` the database tests are skipped.
+
+## How a bill moves
+
+1. A balance arrives. The rules decide: `bill`, `hold`, `do_not_bill` or `review`.
+2. A statement goes out that day, then every 30 days, four in all. It goes by mail, plus email and text if the patient agreed. A reminder goes by email and text a week before each due date.
+3. After the fourth is past due, and at least 120 days after the first, the worker asks a person whether to send the bill to collections. It never does so alone.
+4. The patient can pay, add insurance, start a plan, ask for help, dispute it, or tell us about a bankruptcy or a death at any point.
+
+**Pauses.** While any of these is open, no bill, reminder or plan notice goes out, waiting ones are pulled back, no payment is taken, and nothing goes to collections. The database itself refuses to store a bill for a paused trip. If the bill was already in collections, a recall goes out.
+
+| `reason` | Starts when | Ends when |
+| --- | --- | --- |
+| `payer_pending` | A payer has not answered | A balance arrives with the answer |
+| `insurance_added` | The patient adds insurance; the claim goes back for filing | A balance arrives with the matching `refile_event_id` and an answer, or staff find the insurance is no good and tell the patient |
+| `dispute` | The patient says something is wrong | Staff answer, or a write-off is approved |
+| `help_request` | The patient asks for financial help | Staff answer, or a write-off is approved |
+| `bankruptcy` | Anyone reports it. Covers all of the person's trips at the agency | Staff record a dismissal, or a write-off is approved |
+| `death` | Anyone reports it. Covers all of the person's trips at the agency | Staff name the estate's representative, or a write-off is approved |
+| `needs_review` | The law or the facts need a person, or there is no way to reach the patient | Staff decide the amount |
+
+When the last pause ends, statements start over from the first one.
+
+**A person decides** every write-off, refund and collections request. It must be an `approver`, and never the one who asked. The database checks both, and refuses a write-off or refund entry that has no matching approval.
+
+## Who can be billed
+
+When a fact is missing, the rules take the reading that protects the patient, or ask a person. Each answer lists the laws it used.
+
+| Case | Result | Source |
+| --- | --- | --- |
+| Medicaid, alone or behind another payer | Never billed. A trip Medicaid does not cover, with a signed form, goes to a person | [42 CFR 447.15](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-C/part-447/subpart-A/section-447.15); [1 TAC 354.1131](https://regulations.justia.com/states/texas/title-1/part-15/chapter-354/subchapter-a/division-11/section-354-1131) |
+| Qualified Medicare Beneficiary | Never billed | [Social Security Act 1902(n)(3)(B), from CMS](https://www.cms.gov/files/document/mln7936176-prohibition-billing-qualified-medicare-beneficiaries.pdf) |
+| Medicare paid | Unmet deductible and coinsurance only | [42 CFR 414.610(b)](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-414/subpart-H/section-414.610) |
+| Medicare Advantage paid | Cost share only | [42 CFR 422.214](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-422/subpart-E/section-422.214) * |
+| Medicare says not medically necessary | Not billed without a signed notice; with one, a person checks it | [42 CFR 411.404](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-411/subpart-K/section-411.404) *; [CMS manual, chapter 30](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c30.pdf) |
+| Work injury | Not billed unless finally ruled not covered | [Texas Labor Code 413.042](https://statutes.capitol.texas.gov/Docs/LA/htm/LA.413.htm); [Texas Department of Insurance](https://tdi.texas.gov/wc/hcprovider/hcpfaq.html) |
+| VA paid for emergency care | Never billed. A VA denial goes to a person | [38 CFR 17.1008](https://www.ecfr.gov/current/title-38/chapter-I/part-17/subject-group-ECFR8aa781583c86421/section-17.1008) |
+| Air ambulance, out of network | Cost share only | [45 CFR 149.440](https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-B/part-149/subpart-E/section-149.440) |
+| Ground ambulance, out of network, plan regulated by Texas or not known | Copay, coinsurance and deductible only, for trips from 2024-01-01 until 2027-09-01. Trips outside those dates go to a person | [S.B. 2476](https://capitol.texas.gov/tlodocs/88R/billtext/html/SB02476F.htm), extended by [S.B. 916](https://capitol.texas.gov/tlodocs/89R/billtext/html/SB00916F.HTM); [Texas Department of Insurance](https://tdi.texas.gov/bulletins/2025/b-0011-25.html) |
+| Ground ambulance, out of network, plan known not to be regulated by the state | The share the plan gives the patient. No cap applies | The federal No Surprises Act rule above covers air ambulances |
+| Out of network in another state | A person decides | Only Texas rules are built in |
+| First bill later than the first day of the 11th month after a Texas trip | A person decides | [Civil Practice and Remedies Code 146.002, 146.003](https://statutes.capitol.texas.gov/Docs/CP/htm/CP.146.htm) |
+| Patient under 18 | The named parent or guardian, never the child | [Texas Family Code 151.001](https://statutes.capitol.texas.gov/Docs/FA/htm/FA.151.htm) |
+| Patient has died | The estate only, by mail to its representative. Family is never billed | [CFPB](https://www.consumerfinance.gov/ask-cfpb/am-i-responsible-for-debts-of-a-deceased-relative-en-1467/); [FTC](https://consumer.ftc.gov/articles/debts-and-deceased-relatives) |
+| Bankruptcy | All billing stops | [11 U.S.C. 362, from the court](https://www.wawb.uscourts.gov/node/722); [11 U.S.C. 524](https://uscode.house.gov/us/usc/t11/s524/) |
+
+Other rules the program follows:
+
+- Financial help is decided person by person and never as a routine: [OIG Advisory Opinion 12-16](https://www.oig.hhs.gov/documents/advisory-opinions/652/AO-12-16.pdf). The suggested discount uses the [2026 federal poverty guidelines](https://aspe.hhs.gov/topics/poverty-economic-mobility/poverty-guidelines); update `povertyFirstCents` in `internal/rules/rules.go` each January.
+- Disputes stop billing: [Texas Finance Code 392.202](https://statutes.capitol.texas.gov/docs/FI/htm/FI.392.htm). That law is for outside debt collectors; we hold our own bills to it.
+- Money collected in error goes back quickly: [42 CFR 489.41](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-G/part-489/subpart-D/section-489.41). That rule is for Medicare providers with an agreement; we use it for everyone.
+- Texts stop on request and go out only from 9 a.m. to 8 p.m. local time: [FCC rule, 47 CFR 64.1200](https://www.federalregister.gov/documents/2026/10/26/2026-21821/enhancing-the-ability-of-consumers-to-control-the-robocalls).
+- A written plan of more than four payments can call for loan-style disclosures, even with no interest: [12 CFR 1026.2(a)(17)](https://www.ecfr.gov/current/title-12/chapter-X/part-1026) *. The plan page shows the total, interest and fees, but a lawyer should decide whether that is enough.
+
+\* Written from general knowledge; these pages were not opened while building this. For the Texas statutes, the state's site gave only its front page, so those rows rest on search excerpts, the bills and agency pages. Check them all against the current text.
+
+## JSON
+
+IDs are text of 1 to 64 letters, digits, `-` or `_`. Money is whole cents. Dates are `YYYY-MM-DD`. Every call needs `Authorization: Bearer <key>`; a key belongs to one agency (`./patientbilling add-key AGENCY_ID LABEL`). An unknown field is an error, so a misspelled protection cannot get someone billed.
+
+Errors look like this, with status 400 (fix it), 401 (bad key), 403 (not yours), 404 (not found), 409 (does not fit what is on file) or 500 (send it again):
+
+<!-- example: error -->
+```json
+{"error": "bad_date", "message": "date_of_service must be a date written YYYY-MM-DD."}
+```
+
+### In: `POST /v1/balances`
+
+Send a balance when a trip has one, and again whenever anything about it changes. Send the whole thing each time. The same `message_id` with the same body gives the same answer and changes nothing, so it is safe to retry.
+
+<!-- example: balance -->
+```json
+{
+  "message_id": "bal-000123",
+  "agency_id": "pecan-ems",
+  "trip_id": "PC-2001",
+  "claim_id": "CL-2001",
+  "as_of": "2026-12-30",
+  "date_of_service": "2026-11-20",
+  "service_state": "TX",
+  "transport": "ground",
+  "emergency": true,
+  "first_billed_on": "",
+  "refile_event_id": "",
+  "patient": {
+    "first_name": "Rosa",
+    "last_name": "Ejemplo",
+    "date_of_birth": "1968-03-14",
+    "language": "es",
+    "email": "rosa@example.com",
+    "email_consent": true,
+    "phone": "555-010-0110",
+    "text_consent": true,
+    "address": {"line1": "10 Example Street", "line2": "", "city": "Pecan", "state": "TX", "zip": "75000"},
+    "deceased_on": "",
+    "bankruptcy_filed_on": ""
+  },
+  "guardian_name": "",
+  "coverage": {
+    "type": "commercial",
+    "payer_name": "Example Health Plan",
+    "claim_status": "paid",
+    "denial_reason": "",
+    "in_network": false,
+    "state_regulated": true,
+    "qmb": false,
+    "also_medicaid": false,
+    "notice_signed": false,
+    "comp_final_denial": false
+  },
+  "amounts": {
+    "charge_cents": 164250,
+    "insurance_paid_cents": 98550,
+    "adjustment_cents": 0,
+    "deductible_cents": 0,
+    "coinsurance_cents": 32850,
+    "copay_cents": 0,
+    "patient_responsibility_cents": 65700
+  },
+  "lines": [
+    {"code": "A0427", "description": "Advanced life support, emergency", "description_es": "Soporte vital avanzado, emergencia", "quantity": "1", "charge_cents": 142650},
+    {"code": "A0425", "description": "Miles with the patient on board", "description_es": "Millas con el paciente a bordo", "quantity": "9.6", "charge_cents": 21600}
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `as_of` | The day this balance was true. Older than what is on file is refused |
+| `service_state` | Two letters: where the trip took place |
+| `transport` | `ground` or `air` |
+| `emergency` | Kept for the record; no rule depends on it yet |
+| `first_billed_on` | When the patient was first billed elsewhere, if ever |
+| `refile_event_id` | The `event_id` of the `claim.refile_requested` this balance answers |
+| `language` | `en` or `es`. Once on file, only the patient changes it |
+| `email_consent`, `text_consent` | The patient agreed. A later "stop" from the patient always wins |
+| `deceased_on`, `bankruptcy_filed_on` | Leave empty if not so |
+| `guardian_name` | The parent or legal guardian to bill, when the patient was under 18 |
+| `coverage.type` | `none`, `medicare`, `medicare_advantage`, `medicaid`, `commercial`, `workers_comp`, `va`, `other` |
+| `claim_status` | `none`, `pending`, `paid`, `denied`. Coverage with `none` is held |
+| `denial_reason` | With `denied`: `not_covered`, `not_medically_necessary`, `provider_error`, `coverage_inactive`, `other` |
+| `in_network`, `state_regulated` | `true`, `false`, or leave out if not known |
+| `qmb` | Qualified Medicare Beneficiary on the trip date |
+| `also_medicaid` | Has Medicaid behind the main payer |
+| `notice_signed` | Medicare's advance notice, or Medicaid's acknowledgment form |
+| `comp_final_denial` | The work injury was finally ruled not covered |
+| `deductible_cents`, `coinsurance_cents`, `copay_cents` | The patient's cost share from the payer's answer |
+| `patient_responsibility_cents` | Everything left to the patient. The rules may lower it |
+| `lines` | What the patient sees. Must add up to `charge_cents`. `quantity` is text, because miles have tenths |
+
+### Out: the answer
+
+Also what `GET /v1/trips/{trip_id}` and `POST /v1/notices` return.
+
+<!-- example: answer -->
+```json
+{
+  "agency_id": "pecan-ems",
+  "trip_id": "PC-2001",
+  "claim_id": "CL-2001",
+  "action": "bill",
+  "status": "open",
+  "billable_cents": 32850,
+  "balance_cents": 32850,
+  "paid_cents": 0,
+  "bill_to": "patient",
+  "paused": [],
+  "statements_sent": 0,
+  "next_statement_on": "2026-12-30",
+  "laws": [
+    {
+      "key": "tx_ground",
+      "cite": "Texas Insurance Code 1271.159, 1275.054, 1301.166, 1551.231, 1575.174, 1579.112 (S.B. 2476, S.B. 916)",
+      "url": "https://capitol.texas.gov/tlodocs/88R/billtext/html/SB02476F.htm",
+      "says": "For state-regulated plans, an out-of-network ground ambulance may bill only copay, coinsurance and deductible. Covers trips from 2024-01-01 until 2027-09-01."
+    }
+  ],
+  "notes": ["Lowered to the patient's cost share. The rest may not be billed."]
+}
+```
+
+`action` is `bill`, `hold`, `do_not_bill` or `review`. `status` is `open`, `paid`, `closed`, `not_billable` or `collections`. `billable_cents` is what the rules allow; `balance_cents` is what is owed now, and is below zero when the patient is due a refund. `bill_to` is `patient`, `guardian` or `estate`. `next_statement_on` is `null` when none is planned.
+
+### In: `POST /v1/notices`
+
+News of a bankruptcy or a death from another system. `type` is `bankruptcy` or `death`. `date` is the filing date or the date of death.
+
+<!-- example: notice -->
+```json
+{"trip_id": "PC-2001", "type": "bankruptcy", "date": "2026-12-15", "detail": "Case 26-00001, made up"}
+```
+
+### In: `POST /v1/texts/inbound`
+
+A text a patient sent back. STOP, PARAR and similar words end texts for that phone number at the agency.
+
+<!-- example: text -->
+```json
+{"phone": "555-010-0110", "body": "PARAR"}
+```
+
+<!-- example: text answer -->
+```json
+{"texts_stopped": true}
+```
+
+### Out: `GET /v1/events?limit=100`
+
+What other parts of the system need to act on, oldest first, until each is acknowledged with `POST /v1/events/{event_id}/ack` (no body). Handle an event, then acknowledge it. If you stop in between you will see it again, so skip any `event_id` you already handled.
+
+<!-- example: events -->
+```json
+{
+  "events": [
+    {
+      "event_id": "evt_7KQ2MXB4N8RTY3HWCDEF",
+      "type": "claim.refile_requested",
+      "agency_id": "pecan-ems",
+      "trip_id": "PC-2001",
+      "claim_id": "CL-2001",
+      "date": "2026-12-30",
+      "date_of_service": "2026-11-20",
+      "request_id": "req_9PLK5VJ2S6GZA7UQNMBH",
+      "replaces_event_id": "",
+      "insurance": {
+        "kind": "medicaid",
+        "payer_name": "Texas Medicaid",
+        "member_id": "TEST-12345",
+        "group_number": "",
+        "holder_name": "",
+        "holder_date_of_birth": "",
+        "relationship": "self",
+        "started_on": ""
+      }
+    }
+  ]
+}
+```
+
+<!-- example: ack -->
+```json
+{"acked": true, "event_id": "evt_7KQ2MXB4N8RTY3HWCDEF"}
+```
+
+Every event has the first six fields. The rest depends on `type`:
+
+| `type` | Extra fields | What to do |
+| --- | --- | --- |
+| `claim.refile_requested` | `insurance`, `request_id`, `date_of_service`, `replaces_event_id` | File the claim with this insurance, then send a new balance with this `event_id` as `refile_event_id`. If `replaces_event_id` is filled in, drop that earlier request |
+| `claim.refile_cancelled` | `refile_event_id` | Staff found the insurance is no good. Stop |
+| `billing.paused` | `reason` | For your records |
+| `billing.resumed` | | For your records |
+| `payment.posted` | `amount_cents`, `test` | Record the payment |
+| `plan.started` | `plan_id`, `months`, `total_cents` | For your records |
+| `write_off.posted` | `amount_cents` | Record it |
+| `refund.posted` | `amount_cents`, `test` | Record it |
+| `collections.placed` | `amount_cents`, `test` | An approver said yes. Nothing is sent to an agency |
+| `collections.recall` | `reason` | Take the bill back from collections |
+
+`insurance.kind` uses the coverage types above, except `none`. `relationship` is `self`, `spouse`, `child` or `other`: the patient's tie to the person who holds the insurance.
+
+### Health: `GET /v1/health`
+
+Needs no key.
+
+<!-- example: health -->
+```json
+{"mode": "test", "ok": true}
+```
+
+## Where things are
+
+- `internal/rules`: who can be billed, with sources. No database, no web.
+- `internal/bill`: balances, pauses, money, worker, letters, sign-in. `schema.sql` is the database.
+- `internal/web`: the website, staff pages and JSON interface.
+- `internal/i18n`: every word a patient sees, in `en.json` and `es.json`.
+
+Agency settings (days between statements, how many, smallest and longest plan) are columns on the `agencies` table.
+
+## Not here yet
+
+- Real payments, email, texts, mail or a collection agency.
+- Uploading a photo of an insurance card, or proof of income.
+- Rules for states other than Texas.
+- A Spanish speaker's review of the Spanish, and a lawyer's review of the rules.

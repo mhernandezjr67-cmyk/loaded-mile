@@ -31,7 +31,7 @@
 {{if $a.Plan}}<section><h2>{{t .L "plan.yours"}}</h2><table>
 {{range $a.Plan.Items}}<tr><th scope="row">{{t $l "plan.row" .Number}}<br><span class="quiet">{{day $l .DueOn}}</span></th><td>{{money .AmountCents}}{{if eq .Left 0}}<br><span class="quiet">{{t $l "plan.paid"}}</span>{{end}}</td></tr>{{end}}
 </table></section>{{end}}
-{{if or (gt $a.Billable 0) (gt $a.Paid 0)}}<section><h2>{{t .L "bill.how"}}</h2><table>
+{{if and (or (gt $a.Billable 0) (gt $a.Paid 0)) (not ($a.PausedFor "death"))}}<section><h2>{{t .L "bill.how"}}</h2><table>
 {{range $a.Math}}<tr{{if .Sum}} class="sum"{{end}}><th scope="row">{{t $l .Key}}</th><td>{{money .Cents}}</td></tr>{{end}}</table></section>{{end}}
 <section><h2>{{t .L "bill.each"}}</h2><table>
 {{range $a.Source.Lines}}<tr><th scope="row">{{if and (eq $l "es") .Spanish}}{{.Spanish}}{{else}}{{.Description}}{{end}} ({{.Code}})<br><span class="quiet">{{t $l "bill.qty" .Quantity}}</span></th><td>{{money .ChargeCents}}</td></tr>{{end}}

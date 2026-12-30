@@ -338,22 +338,22 @@ type WorkItem struct {
 	Since      time.Time
 }
 
-// Work lists what is waiting at an agency, oldest first. A payer that has not
+// Work lists what is waiting at an agency, oldest first. Dates are the agency's own. A payer that has not
 // answered shows up only after 45 days.
 func (s *Service) Work(ctx context.Context, agencyID string) (items []WorkItem, err error) {
 	err = s.In(ctx, agencyID, func(t *Tx) error {
 		rows, err := t.Query(ctx, `
-			SELECT 'approval:' || p.kind, p.approval_id, p.trip_id, a.first_name || ' ' || a.last_name, p.amount_cents, p.reason, '{}'::jsonb, p.asked_by, p.asked_at
+			SELECT 'approval:' || p.kind, p.approval_id, p.trip_id, a.first_name || ' ' || a.last_name, p.amount_cents, p.reason, '{}'::jsonb, p.asked_by, (p.asked_at AT TIME ZONE $3)::date
 			  FROM approvals p JOIN accounts a USING (agency_id, trip_id) WHERE p.agency_id=$1 AND p.status='waiting'
 			UNION ALL
-			SELECT r.kind, r.request_id, r.trip_id, a.first_name || ' ' || a.last_name, 0, '', r.body, 'patient', r.created_at
+			SELECT r.kind, r.request_id, r.trip_id, a.first_name || ' ' || a.last_name, 0, '', r.body, 'patient', (r.created_at AT TIME ZONE $3)::date
 			  FROM requests r JOIN accounts a USING (agency_id, trip_id) WHERE r.agency_id=$1 AND r.status='open'
 			UNION ALL
-			SELECT p.reason, p.pause_id, p.trip_id, a.first_name || ' ' || a.last_name, 0, p.detail, '{}'::jsonb, p.opened_by, p.opened_on::timestamptz
+			SELECT p.reason, p.pause_id, p.trip_id, a.first_name || ' ' || a.last_name, 0, p.detail, '{}'::jsonb, p.opened_by, p.opened_on
 			  FROM pauses p JOIN accounts a USING (agency_id, trip_id) WHERE p.agency_id=$1 AND p.closed_on IS NULL
 			   AND (p.reason IN ('bankruptcy','death','needs_review') OR p.reason='payer_pending' AND p.opened_on <= $2::date - 45)
 			   AND NOT EXISTS (SELECT 1 FROM approvals w WHERE w.agency_id=p.agency_id AND w.trip_id=p.trip_id AND w.closes_pause=p.reason AND w.status='waiting')
-			ORDER BY 9, 2 LIMIT 500`, agencyID, t.Today)
+			ORDER BY 9, 2 LIMIT 500`, agencyID, t.Today, t.Agency.Timezone)
 		if err != nil {
 			return err
 		}
@@ -396,7 +396,7 @@ func (s *Service) History(ctx context.Context, agencyID, trip string) (h History
 		if h.Decision, err = t.decision(trip); err != nil {
 			return err
 		}
-		if err := collect(t, &h.Ledger, `SELECT created_at, kind, amount_cents, note FROM ledger WHERE agency_id=$1 AND trip_id=$2 ORDER BY entry_id`, agencyID, trip); err != nil {
+		if err := collect(t, &h.Ledger, `SELECT created_at AT TIME ZONE $3, kind, amount_cents, note FROM ledger WHERE agency_id=$1 AND trip_id=$2 ORDER BY entry_id`, agencyID, trip, t.Agency.Timezone); err != nil {
 			return err
 		}
 		if err := collect(t, &h.Pauses, `SELECT reason, detail, opened_by, opened_on, closed_on, outcome FROM pauses WHERE agency_id=$1 AND trip_id=$2 ORDER BY opened_on, pause_id`, agencyID, trip); err != nil {
@@ -405,7 +405,7 @@ func (s *Service) History(ctx context.Context, agencyID, trip string) (h History
 		if h.Messages, err = t.messages(trip); err != nil {
 			return err
 		}
-		return collect(t, &h.Audit, `SELECT at, who, action, detail::text FROM audit_log WHERE agency_id=$1 AND trip_id=$2 ORDER BY audit_id DESC LIMIT 200`, agencyID, trip)
+		return collect(t, &h.Audit, `SELECT at AT TIME ZONE $3, who, action, detail::text FROM audit_log WHERE agency_id=$1 AND trip_id=$2 ORDER BY audit_id DESC LIMIT 200`, agencyID, trip, t.Agency.Timezone)
 	})
 	return
 }

@@ -104,7 +104,7 @@
  "plan.exists": "You already have a payment plan.",
  "help.title": "Ask for help paying",
  "help.lead": "Tell us a little about your home. We put your bill on hold, and a person reads every request.",
- "help.people": "How many people live in your home, with you?",
+ "help.people": "How many people live in your home, counting you?",
  "help.income": "About how much money does your home get in a year, before taxes?",
  "help.incomehint": "Your best guess is fine. If there is none, enter 0.",
  "help.story": "Anything else we should know",

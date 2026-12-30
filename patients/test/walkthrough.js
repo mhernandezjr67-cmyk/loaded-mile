@@ -1,0 +1,133 @@
+// Walks through the whole site at phone size, in both languages, against a
+// fresh demo database. Needs Node, Playwright with Chromium, and:
+//   DATABASE_URL  an empty database, owner login
+//   node test/walkthrough.js
+const { chromium } = require('playwright');
+const { execFileSync, spawn } = require('child_process');
+const crypto = require('crypto'), fs = require('fs'), path = require('path');
+
+const dir = path.join(__dirname, '..'), bin = path.join(require('os').tmpdir(), 'patientbilling-walk');
+const PORT = 8391, SITE = `http://127.0.0.1:${PORT}`, shots = path.join(dir, 'shots');
+const env = { ...process.env, LISTEN: `127.0.0.1:${PORT}`, SITE_URL: SITE };
+const run = (...a) => execFileSync(bin, a, { env, encoding: 'utf8' });
+let checks = 0;
+const ok = (c, what) => { checks++; if (!c) throw new Error('FAILED: ' + what); };
+
+function totp(secret, step) {
+  let bits = ''; for (const c of secret) bits += 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0');
+  const key = Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)));
+  const msg = Buffer.alloc(8); msg.writeBigInt64BE(BigInt(step));
+  const h = crypto.createHmac('sha1', key).update(msg).digest(), o = h[19] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
+
+(async () => {
+  execFileSync('go', ['build', '-o', bin, './cmd/patientbilling'], { cwd: dir, stdio: 'inherit' });
+  run('migrate');
+  const out = run('demo'), people = {}, staff = {};
+  for (const m of out.matchAll(/^(PC-\d+) .*Sign in with (\S+) and (\S+)$/gm)) people[m[1]] = [m[2], m[3]];
+  for (const m of out.matchAll(/^Staff login: (\S+)@.*password (\S+), authenticator secret (\S+)$/gm)) staff[m[1]] = [m[2], m[3]];
+  const key = run('add-key', 'pecan-ems', 'walk').trim().split(' ').pop();
+  const server = spawn(bin, ['serve'], { env, stdio: 'ignore' });
+  fs.mkdirSync(shots, { recursive: true });
+  const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+  try {
+    for (let i = 0; ; i++) { try { if ((await fetch(SITE + '/v1/health')).ok) break; } catch { } if (i > 50) throw new Error('no server'); await new Promise(r => setTimeout(r, 100)); }
+    const api = async (m, p, body, k = key) => { const r = await fetch(SITE + p, { method: m, headers: { Authorization: 'Bearer ' + k }, body: body && JSON.stringify(body) }); return [r.status, await r.json()]; };
+
+    const phone = async (scheme = 'light') => {
+      const c = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, colorScheme: scheme, locale: 'en-US' });
+      const p = await c.newPage();
+      p.on('pageerror', e => { throw e; });
+      p.on('console', m => { if (m.type() === 'error' && !/status of 4/.test(m.text())) throw new Error(m.text()); });
+      return p;
+    };
+    let n = 0;
+    // Every screen: nothing runs off the side, no missing phrase, one heading,
+    // every field has a label, and everything you tap is big enough.
+    const look = async (p, name) => {
+      const bad = await p.evaluate(() => {
+        const out = [];
+        if (document.documentElement.scrollWidth > innerWidth) out.push('runs off the side');
+        if (/\[[a-z_.]+\]|%!|&lt;no value/.test(document.body.innerText)) out.push('missing phrase');
+        if (document.querySelectorAll('h1').length !== 1) out.push('needs one h1');
+        for (const f of document.querySelectorAll('input:not([type=hidden]),textarea')) if (!f.labels.length) out.push('no label: ' + f.name);
+        for (const b of document.querySelectorAll('button,.button,.pick,.choices a')) { const r = b.getBoundingClientRect(); if (r.width && r.height < 44) out.push('too small: ' + b.innerText); }
+        return out;
+      });
+      ok(!bad.length, name + ': ' + bad.join('; '));
+      await p.screenshot({ path: path.join(shots, String(++n).padStart(2, '0') + '-' + name + '.png'), fullPage: true });
+    };
+    const signIn = async (p, trip, lang = 'en') => {
+      await p.goto(`${SITE}/?code=${people[trip][0]}&lang=${lang}`);
+      await p.fill('#birth', people[trip][1]);
+      await p.click('main button'); await p.waitForURL('**/bill');
+    };
+    const text = p => p.innerText('body');
+
+    // Spanish, start to finish: look, plan, pay, add insurance.
+    let p = await phone();
+    await p.goto(SITE + '/'); await look(p, 'signin-en');
+    await p.click('.lang'); ok((await text(p)).includes('Vea su factura'), 'switches to Spanish'); await look(p, 'signin-es');
+    await p.fill('#code', people['PC-1001'][0]); await p.fill('#birth', '1999-01-01'); await p.click('main button');
+    ok((await text(p)).includes('No coincide'), 'wrong birth date in Spanish'); await look(p, 'signin-wrong');
+    await signIn(p, 'PC-1001', 'es');
+    ok((await text(p)).includes('$328.50') && (await text(p)).includes('Usted debe'), 'Spanish bill'); await look(p, 'bill-es');
+    await p.click('main ul a'); ok((await text(p)).includes('Su código'), 'Spanish letter');
+    ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'letter fits'); await p.screenshot({ path: path.join(shots, 'letter-es.png'), fullPage: true });
+    await p.goto(SITE + '/bill/plan'); await look(p, 'plan-es');
+    await p.click('text=por 3 meses'); await p.click('main button'); await p.waitForURL('**/bill?done=plan'); await look(p, 'bill-with-plan-es');
+    await p.goto(SITE + '/bill/pay'); ok(await p.inputValue('#amount') === '109.50', 'offers the next payment');
+    await p.check('[value=test_declined]'); await p.click('main button'); ok((await text(p)).includes('rechazada'), 'declined card'); await look(p, 'pay-declined-es');
+    await p.check('[value=test_ok]'); const once = await p.inputValue('[name=once]'); await p.click('main button'); await p.waitForURL('**/bill?done=pay'); ok((await text(p)).includes('$219.00'), 'balance went down');
+    await p.request.post(SITE + '/bill/pay', { form: { once, amount: '109.50', card: 'test_ok' } }); await p.reload(); ok((await text(p)).includes('$219.00'), 'the same form sent twice pays once');
+    await p.goto(SITE + '/bill/insurance'); await look(p, 'insurance-es');
+    await p.check('[value=medicaid]'); await p.fill('#payer', 'Texas Medicaid'); await p.fill('#member', 'TEST 555'); await p.check('[value=self]');
+    await p.click('main button'); await p.waitForURL('**/bill?done=insurance');
+    ok((await text(p)).includes('en pausa') && !(await p.$('a[href="/bill/pay"]')), 'insurance pauses the bill'); await look(p, 'hold-insurance-es');
+    let [, ev] = await api('GET', '/v1/events?limit=500');
+    const refile = ev.events.find(e => e.type === 'claim.refile_requested');
+    ok(refile && refile.trip_id === 'PC-1001' && refile.insurance.member_id === 'TEST 555', 'the claim went back for filing');
+    ok((await api('POST', `/v1/events/${refile.event_id}/ack`))[0] === 200, 'event picked up');
+
+    // English: help, dispute, rights, contact, bankruptcy, in dark mode too.
+    p = await phone('dark'); await signIn(p, 'PC-1003'); await look(p, 'bill-en-dark');
+    await p.goto(SITE + '/bill/help'); await p.fill('#people', '3'); await p.fill('#income', 'about 20k'); await p.click('main button');
+    ok((await text(p)).includes('as a number') && await p.inputValue('#people') === '3', 'keeps what was typed'); await look(p, 'help-error-dark');
+    await p.fill('#income', '24,000'); await p.fill('#story', "I lost my job <b>in May</b>"); await p.click('main button'); await p.waitForURL('**/bill?done=help'); await look(p, 'hold-help-dark');
+    await p.goto(SITE + '/rights'); await look(p, 'rights-dark');
+    await p.goto(SITE + '/bill/contact'); await look(p, 'contact-dark'); await p.uncheck('[name=text]'); await p.click('main button'); await p.waitForURL('**/bill?done=contact');
+    p = await phone(); await signIn(p, 'PC-1004'); ok((await text(p)).includes('Milo Specimen'), 'child bill');
+    await p.goto(SITE + '/bill/dispute'); await look(p, 'dispute'); await p.check('[value=wrong_amount]'); await p.fill('#more', 'We live closer than that.'); await p.click('main button'); await p.waitForURL('**/bill?done=dispute');
+    p = await phone(); await signIn(p, 'PC-1002'); await p.goto(SITE + '/bill/tell'); await look(p, 'tell');
+    await p.check('[value=death]'); await p.fill('#date', '2020-01-05'); await p.click('main button'); ok((await text(p)).includes('Check the date'), 'death before the trip is refused'); await p.fill('#date', new Date(Date.now() - 864e5).toISOString().slice(0, 10)); await p.click('main button'); await p.waitForURL('**/bill?done=tell');
+    ok((await text(p)).includes('sorry for your loss') && !(await text(p)).includes('$103.04'), 'death page asks for nothing'); await look(p, 'hold-death');
+    p = await phone(); await signIn(p, 'PC-1005'); ok((await text(p)).includes('You owe nothing'), 'Medicaid owes nothing'); await look(p, 'zero');
+    p = await phone(); await signIn(p, 'PC-1006'); ok((await text(p)).includes('waiting for your insurance'), 'payer pending'); await look(p, 'hold-payer');
+    await p.click('footer button'); ok((await text(p)).includes('signed out'), 'signs out');
+    await p.goto(SITE + '/bill'); ok(p.url() === SITE + '/', 'signed out means out');
+
+    // Staff: one asks, another approves.
+    const staffIn = async who => {
+      const c = await browser.newContext({ viewport: { width: 1200, height: 900 } }), q = await c.newPage();
+      await q.goto(SITE + '/staff'); await q.fill('#email', who + '@example.com'); await q.fill('#password', staff[who][0]);
+      await q.fill('#code', totp(staff[who][1], Math.floor(Date.now() / 30000))); await q.click('main button'); await q.waitForURL('**/staff/bayline');
+      await q.goto(SITE + '/staff/pecan-ems'); return q;
+    };
+    const b = await staffIn('biller'); await b.screenshot({ path: path.join(shots, 'staff-work.png'), fullPage: true });
+    await b.goto(SITE + '/staff/pecan-ems/trip/PC-1003'); const t = await text(b);
+    ok(t.includes('<b>in May</b>') && t.includes('forgive 100%') && t.includes('$24,000.00'), 'help request shown safely'); await b.screenshot({ path: path.join(shots, 'staff-trip.png'), fullPage: true });
+    await b.fill('form[action$=writeoff] textarea[name=words]', 'Your income is under our limit.'); await b.click('text=Ask an approver'); await b.waitForURL('**?done');
+    await b.goto(SITE + '/staff/pecan-ems'); ok((await text(b)).includes('Waiting for an approver'), 'biller cannot approve');
+    const a = await staffIn('approver'); await a.click('button[value=approve]'); await a.waitForURL('**?done');
+    p = await phone(); await signIn(p, 'PC-1003'); ok((await text(p)).includes('You owe nothing') && (await text(p)).includes('We lowered your bill'), 'the patient sees it'); await look(p, 'forgiven');
+    ok((await a.goto(SITE + '/staff/nowhere')).status() === 404, 'other agencies are closed');
+
+    // The answer from Medicaid comes back and ends the hold.
+    const [st, trip] = await api('GET', '/v1/trips/PC-1001'); ok(st === 200 && trip.paused[0] === 'insurance_added', 'trip JSON');
+    ok((await api('GET', '/v1/trips/PC-1001', null, 'nope'))[0] === 401, 'bad key refused');
+    const cross = await fetch(SITE + '/', { method: 'POST', headers: { 'Sec-Fetch-Site': 'cross-site' }, body: new URLSearchParams({ code: 'x' }) });
+    ok(cross.status === 403, 'forms from other sites are refused');
+    console.log(`Walkthrough passed: ${checks} checks, ${n} phone screens. Pictures are in shots/.`);
+  } finally { await browser.close(); server.kill(); }
+})().catch(e => { console.error(e.message); process.exit(1); });

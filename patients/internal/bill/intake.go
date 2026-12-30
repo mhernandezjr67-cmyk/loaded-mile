@@ -163,6 +163,9 @@ func (b *Balance) check(today time.Time) (p parsed, err error) {
 	if p.dos.Before(p.dob) {
 		return p, bad("bad_date", "date_of_service is before the patient was born.")
 	}
+	if !p.deceased.IsZero() && p.deceased.Before(p.dos) {
+		return p, bad("bad_date", "patient.deceased_on is before the trip.")
+	}
 	pt := &b.Patient
 	pt.FirstName, pt.LastName = strings.TrimSpace(pt.FirstName), strings.TrimSpace(pt.LastName)
 	if pt.FirstName == "" || pt.LastName == "" {

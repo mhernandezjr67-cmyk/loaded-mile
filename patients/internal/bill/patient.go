@@ -197,6 +197,9 @@ func (s *Service) TakeNotice(ctx context.Context, agencyID, by string, n Notice)
 		if on.After(t.Today) {
 			return bad("bad_date", "The date is in the future.")
 		}
+		if n.Type == PauseDeath && on.Before(a.ServiceDate) {
+			return bad("bad_date", "The date of death is before the trip.")
+		}
 		return t.notice(a, n.Type, by, strings.TrimSpace(n.Date+" "+n.Detail))
 	})
 }
