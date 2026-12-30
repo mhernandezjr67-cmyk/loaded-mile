@@ -80,7 +80,7 @@ func calls(ctx context.Context, o *office, db *database, from string, days int) 
 	put(`INSERT INTO staff (staff_id, agency_id, name, role) VALUES ('DSP-1',$1,'Sample Dispatcher','dispatcher')`, o.id)
 	base := o.spot(o.a.Hospitals[0])
 	put(`INSERT INTO places VALUES ('BASE',$1,'Station','base','1 Sample St',$2,$3)`, o.id, base.lat, base.lon)
-	odometer := map[string]int64{}
+	odometer, busy := map[string]int64{}, map[string]string{} // busy is the trip each vehicle is out on
 	for i := 0; i < 11; i++ {
 		v, level, cert := fmt.Sprintf("VEH-%02d", i+1), "ALS", "PARAMEDIC"
 		if i == 10 {
@@ -283,7 +283,7 @@ func calls(ctx context.Context, o *office, db *database, from string, days int) 
 			}
 		}
 		for _, u := range board.Units {
-			if err := drive(ctx, s, o, u, trips, mine, odometer, next, now, r, refuse); err != nil {
+			if err := drive(ctx, s, o, u, trips, mine, odometer, busy, next, now, r, refuse); err != nil {
 				return nil, err
 			}
 		}
@@ -292,7 +292,7 @@ func calls(ctx context.Context, o *office, db *database, from string, days int) 
 }
 
 // drive moves one crew along: to the patient, to the hospital, and clear.
-func drive(ctx context.Context, s *core.Service, o *office, u core.BoardUnit, trips map[string]*core.Trip, mine map[string]*world.Trip, odometer map[string]int64, next map[string]time.Time, now time.Time, r *callScore, refuse func(string, error)) error {
+func drive(ctx context.Context, s *core.Service, o *office, u core.BoardUnit, trips map[string]*core.Trip, mine map[string]*world.Trip, odometer map[string]int64, busy map[string]string, next map[string]time.Time, now time.Time, r *callScore, refuse func(string, error)) error {
 	actor := "DSP-1"
 	if len(u.Crew) > 0 && u.Status == "ready" {
 		actor = u.Crew[0].StaffID
@@ -311,7 +311,7 @@ func drive(ctx context.Context, s *core.Service, o *office, u core.BoardUnit, tr
 		}
 	}
 	if moving == nil {
-		if waiting == nil || !u.OnDuty || u.VehicleOut {
+		if waiting == nil || !u.OnDuty || u.VehicleOut || busy[u.VehicleID] != "" { // the last crew may still be out in it
 			return nil
 		}
 		mph := 32.0
@@ -326,7 +326,7 @@ func drive(ctx context.Context, s *core.Service, o *office, u core.BoardUnit, tr
 			refuse("starting a trip", err)
 			return nil
 		}
-		next[waiting.TripID] = now.Add(way)
+		next[waiting.TripID], busy[u.VehicleID] = now.Add(way), waiting.TripID
 		return nil
 	}
 	due := next[moving.TripID]
@@ -342,6 +342,7 @@ func drive(ctx context.Context, s *core.Service, o *office, u core.BoardUnit, tr
 	case "on_scene":
 		if t.Kind == world.Refusal || t.DiedBeforeLoading {
 			r.Cancelled++
+			delete(busy, u.VehicleID)
 			if err := s.Cancel(ctx, o.id, "DSP-1", moving.TripID, "Patient was not transported", ""); err != nil {
 				refuse("closing a refusal", err)
 			}
@@ -361,6 +362,7 @@ func drive(ctx context.Context, s *core.Service, o *office, u core.BoardUnit, tr
 		next[moving.TripID] = now.Add(core.OffloadTime(moving.Level))
 	case "arrived":
 		p.Status = "completed"
+		delete(busy, u.VehicleID)
 	}
 	if err := s.Advance(ctx, o.id, actor, moving.TripID, p); err != nil {
 		refuse("moving a trip along", err)

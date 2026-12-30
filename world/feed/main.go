@@ -102,6 +102,9 @@ func run() error {
 	if err := os.Chmod(dir, 0o755); err != nil { // PostgreSQL runs as another user
 		return err
 	}
+	if *trips < 100 || *every < 1 || *pay < 1 {
+		return errors.New("a year needs at least 100 trips, and the office at least a day between rounds")
+	}
 	want := strings.Split(*parts, ",")
 	for _, p := range want {
 		if !slices.Contains(allParts, p) {

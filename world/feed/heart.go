@@ -214,9 +214,9 @@ func (h *outside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		json.Unmarshal(body, &a)
 		t := h.o.w.Trip(a.TripID)
-		if t != nil && t.Auth != nil {
+		if t != nil && t.Auth != nil && !t.Has("no_authorization") {
 			reply(world.M{"decision": "approved", "number": t.Auth.Number, "reason": ""})
-		} else if t != nil && len(t.Covers) > 0 && !t.Covers[0].Payer.AuthNeeded {
+		} else if t != nil && len(t.Covers) > 0 && !t.Covers[0].Payer.AuthNeeded && !t.Has("no_authorization") {
 			reply(world.M{"decision": "approved", "number": "NOTNEEDED" + t.TripID[len(t.TripID)-6:], "reason": ""})
 		} else {
 			reply(world.M{"decision": "denied", "number": "", "reason": "No request was made before the trip."})
@@ -330,7 +330,7 @@ func heart(ctx context.Context, repo, work string, db *database, offices []*offi
 	if err != nil {
 		return nil, err
 	}
-	_, err = pool.Exec(ctx, "UPDATE agencies SET als_procedures = $1 WHERE agency_id = $2", als, o.id)
+	_, err = pool.Exec(ctx, "UPDATE core.agencies SET als_procedures = $1 WHERE agency_id = $2", als, o.id)
 	pool.Close()
 	if err != nil {
 		return nil, fmt.Errorf("core's agency list has changed: %w", err)
@@ -387,7 +387,7 @@ func heart(ctx context.Context, repo, work string, db *database, offices []*offi
 
 	var trips []*world.Trip
 	for _, f := range o.trips {
-		if f.t.Date >= "2026-03-01" && f.t.Date <= "2026-03-31" && len(trips) < n {
+		if f.t.Date >= "2026-03-01" && f.t.Date <= "2026-03-31" && f.t.ChartDone <= start.Format(time.DateOnly) && len(trips) < n {
 			trips = append(trips, f.t)
 		}
 	}

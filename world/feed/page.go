@@ -62,6 +62,12 @@ func (p *page) counts(head string, list []Count, most int) {
 		}
 		rows = append(rows, []string{x.What, group(int64(x.Count)), x.Example})
 	}
+	if !slices.ContainsFunc(rows, func(r []string) bool { return r[2] != "" }) {
+		head = strings.TrimSuffix(head, "|Example")
+		for i := range rows {
+			rows[i] = rows[i][:2]
+		}
+	}
 	if len(rows) > 0 {
 		p.table(head, rows...)
 	}
@@ -162,7 +168,11 @@ func (c *Card) markdown() string {
 	}
 	if h := got[mailScore](c, "mailroom"); h != nil && len(h.HeldWhy) > 0 {
 		p.f("## Mailroom\n")
-		p.counts("Held for a person without need|Papers|Example", counts(h.HeldWhy, nil), 8)
+		held := map[string]string{}
+		for k := range h.HeldWhy {
+			held[k] = h.Examples["held: "+k]
+		}
+		p.counts("Held for a person without need|Papers|Example", counts(h.HeldWhy, held), 8)
 	}
 	p.f("## To check a run\n")
 	p.table("What|SHA-256", []string{"Answer key", "`" + c.WorldSHA + "`"}, []string{"Every file sent and received", "`" + c.FilesSHA + "`"}, []string{"This result", "`" + c.ResultSHA + "`"})

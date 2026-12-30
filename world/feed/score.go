@@ -149,8 +149,11 @@ func score(w *world.World, offices []*office) *MoneyScore {
 			payers[f.t.Key.FirstPayer].add(m)
 			o.deadline(f, &s.Deadlines)
 			n := 0
-			for _, c := range o.touched[f.t.TripID] {
+			for k, c := range o.touched[f.t.TripID] {
 				n += c
+				if example[k] == "" || f.t.TripID < example[k] {
+					example[k] = f.t.TripID
+				}
 			}
 			payers[f.t.Key.FirstPayer].Touches += n
 			if o.touched[f.t.TripID]["claim_filed_by_hand"] > 0 {
@@ -195,7 +198,7 @@ func score(w *world.World, offices []*office) *MoneyScore {
 	}
 	s.Total.finish()
 	s.People.Per100 = float64(s.People.Touches*1000/max(1, s.Total.Trips)) / 10
-	s.People.ByReason, s.People.HandFiled = counts(touches, nil), counts(why, example)
+	s.People.ByReason, s.People.HandFiled = counts(touches, example), counts(why, example)
 	s.Exceptions, s.Calls, s.Reader = counts(exceptions, example), counts(calls, example), counts(reader, example)
 	s.Review = counts(review, nil)
 	for _, id := range append([]string{""}, payerIDs(w)...) {

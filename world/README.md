@@ -1,0 +1,231 @@
+# World
+
+A made-up year of ambulance billing. It plays everyone outside our software: six agencies with their crews and patients, the hospitals, Medicare, Texas Medicaid, private plans, the clearinghouse and the bank. It gives our software charts, answers the claims it sends, and keeps a hidden answer key of what each trip should have paid.
+
+- **[SCORECARD.md](SCORECARD.md)** has the latest full run: 100,000 trips.
+- **[BUGS.md](BUGS.md)** lists what was found in the other folders. Nothing there was changed.
+
+All people, places, plans and numbers are made up. Nothing here connects to anything outside this computer.
+
+## Run it
+
+Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tesseract` and poppler (`pdftotext`, `pdftoppm`). A part whose tools are missing is marked `not_run` with the reason.
+
+    cd world/feed
+    go run . -out out                      # the whole year against every part, about 30 minutes
+    go run . -out out -trips 5000 -parts claims_and_payments,charting   # a quick look
+    go run . -explain HBR-26-002414        # everything that happened to one trip
+
+    cd world
+    go run ./cmd/world make -out year -key answer-key.jsonl              # only the year (about 1.3 GB)
+    go run ./cmd/world answer -agency HBR -in outbox -out inbox          # answer your own claim files
+    go test ./... && cd feed && go test .
+
+| `feed` setting | Default | Meaning |
+| --- | --- | --- |
+| `-seed` | `1` | The same seed and number of trips always give the same year |
+| `-trips` | `100000` | At least 100 |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `ops` |
+| `-out` | `out` | Where results go |
+| `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
+| `-every`, `-pay-every` | `7`, `2` | Days between rounds in the billing office, and rounds between runs of payments |
+| `-work`, `-keep` | memory, off | Scratch folder, and whether to leave it behind |
+| `-repo` | found | The loaded-mile folder |
+| `-explain` | | One trip number |
+
+## How a year goes
+
+1. **The year is made.** Each trip has a true story: who, where, how far, what care, who insures the patient. The answer key is worked out from that.
+2. **The record is spoiled.** About one trip in four gets a planted flaw, such as a missing signature, a mistyped member number or an odometer that disagrees with the chart. The software sees only the spoiled record.
+3. **Each part gets its own kind of input** (see the table below).
+4. **Claims go out and answers come back.** The world reads the real 837P files with its own reader, not ours, and answers with 999, 277CA and 835 files and bank deposits.
+5. **A made-up office does what the software asks.** It answers questions, approves appeals, calls payers and files by hand what the software cannot send. Every time is counted. It never makes a mistake, so what is left is the software's.
+6. **The result is held against the key.**
+
+### What goes wrong out there
+
+| | |
+| --- | --- |
+| Clearinghouse | Loses claim files. Refuses claims with a bad member number, and some by mistake |
+| Payers | Answer late, lose claims, deny by mistake, pay short, pay a lower level, pay twice, take money back wrongly |
+| Payment files | Lost, cut off, sent twice, or late |
+| Bank | Deposits that come days after the file |
+| Agencies | Charts finished late, some after the filing deadline. The same call entered twice |
+| Patients | Some do not pay. Some die during the year. Some lose or change coverage |
+
+Everything is drawn from the seed and the name of the thing it happens to, so the order in which files are sent changes nothing.
+
+### What each part was given
+
+| Part | Input | Held against the key |
+| --- | --- | --- |
+| `claims`, `payments` | Trips; then replies, payment files, deposits and people's answers, for 18 months | Money, mistakes, deadlines, people |
+| `learning` | The finished year: trips, claims, denials, payments | Lost money found; denials predicted |
+| `charting` | Every chart, entry by entry | Planted gaps asked about; facts kept |
+| `rulebook` | Every Medicare and Texas Medicaid trip | Level, price, filing deadline |
+| `patients` | 10,000 balances through its own interface | Who was billed, and how much |
+| `dispatch` | Two weeks of one agency's calls, minute by minute | Calls, miles and missing papers on its billing list |
+| `mailroom` | 150 papers, half as PDF and half as fax pictures | Kind, trip, facts, reply dates |
+| `core` | 1,000 trips of one month, played over 100 days with nobody at the desk | Claims right, sent once, and why it stopped |
+| `workspace` | The whole year as one book | Items, searches, changes, questions |
+| `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
+
+Not scored: `compliance` and `app` were still being built, and the demo program at the top of the repository takes no input.
+
+## Shared rules
+
+`agency_id`, `trip_id` and `claim_id` are text. Money is whole cents. Dates are `YYYY-MM-DD`. Miles in our own files are whole tenths, so `78` is 7.8 miles.
+
+## In
+
+### Claim files
+
+`world answer -in` takes a folder of 837P files, as the `claims` part writes them. Each is sent on the day in its header (ISA09). The seed and trips must be the ones the claims were made from. A claim is matched by payer, member, date, code, miles and route, not by our trip number.
+
+Nothing else is read. Everything else comes from the seed.
+
+## Out: the year (`world make`)
+
+### `trips.jsonl`
+
+One line for each trip, in the shape the `claims` part reads as one of its `trips`. The fields are in the [claims README](../claims/README.md). This is the spoiled record.
+
+```json
+{
+  "agency_id": "HBR", "trip_id": "HBR-26-000003", "date_of_service": "2026-01-01", "vehicle": "ground", "outcome": "transported",
+  "pickup_time": "02:57", "dropoff_time": "03:05",
+  "patient": {"first_name": "Inez", "last_name": "Garrity", "birth_date": "1932-11-06", "sex": "F", "medicare_basis": "age"},
+  "call": {"immediate_response": true, "emergency_line": true, "repetitive": false, "scheduled": false},
+  "care": {"procedures": [{"name": "iv_access", "done_by": "Luther Holloman"}], "medications": [{"name": "ondansetron", "route": "iv_push", "administrations": 1}]},
+  "origin": {"kind": "scene", "name": "Roadside", "address": {"street": "1362 Fossil St", "city": "Webster", "state": "TX", "zip": "775986915"}},
+  "destination": {"kind": "hospital", "name": "Bayou Vista General Sample", "address": {"street": "7203 Quail Ave", "city": "Houston", "state": "TX", "zip": "770028566"}},
+  "mileage": {"charted_miles": 4.1, "odometer_at_pickup": 113124.6, "odometer_at_destination": 113128.7},
+  "necessity": {"why_other_transport_unsafe": "Constant vomiting and severe pain, unable to sit upright"},
+  "signature": {"kind": "patient", "signer_name": "Inez Garrity", "signed_date": "2026-01-01", "authorizes_billing": true},
+  "payers": [{"kind": "medicare_advantage", "name": "Mesquite Advantage Sample Plan", "office_ally_payer_id": "WMSQA", "member_id": "0M002639808", "active_on_date_of_service": true}]
+}
+```
+
+### `agencies.jsonl`
+
+One line for each agency, as the `claims` part reads it.
+
+```json
+{"agency_id": "HBR", "name": "Harborline Sample EMS", "npi": "9986335187", "tax_id": "00-1993465", "taxonomy": "341600000X",
+ "address": {"street": "410 Sample Wharf Rd", "city": "Houston", "state": "TX", "zip": "770020001"},
+ "institution_based": false, "accepts_assignment": true, "als_procedures": ["iv_access"], "bls_procedures": ["oxygen"],
+ "prices_cents": {"A0425": 1800, "A0429": 90000}}
+```
+
+### `charting-agencies.json` and `charts.jsonl`
+
+The agencies file and the entries the `charting` part reads. One line for each entry, in the order the crew made them.
+
+```json
+{"event_id": "4e85047c-1202-5a2b-bacb-2f8eb2419e9b", "agency_id": "HBR", "trip_id": "HBR-26-000001", "device_id": "HBR-M03-tablet", "user_id": "HBR-139",
+ "kind": "edit", "made_at": "2026-01-01T01:24:00-06:00", "changes": [{"path": "trip/unit", "value": "HBR-M03"}]}
+```
+
+### The answer key
+
+Only written when asked for, with `-key`, or by `feed` as `answer-key.jsonl`. **Never give it to the software being scored.**
+
+```json
+{
+  "agency_id": "HBR", "trip_id": "HBR-26-000097", "date_of_service": "2026-01-02", "kind": "discharge",
+  "payable": true,
+  "first_payer_id": "MEDICARE",
+  "lines": [
+    {"hcpcs": "A0428", "modifiers": ["HR"], "units_tenths": 10, "charge_cents": 56500},
+    {"hcpcs": "A0425", "modifiers": ["HR"], "units_tenths": 78, "charge_cents": 14040}
+  ],
+  "payers_should_pay": [{"payer_id": "MEDICARE", "cents": 28350}],
+  "patient_owes_cents": 7232, "patient_would_pay_cents": 7232, "patient_may_not_be_billed": false,
+  "file_by": "2027-01-02",
+  "planted_flaws": ["late_chart", "no_pcs"], "person_needed": true,
+  "total_due_cents": 35582
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `emergency`, `transfer`, `discharge`, `dialysis`, `refusal` or `cancelled` |
+| `payable` | Whether anyone owes anything. If not, `why_not_payable` says why |
+| `patient_owes_cents` | What the patient may lawfully be billed |
+| `patient_would_pay_cents` | What this patient would really pay of it |
+| `person_needed` | No software could have settled this alone |
+| `total_due_cents` | What the payers owe plus what the patient would pay |
+
+`planted_flaws` can be `no_signature`, `no_pcs`, `wrong_pcs_signer`, `pcs_lapsed`, `no_authorization`, `member_id_typo`, `name_typo`, `birth_date_typo`, `two_details_wrong`, `unchecked_typo`, `coverage_unknown`, `job_unknown`, `old_coverage`, `miles_disagree`, `no_miles`, `no_reason`, `not_needed`, `no_pickup_zip`, `dispatch_unknown`, `crew_level_missing`, `stay_unknown`, `facility_owes`, `nearer_hospital`, `entered_twice`, `draft_code`, `draft_miles`, `draft_order` and `late_chart`.
+
+## Out: the answers (`world answer`)
+
+Reply files (999 and 277CA) and payment files (835), under the names Office Ally gives them, as the `claims` and `payments` parts read them. Files the world lost are not there. That is on purpose.
+
+`deposits.jsonl` is the bank, one line for each deposit:
+
+```json
+{"deposit_id": "HBR-DEP-000001", "agency_id": "HBR", "payer_id": "MEDICARE", "date": "2026-01-29", "trace": "MCTX26012900017", "amount_cents": 1250432}
+```
+
+## Out: the scorecard (`feed`)
+
+| File | |
+| --- | --- |
+| `scorecard.md` | For people |
+| `scorecard.json` | The same and more, below |
+| `answer-key.jsonl` | The hidden answers |
+| `timings.json` | Seconds for each part, `{"charting": 95.2}` |
+| `samples/` | A few of the files that went back and forth |
+
+```json
+{
+  "seed": 1, "trips": 100000, "agencies": 6, "year": 2026, "until": "2027-06-30", "commit": "d3f323d",
+  "world_sha256": "…", "files_sha256": "…", "result_sha256": "…",
+  "files": {"837": 4183, "835": 4177, "replies": 19853},
+  "parts": {
+    "claims_and_payments": {
+      "status": "scored",
+      "score": {
+        "total": {"trips": 100000, "payable_trips": 91290, "payers_should_have_paid_cents": 3923245183, "payers_paid_cents": 3916007247,
+                  "still_missing_cents": 8405661, "paid_that_was_not_owed_cents": 832892, "patients_would_have_paid_cents": 592791546,
+                  "patients_paid_cents": 591623821, "collected_in_hundredths_of_a_percent": 9981, "trips_with_money_missing": 263,
+                  "average_days_from_trip_to_first_claim": 6},
+        "why_money_is_missing": [{"why": "Paid too little and not won back", "trips": 26, "cents": 130346, "example_trip_id": "HBR-26-025717"}],
+        "mistakes": [{"what": "billed a trip nobody owes for", "count": 55, "example_trip_ids": ["GLD-26-007360"]}],
+        "deadlines": {"payable_claims_that_missed_the_filing_deadline": 11, "cents": 640281, "each": ["…"]},
+        "people": {"times_a_person_was_needed": 50981, "trips_that_needed_a_person": 37122, "times_per_100_trips": 50.9,
+                   "by_reason": [{"what": "approved appeal", "count": 4028}]},
+        "books": {"claims_where_the_books_match_the_payers": 91017, "claims_where_they_do_not": 327, "difference_cents": 4811169}
+      }
+    },
+    "mailroom": {"status": "not_run", "why": "tesseract is not installed; see README.md"}
+  }
+}
+```
+
+- `status` is `scored` or `not_run`. A part that could not run is never given a score.
+- Every count says in its name what it counts. `examples` give a trip or file to look at.
+- `by_agency` and `by_payer` split `total` the same way.
+- **`result_sha256` is the check that two runs are the same.** It leaves out `core`, which only runs against a real clock, and `ops`, which starts real programs, and the times and commit.
+
+## How far to trust it
+
+- **The collected share is a best case.** The office in it is perfect and files by hand whatever the software cannot send. Read it together with the number of times a person was needed.
+- **How often payers err is our guess.** The rates are in [payers.go](payers.go). Comparing two versions of the software is sound. The dollar figures are not a forecast.
+- **Fees.** Medicare uses the 2026 national figures for five Texas areas. Texas Medicaid uses the published fees and the change on 2026-09-01. Private plans are made up.
+- **A wrong belief about a rule would be in the key too.** The key and the software were both written from the same public rules. Have a billing specialist check a sample of the key.
+- **The office works once a week**, to keep a year short. A real one works daily, so a few near-deadline claims are missed here that would not be there.
+
+Not played: two patients in one ambulance, air ambulances, trips outside Texas, Medicare hospital-based agencies, paper claims, one deposit for several payment files, refunds asked for by letter, and audits.
+
+## Where things are
+
+| | |
+| --- | --- |
+| `people.go`, `payers.go`, `rates.go`, `trips.go` | The made-up world |
+| `key.go` | What each trip should pay |
+| `given.go`, `chart.go` | What the software is shown |
+| `x12.go`, `house.go` | Reading claim files, and the clearinghouse, payers and bank |
+| `cmd/world` | `make` and `answer` |
+| `feed/` | The made-up office and the scores. A module of its own, because it uses the other folders. The rest of `world` uses none of them |
