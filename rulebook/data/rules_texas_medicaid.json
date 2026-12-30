@@ -388,7 +388,7 @@
   "payer": "texas_medicaid",
   "topic": "pcs",
   "title": "Signed request form",
-  "statement": "Texas Medicaid uses the Nonemergency Ambulance Prior Authorization Request form. A one-time request may be signed by a physician, PA, NP, CNS, RN or discharge planner. A recurring one by a physician, PA, NP or CNS. An exception past 60 days by a physician. It must be signed before the trip ends up on a claim: a form signed after the trip is denied.",
+  "statement": "Texas Medicaid uses the Nonemergency Ambulance Prior Authorization Request form. A one-time request may be signed by a physician, PA, NP, CNS, RN or discharge planner. A recurring one by a physician, PA, NP or CNS. An exception past 60 days by a physician. A form signed after the trip is denied.",
   "start_date": "2024-01-01",
   "start_basis": "checked_from",
   "end_date": "2027-03-31",

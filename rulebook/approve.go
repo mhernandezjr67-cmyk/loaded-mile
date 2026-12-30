@@ -215,6 +215,14 @@ func (s *Store) Affected(id string, claims []Request) (*AffectedReport, error) {
 		return nil, err
 	}
 	defer unlock()
+	// Someone may have edited or decided the draft while the claims were checked.
+	if again, err := s.pending(id); err != nil {
+		return nil, err
+	} else if !reflect.DeepEqual(plain(again.Proposals), plain(d.Proposals)) {
+		return nil, errors.New("the draft was edited while the claims were being checked. Check them again")
+	} else {
+		d = again
+	}
 	d.Affected = rep
 	return rep, s.save("drafts/"+id+".json", d)
 }
@@ -225,6 +233,11 @@ func (s *Store) EditDraft(id, who string, rules []*Rule, tests []TestCase) (*Dra
 	if err := person(who); err != nil {
 		return nil, err
 	}
+	unlock, err := s.lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	d, err := s.pending(id)
 	if err != nil {
 		return nil, err
@@ -246,11 +259,6 @@ func (s *Store) EditDraft(id, who string, rules []*Rule, tests []TestCase) (*Dra
 	if err := s.tryDraft(d); err != nil {
 		return nil, err
 	}
-	unlock, err := s.lock()
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
 	if err := s.save("drafts/"+id+".json", d); err != nil {
 		return nil, err
 	}

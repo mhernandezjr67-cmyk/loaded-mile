@@ -189,6 +189,25 @@ func TestWholeClaim(t *testing.T) {
 	}
 }
 
+func TestWrongCodesAreNotPriced(t *testing.T) {
+	b := shipped(t)
+	for _, base := range []Request{medicareClaim(), texasClaim()} {
+		base.Question = "price"
+		for _, code := range []string{"A0425", "A0430", "A0422", "99285", "a0427"} {
+			q := base
+			q.Trip.HCPCS = code
+			if a := b.Ask(q); a.Status != Refused {
+				t.Errorf("%s priced %s: %v", base.Payer, code, a.Result)
+			}
+		}
+	}
+	q := medicareClaim()
+	q.Trip.PickupZip = "77002-1234"
+	if a := b.Ask(q); a.Result["allowed_cents"] != int64(66446) {
+		t.Errorf("a nine-digit ZIP Code gave %v", a.Result)
+	}
+}
+
 func TestDatesMilesAndMoney(t *testing.T) {
 	for _, s := range []string{"2026-13-01", "2026-02-30", "3/10/2026", "2026-3-1", "20260310"} {
 		if _, err := ParseDate(s); err == nil {

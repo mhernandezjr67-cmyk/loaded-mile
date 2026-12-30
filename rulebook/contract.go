@@ -217,6 +217,9 @@ func (x *asker) contractPrice(c Contract) {
 			}
 			code, _ = a.Result["hcpcs"].(string)
 		}
+		x.need(x.t.Vehicle != "", "vehicle")
+		x.halt()
+		x.checkCode(code)
 		if r.FeesCents[code] == 0 {
 			x.refuse("The contract has no fee for " + code + ".")
 		}

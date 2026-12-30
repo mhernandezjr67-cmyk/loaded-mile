@@ -61,6 +61,15 @@ func (x *asker) code(level func() string) string {
 	return c
 }
 
+// checkCode stops a mileage or supply code, or a code for another kind of
+// vehicle, from being priced as the transport.
+func (x *asker) checkCode(code string) {
+	kinds := map[string][]string{"ground": {"A0426", "A0427", "A0428", "A0429", "A0432", "A0433", "A0434"}, "fixed_wing": {"A0430"}, "rotary_wing": {"A0431"}}
+	if !has(kinds[x.t.Vehicle], code) {
+		x.refuse(fmt.Sprintf("%s is not a transport code for vehicle %s.", code, x.t.Vehicle))
+	}
+}
+
 func (x *asker) medicarePrice() {
 	t := x.t
 	x.checkWords()
@@ -79,6 +88,7 @@ func (x *asker) medicarePrice() {
 		x.need(t.ESRD != nil, "esrd")
 	}
 	x.halt()
+	x.checkCode(code)
 
 	fees := x.b.tables[param[string](x.use("medicare.rates.fee_schedule"), "table")]
 	zips := x.b.tables[param[string](x.use("medicare.rates.zip_areas"), "table")]
@@ -87,7 +97,11 @@ func (x *asker) medicarePrice() {
 	if code == "A0432" {
 		x.use("medicare.level.paramedic_intercept")
 	}
-	zip, ok := zips.zips[t.PickupZip]
+	five := t.PickupZip // Medicare ignores the last four of a nine-digit ZIP Code
+	if len(five) == 10 && five[5] == '-' {
+		five = five[:5]
+	}
+	zip, ok := zips.zips[five]
 	if !ok {
 		x.refuse("Pickup ZIP Code " + t.PickupZip + " is not in the Texas ZIP Codes recorded here.")
 	}
@@ -171,6 +185,7 @@ func (x *asker) texasPrice() {
 		x.need(t.AllTexasMedicaid != nil, "all_patients_texas_medicaid")
 	}
 	x.halt()
+	x.checkCode(code)
 	fees := param[map[string]int64](x.use("texas_medicaid.rates.transport"), "fees_cents")
 	x.use("texas_medicaid.rates.lesser_of")
 	base, ok := fees[code]

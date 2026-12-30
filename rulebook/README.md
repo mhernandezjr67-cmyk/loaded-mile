@@ -78,7 +78,7 @@ Output, with the lists of rules and parts shortened:
   "trip_id": "trip-1",
   "claim_id": "claim-1",
   "trip_date": "2026-03-10",
-  "book_version": "217d96c3e37f",
+  "book_version": "8905781a9808",
   "status": "answered",
   "automatic": true,
   "result": {"hcpcs": "A0427", "miles": "12.4", "modifiers": ["SH"], "file_by": "2027-03-10", "allowed_cents": 66446},
@@ -152,7 +152,7 @@ Send what the record has. The answer lists anything else it needs.
 | `home_is_patients` | The `R` or `E` address is where the patient lives |
 | `esrd`, `service_not_available_at_snf`, `snf_part_a_stay`, `hospital_inpatient` | Used to decide who pays and whether the trip is covered |
 | `patients_on_board`, `all_patients_texas_medicaid` | Count, and whether all of them have Texas Medicaid |
-| `pickup_zip` | Five digits |
+| `pickup_zip` | Five digits. The last four of a ZIP+4 are ignored. |
 | `charges_cents` | The charge for each whole claim line, by code |
 | `supplies` | Texas: units by code, for example `{"A0422": 1}` |
 | `cms_data_penalty` | CMS told the agency it is paid 10 percent less this year for not reporting cost data |
@@ -228,7 +228,7 @@ Approval is refused if the claims were not checked, if anything is still in `nee
 {
   "draft_id": "draft-1a2b3c4d5e6f",
   "checked_at": "2026-12-30T20:00:00Z",
-  "book_version": "217d96c3e37f",
+  "book_version": "8905781a9808",
   "claims_checked": 250,
   "use_a_changed_rule_with_the_same_result": 12,
   "affected": [
