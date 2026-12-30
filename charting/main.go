@@ -2,6 +2,7 @@
 //
 //	charting                     run the server
 //	charting samples -out DIR    write the made-up charts as JSON and NEMSIS files
+//	charting fields              print the field table in README.md
 package main
 
 import (
@@ -34,9 +35,12 @@ var web embed.FS
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	var err error
-	if len(os.Args) > 1 && os.Args[1] == "samples" {
+	switch {
+	case len(os.Args) > 1 && os.Args[1] == "samples":
 		err = samples(os.Args[2:])
-	} else {
+	case len(os.Args) > 1 && os.Args[1] == "fields":
+		fmt.Print(fieldTable())
+	default:
 		err = serve(os.Args[1:])
 	}
 	if err != nil {
@@ -173,4 +177,41 @@ func samples(args []string) error {
 		fmt.Println(base+".json", base+".xml")
 	}
 	return nil
+}
+
+// fieldTable describes every field for README.md. TestReadme keeps the two the same.
+func fieldTable() string {
+	var b strings.Builder
+	what := map[string]string{"text": "text", "long": "text", "date": "date", "time": "time", "number": "number", "code": "`{code, label}`", "codes": "list of `{code, label}`", "unit": "`unit_id`", "crew": "`user_id`", "strokes": "drawing"}
+	for _, s := range chart.Sections {
+		kind := "one object"
+		if s.Repeats {
+			kind = "a list; each item also has `item_id`"
+		}
+		fmt.Fprintf(&b, "\n**`%s`** (%s)\n\n| Field | Meaning | Value | NEMSIS |\n|---|---|---|---|\n", s.Key, kind)
+		for _, f := range s.Fields {
+			if f.Key == "removed" {
+				continue
+			}
+			v := what[f.Type]
+			if f.Type == "number" {
+				v = fmt.Sprintf("number, %s to %s", chart.Num(f.Min), chart.Num(f.Max))
+				if f.Decimals > 0 {
+					v += fmt.Sprintf(", up to %d decimals", f.Decimals)
+				}
+				if f.Unit != "" {
+					v += ", " + f.Unit
+				}
+			}
+			if f.Format != "" {
+				v = map[string]string{"zip": "`77062` or `77062-1234`", "state": "`TX`", "county": "`48201`", "phone": "`281-555-0142`"}[f.Format]
+			}
+			el := f.NEMSIS
+			if el == "" {
+				el = "not exported"
+			}
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Key, f.Label, v, el)
+		}
+	}
+	return b.String()
 }

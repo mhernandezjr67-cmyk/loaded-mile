@@ -37,7 +37,7 @@ func (s *Script) event(kind string) chart.Event {
 	return chart.Event{
 		EventID:  fmt.Sprintf("%x-%x-%x-%x-%x", h[:4], h[4:6], h[6:8], h[8:10], h[10:16]),
 		AgencyID: s.Agency, TripID: s.Trip, DeviceID: s.Device, UserID: s.User, Kind: kind,
-		MadeAt: s.Start.Add(time.Duration(s.n) * 20 * time.Second).Format(time.RFC3339),
+		MadeAt: s.Start.Add(90*time.Minute + time.Duration(s.n)*20*time.Second).Format(time.RFC3339),
 	}
 }
 

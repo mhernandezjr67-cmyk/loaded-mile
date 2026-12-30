@@ -29,10 +29,10 @@ const schema = `
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   agency_id TEXT NOT NULL, trip_id TEXT NOT NULL, event_id TEXT NOT NULL,
-  user_id TEXT NOT NULL, user_name TEXT NOT NULL, synced_by TEXT NOT NULL,
+  kind TEXT NOT NULL, user_id TEXT NOT NULL, user_name TEXT NOT NULL, synced_by TEXT NOT NULL,
   received_at TEXT NOT NULL, clock_offset_ms INTEGER NOT NULL, body TEXT NOT NULL,
   UNIQUE (agency_id, event_id));
-CREATE INDEX IF NOT EXISTS events_trip ON events (agency_id, trip_id, seq);
+CREATE INDEX IF NOT EXISTS events_trip ON events (agency_id, trip_id, seq, kind);
 CREATE TABLE IF NOT EXISTS refused (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   agency_id TEXT NOT NULL, synced_by TEXT NOT NULL, received_at TEXT NOT NULL, reason TEXT NOT NULL,
@@ -70,7 +70,7 @@ type Person struct {
 func Open(dir string, f *setup.File) (*Store, error) {
 	// FULL makes every saved entry reach the disk before the tablet is told it is safe.
 	q := url.Values{"_pragma": {"journal_mode(WAL)", "synchronous(FULL)", "busy_timeout(10000)", "foreign_keys(1)"}, "_txlock": {"immediate"}}
-	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(dir, "charting.db"))+"?"+q.Encode())
+	db, err := sql.Open("sqlite", "file:"+strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(filepath.ToSlash(filepath.Join(dir, "charting.db")))+"?"+q.Encode())
 	if err != nil {
 		return nil, err
 	}
@@ -245,8 +245,8 @@ func (s *Store) Add(p *Person, raw []json.RawMessage, offsetMS int64) ([]Result,
 			out = append(out, Result{e.EventID, "refused", why})
 			continue
 		}
-		if _, err := tx.Exec(`INSERT INTO events (agency_id, trip_id, event_id, user_id, user_name, synced_by, received_at, clock_offset_ms, body) VALUES (?,?,?,?,?,?,?,?,?)`,
-			e.AgencyID, e.TripID, e.EventID, e.UserID, p.Name, p.UserID, at, offsetMS, string(clean)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO events (agency_id, trip_id, event_id, kind, user_id, user_name, synced_by, received_at, clock_offset_ms, body) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+			e.AgencyID, e.TripID, e.EventID, e.Kind, e.UserID, p.Name, p.UserID, at, offsetMS, string(clean)); err != nil {
 			return nil, err
 		}
 		out = append(out, Result{e.EventID, "stored", ""})
@@ -292,9 +292,11 @@ func (s *Store) Chart(agency, trip string) (*chart.State, error) {
 	return chart.Fold(r, s.Now()), nil
 }
 
-// Trips lists an agency's trip IDs with entries after a seq, oldest change first.
-func (s *Store) Trips(agency string, after int64) ([]string, error) {
-	rows, err := s.db.Query(`SELECT trip_id FROM events WHERE agency_id=? GROUP BY trip_id HAVING MAX(seq)>? ORDER BY MAX(seq)`, agency, after)
+// Trips lists an agency's trip IDs with entries after a seq, oldest change
+// first. status is "open", "finished" or empty for both.
+func (s *Store) Trips(agency, status string, after int64) ([]string, error) {
+	rows, err := s.db.Query(`SELECT trip_id FROM events WHERE agency_id=?1 GROUP BY trip_id
+		HAVING MAX(seq)>?2 AND (?3='' OR MAX(kind='close')=(?3='finished')) ORDER BY MAX(seq)`, agency, after, status)
 	if err != nil {
 		return nil, err
 	}

@@ -1,7 +1,7 @@
 import * as db from "./db.js";
 import { $, clock, dayAndClock, drawing, esc, morph, sheet, toast } from "./ui.js";
 import { checkEvent, field, fold, label, lists, loadRules, newTripID, readTripID, section, sections, stamp, uuid } from "./core.js";
-import { api, count, startSync, status, syncSoon } from "./sync.js";
+import { api, count, startSync, status, syncSoon, tellTabs } from "./sync.js";
 
 const S = {
   me: null, device: "", view: "charts", tab: "trip", trip: null, recs: [], chart: null,
@@ -42,7 +42,7 @@ async function register() {
 }
 
 async function onSync(keys) {
-  if (S.trip && keys.includes(db.tripKey(S.trip.agency_id, S.trip.trip_id))) await reload();
+  if (S.trip && (keys === null || keys.includes(db.tripKey(S.trip.agency_id, S.trip.trip_id)))) await reload();
   else if (S.trip) { const l = await db.chartRecords(S.trip.agency_id, S.trip.trip_id); S.recs = l; }
   if (S.view === "charts" && S.me) await listCharts();
   draw();
@@ -237,6 +237,7 @@ async function record(part, who = S.me) {
   for (const c of ev.changes || []) { S.drafts.delete(c.path); S.errors.delete(c.path); }
   await reload();
   await count();
+  tellTabs();
   syncSoon();
 }
 
@@ -462,7 +463,7 @@ function sectionScreen(s) {
     return `<h1>${esc(s.label)}</h1>${fieldsOf(s, s.key)}${s.key === "mileage" ? miles() : ""}${s.key === "narrative" ? `<p id="saved" class="mute">Saved on this tablet</p>` : ""}`;
   }
   const ids = itemsOf(s.key);
-  const add = !editable() ? "" : s.key === "signatures" ? `<div class="row wrap">${[["4512015", "Patient"], ["4512017", "Someone for the patient"], ["4512005", "Destination staff"], ["4512003", "Crew member"]].map(([c, t]) => `<button class="main" data-do="addSign" data-id="${c}">${t}</button>`).join("")}</div>`
+  const add = !editable() ? "" : s.key === "signatures" ? `<div class="row wrap"><span class="mute">Add one from</span>${[["4512015", "Patient"], ["4512017", "Someone for the patient"], ["4512005", "Destination staff"], ["4512003", "Crew member"]].map(([c, t]) => `<button class="main" data-do="addSign" data-id="${c}">${t}</button>`).join("")}</div>`
     : `<button class="main" data-do="add" data-id="${s.key}">Add ${esc(s.item)}</button>`;
   return `<div class="row"><h1>${esc(s.label)}</h1>${add}</div>
     ${ids.length ? `<ul class="items">${ids.map((id) => card(s, id)).join("")}</ul>` : `<p class="mute">None recorded.</p>`}
@@ -491,8 +492,19 @@ function card(s, id) {
     ${on ? `<div class="body">${fieldsOf(s, base)}${editable() ? `<button class="link" data-do="remove" data-id="${esc(base)}">Remove this ${esc(s.item)}</button>` : ""}</div>` : ink ? drawing(ink) : ""}</li>`;
 }
 
+// Boxes that cannot apply stay out of the way: no "relationship" for the patient's own signature.
+function fits(sec, base, k) {
+  if (sec === "signatures") {
+    const who = val(`${base}/signer`), crew = ["4512001", "4512003"].includes(who);
+    if (k === "relationship") return who === "4512017";
+    if (k === "user_id") return crew || !who;
+  }
+  if (sec === "situation" && k === "injury_cause") return val("situation/possible_injury") !== "9922001";
+  return true;
+}
+
 function fieldsOf(s, base) {
-  const list = s.fields.filter((f) => f.key !== "removed"), one = (f) => input(`${base}/${f.key}`);
+  const list = s.fields.filter((f) => f.key !== "removed" && (val(`${base}/${f.key}`) !== null || fits(s.key, base, f.key))), one = (f) => input(`${base}/${f.key}`);
   const main = list.filter((f) => !f.more), more = list.filter((f) => f.more);
   const groups = { patient: ["address"], transport: ["pickup_type", "destination_type", "destination_reason", "pcs"] }[s.key] || [];
   const filled = more.filter((f) => val(`${base}/${f.key}`) !== null).length;
@@ -573,7 +585,7 @@ function finishScreen() {
     const word = { waiting: "Waiting for a decision", accepted: "Added to the chart", left_out: "Left out of the chart, and kept in the history" };
     return `<h1>Finished chart</h1>
       ${c.missing_events.length ? `<p class="bar warn">${c.missing_events.length} entries that belong to this chart have not reached this tablet yet.</p>` : ""}
-      ${late.length ? `<h2>Entries that came in after or without the finished chart</h2><ul class="items">${late.map((l) => `<li class="card pad" data-k="${esc(l.event_id)}"><p><strong>${esc(l.user_name)}</strong>, entered ${esc(dayAndClock(l.made_at))}</p><dl>${l.changes.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(x.to === null ? "Blank" : show(x.path, x.to))}${x.from !== null ? ` <span class="mute">(the chart says ${esc(show(x.path, x.from))})</span>` : ""}</dd></div>`).join("")}</dl>${l.decision === "waiting" ? `<div class="row"><button class="plain" data-do="settle" data-id="${esc(l.event_id)}" data-yes="1">Add to the chart</button><button class="plain" data-do="settle" data-id="${esc(l.event_id)}">Leave out</button></div>` : `<p class="mute">${word[l.decision]}</p>`}</li>`).join("")}</ul>` : ""}
+      ${late.length ? `<h2>Entries that are not part of the finished chart</h2><ul class="items">${late.map((l) => `<li class="card pad" data-k="${esc(l.event_id)}"><p><strong>${esc(l.user_name)}</strong>, entered ${esc(dayAndClock(l.made_at))}</p><dl>${l.changes.map((x) => `<div><dt>${esc(x.label)}</dt><dd>${esc(x.to === null ? "Blank" : show(x.path, x.to))}${x.from !== null ? ` <span class="mute">(the chart says ${esc(show(x.path, x.from))})</span>` : ""}</dd></div>`).join("")}</dl>${l.decision === "waiting" ? `<div class="row"><button class="plain" data-do="settle" data-id="${esc(l.event_id)}" data-yes="1">Add to the chart</button><button class="plain" data-do="settle" data-id="${esc(l.event_id)}">Leave out</button></div>` : `<p class="mute">${word[l.decision]}</p>`}</li>`).join("")}</ul>` : ""}
       <h2>Corrections</h2>${c.amendments.length ? `<ul class="items">${c.amendments.slice().reverse().map((a) => `<li class="card pad" data-k="${esc(a.event_id)}"><p><strong>${esc(a.user_name)}</strong>, ${esc(dayAndClock(a.made_at))}</p><p>Reason: ${esc(a.reason)}</p>${a.changes.map((x) => `<p>${esc(x.label)}: <s>${esc(x.from === null ? "Blank" : show(x.path, x.from))}</s> ${esc(x.to === null ? "Blank" : show(x.path, x.to))}</p>`).join("")}</li>`).join("")}</ul>` : `<p class="mute">None.</p>`}
       <h2>What was left open at closing</h2>${c.closing.answers.length ? `<dl class="answers">${c.closing.answers.map((a) => `<div><dt>${esc(a.question)}</dt><dd>${esc(a.answer)}</dd></div>`).join("")}</dl>` : `<p class="mute">Nothing.</p>`}`;
   }

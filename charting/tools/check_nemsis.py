@@ -66,7 +66,7 @@ class Checker:
 
     def check(self, path):
         path = Path(path).resolve()
-        report = {"file": path.name, "passed": False, "structure_errors": [], "rule_errors": [], "rule_warnings": []}
+        report = {"file": path.name, "passed": False, "structure_errors": [], "rule_errors": [], "rule_warnings": [], "rules_applied": {}}
         try:
             doc = etree.parse(str(path), self.parser)
         except etree.XMLSyntaxError as e:
@@ -81,8 +81,10 @@ class Checker:
                 print(f"The {name} rules did not run on {path.name}: {exe.error_message}", file=sys.stderr)
                 sys.exit(2)
             result = etree.fromstring(text.encode("utf-8"), self.parser)
-            fired = result.findall(f"{SVRL}fired-rule")
-            if not fired:
+            fired = len(result.findall(f"{SVRL}fired-rule"))
+            report["rules_applied"][name] = fired
+            # Every report has facts the national rules look at. None applied means the check is broken.
+            if not fired and name == "national":
                 print(f"The {name} rules ran on {path.name} but none applied.", file=sys.stderr)
                 sys.exit(2)
             for tag in ("failed-assert", "successful-report"):
@@ -95,7 +97,7 @@ class Checker:
 
 
 def show(r):
-    print(f"{'pass' if r['passed'] else 'FAIL'}  {r['file']}  ({len(r['structure_errors'])} structure errors, {len(r['rule_errors'])} rule errors, {len(r['rule_warnings'])} rule warnings)")
+    print(f"{'pass' if r['passed'] else 'FAIL'}  {r['file']}  ({len(r['structure_errors'])} structure errors, {len(r['rule_errors'])} rule errors, {len(r['rule_warnings'])} rule warnings; rules applied: {', '.join(f'{k} {v}' for k, v in r['rules_applied'].items()) or 'none'})")
     for e in r["structure_errors"]:
         print(f"      structure, line {e['line']}: {e['message']}")
     for kind in ("rule_errors", "rule_warnings"):

@@ -1,7 +1,8 @@
 // Drives the real app in a real browser against the real server.
 //   node test/e2e.js [chart|offline|two|battery|server]
+// BROWSER=webkit runs it in the engine iPads use.
 // Needs Playwright. Run ./build.sh first. Set CHROME to use another browser.
-const { chromium } = require('playwright'), { spawn } = require('child_process');
+const playwright = require('playwright'), chromium = playwright[process.env.BROWSER || 'chromium'], { spawn } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const root = path.join(__dirname, '..'), out = path.join(__dirname, 'out');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'charting-test-'));
@@ -50,7 +51,9 @@ const value = (p, end) => p.evaluate((e) => { const k = Object.keys(charting.sta
 const newChart = async (p, run, crew = ['Tilda Lindqvist']) => { await p.click('[data-do=new]'); await p.click('dialog :text("Medic 4")'); for (const c of crew) await p.click(`dialog :text("${c}")`); await p.fill('dialog [name=run]', run); await p.click('dialog .main'); await p.waitForSelector('nav'); return p.evaluate(() => charting.state.trip.trip_id); };
 const draw = async (p) => { const b = await p.locator('.signpad').boundingBox(); await p.mouse.move(b.x + 60, b.y + 100); await p.mouse.down(); for (let i = 0; i < 14; i++) await p.mouse.move(b.x + 60 + i * 26, b.y + (i % 2 ? 50 : 130)); await p.mouse.up(); await p.click('dialog [data-ok]'); };
 const giveReason = async (p, why) => { await p.fill('dialog [name=why]', why); await p.click('dialog .main'); await settled(p); };
-const shot = (p, name) => p.screenshot({ path: path.join(out, name + '.png') });
+// Under WebKit, Playwright's own screenshots trip the page's security rules, and its offline switch breaks reloads. There the server is simply gone.
+const webkit = process.env.BROWSER === 'webkit', cut = (c) => (webkit ? null : c.setOffline(true)), mend = (c) => (webkit ? null : c.setOffline(false));
+const shot = (p, name) => webkit ? Promise.resolve() : p.screenshot({ path: path.join(out, name + '.png') });
 
 // The facts every chart needs before it can be finished.
 async function needed(p, contact = 'Cancelled on Scene') {
@@ -135,7 +138,7 @@ const parts = {
     const s = await new Server('offline').start(), c = await b.newContext(view), p = watch(await c.newPage());
     await p.goto(s.url); await signIn(p); await readyOffline(p);
     const id = await newChart(p, '26-200002'); await sent(p);
-    await c.setOffline(true); await s.stop();
+    await cut(c); await s.stop();
     await tab(p, 'Patient'); await type(p, 'last_name', 'Dinh'); await type(p, 'first_name', 'Anh');
     await tab(p, 'Vital signs'); await p.click('[data-do=add]'); await type(p, '/hr', '77');
     await until('the offline sign', async () => /No connection\. \d+ entries saved here/.test(await p.textContent('.sync')), 40000);
@@ -150,11 +153,12 @@ const parts = {
     await needed(p); await finish(p);
     ok('a chart can be finished with no internet', await p.evaluate(() => charting.state.chart.status) === 'finished');
     const local = await p.evaluate(() => charting.state.recs.map((r) => r.event_id).sort());
-    await s.start(); await c.setOffline(false); await p.click('[data-do=menu]'); await p.click('dialog [data-v=send]'); await sent(p);
+    await s.start(); await mend(c); await p.click('[data-do=menu]'); await p.click('dialog [data-v=send]'); await sent(p);
     const h = await s.get(`/api/v1/agencies/BAY/trips/${id}/history`);
     ok('every entry reaches the server once', JSON.stringify(h.records.map((r) => r.event_id).sort()) === JSON.stringify(local), `${h.records.length} of ${local.length}`);
     ok('the server agrees the chart is finished', (await s.chart(id)).status === 'finished');
 
+    if (webkit) { console.log('SKIP lost answers: Playwright cannot cut them off in WebKit'); await c.close(); return s.stop(); }
     // The worst moment to lose the signal: the server saved the entries but its answer never arrived.
     await p.click('[data-do=charts]'); const id2 = await newChart(p, '26-200003'); await sent(p);
     let lost = 0;
@@ -181,7 +185,7 @@ const parts = {
     // Both work on the same patient without seeing each other.
     await tab(a, 'Mileage'); await type(a, 'odo_scene', '100.5'); await tab(z, 'Mileage'); await type(z, 'odo_scene', '105.5');
     await tab(a, 'Vital signs'); await a.click('[data-do=add]'); await type(a, '/hr', '80'); await tab(z, 'Vital signs'); await z.click('[data-do=add]'); await type(z, '/hr', '90');
-    await tab(a, 'Narrative'); await type(a, 'narrative/text', 'Words from the medic.'); await tab(z, 'Narrative'); await type(z, 'narrative/text', 'Words from the EMT.');
+    await tab(a, 'Narrative'); await type(a, 'narrative/text', 'Words from the medic. <img src=x onerror=alert(1)>'); await tab(z, 'Narrative'); await type(z, 'narrative/text', 'Words from the EMT.');
     await A.setOffline(false); await B.setOffline(false);
     const nudge = async (p) => { await settled(p); const was = await p.evaluate(() => +charting.status.at); await p.click('[data-do=menu]'); await p.click('dialog [data-v=send]'); await p.waitForFunction((was) => +charting.status.at > was, was, { timeout: 40000 }); await sent(p); await settled(p); };
     await nudge(a); await nudge(z); await nudge(a);
@@ -192,6 +196,7 @@ const parts = {
     const both = await a.textContent('.versions'); ok('the crew sees both, and who wrote each', /100\.5.*105\.5|105\.5.*100\.5/s.test(both) && /Jude Okafor/.test(both) && /Tilda Lindqvist/.test(both), both);
     await a.click('.version:has-text("105.5") [data-do=keep]'); await tab(a, 'Narrative'); await a.click('[data-do=keepBoth]'); await settled(a);
     ok('choosing settles it', await a.evaluate(() => charting.state.chart.conflicts.length) === 0 && await value(a, 'odo_scene') === 105.5);
+    await tab(a, 'History'); await settled(a); ok('typed code is shown as words, never run', await a.locator('main img').count() === 0 && /<img src=x/.test(await a.textContent('main')));
     ok('two narratives can be joined without losing words', /medic/.test(await value(a, 'narrative/text')) && /EMT/.test(await value(a, 'narrative/text')));
     await nudge(a); await nudge(z);
     ok('the other tablet gets the choice', await z.evaluate(() => charting.state.chart.conflicts.length) === 0 && await value(z, 'odo_scene') === 105.5);
@@ -210,6 +215,9 @@ const parts = {
     const h = await s.get(`/api/v1/agencies/BAY/trips/${id}/history`), words = JSON.stringify(h);
     ok('nothing either person typed is gone', ['100.5', '105.5', 'Words from the medic.', 'Words from the EMT.', 'Hector'].every((w) => words.includes(w)));
 
+    const a2 = watch(await A.newPage()); await a2.goto(s.url); await signIn(a2); await a2.waitForSelector('nav'); await a.click('[data-do=correct]'); await tab(a, 'Coverage'); await type(a, 'payer_name', 'Gulf Prairie Health'); await a.click('[data-do=saveFixes]'); await giveReason(a, 'Card found later');
+    await until('the second tab', () => a2.evaluate(() => charting.state.chart.values['coverage/payer_name'] === 'Gulf Prairie Health')); ok('two open tabs on one tablet stay together', true); await a2.close();
+
     // Two people share one tablet: each entry goes out under the person who made it.
     await z.click('[data-do=charts]'); const id2 = await newChart(z, '26-200005', []); await sent(z); await B.setOffline(true);
     await tab(z, 'Patient'); await type(z, 'last_name', 'Alton'); await z.click('[data-do=menu]'); await z.click('dialog [data-v=lock]');
@@ -222,7 +230,7 @@ const parts = {
   async battery() {
     console.log('\nDead battery');
     const s = await new Server('battery').start(), dir = path.join(tmp, 'tablet');
-    const on = async () => { const c = await chromium.launchPersistentContext(dir, { ...launch, ...view, args: ['--disable-session-crashed-bubble'] }); return [c, watch(c.pages()[0] || await c.newPage())]; };
+    const on = async () => { const c = await chromium.launchPersistentContext(dir, { ...launch, ...view, args: webkit ? [] : ['--disable-session-crashed-bubble'] }); return [c, watch(c.pages()[0] || await c.newPage())]; };
     // Kills every process of this browser at once, with no chance to tidy up.
     const pull = async (c) => { const mine = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)).filter((x) => { try { return fs.readFileSync(`/proc/${x}/cmdline`, 'utf8').includes(dir); } catch { return false; } }); for (const x of mine) try { process.kill(+x, 'SIGKILL'); } catch { /* gone already */ } await c.close().catch(() => {}); await until('the browser to be gone', () => mine.every((x) => !fs.existsSync(`/proc/${x}`) || /\nState:\s+Z/.test(fs.readFileSync(`/proc/${x}/status`, 'utf8')))); fs.rmSync(path.join(dir, 'SingletonLock'), { force: true }); return mine.length; };
     let [c, p] = await on();

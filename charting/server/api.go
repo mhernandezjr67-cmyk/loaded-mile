@@ -336,6 +336,11 @@ func (s *Server) sync(p *Person, _ http.ResponseWriter, r *http.Request) (any, e
 		if err != nil {
 			return nil, err
 		}
+		if q.After == 0 && len(got) > 0 {
+			if err := s.Store.Looked(p, q.AgencyID, q.TripID, "tablet"); err != nil {
+				return nil, err
+			}
+		}
 		records, more = append(records, got...), more || rest
 	}
 	return map[string]any{"server_time": now.UTC().Format(time.RFC3339Nano), "results": results, "records": records, "more": more}, nil
@@ -367,8 +372,14 @@ func (s *Server) trips(p *Person, _ http.ResponseWriter, r *http.Request) (any, 
 	if v := q.Get("status"); v != "" && v != "open" && v != "finished" {
 		return nil, problem{400, "bad_status", "status must be open or finished."}
 	}
-	agency := r.PathValue("agency_id")
-	ids, err := s.Store.Trips(agency, after)
+	agency, status := r.PathValue("agency_id"), q.Get("status")
+	if p.Role == "billing" {
+		if status == "open" {
+			return map[string]any{"agency_id": agency, "trips": []any{}}, nil
+		}
+		status = "finished"
+	}
+	ids, err := s.Store.Trips(agency, status, after)
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +390,7 @@ func (s *Server) trips(p *Person, _ http.ResponseWriter, r *http.Request) (any, 
 		if err != nil {
 			return nil, err
 		}
-		if st == nil || p.Role == "billing" && st.Status != "finished" || q.Get("status") != "" && st.Status != q.Get("status") {
+		if st == nil {
 			continue
 		}
 		d := st.Str("trip/service_date")

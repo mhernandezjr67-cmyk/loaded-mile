@@ -149,7 +149,7 @@ func TestBadEntriesAreKeptAsideAndDoNotBlockGoodOnes(t *testing.T) {
 func TestDatabaseRefusesToChangeOrDeleteEntries(t *testing.T) {
 	g := start(t)
 	g.push(g.signIn("BAY-101", "246810"), ev(1, "BAY-101", "edit", chart.Change{Path: "patient/last_name", Value: "Smith"}))
-	for _, q := range []string{"UPDATE events SET body='x'", "DELETE FROM events", "INSERT OR REPLACE INTO events SELECT seq, agency_id, trip_id, event_id, user_id, 'X', synced_by, received_at, clock_offset_ms, body FROM events"} {
+	for _, q := range []string{"UPDATE events SET body='x'", "DELETE FROM events", "INSERT OR REPLACE INTO events SELECT seq, agency_id, trip_id, event_id, kind, user_id, 'X', synced_by, received_at, clock_offset_ms, body FROM events"} {
 		if _, err := g.st.db.Exec(q); err == nil {
 			t.Errorf("%s worked", q)
 		}
@@ -252,6 +252,11 @@ func TestWhoCanSeeWhat(t *testing.T) {
 	if n := len(m["trips"].([]any)); n != 1 || strings.Contains(m["_raw"].(string), "Hargrove") {
 		t.Errorf("billing should list one finished trip without the full name: %v", m["_raw"])
 	}
+	for status, want := range map[string]int{"open": 1, "finished": 1, "": 2} {
+		if _, m := g.call("GET", "/api/v1/agencies/BAY/trips?status="+status, bay, nil); len(m["trips"].([]any)) != want {
+			t.Errorf("status %q: %v", status, m["_raw"])
+		}
+	}
 	g.call("POST", "/api/v1/sign-out", bay, nil)
 	if code, _ := g.call("GET", "/api/v1/agencies/BAY/trips", bay, nil); code != 401 {
 		t.Error("signing out must end the session")
@@ -300,5 +305,41 @@ func TestCheckNeverClaimsAPassItDidNotMake(t *testing.T) {
 		if m["checked"] != false || m["passed"] != nil {
 			t.Errorf("%v: %v", cmd, m["_raw"])
 		}
+	}
+}
+
+func TestTripListStaysQuickWithManyFinishedCharts(t *testing.T) {
+	g := start(t)
+	p := &Person{UserID: "BAY-101", Name: "Jude Okafor", Role: "crew", AgencyIDs: []string{"BAY"}}
+	base := sample.Charts()[0].Events
+	var raw []json.RawMessage
+	n := 0
+	for trip := range 1500 {
+		ids := map[string]string{}
+		for _, e := range base {
+			n++
+			ids[e.EventID] = fmt.Sprintf("%08x-1111-4000-8000-000000000000", n)
+			e.EventID, e.TripID = ids[e.EventID], fmt.Sprintf("BULK-%05d", trip)
+			if e.Kind == "close" {
+				e.Includes = append([]string{}, e.Includes...)
+				for i := range e.Includes {
+					e.Includes[i] = ids[e.Includes[i]]
+				}
+			}
+			b, _ := json.Marshal(e)
+			raw = append(raw, b)
+		}
+	}
+	if _, err := g.st.Add(p, raw, 0); err != nil {
+		t.Fatal(err)
+	}
+	tok := g.signIn("BAY-101", "246810")
+	g.push(tok, ev(1, "BAY-101", "edit", chart.Change{Path: "patient/last_name", Value: "Smith"}))
+	at := time.Now()
+	_, m := g.call("GET", "/api/v1/agencies/BAY/trips?status=open", tok, nil)
+	if took := time.Since(at); len(m["trips"].([]any)) != 1 || took > 2*time.Second {
+		t.Fatalf("%d open trips in %s", len(m["trips"].([]any)), took)
+	} else {
+		t.Logf("one open trip found among 1500 finished in %s", took)
 	}
 }
