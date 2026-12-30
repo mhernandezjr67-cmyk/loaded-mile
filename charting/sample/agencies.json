@@ -1,0 +1,65 @@
+{
+  "sample": true,
+  "agencies": [
+    {
+      "agency_id": "BAY", "name": "Bayline EMS", "state": "TX",
+      "nemsis_state_id": "TX-000101", "nemsis_agency_number": "000101",
+      "units": [
+        {"unit_id": "BAY-M2", "call_sign": "Medic 2", "vehicle_number": "2102", "capability": "2207015"},
+        {"unit_id": "BAY-M4", "call_sign": "Medic 4", "vehicle_number": "2104", "capability": "2207015"},
+        {"unit_id": "BAY-M7", "call_sign": "Medic 7", "vehicle_number": "2107", "capability": "2207015"},
+        {"unit_id": "BAY-A11", "call_sign": "Ambulance 11", "vehicle_number": "2111", "capability": "2207017"}
+      ],
+      "crew": [
+        {"user_id": "BAY-101", "first_name": "Jude", "last_name": "Okafor", "level": "9925007", "state_id": "900101", "pin": "246810"},
+        {"user_id": "BAY-102", "first_name": "Tilda", "last_name": "Lindqvist", "level": "9925005", "state_id": "900102", "pin": "246810"},
+        {"user_id": "BAY-103", "first_name": "Rosa", "last_name": "Amador", "level": "9925007", "state_id": "900103", "pin": "246810"},
+        {"user_id": "BAY-104", "first_name": "Seth", "last_name": "Pruitt", "level": "9925005", "state_id": "900104", "pin": "246810"}
+      ]
+    },
+    {
+      "agency_id": "CFA", "name": "Cedar Fork Fire & EMS", "state": "TX",
+      "nemsis_state_id": "TX-000202", "nemsis_agency_number": "000202",
+      "units": [
+        {"unit_id": "CFA-M31", "call_sign": "Medic 31", "vehicle_number": "31", "capability": "2207015"},
+        {"unit_id": "CFA-M32", "call_sign": "Medic 32", "vehicle_number": "32", "capability": "2207015"}
+      ],
+      "crew": [
+        {"user_id": "CFA-201", "first_name": "Kendra", "last_name": "Dawes", "level": "9925007", "state_id": "900201", "pin": "246810"},
+        {"user_id": "CFA-202", "first_name": "Marco", "last_name": "Trevino", "level": "9925005", "state_id": "900202", "pin": "246810"},
+        {"user_id": "CFA-203", "first_name": "Lola", "last_name": "Oyelaran", "level": "9925001", "state_id": "900203", "pin": "246810"}
+      ]
+    },
+    {
+      "agency_id": "NLM", "name": "Northline Medical Transport", "state": "TX",
+      "nemsis_state_id": "TX-000303", "nemsis_agency_number": "000303",
+      "units": [
+        {"unit_id": "NLM-205", "call_sign": "Unit 205", "vehicle_number": "205", "capability": "2207017"},
+        {"unit_id": "NLM-208", "call_sign": "Unit 208", "vehicle_number": "208", "capability": "2207017"},
+        {"unit_id": "NLM-214", "call_sign": "Unit 214", "vehicle_number": "214", "capability": "2207015"}
+      ],
+      "crew": [
+        {"user_id": "NLM-301", "first_name": "Dario", "last_name": "Castellan", "level": "9925005", "state_id": "900301", "pin": "246810"},
+        {"user_id": "NLM-302", "first_name": "Priya", "last_name": "Nakagawa", "level": "9925005", "state_id": "900302", "pin": "246810"},
+        {"user_id": "NLM-303", "first_name": "Cole", "last_name": "Whitlow", "level": "9925007", "state_id": "900303", "pin": "246810"}
+      ]
+    }
+  ],
+  "billing_users": [
+    {"user_id": "BILL-1", "first_name": "Sample", "last_name": "Biller", "agency_ids": ["BAY", "CFA", "NLM"], "pin": "135791"}
+  ],
+  "areas": [
+    {"zip": "77030", "city": "Houston", "state": "TX", "county": "48201"},
+    {"zip": "77034", "city": "Houston", "state": "TX", "county": "48201"},
+    {"zip": "77037", "city": "Houston", "state": "TX", "county": "48201"},
+    {"zip": "77058", "city": "Houston", "state": "TX", "county": "48201"},
+    {"zip": "77060", "city": "Houston", "state": "TX", "county": "48201"},
+    {"zip": "77062", "city": "Houston", "state": "TX", "county": "48201"},
+    {"zip": "77088", "city": "Houston", "state": "TX", "county": "48201"},
+    {"zip": "77089", "city": "Houston", "state": "TX", "county": "48201"},
+    {"zip": "77504", "city": "Pasadena", "state": "TX", "county": "48201"},
+    {"zip": "77511", "city": "Alvin", "state": "TX", "county": "48039"},
+    {"zip": "77573", "city": "League City", "state": "TX", "county": "48167"},
+    {"zip": "77578", "city": "Manvel", "state": "TX", "county": "48039"}
+  ]
+}

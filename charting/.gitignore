@@ -1,0 +1,7 @@
+/charting
+/data/
+/web/chart.wasm
+/web/wasm_exec.js
+/tools/nemsis-files/
+/test/out/
+__pycache__/
