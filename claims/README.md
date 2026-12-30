@@ -1,0 +1,599 @@
+# Ambulance claims engine
+
+It takes ambulance trips as JSON, checks each one, fixes what the records prove, and holds the rest with a plain reason and its source. Trips that pass become 837P claims. It can send them by SFTP, read the replies, and correct and resend the refusals it can prove.
+
+**Made-up data only.** Every person, agency and number in this folder is invented. Nothing here connects to a live system: the connector refuses any computer but its own unless `allow_live` is set.
+
+**This is not ready for real claims.** Read [Not verified](#not-verified) first. The files have not been through a certified X12 validator or a real Office Ally test.
+
+## Try it
+
+Needs Go 1.26 or later. Run these in the `claims` folder.
+
+    go run ./cmd/claims demo                      # the whole loop, on this computer
+    go run ./cmd/claims sample > batch.json       # the made-up trips
+    go run ./cmd/claims check -in batch.json      # check them
+    go test ./...                                 # every rule and every failure
+
+In the demo, six trips go in. Four are sent. One is held because an EMT signed the certification. One has nothing to bill. The payer refuses two of the four: one last name is corrected from the payer's own answer and resent, and one birth date goes to a person because nothing proves which is right.
+
+## Commands
+
+Every command prints JSON. Errors go to standard error, and the exit code is 1.
+
+| Command | What it does | Input | Output |
+|---|---|---|---|
+| `check -in batch.json` | Checks trips | [Batch](#batch) | [Report](#report) |
+| `write -in batch.json -out DIR -settings s.json` | Writes a preview 837P. It always carries the test mark | Batch, [Settings](#settings) | [File made](#file-made) |
+| `send -in batch.json -settings s.json` | Checks, then sends what is ready | Batch, Settings | [Send result](#send-result) |
+| `poll -in batch.json -settings s.json` | Reads replies, corrects, resends | Batch, Settings | [Poll result](#poll-result) |
+| `release -in batch.json -settings s.json -claim ID` | Sends a stopped claim again after a person fixed it. Add `-not-received` when Office Ally says the file never came | Batch, Settings | Send result |
+| `status -settings s.json` | Lists where every claim stands | Settings | [Summary](#poll-result) |
+| `read -file REPLY` | Turns one reply file into JSON | A 999, 277CA, TA1 or text report | [Reply](#reply) |
+| `pretend -dir DIR` | Runs the pretend clearinghouse until stopped. Its password comes from `CLAIMS_PRETEND_PASSWORD` | none | Connector settings |
+| `demo`, `sample`, `rules` | The demo, the sample batch, and the lists of sources and unverified items | none | JSON |
+
+Use `-in -` to read the batch from standard input.
+
+## Shared rules
+
+- IDs are text: `agency_id`, `trip_id` and `claim_id`.
+- Money is whole cents, and its field names end in `_cents`.
+- Dates are `YYYY-MM-DD`. Clock times are `HH:MM`, 24-hour, local.
+- Miles and units are plain numbers with up to three decimals. They are never floating point inside.
+- A yes/no field may be left out. **Left out means nobody recorded it**, which is not the same as `false`, and it often holds the trip.
+- A field name the engine does not know is an error, so a typing mistake cannot hide a record.
+- `claim_id` is made from the agency, the trip and the payer. The same trip and payer always give the same one.
+
+## Input
+
+### Batch
+
+| Field | Type | Meaning |
+|---|---|---|
+| `as_of` | date | Today. Deadlines are counted from it |
+| `test_data` | yes/no | `true` for made-up data. Test claims cannot go in a production file |
+| `agencies` | list | [Agencies](#agency) |
+| `trips` | list | [Trips](#trip) |
+| `history` | list | [Prior claims](#prior-claims), used for duplicates and repeating trips. `send` and `poll` add their own |
+
+A trip that passes looks like this:
+
+```json
+{
+  "agency_id": "BAY",
+  "trip_id": "2001",
+  "date_of_service": "2026-12-21",
+  "pickup_time": "09:05",
+  "dropoff_time": "09:41",
+  "vehicle": "ground",
+  "outcome": "transported",
+  "patient": {
+    "last_name": "Pickering",
+    "first_name": "Dale",
+    "birth_date": "1944-07-15",
+    "sex": "M",
+    "address": {
+      "street": "2716 Juniper Pass",
+      "city": "Houston",
+      "state": "TX",
+      "zip": "77089"
+    },
+    "medicare_basis": "age"
+  },
+  "patients_on_board": 1,
+  "call": {
+    "emergency_line": true,
+    "immediate_response": true
+  },
+  "crew": [
+    {
+      "name": "J. Okafor",
+      "level": "paramedic"
+    },
+    {
+      "name": "T. Lindqvist",
+      "level": "emt"
+    }
+  ],
+  "care": {
+    "procedures": [
+      {
+        "name": "IV access",
+        "done_by": "J. Okafor"
+      },
+      {
+        "name": "Cardiac monitor",
+        "done_by": "J. Okafor"
+      }
+    ],
+    "medications": []
+  },
+  "origin": {
+    "kind": "residence",
+    "name": "Residence",
+    "address": {
+      "street": "2716 Juniper Pass",
+      "city": "Houston",
+      "state": "TX",
+      "zip": "77089"
+    },
+    "is_patients_home": true
+  },
+  "destination": {
+    "kind": "hospital",
+    "name": "St. Brendan Medical Center",
+    "address": {
+      "street": "4100 Heron Bay Ln",
+      "city": "Houston",
+      "state": "TX",
+      "zip": "77030"
+    }
+  },
+  "nearest_appropriate": true,
+  "mileage": {
+    "odometer_at_pickup": 48210.2,
+    "odometer_at_destination": 48219.6,
+    "charted_miles": 9.4
+  },
+  "necessity": {
+    "why_other_transport_unsafe": "hip pain after a fall, unable to stand",
+    "moved_by_stretcher": true
+  },
+  "diagnoses": [
+    "M25.551"
+  ],
+  "signature": {
+    "kind": "patient",
+    "signed_date": "2026-12-21",
+    "authorizes_billing": true,
+    "assigns_benefits": true,
+    "releases_information": true
+  },
+  "payers": [
+    {
+      "kind": "medicare",
+      "name": "Medicare Part B",
+      "office_ally_payer_id": "T0001",
+      "member_id": "0F62-HN3-DA80",
+      "active_on_date_of_service": true
+    }
+  ],
+  "draft": {
+    "hcpcs": "A0429",
+    "modifiers": [
+      "SH"
+    ],
+    "mileage_units": 10
+  }
+}
+```
+
+### Agency
+
+| Field | Type | Meaning |
+|---|---|---|
+| `agency_id`, `name`, `npi`, `tax_id`, `taxonomy` | text | Who is billing. `taxonomy` is optional |
+| `address` | address | A street address, not a PO box, with a nine-digit ZIP |
+| `institution_based` | yes/no | `true` when a hospital or similar owns the service. Those trips are held, since they need an 837I |
+| `accepts_assignment` | yes/no | Needed only for plans other than Medicare and Medicaid |
+| `als_procedures`, `bls_procedures` | list of text | Which procedures your State reserves for ALS staff, and which it does not |
+| `prices_cents` | map | Your price for each code, in cents. A0425 is per mile |
+| `map_tolerance_percent` | whole number | Optional. Your own limit for charted miles against the map |
+
+### Trip
+
+| Field | Type | Meaning |
+|---|---|---|
+| `agency_id`, `trip_id` | text | Together they name the trip |
+| `date_of_service` | date | The day of the trip |
+| `pickup_time`, `dropoff_time` | time | Used for the 48-hour certification limit |
+| `vehicle` | text | Only `ground` is billed |
+| `outcome` | text | `transported`, `died_before_dispatch`, `died_before_loading`, `died_after_loading` or `no_transport` |
+| `patients_on_board` | whole number | Everyone carried at the same time |
+| `nearest_appropriate` | yes/no | Was this the nearest facility able to give the care, or one whose usual area covers the pickup point? For a trip home, answer for the facility the patient left |
+| `transport_reason` | text | `nearest_facility`, `preferred_physician`, `near_family`, `specialized_care` or `rehabilitation` |
+| `diagnoses` | list of text | ICD-10 codes, with or without the dot. The first is the main one |
+| `repetitive_one_way_trips_before` | whole number | Earlier one-way trips in this repeating series |
+| `payer_order_proof` | text | How a person confirmed the payer order when no rule settles it |
+| `patient`, `call`, `crew`, `care` |  | [Below](#patient-call-crew-and-care) |
+| `origin`, `destination`, `mileage`, `necessity`, `snf_stay`, `inpatient_stay`, `accident` |  | [Below](#places-miles-and-need) |
+| `pcs`, `pcs_attempts`, `signature`, `authorizations` |  | [Below](#papers) |
+| `payers` | list | [Below](#payers) |
+| `draft` |  | [Below](#draft) |
+
+### Patient, call, crew and care
+
+| Field | Type | Meaning |
+|---|---|---|
+| `last_name`, `first_name`, `middle_name` | text | As on the insurance card |
+| `birth_date`, `death_date` | date | `death_date` only if it applies |
+| `sex` | text | `M`, `F` or `U` |
+| `address` | address | `street`, `city`, `state` (two letters), `zip` |
+| `weight_lb` | whole number | Optional |
+| `esrd` | yes/no | End-stage kidney disease |
+| `facility_resident`, `under_physician_care` | yes/no | Used by the certification rule |
+| `medicare_basis` | text | `age`, `disability` or `esrd` |
+| `esrd_medicare_start` | date | First month of Medicare for kidney failure |
+| `emergency_line`, `immediate_response` | yes/no | Call: a 911 call or its equal, and answered at once |
+| `als_assessment_needed_by_call` | yes/no | Call: the reported problem needed an ALS crew to assess it |
+| `scheduled`, `repetitive` | yes/no | Call: booked ahead, and part of a repeating series |
+| `name`, `level` | text | Crew: `level` is `emt`, `aemt`, `paramedic` or `other` |
+| `als_assessment_by` | text | Care: the crew member who did it |
+| `procedures` | list | Care: `name` and `done_by`. ALS level 2 names are `manual_defibrillation_cardioversion`, `endotracheal_intubation`, `central_venous_line`, `cardiac_pacing`, `chest_decompression`, `surgical_airway`, `intraosseous_line`, `prehospital_blood_transfusion` |
+| `medications` | list | Care: `name`, `route` (`iv_push`, `iv_infusion`, `oral` and so on), `administrations`, `full_protocol_dose`, `done_by` |
+| `specialty_care` | object | Care: `beyond_paramedic_scope`, `provider`, `care` |
+
+### Places, miles and need
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | text | `diagnostic_site`, `custodial_facility`, `hospital_dialysis`, `hospital`, `transfer_point`, `dialysis_center`, `skilled_nursing`, `physician_office`, `residence`, `scene` or `physician_stop` |
+| `name`, `address` |  | For a scene, `street` may be a description |
+| `is_patients_home` | yes/no | For a residence or custodial facility |
+| `odometer_at_pickup`, `odometer_at_destination`, `charted_miles`, `mapped_miles` | number | Loaded miles. Two readings beat the chart, and a disagreement holds the trip |
+| `cannot_get_up_without_help`, `cannot_walk`, `cannot_sit_in_chair` | yes/no | All three together mean bed-confined |
+| `why_other_transport_unsafe` | text | The charted reason |
+| `moved_by_stretcher`, `unconscious_or_in_shock`, `physically_restrained`, `visible_bleeding` | yes/no | Become condition codes on the claim |
+| `part_a_covered` | yes/no | Nursing facility stay: was Medicare Part A paying? |
+| `billing_exclusion` | text | Why Part B may still be billed: `admission_day`, `discharge_home` or `excluded_hospital_service` |
+| `admitted`, `discharged` | date | Hospital inpatient stay around the trip |
+| `kind`, `date`, `state` |  | Accident: `auto`, `work` or `other`. `state` is needed for `auto` |
+
+### Papers
+
+| Field | Type | Meaning |
+|---|---|---|
+| `signer_name` | text | Certification or signature |
+| `signer_role` | text | `attending_physician`, `physician_assistant`, `nurse_practitioner`, `clinical_nurse_specialist`, `registered_nurse`, `licensed_practical_nurse`, `social_worker`, `case_manager` or `discharge_planner` |
+| `signer_employer` | text | `attending_physician`, `treating_facility` or `ambulance_company` |
+| `signer_knows_patient`, `attending_physician_could_not_sign`, `certifies_necessity` | yes/no | Certification |
+| `signed_date`, `signed_time`, `obtained_date` | date, time | When it was signed, and when you got it |
+| `date`, `to`, `proof` |  | Certification attempts. `proof` is `signed_return_receipt` or `delivery_service_receipt` |
+| `kind` | text | Signature: `patient`, `representative` or `crew`. Authorization: `medicare_rsnat`, `texas_medicaid` or `plan` |
+| `relationship` | text | Representative: `legal_guardian`, `benefits_payee`, `arranges_care` or `care_agency` |
+| `authorizes_billing`, `assigns_benefits`, `releases_information` | yes/no | What the signed form agrees to |
+| `why_patient_could_not_sign` | text | Needed when anyone else signed |
+| `crew_member`, `crew_statement_date`, `nobody_else_could_sign` |  | Crew signature |
+| `receiving_facility`, `received_date`, `received_time` |  | Crew signature: name and place, day and time of arrival |
+| `facility_proof`, `facility_proof_date` |  | `facility_statement`, `signed_trip_report`, `admission_sheet`, `medical_record`, `facility_log` or `other_internal_record`, and when you got it |
+| `number`, `decision`, `valid_from`, `valid_to`, `requested_by` |  | Authorization. `decision` must be `approved`. `requested_by` is `physician`, `facility` or `ambulance_company` |
+
+### Payers
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | text | `medicare`, `medicare_advantage`, `medicare_supplement`, `texas_medicaid`, `other_medicaid`, `commercial`, `auto_no_fault`, `liability` or `workers_comp` |
+| `name`, `office_ally_payer_id`, `member_id`, `group_number` | text | The payer ID comes from Office Ally's payer list |
+| `active_on_date_of_service` | yes/no | From an eligibility check |
+| `claim_filing_code` | text | Needed for Medicare Advantage and other plans without a known code |
+| `subscriber` | object | Only when someone else holds the policy: `patient_relationship_code`, `last_name`, `first_name`, `birth_date`, `sex`, `address` |
+| `eligibility` | object | The payer's own answer: `checked_date`, `member_id`, `last_name`, `first_name`, `birth_date`, `sex`. This is what proves a correction |
+| `group_plan` | object | Job plans: `from_current_employment`, `employer_size`, `multi_employer` |
+| `covers_this_injury` | yes/no | Auto, liability and workers' compensation |
+| `qmb_only` | yes/no | Texas Medicaid pays only Medicare cost sharing |
+| `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
+| `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
+| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency` |
+| `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`) |
+
+### Draft
+
+Optional. What a person or another program had already coded. The engine compares it with the records and reports each change.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `hcpcs` | text | Service code |
+| `modifiers` | list of text |  |
+| `mileage_units` | number |  |
+| `payer_order` | list of text | Payer names, first to last |
+
+### Prior claims
+
+| Field | Type | Meaning |
+|---|---|---|
+| `claim_id`, `agency_id`, `trip_id`, `member_id`, `npi`, `date_of_service`, `hcpcs` |  | The earlier claim |
+| `route_modifier` | text | Such as `RH` |
+| `total_cents` | whole number |  |
+| `status` | text | `rejected` means it never entered the payer's system, so it is not a duplicate. Any other word counts |
+
+### Settings
+
+```json
+{
+  "state_file": "work/state.json",
+  "sender": { "submitter_id": "PRETENDBILL", "submitter_name": "Pretend Billing", "contact_name": "Pat Example", "contact_phone": "5555550100" },
+  "connector": {
+    "host": "127.0.0.1", "port": 2222, "username": "pretend", "password_env": "CLAIMS_PRETEND_PASSWORD",
+    "host_key": "ssh-ed25519 AAAA... printed by claims pretend",
+    "inbound": "inbound", "outbound": "outbound", "timeout_seconds": 30, "test": true, "allow_live": false
+  }
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `state_file` | text | Where the engine remembers what it sent |
+| `sender` | object | `submitter_id` (2 to 15 capitals or digits), `submitter_name`, `contact_name`, `contact_phone` |
+| `connector` | object | The rest of this table |
+| `host`, `port`, `username`, `inbound`, `outbound`, `timeout_seconds` |  | The SFTP server |
+| `password_env` | text | The *name* of the environment variable that holds the password. Never put the password in the file |
+| `key_file` | text | A private key file, instead of `password_env` |
+| `host_key` | text | The server's public key. Required, and any other server is refused |
+| `test` | yes/no | Adds `OATEST` to file names and the test mark inside |
+| `allow_live` | yes/no | Without it, only this computer can be reached |
+
+## Output
+
+### Report
+
+| Field | Type | Meaning |
+|---|---|---|
+| `as_of`, `counts` |  | `counts` has `ready`, `held` and `not_billable` |
+| `results` | list | One for each trip |
+| `status` | text | `ready`, `held` or `not_billable` |
+| `filing_deadline` | date | The last day to file |
+| `checks` | list | One line for each check: `rule`, `status` (`pass`, `fixed`, `held`, `not_needed`) and `reason` |
+| `fixes` | list | `rule`, `field`, `before`, `after`, `reason`, `sources` |
+| `holds` | list | `rule`, `reason`, `sources` |
+| `notes` | list | `rule`, `text`, `sources`. They do not stop the claim |
+| `sources` | list | `id`, `title`, `section`, `url`. An ID such as `U02` means no official source was found |
+| `claim` | object | Only when ready |
+
+A held trip, shortened:
+
+```json
+{
+  "agency_id": "BAY",
+  "trip_id": "2004",
+  "claim_id": "LMB4SCIPNX43H5",
+  "status": "held",
+  "filing_deadline": "2027-12-21",
+  "holds": [
+    {
+      "rule": "pcs",
+      "reason": "D. Castellan works for the ambulance company and may not sign the certification.",
+      "sources": [
+        {
+          "id": "pcs-who",
+          "title": "42 CFR 410.40, Coverage of ambulance services",
+          "section": "(a)",
+          "url": "https://www.ecfr.gov/current/title-42/section-410.40"
+        }
+      ]
+    }
+  ]
+}
+```
+
+A fix:
+
+```json
+{
+  "rule": "level_of_service",
+  "field": "hcpcs",
+  "before": "A0429",
+  "after": "A0427",
+  "reason": "J. Okafor did an ALS procedure: IV access. It was a 911 call answered at once.",
+  "sources": [
+    {
+      "id": "level-definitions",
+      "title": "42 CFR 414.605, Definitions",
+      "section": "ALS assessment, ALS intervention, ALS1, ALS2, BLS, emergency response, SCT",
+      "url": "https://www.ecfr.gov/current/title-42/section-414.605"
+    },
+    {
+      "id": "level-manual",
+      "title": "Medicare Benefit Policy Manual, chapter 10",
+      "section": "30.1.1",
+      "url": "https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf"
+    }
+  ]
+}
+```
+
+### Claim
+
+Everything the 837P carries, so it can be compared and sent again.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `claim_id`, `agency_id`, `trip_id`, `test_data`, `date_of_service`, `filing_deadline` |  |  |
+| `agency`, `patient` | object | As in the batch, after fixes |
+| `payer`, `other_payers` |  | Each has `position` (`P`, `S`, `T`), `insurance_type_code` when Medicare is second, and `subscriber` |
+| `lines` | list | `hcpcs`, `modifiers`, `units`, `charge_cents` |
+| `total_cents` | whole number |  |
+| `diagnoses`, `authorization`, `pcs_note`, `accident` |  |  |
+| `assignment_code`, `assigns_benefits`, `release_code` |  | Assignment and release answers as the 837P writes them |
+| `ambulance` | object | `origin`, `destination`, `miles`, `weight_lb`, `transport_reason_code`, `condition_codes`, `patients_on_board`, `transported` |
+
+### File made
+
+| Field | Type | Meaning |
+|---|---|---|
+| `file_name`, `control_number` | text | Each number is used once, ever |
+| `claims` | list | `claim_id`, `set_control` and `batch_ref`, which tie replies back to claims |
+
+### Send result
+
+| Field | Type | Meaning |
+|---|---|---|
+| `report` | object | The full report |
+| `files` | list | Files sent |
+
+### Reply
+
+| Field | Type | Meaning |
+|---|---|---|
+| `file_name`, `kind`, `from` | text | `kind` is `999`, `277CA`, `TA1`, `file_summary`, `edi_status`, `835` or `unknown`. `from` is `clearinghouse` or `payer` |
+| `office_ally_file_id` | text | From the file name |
+| `outcomes` | list | One for each claim or file |
+| `claim_id`, `interchange_control`, `group_control`, `set_control`, `batch_ref` | text | Whichever the reply gives |
+| `status` | text | `received`, `accepted`, `rejected` or `unclear` |
+| `codes` | list | `category`, `code`, `entity` |
+| `errors` | list | 999 only: `segment`, `position`, `loop`, `element`, `code`, `value` |
+| `payer_claim_number`, `message` | text |  |
+
+### Poll result
+
+| Field | Type | Meaning |
+|---|---|---|
+| `replies` | list | New replies, as above |
+| `problems` | list of text | Files that could not be read or matched |
+| `resent` | list | Corrected files sent |
+| `summary` | object | `counts` by status, then `needs_person` and `no_answer_yet`. Each entry has `agency_id`, `trip_id`, `claim_id`, `reason` and `sources`. A claim is listed as silent after 24 hours |
+
+### State file
+
+| Field | Type | Meaning |
+|---|---|---|
+| `next_control` | whole number | The next file number |
+| `claims` | map | By `claim_id`: `status`, `reason`, `sources` and `attempts` |
+| `status` | text | `sending`, `sent`, `received`, `at_payer`, `accepted`, `rejected` or `needs_person` |
+| `attempts` | list | `file_name`, `set_control`, `batch_ref`, `sent_at`, `why`, `changes` (`field`, `before`, `after`), `answers` (`reply_file`, `kind`, `from`, `status`, `codes`, `errors`, `message`) and the `claim` as sent |
+| `files` | map | By file name: `control_number`, `office_ally_file_id`, `claim_ids` |
+| `replies` | map | Reply files already read |
+| `log` | list | `at`, `claim_id`, `what` |
+
+The state file holds claim data. Keep it out of the repository. The `work` folder is already ignored.
+
+## The checks
+
+| Check | What it does |
+|---|---|
+| `record` | Needs a real date, a ground ambulance, two crew members with levels, and an agency that bills the 837P. |
+| `payer_order` | Drops coverage that was not active, then puts payers in order: injury insurance, job plan or Medicare by the employer-size and kidney rules, Medicare supplement, Medicaid last. |
+| `patient_identity` | Compares the claim with the payer's own answer. One different detail is corrected. Two or more hold the trip. |
+| `level_of_service` | Works out the code from dispatch and care: A0428, A0429, A0426, A0427, A0433 or A0434. It never looks at price. |
+| `origin_destination` | Gives the two letters, checks that Medicare covers the route, and checks the nearest facility and hospital or nursing facility stays. |
+| `modifiers` | Origin and destination letters, QL for a death before loading, GM for shared rides, ET for Texas Medicaid emergencies. |
+| `mileage` | Loaded miles from the odometer or chart. Medicare rounds up to a tenth below 100 miles and to a whole mile from 100. |
+| `medical_necessity` | Needs a charted reason why other transport was unsafe. |
+| `pcs` | Who signed the physician certification, when, and what to do when nobody would. |
+| `signature` | Patient, representative, or the crew's statement with all of its proof. |
+| `authorization` | Medicare's repeating trips, Texas Medicaid's non-emergency trips, and the plan's own terms. |
+| `duplicate` | Stops a claim already sent, and two trips that look like one. |
+| `filing_deadline` | Medicare one calendar year, Texas Medicaid 95 days, Texas plans 95 days, or the plan's contract. |
+| `claim_data` | Everything else the 837P needs, including an earlier payer's payment that must add up. |
+
+## Sending, replies and corrections
+
+1. `send` writes each claim down as `sending` before the upload starts. If the connection drops partway, the claim stops for a person. It is never sent again by itself, because it may have arrived.
+2. Each claim gets its own transaction set, so one bad claim cannot sink the others in a file.
+3. `poll` reads new files in `outbound` and never deletes any. A damaged or unknown file is reported, not guessed at.
+4. A refused claim is corrected without a person only when **all** of these are true:
+   - the reply is a 277CA with a standard code on the list below. Office Ally's text reports alone never lead to a correction;
+   - today's trip records pass every check and now give a different value for the refused part;
+   - nothing else on the claim changed;
+   - the same version was not refused before, and the claim has been sent fewer than three times.
+5. A corrected claim keeps its `claim_id` and goes as an original (frequency 1), since a refused claim never entered the payer's system.
+
+| Code | May change only |
+|---|---|
+| 157, 158, 164, 504, 505 | Sex, birth date, member number, last name, first name |
+| 252 | Authorization number |
+| 254, 255 | Diagnosis codes |
+| 453, 454, 476, 178, 400 | Service lines and total |
+| 500 to 503 | ZIP, state, city, street |
+| TA1 note 025 | Nothing. The file number was used before, so the same claim goes in a new file |
+
+Any other code, a 999 format error, a possible duplicate, a late filing, or replies that disagree all go to a person.
+
+## Office Ally
+
+The connector follows Office Ally's 837P guide: host `ftp10.officeally.com`, port 22, claim files into `inbound`, replies from `outbound`, `837P` in every file name, and `OATEST` in every test name. Without `OATEST`, Office Ally treats a test as real. The 999 and 277CA files come only if you ask Office Ally to turn them on. Without them, this engine can show refusals but cannot correct them.
+
+Before anyone goes live: get Office Ally's host key from Office Ally itself, send test files and have Office Ally confirm them, settle every item under Not verified that applies, and have a certified coder and a compliance person review the rules.
+
+## Not verified
+
+These could not be confirmed from an official page. The engine takes the careful path on each.
+
+| ID | Not verified | What the engine does instead |
+|---|---|---|
+| U01 | The X12 implementation guides (TR3) for the 837P, 999 and 277CA are sold by X12 and were not read. | The 837P follows CMS's published edit list and Office Ally's guide. The files have not been run through a certified X12 validator. |
+| U02 | Medicare Advantage rules for PCS, signatures, mileage rounding, authorization and deadlines. | Holds unless the plan's own contract terms are entered under payers[].contract. |
+| U03 | Commercial, auto, liability, workers' compensation and other-state Medicaid rules, apart from the Texas 95-day limit. | Holds unless the terms are entered under payers[].contract. |
+| U04 | Which procedures each State reserves for ALS staff. | Uses each agency's own als_procedures and bls_procedures lists. A procedure on neither list holds the trip. |
+| U05 | How suppliers who bill the 837P should bill miles past the nearest appropriate facility. The manual's A0888 and GY text sits in the institutional section. | Holds the trip. It never splits the miles itself. |
+| U06 | The modifier letter for a critical access hospital, a rural emergency hospital and the public health emergency destinations. | Holds the trip. |
+| U07 | Whether a trip to a transfer point, such as a helipad, is covered by itself. | Holds the trip for a person. |
+| U08 | How far charted miles may differ from the map. | Compares only when the agency sets map_tolerance_percent, and says it is the agency's own limit. |
+| U09 | Mileage rounding for any payer other than Medicare. Texas Medicaid says only to bill the actual miles. | Sends the recorded miles when they have at most one decimal. Holds when they have more. |
+| U10 | Where on the 837P to say that the PCS is on file. The regulation requires it but does not name the field. | Puts it in the claim note, NTE with code CER. Ask the Medicare contractor before going live. |
+| U11 | PCS for a patient who lives at home and is under a physician's direct care. The regulation covers facility residents and patients with no direct physician care. | Asks for the PCS. |
+| U12 | State holidays that move the Texas Medicaid deadline. | Moves the deadline for weekends only, so it may show a day that is slightly early. |
+| U13 | Order of two plans of the same kind, such as two commercial plans. | Holds unless payer_order_proof says how the order was confirmed. |
+| U14 | The claim filing code for Medicare Advantage and other plans. | Holds unless claim_filing_code is entered. Medicare uses MB, which CMS requires. |
+| U15 | The published meanings of the ambulance condition codes (CRC) and transport reason codes (CR104). CMS lists the allowed values only. | Uses the meanings printed in public X12 code tables. Confirm them against the licensed guide. |
+| U16 | Whether Texas Medicaid wants ET before or after the origin and destination letters. | Puts the origin and destination letters first. |
+| U17 | Where an electronic claim carries two things Texas Medicaid asks for in Block 19 of the paper form: the time of a death before loading, and why a non-emergency hospital transfer was needed. | Holds the trip. |
+| U18 | Patient signature rules for payers other than Medicare. | Does not check the signature rule. It still needs the assignment and release answers that the 837P carries. |
+| U19 | Office Ally's own error code numbers and the section headings inside its text reports. | Shows the text to a person. Never corrects a claim from it. |
+| U20 | Whether Office Ally's inbound folder accepts a temporary name followed by a rename, and Office Ally's SSH host key. | Uploads under the final name and checks the size. Refuses to connect without a host key that a person entered. |
+| U21 | Which 277CA identifiers Office Ally returns for a claim sent twice under one claim_id. | Matches the file number first. If two sends could match, a person decides. |
+| U22 | Whether each HCPCS, ICD-10 and ZIP code is real and active on the trip date. | Checks the format only. No code tables are included. |
+| U23 | Order among auto, liability and workers' compensation when more than one applies. | Holds unless payer_order_proof says how the order was confirmed. |
+| U24 | A patient signature dated before the trip that is meant to cover later trips. | Holds the trip. |
+
+## Sources
+
+Read on 2026-12-30. Rules change, so check them again before relying on them.
+
+| ID | Source | Part |
+|---|---|---|
+| `999-codes` | [CMS Encounter Data Submission guide, Appendix 4B, 999 acknowledgement](https://www.hhs.gov/guidance/sites/default/files/hhs-guidance-documents/Appendix_4B_Ack_Report_999_20190321.pdf) | IK5, AK9 |
+| `assignment` | [42 CFR 414.610, Basis of payment](https://www.ecfr.gov/current/title-42/section-414.610) | (b) |
+| `deadline-feb29` | [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf) | 70.1 and 70.3 |
+| `deadline-medicare` | [42 CFR 424.44, Time limits for filing claims](https://www.ecfr.gov/current/title-42/section-424.44) | (a), (b) and (c) |
+| `deadline-tx-medicaid` | [1 Tex. Admin. Code 354.1003](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1003) | (a) and (d) |
+| `deadline-tx-plans` | [28 Tex. Admin. Code 21.2806](https://www.law.cornell.edu/regulations/texas/28-Tex-Admin-Code-SS-21-2806) | (a) |
+| `death` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.1 D and 30.2.4 (modifier QL) |
+| `diagnosis` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (diagnosis code) |
+| `duplicates` | [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf) | 120.2 B and 120.3 |
+| `edits` | [CMS Transmittal 1947, 837P 005010X222A1 edits](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r1947otn.pdf) | the edit for this field |
+| `inpatient` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.4 |
+| `institutional` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 and 30.2 |
+| `level-definitions` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | ALS assessment, ALS intervention, ALS1, ALS2, BLS, emergency response, SCT |
+| `level-manual` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 30.1.1 |
+| `loaded-mileage` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | Loaded mileage |
+| `medicaid-last` | [42 CFR 433.139, Payment of claims](https://www.ecfr.gov/current/title-42/section-433.139) | (b) |
+| `medigap` | [42 CFR 403.205, Medicare supplemental policy](https://www.ecfr.gov/current/title-42/section-403.205) | (a) |
+| `mileage` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (mileage) |
+| `modifiers` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 A |
+| `multiple-patients` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (modifier GM) |
+| `nearest` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10.3 and 10.3.5 |
+| `necessity` | [42 CFR 410.40, Coverage of ambulance services](https://www.ecfr.gov/current/title-42/section-410.40) | (e)(1) |
+| `npi` | [45 CFR 162.406, Standard unique health identifier for health care providers](https://www.ecfr.gov/current/title-45/section-162.406) | (a) |
+| `office-ally` | [Office Ally 837P Companion Guide, revised 01/25/2023](https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf) | 3 to 9 and appendices A to C |
+| `payer-order` | [42 CFR 411.20 and 411.32, Medicare as secondary payer](https://www.ecfr.gov/current/title-42/section-411.20) | 411.20(a), 411.32(a) |
+| `payer-order-age` | [42 CFR 411.172, group health plans and age](https://www.ecfr.gov/current/title-42/section-411.172) | (a) |
+| `payer-order-disabled` | [42 CFR 411.101 and 411.206, large group health plans and disability](https://www.ecfr.gov/current/title-42/section-411.206) | 411.101, 411.206(a) |
+| `payer-order-esrd` | [42 U.S.C. 1395y(b)(1)(C) and 42 CFR 411.162](https://www.law.cornell.edu/uscode/text/42/1395y) | 30-month period |
+| `pcs-on-claim` | [42 CFR 410.41, Requirements for ambulance suppliers](https://www.ecfr.gov/current/title-42/section-410.41) | (c)(1) |
+| `pcs-other` | [42 CFR 410.40, Coverage of ambulance services](https://www.ecfr.gov/current/title-42/section-410.40) | (e)(3) |
+| `pcs-repetitive` | [42 CFR 410.40, Coverage of ambulance services](https://www.ecfr.gov/current/title-42/section-410.40) | (e)(2) |
+| `pcs-who` | [42 CFR 410.40, Coverage of ambulance services](https://www.ecfr.gov/current/title-42/section-410.40) | (a) |
+| `pickup-zip` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (origin) |
+| `places` | [42 CFR 410.40, Coverage of ambulance services](https://www.ecfr.gov/current/title-42/section-410.40) | (f) |
+| `rsnat` | [CMS MLN6805343, Repetitive Scheduled Non-Emergent Ambulance Transport Prior Authorization Model, January 2026](https://www.cms.gov/files/document/mln6805343-repetitive-scheduled-non-emergent-ambulance-transport-prior-authorization-model.pdf) | all |
+| `signature` | [42 CFR 424.36, Signature requirements](https://www.ecfr.gov/current/title-42/section-424.36) | (a) and (b) |
+| `signature-crew` | [42 CFR 424.36, Signature requirements](https://www.ecfr.gov/current/title-42/section-424.36) | (b)(6) |
+| `snf` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.2 |
+| `status-codes` | [X12 Claim Status Category Codes and Claim Status Codes](https://x12.org/codes/claim-status-category-codes) | A0 to A8 |
+| `transport-only` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10 and 10.2.6 |
+| `tx-authorization` | [1 Tex. Admin. Code 354.1115](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115) | (3) |
+| `tx-handbook` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2 to 2.4 |
+| `tx-one-claim` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.4.2 (reminder) |
+
+## Folders
+
+| Folder | What is in it |
+|---|---|
+| `engine` | The rules, sources and claim builder. It never sends anything |
+| `x12` | The 837P writer and checker, and the reply readers |
+| `oa` | The SFTP connector |
+| `pretend` | The pretend clearinghouse |
+| `flow` | Sending, reading replies, correcting, and the state file |
+| `sample` | The made-up batch |
+| `cmd/claims` | The command line |

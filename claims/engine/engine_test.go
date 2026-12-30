@@ -942,3 +942,24 @@ func TestNPICheckDigit(t *testing.T) {
 		}
 	}
 }
+
+func TestTexasMedicaidOneClaimADay(t *testing.T) {
+	one := medicaid(emergency())
+	one.Mileage.Charted = q("9.3")
+	two := one
+	two.TripID, two.Origin.Kind = "1001b", "scene" // a different route on the same day
+	b := &Batch{AsOf: "2026-12-18", TestData: true, Agencies: []Agency{sampleAgency()}, Trips: []Trip{one, two}}
+	if r := b.Check(); r.Counts.Held != 2 || !strings.Contains(holds(r.Results[0]), "one claim") {
+		t.Errorf("%+v", r.Counts)
+	}
+	b.Trips = b.Trips[:1]
+	b.History = []PriorClaim{{ClaimID: "X", AgencyID: "BAY", TripID: "900", MemberID: "012345678", DateOfService: "2026-12-01", HCPCS: "A0427", RouteModifier: "SH", Status: "sent"}}
+	if r := b.Check().Results[0]; !strings.Contains(holds(r), "one claim") {
+		t.Error(holds(r))
+	}
+	transfer := medicaid(discharge())
+	transfer.Destination.Kind, transfer.Mileage.Charted = "hospital", q("9.3")
+	if r := check(t, transfer); !strings.Contains(holds(r), "first hospital lacked") {
+		t.Error(holds(r))
+	}
+}

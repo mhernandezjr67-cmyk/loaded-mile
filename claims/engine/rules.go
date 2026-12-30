@@ -41,6 +41,10 @@ func (x *run) places() {
 		if x.payer != nil && !x.texas() {
 			x.note(rule, "Only the letters were checked. This payer's list of covered places was not confirmed.", x.planSource())
 		}
+		if x.texas() && x.route == "HH" && !x.emerg {
+			x.hold(rule, "For a non-emergency hospital transfer, Texas Medicaid wants to know which service the first hospital lacked. Where the electronic claim carries that was not confirmed.", "tx-handbook", "U17")
+			return
+		}
 		x.pass(rule, x.route+": "+words+".")
 		return
 	}
@@ -687,6 +691,10 @@ func (x *run) duplicates() {
 		if memberKey(h.MemberID) != memberKey(x.payer.MemberID) || h.DateOfService != x.t.DateOfService || (h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
 			continue
 		}
+		if x.texas() {
+			x.hold(rule, "Trip "+h.TripID+" carried the same patient that day and was already billed. Texas Medicaid wants every trip of one day on one claim.", "tx-one-claim")
+			return
+		}
 		if h.HCPCS == x.code && (h.RouteModifier == route || h.RouteModifier == "") {
 			x.hold(rule, "Trip "+h.TripID+" on the same day has the same patient, service and route. Medicare denies exact copies, so confirm there were two trips.", "duplicates")
 			return
@@ -700,9 +708,12 @@ func holdTwins(rep *Report) {
 	first := map[string]int{}
 	mark := func(i, j int) {
 		r := &rep.Results[i]
-		why := "Trip " + rep.Results[j].TripID + " in this batch has the same patient, day, service and route. Confirm there were two trips."
+		why, src := "Trip "+rep.Results[j].TripID+" in this batch has the same patient, day, service and route. Confirm there were two trips.", "duplicates"
+		if r.Claim != nil && r.Claim.Payer.Kind == TexasMedicaid {
+			why, src = "Trip "+rep.Results[j].TripID+" in this batch carried the same patient that day. Texas Medicaid wants every trip of one day on one claim, and this engine makes one claim for each trip.", "tx-one-claim"
+		}
 		r.Status, r.Claim = Held, nil
-		r.Holds = append(r.Holds, Hold{"duplicate", why, Src("duplicates")})
+		r.Holds = append(r.Holds, Hold{"duplicate", why, Src(src)})
 		for k := range r.Checks {
 			if r.Checks[k].Rule == "duplicate" {
 				r.Checks[k] = Check{"duplicate", "held", why}
@@ -715,6 +726,9 @@ func holdTwins(rep *Report) {
 			continue
 		}
 		k := strings.Join([]string{c.Payer.MemberID, string(c.DateOfService), c.Lines[0].HCPCS, c.Lines[0].Modifiers[0]}, "|")
+		if c.Payer.Kind == TexasMedicaid {
+			k = c.Payer.MemberID + "|" + string(c.DateOfService)
+		}
 		if j, ok := first[k]; ok {
 			mark(i, j)
 			if rep.Results[j].Status == Ready {
@@ -930,7 +944,7 @@ func (x *run) claim() *Claim {
 		sort.Strings(amb.ConditionCodes)
 	}
 	c.Ambulance = amb
-	x.pass(rule, "The claim has every field the electronic file needs. Total "+Dollars(c.TotalCents)+".")
+	x.pass(rule, "The claim has every field the electronic file needs. Total "+money(c.TotalCents)+".")
 	return c
 }
 
@@ -1003,7 +1017,7 @@ func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
 		if l.HCPCS != lines[i].HCPCS {
 			x.hold(rule, p.Name+" answered for "+l.HCPCS+", but this claim bills "+lines[i].HCPCS+".", "edits")
 		} else if sum != lines[i].ChargeCents {
-			x.hold(rule, fmt.Sprintf("%s's payment and adjustments on %s add up to %s, but the charge is %s.", p.Name, l.HCPCS, Dollars(sum), Dollars(lines[i].ChargeCents)), "edits")
+			x.hold(rule, fmt.Sprintf("%s's payment and adjustments on %s add up to %s, but the charge is %s.", p.Name, l.HCPCS, money(sum), money(lines[i].ChargeCents)), "edits")
 		}
 	}
 }

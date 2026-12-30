@@ -81,7 +81,7 @@ func (q *Quantity) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// Dollars writes whole cents the way a person or an 837 reads them.
+// Dollars writes whole cents the way an 837 carries them, with no spare zeros.
 func Dollars(cents int64) string {
 	sign := ""
 	if cents < 0 {
@@ -89,6 +89,9 @@ func Dollars(cents int64) string {
 	}
 	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%s%d.%02d", sign, cents/100, cents%100), "0"), ".")
 }
+
+// money is Dollars for a person: always two decimals.
+func money(cents int64) string { return fmt.Sprintf("$%d.%02d", cents/100, cents%100) }
 
 // ReadBatch reads a batch and refuses field names it does not know, so a typing
 // mistake can never be mistaken for a missing record.

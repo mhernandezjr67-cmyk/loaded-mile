@@ -1,0 +1,137 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"loadedmile/claims/engine"
+	"loadedmile/claims/flow"
+	"loadedmile/claims/pretend"
+	"loadedmile/claims/sample"
+	"loadedmile/claims/x12"
+)
+
+func call(t *testing.T, into any, args ...string) {
+	t.Helper()
+	var out bytes.Buffer
+	if err := run(args, bytes.NewReader(sample.JSON()), &out); err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+	if into != nil {
+		if err := json.Unmarshal(out.Bytes(), into); err != nil {
+			t.Fatalf("%v did not print JSON: %v", args, err)
+		}
+	}
+}
+
+func TestCommands(t *testing.T) {
+	var rep engine.Report
+	call(t, &rep, "check", "-in", "-")
+	if rep.Counts != (engine.Counts{Ready: 4, Held: 1, NotBillable: 1}) {
+		t.Errorf("%+v", rep.Counts)
+	}
+	call(t, &engine.Batch{}, "sample")
+	call(t, &map[string]any{}, "rules")
+	call(t, nil)
+	var d struct {
+		Third flow.PollResult `json:"3_poll"`
+	}
+	call(t, &d, "demo")
+	if c := d.Third.Summary.Counts; c[flow.PayerTook] != 3 || c[flow.NeedsPerson] != 1 {
+		t.Errorf("demo: %+v", d.Third.Summary)
+	}
+
+	// The same loop through files and settings, as a person would run it.
+	dir := t.TempDir()
+	srv, err := pretend.Start(filepath.Join(dir, "house"), "pretend", "made-up", &pretend.House{User: "pretend", Members: sample.Members()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	t.Setenv("PW", "made-up")
+	settings := filepath.Join(dir, "settings.json")
+	raw, _ := json.Marshal(map[string]any{"state_file": filepath.Join(dir, "state.json"),
+		"sender":    map[string]any{"submitter_id": "PRETENDBILL", "submitter_name": "Pretend Billing", "contact_name": "Pat Example", "contact_phone": "5555550100"},
+		"connector": map[string]any{"host": "127.0.0.1", "port": srv.Port, "username": "pretend", "password_env": "PW", "host_key": srv.HostKey, "inbound": "inbound", "outbound": "outbound", "test": true}})
+	os.WriteFile(settings, raw, 0o600)
+	var o x12.Output
+	call(t, &o, "write", "-in", "-", "-out", dir, "-settings", settings)
+	if b, err := os.ReadFile(filepath.Join(dir, o.Name)); err != nil || !strings.Contains(o.Name, "OATEST") || !strings.HasPrefix(string(b), "ISA*") {
+		t.Error("no preview file", err)
+	}
+	call(t, nil, "send", "-in", "-", "-settings", settings)
+	made, err := srv.Work()
+	if err != nil || len(made) != 5 {
+		t.Fatal(made, err)
+	}
+	var p flow.PollResult
+	call(t, &p, "poll", "-in", "-", "-settings", settings)
+	var s flow.Summary
+	call(t, &s, "status", "-settings", settings)
+	if s.Counts[flow.PayerTook] != 2 || s.Counts[flow.NeedsPerson] != 2 {
+		t.Errorf("%+v", s.Counts)
+	}
+	for _, n := range made {
+		call(t, &x12.Reply{}, "read", "-file", filepath.Join(dir, "house", "outbound", n))
+	}
+}
+
+func TestBadCommands(t *testing.T) {
+	for _, a := range [][]string{{"nope"}, {"check"}, {"check", "-in", "/nope"}, {"check", "-wat"}, {"send", "-in", "-"}, {"write", "-in", "-"}, {"pretend"}, {"read", "-file", "/nope"}, {"check", "-in", "-", "extra"}} {
+		if err := run(a, bytes.NewReader(sample.JSON()), &bytes.Buffer{}); err == nil {
+			t.Errorf("%v worked", a)
+		}
+	}
+}
+
+// The README must name every field that goes in or comes out, every source, every
+// unverified item and every command, so it cannot fall behind the code.
+func TestReadmeIsComplete(t *testing.T) {
+	raw, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := string(raw)
+	seen := map[reflect.Type]bool{}
+	var walk func(reflect.Type)
+	walk = func(ty reflect.Type) {
+		for ty.Kind() == reflect.Pointer || ty.Kind() == reflect.Slice || ty.Kind() == reflect.Map {
+			ty = ty.Elem()
+		}
+		if ty.Kind() != reflect.Struct || seen[ty] || !strings.HasPrefix(ty.PkgPath(), "loadedmile/") && ty.PkgPath() != "main" {
+			return
+		}
+		seen[ty] = true
+		for i := 0; i < ty.NumField(); i++ {
+			f := ty.Field(i)
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name != "" && name != "-" && !strings.Contains(readme, "`"+name+"`") {
+				t.Errorf("README does not explain %s (%s.%s)", name, ty.Name(), f.Name)
+			}
+			walk(f.Type)
+		}
+	}
+	for _, v := range []any{engine.Batch{}, engine.Report{}, x12.Reply{}, x12.Output{}, flow.State{}, flow.SendResult{}, flow.PollResult{}, Settings{}} {
+		walk(reflect.TypeOf(v))
+	}
+	for _, s := range engine.AllSources() {
+		if s.URL != "" && !strings.Contains(readme, s.URL) {
+			t.Errorf("README does not link %s", s.URL)
+		}
+	}
+	for _, u := range engine.Unverified {
+		if !strings.Contains(readme, u.ID+" | "+u.Topic+" | "+u.WhatWeDo) {
+			t.Errorf("README is missing or out of date on %s", u.ID)
+		}
+	}
+	for _, r := range engine.AllRules {
+		if !strings.Contains(readme, "`"+r+"`") {
+			t.Errorf("README does not explain the %s check", r)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -515,7 +516,7 @@ func TestStateFileIsPrivateAndChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(p); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Error(st.Mode())
 	}
 	os.WriteFile(p, []byte("{broken"), 0o600)
