@@ -1,0 +1,237 @@
+package backup
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"loadedmile/ops/pg"
+)
+
+func server(t *testing.T) *pg.Server {
+	t.Helper()
+	bin, err := pg.FindBin()
+	if err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal(err)
+		}
+		t.Skip(err)
+	}
+	dir, err := os.MkdirTemp("", "lm-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	port, err := pg.FreePort(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := pg.Local(bin, filepath.Join(dir, "pg"), port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Stop(); os.RemoveAll(dir) })
+	return s
+}
+
+// The awkward things real parts use: separated agencies, a record nobody can
+// edit, odd names, generated columns, and a role that owns nothing.
+const schema = `
+create schema "Odd Name";
+create table claims(claim_id text primary key, trip_id text not null, agency_id text not null, amount_cents bigint not null, service_date date not null, note text, paid numeric, seen timestamptz default now(), body jsonb, raw bytea, half bigint generated always as (amount_cents/2) stored);
+create table "Odd Name"."Mixed Case"("a b" int);
+insert into "Odd Name"."Mixed Case" select generate_series(1,50);
+insert into claims(claim_id,trip_id,agency_id,amount_cents,service_date,note,paid,body,raw) select 'LM'||g,'T'||g, case when g%2=0 then 'BAY' else 'NLM' end, g*100, date '2026-12-01'+(g%28), 'Made-up zebra-marker '||chr(10)||g, g/7.0, jsonb_build_object('n',g), decode(md5(g::text),'hex') from generate_series(1,2000) g;
+create table audit(id bigint generated always as identity, what text);
+insert into audit(what) values ('first'),('second');
+create function no_edit() returns trigger language plpgsql as $$ begin raise exception 'the record cannot be changed'; end $$;
+create trigger keep before update or delete or truncate on audit for each statement execute function no_edit();
+alter table claims enable row level security;
+alter table claims force row level security;
+create policy one_agency on claims using (agency_id = current_setting('app.agency_id', true));
+create role lm_reader_test;
+grant select on claims to lm_reader_test;
+create index on claims(agency_id);
+`
+
+func TestBackupAndRestore(t *testing.T) {
+	ctx := t.Context()
+	srv := server(t)
+	addr, err := srv.Ensure(ctx, "lm_core", strings.Repeat("ab", 24))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.Ensure(ctx, "lm_core", strings.Repeat("ab", 24)); err != nil {
+		t.Fatal("a second start must be harmless:", err)
+	}
+	c, err := pgx.Connect(ctx, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Exec(ctx, schema); err != nil {
+		t.Fatal(err)
+	}
+	c.Close(ctx)
+
+	dir := t.TempDir()
+	key := filepath.Join(dir, "keys", "backup.key")
+	public, err := NewKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewKey(key); err == nil {
+		t.Fatal("an existing key must never be overwritten")
+	}
+	if p, _ := Public(key); p != public {
+		t.Fatal("public key differs")
+	}
+	st := Store{Dir: filepath.Join(dir, "backups")}
+	m, err := st.Make(ctx, srv, public, "by-hand")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := m.Databases[0].Contents.Tables["public.claims"].Rows; n != 2000 {
+		t.Fatalf("counted %d claims: separated agencies must not hide rows from a backup", n)
+	}
+	// Nothing readable on disk.
+	_ = filepath.Walk(st.Dir, func(p string, i os.FileInfo, _ error) error {
+		if i.Mode().IsRegular() {
+			b, _ := os.ReadFile(p)
+			if strings.Contains(string(b), "zebra") || strings.Contains(string(b), "PGDMP") || strings.Contains(string(b), "CREATE ROLE") {
+				t.Errorf("%s is readable", p)
+			}
+		}
+		return nil
+	})
+
+	res := st.Rehearse(ctx, m, key, srv.Bin, dirFor(t), func(s *pg.Server) error {
+		if err := s.Exec(ctx, "lm_core", `delete from audit`); err == nil {
+			t.Error("the record can be edited after a restore")
+		}
+		return nil
+	})
+	if !res.OK || res.Rows != 2052 {
+		t.Fatalf("restore test: %+v", res)
+	}
+
+	t.Run("a changed value is caught", func(t *testing.T) {
+		bad := m
+		bad.Databases = []Dump{m.Databases[0]}
+		c := Contents{Tables: map[string]Table{}, Objects: m.Databases[0].Contents.Objects}
+		for k, v := range m.Databases[0].Contents.Tables {
+			c.Tables[k] = v
+		}
+		if err := srv.Exec(ctx, "lm_core", `update claims set amount_cents=amount_cents+1 where claim_id='LM7'`); err != nil {
+			t.Fatal(err)
+		}
+		live, err := Measure(ctx, srv, "lm_core")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := Compare(c, live); len(d) != 1 || !strings.Contains(d[0], "claims has different contents") {
+			t.Errorf("one cent off should show: %v", d)
+		}
+	})
+	t.Run("replace keeps the old one", func(t *testing.T) {
+		kept, err := st.Replace(ctx, m, "lm_core", key, srv, "before")
+		if err != nil || kept == "" {
+			t.Fatal(kept, err)
+		}
+		live, _ := Measure(ctx, srv, "lm_core")
+		if d := Compare(m.Databases[0].Contents, live); len(d) > 0 {
+			t.Error(d)
+		}
+		old, err := Measure(ctx, srv, kept)
+		if err != nil || len(Compare(m.Databases[0].Contents, old)) != 1 {
+			t.Error("the set-aside copy should hold the changed cent", err)
+		}
+		c, err := pgx.Connect(ctx, addr)
+		if err != nil {
+			t.Fatal("the part can no longer sign in:", err)
+		}
+		defer c.Close(ctx)
+		if _, err := c.Exec(ctx, `create table after_restore(x int); set app.agency_id='BAY'`); err != nil {
+			t.Error(err)
+		}
+		var n int
+		if err := c.QueryRow(ctx, `select count(*) from claims`).Scan(&n); err != nil || n != 1000 {
+			t.Errorf("agencies are no longer separated: %d %v", n, err)
+		}
+		if dbs, _ := srv.Databases(ctx); len(dbs) != 1 {
+			t.Errorf("set-aside copies should not be backed up: %v", dbs)
+		}
+	})
+	t.Run("damage is caught", func(t *testing.T) {
+		p := filepath.Join(st.Dir, m.ID, m.Databases[0].Name)
+		b, _ := os.ReadFile(p)
+		b[len(b)/2] ^= 1
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if r := st.Rehearse(ctx, m, key, srv.Bin, dirFor(t), nil); r.OK || !strings.Contains(r.Error, "damaged") {
+			t.Errorf("%+v", r)
+		}
+		b[len(b)/2] ^= 1
+		_ = os.WriteFile(p, b, 0o600)
+	})
+	t.Run("another key is refused", func(t *testing.T) {
+		other := filepath.Join(dir, "other.key")
+		if _, err := NewKey(other); err != nil {
+			t.Fatal(err)
+		}
+		if r := st.Rehearse(ctx, m, other, srv.Bin, dirFor(t), nil); r.OK || !strings.Contains(r.Error, "key") {
+			t.Errorf("%+v", r)
+		}
+	})
+	t.Run("a stopped backup leaves nothing", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+		defer cancel()
+		if _, err := st.Make(ctx, srv, public, "by-hand"); err == nil {
+			t.Skip("finished before it could be stopped")
+		}
+		ents, _ := os.ReadDir(st.Dir)
+		if len(ents) != 1 {
+			t.Errorf("left behind: %v", ents)
+		}
+	})
+}
+
+func dirFor(t *testing.T) string {
+	d, err := os.MkdirTemp("", "lm-rehearse-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Chmod(d, 0o755)
+	t.Cleanup(func() { os.RemoveAll(d) })
+	return d
+}
+
+func TestKeep(t *testing.T) {
+	var l []Manifest
+	start := time.Date(2026, 12, 18, 23, 0, 0, 0, time.UTC)
+	for h := 0; h < 24*400; h += 6 {
+		at := start.Add(-time.Duration(h) * time.Hour)
+		l = append(l, Manifest{ID: at.Format(stamp), At: at})
+	}
+	gone := map[string]bool{}
+	for _, m := range drop(l, DefaultKeep) {
+		gone[m.ID] = true
+	}
+	kept := len(l) - len(gone)
+	if gone[l[0].ID] || gone[l[7].ID] || kept < 25 || kept > 42 {
+		t.Errorf("kept %d of %d", kept, len(l))
+	}
+	if drop(l[:1], Keep{Recent: 1}) != nil {
+		t.Error("the only backup must never be dropped")
+	}
+}

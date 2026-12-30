@@ -1,0 +1,242 @@
+// Package parts finds the programs that make up the billing software. Each
+// part is a top-level folder of Go code. Nothing is hard-wired: a part that
+// has not been written yet is simply not there, and appears on the next start.
+package parts
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/build"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Process is one program to keep running.
+type Process struct {
+	Name    string            `json:"name"`              // core, or core-worker when a folder holds several
+	Part    string            `json:"part"`              // the top-level folder
+	Package string            `json:"package"`           // folder with func main, relative to the repository
+	Module  string            `json:"module"`            // folder with go.mod, relative to the repository
+	Args    []string          `json:"args,omitempty"`    // placeholders: {port} {addr} {db} {data}
+	Env     map[string]string `json:"env,omitempty"`     // same placeholders
+	Health  string            `json:"health,omitempty"`  // page that answers 200 when well; empty means try the usual ones
+	Worker  bool              `json:"worker,omitempty"`  // no web page, so only the process is watched
+	NoTrial bool              `json:"noTrial,omitempty"` // left out when an update is tried on a copy of the data
+}
+
+// Part is one top-level folder.
+type Part struct {
+	Name      string    `json:"name"`
+	Database  string    `json:"database"`
+	Processes []Process `json:"processes"`
+	Tools     []string  `json:"tools,omitempty"`   // programs found but not kept running, such as a data generator
+	Problem   string    `json:"problem,omitempty"` // why nothing in it can be started
+}
+
+// Setting overrides what detection guessed for one part. They live in ops/parts.json.
+type Setting struct {
+	Skip      bool      `json:"skip,omitempty"`
+	Database  string    `json:"database,omitempty"`
+	Processes []Process `json:"processes,omitempty"`
+}
+
+// Folders at the top of the repository that are never a part.
+var notParts = []string{"ops", "dist", "docs", "doc", "licenses", "test", "tests", "tools", "scripts", "winres", "vendor", "node_modules", "testdata", "examples", "internal", "pkg"}
+
+// Program names that are meant to stay running.
+var longRunning = []string{"server", "serve", "web", "api", "app", "portal", "worker", "daemon", "service", "scheduler"}
+
+// Settings reads parts.json. A missing file means no overrides.
+func Settings(file string) (map[string]Setting, error) {
+	b, err := os.ReadFile(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]Setting{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]Setting{}
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&out); err != nil {
+		return nil, fmt.Errorf("%s: %w", file, err)
+	}
+	return out, nil
+}
+
+// Detect lists every part under root.
+func Detect(root string, set map[string]Setting) ([]Part, error) {
+	dirs, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	var out []Part
+	for _, d := range dirs {
+		name := d.Name()
+		s := set[name]
+		if !d.IsDir() || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || s.Skip || (slices.Contains(notParts, name) && len(s.Processes) == 0) {
+			continue
+		}
+		p, ok, err := detectOne(root, name, s)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func detectOne(root, name string, s Setting) (Part, bool, error) {
+	p := Part{Name: name, Database: DBName(name)}
+	if s.Database != "" {
+		p.Database = s.Database
+	}
+	mains, goFiles, err := findMains(root, name)
+	if err != nil {
+		return p, false, err
+	}
+	if goFiles == 0 {
+		return p, false, nil
+	}
+	if len(s.Processes) > 0 {
+		used := map[string]bool{}
+		for _, q := range s.Processes {
+			q.Part = name
+			if q.Name == "" {
+				q.Name = name
+			}
+			q.Package = filepath.ToSlash(filepath.Join(name, filepath.FromSlash(q.Package)))
+			q.Module = moduleOf(root, q.Package)
+			used[q.Package] = true
+			if !slices.Contains(mains, q.Package) {
+				p.Problem = fmt.Sprintf("parts.json names %s, which has no program in it", q.Package)
+				return p, true, nil
+			}
+			p.Processes = append(p.Processes, q)
+		}
+		for _, m := range mains {
+			if !used[m] {
+				p.Tools = append(p.Tools, m)
+			}
+		}
+		return p, true, nil
+	}
+	if len(mains) == 0 {
+		p.Problem = "it has Go code but no program to start yet"
+		return p, true, nil
+	}
+	pick := choose(name, mains)
+	for _, m := range mains {
+		if !slices.Contains(pick, m) {
+			p.Tools = append(p.Tools, m)
+			continue
+		}
+		leaf := filepath.Base(m)
+		q := Process{Name: name, Part: name, Package: m, Module: moduleOf(root, m), Worker: leaf == "worker" || leaf == "scheduler", NoTrial: leaf == "worker" || leaf == "scheduler"}
+		if len(pick) > 1 && leaf != name {
+			q.Name = name + "-" + leaf
+		}
+		p.Processes = append(p.Processes, q)
+	}
+	return p, true, nil
+}
+
+// choose decides which programs stay running: the ones with a long-running
+// name together with the one named after the folder; failing that, the only one.
+func choose(name string, mains []string) []string {
+	var pick []string
+	for _, m := range mains {
+		leaf := filepath.Base(m)
+		if leaf == name || slices.Contains(longRunning, leaf) || strings.HasSuffix(leaf, "d") && leaf == name+"d" {
+			pick = append(pick, m)
+		}
+	}
+	if len(pick) == 0 {
+		pick = mains[:1]
+	}
+	return pick
+}
+
+func findMains(root, name string) (mains []string, goFiles int, err error) {
+	err = filepath.WalkDir(filepath.Join(root, name), func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		base := d.Name()
+		if rel != name && (strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") || slices.Contains([]string{"testdata", "vendor", "node_modules", "examples", "tools", "scripts"}, base)) {
+			return filepath.SkipDir
+		}
+		n, isMain, err := inspect(path)
+		goFiles += n
+		if isMain {
+			mains = append(mains, filepath.ToSlash(rel))
+		}
+		return err
+	})
+	slices.Sort(mains)
+	return mains, goFiles, err
+}
+
+func inspect(dir string) (goFiles int, isMain bool, err error) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, false, err
+	}
+	for _, e := range ents {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".go") {
+			continue
+		}
+		goFiles++
+		if strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		if ok, err := build.Default.MatchFile(dir, e.Name()); err != nil || !ok {
+			continue // for another system, or switched off
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, e.Name()), nil, parser.SkipObjectResolution)
+		if err != nil || f.Name.Name != "main" {
+			continue // half-written code is reported when it is built
+		}
+		for _, decl := range f.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "main" {
+				isMain = true
+			}
+		}
+	}
+	return goFiles, isMain, nil
+}
+
+func moduleOf(root, pkg string) string {
+	for d := filepath.FromSlash(pkg); ; d = filepath.Dir(d) {
+		if _, err := os.Stat(filepath.Join(root, d, "go.mod")); err == nil {
+			return filepath.ToSlash(d)
+		}
+		if d == "." || d == string(filepath.Separator) {
+			return "."
+		}
+	}
+}
+
+// DBName turns a folder name into a safe database name.
+func DBName(name string) string {
+	s := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '_'
+	}, strings.ToLower(name))
+	return "lm_" + s
+}
