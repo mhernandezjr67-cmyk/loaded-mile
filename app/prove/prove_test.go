@@ -29,6 +29,11 @@ func TestSeason(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
+	pages, err := filepath.Abs("../../workspace/web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LM_WORKSPACE_WEB", pages)
 	empty(ctx, t, dsn)
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "app")
@@ -75,7 +80,9 @@ func screen(t *testing.T, r *Run) {
 	}
 	get := func(path string, out any) {
 		for try := 0; ; try++ { // the program may be starting again
-			resp, err := http.Get("http://" + ports[SiteWork] + path)
+			req, _ := http.NewRequest("GET", "http://"+ports[SiteWork]+path, nil)
+			req.Header.Set("X-User-Id", "biller-BAY@example.com")
+			resp, err := http.DefaultClient.Do(req)
 			if err == nil {
 				err = json.NewDecoder(resp.Body).Decode(out)
 				resp.Body.Close()

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"loadedmile/app/parts"
 )
 
@@ -134,6 +136,7 @@ func (a *App) Site() http.Handler {
 			Clock    string
 			Agencies []*Totals
 			Links    []Link
+			Unsorted []string
 		}{Links: a.Links, Clock: a.Clock.Now().Format("January 2, 2006, 15:04")}
 		for i := range a.Setup.Agencies {
 			t, err := a.Totals(r.Context(), a.Setup.Agencies[i].AgencyID)
@@ -142,6 +145,14 @@ func (a *App) Site() http.Handler {
 				return
 			}
 			data.Agencies = append(data.Agencies, t)
+		}
+		rows, err := a.DB.Query(r.Context(), "SELECT name || ': ' || why FROM unsorted WHERE settled_at IS NULL ORDER BY received_at LIMIT 20")
+		if err == nil {
+			data.Unsorted, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		}
+		if err != nil {
+			fail(w, r, err)
+			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")

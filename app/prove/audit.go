@@ -409,6 +409,13 @@ func (a *auditor) claims(ctx context.Context) error {
 			return err
 		}
 	}
+	var lost int
+	if err := a.c.QueryRow(ctx, "SELECT count(*) FROM app.unsorted WHERE settled_at IS NULL").Scan(&lost); err != nil {
+		return err
+	}
+	if lost > 0 {
+		files2 = append(files2, fmt.Sprintf("%d files name no agency", lost))
+	}
 	a.r.check("Every claim file got through", files2, "%d files", files)
 	a.r.check("Nothing was posted twice and nothing is left half done", twice, "postings, entries, messages and replies")
 	return nil
