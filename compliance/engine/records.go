@@ -1,0 +1,362 @@
+package engine
+
+// The trip and claim records are the ones the claims engine uses, field for field,
+// so the same JSON goes to both programs. A *bool or a missing number means nobody
+// recorded it, which is never the same as "no" or zero.
+
+type Address struct {
+	Street string `json:"street"`
+	City   string `json:"city"`
+	State  string `json:"state"`
+	Zip    string `json:"zip"`
+}
+
+type Agency struct {
+	AgencyID          string           `json:"agency_id"`
+	Name              string           `json:"name"`
+	NPI               string           `json:"npi"`
+	TaxID             string           `json:"tax_id"`
+	Taxonomy          string           `json:"taxonomy,omitempty"`
+	Address           Address          `json:"address"`
+	InstitutionBased  *bool            `json:"institution_based"`
+	AcceptsAssignment *bool            `json:"accepts_assignment,omitempty"`
+	ALSProcedures     []string         `json:"als_procedures"`
+	BLSProcedures     []string         `json:"bls_procedures"`
+	PricesCents       map[string]int64 `json:"prices_cents"`
+	MapTolerancePct   *int             `json:"map_tolerance_percent,omitempty"`
+}
+
+type Trip struct {
+	AgencyID           string          `json:"agency_id"`
+	TripID             string          `json:"trip_id"`
+	DateOfService      Date            `json:"date_of_service"`
+	PickupTime         string          `json:"pickup_time,omitempty"`
+	DropoffTime        string          `json:"dropoff_time,omitempty"`
+	Vehicle            string          `json:"vehicle"`
+	Outcome            string          `json:"outcome"`
+	Patient            Patient         `json:"patient"`
+	PatientsOnBoard    int             `json:"patients_on_board"`
+	Call               Call            `json:"call"`
+	Crew               []CrewMember    `json:"crew"`
+	Care               Care            `json:"care"`
+	Origin             Place           `json:"origin"`
+	Destination        Place           `json:"destination"`
+	NearestAppropriate *bool           `json:"nearest_appropriate"`
+	TransportReason    string          `json:"transport_reason,omitempty"`
+	Mileage            Mileage         `json:"mileage"`
+	Necessity          Necessity       `json:"necessity"`
+	SNFStay            *SNFStay        `json:"snf_stay,omitempty"`
+	InpatientStay      *InpatientStay  `json:"inpatient_stay,omitempty"`
+	Diagnoses          []string        `json:"diagnoses"`
+	Accident           *Accident       `json:"accident,omitempty"`
+	PCS                *PCS            `json:"pcs,omitempty"`
+	PCSAttempts        []PCSAttempt    `json:"pcs_attempts,omitempty"`
+	Signature          *Signature      `json:"signature,omitempty"`
+	Authorizations     []Authorization `json:"authorizations,omitempty"`
+	RepetitiveBefore   *int            `json:"repetitive_one_way_trips_before,omitempty"`
+	Payers             []Payer         `json:"payers"`
+	PayerOrderProof    string          `json:"payer_order_proof,omitempty"`
+	Draft              *Draft          `json:"draft,omitempty"`
+}
+
+type Patient struct {
+	LastName           string  `json:"last_name"`
+	FirstName          string  `json:"first_name"`
+	MiddleName         string  `json:"middle_name,omitempty"`
+	BirthDate          Date    `json:"birth_date"`
+	DeathDate          Date    `json:"death_date,omitempty"`
+	Sex                string  `json:"sex"`
+	Address            Address `json:"address"`
+	WeightLb           int     `json:"weight_lb,omitempty"`
+	ESRD               *bool   `json:"esrd,omitempty"`
+	FacilityResident   *bool   `json:"facility_resident,omitempty"`
+	UnderPhysicianCare *bool   `json:"under_physician_care,omitempty"`
+	MedicareBasis      string  `json:"medicare_basis,omitempty"`
+	ESRDMedicareStart  Date    `json:"esrd_medicare_start,omitempty"`
+}
+
+type Call struct {
+	EmergencyLine             *bool `json:"emergency_line"`
+	ImmediateResponse         *bool `json:"immediate_response"`
+	ALSAssessmentNeededByCall *bool `json:"als_assessment_needed_by_call,omitempty"`
+	Scheduled                 *bool `json:"scheduled,omitempty"`
+	Repetitive                *bool `json:"repetitive,omitempty"`
+}
+
+type CrewMember struct {
+	Name  string `json:"name"`
+	Level string `json:"level"`
+}
+
+type Care struct {
+	ALSAssessmentBy string         `json:"als_assessment_by,omitempty"`
+	Procedures      []Procedure    `json:"procedures"`
+	Medications     []Medication   `json:"medications"`
+	SpecialtyCare   *SpecialtyCare `json:"specialty_care,omitempty"`
+}
+
+type Procedure struct {
+	Name   string `json:"name"`
+	DoneBy string `json:"done_by"`
+}
+
+type Medication struct {
+	Name             string `json:"name"`
+	Route            string `json:"route"`
+	Administrations  int    `json:"administrations"`
+	FullProtocolDose *bool  `json:"full_protocol_dose"`
+	DoneBy           string `json:"done_by"`
+}
+
+type SpecialtyCare struct {
+	BeyondParamedicScope *bool  `json:"beyond_paramedic_scope"`
+	Provider             string `json:"provider"`
+	Care                 string `json:"care"`
+}
+
+type Place struct {
+	Kind           string  `json:"kind"`
+	Name           string  `json:"name"`
+	Address        Address `json:"address"`
+	IsPatientsHome *bool   `json:"is_patients_home,omitempty"`
+}
+
+type Mileage struct {
+	OdometerAtPickup      *Quantity `json:"odometer_at_pickup,omitempty"`
+	OdometerAtDestination *Quantity `json:"odometer_at_destination,omitempty"`
+	Charted               *Quantity `json:"charted_miles,omitempty"`
+	Mapped                *Quantity `json:"mapped_miles,omitempty"`
+}
+
+type Necessity struct {
+	CannotGetUpAlone *bool  `json:"cannot_get_up_without_help,omitempty"`
+	CannotWalk       *bool  `json:"cannot_walk,omitempty"`
+	CannotSit        *bool  `json:"cannot_sit_in_chair,omitempty"`
+	Reason           string `json:"why_other_transport_unsafe,omitempty"`
+	Stretcher        *bool  `json:"moved_by_stretcher,omitempty"`
+	Unconscious      *bool  `json:"unconscious_or_in_shock,omitempty"`
+	Restrained       *bool  `json:"physically_restrained,omitempty"`
+	Bleeding         *bool  `json:"visible_bleeding,omitempty"`
+}
+
+type SNFStay struct {
+	PartA     *bool  `json:"part_a_covered"`
+	Exclusion string `json:"billing_exclusion,omitempty"`
+}
+
+type InpatientStay struct {
+	Admitted   Date `json:"admitted"`
+	Discharged Date `json:"discharged,omitempty"`
+}
+
+type Accident struct {
+	Kind  string `json:"kind"`
+	Date  Date   `json:"date"`
+	State string `json:"state,omitempty"`
+}
+
+type PCS struct {
+	SignerName           string `json:"signer_name"`
+	SignerRole           string `json:"signer_role"`
+	SignerEmployer       string `json:"signer_employer"`
+	KnowsPatient         *bool  `json:"signer_knows_patient,omitempty"`
+	PhysicianUnavailable *bool  `json:"attending_physician_could_not_sign,omitempty"`
+	SignedDate           Date   `json:"signed_date"`
+	SignedTime           string `json:"signed_time,omitempty"`
+	ObtainedDate         Date   `json:"obtained_date,omitempty"`
+	CertifiesNecessity   *bool  `json:"certifies_necessity"`
+}
+
+type PCSAttempt struct {
+	Date  Date   `json:"date"`
+	To    string `json:"to"`
+	Proof string `json:"proof"`
+}
+
+type Signature struct {
+	Kind                string `json:"kind"`
+	SignerName          string `json:"signer_name,omitempty"`
+	Relationship        string `json:"relationship,omitempty"`
+	SignedDate          Date   `json:"signed_date,omitempty"`
+	AuthorizesBilling   *bool  `json:"authorizes_billing,omitempty"`
+	WhyPatientCouldNot  string `json:"why_patient_could_not_sign,omitempty"`
+	CrewMember          string `json:"crew_member,omitempty"`
+	CrewStatementDate   Date   `json:"crew_statement_date,omitempty"`
+	NobodyElseCouldSign *bool  `json:"nobody_else_could_sign,omitempty"`
+	ReceivingFacility   string `json:"receiving_facility,omitempty"`
+	ReceivedDate        Date   `json:"received_date,omitempty"`
+	ReceivedTime        string `json:"received_time,omitempty"`
+	FacilityProof       string `json:"facility_proof,omitempty"`
+	FacilityProofDate   Date   `json:"facility_proof_date,omitempty"`
+	AssignsBenefits     *bool  `json:"assigns_benefits,omitempty"`
+	ReleasesInformation *bool  `json:"releases_information,omitempty"`
+}
+
+type Authorization struct {
+	Kind        string `json:"kind"`
+	Number      string `json:"number"`
+	Decision    string `json:"decision"`
+	ValidFrom   Date   `json:"valid_from,omitempty"`
+	ValidTo     Date   `json:"valid_to,omitempty"`
+	RequestedBy string `json:"requested_by,omitempty"`
+}
+
+type Payer struct {
+	Kind             string        `json:"kind"`
+	Name             string        `json:"name"`
+	OfficeAllyID     string        `json:"office_ally_payer_id"`
+	MemberID         string        `json:"member_id"`
+	GroupNumber      string        `json:"group_number,omitempty"`
+	Active           *bool         `json:"active_on_date_of_service"`
+	FilingCode       string        `json:"claim_filing_code,omitempty"`
+	Subscriber       *Subscriber   `json:"subscriber,omitempty"`
+	Eligibility      *Eligibility  `json:"eligibility,omitempty"`
+	GroupPlan        *GroupPlan    `json:"group_plan,omitempty"`
+	CoversThisInjury *bool         `json:"covers_this_injury,omitempty"`
+	QMBOnly          *bool         `json:"qmb_only,omitempty"`
+	AddedDate        Date          `json:"eligibility_added_date,omitempty"`
+	TexasRegulated   *bool         `json:"texas_regulated_plan,omitempty"`
+	Contract         *Contract     `json:"contract,omitempty"`
+	Adjudication     *Adjudication `json:"adjudication,omitempty"`
+}
+
+type Subscriber struct {
+	Relationship string  `json:"patient_relationship_code"`
+	LastName     string  `json:"last_name"`
+	FirstName    string  `json:"first_name"`
+	BirthDate    Date    `json:"birth_date"`
+	Sex          string  `json:"sex"`
+	Address      Address `json:"address"`
+}
+
+type Eligibility struct {
+	CheckedDate Date   `json:"checked_date"`
+	MemberID    string `json:"member_id"`
+	LastName    string `json:"last_name"`
+	FirstName   string `json:"first_name"`
+	BirthDate   Date   `json:"birth_date"`
+	Sex         string `json:"sex"`
+}
+
+type GroupPlan struct {
+	CurrentEmployment *bool `json:"from_current_employment"`
+	EmployerSize      *int  `json:"employer_size"`
+	MultiEmployer     *bool `json:"multi_employer"`
+}
+
+type Contract struct {
+	Source              string `json:"source"`
+	FilingLimitDays     *int   `json:"filing_limit_days,omitempty"`
+	AuthForNonEmergency *bool  `json:"authorization_for_non_emergency,omitempty"`
+	PCSForNonEmergency  *bool  `json:"pcs_for_non_emergency,omitempty"`
+}
+
+type Adjudication struct {
+	Date  Date              `json:"date"`
+	Lines []AdjudicatedLine `json:"lines"`
+}
+
+type AdjudicatedLine struct {
+	HCPCS       string       `json:"hcpcs"`
+	PaidCents   int64        `json:"paid_cents"`
+	Adjustments []Adjustment `json:"adjustments"`
+}
+
+type Adjustment struct {
+	Group       string `json:"group"`
+	Reason      string `json:"reason"`
+	AmountCents int64  `json:"amount_cents"`
+}
+
+type Draft struct {
+	HCPCS        string    `json:"hcpcs,omitempty"`
+	Modifiers    []string  `json:"modifiers,omitempty"`
+	MileageUnits *Quantity `json:"mileage_units,omitempty"`
+	PayerOrder   []string  `json:"payer_order,omitempty"`
+}
+
+type PriorClaim struct {
+	ClaimID       string `json:"claim_id"`
+	AgencyID      string `json:"agency_id"`
+	TripID        string `json:"trip_id"`
+	MemberID      string `json:"member_id"`
+	NPI           string `json:"npi"`
+	DateOfService Date   `json:"date_of_service"`
+	HCPCS         string `json:"hcpcs"`
+	RouteModifier string `json:"route_modifier"`
+	TotalCents    int64  `json:"total_cents"`
+	Status        string `json:"status"`
+}
+
+type Claim struct {
+	ClaimID        string       `json:"claim_id"`
+	AgencyID       string       `json:"agency_id"`
+	TripID         string       `json:"trip_id"`
+	TestData       bool         `json:"test_data"`
+	DateOfService  Date         `json:"date_of_service"`
+	FilingDeadline Date         `json:"filing_deadline"`
+	Agency         ClaimAgency  `json:"agency"`
+	Patient        ClaimPerson  `json:"patient"`
+	Payer          ClaimPayer   `json:"payer"`
+	OtherPayers    []ClaimPayer `json:"other_payers"`
+	Lines          []ClaimLine  `json:"lines"`
+	TotalCents     int64        `json:"total_cents"`
+	Diagnoses      []string     `json:"diagnoses"`
+	Authorization  string       `json:"authorization,omitempty"`
+	PCSNote        string       `json:"pcs_note,omitempty"`
+	AssignmentCode string       `json:"assignment_code"`
+	AssignsBenefit bool         `json:"assigns_benefits"`
+	ReleaseCode    string       `json:"release_code"`
+	Accident       *Accident    `json:"accident,omitempty"`
+	Ambulance      Ambulance    `json:"ambulance"`
+}
+
+type ClaimAgency struct {
+	Name     string  `json:"name"`
+	NPI      string  `json:"npi"`
+	TaxID    string  `json:"tax_id"`
+	Taxonomy string  `json:"taxonomy,omitempty"`
+	Address  Address `json:"address"`
+}
+
+type ClaimPerson struct {
+	LastName   string  `json:"last_name"`
+	FirstName  string  `json:"first_name"`
+	MiddleName string  `json:"middle_name,omitempty"`
+	BirthDate  Date    `json:"birth_date"`
+	DeathDate  Date    `json:"death_date,omitempty"`
+	Sex        string  `json:"sex"`
+	Address    Address `json:"address"`
+}
+
+type ClaimPayer struct {
+	Position      string        `json:"position"` // P, S or T
+	Kind          string        `json:"kind"`
+	Name          string        `json:"name"`
+	OfficeAllyID  string        `json:"office_ally_payer_id"`
+	MemberID      string        `json:"member_id"`
+	GroupNumber   string        `json:"group_number,omitempty"`
+	FilingCode    string        `json:"claim_filing_code"`
+	InsuranceType string        `json:"insurance_type_code,omitempty"`
+	Relationship  string        `json:"patient_relationship_code"`
+	Subscriber    ClaimPerson   `json:"subscriber"`
+	Adjudication  *Adjudication `json:"adjudication,omitempty"`
+}
+
+type ClaimLine struct {
+	HCPCS       string   `json:"hcpcs"`
+	Modifiers   []string `json:"modifiers"`
+	Units       Quantity `json:"units"`
+	ChargeCents int64    `json:"charge_cents"`
+}
+
+type Ambulance struct {
+	Origin          Place    `json:"origin"`
+	Destination     Place    `json:"destination"`
+	Miles           Quantity `json:"miles"`
+	WeightLb        int      `json:"weight_lb,omitempty"`
+	TransportCode   string   `json:"transport_reason_code,omitempty"`
+	ConditionCodes  []string `json:"condition_codes"`
+	PatientsOnBoard int      `json:"patients_on_board"`
+	Transported     bool     `json:"transported"`
+}

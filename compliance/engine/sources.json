@@ -1,0 +1,563 @@
+[
+ {
+  "id": "necessity",
+  "title": "42 CFR 410.40",
+  "section": "(e)(1)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "quote": "only if they are furnished to a beneficiary whose medical condition is such that other means of transportation are contraindicated"
+ },
+ {
+  "id": "necessity-level",
+  "title": "42 CFR 410.40",
+  "section": "(e)(1)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "quote": "must require both the ambulance transportation itself and the level of service provided"
+ },
+ {
+  "id": "necessity-manual",
+  "title": "Medicare Benefit Policy Manual, chapter 10",
+  "section": "10.2.1",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf",
+  "quote": "whether or not such other transportation is actually available, no payment may be made for ambulance services"
+ },
+ {
+  "id": "pcs-repetitive",
+  "title": "42 CFR 410.40",
+  "section": "(e)(2)(i)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "quote": "dated no earlier than 60 days before the date the service is furnished"
+ },
+ {
+  "id": "pcs-other",
+  "title": "42 CFR 410.40",
+  "section": "(e)(3)(i)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "quote": "obtains a physician certification statement within 48 hours after the transport"
+ },
+ {
+  "id": "pcs-late",
+  "title": "42 CFR 410.40",
+  "section": "(e)(3)(iv)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "quote": "must document its attempts to obtain the requested certification and may then submit the claim"
+ },
+ {
+  "id": "pcs-who",
+  "title": "42 CFR 410.40",
+  "section": "(a)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "quote": "Has personal knowledge of the beneficiary's condition at the time the ambulance transport is ordered or the service is furnished"
+ },
+ {
+  "id": "pcs-not-proof",
+  "title": "42 CFR 410.40",
+  "section": "(e)(3)(v)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "quote": "does not alone demonstrate that the ambulance transport was medically necessary"
+ },
+ {
+  "id": "keep-records",
+  "title": "42 CFR 410.40",
+  "section": "(e)(3)(v)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "quote": "must keep appropriate documentation on file and, upon request, present it to the contractor"
+ },
+ {
+  "id": "destinations",
+  "title": "42 CFR 410.40",
+  "section": "(f)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "quote": "From any point of origin to the nearest hospital, CAH, rural emergency hospital (REH), or SNF that is capable of furnishing the required level and type of care"
+ },
+ {
+  "id": "crew",
+  "title": "42 CFR 410.41",
+  "section": "(b)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.41",
+  "quote": "must be staffed by at least two people who meet the requirements of state and local laws"
+ },
+ {
+  "id": "crew-papers",
+  "title": "42 CFR 410.41",
+  "section": "(c)(2)",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.41",
+  "quote": "compliance with emergency vehicle and staff licensure and certification requirements"
+ },
+ {
+  "id": "emergency",
+  "title": "42 CFR 414.605",
+  "section": "Emergency response",
+  "url": "https://www.ecfr.gov/current/title-42/section-414.605",
+  "quote": "responding immediately at the BLS or ALS1 level of service to a 911 call or the equivalent in areas without a 911 call system"
+ },
+ {
+  "id": "als-assessment",
+  "title": "42 CFR 414.605",
+  "section": "ALS assessment",
+  "url": "https://www.ecfr.gov/current/title-42/section-414.605",
+  "quote": "the patient's reported condition at the time of dispatch was such that only an ALS crew was qualified to perform the assessment"
+ },
+ {
+  "id": "als1",
+  "title": "42 CFR 414.605",
+  "section": "ALS1",
+  "url": "https://www.ecfr.gov/current/title-42/section-414.605",
+  "quote": "either an ALS assessment by ALS personnel or the provision of at least one ALS intervention"
+ },
+ {
+  "id": "als2",
+  "title": "42 CFR 414.605",
+  "section": "ALS2",
+  "url": "https://www.ecfr.gov/current/title-42/section-414.605",
+  "quote": "the administration of at least three medications by intravenous push/bolus or by continuous infusion"
+ },
+ {
+  "id": "sct",
+  "title": "42 CFR 414.605",
+  "section": "SCT",
+  "url": "https://www.ecfr.gov/current/title-42/section-414.605",
+  "quote": "at a level of service beyond the scope of the EMT-Paramedic"
+ },
+ {
+  "id": "loaded-miles",
+  "title": "42 CFR 414.605",
+  "section": "Loaded mileage",
+  "url": "https://www.ecfr.gov/current/title-42/section-414.605",
+  "quote": "Loaded mileage means the number of miles the Medicare beneficiary is transported in the ambulance vehicle"
+ },
+ {
+  "id": "miles-tenth",
+  "title": "Medicare Claims Processing Manual, chapter 15",
+  "section": "30.1.2",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+  "quote": "must round the total miles up to the nearest tenth of a mile"
+ },
+ {
+  "id": "miles-whole",
+  "title": "Medicare Claims Processing Manual, chapter 15",
+  "section": "30.1.2",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+  "quote": "suppliers must report mileage rounded up to the next whole number mile without the use of a decimal"
+ },
+ {
+  "id": "route-letters",
+  "title": "Medicare Claims Processing Manual, chapter 15",
+  "section": "30",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+  "quote": "The first position alpha code equals origin; the second position alpha code equals destination"
+ },
+ {
+  "id": "one-unit",
+  "title": "Medicare Claims Processing Manual, chapter 15",
+  "section": "30.2.1",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+  "quote": "the service units for each occurrence of these HCPCS codes are always equal to one"
+ },
+ {
+  "id": "inpatient",
+  "title": "Medicare Claims Processing Manual, chapter 15",
+  "section": "30.1.4",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+  "quote": "Hospital bundling rules exclude payment to independent suppliers of ambulance services for beneficiaries in a hospital inpatient stay"
+ },
+ {
+  "id": "snf",
+  "title": "Medicare Claims Processing Manual, chapter 15",
+  "section": "30.2.2",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf",
+  "quote": "They may be billed as Part B services by the supplier only in the following situations"
+ },
+ {
+  "id": "no-transport",
+  "title": "Medicare Benefit Policy Manual, chapter 10",
+  "section": "10.2.6",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf",
+  "quote": "if no transport of a Medicare beneficiary occurs, then there is no Medicare-covered service"
+ },
+ {
+  "id": "death",
+  "title": "Medicare Benefit Policy Manual, chapter 10",
+  "section": "10.2.6",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf",
+  "quote": "no mileage or rural adjustment; use the QL modifier when submitting the claim"
+ },
+ {
+  "id": "signature",
+  "title": "42 CFR 424.36",
+  "section": "(a)",
+  "url": "https://www.ecfr.gov/current/title-42/section-424.36",
+  "quote": "The beneficiary's own signature is required on the claim unless the beneficiary has died"
+ },
+ {
+  "id": "signature-other",
+  "title": "42 CFR 424.36",
+  "section": "(b)",
+  "url": "https://www.ecfr.gov/current/title-42/section-424.36",
+  "quote": "physically or mentally incapable of signing the claim, the claim may be signed on his or her behalf by one of the following"
+ },
+ {
+  "id": "signature-crew",
+  "title": "42 CFR 424.36",
+  "section": "(b)(6)",
+  "url": "https://www.ecfr.gov/current/title-42/section-424.36",
+  "quote": "A contemporaneous statement, signed by an ambulance employee present during the trip to the receiving facility"
+ },
+ {
+  "id": "signature-facility",
+  "title": "42 CFR 424.36",
+  "section": "(b)(6)(ii)(C)",
+  "url": "https://www.ecfr.gov/current/title-42/section-424.36",
+  "quote": "obtained at a later date, but prior to submitting the claim to Medicare for payment"
+ },
+ {
+  "id": "late-entries",
+  "title": "Medicare Program Integrity Manual, chapter 3",
+  "section": "3.3.2.5",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/pim83c03.pdf",
+  "quote": "The date and author of any amendment, correction or delayed entry should be identifiable, and the change/addenda should be clearly and permanently denoted"
+ },
+ {
+  "id": "duplicates",
+  "title": "Medicare Claims Processing Manual, chapter 1",
+  "section": "120.2",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
+  "quote": "An exact duplicate for physician and other supplier claims submitted to a MAC or carrier is a claim or claim line that exactly matches another claim"
+ },
+ {
+  "id": "duplicate-paid",
+  "title": "OIG Compliance Program Guidance for Ambulance Suppliers, 68 FR 14245",
+  "section": "Appendix and section III",
+  "url": "https://www.govinfo.gov/content/pkg/FR-2003-03-24/pdf/03-6866.pdf",
+  "quote": "if an ambulance supplier receives an inappropriate or duplicate payment, the payment should be refunded to the appropriate payor in a timely manner"
+ },
+ {
+  "id": "before-billing",
+  "title": "OIG Compliance Program Guidance for Ambulance Suppliers, 68 FR 14245",
+  "section": "Pre-billing review",
+  "url": "https://www.govinfo.gov/content/pkg/FR-2003-03-24/pdf/03-6866.pdf",
+  "quote": "If there is insufficient documentation to support the claim, the claim should not be submitted"
+ },
+ {
+  "id": "not-as-claimed",
+  "title": "42 CFR 1003.200",
+  "section": "(a)(1)",
+  "url": "https://www.ecfr.gov/current/title-42/section-1003.200",
+  "quote": "was not provided as claimed, including a claim that was part of a pattern or practice of claims based on codes that the person knew, or should have known, would result in greater payment"
+ },
+ {
+  "id": "false-claim",
+  "title": "31 U.S.C. 3729",
+  "section": "(a)(1)(A)",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title31/html/USCODE-2024-title31-subtitleIII-chap37-subchapIII-sec3729.htm",
+  "quote": "knowingly presents, or causes to be presented, a false or fraudulent claim for payment or approval"
+ },
+ {
+  "id": "false-record",
+  "title": "31 U.S.C. 3729",
+  "section": "(a)(1)(B)",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title31/html/USCODE-2024-title31-subtitleIII-chap37-subchapIII-sec3729.htm",
+  "quote": "knowingly makes, uses, or causes to be made or used, a false record or statement material to a false or fraudulent claim"
+ },
+ {
+  "id": "false-any-plan",
+  "title": "18 U.S.C. 1347",
+  "section": "(a)",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title18/html/USCODE-2024-title18-partI-chap63-sec1347.htm",
+  "quote": "to defraud any health care benefit program"
+ },
+ {
+  "id": "false-statement-any-plan",
+  "title": "18 U.S.C. 1035",
+  "section": "(a)",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title18/html/USCODE-2024-title18-partI-chap47-sec1035.htm",
+  "quote": "makes or uses any materially false writing or document"
+ },
+ {
+  "id": "any-plan-means",
+  "title": "18 U.S.C. 24",
+  "section": "(b)",
+  "url": "https://www.law.cornell.edu/uscode/text/18/24",
+  "quote": "means any public or private plan or contract, affecting commerce, under which any medical benefit, item, or service is provided to any individual"
+ },
+ {
+  "id": "do-not-alter",
+  "title": "18 U.S.C. 1519",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title18/html/USCODE-2024-title18-partI-chap73-sec1519.htm",
+  "quote": "knowingly alters, destroys, mutilates, conceals, covers up, falsifies, or makes a false entry in any record"
+ },
+ {
+  "id": "excluded",
+  "title": "42 CFR 1001.1901",
+  "section": "(b)(1)",
+  "url": "https://www.ecfr.gov/current/title-42/section-1001.1901",
+  "quote": "no payment will be made by Medicare, including Medicare Advantage and Prescription Drug Plans, Medicaid, or any other Federal health care program for any item or service furnished, on or after the effective date"
+ },
+ {
+  "id": "screen-monthly",
+  "title": "OIG Special Advisory Bulletin on the Effect of Exclusion, May 8, 2013",
+  "section": "How frequently to screen",
+  "url": "https://oig.hhs.gov/exclusions/files/sab-05092013.pdf",
+  "quote": "screening employees and contractors each month best minimizes potential overpayment and CMP liability"
+ },
+ {
+  "id": "screen-verify",
+  "title": "OIG Special Advisory Bulletin on the Effect of Exclusion, May 8, 2013",
+  "section": "LEIE",
+  "url": "https://oig.hhs.gov/exclusions/files/sab-05092013.pdf",
+  "quote": "verification of specific individuals or entities through the use of the SSN or EIN must be done via the Online Searchable Database"
+ },
+ {
+  "id": "return-60",
+  "title": "42 CFR 401.305",
+  "section": "(b)(1)(i)",
+  "url": "https://www.ecfr.gov/current/title-42/section-401.305",
+  "quote": "60 days after the date on which the overpayment was identified"
+ },
+ {
+  "id": "return-180",
+  "title": "42 CFR 401.305",
+  "section": "(b)(3)(ii)",
+  "url": "https://www.ecfr.gov/current/title-42/section-401.305",
+  "quote": "180 days after the date on which the initial identified overpayment was identified"
+ },
+ {
+  "id": "return-paused",
+  "title": "42 CFR 401.305",
+  "section": "(b)(2)",
+  "url": "https://www.ecfr.gov/current/title-42/section-401.305",
+  "quote": "OIG acknowledges receipt of a submission to the OIG Self-Disclosure Protocol and will remain suspended until such time as a settlement agreement is entered"
+ },
+ {
+  "id": "return-remainder",
+  "title": "CMS final rule, 89 FR 97710, December 9, 2024",
+  "section": "Preamble on 42 CFR 401.305(b)(3)",
+  "url": "https://www.govinfo.gov/content/pkg/FR-2024-12-09/pdf/2024-25382.pdf",
+  "quote": "there would be 40 days remaining in the 60-day period to report and return the overpayment"
+ },
+ {
+  "id": "return-how",
+  "title": "42 CFR 401.305",
+  "section": "(d)(1)",
+  "url": "https://www.ecfr.gov/current/title-42/section-401.305",
+  "quote": "claims adjustment, credit balance, self-reported refund"
+ },
+ {
+  "id": "return-6-years",
+  "title": "42 CFR 401.305",
+  "section": "(f)",
+  "url": "https://www.ecfr.gov/current/title-42/section-401.305",
+  "quote": "within 6 years of the date the overpayment was received"
+ },
+ {
+  "id": "return-statute",
+  "title": "42 U.S.C. 1320a-7k",
+  "section": "(d)",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap7-subchapXI-partA-sec1320a-7k.htm",
+  "quote": "report and return the overpayment to the Secretary, the State, an intermediary, a carrier, or a contractor, as appropriate"
+ },
+ {
+  "id": "return-reason",
+  "title": "42 U.S.C. 1320a-7k",
+  "section": "(d)(1)(B)",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap7-subchapXI-partA-sec1320a-7k.htm",
+  "quote": "in writing of the reason for the overpayment"
+ },
+ {
+  "id": "keeping-it",
+  "title": "31 U.S.C. 3729",
+  "section": "(b)(3)",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title31/html/USCODE-2024-title31-subtitleIII-chap37-subchapIII-sec3729.htm",
+  "quote": "from the retention of any overpayment"
+ },
+ {
+  "id": "answer-45",
+  "title": "42 CFR 405.929",
+  "section": "(b)(1)",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.929",
+  "quote": "will be provided 45 calendar days to submit additional documentation in response to a contractor's request"
+ },
+ {
+  "id": "answer-45-before-pay",
+  "title": "42 CFR 405.903",
+  "section": "(b)(1)",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.903",
+  "quote": "will be provided 45 calendar days to submit additional documentation in response to a contractor's request"
+ },
+ {
+  "id": "answer-30",
+  "title": "42 CFR 405.929",
+  "section": "(c)",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.929",
+  "quote": "will be provided 30 calendar days to submit additional documentation in response to a UPIC's request"
+ },
+ {
+  "id": "no-answer",
+  "title": "42 CFR 405.930",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.930",
+  "quote": "does not provide the additional documentation in a timely manner, the contractor has authority to deny the claim"
+ },
+ {
+  "id": "keep-7-years",
+  "title": "42 CFR 424.516",
+  "section": "(f)(1)",
+  "url": "https://www.ecfr.gov/current/title-42/section-424.516",
+  "quote": "for 7 years from the date of service"
+ },
+ {
+  "id": "sample-random",
+  "title": "OIG Compliance Program Guidance for Ambulance Suppliers, 68 FR 14245",
+  "section": "Claims reviews",
+  "url": "https://www.govinfo.gov/content/pkg/FR-2003-03-24/pdf/03-6866.pdf",
+  "quote": "an acceptable number of claims should be randomly selected"
+ },
+ {
+  "id": "sample-size",
+  "title": "OIG Compliance Program Guidance for Ambulance Suppliers, 68 FR 14245",
+  "section": "Claims reviews",
+  "url": "https://www.govinfo.gov/content/pkg/FR-2003-03-24/pdf/03-6866.pdf",
+  "quote": "cannot specify a generally acceptable number of claims for purposes of a claims review"
+ },
+ {
+  "id": "sample-reviewer",
+  "title": "OIG Compliance Program Guidance for Ambulance Suppliers, 68 FR 14245",
+  "section": "Claims reviews",
+  "url": "https://www.govinfo.gov/content/pkg/FR-2003-03-24/pdf/03-6866.pdf",
+  "quote": "The reviewers should be independent and objective in their approach"
+ },
+ {
+  "id": "own-benchmark",
+  "title": "OIG Compliance Program Guidance for Ambulance Suppliers, 68 FR 14245",
+  "section": "Claims reviews",
+  "url": "https://www.govinfo.gov/content/pkg/FR-2003-03-24/pdf/03-6866.pdf",
+  "quote": "to develop a benchmark against which to measure performance"
+ },
+ {
+  "id": "oig-miles",
+  "title": "OIG report OEI-09-12-00351",
+  "section": "Measure 2",
+  "url": "https://oig.hhs.gov/documents/evaluation/3118/OEI-09-12-00351-Complete%20Report.pdf",
+  "quote": "may indicate billing for more miles than suppliers actually drove"
+ },
+ {
+  "id": "oig-frequent",
+  "title": "OIG report OEI-09-12-00351",
+  "section": "Measure 3",
+  "url": "https://oig.hhs.gov/documents/evaluation/3118/OEI-09-12-00351-Complete%20Report.pdf",
+  "quote": "high average per-beneficiary number of transports"
+ },
+ {
+  "id": "oig-level",
+  "title": "OIG report OEI-09-12-00351",
+  "section": "Measure 5",
+  "url": "https://oig.hhs.gov/documents/evaluation/3118/OEI-09-12-00351-Complete%20Report.pdf",
+  "quote": "inappropriate or unlikely transport levels given the destinations"
+ },
+ {
+  "id": "oig-not-proof",
+  "title": "OIG report OEI-09-12-00351",
+  "section": "Methodology",
+  "url": "https://oig.hhs.gov/documents/evaluation/3118/OEI-09-12-00351-Complete%20Report.pdf",
+  "quote": "conclusive evidence of fraudulent billing"
+ },
+ {
+  "id": "disclose-oversight",
+  "title": "45 CFR 164.512",
+  "section": "(d)(1)",
+  "url": "https://www.ecfr.gov/current/title-45/section-164.512",
+  "quote": "may disclose protected health information to a health oversight agency for oversight activities authorized by law, including audits"
+ },
+ {
+  "id": "disclose-minimum",
+  "title": "45 CFR 164.502",
+  "section": "(b)(1)",
+  "url": "https://www.ecfr.gov/current/title-45/section-164.502",
+  "quote": "must make reasonable efforts to limit protected health information to the minimum necessary"
+ },
+ {
+  "id": "disclose-list",
+  "title": "45 CFR 164.528",
+  "section": "(a)(1)",
+  "url": "https://www.ecfr.gov/current/title-45/section-164.528",
+  "quote": "an accounting of disclosures of protected health information made by a covered entity in the six years prior to the date on which the accounting is requested"
+ },
+ {
+  "id": "self-disclosure",
+  "title": "OIG Health Care Fraud Self-Disclosure",
+  "url": "https://oig.hhs.gov/compliance/self-disclosure-info/self-disclosure-protocol/",
+  "quote": "voluntarily disclose self-discovered evidence of potential fraud"
+ },
+ {
+  "id": "medicaid-full",
+  "title": "42 CFR 447.15",
+  "url": "https://www.ecfr.gov/current/title-42/section-447.15",
+  "quote": "accept, as payment in full, the amounts paid by the agency plus any deductible, coinsurance or copayment required by the plan"
+ },
+ {
+  "id": "tx-medicaid-no-bill",
+  "title": "1 Tex. Admin. Code 354.1131",
+  "section": "(c)",
+  "url": "https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1131",
+  "quote": "may not bill or take other recourse against an eligible recipient for a denied or reduced claim"
+ },
+ {
+  "id": "qmb",
+  "title": "CMS MLN7936176, Prohibition on Billing Qualified Medicare Beneficiaries",
+  "url": "https://www.cms.gov/files/document/mln7936176-prohibition-billing-qualified-medicare-beneficiaries.pdf",
+  "quote": "must not bill Medicare patients in the Qualified Medicare Beneficiary (QMB) group"
+ },
+ {
+  "id": "assignment",
+  "title": "42 CFR 414.610",
+  "section": "(b)",
+  "url": "https://www.ecfr.gov/current/title-42/section-414.610",
+  "quote": "may not bill or collect from the beneficiary any amount other than the unmet Part B deductible and Part B coinsurance"
+ },
+ {
+  "id": "patient-did-not-know",
+  "title": "42 U.S.C. 1395pp",
+  "section": "(a)",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title42/html/USCODE-2024-title42-chap7-subchapXVIII-partE-sec1395pp.htm",
+  "quote": "did not know, and could not reasonably have been expected to know, that payment would not be made"
+ },
+ {
+  "id": "patient-notice",
+  "title": "42 CFR 411.404",
+  "section": "(b)(1)",
+  "url": "https://www.ecfr.gov/current/title-42/section-411.404",
+  "quote": "Written notice is given to the beneficiary, or to someone acting on his or her behalf, that the services were not covered"
+ },
+ {
+  "id": "tx-bill-late",
+  "title": "Tex. Civ. Prac. & Rem. Code 146.003",
+  "section": "(a)",
+  "url": "https://tcss.legis.texas.gov/resources/CP/htm/CP.146.htm",
+  "quote": "may not recover from the patient any amount that the patient would have been entitled to receive as payment"
+ },
+ {
+  "id": "tx-work-injury",
+  "title": "Tex. Labor Code 413.042",
+  "section": "(a)",
+  "url": "https://tcss.legis.texas.gov/resources/LA/htm/LA.413.htm",
+  "quote": "may not pursue a private claim against a workers' compensation claimant"
+ },
+ {
+  "id": "tx-prior-auth",
+  "title": "Texas Medicaid Provider Procedures Manual, section 5",
+  "section": "5.1.8",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_05_prior_authorization.pdf",
+  "quote": "Prior authorization is a condition for reimbursement"
+ },
+ {
+  "id": "tx-no-signature",
+  "title": "Texas Medicaid Provider Procedures Manual, section 6",
+  "section": "CMS-1500 block 12",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf",
+  "quote": "TMHP will process the claim without the signature of the patient"
+ },
+ {
+  "id": "rsnat",
+  "title": "CMS, Prior Authorization of Repetitive, Scheduled Non-Emergent Ambulance Transport",
+  "url": "https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/prior-authorization-and-pre-claim-review-initiatives/prior-authorization-repetitive-scheduled-non-emergent-ambulance-transport-rsnat",
+  "quote": "applicable RSNAT claims will be subject to a prepayment medical review"
+ }
+]
