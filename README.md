@@ -25,6 +25,7 @@ By hand, with Node and `npm ci && npx playwright install chromium`:
 
     go test ./internal/...
     node test/clickthrough.js
+    node test/queues.js
     node test/update-screen.js
 
 "Loaded Mile" is a placeholder name. The fonts are under the SIL Open Font License; see `licenses/`.

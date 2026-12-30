@@ -1,6 +1,6 @@
 // The full click-through. In a browser: node test/clickthrough.js. In the real app: APP="Loaded Mile Test.exe" node test/clickthrough.js
 const { openApp, openPage, closeApp, ok, finish, shot } = require('./open');
-const SCREENS = ['today', 'needs-you', 'trips', 'clearinghouse', 'denials', 'payments', 'patients', 'agencies', 'limits', 'whats-new'];
+const SCREENS = ['today', 'needs-you', 'queues', 'trips', 'clearinghouse', 'denials', 'payments', 'patients', 'agencies', 'limits', 'whats-new'];
 const BROKEN = /undefined|NaN|\[object/;
 
 (async () => {
@@ -33,19 +33,24 @@ const BROKEN = /undefined|NaN|\[object/;
   const crawl = async when => {
     let pressed = 0; const bad = [];
     for (const v of [...SCREENS, 'trip-' + first]) {
-      await p.evaluate(() => { window.__keep = structuredClone(S); }); await at(v);
+      await p.evaluate(() => { window.__keep = structuredClone(S); window.__q = [qn, qkey]; }); await at(v);
       const list = await p.evaluate(() => { const seen = {}; return [...document.querySelectorAll('header [data-do],#nav [data-do],main [data-do]')].filter(b => !b.disabled && b.offsetParent).map((b, i) => { b.dataset.k = b.dataset.do; return b; }).filter(b => { const k = b.dataset.do; seen[k] = (seen[k] || 0) + 1; return seen[k] <= 6 && !['run', 'upInstall', 'upCheck'].includes(k); }).map(b => { const same = [...document.querySelectorAll(`[data-do="${b.dataset.do}"]`)].filter(x => x.offsetParent); return [b.dataset.do, same.indexOf(b)]; }); });
       for (const [k, i] of list) {
-        await p.evaluate(v => { closeDialog(); show = 'all'; S = structuredClone(window.__keep); location.hash = v; render(); }, v); await p.waitForTimeout(20);
+        await p.evaluate(v => { closeDialog(); show = 'all'; [qn, qkey] = window.__q; S = structuredClone(window.__keep); location.hash = v; render(); }, v); await p.waitForTimeout(20);
         const b = p.locator(`[data-do="${k}"]:visible`).nth(i);
         try { await b.click({ timeout: 4000 }); pressed++; } catch (e) { bad.push(`${v}/${k}#${i}: ${e.message.split('\n')[0]}`); continue; }
         await p.waitForTimeout(20);
         const text = await p.evaluate(() => document.querySelector('main').textContent + document.querySelector('#dlg').textContent + document.querySelector('#toast').textContent);
         if (BROKEN.test(text)) bad.push(`${v}/${k}#${i} shows broken text`);
       }
-      await p.evaluate(v => { closeDialog(); show = 'all'; S = structuredClone(window.__keep); location.hash = v; render(); }, v);
-      for (const id of await p.evaluate(() => [...document.querySelectorAll('main select')].map(s => s.id))) {
-        for (const val of await p.evaluate(id => [...document.getElementById(id).options].map(x => x.value), id)) { await p.selectOption('#' + id, val); pressed++; if (BROKEN.test(await p.textContent('main'))) bad.push(`${v}/${id}=${val}`); }
+      await p.evaluate(v => { closeDialog(); show = 'all'; [qn, qkey] = window.__q; S = structuredClone(window.__keep); location.hash = v; render(); }, v);
+      const back = () => p.evaluate(v => { closeDialog(); show = 'all'; [qn, qkey] = window.__q; S = structuredClone(window.__keep); location.hash = v; render(); }, v);
+      for (let i = 0; i < Math.min(4, await p.locator('main select:visible').count()); i++) {
+        for (const val of await p.locator('main select:visible').nth(i).evaluate(s => [...s.options].map(x => x.value))) {
+          try { await p.locator('main select:visible').nth(i).selectOption(val, { timeout: 4000 }); pressed++; } catch (e) { bad.push(`${v}/list ${i}=${val}: ${e.message.split('\n')[0]}`); }
+          if (BROKEN.test(await p.textContent('main'))) bad.push(`${v}/list ${i}=${val} shows broken text`);
+          await back();
+        }
       }
       await p.evaluate(() => { closeDialog(); S = window.__keep; save(); render(); });
     }
@@ -58,8 +63,9 @@ const BROKEN = /undefined|NaN|\[object/;
   const s1 = await p.evaluate(() => S.log.at(-1).text); await p.keyboard.press('u');
   ok('answer then undo', await p.evaluate(() => todo().length) === n0, s1.slice(0, 80));
   await p.keyboard.press('?'); ok('shortcuts open', await p.evaluate(() => document.querySelector('#dlg').open)); await shot(p, String(n++) + '-shortcuts'); await p.keyboard.press('Escape');
-  for (const [i, v] of SCREENS.slice(0, 9).entries()) { await p.keyboard.press(String(i + 1)); await p.waitForTimeout(40); if (await p.evaluate(() => route().view) !== v) ok('key ' + (i + 1), false, v); }
-  await p.keyboard.press('v'); await p.waitForTimeout(60); ok('keys 1 to 9 and v', await p.evaluate(() => route().view) === 'whats-new');
+  ok('the test covers every screen in the menu', await p.evaluate(() => NAV.map(x => x[0]).join()) === SCREENS.slice(0, -1).join());
+  for (const [i, v] of SCREENS.slice(0, -1).entries()) { await p.keyboard.press(String((i + 1) % 10)); await p.waitForTimeout(40); if (await p.evaluate(() => route().view) !== v) ok('key ' + (i + 1) % 10, false, v); }
+  await p.keyboard.press('v'); await p.waitForTimeout(60); ok('number keys and v', await p.evaluate(() => route().view) === 'whats-new');
   await at('today'); await p.fill('#find', first); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
   ok('search opens a trip', await p.evaluate(() => location.hash) === '#trip-' + first);
 

@@ -49,7 +49,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/click"
           exe="$(cygpath -u "$RUNNER_TEMP")/click/Loaded Mile Test.exe"
           test/build-test-app.sh "$exe"
-          APP="$(cygpath -w "$exe")" node test/clickthrough.js
+          export APP="$(cygpath -w "$exe")"
+          node test/clickthrough.js
+          node test/queues.js
 
       - name: Every update message
         run: CHANNEL=msedge node test/update-screen.js
