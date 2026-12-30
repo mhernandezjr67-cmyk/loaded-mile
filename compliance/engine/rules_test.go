@@ -365,3 +365,54 @@ func TestSampleLimits(t *testing.T) {
 		t.Errorf("exactly 5%% is at the limit: %+v", out)
 	}
 }
+
+// Checking a sent claim again marks it stopped. It is still out there, so a copy
+// under a new number must still be caught.
+func TestSentClaimStillCountsAfterAnotherCheck(t *testing.T) {
+	b := staffed(t)
+	i := sample.Emergency("1")
+	check(t, b, i)
+	send(t, b, i)
+	check(t, b, i)
+	i.Claim.ClaimID = "C-1B"
+	finding(t, check(t, b, i)["C-1B"], "duplicate", "stop", "already sent")
+}
+
+func TestOnlySentClaimsMakeAPattern(t *testing.T) {
+	b := staffed(t)
+	one, two := sample.Emergency("1"), sample.Dialysis("2")
+	check(t, b, one, two)
+	send(t, b, one)
+	if p := pattern(t, b, agency, "2026-12"); p.Trips != 1 {
+		t.Errorf("one claim was sent, and %d were measured", p.Trips)
+	}
+}
+
+func TestManagerCanResetAPassphrase(t *testing.T) {
+	b := staffed(t)
+	in := engine.PeopleSetIn{Signer: sample.Sign("maria"), People: []engine.PersonIn{{PersonID: "sam", Name: "Sam Whitlock", May: []string{"refunds"}, Passphrase: "twelve chars"}}}
+	must[engine.PeopleOut](t)(b.PeopleSet(in))
+	_, err := b.PassphraseChange(engine.PassphraseIn{Signer: sample.Sign("sam"), New: "a brand new one"})
+	refused(t, err, "is wrong")
+	must[engine.PersonView](t)(b.PassphraseChange(engine.PassphraseIn{Signer: engine.Signer{By: "sam", Passphrase: "twelve chars"}, New: "a brand new one"}))
+}
+
+func TestWhatIsUrgent(t *testing.T) {
+	b := staffed(t)
+	must[engine.CaseView](t)(b.LetterAdd(letter("C-1"))) // due in 41 days
+	in := letter("C-2")
+	in.Sender.Kind = "plan"
+	must[engine.CaseView](t)(b.LetterAdd(in)) // no due date
+	owe(t, b, "medicare")
+	must[engine.OverpaymentView](t)(b.OverpaymentOpen(engine.OverpaymentOpenIn{AsOf: day(0), AgencyID: agency, PayerKind: "medicare", PayerName: "Medicare", FoundBy: "a biller", Cause: "Looks high"}))
+	got := map[string]bool{}
+	for _, d := range must[engine.TodayOut](t)(b.Today(engine.TodayIn{AsOf: day(10)})).Due {
+		got[d.Ref] = d.Urgent
+	}
+	if got["AU-1"] || !got["AU-2"] || got["OP-1"] || !got["OP-2"] {
+		t.Errorf("urgent means close, or that nobody knows the date yet: %v", got)
+	}
+	if v := must[engine.LettersOut](t)(b.Letters(engine.LettersIn{CaseID: "AU-2"})).Letters; len(v) != 1 || v[0].CaseID != "AU-2" {
+		t.Errorf("asking for one case gave %d", len(v))
+	}
+}

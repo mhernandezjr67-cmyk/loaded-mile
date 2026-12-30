@@ -218,7 +218,7 @@ func TestPacket(t *testing.T) {
 	if tool, err := exec.LookPath("pdftotext"); err == nil {
 		text := string(must[[]byte](t)(exec.Command(tool, "-layout", path, "-").Output())) //nolint:gosec // a test tool
 		pages := strings.Split(text, "\f")
-		if !strings.Contains(pages[0], "ADR-7") || !strings.Contains(pages[0], "This record was made after the request was received.") || !strings.Contains(pages[5], "Unit rolled 10:59") || !strings.Contains(pages[10], "page 11 of 13") {
+		if !strings.Contains(pages[0], "ADR-7") || strings.Count(pages[0], "This record was made after the request was received.") != 1 || !strings.Contains(pages[1], "MADE-UP DATA") || !strings.Contains(strings.Join(strings.Fields(pages[7]), " "), "Authorization UTN-77") || !strings.Contains(pages[5], "Unit rolled 10:59") || !strings.Contains(pages[10], "page 11 of 13") {
 			t.Errorf("the pages are not where the index says:\n%s", text)
 		}
 	}

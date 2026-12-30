@@ -435,7 +435,7 @@ The release covers this exact claim and chart, and only the points in `released`
 
 ### claim_show and history_load
 
-`claim_show` reads an `agency_id` and `claim_id`. It returns the `trip`, `claim` and `chart_note` exactly as checked, with `state`, `release`, `sent_on` and `finished`.
+`claim_show` reads an `agency_id` and `claim_id`. It returns the `trip`, `claim` and `chart_note` exactly as they were sent (or last checked, if not sent), with `state`, `release`, `sent_on` and `finished`.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -951,7 +951,7 @@ Every step returns the overpayment.
 | `matches` | list | `row` (names the line of the list), `list`, `why`, `excluded_on`, `waiver_state`, `answer` |
 | `warnings` | list | Such as a list more than a month old |
 
-A possible match stops every claim that person worked on until someone settles it. Only OIG's online search can prove a match (`screen-verify`).
+A list from a State never stands in for OIG's: `list_date` for each person is always the date of the OIG list. A possible match on any list stops every claim that person worked on until someone settles it. Only OIG's online search can prove a match (`screen-verify`).
 
 `screen_answer` input:
 
