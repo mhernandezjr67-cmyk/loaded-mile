@@ -1,0 +1,5 @@
+# Working data: agency contracts, drafts and approvals. Never goes in the repository.
+/state/
+/rulebook
+/build-data
+*.exe

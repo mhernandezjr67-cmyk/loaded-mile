@@ -1,0 +1,1505 @@
+[
+ {
+  "rule_id": "medicare.level.ground",
+  "payer": "medicare",
+  "topic": "level",
+  "title": "Ground levels of service",
+  "statement": "BLS, ALS level 1 and ALS level 2. An ALS intervention, or an ALS assessment on an emergency call, makes ALS 1. Three separate standard doses of IV medication (not plain fluids), or one listed procedure, make ALS 2.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2024-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-414.605",
+    "section": "ALS1, ALS2, BLS, emergency response",
+    "quote": "administration of at least three medications by intravenous push/bolus"
+   },
+   {
+    "source_id": "manual-bp10",
+    "section": "30.1.1",
+    "quote": "three separate administrations of one or more medications"
+   },
+   {
+    "source_id": "manual-clm15",
+    "section": "30 B",
+    "quote": "Ambulance service, advanced life support, level 2 (ALS2)"
+   }
+  ],
+  "params": {
+   "codes": {
+    "bls": "A0428",
+    "bls_emergency": "A0429",
+    "als1": "A0426",
+    "als1_emergency": "A0427",
+    "als2": "A0433"
+   },
+   "als2_min_iv_doses": 3,
+   "als2_procedures": [
+    "manual_defibrillation_cardioversion",
+    "endotracheal_intubation",
+    "central_venous_line",
+    "cardiac_pacing",
+    "chest_decompression",
+    "surgical_airway",
+    "intraosseous_line"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.level.ground",
+  "payer": "medicare",
+  "topic": "level",
+  "title": "Ground levels of service",
+  "statement": "BLS, ALS level 1 and ALS level 2. An ALS intervention, or an ALS assessment on an emergency call, makes ALS 1. Three separate standard doses of IV medication (not plain fluids), or one listed procedure, make ALS 2. Prehospital blood transfusion joined the list on 2025-01-01.",
+  "start_date": "2025-01-01",
+  "start_basis": "official",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-414.605",
+    "section": "ALS1, ALS2, BLS, emergency response",
+    "quote": "Prehospital blood transfusion which includes"
+   },
+   {
+    "source_id": "manual-bp10",
+    "section": "30.1.1",
+    "quote": "three separate administrations of one or more medications"
+   },
+   {
+    "source_id": "manual-clm15",
+    "section": "30 B",
+    "quote": "Ambulance service, advanced life support, level 2 (ALS2)"
+   }
+  ],
+  "params": {
+   "codes": {
+    "bls": "A0428",
+    "bls_emergency": "A0429",
+    "als1": "A0426",
+    "als1_emergency": "A0427",
+    "als2": "A0433"
+   },
+   "als2_min_iv_doses": 3,
+   "als2_procedures": [
+    "manual_defibrillation_cardioversion",
+    "endotracheal_intubation",
+    "central_venous_line",
+    "cardiac_pacing",
+    "chest_decompression",
+    "surgical_airway",
+    "intraosseous_line",
+    "prehospital_blood_transfusion"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.level.specialty_care",
+  "payer": "medicare",
+  "topic": "level",
+  "title": "Specialty care transport",
+  "statement": "Care beyond a paramedic's scope for a critically ill or injured patient moved between a hospital, a nursing facility or a hospital-based facility.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-414.605",
+    "section": "Specialty care transport",
+    "quote": "at a level of service beyond the scope of the EMT-Paramedic"
+   },
+   {
+    "source_id": "manual-bp10",
+    "section": "30.1.1, Interfacility Transportation",
+    "quote": "the origin and destination are one of the following"
+   }
+  ],
+  "params": {
+   "code": "A0434",
+   "facility_codes": [
+    "H",
+    "N",
+    "G"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.level.air",
+  "payer": "medicare",
+  "topic": "level",
+  "title": "Air ambulance codes",
+  "statement": "A0430 for fixed wing and A0431 for rotary wing.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-clm15",
+    "section": "30 B",
+    "quote": "A0431 Ambulance service, conventional air services"
+   }
+  ],
+  "params": {
+   "codes": {
+    "fixed_wing": "A0430",
+    "rotary_wing": "A0431"
+   }
+  }
+ },
+ {
+  "rule_id": "medicare.level.paramedic_intercept",
+  "payer": "medicare",
+  "topic": "level",
+  "title": "Paramedic intercept (A0432)",
+  "statement": "Paramedic intercept is covered only in a rural area, under contract with a volunteer ambulance service that State law bars from billing anyone.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "unverified",
+  "why_unverified": "No official page was found that says whether any Texas volunteer service is barred by State law from billing, which the regulation requires.",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-410.40",
+    "section": "(d)",
+    "quote": "Be prohibited by State law from billing for any service"
+   }
+  ],
+  "params": {
+   "code": "A0432"
+  }
+ },
+ {
+  "rule_id": "medicare.level.death",
+  "payer": "medicare",
+  "topic": "level",
+  "title": "Patient pronounced dead",
+  "statement": "Dead before dispatch: no payment. After dispatch and before loading: the BLS base rate with modifier QL, no mileage and no rural increase. After loading: billed as usual.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-bp10",
+    "section": "10.2.6",
+    "quote": "mileage or rural adjustment; use the QL"
+   },
+   {
+    "source_id": "manual-clm15",
+    "section": "30.2.1 D",
+    "quote": "Patient pronounced dead after ambulance called"
+   }
+  ],
+  "params": {
+   "modifier": "QL",
+   "emergency_code": "A0429",
+   "other_code": "A0428"
+  }
+ },
+ {
+  "rule_id": "medicare.mileage.rounding",
+  "payer": "medicare",
+  "topic": "mileage",
+  "title": "Mileage units",
+  "statement": "Bill loaded miles. Under 100 miles, round up to the next tenth. From 100 miles, round up to the next whole mile.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-clm15",
+    "section": "30.1.2, Mileage",
+    "quote": "must round the total miles up to the nearest tenth"
+   },
+   {
+    "source_id": "ecfr-414.605",
+    "section": "Loaded mileage",
+    "quote": "miles the Medicare beneficiary is transported in the ambulance vehicle"
+   }
+  ],
+  "params": {
+   "codes": {
+    "ground": "A0425",
+    "fixed_wing": "A0435",
+    "rotary_wing": "A0436"
+   },
+   "whole_miles_from": 100
+  }
+ },
+ {
+  "rule_id": "medicare.mileage.nearest",
+  "payer": "medicare",
+  "topic": "mileage",
+  "title": "Miles to the nearest facility",
+  "statement": "Only the miles to the nearest facility able to treat the patient are covered.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-bp10",
+    "section": "10.3",
+    "quote": "mileage to the nearest appropriate facility equipped to treat the patient is covered"
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "medicare.modifiers.route",
+  "payer": "medicare",
+  "topic": "modifiers",
+  "title": "Origin and destination letters",
+  "statement": "Two letters, origin then destination. X is a destination only.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-clm15",
+    "section": "30 A",
+    "quote": "The first position alpha code equals origin"
+   }
+  ],
+  "params": {
+   "origins": [
+    "D",
+    "E",
+    "G",
+    "H",
+    "I",
+    "J",
+    "N",
+    "P",
+    "R",
+    "S"
+   ],
+   "destinations": [
+    "D",
+    "E",
+    "G",
+    "H",
+    "I",
+    "J",
+    "N",
+    "P",
+    "R",
+    "S",
+    "X"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.modifiers.multiple",
+  "payer": "medicare",
+  "topic": "modifiers",
+  "title": "More than one patient on board",
+  "statement": "Add GM to each line and send the number of patients and their Medicare identifiers.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-clm15",
+    "section": "30.1.2, Multiple Patients",
+    "quote": "Multiple Patients on One Ambulance Trip"
+   }
+  ],
+  "params": {
+   "modifier": "GM"
+  }
+ },
+ {
+  "rule_id": "medicare.modifiers.institution",
+  "payer": "medicare",
+  "topic": "modifiers",
+  "title": "Ambulance services run by an institution",
+  "statement": "Add QM when the service was provided under arrangement and QN when it was provided directly.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-clm15",
+    "section": "30 A",
+    "quote": "QN - Ambulance service furnished directly by a provider of services"
+   }
+  ],
+  "params": {
+   "arranged": "QM",
+   "direct": "QN"
+  }
+ },
+ {
+  "rule_id": "medicare.destination.covered",
+  "payer": "medicare",
+  "topic": "destination",
+  "title": "Covered trips",
+  "statement": "To the nearest suitable hospital or nursing facility. From one of those to home. From a nursing facility to the nearest place for a service it does not have, and back. For end-stage kidney disease, to and from dialysis.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-410.40",
+    "section": "(f)",
+    "quote": "From any point of origin to the nearest hospital, CAH"
+   },
+   {
+    "source_id": "manual-bp10",
+    "section": "10.3",
+    "quote": "office is not a covered destination"
+   }
+  ],
+  "params": {
+   "facilities": [
+    "H",
+    "N"
+   ],
+   "home": [
+    "R",
+    "E"
+   ],
+   "dialysis": [
+    "G",
+    "J"
+   ],
+   "diagnostic": [
+    "D"
+   ],
+   "not_covered": [
+    "P",
+    "S"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.destination.inpatient",
+  "payer": "medicare",
+  "topic": "destination",
+  "title": "Trips during a hospital stay",
+  "statement": "A trip during an inpatient stay is paid to the hospital, not the ambulance supplier. Trips on the day of admission or discharge are paid separately.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-clm15",
+    "section": "30.1.4",
+    "quote": "are separately payable and not subject to the bundling rules"
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "medicare.pcs.repetitive",
+  "payer": "medicare",
+  "topic": "pcs",
+  "title": "Physician certification, repetitive trips",
+  "statement": "The attending physician's statement must be had before the trip and dated no more than 60 days before it.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-410.40",
+    "section": "(e)(2)",
+    "quote": "physician certification statement dated no earlier than 60 days",
+    "extract": "physiciancertificationstatementdatednoearlierthan(?P<days_before>\\d+)daysbefore"
+   }
+  ],
+  "params": {
+   "days_before": 60,
+   "signers": [
+    "attending_physician"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.pcs.nonrepetitive",
+  "payer": "medicare",
+  "topic": "pcs",
+  "title": "Physician certification, other nonemergency trips",
+  "statement": "For a facility resident under a physician's care, get the statement within 48 hours after the trip. If the physician cannot sign, another listed person may. After 21 days without one, file with proof of the attempts.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-410.40",
+    "section": "(e)(3)",
+    "quote": "statement within 48 hours after the transport",
+    "extract": "certificationstatementwithin(?P<hours>\\d+)hoursafterthetransport.*?certificationstatementwithin(?P<wait_days>\\d+)calendardaysfollowing"
+   }
+  ],
+  "params": {
+   "hours": 48,
+   "wait_days": 21,
+   "physician": [
+    "attending_physician"
+   ],
+   "others": [
+    "physician_assistant",
+    "nurse_practitioner",
+    "clinical_nurse_specialist",
+    "registered_nurse",
+    "licensed_practical_nurse",
+    "social_worker",
+    "case_manager",
+    "discharge_planner"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.signature.who",
+  "payer": "medicare",
+  "topic": "signature",
+  "title": "Who may sign",
+  "statement": "The patient signs. If the patient cannot, a guardian, a person who receives benefits for the patient, a person who arranges care, or another agency that cared for the patient may sign.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-424.36",
+    "section": "(a) and (b)",
+    "quote": "The beneficiary's own signature is required on the claim unless"
+   }
+  ],
+  "params": {
+   "others": [
+    "legal_guardian",
+    "benefit_payee",
+    "care_arranger",
+    "other_care_agency"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.signature.crew",
+  "payer": "medicare",
+  "topic": "signature",
+  "title": "When the ambulance crew may sign",
+  "statement": "Allowed when the patient could not sign and nobody else could or would. Keep the crew's statement, the trip details and the receiving facility's proof for 4 years.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-424.36",
+    "section": "(b)(6)",
+    "quote": "An ambulance provider or supplier with respect to emergency or nonemergency"
+   }
+  ],
+  "params": {
+   "keep_years": 4,
+   "facility_proof": [
+    "facility_statement",
+    "signed_trip_report",
+    "registration_sheet",
+    "medical_record",
+    "facility_log",
+    "other_facility_record"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.prior_auth.rsnat",
+  "payer": "medicare",
+  "topic": "prior_auth",
+  "title": "Prior authorization for repetitive trips",
+  "statement": "Independent suppliers may ask for authorization of repetitive scheduled A0426 and A0428 trips. It is voluntary, but after three round trips a claim without it is reviewed before payment. Repetitive means three round trips in 10 days or one a week for three weeks.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-rsnat",
+    "section": "Background",
+    "quote": "Prior authorization for RSNAT is voluntary"
+   },
+   {
+    "source_id": "mln-rsnat",
+    "section": "pages 2 to 7",
+    "quote": "Three or more round trips during a 10-day period"
+   }
+  ],
+  "params": {
+   "codes": [
+    "A0426",
+    "A0428"
+   ],
+   "free_round_trips": 3,
+   "trips_in_ten_days": 3,
+   "weeks": 3
+  }
+ },
+ {
+  "rule_id": "medicare.prior_auth.review_time",
+  "payer": "medicare",
+  "topic": "prior_auth",
+  "title": "How long Medicare takes to decide",
+  "statement": "10 business days.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2025-01-08",
+  "end_basis": "official",
+  "date_basis": "request_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-rsnat-updates",
+    "section": "Update 11/14/2024",
+    "quote": "timeframe will change from 10 business days to 7 calendar days"
+   }
+  ],
+  "params": {
+   "days": 10,
+   "day_type": "business"
+  }
+ },
+ {
+  "rule_id": "medicare.prior_auth.review_time",
+  "payer": "medicare",
+  "topic": "prior_auth",
+  "title": "How long Medicare takes to decide",
+  "statement": "7 calendar days.",
+  "start_date": "2025-01-09",
+  "start_basis": "official",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "request_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-rsnat-updates",
+    "section": "Update 11/14/2024",
+    "quote": "timeframe will change from 10 business days to 7 calendar days"
+   },
+   {
+    "source_id": "mln-rsnat",
+    "section": "page 4",
+    "quote": "up to 7 calendar days from the date of the request",
+    "extract": "reviewcantakeupto(?P<days>\\d+)calendardays"
+   }
+  ],
+  "params": {
+   "days": 7,
+   "day_type": "calendar"
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.filing",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Filing deadline",
+  "statement": "One calendar year after the trip. A trip on February 29 is due by February 28. A deadline on a day federal offices are closed moves to the next workday.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-424.44",
+    "section": "(a)(1) and (c)",
+    "quote": "ending 1 calendar year after the date of service",
+    "extract": "periodending(?P<years>\\d+)calendaryearafterthedateofservice"
+   },
+   {
+    "source_id": "manual-clm01",
+    "section": "70.1",
+    "quote": "February 29 must be filed by February 28 of the following year"
+   }
+  ],
+  "params": {
+   "years": 1
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.holidays",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Federal holidays",
+  "statement": "The legal public holidays. One on a Saturday is kept on Friday and one on a Sunday on Monday. Extra closing days ordered by a President are not included, so a deadline can only be shown too early.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2029-12-31",
+  "end_basis": "review_by",
+  "date_basis": "deadline_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "usc-5-6103",
+    "section": "(a) and (b)",
+    "quote": "Thanksgiving Day, the fourth Thursday in November"
+   },
+   {
+    "source_id": "eo-11582",
+    "section": "Sec. 3",
+    "quote": "whenever a holiday falls on Sunday"
+   }
+  ],
+  "params": {
+   "fixed": [
+    "01-01",
+    "06-19",
+    "07-04",
+    "11-11",
+    "12-25"
+   ],
+   "floating": [
+    "01 mon 3",
+    "02 mon 3",
+    "05 mon last",
+    "09 mon 1",
+    "10 mon 2",
+    "11 thu 4"
+   ]
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.redetermination",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "First appeal: redetermination",
+  "statement": "120 calendar days from receiving the notice. The notice is presumed to arrive 5 days after its date.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-405.942",
+    "section": "(a)",
+    "quote": "must be filed within 120 calendar days from the date",
+    "extract": "mustbefiledwithin(?P<days>\\d+)calendardaysfromthedate.*?presumedtobe(?P<receipt_days>\\d+)calendardaysafterthedate"
+   }
+  ],
+  "params": {
+   "days": 120,
+   "receipt_days": 5
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.reconsideration",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Second appeal: reconsideration",
+  "statement": "180 calendar days from receiving the notice. The notice is presumed to arrive 5 days after its date.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-405.962",
+    "section": "(a)",
+    "quote": "must be filed within 180 calendar days from the date",
+    "extract": "mustbefiledwithin(?P<days>\\d+)calendardaysfromthedate.*?presumedtobe(?P<receipt_days>\\d+)calendardaysafterthedate"
+   }
+  ],
+  "params": {
+   "days": 180,
+   "receipt_days": 5
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.alj_hearing",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Third appeal: hearing before a judge",
+  "statement": "60 calendar days from receiving the notice. The notice is presumed to arrive 5 days after its date.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-405.1002",
+    "section": "(a)",
+    "quote": "written request for an ALJ hearing within 60 calendar days",
+    "extract": "writtenrequestforanaljhearingwithin(?P<days>\\d+)calendardays.*?presumedtobe(?P<receipt_days>\\d+)calendardaysafterthedate"
+   }
+  ],
+  "params": {
+   "days": 60,
+   "receipt_days": 5
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.council",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Fourth appeal: Medicare Appeals Council",
+  "statement": "60 calendar days from receiving the notice. The notice is presumed to arrive 5 days after its date.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-405.1102",
+    "section": "(a)",
+    "quote": "written request for a Council review within 60 calendar days",
+    "extract": "writtenrequestforacouncilreviewwithin(?P<days>\\d+)calendardays.*?presumedtobe(?P<receipt_days>\\d+)calendardaysafterthedate"
+   }
+  ],
+  "params": {
+   "days": 60,
+   "receipt_days": 5
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.court",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Fifth appeal: federal court",
+  "statement": "60 calendar days from receiving the notice. The notice is presumed to arrive 5 days after its date.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-405.1130",
+    "section": "whole section",
+    "quote": "action in a Federal district court within 60 calendar days",
+    "extract": "federaldistrictcourtwithin(?P<days>\\d+)calendardays"
+   },
+   {
+    "source_id": "ecfr-405.1136",
+    "section": "(c)(2)",
+    "quote": "presumed to be 5 calendar days after the date of the notice",
+    "extract": "thestatutorytimeframeshallbepresumedtobe(?P<receipt_days>\\d+)calendardays"
+   }
+  ],
+  "params": {
+   "days": 60,
+   "receipt_days": 5
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.minimums",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Smallest amount that can be appealed",
+  "statement": "For requests filed in 2024: $180 for a hearing before a judge and $1,840 for federal court.",
+  "start_date": "2024-01-01",
+  "start_basis": "official",
+  "end_date": "2024-12-31",
+  "end_basis": "official",
+  "date_basis": "filing_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "fr-appeal-minimums",
+    "section": "88 FR 67297",
+    "quote": "calendar year 2024 AIC threshold amounts are $180 for ALJ hearings"
+   }
+  ],
+  "params": {
+   "alj_cents": 18000,
+   "court_cents": 184000
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.minimums",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Smallest amount that can be appealed",
+  "statement": "For requests filed in 2025: $190 for a hearing before a judge and $1,900 for federal court.",
+  "start_date": "2025-01-01",
+  "start_basis": "official",
+  "end_date": "2025-12-31",
+  "end_basis": "official",
+  "date_basis": "filing_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "fr-appeal-minimums",
+    "section": "89 FR 79294",
+    "quote": "calendar year 2025 AIC threshold amounts are $190 for ALJ hearings"
+   }
+  ],
+  "params": {
+   "alj_cents": 19000,
+   "court_cents": 190000
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.minimums",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Smallest amount that can be appealed",
+  "statement": "For requests filed in 2026: $200 for a hearing before a judge and $1,960 for federal court.",
+  "start_date": "2026-01-01",
+  "start_basis": "official",
+  "end_date": "2026-12-31",
+  "end_basis": "official",
+  "date_basis": "filing_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "fr-appeal-minimums",
+    "section": "90 FR 55869",
+    "quote": "calendar year 2026 AIC threshold amounts are $200 for ALJ hearings"
+   }
+  ],
+  "params": {
+   "alj_cents": 20000,
+   "court_cents": 196000
+  }
+ },
+ {
+  "rule_id": "medicare.deadline.minimums",
+  "payer": "medicare",
+  "topic": "deadline",
+  "title": "Smallest amount that can be appealed",
+  "statement": "For requests filed in 2027: $200 for a hearing before a judge and $2,000 for federal court.",
+  "start_date": "2027-01-01",
+  "start_basis": "official",
+  "end_date": "2027-12-31",
+  "end_basis": "official",
+  "date_basis": "filing_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "fr-appeal-minimums",
+    "section": "91 FR 58681",
+    "quote": "calendar year 2027 AIC threshold amounts are $200 for ALJ hearings"
+   }
+  ],
+  "params": {
+   "alj_cents": 20000,
+   "court_cents": 200000
+  }
+ },
+ {
+  "rule_id": "medicare.rates.fee_schedule",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Medicare ambulance rates, 2024",
+  "statement": "The rates CMS published for 2024 for every Texas payment locality, with the add-on payments included.",
+  "start_date": "2024-01-01",
+  "start_basis": "official",
+  "end_date": "2024-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-fee-files",
+    "section": "CY 2024 file",
+    "quote": "CY 2024 File"
+   }
+  ],
+  "params": {
+   "table": "medicare_rates_2024"
+  }
+ },
+ {
+  "rule_id": "medicare.rates.fee_schedule",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Medicare ambulance rates, 2025",
+  "statement": "The rates CMS published for 2025 for every Texas payment locality, with the add-on payments included.",
+  "start_date": "2025-01-01",
+  "start_basis": "official",
+  "end_date": "2025-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-fee-files",
+    "section": "CY 2025 file",
+    "quote": "CY 2025 File"
+   }
+  ],
+  "params": {
+   "table": "medicare_rates_2025"
+  }
+ },
+ {
+  "rule_id": "medicare.rates.fee_schedule",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Medicare ambulance rates, 2026",
+  "statement": "The rates CMS published for 2026 for every Texas payment locality, with the add-on payments included.",
+  "start_date": "2026-01-01",
+  "start_basis": "official",
+  "end_date": "2026-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-fee-files",
+    "section": "CY 2026 file",
+    "quote": "CY 2026 File"
+   }
+  ],
+  "params": {
+   "table": "medicare_rates_2026"
+  }
+ },
+ {
+  "rule_id": "medicare.rates.fee_schedule",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Medicare ambulance rates, 2027",
+  "statement": "The rates CMS published for 2027 for every Texas payment locality, with the add-on payments included.",
+  "start_date": "2027-01-01",
+  "start_basis": "official",
+  "end_date": "2027-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-fee-files",
+    "section": "CY 2027 file",
+    "quote": "CY 2027 File"
+   }
+  ],
+  "params": {
+   "table": "medicare_rates_2027"
+  }
+ },
+ {
+  "rule_id": "medicare.rates.inflation",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Ambulance Inflation Factor, 2024",
+  "statement": "Rates rose 2.6 percent on January 1, 2024. The published rates already include it.",
+  "start_date": "2024-01-01",
+  "start_basis": "official",
+  "end_date": "2024-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-clm15",
+    "section": "20.4",
+    "quote": "2024 2.6"
+   }
+  ],
+  "params": {
+   "tenths_percent": 26
+  }
+ },
+ {
+  "rule_id": "medicare.rates.inflation",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Ambulance Inflation Factor, 2025",
+  "statement": "Rates rose 2.4 percent on January 1, 2025. The published rates already include it.",
+  "start_date": "2025-01-01",
+  "start_basis": "official",
+  "end_date": "2025-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-clm15",
+    "section": "20.4",
+    "quote": "2025 2.4"
+   }
+  ],
+  "params": {
+   "tenths_percent": 24
+  }
+ },
+ {
+  "rule_id": "medicare.rates.inflation",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Ambulance Inflation Factor, 2026",
+  "statement": "Rates rose 2.0 percent on January 1, 2026. The published rates already include it.",
+  "start_date": "2026-01-01",
+  "start_basis": "official",
+  "end_date": "2026-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "manual-clm15",
+    "section": "20.4",
+    "quote": "2026 2.0"
+   }
+  ],
+  "params": {
+   "tenths_percent": 20
+  }
+ },
+ {
+  "rule_id": "medicare.rates.inflation",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Ambulance Inflation Factor, 2027",
+  "statement": "Rates rose 2.5 percent on January 1, 2027. The published rates already include it.",
+  "start_date": "2027-01-01",
+  "start_basis": "official",
+  "end_date": "2027-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-aif-2027",
+    "section": "B. Policy",
+    "quote": "AIF for CY 2027 is 2.5 percent"
+   }
+  ],
+  "params": {
+   "tenths_percent": 25
+  }
+ },
+ {
+  "rule_id": "medicare.rates.zip_areas",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Pickup ZIP Codes, 2024 to 2026",
+  "statement": "The pickup ZIP Code decides the payment locality and whether the pickup is urban, rural or super rural. Only the five-digit ZIP Code counts. The year-end files for 2023, 2024, 2025 and 2026 give the same area for every Texas ZIP Code. CMS added 77352 during 2026, so it counts from the fourth quarter.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2026-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-zip-files",
+    "section": "2023 to 2026 End of Year ZIP Code Files",
+    "quote": "Zip Code to Carrier Locality File"
+   },
+   {
+    "source_id": "manual-clm15",
+    "section": "20.1.5, note after the ZIP5 layout",
+    "quote": "and priced using 5-digit ZIP Codes"
+   }
+  ],
+  "params": {
+   "table": "medicare_zips_2024"
+  }
+ },
+ {
+  "rule_id": "medicare.rates.zip_areas",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Pickup ZIP Codes, 2027",
+  "statement": "The pickup ZIP Code decides the payment locality and whether the pickup is urban, rural or super rural. Only the five-digit ZIP Code counts. New census boundaries took effect on 2027-01-01.",
+  "start_date": "2027-01-01",
+  "start_basis": "official",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "cms-zip-files",
+    "section": "file updated 11-19-2026, quarter 2027-1",
+    "quote": "Zip Code to Carrier Locality File"
+   },
+   {
+    "source_id": "cms-ambulance-news",
+    "section": "CY 2027 PFS Final Rule",
+    "quote": "make use of the new OMB delineations"
+   },
+   {
+    "source_id": "manual-clm15",
+    "section": "20.1.5, note after the ZIP5 layout",
+    "quote": "and priced using 5-digit ZIP Codes"
+   }
+  ],
+  "params": {
+   "table": "medicare_zips_2027"
+  }
+ },
+ {
+  "rule_id": "medicare.rates.add_ons",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Temporary add-on payments",
+  "statement": "Ground rates are 2 percent higher for urban pickups and 3 percent higher for rural ones, and the base rate is 22.6 percent higher for super rural pickups. Congress has extended them several times, twice after they had lapsed.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2024-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "pl-117-328",
+    "section": "section 4103",
+    "quote": "inserting January 1, 2025"
+   },
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(c)(1)(ii) and (c)(5)(ii)",
+    "quote": "increased by 22.6 percent where the point of pickup"
+   }
+  ],
+  "params": {
+   "urban_hundredths_percent": 200,
+   "rural_hundredths_percent": 300,
+   "super_rural_hundredths_percent": 2260
+  }
+ },
+ {
+  "rule_id": "medicare.rates.add_ons",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Temporary add-on payments",
+  "statement": "Ground rates are 2 percent higher for urban pickups and 3 percent higher for rural ones, and the base rate is 22.6 percent higher for super rural pickups. Congress has extended them several times, twice after they had lapsed.",
+  "start_date": "2025-01-01",
+  "start_basis": "official",
+  "end_date": "2025-03-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "pl-118-158",
+    "section": "section 3203",
+    "quote": "inserting April 1, 2025"
+   },
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(c)(1)(ii) and (c)(5)(ii)",
+    "quote": "increased by 22.6 percent where the point of pickup"
+   }
+  ],
+  "params": {
+   "urban_hundredths_percent": 200,
+   "rural_hundredths_percent": 300,
+   "super_rural_hundredths_percent": 2260
+  }
+ },
+ {
+  "rule_id": "medicare.rates.add_ons",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Temporary add-on payments",
+  "statement": "Ground rates are 2 percent higher for urban pickups and 3 percent higher for rural ones, and the base rate is 22.6 percent higher for super rural pickups. Congress has extended them several times, twice after they had lapsed.",
+  "start_date": "2025-04-01",
+  "start_basis": "official",
+  "end_date": "2025-09-30",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "pl-119-4",
+    "section": "section 2203",
+    "quote": "inserting October 1, 2025"
+   },
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(c)(1)(ii) and (c)(5)(ii)",
+    "quote": "increased by 22.6 percent where the point of pickup"
+   }
+  ],
+  "params": {
+   "urban_hundredths_percent": 200,
+   "rural_hundredths_percent": 300,
+   "super_rural_hundredths_percent": 2260
+  }
+ },
+ {
+  "rule_id": "medicare.rates.add_ons",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Temporary add-on payments",
+  "statement": "Ground rates are 2 percent higher for urban pickups and 3 percent higher for rural ones, and the base rate is 22.6 percent higher for super rural pickups. Congress has extended them several times, twice after they had lapsed.",
+  "start_date": "2025-10-01",
+  "start_basis": "official",
+  "end_date": "2026-01-30",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "pl-119-37",
+    "section": "section 6206",
+    "quote": "inserting January 31, 2026"
+   },
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(c)(1)(ii) and (c)(5)(ii)",
+    "quote": "increased by 22.6 percent where the point of pickup"
+   }
+  ],
+  "params": {
+   "urban_hundredths_percent": 200,
+   "rural_hundredths_percent": 300,
+   "super_rural_hundredths_percent": 2260
+  }
+ },
+ {
+  "rule_id": "medicare.rates.add_ons",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Temporary add-on payments",
+  "statement": "Ground rates are 2 percent higher for urban pickups and 3 percent higher for rural ones, and the base rate is 22.6 percent higher for super rural pickups. Congress has extended them several times, twice after they had lapsed.",
+  "start_date": "2026-01-31",
+  "start_basis": "official",
+  "end_date": "2027-12-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "pl-119-75",
+    "section": "section 6203",
+    "quote": "inserting January 1, 2028"
+   },
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(c)(1)(ii) and (c)(5)(ii)",
+    "quote": "increased by 22.6 percent where the point of pickup"
+   }
+  ],
+  "params": {
+   "urban_hundredths_percent": 200,
+   "rural_hundredths_percent": 300,
+   "super_rural_hundredths_percent": 2260
+  }
+ },
+ {
+  "rule_id": "medicare.rates.rural_miles",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Rural mileage",
+  "statement": "The mileage rate is 50 percent higher for the first 17 miles of a ground trip with a rural pickup. The published rate already includes it.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(c)(5)(i)",
+    "quote": "by 50 percent for each of the first 17 miles",
+    "extract": "increasedby50percentforeachofthefirst(?P<first_miles>\\d+)miles"
+   }
+  ],
+  "params": {
+   "first_miles": 17
+  }
+ },
+ {
+  "rule_id": "medicare.rates.multiple",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Rates with more than one patient",
+  "statement": "Two patients: 75 percent of the base rate and half the mileage for each. Three or more: 60 percent of the base rate and an equal share of the mileage.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(c)(6)",
+    "quote": "equal to 75 percent of the service payment allowance",
+    "extract": "equalto(?P<two_base_percent>\\d+)percentoftheservicepaymentallowance.*?plus(?P<two_miles_percent>\\d+)percentoftheapplicablemileage.*?equalto(?P<more_base_percent>\\d+)percentoftheservicepaymentallowance"
+   }
+  ],
+  "params": {
+   "two_base_percent": 75,
+   "two_miles_percent": 50,
+   "more_base_percent": 60
+  }
+ },
+ {
+  "rule_id": "medicare.rates.lesser_of",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Lesser of charge and fee",
+  "statement": "Medicare pays on the lower of the charge and the fee schedule, worked out separately for the base rate and the mileage.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(a) and (c)(1)(iii)",
+    "quote": "lesser of the actual charge or the applicable fee schedule amount"
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "medicare.rates.dialysis_cut",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Lower rate for dialysis trips",
+  "statement": "Nonemergency BLS trips to and from dialysis for end-stage kidney disease are paid 23 percent less, base rate and mileage.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(c)(8)",
+    "quote": "is reduced by 23 percent",
+    "extract": "onorafteroctober1,2018,thefeescheduleamount.*?isreducedby(?P<percent>\\d+)percent"
+   }
+  ],
+  "params": {
+   "percent": 23,
+   "code": "A0428"
+  }
+ },
+ {
+  "rule_id": "medicare.rates.data_reporting_cut",
+  "payer": "medicare",
+  "topic": "rates",
+  "title": "Cut for not reporting cost data",
+  "statement": "An agency that CMS chose for data collection and that did not report enough is paid 10 percent less for a calendar year.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-12-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "ecfr-414.610",
+    "section": "(c)(9)",
+    "quote": "reduced by 10 percent for the applicable period",
+    "extract": "paymentsmadeunderthissectionarereducedby(?P<percent>\\d+)percent"
+   }
+  ],
+  "params": {
+   "percent": 10
+  }
+ }
+]

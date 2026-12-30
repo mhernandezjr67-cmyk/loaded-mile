@@ -1,0 +1,1069 @@
+[
+ {
+  "rule_id": "texas_medicaid.level.ground",
+  "payer": "texas_medicaid",
+  "topic": "level",
+  "title": "Ground levels of service",
+  "statement": "ALS level 1 needs an ALS assessment or intervention. ALS level 2 needs three separate IV medication doses (not plain fluids) or one listed procedure. The list has no blood transfusion. Emergency depends on the client's condition, not on how the call came in.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2.4",
+    "quote": "three separate administrations of one or more medications"
+   },
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.4.6 and 2.4.8",
+    "quote": "procedure codes are for emergency transport"
+   }
+  ],
+  "params": {
+   "codes": {
+    "bls": "A0428",
+    "bls_emergency": "A0429",
+    "als1": "A0426",
+    "als1_emergency": "A0427",
+    "als2": "A0433"
+   },
+   "als2_min_iv_doses": 3,
+   "als2_procedures": [
+    "manual_defibrillation_cardioversion",
+    "endotracheal_intubation",
+    "central_venous_line",
+    "cardiac_pacing",
+    "chest_decompression",
+    "surgical_airway",
+    "intraosseous_line"
+   ]
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.level.specialty_care",
+  "payer": "texas_medicaid",
+  "topic": "level",
+  "title": "Specialty care transport",
+  "statement": "Care beyond a paramedic's scope for a critically ill or injured client moved between facilities. The handbook does not define a facility, so only hospitals and nursing facilities are accepted without a person.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2.6.3",
+    "quote": "interfacility transport of a critically injured or ill client"
+   }
+  ],
+  "params": {
+   "code": "A0434",
+   "facility_codes": [
+    "H",
+    "N"
+   ]
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.level.air",
+  "payer": "texas_medicaid",
+  "topic": "level",
+  "title": "Air ambulance codes",
+  "statement": "A0430 for fixed wing and A0431 for rotary wing.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.4.5",
+    "quote": "A0430 and A0435, or A0431 and A0436"
+   }
+  ],
+  "params": {
+   "codes": {
+    "fixed_wing": "A0430",
+    "rotary_wing": "A0431"
+   }
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.level.treatment_in_place",
+  "payer": "texas_medicaid",
+  "topic": "level",
+  "title": "Treatment in place",
+  "statement": "After a 9-1-1 or similar call, treatment at the scene is billed with an emergency code, ET and destination W. Mileage is not payable.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.4.7.2",
+    "quote": "W destination modifier to indicate TIP"
+   }
+  ],
+  "params": {
+   "destination": "W",
+   "origins": [
+    "D",
+    "E",
+    "J",
+    "P",
+    "R",
+    "S"
+   ],
+   "codes": [
+    "A0427",
+    "A0429"
+   ]
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.level.death",
+  "payer": "texas_medicaid",
+  "topic": "level",
+  "title": "Client pronounced dead",
+  "statement": "Dead before the ambulance was called: not covered. After the call: the base rate and the miles to the pickup are covered.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.4.13",
+    "quote": "pronounces a client dead after the ambulance is called"
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "texas_medicaid.mileage.actual",
+  "payer": "texas_medicaid",
+  "topic": "mileage",
+  "title": "Mileage",
+  "statement": "Report the actual miles with the client on board, from the odometer or a mapping tool.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2 and 2.2.6.10",
+    "quote": "must be the actual number of miles traveled"
+   }
+  ],
+  "params": {
+   "codes": {
+    "ground": "A0425",
+    "fixed_wing": "A0435",
+    "rotary_wing": "A0436"
+   }
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.mileage.part_miles",
+  "payer": "texas_medicaid",
+  "topic": "mileage",
+  "title": "Parts of a mile",
+  "statement": "How to report part of a mile, and whether to round.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "unverified",
+  "why_unverified": "The handbook says to report the actual miles but not how to write or round part of a mile. Ask TMHP.",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2",
+    "quote": ""
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "texas_medicaid.modifiers.route",
+  "payer": "texas_medicaid",
+  "topic": "modifiers",
+  "title": "Origin and destination letters",
+  "statement": "Two letters on every claim line. C, F, O, U and W are destinations for emergency triage, treat and transport services.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.4.4.2",
+    "quote": "two-character origin and destination codes for every claim line"
+   }
+  ],
+  "params": {
+   "origins": [
+    "D",
+    "E",
+    "G",
+    "H",
+    "I",
+    "J",
+    "N",
+    "P",
+    "R",
+    "S"
+   ],
+   "destinations": [
+    "D",
+    "E",
+    "G",
+    "H",
+    "I",
+    "J",
+    "N",
+    "P",
+    "R",
+    "S",
+    "X"
+   ],
+   "alternative": [
+    "C",
+    "F",
+    "O",
+    "U",
+    "W"
+   ]
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.modifiers.emergency",
+  "payer": "texas_medicaid",
+  "topic": "modifiers",
+  "title": "Emergency modifier",
+  "statement": "ET goes on every line of an emergency claim. Without it, the claim needs prior authorization.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.4.4",
+    "quote": "with the ET modifier on each procedure code"
+   }
+  ],
+  "params": {
+   "modifier": "ET"
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.modifiers.multiple",
+  "payer": "texas_medicaid",
+  "topic": "modifiers",
+  "title": "More than one client on board",
+  "statement": "Add GM to the transport and mileage lines.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2.6.1",
+    "quote": "GM modifier that indicates multiple client transport"
+   }
+  ],
+  "params": {
+   "modifier": "GM"
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.destination.emergency",
+  "payer": "texas_medicaid",
+  "topic": "destination",
+  "title": "Emergency trips",
+  "statement": "To the nearest facility equipped for the client. Going farther pays mileage only to that facility. Emergency transfers from hospitals use HH, HI or IH.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2.1 and 2.2.6.9",
+    "quote": "nearest medical facility that is equipped to provide medical care"
+   }
+  ],
+  "params": {
+   "hospital_transfers": [
+    "HH",
+    "HI",
+    "IH"
+   ]
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.destination.nonemergency",
+  "payer": "texas_medicaid",
+  "topic": "destination",
+  "title": "Nonemergency trips",
+  "statement": "Covered to or from a scheduled medical appointment or another licensed facility, or home after a hospital discharge, when no other transport is safe. Prior authorization decides it.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2.3",
+    "quote": "established through prior authorization for all nonemergency ambulance"
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "texas_medicaid.destination.inpatient",
+  "payer": "texas_medicaid",
+  "topic": "destination",
+  "title": "Trips during a hospital stay",
+  "statement": "Not paid to the ambulance provider. One trip right after discharge can be.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2",
+    "quote": "inpatient stay will not be reimbursed to the ambulance provider"
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "texas_medicaid.pcs.request_form",
+  "payer": "texas_medicaid",
+  "topic": "pcs",
+  "title": "Signed request form",
+  "statement": "Texas Medicaid uses the Nonemergency Ambulance Prior Authorization Request form. A one-time request may be signed by a physician, PA, NP, CNS, RN or discharge planner. A recurring one by a physician, PA, NP or CNS. An exception past 60 days by a physician. It must be signed before the trip ends up on a claim: a form signed after the trip is denied.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-prior-auth",
+    "section": "5.1.8.2 to 5.1.8.4",
+    "quote": "completed and signed after the service is rendered"
+   }
+  ],
+  "params": {
+   "one_time": [
+    "physician",
+    "physician_assistant",
+    "nurse_practitioner",
+    "clinical_nurse_specialist",
+    "registered_nurse",
+    "discharge_planner"
+   ],
+   "recurring": [
+    "physician",
+    "physician_assistant",
+    "nurse_practitioner",
+    "clinical_nurse_specialist"
+   ],
+   "exception": [
+    "physician"
+   ]
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.signature.patient",
+  "payer": "texas_medicaid",
+  "topic": "signature",
+  "title": "Client's signature",
+  "statement": "TMHP processes the claim without the client's signature.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-claim-form",
+    "section": "6.5, block 12",
+    "quote": "process the claim without the signature of the patient"
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "texas_medicaid.signature.provider",
+  "payer": "texas_medicaid",
+  "topic": "signature",
+  "title": "Provider's signature on paper claims",
+  "statement": "A paper claim needs the provider's or an authorized person's signature.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-provider-signature",
+    "section": "6.4.2.1",
+    "quote": "authorized representative’s handwritten signature"
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "texas_medicaid.prior_auth.nonemergency",
+  "payer": "texas_medicaid",
+  "topic": "prior_auth",
+  "title": "Prior authorization for nonemergency trips",
+  "statement": "Every nonemergency trip needs it. A one-time request may arrive by the next business day after the trip. A recurring one must be sent before the trip and lasts up to 60 days.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-prior-auth",
+    "section": "5.1.8.2 and 5.1.8.3",
+    "quote": "submitted on the next business day following the transport"
+   },
+   {
+    "source_id": "tmppm-prior-auth",
+    "section": "5.1.8.2",
+    "quote": "Recurring requests, up to 60 days",
+    "extract": "recurringrequests,upto(?P<recurring_days>\\d+)days"
+   },
+   {
+    "source_id": "tmppm-prior-auth",
+    "section": "5.1.8.3",
+    "quote": "up to 60 days before the date on",
+    "extract": "submittedupto(?P<early_days>\\d+)daysbeforethedateon"
+   }
+  ],
+  "params": {
+   "late_business_days": 1,
+   "early_days": 60,
+   "recurring_days": 60
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.prior_auth.out_of_state",
+  "payer": "texas_medicaid",
+  "topic": "prior_auth",
+  "title": "Prior authorization for emergency trips out of state",
+  "statement": "Needed for every emergency trip out of state, except for providers within 200 miles of the Texas border.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2.1.1",
+    "quote": "within 200 miles of the Texas border",
+    "extract": "locatedwithin(?P<border_miles>\\d+)milesofthetexasborder"
+   }
+  ],
+  "params": {
+   "border_miles": 200
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.prior_auth.qmb",
+  "payer": "texas_medicaid",
+  "topic": "prior_auth",
+  "title": "Clients with only QMB coverage",
+  "statement": "Medicaid prior authorization is not needed for Qualified Medicare Beneficiary clients.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.4.3",
+    "quote": "not required for ambulance services for Qualified Medicare Beneficiary"
+   }
+  ],
+  "params": {}
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.filing",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "Filing deadline",
+  "statement": "TMHP must have the claim within 95 days of the trip, moved to the next business day from a weekend or listed holiday. Every claim must be filed within 365 days.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-claims",
+    "section": "6.1.4",
+    "quote": "received by TMHP within 95 days of each DOS",
+    "extract": "receivedbytmhpwithin(?P<days>\\d+)daysofeachdos"
+   },
+   {
+    "source_id": "tmppm-claims",
+    "section": "6.1.4",
+    "quote": "365 days of the DOS, regardless",
+    "extract": "within(?P<federal_days>\\d+)daysofthedos,regardless"
+   }
+  ],
+  "params": {
+   "days": 95,
+   "federal_days": 365
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.out_of_state",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "Filing deadline for out-of-state providers",
+  "statement": "365 days from the trip.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-claims",
+    "section": "6.1.4",
+    "quote": "out-of-state providers within 365 days from the DOS",
+    "extract": "outofstateproviderswithin(?P<days>\\d+)daysfromthedos"
+   }
+  ],
+  "params": {
+   "days": 365
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.after_medicare",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "Filing deadline after Medicare",
+  "statement": "95 days from the date of Medicare's decision.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-claims",
+    "section": "6.1.4",
+    "quote": "within 95 days of the date of Medicare disposition",
+    "extract": "within(?P<days>\\d+)daysofthedateofmedicaredisposition"
+   }
+  ],
+  "params": {
+   "days": 95
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.after_other",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "Filing deadline after another insurer",
+  "statement": "95 days from the date of the other insurer's decision.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-claims",
+    "section": "6.1.4",
+    "quote": "95 days from the date of disposition by the other resource",
+    "extract": "filingdeadlineis(?P<days>\\d+)daysfromthedateofdispositionbytheotherresource"
+   }
+  ],
+  "params": {
+   "days": 95
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.added_later",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "Filing deadline when eligibility is added later",
+  "statement": "95 days from the date eligibility was added, and within 365 days of the trip.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-claims",
+    "section": "6.1.4",
+    "quote": "the 95-day filing deadline begins on the date",
+    "extract": "the(?P<days>\\d+)dayfilingdeadlinebeginsonthedate.*?the(?P<federal_days>\\d+)dayfederalfilingdeadlinemuststillbemet"
+   }
+  ],
+  "params": {
+   "days": 95,
+   "federal_days": 365
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.appeal",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "First appeal to TMHP",
+  "statement": "TMHP must have the appeal within 120 days of the Remittance and Status Report, moved to the next business day from a weekend or listed holiday.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-appeals",
+    "section": "7.1",
+    "quote": "within 120 days from the date of disposition of the Remittance",
+    "extract": "claimswithin(?P<days>\\d+)daysfromthedateofdispositionoftheremittance"
+   }
+  ],
+  "params": {
+   "days": 120
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.second_appeal",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "Second appeal to HHSC",
+  "statement": "HHSC must have it within 120 days of the TMHP decision and within 18 months of the trip.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-appeals",
+    "section": "7.3.1",
+    "quote": "within 120 days from the date of disposition by TMHP",
+    "extract": "within(?P<days>\\d+)daysfromthedateofdispositionbytmhp"
+   },
+   {
+    "source_id": "tmppm-appeals",
+    "section": "7.3.1",
+    "quote": "received within 18 months from the DOS",
+    "extract": "receivedwithin(?P<months_from_trip>\\d+)monthsfromthedos"
+   }
+  ],
+  "params": {
+   "days": 120,
+   "months_from_trip": 18
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.holidays",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "Holidays that move deadlines, 2024",
+  "statement": "TMHP's own list. Only these holidays move a deadline.",
+  "start_date": "2024-01-01",
+  "start_basis": "official",
+  "end_date": "2024-12-31",
+  "end_basis": "official",
+  "date_basis": "deadline_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-claims-2024",
+    "section": "6.1.4",
+    "quote": "November 11, 2024 Veterans Day"
+   }
+  ],
+  "params": {
+   "dates": [
+    "2024-01-01",
+    "2024-01-15",
+    "2024-02-19",
+    "2024-05-27",
+    "2024-06-19",
+    "2024-07-04",
+    "2024-09-02",
+    "2024-10-14",
+    "2024-11-11",
+    "2024-11-28",
+    "2024-11-29",
+    "2024-12-24",
+    "2024-12-25"
+   ]
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.holidays",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "Holidays that move deadlines, 2025",
+  "statement": "TMHP's own list. Only these holidays move a deadline.",
+  "start_date": "2025-01-01",
+  "start_basis": "official",
+  "end_date": "2025-12-31",
+  "end_basis": "official",
+  "date_basis": "deadline_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-claims-2025",
+    "section": "6.1.4",
+    "quote": "November 11, 2025 Veterans Day"
+   }
+  ],
+  "params": {
+   "dates": [
+    "2025-01-01",
+    "2025-01-20",
+    "2025-02-17",
+    "2025-05-26",
+    "2025-06-19",
+    "2025-07-04",
+    "2025-09-01",
+    "2025-10-13",
+    "2025-11-11",
+    "2025-11-27",
+    "2025-11-28",
+    "2025-12-24",
+    "2025-12-25",
+    "2025-12-26"
+   ]
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.deadline.holidays",
+  "payer": "texas_medicaid",
+  "topic": "deadline",
+  "title": "Holidays that move deadlines, 2026",
+  "statement": "TMHP's own list. Only these holidays move a deadline.",
+  "start_date": "2026-01-01",
+  "start_basis": "official",
+  "end_date": "2026-12-31",
+  "end_basis": "official",
+  "date_basis": "deadline_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-claims",
+    "section": "6.1.4",
+    "quote": "November 11, 2026 Veterans Day"
+   }
+  ],
+  "params": {
+   "dates": [
+    "2026-01-01",
+    "2026-01-19",
+    "2026-02-16",
+    "2026-05-25",
+    "2026-06-19",
+    "2026-07-04",
+    "2026-09-07",
+    "2026-10-12",
+    "2026-11-11",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-12-24",
+    "2026-12-25",
+    "2026-12-26"
+   ]
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.rates.transport",
+  "payer": "texas_medicaid",
+  "topic": "rates",
+  "title": "Transport fees before 2026-02-10",
+  "statement": "The fees HHSC called current on 2026-02-10. Older official fee schedules were not found, so the date they began is not known.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2026-02-09",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "unverified",
+  "why_unverified": "HHSC listed these fees as current on 2026-02-10. No official page was found that shows they were already in force on the trip date.",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "hhsc-rate-packet-2026",
+    "section": "Attachment A(1), current fee",
+    "quote": ""
+   }
+  ],
+  "params": {
+   "fees_cents": {
+    "A0425": 589,
+    "A0426": 18600,
+    "A0427": 28528,
+    "A0428": 18600,
+    "A0429": 24023,
+    "A0433": 41290,
+    "A0434": 48797,
+    "A0430": 289284,
+    "A0431": 336335,
+    "A0435": 1082,
+    "A0436": 2188
+   }
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.rates.transport",
+  "payer": "texas_medicaid",
+  "topic": "rates",
+  "title": "Transport fees until 2026-08-31",
+  "statement": "The fees HHSC listed as current at its hearing on 2026-02-10. TMHP replaced them on 2026-09-01.",
+  "start_date": "2026-02-10",
+  "start_basis": "checked_from",
+  "end_date": "2026-08-31",
+  "end_basis": "official",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "hhsc-rate-packet-2026",
+    "section": "Attachment A(1), current fee",
+    "quote": "$285.28 $285.28 $433.26"
+   },
+   {
+    "source_id": "tmhp-rate-notice-2026",
+    "section": "notice of 7/17/2026",
+    "quote": "Effective for dates of service on or after September 1, 2026"
+   }
+  ],
+  "params": {
+   "fees_cents": {
+    "A0425": 589,
+    "A0426": 18600,
+    "A0427": 28528,
+    "A0428": 18600,
+    "A0429": 24023,
+    "A0433": 41290,
+    "A0434": 48797,
+    "A0430": 289284,
+    "A0431": 336335,
+    "A0435": 1082,
+    "A0436": 2188
+   }
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.rates.transport",
+  "payer": "texas_medicaid",
+  "topic": "rates",
+  "title": "Transport fees from 2026-09-01",
+  "statement": "The fees in TMHP's ambulance fee schedule, the same statewide.",
+  "start_date": "2026-09-01",
+  "start_basis": "official",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmhp-fees",
+    "section": "PRCR416C, 9/14/2026",
+    "quote": "$433.26 9/1/2026"
+   },
+   {
+    "source_id": "tmhp-rate-notice-2026",
+    "section": "notice of 7/17/2026",
+    "quote": "Effective for dates of service on or after September 1, 2026"
+   }
+  ],
+  "params": {
+   "fees_cents": {
+    "A0425": 778,
+    "A0426": 27364,
+    "A0427": 43326,
+    "A0428": 22803,
+    "A0429": 36485,
+    "A0433": 62708,
+    "A0434": 74110,
+    "A0430": 322043,
+    "A0431": 374423,
+    "A0435": 914,
+    "A0436": 2436
+   }
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.rates.supplies",
+  "payer": "texas_medicaid",
+  "topic": "rates",
+  "title": "Supplies and extras",
+  "statement": "Disposable supplies, oxygen and waiting time are paid apart from the transport. Supplies must match the level of service. One of each per trip, and waiting time up to one hour.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmhp-fees",
+    "section": "PRCR416C, fee effective 9/1/2018",
+    "quote": "$18.69 9/1/2018"
+   },
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2, 2.2.5, 2.4.2.1 and 2.4.11",
+    "quote": "limited to one billable code per transport"
+   }
+  ],
+  "params": {
+   "fees_cents": {
+    "A0382": 1869,
+    "A0398": 1869,
+    "A0420": 1007,
+    "A0422": 1437,
+    "A0424": 2502
+   },
+   "most_units": {
+    "A0382": 1,
+    "A0398": 1,
+    "A0420": 2,
+    "A0422": 1,
+    "A0424": 1
+   }
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.rates.multiple",
+  "payer": "texas_medicaid",
+  "topic": "rates",
+  "title": "Fees with more than one client",
+  "statement": "80 percent of the base rate for each client, with the mileage divided equally among them.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.2.6.1",
+    "quote": "adjusts the payment to 80 percent of the allowable base",
+    "extract": "adjuststhepaymentto(?P<base_percent>\\d+)percentoftheallowablebaserate"
+   }
+  ],
+  "params": {
+   "base_percent": 80
+  }
+ },
+ {
+  "rule_id": "texas_medicaid.rates.lesser_of",
+  "payer": "texas_medicaid",
+  "topic": "rates",
+  "title": "Lesser of charge and fee",
+  "statement": "Texas Medicaid pays the lower of the charge and the fee.",
+  "start_date": "2024-01-01",
+  "start_basis": "checked_from",
+  "end_date": "2027-03-31",
+  "end_basis": "review_by",
+  "date_basis": "trip_date",
+  "status": "verified",
+  "checked_on": "2026-12-30",
+  "sources": [
+   {
+    "source_id": "tmppm-ambulance",
+    "section": "2.4.2",
+    "quote": "lesser of a provider’s billed charges"
+   }
+  ],
+  "params": {}
+ }
+]

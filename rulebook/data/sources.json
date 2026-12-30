@@ -1,0 +1,354 @@
+[
+ {
+  "source_id": "ecfr-405.942",
+  "title": "42 CFR 405.942, Time frame for filing a request for a redetermination",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.942",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=405&section=405.942"
+ },
+ {
+  "source_id": "ecfr-405.962",
+  "title": "42 CFR 405.962, Timeframe for filing a request for a reconsideration",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.962",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=405&section=405.962"
+ },
+ {
+  "source_id": "ecfr-405.1002",
+  "title": "42 CFR 405.1002, Right to an ALJ hearing",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.1002",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=405&section=405.1002"
+ },
+ {
+  "source_id": "ecfr-405.1102",
+  "title": "42 CFR 405.1102, Request for Council review",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.1102",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=405&section=405.1102"
+ },
+ {
+  "source_id": "ecfr-405.1130",
+  "title": "42 CFR 405.1130, Effect of the Council's decision",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.1130",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=405&section=405.1130"
+ },
+ {
+  "source_id": "ecfr-405.1136",
+  "title": "42 CFR 405.1136, Judicial review",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-405.1136",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=405&section=405.1136"
+ },
+ {
+  "source_id": "ecfr-410.40",
+  "title": "42 CFR 410.40, Coverage of ambulance services",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.40",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=410&section=410.40"
+ },
+ {
+  "source_id": "ecfr-410.41",
+  "title": "42 CFR 410.41, Requirements for ambulance providers and suppliers",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-410.41",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=410&section=410.41"
+ },
+ {
+  "source_id": "ecfr-414.605",
+  "title": "42 CFR 414.605, Definitions",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-414.605",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=414&section=414.605"
+ },
+ {
+  "source_id": "ecfr-414.610",
+  "title": "42 CFR 414.610, Basis of payment",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-414.610",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=414&section=414.610"
+ },
+ {
+  "source_id": "ecfr-424.36",
+  "title": "42 CFR 424.36, Signature requirements",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-424.36",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=424&section=424.36"
+ },
+ {
+  "source_id": "ecfr-424.44",
+  "title": "42 CFR 424.44, Time limits for filing claims",
+  "publisher": "U.S. Government Publishing Office, eCFR",
+  "kind": "text",
+  "url": "https://www.ecfr.gov/current/title-42/section-424.44",
+  "fetch": "https://www.ecfr.gov/api/versioner/v1/full/{ecfr_date}/title-42.xml?part=424&section=424.44"
+ },
+ {
+  "source_id": "usc-5-6103",
+  "title": "5 U.S.C. 6103, Holidays",
+  "publisher": "U.S. Government Publishing Office",
+  "kind": "text",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title5/html/USCODE-2024-title5-partIII-subpartE-chap61-subchapI-sec6103.htm",
+  "from": "The following are legal public holidays",
+  "to": "Historical and Revision Notes"
+ },
+ {
+  "source_id": "eo-11582",
+  "title": "Executive Order 11582, Observance of holidays by Government agencies",
+  "publisher": "National Archives",
+  "kind": "text",
+  "url": "https://www.archives.gov/federal-register/codification/executive-order/11582.html",
+  "from": "Holiday means",
+  "to": "Editorial note"
+ },
+ {
+  "source_id": "manual-clm15",
+  "title": "Medicare Claims Processing Manual, chapter 15, Ambulance",
+  "publisher": "CMS",
+  "kind": "pdf",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf"
+ },
+ {
+  "source_id": "manual-bp10",
+  "title": "Medicare Benefit Policy Manual, chapter 10, Ambulance Services",
+  "publisher": "CMS",
+  "kind": "pdf",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/bp102c10.pdf"
+ },
+ {
+  "source_id": "manual-clm01",
+  "title": "Medicare Claims Processing Manual, chapter 1, General Billing Requirements",
+  "publisher": "CMS",
+  "kind": "pdf",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c01.pdf",
+  "from": "70.1 - Determining Start Date of Timely Filing Period -- Date of Service (Rev",
+  "to": "70.2 - Definition of a Claim for Payment (Rev"
+ },
+ {
+  "source_id": "cms-aif-2027",
+  "title": "CMS Transmittal 13986, Ambulance Inflation Factor for CY 2027",
+  "publisher": "CMS",
+  "kind": "pdf",
+  "url": "https://www.cms.gov/files/document/r13986cp.pdf"
+ },
+ {
+  "source_id": "cms-ambulance-news",
+  "title": "CMS Ambulance News and Announcements",
+  "publisher": "CMS",
+  "kind": "text",
+  "url": "https://www.cms.gov/ambulance-news-announcements",
+  "from": "Current Announcements",
+  "to": "Related Links"
+ },
+ {
+  "source_id": "cms-rsnat",
+  "title": "CMS, Prior Authorization of Repetitive, Scheduled Non-Emergent Ambulance Transport",
+  "publisher": "CMS",
+  "kind": "text",
+  "url": "https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/prior-authorization-and-pre-claim-review-initiatives/prior-authorization-repetitive-scheduled-non-emergent-ambulance-transport-rsnat",
+  "from": "Prior authorization helps ambulance suppliers",
+  "to": "Return to Top"
+ },
+ {
+  "source_id": "cms-rsnat-updates",
+  "title": "CMS, RSNAT Prior Authorization, Timeline and Updates",
+  "publisher": "CMS",
+  "kind": "text",
+  "url": "https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/prior-authorization-and-pre-claim-review-initiatives/prior-authorization-repetitive-scheduled-non-emergent-ambulance-transport-rsnat",
+  "from": "Updates are provided in reverse chronological order",
+  "to": "CMS to Expand Model Nationwide"
+ },
+ {
+  "source_id": "mln-rsnat",
+  "title": "CMS MLN6805343, RSNAT Prior Authorization Model, January 2026",
+  "publisher": "CMS",
+  "kind": "pdf",
+  "url": "https://www.cms.gov/files/document/mln6805343-repetitive-scheduled-non-emergent-ambulance-transport-prior-authorization-model.pdf"
+ },
+ {
+  "source_id": "fr-appeal-minimums",
+  "title": "Federal Register, yearly amount in controversy notices for Medicare appeals",
+  "publisher": "Office of the Federal Register",
+  "kind": "text",
+  "url": "https://www.federalregister.gov/documents/search?conditions%5Bterm%5D=%22amount+in+controversy+threshold+amounts%22",
+  "fetch": "https://www.federalregister.gov/api/v1/documents.json?conditions%5Bterm%5D=%22amount+in+controversy+threshold+amounts%22+medicare&conditions%5Btype%5D%5B%5D=NOTICE&conditions%5Bpublication_date%5D%5Bgte%5D=2023-07-01&order=newest&per_page=20&fields%5B%5D=title&fields%5B%5D=abstract&fields%5B%5D=citation"
+ },
+ {
+  "source_id": "cms-fee-files",
+  "title": "CMS Ambulance Fee Schedule Public Use Files",
+  "publisher": "CMS",
+  "kind": "cms_rates",
+  "url": "https://www.cms.gov/medicare/payment/fee-schedules/ambulance/ambulance-fee-schedule-public-use-files",
+  "link": "href=\"(/files/zip/cy-(20\\d\\d)-file[^\"]*\\.zip)\""
+ },
+ {
+  "source_id": "cms-zip-files",
+  "title": "CMS ZIP Code to Carrier Locality File",
+  "publisher": "CMS",
+  "kind": "cms_zips",
+  "url": "https://www.cms.gov/medicare/payment/fee-schedules/ambulance",
+  "link": "href=\"(/files/zip/zip-code-carrier-locality-file[^\"]*\\.zip)\""
+ },
+ {
+  "source_id": "pl-117-328",
+  "title": "Public Law 117-328",
+  "publisher": "U.S. Government Publishing Office",
+  "kind": "text",
+  "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ328/html/PLAW-117publ328.htm",
+  "from": "EXTENSION OF ADD-ON PAYMENTS FOR AMBULANCE SERVICES. Section 1834(l)",
+  "to": "SEC. 4111. EXTENDING"
+ },
+ {
+  "source_id": "pl-118-158",
+  "title": "Public Law 118-158",
+  "publisher": "U.S. Government Publishing Office",
+  "kind": "text",
+  "url": "https://www.govinfo.gov/content/pkg/PLAW-118publ158/html/PLAW-118publ158.htm",
+  "from": "EXTENSION OF ADD-ON PAYMENTS FOR AMBULANCE SERVICES. Section 1834(l)",
+  "to": "SEC. 3204. EXTENSION"
+ },
+ {
+  "source_id": "pl-119-4",
+  "title": "Public Law 119-4",
+  "publisher": "U.S. Government Publishing Office",
+  "kind": "text",
+  "url": "https://www.govinfo.gov/content/pkg/PLAW-119publ4/html/PLAW-119publ4.htm",
+  "from": "EXTENSION OF ADD-ON PAYMENTS FOR AMBULANCE SERVICES. Section 1834(l)",
+  "to": "SEC. 2204. EXTENSION"
+ },
+ {
+  "source_id": "pl-119-37",
+  "title": "Public Law 119-37",
+  "publisher": "U.S. Government Publishing Office",
+  "kind": "text",
+  "url": "https://www.govinfo.gov/content/pkg/PLAW-119publ37/html/PLAW-119publ37.htm",
+  "from": "EXTENSION OF ADD-ON PAYMENTS FOR AMBULANCE SERVICES. Section 1834(l)",
+  "to": "SEC. 6207. EXTENSION"
+ },
+ {
+  "source_id": "pl-119-75",
+  "title": "Public Law 119-75",
+  "publisher": "U.S. Government Publishing Office",
+  "kind": "text",
+  "url": "https://www.govinfo.gov/content/pkg/PLAW-119publ75/html/PLAW-119publ75.htm",
+  "from": "EXTENSION OF ADD-ON PAYMENTS FOR AMBULANCE SERVICES. Section 1834(l)",
+  "to": "SEC. 6204. EXTENDING"
+ },
+ {
+  "source_id": "tmppm-ambulance",
+  "title": "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "pdf",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf",
+  "page": "https://www.tmhp.com/resources/provider-manuals/tmppm",
+  "link": "href=\"([^\"]*/2_01_ambulance_services\\.pdf)\"",
+  "from": "General Information The information in this handbook",
+  "to": "2.5 Claims Resources Providers may"
+ },
+ {
+  "source_id": "tmppm-prior-auth",
+  "title": "Texas Medicaid Provider Procedures Manual, section 5, Prior Authorizations",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "pdf",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_05_prior_authorization.pdf",
+  "page": "https://www.tmhp.com/resources/provider-manuals/tmppm",
+  "link": "href=\"([^\"]*/1_05_prior_authorization\\.pdf)\"",
+  "from": "5.1.8 Prior Authorization for Nonemergency Ambulance Transport According",
+  "to": "5.1.8.5.2 Run Sheets The run"
+ },
+ {
+  "source_id": "tmppm-claims",
+  "title": "Texas Medicaid Provider Procedures Manual, section 6, Claims Filing",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "pdf",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf",
+  "page": "https://www.tmhp.com/resources/provider-manuals/tmppm",
+  "link": "href=\"([^\"]*/1_06_claims_filing\\.pdf)\"",
+  "from": "6.1.4 Claims Filing Deadlines For claims",
+  "to": "Refer to: Subsection 6.1.2, “Claims Filing Instructions” in this section. Subsection 1.1"
+ },
+ {
+  "source_id": "tmppm-claim-form",
+  "title": "Texas Medicaid Provider Procedures Manual, section 6, Claims Filing, CMS-1500 block 12",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "pdf",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf",
+  "page": "https://www.tmhp.com/resources/provider-manuals/tmppm",
+  "link": "href=\"([^\"]*/1_06_claims_filing\\.pdf)\"",
+  "from": "Patient’s or authorized person’s signature Enter “Signature on File”",
+  "to": "14 Date of current Enter"
+ },
+ {
+  "source_id": "tmppm-provider-signature",
+  "title": "Texas Medicaid Provider Procedures Manual, section 6, Claims Filing, provider signature",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "pdf",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf",
+  "page": "https://www.tmhp.com/resources/provider-manuals/tmppm",
+  "link": "href=\"([^\"]*/1_06_claims_filing\\.pdf)\"",
+  "from": "6.4.2.1 Provider Signature on Claims Every paper",
+  "to": "6.4.2.2 Group Providers"
+ },
+ {
+  "source_id": "tmppm-appeals",
+  "title": "Texas Medicaid Provider Procedures Manual, section 7, Appeals",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "pdf",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_07_appeals.pdf",
+  "page": "https://www.tmhp.com/resources/provider-manuals/tmppm",
+  "link": "href=\"([^\"]*/1_07_appeals\\.pdf)\""
+ },
+ {
+  "source_id": "tmppm-claims-2024",
+  "title": "Texas Medicaid Provider Procedures Manual, section 6, Claims Filing, December 2024",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "pdf",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2024/2024-12-december/1_06_claims_filing.pdf",
+  "from": "6.1.4 Claims Filing Deadlines For claims",
+  "to": "Hospitals that are reimbursed according to"
+ },
+ {
+  "source_id": "tmppm-claims-2025",
+  "title": "Texas Medicaid Provider Procedures Manual, section 6, Claims Filing, December 2025",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "pdf",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2025/2025-12-december/1_06_claims_filing.pdf",
+  "from": "6.1.4 Claims Filing Deadlines For claims",
+  "to": "Hospitals that are reimbursed according to"
+ },
+ {
+  "source_id": "tmhp-fees",
+  "title": "Texas Medicaid Fee Schedule, Ambulance, PRCR416C",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "texas_fees",
+  "url": "https://public.tmhp.com/FeeSchedules/StaticFeeSchedule/FeeSchedules.aspx?fn=%5c%5ctmhp.net%5cFeeSchedule%5cPROD%5cStatic%5cTexas_Medicaid_Fee_Schedule_PRCR416C.pdf"
+ },
+ {
+  "source_id": "hhsc-rate-packet-2026",
+  "title": "HHSC Biennial Calendar Fee Review, Ambulance Services, hearing of February 10, 2026",
+  "publisher": "Texas Health and Human Services Commission",
+  "kind": "pdf",
+  "url": "https://pfd.hhs.texas.gov/sites/default/files/documents/2026/09-01-2026-biennial-cal-fee-review-ambulance-srvs.pdf"
+ },
+ {
+  "source_id": "tmhp-rate-notice-2026",
+  "title": "TMHP, Reimbursement Rate Updates for Ambulance Procedure Codes Effective September 1, 2026",
+  "publisher": "Texas Medicaid & Healthcare Partnership for HHSC",
+  "kind": "text",
+  "url": "https://www.tmhp.com/news/2026-07-17-reimbursement-rate-updates-ambulance-procedure-codes-effective-september-1-2026",
+  "from": "Effective for dates of service on or after",
+  "to": "click the linked"
+ }
+]
