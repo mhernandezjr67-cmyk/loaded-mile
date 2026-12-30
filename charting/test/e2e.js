@@ -13,13 +13,16 @@ let failed = 0, passed = 0;
 const ok = (name, good, extra = '') => { good ? passed++ : failed++; console.log(good ? 'ok  ' : 'FAIL', name, good ? '' : extra); };
 const until = async (what, fn, ms = 15000) => { const end = Date.now() + ms; for (;;) { let v; try { v = await fn(); } catch { /* not yet */ } if (v) return v; if (Date.now() > end) throw new Error('waited too long for ' + what); await sleep(60); } };
 
-let port = 18200;
+// A free port each time, and every server is stopped with the test, so a leftover server can never be tested by mistake.
+const freePort = () => new Promise((r) => { const x = http.createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
+const running = new Set(); process.on('exit', () => running.forEach((p) => p.kill('SIGKILL'))); for (const x of ['SIGINT', 'SIGTERM']) process.on(x, () => process.exit(1));
 class Server {
-  constructor(name) { this.port = port++; this.data = path.join(tmp, name); this.url = `http://127.0.0.1:${this.port}`; }
+  constructor(name) { this.data = path.join(tmp, name); }
   async start(...more) {
+    if (!this.port) { this.port = await freePort(); this.url = `http://127.0.0.1:${this.port}`; }
     this.p = spawn(path.join(root, 'charting'), ['-addr', `127.0.0.1:${this.port}`, '-data', this.data, ...more], { stdio: ['ignore', 'ignore', 'pipe'] });
-    this.log = ''; this.p.stderr.on('data', (d) => (this.log += d));
-    await until('the server', async () => (await fetch(this.url + '/api/v1/hello')).ok, 40000);
+    running.add(this.p); this.log = ''; this.p.stderr.on('data', (d) => (this.log += d));
+    await until('the server', async () => { if (this.p.exitCode !== null) throw new Error('the server stopped: ' + this.log); return (await fetch(this.url + '/api/v1/hello')).ok; }, 40000);
     return this;
   }
   stop(signal = 'SIGTERM') { return new Promise((r) => { if (this.p.exitCode !== null || this.p.signalCode) return r(); this.p.once('exit', r); this.p.kill(signal); }); }
@@ -180,7 +183,7 @@ const parts = {
     await tab(a, 'Vital signs'); await a.click('[data-do=add]'); await type(a, '/hr', '80'); await tab(z, 'Vital signs'); await z.click('[data-do=add]'); await type(z, '/hr', '90');
     await tab(a, 'Narrative'); await type(a, 'narrative/text', 'Words from the medic.'); await tab(z, 'Narrative'); await type(z, 'narrative/text', 'Words from the EMT.');
     await A.setOffline(false); await B.setOffline(false);
-    const nudge = async (p) => { await p.click('[data-do=menu]'); await p.click('dialog [data-v=send]'); await sent(p); };
+    const nudge = async (p) => { await settled(p); const was = await p.evaluate(() => +charting.status.at); await p.click('[data-do=menu]'); await p.click('dialog [data-v=send]'); await p.waitForFunction((was) => +charting.status.at > was, was, { timeout: 40000 }); await sent(p); await settled(p); };
     await nudge(a); await nudge(z); await nudge(a);
     await until('both sets of vital signs', () => a.evaluate(() => charting.state.chart.items.vitals?.length === 2));
     ok('both sets of vital signs are kept', await z.evaluate(() => charting.state.chart.items.vitals.length) === 2);
@@ -235,7 +238,6 @@ const parts = {
     ok('the half-written sentence is there', await value(p, 'narrative/text') === 'Patient was found in the garden, awake and', await value(p, 'narrative/text'));
 
     // Pull the power at random moments while entries are being made.
-    const times = ['call_received', 'dispatched', 'en_route', 'at_scene', 'at_patient', 'left_scene', 'at_destination', 'transfer_of_care', 'available'];
     let safe = new Set(), lost = 0, cuts = 0;
     for (; cuts < 12; cuts++) {
       const seen = new Set(safe); await tab(p, 'Vital signs');
@@ -250,7 +252,7 @@ const parts = {
     ok(`${cuts} power cuts at random moments lost nothing shown as saved (${safe.size} entries)`, lost === 0 && safe.size > 60, `${lost} lost`);
     await s.start(); await p.click('[data-do=menu]'); await p.click('dialog [data-v=send]'); await sent(p);
     const h = await s.get(`/api/v1/agencies/BAY/trips/${id}/history`); ok('all of it reaches the server when power and signal return', h.records.length === safe.size, `${h.records.length} of ${safe.size}`);
-    void times; await c.close(); await s.stop();
+    await c.close(); await s.stop();
   },
 
   async server() {
@@ -271,7 +273,7 @@ const parts = {
 
 (async () => {
   const want = process.argv.slice(2); const b = await chromium.launch(launch);
-  for (const [name, run] of Object.entries(parts)) { if (want.length && !want.includes(name)) continue; const at = Date.now(); try { await run(b); } catch (e) { ok(`${name} ran to the end`, false, e.stack.split('\n').slice(0, 6).join('\n')); } console.log(`     ${((Date.now() - at) / 1000).toFixed(0)} s`); }
+  for (const [name, run] of Object.entries(parts)) { if (want.length && !want.includes(name)) continue; const at = Date.now(); try { await run(b); } catch (e) { let i = 0; for (const c of b.contexts()) for (const p of c.pages()) { await shot(p, `stuck-${name}-${i++}`).catch(() => {}); console.log('     at failure:', (await p.evaluate(() => JSON.stringify({ view: charting.state.view, trip: charting.state.trip, me: charting.state.me?.user_id, err: charting.state.signError, dialog: document.querySelector('#dialog').open })).catch((x) => x.message))); await c.close(); break; } ok(`${name} ran to the end`, false, e.stack.split('\n').slice(0, 6).join('\n')); } console.log(`     ${((Date.now() - at) / 1000).toFixed(0)} s`); }
   await b.close();
   ok('no errors in the browser', problems.length === 0, problems.slice(0, 5).join('\n'));
   fs.rmSync(tmp, { recursive: true, force: true });

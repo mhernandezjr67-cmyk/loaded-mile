@@ -99,7 +99,7 @@ async function enter() {
 }
 
 async function lock() {
-  await saveTyping();
+  await flush();
   sessionStorage.removeItem("unlocked");
   S.trip = null;
   if ($("#dialog").open) $("#dialog").close();
@@ -109,7 +109,7 @@ async function lock() {
 let idle;
 function busy() {
   clearTimeout(idle);
-  idle = setTimeout(() => { if (S.me) lock(); }, 15 * 60 * 1000);
+  idle = setTimeout(() => { if (S.me) next(lock); }, 15 * 60 * 1000);
 }
 for (const e of ["pointerdown", "keydown"]) addEventListener(e, busy, { passive: true });
 
@@ -195,10 +195,10 @@ async function follow(id) {
 
 async function openChart(trip_id, tab) {
   S.trip = { agency_id: S.agency.agency_id, trip_id };
+  await db.setMeta("open_trip", { ...S.trip, tab: tab || "trip" });
+  await reload();
   S.view = "chart"; S.tab = tab || "trip"; S.correcting = false;
   S.errors.clear(); S.open.clear();
-  await db.setMeta("open_trip", { ...S.trip, tab: S.tab });
-  await reload();
   await recoverTyping();
   draw();
 }
@@ -306,7 +306,8 @@ async function finishTyping(path) {
 
 let queue = Promise.resolve();
 const next = (fn) => (queue = queue.then(fn).catch((e) => { console.error(e); toast(e.message); draw(); }));
-const saveTyping = () => next(async () => { for (const p of [...pending.keys()]) await finishTyping(p); });
+const flush = async () => { for (const p of [...pending.keys()]) await finishTyping(p); };
+const saveTyping = () => next(flush);
 document.addEventListener("focusout", (e) => { const p = e.target.dataset?.path; if (p && pending.has(p)) next(() => finishTyping(p)); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveTyping(); });
 addEventListener("pagehide", () => saveTyping());
@@ -749,7 +750,7 @@ document.addEventListener("click", (e) => {
   if (!b || b.disabled) return;
   const d = { ...b.dataset };
   next(async () => {
-    for (const p of [...pending.keys()]) await finishTyping(p);
+    await flush();
     await DO[d.do](d);
     draw();
   });

@@ -32,7 +32,7 @@ function patch(o, n) {
   const busy = o === document.activeElement;
   for (const a of [...o.attributes]) if (!n.hasAttribute(a.name) && !(a.name === "open" && o.nodeName === "DETAILS")) o.removeAttribute(a.name);
   for (const a of n.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
-  if (o.nodeName === "INPUT") { if (!busy && o.value !== n.value) o.value = n.value; return; }
+  if (o.nodeName === "INPUT") { if (!busy && n.hasAttribute("value") && o.value !== n.value) o.value = n.value; return; } // a box with no stored value belongs to the person typing
   if (o.nodeName === "TEXTAREA") { if (!busy && o.value !== n.value) { o.textContent = n.textContent; o.value = n.value; } return; }
   children(o, n);
   if (o.nodeName === "SELECT" && !busy) o.value = n.value;
