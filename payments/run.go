@@ -1,0 +1,301 @@
+package payments
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+func copyState(s *State) *State {
+	n := &State{Version: stateVersion}
+	if s != nil {
+		b, err := json.Marshal(s)
+		if err == nil {
+			err = json.Unmarshal(b, n)
+		}
+		if err != nil {
+			panic(err) // plain data always round-trips
+		}
+	}
+	if n.Shown == nil {
+		n.Shown = map[string]Proposal{}
+	}
+	if n.Prepared == nil {
+		n.Prepared = map[string]string{}
+	}
+	return n
+}
+
+// Run posts new payment files, applies people's decisions, and works out what
+// happens next. It reads no clock and no network: the same input always gives
+// the same output. The input is not changed.
+func Run(in *Input) (*Output, error) {
+	c := *in
+	if c.Policy == nil {
+		c.Policy = &Policy{UnderpaymentToleranceCents: 1, DepositWaitDays: 5}
+	}
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	e := newEngine(&c)
+	e.out = &Output{AsOf: c.AsOf}
+	e.readFiles()
+	e.bank()
+	files := e.out.Files
+	e.out = &Output{AsOf: c.AsOf, Files: files}
+	e.work()
+	problems := e.decisions()
+	e.out = &Output{AsOf: c.AsOf, Files: files} // again, now that the decisions count
+	e.report()
+	e.work()
+	e.out.Exceptions = append(e.out.Exceptions, problems...)
+	for _, p := range e.out.Approvals {
+		e.st.Shown[p.ApprovalID] = p
+	}
+	e.out.Payments, e.out.State = e.st.Payments, e.st
+	e.totals()
+	fillEmpty(e.out)
+	return e.out, nil
+}
+
+// bank ties payments to deposits: by trace number, or by a single exact amount
+// near the payment date when the bank dropped the trace.
+func (e *engine) bank() {
+	groups := map[string][]*PaymentRecord{}
+	var order []string
+	for _, r := range e.st.Payments {
+		k := strings.Join([]string{r.AgencyID, r.PayerID, r.Trace}, "|")
+		if groups[k] == nil {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], r)
+		r.DepositID, r.DepositCents, r.BankOffByCents, r.MatchedBy, r.Status = "", 0, 0, "", ""
+	}
+	used := map[string]bool{}
+	sum := func(k string) (n int64) {
+		for _, r := range groups[k] {
+			n += r.PaymentCents
+		}
+		return
+	}
+	match := func(k string, d *Deposit, by string) {
+		used[d.DepositID] = true
+		for i, r := range groups[k] {
+			r.DepositID, r.MatchedBy, r.DepositCents = d.DepositID, by, r.PaymentCents
+			if i == 0 { // one deposit, several payments: any difference shows once
+				r.BankOffByCents = d.AmountCents - sum(k)
+				r.DepositCents += r.BankOffByCents
+			}
+		}
+	}
+	for _, k := range order {
+		r := groups[k][0]
+		for i := range e.in.Deposits {
+			d := &e.in.Deposits[i]
+			if !used[d.DepositID] && d.Trace != "" && d.Trace == r.Trace && d.AgencyID == r.AgencyID && (d.PayerID == "" || d.PayerID == r.PayerID) {
+				match(k, d, "trace")
+				break
+			}
+		}
+	}
+	for _, k := range order {
+		r := groups[k][0]
+		if r.DepositID != "" || sum(k) == 0 {
+			continue
+		}
+		var hit []*Deposit
+		for i := range e.in.Deposits {
+			d := &e.in.Deposits[i]
+			if gap := daysBetween(r.Date, d.Date); !used[d.DepositID] && d.Trace == "" && d.AgencyID == r.AgencyID && (d.PayerID == "" || d.PayerID == r.PayerID) && d.AmountCents == sum(k) && gap >= -1 && gap <= 5 {
+				hit = append(hit, d)
+			}
+		}
+		rivals := 0
+		for _, o := range order {
+			if q := groups[o][0]; q.DepositID == "" && q.AgencyID == r.AgencyID && sum(o) == sum(k) {
+				rivals++
+			}
+		}
+		if len(hit) == 1 && rivals == 1 {
+			match(k, hit[0], "amount_and_date")
+		}
+	}
+	for _, r := range e.st.Payments {
+		k := strings.Join([]string{r.AgencyID, r.PayerID, r.Trace}, "|")
+		off := false
+		for _, g := range groups[k] {
+			off = off || g.BankOffByCents != 0
+		}
+		switch {
+		case r.FileOffByCents != 0 || off:
+			r.Status = "out_of_balance"
+		case r.DepositID == "" && sum(k) == 0:
+			r.Status = "no_money_expected"
+		case r.DepositID == "":
+			r.Status = "waiting_for_deposit"
+		case r.HeldCents != 0 || len(r.Held) > 0:
+			r.Status = "balanced_with_held_money"
+		default:
+			r.Status = "balanced"
+		}
+	}
+}
+
+// report lists everything about files and deposits that a person should see.
+func (e *engine) report() {
+	for _, f := range e.st.Rejected {
+		e.flag(Exception{Code: "file_rejected", FileName: f.FileName, Why: strings.Join(f.Problems, "; ")})
+	}
+	for _, f := range e.out.Files {
+		if f.Status != "rejected" {
+			for _, p := range f.Problems {
+				e.flag(Exception{Code: "file_damaged", FileName: f.FileName, Why: p})
+			}
+		}
+	}
+	used := map[string]bool{}
+	for _, r := range e.st.Payments {
+		used[r.DepositID] = true
+		x := Exception{AgencyID: r.AgencyID, FileName: r.FileName, Trace: r.Trace}
+		for _, h := range r.Held {
+			x.Code, x.ClaimID, x.ClaimRef, x.AmountCents, x.Why = h.Code, h.ClaimID, h.ClaimRef, h.AmountCents, h.Why
+			e.flag(x)
+		}
+		x.ClaimID, x.ClaimRef = "", ""
+		if r.FileOffByCents != 0 {
+			x.Code, x.AmountCents, x.Why = "file_does_not_add_up", r.FileOffByCents, fmt.Sprintf("the payment is %s and its claims and adjustments add to %s", dollars(r.PaymentCents), dollars(r.PaymentCents-r.FileOffByCents))
+			e.flag(x)
+		}
+		if r.BankOffByCents != 0 {
+			x.Code, x.AmountCents, x.Why = "bank_does_not_match", r.BankOffByCents, fmt.Sprintf("the bank received %s more than the payer's files say", dollars(r.BankOffByCents))
+			if r.BankOffByCents < 0 {
+				x.Why = fmt.Sprintf("the bank received %s less than the payer's files say", dollars(-r.BankOffByCents))
+			}
+			e.flag(x)
+		}
+		if age := daysBetween(r.Date, e.in.AsOf); r.Status == "waiting_for_deposit" && age > e.in.Policy.DepositWaitDays {
+			e.out.Missing = append(e.out.Missing, MissingPayment{Kind: "file_without_deposit", AgencyID: r.AgencyID, PayerID: r.PayerID, Reference: r.Trace, AmountCents: r.PaymentCents, DaysOld: age, Why: "the payer sent a payment file and the bank shows no deposit"})
+		}
+	}
+	for _, d := range e.in.Deposits {
+		if age := daysBetween(d.Date, e.in.AsOf); !used[d.DepositID] && age > e.in.Policy.DepositWaitDays {
+			ref := d.Trace
+			if ref == "" {
+				ref = d.DepositID
+			}
+			e.out.Missing = append(e.out.Missing, MissingPayment{Kind: "deposit_without_file", AgencyID: d.AgencyID, PayerID: d.PayerID, Reference: ref, AmountCents: d.AmountCents, DaysOld: age, Why: "money arrived and no usable payment file explains it"})
+		}
+	}
+	for i := range e.in.Claims { // a later payer that misstates what earlier payers did
+		c := &e.in.Claims[i]
+		for _, l := range e.state(c).lines {
+			if l.last < 1 {
+				continue
+			}
+			var before, said int64
+			for _, a := range l.active[:l.last] {
+				if a != nil {
+					before += a.paid + a.sum("contractual")
+				}
+			}
+			said = l.active[l.last].sum("prior_payer")
+			if said > before {
+				e.flag(Exception{Code: "prior_payment_misstated", AgencyID: c.AgencyID, ClaimID: c.ClaimID, AmountCents: said - before, Why: fmt.Sprintf("%s credits earlier payers with %s and they account for %s", e.payer[c.Coverages[l.last].PayerID].Name, dollars(said), dollars(before))})
+			}
+		}
+	}
+}
+
+// decisions records what people decided. A decision must name a person, repeat
+// the amount, and match a proposal that an earlier run showed and that still stands.
+func (e *engine) decisions() (bad []Exception) {
+	now := map[string]Proposal{}
+	for _, p := range e.out.Approvals {
+		now[p.ApprovalID] = p
+	}
+	for _, d := range e.in.Decisions {
+		refuse := func(why string) {
+			bad = append(bad, Exception{Code: "decision_refused", AmountCents: d.AmountCents, ClaimID: e.st.Shown[d.ApprovalID].ClaimID, Why: fmt.Sprintf("decision on %s: %s", d.ApprovalID, why)})
+		}
+		done := false
+		for _, a := range e.st.Actions {
+			if a.ApprovalID == d.ApprovalID {
+				done = true
+				if (a.Status == "approved") != (d.Decision == "approve") {
+					refuse(fmt.Sprintf("%s already %s it on %s", a.Person, a.Status, a.DecidedOn))
+				}
+			}
+		}
+		if done {
+			continue
+		}
+		p, current := now[d.ApprovalID]
+		_, shown := e.st.Shown[d.ApprovalID]
+		switch {
+		case !shown:
+			refuse("no earlier run showed this approval to anyone")
+		case !current:
+			refuse("the claim has changed since, so this no longer applies")
+		case strings.TrimSpace(d.Person) == "":
+			refuse("it names no person")
+		case d.Decision != "approve" && d.Decision != "reject":
+			refuse(fmt.Sprintf("%q is not approve or reject", d.Decision))
+		case !validDate(d.Date) || d.Date > e.in.AsOf:
+			refuse("it needs a date no later than the run date")
+		case d.AmountCents != p.AmountCents:
+			refuse(fmt.Sprintf("it says %s and the proposal is %s", dollars(d.AmountCents), dollars(p.AmountCents)))
+		default:
+			p.Status = map[string]string{"approve": "approved", "reject": "rejected"}[d.Decision]
+			p.Person, p.DecidedOn = strings.TrimSpace(d.Person), d.Date
+			e.st.Actions = append(e.st.Actions, Action{p, d.Note})
+		}
+	}
+	return
+}
+
+func (e *engine) totals() {
+	t := &e.out.Totals
+	for _, d := range e.in.Deposits {
+		t.DepositCents += d.AmountCents
+	}
+	for _, r := range e.st.Payments {
+		t.PaymentCents += r.PaymentCents
+		t.PostedCents += r.PostedCents
+		t.HeldCents += r.HeldCents
+		t.ProviderCents += r.ProviderCents
+		t.FileOffByCents += r.FileOffByCents
+	}
+	for _, s := range e.out.Statements {
+		t.PatientStatementCents += s.AmountCents
+	}
+}
+
+func some[T any](v *[]T) {
+	if *v == nil {
+		*v = []T{}
+	}
+}
+
+// fillEmpty makes empty lists [] and not null, so readers need no special case.
+func fillEmpty(o *Output) {
+	some(&o.Files)
+	some(&o.Payments)
+	some(&o.Claims)
+	some(&o.Trips)
+	some(&o.Denials)
+	some(&o.CorrectedClaims)
+	some(&o.Appeals)
+	some(&o.Underpayments)
+	some(&o.Takebacks)
+	some(&o.Credits)
+	some(&o.Missing)
+	some(&o.NextPayerClaims)
+	some(&o.Statements)
+	some(&o.NotBilled)
+	some(&o.Approvals)
+	some(&o.Exceptions)
+	some(&o.State.Postings)
+	some(&o.State.Payments)
+	some(&o.State.Rejected)
+	some(&o.State.Actions)
+}

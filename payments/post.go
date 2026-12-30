@@ -1,0 +1,768 @@
+package payments
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"loadedmile/payments/x12"
+)
+
+const stateVersion = 1
+
+type engine struct {
+	in       *Input
+	out      *Output
+	st       *State
+	agency   map[string]*Agency
+	payer    map[string]*Payer
+	patient  map[string]*Patient
+	trip     map[string]*Trip
+	claim    map[string]*Claim
+	round    map[string][]*Claim // round_trip_id to its claims
+	posted   map[string]int      // posting id to its place in the ledger
+	answers  map[string][]int    // answer id to its postings
+	byClaim  map[string][]int
+	reversed map[string]bool // answer ids taken back
+}
+
+func newEngine(in *Input) *engine {
+	e := &engine{in: in, agency: map[string]*Agency{}, payer: map[string]*Payer{}, patient: map[string]*Patient{}, trip: map[string]*Trip{}, claim: map[string]*Claim{},
+		round: map[string][]*Claim{}, posted: map[string]int{}, answers: map[string][]int{}, byClaim: map[string][]int{}, reversed: map[string]bool{}}
+	for i := range in.Agencies {
+		e.agency[in.Agencies[i].AgencyID] = &in.Agencies[i]
+	}
+	for i := range in.Payers {
+		e.payer[in.Payers[i].PayerID] = &in.Payers[i]
+	}
+	for i := range in.Patients {
+		e.patient[in.Patients[i].PatientID] = &in.Patients[i]
+	}
+	for i := range in.Trips {
+		e.trip[in.Trips[i].TripID] = &in.Trips[i]
+	}
+	for i := range in.Claims {
+		c := &in.Claims[i]
+		e.claim[c.ClaimID] = c
+		done := map[string]bool{}
+		for _, l := range c.Lines {
+			if r := e.trip[l.TripID].RoundTripID; r != "" && !done[r] {
+				done[r] = true
+				e.round[r] = append(e.round[r], c)
+			}
+		}
+	}
+	e.st = copyState(in.State)
+	for i, p := range e.st.Postings {
+		e.index(i, p)
+	}
+	return e
+}
+
+func (e *engine) index(i int, p Posting) {
+	e.posted[p.PostingID] = i
+	e.answers[p.AnswerID] = append(e.answers[p.AnswerID], i)
+	e.byClaim[p.ClaimID] = append(e.byClaim[p.ClaimID], i)
+	if p.Reverses != "" {
+		e.reversed[p.Reverses] = true
+	}
+}
+
+func (e *engine) add(p Posting) {
+	e.st.Postings = append(e.st.Postings, p)
+	e.index(len(e.st.Postings)-1, p)
+}
+
+func (c *Claim) charge() (n int64) {
+	for _, l := range c.Lines {
+		n += l.ChargeCents
+	}
+	return
+}
+
+func (c *Claim) coverage(payer string) (int, *Coverage) {
+	for i := range c.Coverages {
+		if c.Coverages[i].PayerID == payer {
+			return i, &c.Coverages[i]
+		}
+	}
+	return -1, nil
+}
+
+type parsedPayment struct {
+	file int
+	tx   *x12.Transaction
+}
+
+// readFiles parses every file, then posts payments oldest first, so a reversal
+// finds the payment it takes back even when the files arrive out of order.
+func (e *engine) readFiles() {
+	results := make([]FileResult, len(e.in.PaymentFiles))
+	var list []parsedPayment
+	for i, pf := range e.in.PaymentFiles {
+		r := &results[i]
+		*r = FileResult{FileName: pf.FileName, Payments: []string{}, Problems: []string{}}
+		f := x12.Parse(pf.Content)
+		r.Problems = append(r.Problems, f.Problems...)
+		if f.Fatal != "" {
+			r.Problems = append(r.Problems, f.Fatal)
+			continue
+		}
+		for _, t := range f.Transactions {
+			list = append(list, parsedPayment{i, t})
+		}
+	}
+	sort.SliceStable(list, func(a, b int) bool { return list[a].tx.Date < list[b].tx.Date })
+	for _, p := range list {
+		e.postPayment(p.tx, &results[p.file])
+	}
+	for i := range results {
+		r := &results[i]
+		switch {
+		case len(r.Payments) == 0:
+			r.Status = "rejected"
+		case r.NewLines == 0 && r.OldLines == 0 && r.HeldLines > 0:
+			r.Status = "held"
+		case r.NewLines == 0 && r.OldLines > 0:
+			r.Status = "nothing_new"
+		case r.HeldLines > 0 || len(r.Problems) > 0:
+			r.Status = "partly_posted"
+		default:
+			r.Status = "posted"
+		}
+		if r.Status == "rejected" {
+			keep := true
+			for _, old := range e.st.Rejected {
+				keep = keep && old.FileName != r.FileName
+			}
+			if keep {
+				e.st.Rejected = append(e.st.Rejected, *r)
+			}
+		} else { // a good copy under the same name settles an earlier reject
+			for k, old := range e.st.Rejected {
+				if old.FileName == r.FileName {
+					e.st.Rejected = append(e.st.Rejected[:k:k], e.st.Rejected[k+1:]...)
+					break
+				}
+			}
+		}
+	}
+	e.out.Files = results
+}
+
+func (e *engine) findPayer(ids []string) string {
+	found := ""
+	for _, p := range e.in.Payers {
+		for _, n := range ids {
+			if has(p.RemitIDs, n) {
+				if found != "" && found != p.PayerID {
+					return "" // the ids point at two payers
+				}
+				found = p.PayerID
+			}
+		}
+	}
+	return found
+}
+
+func (e *engine) findAgency(ids []string) string {
+	found := ""
+	for _, a := range e.in.Agencies {
+		for _, n := range ids {
+			if has(a.PayeeIDs, n) {
+				if found != "" && found != a.AgencyID {
+					return ""
+				}
+				found = a.AgencyID
+			}
+		}
+	}
+	return found
+}
+
+var providerMeaning = map[string]string{
+	"WO": "money withheld to recover an overpayment", "FB": "balance carried between payments", "L6": "interest", "72": "refund the payer received",
+	"CS": "adjustment", "AP": "advance payment applied", "J1": "nonreimbursable amount", "B2": "rebate", "IR": "tax withheld", "LE": "levy", "50": "late filing reduction", "51": "interest penalty", "AH": "origination fee", "E3": "withholding", "OB": "offset for affiliated providers",
+}
+
+func (e *engine) postPayment(t *x12.Transaction, r *FileResult) {
+	where := "payment " + t.Trace
+	if t.Trace == "" {
+		where = "payment " + t.Control
+	}
+	reject := func(why string) { r.Problems = append(r.Problems, where+": "+why) }
+	if t.Fatal != "" {
+		reject(t.Fatal)
+		return
+	}
+	payer, agency := e.findPayer(t.PayerIDs), e.findAgency(t.PayeeIDs)
+	if payer == "" {
+		reject(fmt.Sprintf("payer %q (%s) does not match one payer on file", t.PayerName, strings.Join(t.PayerIDs, ", ")))
+		return
+	}
+	if agency == "" {
+		reject(fmt.Sprintf("payee %s does not match one agency on file", strings.Join(t.PayeeIDs, ", ")))
+		return
+	}
+	rec := &PaymentRecord{FileName: r.FileName, AgencyID: agency, PayerID: payer, Trace: t.Trace, Date: t.Date, PaymentCents: t.Payment, Provider: []ProviderAdjustment{}, Held: []HeldItem{}, Problems: append([]string{}, t.Problems...), Answers: []string{}}
+	if rec.Date == "" {
+		rec.Date = e.in.AsOf
+		for _, d := range e.in.Deposits {
+			if d.AgencyID == agency && d.Trace == t.Trace {
+				rec.Date = d.Date
+			}
+		}
+	}
+	key := strings.Join([]string{agency, payer, t.Trace}, "|")
+	seen := map[string]int{}
+	ids := make([]string, len(t.Claims))
+	for i, c := range t.Claims {
+		kind := ""
+		if c.Status == "22" {
+			kind = "reversal"
+		}
+		k := strings.Join([]string{key, c.ID, c.PayerControl, kind}, "|")
+		seen[k]++
+		ids[i] = id("ans", k, fmt.Sprint(seen[k]))
+		rec.Answers = append(rec.Answers, ids[i])
+	}
+	for _, first := range []bool{true, false} { // reversals before the answers that replace them
+		for i, c := range t.Claims {
+			if (c.Status == "22") != first {
+				continue
+			}
+			if c.PaidReadable {
+				rec.ClaimPaidCents += c.Paid
+			}
+			p := &poster{e: e, rec: rec, r: r, c: c, answer: ids[i]}
+			p.post()
+			rec.PostedCents += p.posted
+			if left := c.Paid - p.posted - p.held; left != 0 && c.PaidReadable {
+				p.hold("claim_total_off", 0, left, fmt.Sprintf("the claim says it paid %s and its usable lines add to %s", dollars(c.Paid), dollars(c.Paid-left)))
+			}
+		}
+	}
+	rec.HeldCents = rec.ClaimPaidCents - rec.PostedCents
+	for _, a := range t.PLB {
+		m, ok := providerMeaning[a.Code]
+		if !ok {
+			m = "unrecognized"
+		}
+		rec.ProviderCents += a.Cents
+		rec.Provider = append(rec.Provider, ProviderAdjustment{a.Code, a.Ref, a.Cents, m, e.claimByReference(agency, payer, a.Ref)})
+	}
+	rec.FileOffByCents = rec.PaymentCents - (rec.ClaimPaidCents - rec.ProviderCents)
+	e.keep(rec)
+	r.Payments = append(r.Payments, rec.PaymentID)
+	r.HeldLines += len(rec.Held)
+	for _, x := range t.Problems {
+		r.Problems = append(r.Problems, where+": "+x)
+	}
+}
+
+// keep stores the payment. The same trace again is either a resend (same
+// amount, or claims in common), which replaces a worse copy, or another part of
+// one deposit.
+func (e *engine) keep(rec *PaymentRecord) {
+	n := 1
+	for i, old := range e.st.Payments {
+		if old.AgencyID != rec.AgencyID || old.PayerID != rec.PayerID || old.Trace != rec.Trace {
+			continue
+		}
+		n++
+		resend := old.PaymentCents == rec.PaymentCents
+		for _, a := range rec.Answers {
+			resend = resend || has(old.Answers, a)
+		}
+		if resend {
+			rec.PaymentID = old.PaymentID
+			bad := func(r *PaymentRecord) int64 {
+				return max(r.FileOffByCents, -r.FileOffByCents) + int64(len(r.Held)+len(r.Problems))
+			}
+			if bad(rec) < bad(old) {
+				e.st.Payments[i] = rec
+			}
+			return
+		}
+	}
+	rec.PaymentID = id("pay", rec.AgencyID, rec.PayerID, rec.Trace, fmt.Sprint(n))
+	e.st.Payments = append(e.st.Payments, rec)
+}
+
+func (e *engine) claimByReference(agency, payer, ref string) string {
+	if ref == "" {
+		return ""
+	}
+	for _, part := range append(strings.Fields(ref), ref) {
+		if c := e.claim[part]; c != nil && c.AgencyID == agency {
+			return part
+		}
+	}
+	found := ""
+	for _, p := range e.st.Postings {
+		if p.AgencyID == agency && p.PayerID == payer && len(p.PayerClaimNo) >= 6 && strings.Contains(ref, p.PayerClaimNo) {
+			if found != "" && found != p.ClaimID {
+				return ""
+			}
+			found = p.ClaimID
+		}
+	}
+	return found
+}
+
+// poster handles one CLP: one payer answer about one claim.
+type poster struct {
+	e            *engine
+	rec          *PaymentRecord
+	r            *FileResult
+	c            *x12.Claim
+	answer       string
+	claim        *Claim
+	posted, held int64
+}
+
+func (p *poster) hold(code string, line int, amount int64, why string) {
+	h := HeldItem{Code: code, ClaimRef: p.c.ID, Line: line, AmountCents: amount, Why: why}
+	if p.claim != nil {
+		h.ClaimID = p.claim.ClaimID
+	}
+	p.held += amount
+	p.rec.Held = append(p.rec.Held, h)
+}
+
+func (p *poster) holdAll(code, why string) { p.hold(code, 0, p.c.Paid-p.posted-p.held, why) }
+
+func letters(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r
+		}
+		return -1
+	}, strings.ToUpper(s))
+}
+
+func alnum(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, strings.ToUpper(s))
+}
+
+func (p *poster) find() (code, why string) {
+	e, c := p.e, p.c
+	if x := e.claim[c.ID]; x != nil {
+		if x.AgencyID != p.rec.AgencyID {
+			return "other_agency", fmt.Sprintf("claim %s belongs to another agency", c.ID)
+		}
+		if _, v := x.coverage(p.rec.PayerID); v == nil {
+			return "payer_not_on_claim", fmt.Sprintf("%s is not a payer on claim %s", e.payer[p.rec.PayerID].Name, c.ID)
+		} else if pt := e.patient[x.PatientID]; c.MemberID != "" && c.Last != "" && alnum(c.MemberID) != alnum(v.MemberID) && letters(c.Last) != letters(pt.LastName) {
+			return "different_patient", fmt.Sprintf("the claim number matches %s, but the name and member number do not", c.ID)
+		}
+		p.claim = x
+		return "", ""
+	}
+	// The payer lost our number. Accept only one claim that agrees on everything else.
+	var hits []*Claim
+	for i := range e.in.Claims {
+		x := &e.in.Claims[i]
+		_, v := x.coverage(p.rec.PayerID)
+		if x.AgencyID != p.rec.AgencyID || v == nil || c.MemberID == "" || alnum(c.MemberID) != alnum(v.MemberID) || x.charge() != c.Charge || c.Charge == 0 || letters(c.Last) != letters(e.patient[x.PatientID].LastName) || !p.sameDay(x, p.date()) {
+			continue
+		}
+		hits = append(hits, x)
+	}
+	switch len(hits) {
+	case 1:
+		p.claim = hits[0]
+		return "", ""
+	case 0:
+		return "no_claim", fmt.Sprintf("no claim matches %q", c.ID)
+	}
+	return "several_claims", fmt.Sprintf("%d claims could match %q", len(hits), c.ID)
+}
+
+func (p *poster) date() string {
+	for _, l := range p.c.Lines {
+		if l.Date != "" {
+			return l.Date
+		}
+	}
+	return p.c.Date
+}
+
+func (p *poster) sameDay(c *Claim, day string) bool {
+	for _, l := range c.Lines {
+		if day != "" && p.e.trip[l.TripID].ServiceDate == day {
+			return true
+		}
+	}
+	return false
+}
+
+// target is one claim line, on this claim or on the other leg of its round trip.
+type target struct {
+	c *Claim
+	l *ClaimLine
+}
+
+func (p *poster) post() {
+	c := p.c
+	if len(c.Problems) > 0 {
+		p.holdAll("unreadable_claim", strings.Join(c.Problems, "; "))
+		return
+	}
+	if c.Status == "25" { // a cost estimate, not an answer
+		p.holdAll("estimate_only", "this is a predetermination, not a payment decision")
+		return
+	}
+	if code, why := p.find(); code != "" {
+		p.holdAll(code, why)
+		return
+	}
+	if c.Status == "22" {
+		p.reverse()
+		return
+	}
+	var claimAdj []Adjustment
+	var claimAdjSum int64
+	for _, a := range c.Adjs {
+		claimAdj = append(claimAdj, Adjustment{a.Group, a.Reason, a.Cents})
+		claimAdjSum += a.Cents
+	}
+	targets := p.targets()
+	if len(c.Lines) == 0 { // answered for the claim as a whole
+		var total int64
+		for _, t := range targets {
+			total += t.l.ChargeCents
+		}
+		if total != c.Charge {
+			p.holdAll("charge_mismatch", fmt.Sprintf("the payer answered for %s and we billed %s", dollars(c.Charge), dollars(total)))
+			return
+		}
+		if c.Charge-claimAdjSum != c.Paid {
+			p.holdAll("claim_does_not_balance", fmt.Sprintf("charge less adjustments is %s and the payer says it paid %s", dollars(c.Charge-claimAdjSum), dollars(c.Paid)))
+			return
+		}
+		p.write(0, "", targets, claimAdj, c.Remarks)
+		return
+	}
+	var sumPaid, sumRoom int64
+	broken, roomy := false, true
+	room := make([]int64, len(c.Lines)) // what each line leaves unexplained
+	paidW := make([]int64, len(c.Lines))
+	for i, l := range c.Lines {
+		sumPaid += l.Paid
+		broken = broken || len(l.Problems) > 0
+		room[i], paidW[i] = l.Charge-l.Paid, l.Paid
+		for _, a := range l.Adjs {
+			room[i] -= a.Cents
+		}
+		sumRoom += room[i]
+		roomy = roomy && room[i] >= 0
+	}
+	// Reductions on the claim itself. The standard takes them off the lines'
+	// payments. Some payers instead leave the lines short by the same amount.
+	var extra [][]Adjustment
+	offPaid := false
+	if len(claimAdj) > 0 {
+		switch {
+		case !broken && roomy && sumRoom != 0 && sumRoom == claimAdjSum && sumPaid == c.Paid:
+			extra, _ = spread(room, claimAdj)
+		case !broken && sumRoom == 0 && sumPaid-claimAdjSum == c.Paid:
+			extra, _ = spread(paidW, claimAdj)
+			offPaid = true
+		default:
+			p.holdAll("claim_does_not_balance", "the claim has reductions of its own and its lines do not add up to it")
+			return
+		}
+	}
+	match := p.matchLines(targets)
+	for i, l := range c.Lines {
+		n := i + 1
+		paid := l.Paid
+		var adjs []Adjustment
+		var sum int64
+		for _, a := range l.Adjs {
+			adjs = append(adjs, Adjustment{a.Group, a.Reason, a.Cents})
+			sum += a.Cents
+		}
+		if extra != nil {
+			for _, a := range extra[i] {
+				adjs = append(adjs, a)
+				sum += a.AmountCents
+				if offPaid {
+					paid -= a.AmountCents
+				}
+			}
+		}
+		switch {
+		case len(l.Problems) > 0:
+			p.hold("unreadable_line", n, paid, strings.Join(l.Problems, "; "))
+		case l.Charge-sum != paid:
+			p.hold("line_does_not_balance", n, paid, fmt.Sprintf("charge %s less adjustments %s is not the %s paid", dollars(l.Charge), dollars(sum), dollars(paid)))
+		case l.Charge < 0 || paid < 0:
+			p.hold("negative_line", n, paid, "a negative line outside a reversal")
+		case len(match[i]) == 0:
+			p.hold("no_line", n, paid, fmt.Sprintf("no line on claim %s matches %s for %s", p.claim.ClaimID, l.Code, dollars(l.Charge)))
+		case l.Date != "" && !p.onDay(match[i], l.Date):
+			p.hold("different_date", n, paid, fmt.Sprintf("the payer's service date %s is not the trip's", l.Date))
+		default:
+			p.write(n, l.Code, match[i], adjs, append(append([]string{}, l.Remarks...), c.Remarks...))
+		}
+	}
+}
+
+func (p *poster) onDay(ts []target, day string) bool {
+	for _, t := range ts {
+		if p.e.trip[t.l.TripID].ServiceDate == day {
+			return true
+		}
+	}
+	return false
+}
+
+// targets lists our lines the answer may cover: the claim's own, plus the other
+// leg's when the payer answered both legs of a round trip under one number.
+func (p *poster) targets() []target {
+	var out []target
+	for i := range p.claim.Lines {
+		out = append(out, target{p.claim, &p.claim.Lines[i]})
+	}
+	own := p.claim.charge()
+	if p.c.Charge == own {
+		return out
+	}
+	for _, l := range p.claim.Lines {
+		for _, other := range p.e.round[p.e.trip[l.TripID].RoundTripID] {
+			_, v := other.coverage(p.rec.PayerID)
+			if other == p.claim || v == nil || other.AgencyID != p.claim.AgencyID || own+other.charge() != p.c.Charge {
+				continue
+			}
+			for i := range other.Lines {
+				out = append(out, target{other, &other.Lines[i]})
+			}
+			return out
+		}
+	}
+	return out
+}
+
+// place returns the origin and destination letters among the modifiers.
+func place(mods []string) string {
+	for _, m := range mods {
+		if len(m) == 2 && strings.Contains("DEGHIJNPRSX", m[:1]) && strings.Contains("DEGHIJNPRSX", m[1:]) {
+			return m
+		}
+	}
+	return ""
+}
+
+// matchLines pairs each payer line with ours: by our line number, then one to
+// one, then one payer line for both legs, then several payer lines for one of ours.
+func (p *poster) matchLines(ts []target) [][]target {
+	lines := p.c.Lines
+	out := make([][]target, len(lines))
+	used := make([]bool, len(ts))
+	billed := func(l *x12.Line) (string, []string) {
+		if l.OrigCode != "" {
+			return l.OrigCode, l.OrigMods
+		}
+		return l.Code, l.Mods
+	}
+	ours := func(l *x12.Line, t target) bool {
+		code, mods := billed(l)
+		pl := place(mods)
+		return code == t.l.Code && (pl == "" || place(t.l.Modifiers) == "" || pl == place(t.l.Modifiers))
+	}
+	for i, l := range lines {
+		hit := -1
+		for k, t := range ts {
+			if l.ControlNo != "" && t.l.LineID == l.ControlNo && !used[k] && l.Charge == t.l.ChargeCents {
+				if hit >= 0 {
+					hit = -2
+					break
+				}
+				hit = k
+			}
+		}
+		if hit >= 0 {
+			out[i], used[hit] = []target{ts[hit]}, true
+		}
+	}
+	// Two passes, so a line that names its leg claims it before one that does not.
+	for _, exact := range []bool{true, false} {
+		for i, l := range lines {
+			_, mods := billed(l)
+			if out[i] != nil || exact != (place(mods) != "") {
+				continue
+			}
+			for k, t := range ts {
+				if !used[k] && l.Charge == t.l.ChargeCents && ours(l, t) {
+					out[i], used[k] = []target{t}, true
+					break
+				}
+			}
+		}
+	}
+	for i, l := range lines { // merged legs
+		if out[i] != nil {
+			continue
+		}
+		code, _ := billed(l)
+		var group []int
+		var sum int64
+		for k, t := range ts {
+			if !used[k] && t.l.Code == code {
+				group = append(group, k)
+				sum += t.l.ChargeCents
+			}
+		}
+		if len(group) > 1 && sum == l.Charge {
+			for _, k := range group {
+				out[i], used[k] = append(out[i], ts[k]), true
+			}
+		}
+	}
+	for k, t := range ts { // one of our lines answered in pieces
+		if used[k] {
+			continue
+		}
+		var group []int
+		var sum int64
+		for i, l := range lines {
+			if out[i] == nil && len(l.Problems) == 0 && ours(l, t) {
+				group = append(group, i)
+				sum += l.Charge
+			}
+		}
+		if len(group) > 1 && sum == t.l.ChargeCents {
+			used[k] = true
+			for _, i := range group {
+				out[i] = []target{t}
+			}
+		}
+	}
+	return out
+}
+
+// write posts one payer line to one or more of ours. A posting id names a place
+// in a payment, so a resent file posts only what the first copy could not.
+func (p *poster) write(n int, code string, ts []target, adjs []Adjustment, remarks []string) {
+	charges := make([]int64, len(ts))
+	var total int64
+	for i, t := range ts {
+		charges[i] = t.l.ChargeCents
+		total += charges[i]
+	}
+	perLine, paid := [][]Adjustment{adjs}, []int64(nil)
+	if len(ts) == 1 && n > 0 {
+		charges[0] = p.c.Lines[n-1].Charge // a piece of the line, when the payer split it
+		left := charges[0]
+		for _, a := range adjs {
+			left -= a.AmountCents
+		}
+		paid = []int64{left}
+	} else {
+		perLine, paid = spread(charges, adjs)
+	}
+	list := make([]Posting, len(ts))
+	var sum, oldSum int64
+	old, same := 0, true
+	for i, t := range ts {
+		pc := code
+		if pc == "" {
+			pc = t.l.Code
+		}
+		q := Posting{PostingID: id("pst", p.answer, fmt.Sprint(n), t.c.ClaimID, t.l.LineID), AnswerID: p.answer, AgencyID: p.rec.AgencyID, TripID: t.l.TripID, ClaimID: t.c.ClaimID, LineID: t.l.LineID,
+			PayerID: p.rec.PayerID, PayerClaimNo: p.c.PayerControl, Trace: p.rec.Trace, FileName: p.rec.FileName, Date: p.rec.Date, ClaimStatus: p.c.Status, PaidCode: pc,
+			ChargeCents: charges[i], PaidCents: paid[i], Adjustments: perLine[i], Remarks: remarks, Split: len(ts) > 1}
+		if q.Adjustments == nil {
+			q.Adjustments = []Adjustment{}
+		}
+		list[i] = q
+		sum += q.PaidCents
+		if k, ok := p.e.posted[q.PostingID]; ok {
+			old++
+			x := p.e.st.Postings[k]
+			oldSum += x.PaidCents
+			same = same && x.PaidCents == q.PaidCents && x.ChargeCents == q.ChargeCents && fmt.Sprint(x.Adjustments) == fmt.Sprint(q.Adjustments)
+		}
+	}
+	if old > 0 {
+		p.r.OldLines += old
+		p.posted += oldSum
+		if !same || old != len(list) {
+			p.hold("changed_on_resend", n, sum-oldSum, "this payment was posted before with different amounts; the first posting stands until a person looks")
+		}
+		return
+	}
+	for _, q := range list {
+		p.e.add(q)
+	}
+	p.r.NewLines += len(list)
+	p.posted += sum
+}
+
+// reverse takes back one earlier answer whole. The payer's numbers must be that
+// answer's numbers with the sign changed, or a person looks.
+func (p *poster) reverse() {
+	e := p.e
+	rid := func(q Posting) string { return id("pst", p.answer, "reversal", q.PostingID) }
+	if done := e.answers[p.answer]; len(done) > 0 {
+		for _, k := range done {
+			p.posted += e.st.Postings[k].PaidCents
+		}
+		p.r.OldLines += len(done)
+		return
+	}
+	pick, rank := "", -1
+	var order []string
+	for _, k := range e.byClaim[p.claim.ClaimID] {
+		order = addOnce(order, e.st.Postings[k].AnswerID)
+	}
+	for _, a := range order {
+		if e.reversed[a] {
+			continue
+		}
+		var paid, charge int64
+		ok, sameNo := true, false
+		for _, k := range e.answers[a] {
+			q := e.st.Postings[k]
+			ok = ok && q.PayerID == p.rec.PayerID && q.Reverses == ""
+			sameNo = q.PayerClaimNo == p.c.PayerControl
+			paid += q.PaidCents
+			charge += q.ChargeCents
+		}
+		if !ok || paid != -p.c.Paid || charge != -p.c.Charge {
+			continue
+		}
+		score := 0
+		if sameNo {
+			score = 1
+		}
+		if score >= rank { // same payer claim number first, then the latest
+			pick, rank = a, score
+		}
+	}
+	if pick == "" {
+		p.holdAll("reversal_without_match", fmt.Sprintf("no posted answer on claim %s has charge %s and payment %s to reverse", p.claim.ClaimID, dollars(-p.c.Charge), dollars(-p.c.Paid)))
+		return
+	}
+	for _, k := range append([]int(nil), e.answers[pick]...) {
+		q := e.st.Postings[k]
+		q.PostingID, q.AnswerID, q.Reverses = rid(q), p.answer, pick
+		q.Trace, q.FileName, q.Date, q.ClaimStatus = p.rec.Trace, p.rec.FileName, p.rec.Date, "22"
+		q.ChargeCents, q.PaidCents = -q.ChargeCents, -q.PaidCents
+		adj := make([]Adjustment, len(q.Adjustments))
+		for i, a := range q.Adjustments {
+			adj[i] = Adjustment{a.Group, a.Reason, -a.AmountCents}
+		}
+		q.Adjustments = adj
+		e.add(q)
+		p.posted += q.PaidCents
+		p.r.NewLines++
+	}
+}

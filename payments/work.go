@@ -1,0 +1,670 @@
+package payments
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+func (e *engine) flag(x Exception) { e.out.Exceptions = append(e.out.Exceptions, x) }
+
+func (e *engine) action(subject, kind string) *Action {
+	for i := range e.st.Actions {
+		if a := &e.st.Actions[i]; a.Subject == subject && a.Type == kind {
+			return a
+		}
+	}
+	return nil
+}
+
+// prepared gives a document its first-prepared date, which later runs keep.
+func (e *engine) prepared(doc string) string {
+	if e.st.Prepared[doc] == "" {
+		e.st.Prepared[doc] = e.in.AsOf
+	}
+	return e.st.Prepared[doc]
+}
+
+func (e *engine) propose(p Proposal, content ...string) string {
+	n := 0
+	for _, a := range e.st.Actions {
+		if a.Subject == p.Subject && a.Type == p.Type && a.Status == "approved" && p.Type == "refund" {
+			n++ // a later refund on the same claim is a new decision
+		}
+	}
+	parts := append([]string{p.Type, p.ClaimID, p.Party, p.Subject, fmt.Sprint(p.AmountCents), fmt.Sprint(n)}, content...)
+	p.ApprovalID, p.Status = id("apr", parts...), "waiting"
+	for _, a := range e.st.Actions {
+		if a.ApprovalID == p.ApprovalID {
+			p.Status, p.Person, p.DecidedOn = a.Status, a.Person, a.DecidedOn
+		}
+	}
+	e.out.Approvals = append(e.out.Approvals, p)
+	return p.ApprovalID
+}
+
+func (e *engine) contract(p *Payer, agency, day string) *Contract {
+	var any *Contract
+	for i := range p.Contracts {
+		c := &p.Contracts[i]
+		if !within(day, c.From, c.To) {
+			continue
+		}
+		if c.AgencyID == agency {
+			return c
+		}
+		if c.AgencyID == "" && any == nil {
+			any = c
+		}
+	}
+	return any
+}
+
+// trust reports whether the money behind an answer is confirmed.
+func (e *engine) trust(c *Claim, trace, payer string) bool {
+	for _, r := range e.st.Payments {
+		if r.AgencyID == c.AgencyID && r.PayerID == payer && r.Trace == trace {
+			if r.Status == "out_of_balance" || r.Status == "waiting_for_deposit" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (e *engine) heldOn(claim string) (n int64, any bool) {
+	for _, r := range e.st.Payments {
+		for _, h := range r.Held {
+			if h.ClaimID == claim && h.Code != "estimate_only" {
+				n, any = n+h.AmountCents, true
+			}
+		}
+	}
+	return
+}
+
+func (e *engine) work() {
+	trips := map[string]*TripAccount{}
+	for i := range e.in.Trips {
+		t := &e.in.Trips[i]
+		trips[t.TripID] = &TripAccount{TripID: t.TripID, AgencyID: t.AgencyID, RoundTripID: t.RoundTripID, ClaimIDs: []string{}}
+	}
+	for i := range e.in.Claims {
+		s := e.state(&e.in.Claims[i])
+		for _, l := range s.lines {
+			t := trips[l.l.TripID]
+			t.ClaimIDs = addOnce(t.ClaimIDs, s.c.ClaimID)
+			t.ChargeCents += l.l.ChargeCents
+			t.PayerPaidCents += l.paid
+			t.ContractualCents += l.contractual
+			t.PatientShareCents += total(l.share) + total(l.owed)
+			t.DeniedCents += total(l.denied)
+			t.NoAnswerCents += l.none
+		}
+		e.claimWork(s)
+	}
+	for i := range e.in.Trips {
+		e.out.Trips = append(e.out.Trips, *trips[e.in.Trips[i].TripID])
+	}
+	e.takebacks()
+}
+
+func (e *engine) claimWork(s *claimState) {
+	c := s.c
+	acct := ClaimAccount{ClaimID: c.ClaimID, AgencyID: c.AgencyID, ChargeCents: c.charge()}
+	var patientPaid, payerRefund, patientRefund int64
+	for _, p := range e.in.PatientPayments {
+		if p.ClaimID == c.ClaimID {
+			patientPaid += p.AmountCents
+		}
+	}
+	for _, a := range e.st.Actions {
+		if a.ClaimID == c.ClaimID && a.Type == "refund" && a.Status == "approved" {
+			if a.Party == "patient" {
+				patientRefund += a.AmountCents
+			} else {
+				payerRefund += a.AmountCents
+			}
+		}
+	}
+	denials, denied := e.denials(s)
+	payersDone := e.nextPayer(s, denied > 0)
+	e.missing(s)
+	tooMuchShare := e.underpaid(s)
+
+	// The patient's side.
+	var legal, blocked, waiting int64
+	var lines []StatementLine
+	rules := map[string]*NotBilled{}
+	note := func(rule, why string, final bool, n int64) {
+		k := fmt.Sprint(rule, final)
+		if rules[k] == nil {
+			rules[k] = &NotBilled{AgencyID: c.AgencyID, ClaimID: c.ClaimID, PatientID: c.PatientID, Rule: rule, Final: final, Why: why}
+		}
+		rules[k].AmountCents += n
+	}
+	for _, l := range s.lines {
+		for _, p := range l.share {
+			v, rule, why := e.patientRule(l, p.adj, true)
+			if v == owes {
+				legal += p.amount
+				lines = append(lines, StatementLine{l.l.TripID, l.l.LineID, p.amount, map[string]string{"1": "deductible", "2": "coinsurance", "3": "copay", "66": "blood deductible"}[p.adj.Reason]})
+			} else {
+				blocked += p.amount
+				note(rule, why, v == never, p.amount)
+			}
+		}
+		for _, p := range l.owed {
+			_, rule, why := e.patientRule(l, p.adj, false)
+			legal += p.amount
+			lines = append(lines, StatementLine{l.l.TripID, l.l.LineID, p.amount, why})
+			_ = rule
+		}
+		for _, p := range l.denied {
+			if p.adj.Group == "PR" {
+				v, rule, why := e.patientRule(l, p.adj, false)
+				note(rule, why, v == never, p.amount)
+			}
+		}
+		if len(c.Coverages) == 0 {
+			day, found, none := e.trip[l.l.TripID].ServiceDate, false, false
+			for _, d := range e.trip[l.l.TripID].Documents {
+				if d.Kind == "eligibility" && d.Date >= day {
+					none = none || d.NoCoverageFound
+					found = found || d.PayerID != "" && within(day, d.From, d.To) && !d.NoCoverageFound
+				}
+			}
+			p := e.patient[c.PatientID]
+			switch {
+			case e.protected(p, "medicaid", day), e.protected(p, "workers_comp", day):
+				note("other_coverage", "the patient has coverage that must be billed instead", true, l.none)
+				waiting += l.none
+			case found || !none:
+				note("coverage_not_checked", "a self-pay bill needs a coverage search that found nothing", false, l.none)
+				waiting += l.none
+			default:
+				legal += l.none
+				lines = append(lines, StatementLine{l.l.TripID, l.l.LineID, l.none, "no coverage was active on the trip date"})
+				l.none = 0
+			}
+		}
+	}
+	netPaid := patientPaid - patientRefund
+	due := max(0, legal-netPaid)
+
+	var waits [][2]string
+	wait := func(rule, why string) { waits = append(waits, [2]string{rule, why}) }
+	var none int64
+	for _, l := range s.lines {
+		none += l.none
+	}
+	if none > 0 && len(c.Coverages) > 0 {
+		wait("payer_not_finished", "a payer has not answered every line")
+	}
+	if !payersDone {
+		wait("next_payer_first", "another payer comes before the patient")
+	}
+	if denied > 0 {
+		wait("denial_open", "part of the claim is denied and still being worked")
+	}
+	if n, any := e.heldOn(c.ClaimID); any {
+		wait("money_held", fmt.Sprintf("%s from a payer is held on this claim", dollars(n)))
+	}
+	if tooMuchShare {
+		wait("share_too_high", "the payer put more on the patient than the plan allows")
+	}
+	for _, l := range s.lines {
+		for i, a := range l.active {
+			if a != nil && !e.trust(c, a.trace, c.Coverages[i].PayerID) {
+				wait("payment_not_confirmed", "the payment behind this answer does not match the bank yet")
+			}
+		}
+	}
+	waits = append(waits, e.patientHolds(c)...)
+
+	settled := none == 0 && payersDone && denied == 0
+	patientCredit := max(0, netPaid-legal)
+	if patientCredit > 0 {
+		cr := Credit{AgencyID: c.AgencyID, ClaimID: c.ClaimID, Owner: "patient", AmountCents: patientCredit, Status: "waiting_on_payer", Why: fmt.Sprintf("the patient paid %s and owes %s", dollars(netPaid), dollars(legal))}
+		if settled {
+			cr.Status = "refund_proposed"
+			e.propose(Proposal{Type: "refund", AgencyID: c.AgencyID, ClaimID: c.ClaimID, AmountCents: patientCredit, Party: "patient", Subject: "patient_credit:" + c.ClaimID, Why: cr.Why})
+		}
+		e.out.Credits = append(e.out.Credits, cr)
+	}
+	payerCredit := e.payerCredits(s, payerRefund)
+
+	// Amounts nobody can be billed for, once every payer is done.
+	var off int64
+	if blocked > 0 && payersDone && none == 0 && denied == 0 {
+		subject := "patient_share:" + c.ClaimID
+		if a := e.action(subject, "write_off"); a != nil && a.Status == "approved" {
+			off += min(blocked, a.AmountCents)
+		}
+		if rest := blocked - off; rest > 0 {
+			e.propose(Proposal{Type: "write_off", AgencyID: c.AgencyID, ClaimID: c.ClaimID, AmountCents: rest, Subject: subject, Why: "every payer has answered and the patient cannot be billed for this share"})
+		}
+	}
+	for _, d := range denials {
+		off += d.off
+	}
+	for _, k := range sortedKeys(rules) {
+		n := *rules[k]
+		e.out.NotBilled = append(e.out.NotBilled, n)
+	}
+	if due > 0 {
+		if len(waits) == 0 {
+			p := e.patient[c.PatientID]
+			to := p.GuarantorName
+			if to == "" {
+				to = p.FirstName + " " + p.LastName
+			}
+			sid := id("stm", c.ClaimID, fmt.Sprint(due))
+			e.out.Statements = append(e.out.Statements, Statement{StatementID: sid, AgencyID: c.AgencyID, ClaimID: c.ClaimID, PatientID: c.PatientID, BillTo: to, AmountCents: due, Lines: lines, PatientPaidCents: netPaid, PreparedOn: e.prepared(sid), Status: "prepared"})
+		} else {
+			seen := map[string]bool{}
+			for _, w := range waits {
+				if !seen[w[0]] {
+					seen[w[0]] = true
+					e.out.NotBilled = append(e.out.NotBilled, NotBilled{AgencyID: c.AgencyID, ClaimID: c.ClaimID, PatientID: c.PatientID, AmountCents: due, Rule: w[0], Why: w[1]})
+				}
+			}
+		}
+	}
+
+	for _, l := range s.lines {
+		acct.ContractualCents += l.contractual
+	}
+	acct.PayerPaidCents = s.pays - payerRefund
+	acct.PayerCreditCents = payerCredit
+	acct.PatientPaidCents = netPaid
+	acct.PatientCreditCents = patientCredit
+	acct.OpenPayerCents = none
+	if len(c.Coverages) == 0 {
+		acct.OpenPayerCents = 0
+	}
+	acct.WrittenOffCents = off
+	var deniedOff int64
+	for _, d := range denials {
+		deniedOff += d.off
+	}
+	acct.OpenDeniedCents = denied
+	acct.OpenPatientCents = due + blocked - (off - deniedOff) + waiting
+	switch {
+	case payerCredit > 0 || patientCredit > 0:
+		acct.Next = "refund_review"
+	case acct.OpenDeniedCents > 0:
+		acct.Next = "work_denial"
+	case acct.OpenPayerCents > 0:
+		acct.Next = "wait_for_payer"
+	case !payersDone:
+		acct.Next = "bill_next_payer"
+	case due > 0 && len(waits) == 0:
+		acct.Next = "bill_patient"
+	case acct.OpenPatientCents > 0:
+		acct.Next = "person_review"
+	default:
+		acct.Next = "done"
+	}
+	e.out.Claims = append(e.out.Claims, acct)
+}
+
+// payerCredits reports cash a payer sent twice, or two payers both paying first.
+func (e *engine) payerCredits(s *claimState, refunded int64) (left int64) {
+	by := map[string]int64{}
+	why := map[string]string{}
+	for _, l := range s.lines {
+		for p, n := range l.dup {
+			by[p] += n
+			why[p] = "this payer paid the same service twice"
+		}
+		if l.over > 0 {
+			p := s.c.Coverages[l.last].PayerID
+			by[p] += l.over
+			if why[p] == "" {
+				why[p] = "the payers together paid more than the allowed amount"
+			}
+		}
+	}
+	for _, a := range e.st.Actions {
+		if a.ClaimID == s.c.ClaimID && a.Type == "refund" && a.Status == "approved" && a.Party != "patient" {
+			by[a.Party] -= a.AmountCents
+		}
+	}
+	for _, p := range sortedKeys(by) {
+		n := by[p]
+		left += n
+		if n < 0 {
+			e.flag(Exception{Code: "refunded_and_taken_back", AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, AmountCents: n, Why: "a refund was approved and the payer also took the money back"})
+		}
+		if n <= 0 {
+			continue
+		}
+		e.out.Credits = append(e.out.Credits, Credit{AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, Owner: p, AmountCents: n, Why: why[p], Status: "refund_proposed"})
+		e.propose(Proposal{Type: "refund", AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, AmountCents: n, Party: p, Subject: "payer_credit:" + s.c.ClaimID + ":" + p, Why: why[p]})
+	}
+	return left
+}
+
+// nextPayer prepares the claim to the second or third payer. It returns true
+// when no payer is left ahead of the patient.
+func (e *engine) nextPayer(s *claimState, deniedOpen bool) bool {
+	c := s.c
+	if len(c.Coverages) == 0 {
+		return true
+	}
+	var remaining int64
+	last := s.last
+	for _, l := range s.lines {
+		remaining += total(l.share) + total(l.owed)
+		if l.last < s.last {
+			last = min(last, l.last)
+		}
+	}
+	if s.last < 0 || last < 0 {
+		return false
+	}
+	for _, l := range s.lines { // a later payer answered before an earlier one
+		for i := 0; i < l.last; i++ {
+			if l.active[i] == nil {
+				e.flag(Exception{Code: "payers_out_of_order", AgencyID: c.AgencyID, ClaimID: c.ClaimID, Why: "a later payer answered before an earlier one"})
+				return false
+			}
+		}
+	}
+	if remaining == 0 {
+		return true
+	}
+	next := last + 1
+	if next >= len(c.Coverages) {
+		return true
+	}
+	if _, held := e.heldOn(c.ClaimID); held || deniedOpen || last != s.last {
+		return false
+	}
+	crossed := false
+	for _, l := range s.lines {
+		a := l.active[last]
+		crossed = crossed || a.status == "19" || a.status == "20" || a.status == "21"
+	}
+	v := c.Coverages[next]
+	if crossed || v.SubmittedOn != "" {
+		return false // already with the next payer
+	}
+	doc := NextPayerClaim{AgencyID: c.AgencyID, ClaimID: c.ClaimID, PayerID: v.PayerID, MemberID: v.MemberID, Order: next + 1, ChargeCents: c.charge(), RemainingCents: remaining, Status: "prepared"}
+	newest := ""
+	for i := 0; i <= last; i++ {
+		pp := PriorPayer{PayerID: c.Coverages[i].PayerID}
+		for _, l := range s.lines {
+			a := l.active[i]
+			if a == nil {
+				continue
+			}
+			pp.PaidCents += a.paid
+			pp.Date = max(pp.Date, a.date)
+			pp.Lines = append(pp.Lines, PriorLine{l.l.LineID, a.paid, a.adjs})
+		}
+		newest = max(newest, pp.Date)
+		doc.PriorPayers = append(doc.PriorPayers, pp)
+	}
+	if n := e.payer[v.PayerID].FilingDays; n > 0 {
+		doc.SendBy = addDays(newest, n)
+	}
+	doc.NextPayerClaimID = id("nxt", c.ClaimID, v.PayerID, newest, fmt.Sprint(remaining))
+	doc.PreparedOn = e.prepared(doc.NextPayerClaimID)
+	e.out.NextPayerClaims = append(e.out.NextPayerClaims, doc)
+	return false
+}
+
+func (e *engine) missing(s *claimState) {
+	c := s.c
+	if _, held := e.heldOn(c.ClaimID); held {
+		return
+	}
+	for i, v := range c.Coverages {
+		p := e.payer[v.PayerID]
+		var quiet, answered []*lineState
+		sent, crossed := v.SubmittedOn, false
+		for _, l := range s.lines {
+			if l.active[i] != nil {
+				answered = append(answered, l)
+			} else {
+				quiet = append(quiet, l)
+			}
+			if i > 0 && l.active[i-1] != nil {
+				if a := l.active[i-1]; a.status == "19" || a.status == "20" || a.status == "21" {
+					crossed = true
+					if sent == "" {
+						sent = a.date
+					}
+				}
+			}
+		}
+		if len(quiet) == 0 {
+			continue
+		}
+		var n int64
+		trip := quiet[0].l.TripID
+		for _, l := range quiet {
+			if i == 0 {
+				n += l.l.ChargeCents
+			} else {
+				n += total(l.share) + total(l.owed)
+			}
+		}
+		age := daysBetween(sent, e.in.AsOf)
+		if len(answered) > 0 {
+			if n > 0 {
+				e.out.Missing = append(e.out.Missing, MissingPayment{Kind: "line_not_answered", AgencyID: c.AgencyID, ClaimID: c.ClaimID, TripID: trip, PayerID: v.PayerID, AmountCents: n, DaysOld: age, Why: fmt.Sprintf("%s answered %d of %d lines", p.Name, len(answered), len(s.lines))})
+			}
+			continue
+		}
+		if sent == "" || n == 0 || age <= p.PayDays {
+			continue
+		}
+		why := fmt.Sprintf("%s has not answered in %d days; it usually takes %d", p.Name, age, p.PayDays)
+		if crossed && v.SubmittedOn == "" {
+			why += ". The first payer says it forwarded this claim"
+		}
+		if r := e.trip[trip].RoundTripID; r != "" {
+			for _, o := range e.round[r] {
+				if o != c && len(e.byClaim[o.ClaimID]) > 0 {
+					why += fmt.Sprintf(". The other leg, claim %s, was answered", o.ClaimID)
+				}
+			}
+		}
+		e.out.Missing = append(e.out.Missing, MissingPayment{Kind: "no_answer", AgencyID: c.AgencyID, ClaimID: c.ClaimID, TripID: trip, PayerID: v.PayerID, AmountCents: n, DaysOld: age, Why: why})
+	}
+}
+
+// underpaid compares each payer's payment with the contract. It returns true
+// when the payer put more on the patient than the plan allows.
+func (e *engine) underpaid(s *claimState) (tooMuch bool) {
+	c := s.c
+	for i, v := range c.Coverages {
+		p := e.payer[v.PayerID]
+		var expected, paid, tol int64
+		var kinds, trips []string
+		var ct *Contract
+		var excess int64
+		trace := ""
+		for _, l := range s.lines {
+			a := l.active[i]
+			t := e.trip[l.l.TripID]
+			if a == nil || a.sum("denied") != 0 || a.paid == 0 && a.sum("share") == 0 && a.sum("prior_payer") == 0 {
+				continue
+			}
+			k := e.contract(p, c.AgencyID, t.ServiceDate)
+			if k == nil {
+				continue
+			}
+			share := a.sum("share")
+			var want int64
+			if a.sum("prior_payer") != 0 || i > 0 && l.active[0] != nil && l.active[0].paid > 0 {
+				if k.Method != "patient_share" || i == 0 || l.active[i-1] == nil {
+					continue
+				}
+				for _, x := range l.active[i-1].adjs {
+					if x.Group == "PR" && (x.Reason == "2" || x.Reason == "3") {
+						want += percent(x.AmountCents, k.PercentBps)
+					}
+				}
+				if a.paid < want {
+					kinds = addOnce(kinds, "patient_share_not_covered")
+				}
+			} else {
+				allowed, ok := e.allowed(k, s, l, t)
+				if !ok {
+					continue
+				}
+				if k.CoinsuranceBps > 0 {
+					var coins int64
+					for _, x := range a.adjs {
+						if x.Group == "PR" && x.Reason == "2" {
+							coins += x.AmountCents
+						}
+					}
+					if lim := percent(allowed, k.CoinsuranceBps) + 1; coins > lim {
+						excess += coins - lim
+						share -= coins - lim
+						kinds = addOnce(kinds, "patient_share_too_high")
+					}
+				}
+				base := max(0, allowed-share)
+				seq := percent(base, k.SequestrationBps)
+				want = base - seq
+				var took int64
+				for _, x := range a.adjs {
+					if x.Group != "PR" && x.Reason == "253" {
+						took += x.AmountCents
+					}
+				}
+				if a.code != l.l.Code {
+					kinds = addOnce(kinds, "lower_level_paid")
+				} else if a.paid+took+a.sum("share")+1 < allowed {
+					kinds = addOnce(kinds, "below_contract")
+				}
+				if took > seq+1 {
+					kinds = addOnce(kinds, "sequestration_too_high")
+				}
+			}
+			ct, trace = k, a.trace
+			expected += want
+			paid += a.paid
+			tol += e.in.Policy.UnderpaymentToleranceCents
+			trips = addOnce(trips, l.l.TripID)
+		}
+		if ct == nil {
+			continue
+		}
+		if paid-expected > tol {
+			e.flag(Exception{Code: "paid_above_contract", AgencyID: c.AgencyID, ClaimID: c.ClaimID, Trace: trace, AmountCents: paid - expected, Why: fmt.Sprintf("%s paid %s and contract %s gives %s; an overpayment may have to go back", p.Name, dollars(paid), ct.ContractID, dollars(expected))})
+		}
+		if expected-paid <= tol {
+			continue
+		}
+		u := Underpayment{AgencyID: c.AgencyID, ClaimID: c.ClaimID, TripIDs: trips, PayerID: v.PayerID, ContractID: ct.ContractID, Kinds: kinds, ExpectedPaidCents: expected, PaidCents: paid, ShortCents: expected - paid, Status: "open"}
+		if u.Kinds == nil {
+			u.Kinds = []string{"below_contract"}
+		}
+		u.UnderpaymentID = id("und", c.ClaimID, v.PayerID, trace, fmt.Sprint(u.ShortCents))
+		if a := e.action(u.UnderpaymentID, "appeal"); a != nil {
+			u.Status = map[string]string{"approved": "appeal_approved", "rejected": "accepted"}[a.Status]
+		}
+		tooMuch = tooMuch || excess > 0 && u.Status != "accepted"
+		e.out.Underpayments = append(e.out.Underpayments, u)
+		if u.Status != "accepted" {
+			e.appealShort(s, i, u)
+		}
+	}
+	return
+}
+
+func (e *engine) allowed(k *Contract, s *claimState, l *lineState, t *Trip) (int64, bool) {
+	switch k.Method {
+	case "percent_of_charge":
+		return percent(l.l.ChargeCents, k.PercentBps), true
+	case "fee_schedule":
+		rate, ok := k.RatesCents[l.l.Code]
+		if !ok {
+			return 0, false
+		}
+		n := tenths(rate, l.l.UnitsTenths)
+		if k.DialysisCutBps > 0 && strings.ContainsAny(t.OriginType+t.DestinationType, "GJ") {
+			for _, o := range s.lines {
+				if o.l.TripID == t.TripID && o.l.Code == "A0428" {
+					n = percent(n, 10000-k.DialysisCutBps)
+					break
+				}
+			}
+		}
+		return min(n, l.l.ChargeCents), true
+	}
+	return 0, false
+}
+
+func (e *engine) takebacks() {
+	type key struct{ trace, claim, payer string }
+	net, first := map[key]int64{}, map[key]Posting{}
+	var order []key
+	reversed := map[string]bool{} // claim|payer
+	for _, p := range e.st.Postings {
+		k := key{p.Trace, p.ClaimID, p.PayerID}
+		if _, ok := first[k]; !ok {
+			first[k] = p
+			order = append(order, k)
+		}
+		net[k] += p.PaidCents
+		if p.Reverses != "" {
+			reversed[p.ClaimID+"|"+p.PayerID] = true
+		}
+	}
+	for _, k := range order {
+		if net[k] >= 0 {
+			continue
+		}
+		p := first[k]
+		t := Takeback{TakebackID: id("tkb", k.trace, k.claim, k.payer), AgencyID: p.AgencyID, ClaimID: k.claim, PayerID: k.payer, Trace: k.trace, Date: p.Date, Kind: "reversed", AmountCents: -net[k], Why: "the payer reversed a payment and did not replace all of it"}
+		var still int64
+		c := e.claim[k.claim]
+		if i, _ := c.coverage(k.payer); i >= 0 {
+			for _, l := range e.state(c).lines {
+				if l.active[i] != nil {
+					still += l.active[i].paid
+				}
+			}
+		}
+		if still >= -net[k] {
+			t.Kind, t.Why = "duplicate_recovered", "the payer took back a second payment; the first one stands"
+		} else if n := e.payer[k.payer].TakebackDisputeDays; n > 0 {
+			t.RespondBy = addDays(p.Date, n)
+		}
+		e.out.Takebacks = append(e.out.Takebacks, t)
+	}
+	for _, r := range e.st.Payments {
+		by := map[string]int64{}
+		for _, a := range r.Provider {
+			if a.Code == "WO" || a.Code == "72" || a.Code == "B2" {
+				by[a.Reference] += a.AmountCents
+			}
+			if a.Meaning == "unrecognized" {
+				e.flag(Exception{Code: "unknown_provider_adjustment", AgencyID: r.AgencyID, FileName: r.FileName, Trace: r.Trace, AmountCents: a.AmountCents, Why: fmt.Sprintf("adjustment code %q is not recognized", a.Code)})
+			}
+		}
+		for _, ref := range sortedKeys(by) {
+			if by[ref] <= 0 {
+				continue
+			}
+			claim := e.claimByReference(r.AgencyID, r.PayerID, ref)
+			if claim != "" && reversed[claim+"|"+r.PayerID] {
+				continue // the reversal already lowered the claim; this only collects the cash
+			}
+			t := Takeback{TakebackID: id("tkb", r.PaymentID, ref), AgencyID: r.AgencyID, ClaimID: claim, PayerID: r.PayerID, Trace: r.Trace, Date: r.Date, Kind: "withheld_without_reversal", AmountCents: by[ref], Why: fmt.Sprintf("the payer withheld %s under reference %q and sent no reversal, so no claim was lowered", dollars(by[ref]), ref)}
+			if n := e.payer[r.PayerID].TakebackDisputeDays; n > 0 {
+				t.RespondBy = addDays(r.Date, n)
+			}
+			e.out.Takebacks = append(e.out.Takebacks, t)
+		}
+	}
+	sort.SliceStable(e.out.Takebacks, func(a, b int) bool { return e.out.Takebacks[a].Date < e.out.Takebacks[b].Date })
+}

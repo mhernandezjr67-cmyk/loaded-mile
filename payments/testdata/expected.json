@@ -1,0 +1,6190 @@
+[
+ {
+  "scenario": "patient-share",
+  "file_name": "001-patient-share.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 89260,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00001",
+    "payer_paid_cents": 89260,
+    "statement_cents": 22315
+   }
+  ]
+ },
+ {
+  "scenario": "second-payer",
+  "file_name": "002-second-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 43912,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00002",
+    "payer_paid_cents": 43912,
+    "statement_cents": 0,
+    "next_payer": "SUP"
+   }
+  ]
+ },
+ {
+  "scenario": "crossed-over",
+  "file_name": "003-crossed-over.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 46618,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00003",
+    "payer_paid_cents": 46618,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "first-of-two",
+  "file_name": "004-first-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 56118,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "second-of-two",
+  "file_name": "005-second-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 14315,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00004",
+    "payer_paid_cents": 70433,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "qmb",
+  "file_name": "006-qmb.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 52031,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00005",
+    "payer_paid_cents": 52031,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "medicaid-copay",
+  "file_name": "007-medicaid-copay.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 41086,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00006",
+    "payer_paid_cents": 41086,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-merged",
+  "file_name": "008-round-trip-merged.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 48221,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00007",
+    "payer_paid_cents": 48221,
+    "statement_cents": 12301,
+    "trip_paid_cents": {
+     "T00007": 17436,
+     "T00008": 17436
+    }
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-two-claims",
+  "file_name": "009-round-trip-two-claims.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 74948,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00009",
+    "payer_paid_cents": 36093,
+    "statement_cents": 9024
+   },
+   {
+    "claim_id": "LM00010",
+    "payer_paid_cents": 38855,
+    "statement_cents": 9714
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-appeal",
+  "file_name": "010-necessity-appeal.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00011",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-no-case",
+  "file_name": "011-necessity-no-case.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00012",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-patient-named",
+  "file_name": "012-necessity-patient-named.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00013",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "gather_records"
+   }
+  ]
+ },
+ {
+  "scenario": "authorization-found",
+  "file_name": "013-authorization-found.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00014",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "authorization",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "late-with-proof",
+  "file_name": "014-late-with-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00015",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "late-no-proof",
+  "file_name": "015-late-no-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00016",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "wrong-payer",
+  "file_name": "016-wrong-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00017",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "wrong_payer",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "underpaid",
+  "file_name": "017-underpaid.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 93198,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00018",
+    "payer_paid_cents": 93198,
+    "statement_cents": 23925,
+    "short_cents": 2500
+   }
+  ]
+ },
+ {
+  "scenario": "lower-level",
+  "file_name": "018-lower-level.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 49211,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00019",
+    "payer_paid_cents": 49211,
+    "statement_cents": 12303,
+    "short_cents": 8664
+   }
+  ]
+ },
+ {
+  "scenario": "paid-then-reversed",
+  "file_name": "019-paid-then-reversed.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 50933,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "takeback",
+  "file_name": "020-takeback.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": -4399,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00020",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "takeback_cents": 50933
+   },
+   {
+    "claim_id": "LM00021",
+    "payer_paid_cents": 46534,
+    "statement_cents": 11871
+   }
+  ]
+ },
+ {
+  "scenario": "withheld",
+  "file_name": "021-withheld.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 91115,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00022",
+    "payer_paid_cents": 91115,
+    "statement_cents": 22779
+   }
+  ]
+ },
+ {
+  "scenario": "paid-once",
+  "file_name": "022-paid-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 70353,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "paid-twice",
+  "file_name": "023-paid-twice.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 70353,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00023",
+    "payer_paid_cents": 140706,
+    "statement_cents": 17588,
+    "refund_to": "COM",
+    "refund_cents": 70353
+   }
+  ]
+ },
+ {
+  "scenario": "sent-once",
+  "file_name": "024-sent-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 48838,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00024",
+    "payer_paid_cents": 48838,
+    "statement_cents": 12210
+   }
+  ]
+ },
+ {
+  "scenario": "sent-again",
+  "file_name": "025-sent-again.835",
+  "broken": false,
+  "file_status": "nothing_new",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "two-payments",
+  "file_name": "026-two-payments.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced",
+   "balanced"
+  ],
+  "posted_cents": 96738,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00025",
+    "payer_paid_cents": 50568,
+    "statement_cents": 12900
+   },
+   {
+    "claim_id": "LM00026",
+    "payer_paid_cents": 46170,
+    "statement_cents": 11777
+   }
+  ]
+ },
+ {
+  "scenario": "no-deposit",
+  "file_name": "027-no-deposit.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "waiting_for_deposit"
+  ],
+  "posted_cents": 65770,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00027",
+    "payer_paid_cents": 65770,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "one-cent-short",
+  "file_name": "028-one-cent-short.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 69807,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00028",
+    "payer_paid_cents": 69807,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "bad-line",
+  "file_name": "029-bad-line.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 159722,
+  "held_cents": 16805,
+  "claims": [
+   {
+    "claim_id": "LM00029",
+    "payer_paid_cents": 57040,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00030",
+    "payer_paid_cents": 102682,
+    "statement_cents": 25670
+   }
+  ]
+ },
+ {
+  "scenario": "line-off-a-cent",
+  "file_name": "030-line-off-a-cent.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 94170,
+  "held_cents": 57040,
+  "claims": [
+   {
+    "claim_id": "LM00031",
+    "payer_paid_cents": 4146,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00032",
+    "payer_paid_cents": 90024,
+    "statement_cents": 22506
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-claim",
+  "file_name": "031-unknown-claim.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 98099,
+  "held_cents": 69262,
+  "claims": [
+   {
+    "claim_id": "LM00033",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00034",
+    "payer_paid_cents": 98099,
+    "statement_cents": 24525
+   }
+  ]
+ },
+ {
+  "scenario": "number-lost",
+  "file_name": "032-number-lost.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 162777,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00035",
+    "payer_paid_cents": 77336,
+    "statement_cents": 19334
+   },
+   {
+    "claim_id": "LM00036",
+    "payer_paid_cents": 85441,
+    "statement_cents": 21360
+   }
+  ]
+ },
+ {
+  "scenario": "other-person",
+  "file_name": "033-other-person.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 93516,
+  "held_cents": 64678,
+  "claims": [
+   {
+    "claim_id": "LM00037",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00038",
+    "payer_paid_cents": 93516,
+    "statement_cents": 23379
+   }
+  ]
+ },
+ {
+  "scenario": "other-agency",
+  "file_name": "034-other-agency.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 174344,
+  "held_cents": 80828,
+  "claims": [
+   {
+    "claim_id": "LM00039",
+    "payer_paid_cents": 72754,
+    "statement_cents": 18188
+   },
+   {
+    "claim_id": "LM00040",
+    "payer_paid_cents": 101590,
+    "statement_cents": 25398
+   },
+   {
+    "claim_id": "LM00041",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off",
+  "file_name": "035-cut-off.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 64133,
+  "held_cents": 92970,
+  "claims": [
+   {
+    "claim_id": "LM00042",
+    "payer_paid_cents": 64133,
+    "statement_cents": 16033
+   },
+   {
+    "claim_id": "LM00043",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off-first-try",
+  "file_name": "036-cut-off-first-try.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": null,
+  "posted_cents": 72208,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "whole-second-try",
+  "file_name": "037-whole-second-try.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 101045,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00044",
+    "payer_paid_cents": 72208,
+    "statement_cents": 18052
+   },
+   {
+    "claim_id": "LM00045",
+    "payer_paid_cents": 101045,
+    "statement_cents": 25261
+   }
+  ]
+ },
+ {
+  "scenario": "total-wrong",
+  "file_name": "038-total-wrong.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 168669,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00046",
+    "payer_paid_cents": 80282,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00047",
+    "payer_paid_cents": 88387,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "count-wrong",
+  "file_name": "039-count-wrong.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 164087,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00048",
+    "payer_paid_cents": 67625,
+    "statement_cents": 16906
+   },
+   {
+    "claim_id": "LM00049",
+    "payer_paid_cents": 96462,
+    "statement_cents": 24116
+   }
+  ]
+ },
+ {
+  "scenario": "empty",
+  "file_name": "040-empty.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00050",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-file-not-payment",
+  "file_name": "041-claim-file-not-payment.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00052",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "amount-unreadable",
+  "file_name": "042-amount-unreadable.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00054",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "no-trace",
+  "file_name": "043-no-trace.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00056",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-payer",
+  "file_name": "044-unknown-payer.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00058",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-agency",
+  "file_name": "045-unknown-agency.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00060",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-header-damaged",
+  "file_name": "046-claim-header-damaged.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 61950,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00062",
+    "payer_paid_cents": 61950,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00063",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "patient-share",
+  "file_name": "047-patient-share.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 94826,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00064",
+    "payer_paid_cents": 94826,
+    "statement_cents": 23706
+   }
+  ]
+ },
+ {
+  "scenario": "second-payer",
+  "file_name": "048-second-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 47642,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00065",
+    "payer_paid_cents": 47642,
+    "statement_cents": 0,
+    "next_payer": "SUP"
+   }
+  ]
+ },
+ {
+  "scenario": "crossed-over",
+  "file_name": "049-crossed-over.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 50349,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00066",
+    "payer_paid_cents": 50349,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "first-of-two",
+  "file_name": "050-first-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 45950,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "second-of-two",
+  "file_name": "051-second-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 11721,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00067",
+    "payer_paid_cents": 57671,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "qmb",
+  "file_name": "052-qmb.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 41863,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00068",
+    "payer_paid_cents": 41863,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "medicaid-copay",
+  "file_name": "053-medicaid-copay.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 45054,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00069",
+    "payer_paid_cents": 45054,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-merged",
+  "file_name": "054-round-trip-merged.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 53965,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00070",
+    "payer_paid_cents": 53965,
+    "statement_cents": 13767,
+    "trip_paid_cents": {
+     "T00070": 17436,
+     "T00071": 17436
+    }
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-two-claims",
+  "file_name": "055-round-trip-two-claims.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 54199,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00072",
+    "payer_paid_cents": 25719,
+    "statement_cents": 6430
+   },
+   {
+    "claim_id": "LM00073",
+    "payer_paid_cents": 28480,
+    "statement_cents": 7121
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-appeal",
+  "file_name": "056-necessity-appeal.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00074",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-no-case",
+  "file_name": "057-necessity-no-case.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00075",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-patient-named",
+  "file_name": "058-necessity-patient-named.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00076",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "gather_records"
+   }
+  ]
+ },
+ {
+  "scenario": "authorization-found",
+  "file_name": "059-authorization-found.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00077",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "authorization",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "late-with-proof",
+  "file_name": "060-late-with-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00078",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "late-no-proof",
+  "file_name": "061-late-no-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00079",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "wrong-payer",
+  "file_name": "062-wrong-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00080",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "wrong_payer",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "underpaid",
+  "file_name": "063-underpaid.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 98763,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00081",
+    "payer_paid_cents": 98763,
+    "statement_cents": 25316,
+    "short_cents": 2500
+   }
+  ]
+ },
+ {
+  "scenario": "lower-level",
+  "file_name": "064-lower-level.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 53018,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00082",
+    "payer_paid_cents": 53018,
+    "statement_cents": 13255,
+    "short_cents": 8664
+   }
+  ]
+ },
+ {
+  "scenario": "paid-then-reversed",
+  "file_name": "065-paid-then-reversed.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 40766,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "takeback",
+  "file_name": "066-takeback.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 9500,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00083",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "takeback_cents": 40766
+   },
+   {
+    "claim_id": "LM00084",
+    "payer_paid_cents": 50266,
+    "statement_cents": 12822
+   }
+  ]
+ },
+ {
+  "scenario": "withheld",
+  "file_name": "067-withheld.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 96680,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00085",
+    "payer_paid_cents": 96680,
+    "statement_cents": 24170
+   }
+  ]
+ },
+ {
+  "scenario": "paid-once",
+  "file_name": "068-paid-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 75918,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "paid-twice",
+  "file_name": "069-paid-twice.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 75918,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00086",
+    "payer_paid_cents": 151836,
+    "statement_cents": 18979,
+    "refund_to": "COM",
+    "refund_cents": 75918
+   }
+  ]
+ },
+ {
+  "scenario": "sent-once",
+  "file_name": "070-sent-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 52644,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00087",
+    "payer_paid_cents": 52644,
+    "statement_cents": 13162
+   }
+  ]
+ },
+ {
+  "scenario": "sent-again",
+  "file_name": "071-sent-again.835",
+  "broken": false,
+  "file_status": "nothing_new",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "two-payments",
+  "file_name": "072-two-payments.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced",
+   "balanced"
+  ],
+  "posted_cents": 90300,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00088",
+    "payer_paid_cents": 40400,
+    "statement_cents": 10307
+   },
+   {
+    "claim_id": "LM00089",
+    "payer_paid_cents": 49900,
+    "statement_cents": 12729
+   }
+  ]
+ },
+ {
+  "scenario": "no-deposit",
+  "file_name": "073-no-deposit.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "waiting_for_deposit"
+  ],
+  "posted_cents": 71334,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00090",
+    "payer_paid_cents": 71334,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "one-cent-short",
+  "file_name": "074-one-cent-short.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 75372,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00091",
+    "payer_paid_cents": 75372,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "bad-line",
+  "file_name": "075-bad-line.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 144554,
+  "held_cents": 22370,
+  "claims": [
+   {
+    "claim_id": "LM00092",
+    "payer_paid_cents": 57040,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00093",
+    "payer_paid_cents": 87514,
+    "statement_cents": 21879
+   }
+  ]
+ },
+ {
+  "scenario": "line-off-a-cent",
+  "file_name": "076-line-off-a-cent.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 105301,
+  "held_cents": 57040,
+  "claims": [
+   {
+    "claim_id": "LM00094",
+    "payer_paid_cents": 9712,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00095",
+    "payer_paid_cents": 95589,
+    "statement_cents": 23897
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-claim",
+  "file_name": "077-unknown-claim.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 103664,
+  "held_cents": 74826,
+  "claims": [
+   {
+    "claim_id": "LM00096",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00097",
+    "payer_paid_cents": 103664,
+    "statement_cents": 25916
+   }
+  ]
+ },
+ {
+  "scenario": "number-lost",
+  "file_name": "078-number-lost.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 153175,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00098",
+    "payer_paid_cents": 62169,
+    "statement_cents": 15542
+   },
+   {
+    "claim_id": "LM00099",
+    "payer_paid_cents": 91006,
+    "statement_cents": 22752
+   }
+  ]
+ },
+ {
+  "scenario": "other-person",
+  "file_name": "079-other-person.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 99081,
+  "held_cents": 70243,
+  "claims": [
+   {
+    "claim_id": "LM00100",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00101",
+    "payer_paid_cents": 99081,
+    "statement_cents": 24770
+   }
+  ]
+ },
+ {
+  "scenario": "other-agency",
+  "file_name": "080-other-agency.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 164741,
+  "held_cents": 65661,
+  "claims": [
+   {
+    "claim_id": "LM00102",
+    "payer_paid_cents": 78318,
+    "statement_cents": 19580
+   },
+   {
+    "claim_id": "LM00103",
+    "payer_paid_cents": 86423,
+    "statement_cents": 21606
+   },
+   {
+    "claim_id": "LM00104",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off",
+  "file_name": "081-cut-off.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 69698,
+  "held_cents": 98535,
+  "claims": [
+   {
+    "claim_id": "LM00105",
+    "payer_paid_cents": 69698,
+    "statement_cents": 17424
+   },
+   {
+    "claim_id": "LM00106",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off-first-try",
+  "file_name": "082-cut-off-first-try.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": null,
+  "posted_cents": 77773,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "whole-second-try",
+  "file_name": "083-whole-second-try.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 85878,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00107",
+    "payer_paid_cents": 77773,
+    "statement_cents": 19443
+   },
+   {
+    "claim_id": "LM00108",
+    "payer_paid_cents": 85878,
+    "statement_cents": 21469
+   }
+  ]
+ },
+ {
+  "scenario": "total-wrong",
+  "file_name": "084-total-wrong.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 159067,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00109",
+    "payer_paid_cents": 65115,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00110",
+    "payer_paid_cents": 93952,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "count-wrong",
+  "file_name": "085-count-wrong.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 175217,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00111",
+    "payer_paid_cents": 73190,
+    "statement_cents": 18297
+   },
+   {
+    "claim_id": "LM00112",
+    "payer_paid_cents": 102027,
+    "statement_cents": 25507
+   }
+  ]
+ },
+ {
+  "scenario": "not-edi",
+  "file_name": "086-not-edi.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00113",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-file-not-payment",
+  "file_name": "087-claim-file-not-payment.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00115",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "amount-unreadable",
+  "file_name": "088-amount-unreadable.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00117",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "no-trace",
+  "file_name": "089-no-trace.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00119",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-payer",
+  "file_name": "090-unknown-payer.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00121",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-agency",
+  "file_name": "091-unknown-agency.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00123",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-header-damaged",
+  "file_name": "092-claim-header-damaged.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 67515,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00125",
+    "payer_paid_cents": 67515,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00126",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "patient-share",
+  "file_name": "093-patient-share.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 100390,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00127",
+    "payer_paid_cents": 100390,
+    "statement_cents": 25098
+   }
+  ]
+ },
+ {
+  "scenario": "second-payer",
+  "file_name": "094-second-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 51372,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00128",
+    "payer_paid_cents": 51372,
+    "statement_cents": 0,
+    "next_payer": "SUP"
+   }
+  ]
+ },
+ {
+  "scenario": "crossed-over",
+  "file_name": "095-crossed-over.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 40180,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00129",
+    "payer_paid_cents": 40180,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "first-of-two",
+  "file_name": "096-first-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 49680,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "second-of-two",
+  "file_name": "097-second-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 12673,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00130",
+    "payer_paid_cents": 62353,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "qmb",
+  "file_name": "098-qmb.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 45594,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00131",
+    "payer_paid_cents": 45594,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "medicaid-copay",
+  "file_name": "099-medicaid-copay.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 49022,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00132",
+    "payer_paid_cents": 49022,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-merged",
+  "file_name": "100-round-trip-merged.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 49010,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00133",
+    "payer_paid_cents": 49010,
+    "statement_cents": 12502,
+    "trip_paid_cents": {
+     "T00133": 17436,
+     "T00134": 17436
+    }
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-two-claims",
+  "file_name": "101-round-trip-two-claims.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 61812,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00135",
+    "payer_paid_cents": 29525,
+    "statement_cents": 7382
+   },
+   {
+    "claim_id": "LM00136",
+    "payer_paid_cents": 32287,
+    "statement_cents": 8072
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-appeal",
+  "file_name": "102-necessity-appeal.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00137",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-no-case",
+  "file_name": "103-necessity-no-case.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00138",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-patient-named",
+  "file_name": "104-necessity-patient-named.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00139",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "gather_records"
+   }
+  ]
+ },
+ {
+  "scenario": "authorization-found",
+  "file_name": "105-authorization-found.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00140",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "authorization",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "late-with-proof",
+  "file_name": "106-late-with-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00141",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "late-no-proof",
+  "file_name": "107-late-no-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00142",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "wrong-payer",
+  "file_name": "108-wrong-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00143",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "wrong_payer",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "underpaid",
+  "file_name": "109-underpaid.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 83596,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00144",
+    "payer_paid_cents": 83596,
+    "statement_cents": 21524,
+    "short_cents": 2500
+   }
+  ]
+ },
+ {
+  "scenario": "lower-level",
+  "file_name": "110-lower-level.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 42643,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00145",
+    "payer_paid_cents": 42643,
+    "statement_cents": 10661,
+    "short_cents": 8664
+   }
+  ]
+ },
+ {
+  "scenario": "paid-then-reversed",
+  "file_name": "111-paid-then-reversed.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 44496,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "takeback",
+  "file_name": "112-takeback.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 9500,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00146",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "takeback_cents": 44496
+   },
+   {
+    "claim_id": "LM00147",
+    "payer_paid_cents": 53996,
+    "statement_cents": 13774
+   }
+  ]
+ },
+ {
+  "scenario": "withheld",
+  "file_name": "113-withheld.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 102246,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00148",
+    "payer_paid_cents": 102246,
+    "statement_cents": 25561
+   }
+  ]
+ },
+ {
+  "scenario": "paid-once",
+  "file_name": "114-paid-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 60750,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "paid-twice",
+  "file_name": "115-paid-twice.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 60750,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00149",
+    "payer_paid_cents": 121500,
+    "statement_cents": 15188,
+    "refund_to": "COM",
+    "refund_cents": 60750
+   }
+  ]
+ },
+ {
+  "scenario": "sent-once",
+  "file_name": "116-sent-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 42269,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00150",
+    "payer_paid_cents": 42269,
+    "statement_cents": 10568
+   }
+  ]
+ },
+ {
+  "scenario": "sent-again",
+  "file_name": "117-sent-again.835",
+  "broken": false,
+  "file_status": "nothing_new",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "two-payments",
+  "file_name": "118-two-payments.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced",
+   "balanced"
+  ],
+  "posted_cents": 97762,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00151",
+    "payer_paid_cents": 44131,
+    "statement_cents": 11258
+   },
+   {
+    "claim_id": "LM00152",
+    "payer_paid_cents": 53631,
+    "statement_cents": 13681
+   }
+  ]
+ },
+ {
+  "scenario": "no-deposit",
+  "file_name": "119-no-deposit.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "waiting_for_deposit"
+  ],
+  "posted_cents": 76900,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00153",
+    "payer_paid_cents": 76900,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "one-cent-short",
+  "file_name": "120-one-cent-short.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 80938,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00154",
+    "payer_paid_cents": 80938,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "bad-line",
+  "file_name": "121-bad-line.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 150119,
+  "held_cents": 7202,
+  "claims": [
+   {
+    "claim_id": "LM00155",
+    "payer_paid_cents": 57040,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00156",
+    "payer_paid_cents": 93079,
+    "statement_cents": 23270
+   }
+  ]
+ },
+ {
+  "scenario": "line-off-a-cent",
+  "file_name": "122-line-off-a-cent.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 116431,
+  "held_cents": 57040,
+  "claims": [
+   {
+    "claim_id": "LM00157",
+    "payer_paid_cents": 15277,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00158",
+    "payer_paid_cents": 101154,
+    "statement_cents": 25289
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-claim",
+  "file_name": "123-unknown-claim.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 88496,
+  "held_cents": 80392,
+  "claims": [
+   {
+    "claim_id": "LM00159",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00160",
+    "payer_paid_cents": 88496,
+    "statement_cents": 22124
+   }
+  ]
+ },
+ {
+  "scenario": "number-lost",
+  "file_name": "124-number-lost.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 164305,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00161",
+    "payer_paid_cents": 67734,
+    "statement_cents": 16933
+   },
+   {
+    "claim_id": "LM00162",
+    "payer_paid_cents": 96571,
+    "statement_cents": 24143
+   }
+  ]
+ },
+ {
+  "scenario": "other-person",
+  "file_name": "125-other-person.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 104646,
+  "held_cents": 75809,
+  "claims": [
+   {
+    "claim_id": "LM00163",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00164",
+    "payer_paid_cents": 104646,
+    "statement_cents": 26162
+   }
+  ]
+ },
+ {
+  "scenario": "other-agency",
+  "file_name": "126-other-agency.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 155138,
+  "held_cents": 71226,
+  "claims": [
+   {
+    "claim_id": "LM00165",
+    "payer_paid_cents": 63150,
+    "statement_cents": 15788
+   },
+   {
+    "claim_id": "LM00166",
+    "payer_paid_cents": 91988,
+    "statement_cents": 22997
+   },
+   {
+    "claim_id": "LM00167",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off",
+  "file_name": "127-cut-off.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 75263,
+  "held_cents": 104101,
+  "claims": [
+   {
+    "claim_id": "LM00168",
+    "payer_paid_cents": 75263,
+    "statement_cents": 18816
+   },
+   {
+    "claim_id": "LM00169",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off-first-try",
+  "file_name": "128-cut-off-first-try.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": null,
+  "posted_cents": 62605,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "whole-second-try",
+  "file_name": "129-whole-second-try.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 91442,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00170",
+    "payer_paid_cents": 62605,
+    "statement_cents": 15651
+   },
+   {
+    "claim_id": "LM00171",
+    "payer_paid_cents": 91442,
+    "statement_cents": 22861
+   }
+  ]
+ },
+ {
+  "scenario": "total-wrong",
+  "file_name": "130-total-wrong.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 170198,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00172",
+    "payer_paid_cents": 70680,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00173",
+    "payer_paid_cents": 99518,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "count-wrong",
+  "file_name": "131-count-wrong.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 165614,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00174",
+    "payer_paid_cents": 78755,
+    "statement_cents": 19689
+   },
+   {
+    "claim_id": "LM00175",
+    "payer_paid_cents": 86859,
+    "statement_cents": 21715
+   }
+  ]
+ },
+ {
+  "scenario": "no-envelope",
+  "file_name": "132-no-envelope.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00176",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-file-not-payment",
+  "file_name": "133-claim-file-not-payment.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00178",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "amount-unreadable",
+  "file_name": "134-amount-unreadable.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00180",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "no-trace",
+  "file_name": "135-no-trace.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00182",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-payer",
+  "file_name": "136-unknown-payer.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00184",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-agency",
+  "file_name": "137-unknown-agency.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00186",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-header-damaged",
+  "file_name": "138-claim-header-damaged.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 73081,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00188",
+    "payer_paid_cents": 73081,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00189",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "patient-share",
+  "file_name": "139-patient-share.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 85222,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00190",
+    "payer_paid_cents": 85222,
+    "statement_cents": 21306
+   }
+  ]
+ },
+ {
+  "scenario": "second-payer",
+  "file_name": "140-second-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 41204,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00191",
+    "payer_paid_cents": 41204,
+    "statement_cents": 0,
+    "next_payer": "SUP"
+   }
+  ]
+ },
+ {
+  "scenario": "crossed-over",
+  "file_name": "141-crossed-over.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 43912,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00192",
+    "payer_paid_cents": 43912,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "first-of-two",
+  "file_name": "142-first-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 53411,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "second-of-two",
+  "file_name": "143-second-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 13625,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00193",
+    "payer_paid_cents": 67036,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "qmb",
+  "file_name": "144-qmb.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 49325,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00194",
+    "payer_paid_cents": 49325,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "medicaid-copay",
+  "file_name": "145-medicaid-copay.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 52990,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00195",
+    "payer_paid_cents": 52990,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-merged",
+  "file_name": "146-round-trip-merged.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 44053,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00196",
+    "payer_paid_cents": 44053,
+    "statement_cents": 11238,
+    "trip_paid_cents": {
+     "T00196": 17436,
+     "T00197": 17436
+    }
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-two-claims",
+  "file_name": "147-round-trip-two-claims.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 69425,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00198",
+    "payer_paid_cents": 33332,
+    "statement_cents": 8333
+   },
+   {
+    "claim_id": "LM00199",
+    "payer_paid_cents": 36093,
+    "statement_cents": 9024
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-appeal",
+  "file_name": "148-necessity-appeal.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00200",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-no-case",
+  "file_name": "149-necessity-no-case.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00201",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-patient-named",
+  "file_name": "150-necessity-patient-named.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00202",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "gather_records"
+   }
+  ]
+ },
+ {
+  "scenario": "authorization-found",
+  "file_name": "151-authorization-found.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00203",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "authorization",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "late-with-proof",
+  "file_name": "152-late-with-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00204",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "late-no-proof",
+  "file_name": "153-late-no-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00205",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "wrong-payer",
+  "file_name": "154-wrong-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00206",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "wrong_payer",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "underpaid",
+  "file_name": "155-underpaid.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 89161,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00207",
+    "payer_paid_cents": 89161,
+    "statement_cents": 22915,
+    "short_cents": 2500
+   }
+  ]
+ },
+ {
+  "scenario": "lower-level",
+  "file_name": "156-lower-level.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 46449,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00208",
+    "payer_paid_cents": 46449,
+    "statement_cents": 11613,
+    "short_cents": 8664
+   }
+  ]
+ },
+ {
+  "scenario": "paid-then-reversed",
+  "file_name": "157-paid-then-reversed.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 48227,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "takeback",
+  "file_name": "158-takeback.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 9499,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00209",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "takeback_cents": 48227
+   },
+   {
+    "claim_id": "LM00210",
+    "payer_paid_cents": 57726,
+    "statement_cents": 14726
+   }
+  ]
+ },
+ {
+  "scenario": "withheld",
+  "file_name": "159-withheld.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 87078,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00211",
+    "payer_paid_cents": 87078,
+    "statement_cents": 21769
+   }
+  ]
+ },
+ {
+  "scenario": "paid-once",
+  "file_name": "160-paid-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 66315,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "paid-twice",
+  "file_name": "161-paid-twice.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 66315,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00212",
+    "payer_paid_cents": 132630,
+    "statement_cents": 16579,
+    "refund_to": "COM",
+    "refund_cents": 66315
+   }
+  ]
+ },
+ {
+  "scenario": "sent-once",
+  "file_name": "162-sent-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 46076,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00213",
+    "payer_paid_cents": 46076,
+    "statement_cents": 11520
+   }
+  ]
+ },
+ {
+  "scenario": "sent-again",
+  "file_name": "163-sent-again.835",
+  "broken": false,
+  "file_status": "nothing_new",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "two-payments",
+  "file_name": "164-two-payments.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced",
+   "balanced"
+  ],
+  "posted_cents": 105223,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00214",
+    "payer_paid_cents": 47862,
+    "statement_cents": 12210
+   },
+   {
+    "claim_id": "LM00215",
+    "payer_paid_cents": 57361,
+    "statement_cents": 14632
+   }
+  ]
+ },
+ {
+  "scenario": "no-deposit",
+  "file_name": "165-no-deposit.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "waiting_for_deposit"
+  ],
+  "posted_cents": 61732,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00216",
+    "payer_paid_cents": 61732,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "one-cent-short",
+  "file_name": "166-one-cent-short.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 65770,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00217",
+    "payer_paid_cents": 65770,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "bad-line",
+  "file_name": "167-bad-line.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 155685,
+  "held_cents": 12767,
+  "claims": [
+   {
+    "claim_id": "LM00218",
+    "payer_paid_cents": 57040,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00219",
+    "payer_paid_cents": 98645,
+    "statement_cents": 24661
+   }
+  ]
+ },
+ {
+  "scenario": "line-off-a-cent",
+  "file_name": "168-line-off-a-cent.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 106828,
+  "held_cents": 57040,
+  "claims": [
+   {
+    "claim_id": "LM00220",
+    "payer_paid_cents": 20842,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00221",
+    "payer_paid_cents": 85986,
+    "statement_cents": 21497
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-claim",
+  "file_name": "169-unknown-claim.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 94062,
+  "held_cents": 65224,
+  "claims": [
+   {
+    "claim_id": "LM00222",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00223",
+    "payer_paid_cents": 94062,
+    "statement_cents": 23515
+   }
+  ]
+ },
+ {
+  "scenario": "number-lost",
+  "file_name": "170-number-lost.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 175435,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00224",
+    "payer_paid_cents": 73299,
+    "statement_cents": 18325
+   },
+   {
+    "claim_id": "LM00225",
+    "payer_paid_cents": 102136,
+    "statement_cents": 25534
+   }
+  ]
+ },
+ {
+  "scenario": "other-person",
+  "file_name": "171-other-person.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 89478,
+  "held_cents": 60641,
+  "claims": [
+   {
+    "claim_id": "LM00226",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00227",
+    "payer_paid_cents": 89478,
+    "statement_cents": 22370
+   }
+  ]
+ },
+ {
+  "scenario": "other-agency",
+  "file_name": "172-other-agency.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 166270,
+  "held_cents": 76790,
+  "claims": [
+   {
+    "claim_id": "LM00228",
+    "payer_paid_cents": 68716,
+    "statement_cents": 17179
+   },
+   {
+    "claim_id": "LM00229",
+    "payer_paid_cents": 97554,
+    "statement_cents": 24388
+   },
+   {
+    "claim_id": "LM00230",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off",
+  "file_name": "173-cut-off.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 80828,
+  "held_cents": 88933,
+  "claims": [
+   {
+    "claim_id": "LM00231",
+    "payer_paid_cents": 80828,
+    "statement_cents": 20207
+   },
+   {
+    "claim_id": "LM00232",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off-first-try",
+  "file_name": "174-cut-off-first-try.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": null,
+  "posted_cents": 68170,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "whole-second-try",
+  "file_name": "175-whole-second-try.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 97008,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00233",
+    "payer_paid_cents": 68170,
+    "statement_cents": 17043
+   },
+   {
+    "claim_id": "LM00234",
+    "payer_paid_cents": 97008,
+    "statement_cents": 24252
+   }
+  ]
+ },
+ {
+  "scenario": "total-wrong",
+  "file_name": "176-total-wrong.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 181327,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00235",
+    "payer_paid_cents": 76245,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00236",
+    "payer_paid_cents": 105082,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "count-wrong",
+  "file_name": "177-count-wrong.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 156012,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00237",
+    "payer_paid_cents": 63587,
+    "statement_cents": 15897
+   },
+   {
+    "claim_id": "LM00238",
+    "payer_paid_cents": 92425,
+    "statement_cents": 23106
+   }
+  ]
+ },
+ {
+  "scenario": "envelope-cut",
+  "file_name": "178-envelope-cut.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00239",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-file-not-payment",
+  "file_name": "179-claim-file-not-payment.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00241",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "amount-unreadable",
+  "file_name": "180-amount-unreadable.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00243",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "no-trace",
+  "file_name": "181-no-trace.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00245",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-payer",
+  "file_name": "182-unknown-payer.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00247",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-agency",
+  "file_name": "183-unknown-agency.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00249",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-header-damaged",
+  "file_name": "184-claim-header-damaged.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 78646,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00251",
+    "payer_paid_cents": 78646,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00252",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "patient-share",
+  "file_name": "185-patient-share.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 90788,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00253",
+    "payer_paid_cents": 90788,
+    "statement_cents": 22697
+   }
+  ]
+ },
+ {
+  "scenario": "second-payer",
+  "file_name": "186-second-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 44935,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00254",
+    "payer_paid_cents": 44935,
+    "statement_cents": 0,
+    "next_payer": "SUP"
+   }
+  ]
+ },
+ {
+  "scenario": "crossed-over",
+  "file_name": "187-crossed-over.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 47642,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00255",
+    "payer_paid_cents": 47642,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "first-of-two",
+  "file_name": "188-first-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 57142,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "second-of-two",
+  "file_name": "189-second-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 14576,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00256",
+    "payer_paid_cents": 71718,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "qmb",
+  "file_name": "190-qmb.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 39157,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00257",
+    "payer_paid_cents": 39157,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "medicaid-copay",
+  "file_name": "191-medicaid-copay.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 42176,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00258",
+    "payer_paid_cents": 42176,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-merged",
+  "file_name": "192-round-trip-merged.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 49797,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00259",
+    "payer_paid_cents": 49797,
+    "statement_cents": 12704,
+    "trip_paid_cents": {
+     "T00259": 17436,
+     "T00260": 17436
+    }
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-two-claims",
+  "file_name": "193-round-trip-two-claims.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 62857,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00261",
+    "payer_paid_cents": 37138,
+    "statement_cents": 9285
+   },
+   {
+    "claim_id": "LM00262",
+    "payer_paid_cents": 25719,
+    "statement_cents": 6430
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-appeal",
+  "file_name": "194-necessity-appeal.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00263",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-no-case",
+  "file_name": "195-necessity-no-case.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00264",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-patient-named",
+  "file_name": "196-necessity-patient-named.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00265",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "gather_records"
+   }
+  ]
+ },
+ {
+  "scenario": "authorization-found",
+  "file_name": "197-authorization-found.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00266",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "authorization",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "late-with-proof",
+  "file_name": "198-late-with-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00267",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "late-no-proof",
+  "file_name": "199-late-no-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00268",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "wrong-payer",
+  "file_name": "200-wrong-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00269",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "wrong_payer",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "underpaid",
+  "file_name": "201-underpaid.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 94726,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00270",
+    "payer_paid_cents": 94726,
+    "statement_cents": 24306,
+    "short_cents": 2500
+   }
+  ]
+ },
+ {
+  "scenario": "lower-level",
+  "file_name": "202-lower-level.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 50256,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00271",
+    "payer_paid_cents": 50256,
+    "statement_cents": 12564,
+    "short_cents": 8664
+   }
+  ]
+ },
+ {
+  "scenario": "paid-then-reversed",
+  "file_name": "203-paid-then-reversed.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 51958,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "takeback",
+  "file_name": "204-takeback.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": -4399,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00272",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "takeback_cents": 51958
+   },
+   {
+    "claim_id": "LM00273",
+    "payer_paid_cents": 47559,
+    "statement_cents": 12132
+   }
+  ]
+ },
+ {
+  "scenario": "withheld",
+  "file_name": "205-withheld.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 92643,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00274",
+    "payer_paid_cents": 92643,
+    "statement_cents": 23161
+   }
+  ]
+ },
+ {
+  "scenario": "paid-once",
+  "file_name": "206-paid-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 71880,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "paid-twice",
+  "file_name": "207-paid-twice.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 71880,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00275",
+    "payer_paid_cents": 143760,
+    "statement_cents": 17970,
+    "refund_to": "COM",
+    "refund_cents": 71880
+   }
+  ]
+ },
+ {
+  "scenario": "sent-once",
+  "file_name": "208-sent-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 49883,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00276",
+    "payer_paid_cents": 49883,
+    "statement_cents": 12471
+   }
+  ]
+ },
+ {
+  "scenario": "sent-again",
+  "file_name": "209-sent-again.835",
+  "broken": false,
+  "file_status": "nothing_new",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "two-payments",
+  "file_name": "210-two-payments.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced",
+   "balanced"
+  ],
+  "posted_cents": 98785,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00277",
+    "payer_paid_cents": 51592,
+    "statement_cents": 13162
+   },
+   {
+    "claim_id": "LM00278",
+    "payer_paid_cents": 47193,
+    "statement_cents": 12039
+   }
+  ]
+ },
+ {
+  "scenario": "no-deposit",
+  "file_name": "211-no-deposit.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "waiting_for_deposit"
+  ],
+  "posted_cents": 67298,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00279",
+    "payer_paid_cents": 67298,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "one-cent-short",
+  "file_name": "212-one-cent-short.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 71334,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00280",
+    "payer_paid_cents": 71334,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "bad-line",
+  "file_name": "213-bad-line.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 161250,
+  "held_cents": 18332,
+  "claims": [
+   {
+    "claim_id": "LM00281",
+    "payer_paid_cents": 57040,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00282",
+    "payer_paid_cents": 104210,
+    "statement_cents": 26052
+   }
+  ]
+ },
+ {
+  "scenario": "line-off-a-cent",
+  "file_name": "214-line-off-a-cent.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 97226,
+  "held_cents": 57040,
+  "claims": [
+   {
+    "claim_id": "LM00283",
+    "payer_paid_cents": 5674,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00284",
+    "payer_paid_cents": 91552,
+    "statement_cents": 22888
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-claim",
+  "file_name": "215-unknown-claim.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 99626,
+  "held_cents": 70789,
+  "claims": [
+   {
+    "claim_id": "LM00285",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00286",
+    "payer_paid_cents": 99626,
+    "statement_cents": 24907
+   }
+  ]
+ },
+ {
+  "scenario": "number-lost",
+  "file_name": "216-number-lost.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 165833,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00287",
+    "payer_paid_cents": 78864,
+    "statement_cents": 19716
+   },
+   {
+    "claim_id": "LM00288",
+    "payer_paid_cents": 86969,
+    "statement_cents": 21742
+   }
+  ]
+ },
+ {
+  "scenario": "other-person",
+  "file_name": "217-other-person.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 95043,
+  "held_cents": 66206,
+  "claims": [
+   {
+    "claim_id": "LM00289",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00290",
+    "payer_paid_cents": 95043,
+    "statement_cents": 23761
+   }
+  ]
+ },
+ {
+  "scenario": "other-agency",
+  "file_name": "218-other-agency.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 177399,
+  "held_cents": 61623,
+  "claims": [
+   {
+    "claim_id": "LM00291",
+    "payer_paid_cents": 74281,
+    "statement_cents": 18570
+   },
+   {
+    "claim_id": "LM00292",
+    "payer_paid_cents": 103118,
+    "statement_cents": 25780
+   },
+   {
+    "claim_id": "LM00293",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off",
+  "file_name": "219-cut-off.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 65661,
+  "held_cents": 94498,
+  "claims": [
+   {
+    "claim_id": "LM00294",
+    "payer_paid_cents": 65661,
+    "statement_cents": 16415
+   },
+   {
+    "claim_id": "LM00295",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off-first-try",
+  "file_name": "220-cut-off-first-try.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": null,
+  "posted_cents": 73735,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "whole-second-try",
+  "file_name": "221-whole-second-try.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 102573,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00296",
+    "payer_paid_cents": 73735,
+    "statement_cents": 18434
+   },
+   {
+    "claim_id": "LM00297",
+    "payer_paid_cents": 102573,
+    "statement_cents": 25643
+   }
+  ]
+ },
+ {
+  "scenario": "total-wrong",
+  "file_name": "222-total-wrong.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 150993,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00298",
+    "payer_paid_cents": 61078,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00299",
+    "payer_paid_cents": 89915,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "count-wrong",
+  "file_name": "223-count-wrong.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 167142,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00300",
+    "payer_paid_cents": 69152,
+    "statement_cents": 17288
+   },
+   {
+    "claim_id": "LM00301",
+    "payer_paid_cents": 97990,
+    "statement_cents": 24497
+   }
+  ]
+ },
+ {
+  "scenario": "binary",
+  "file_name": "224-binary.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00302",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-file-not-payment",
+  "file_name": "225-claim-file-not-payment.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00304",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "amount-unreadable",
+  "file_name": "226-amount-unreadable.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00306",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "no-trace",
+  "file_name": "227-no-trace.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00308",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-payer",
+  "file_name": "228-unknown-payer.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00310",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-agency",
+  "file_name": "229-unknown-agency.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00312",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-header-damaged",
+  "file_name": "230-claim-header-damaged.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 63478,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00314",
+    "payer_paid_cents": 63478,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00315",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "patient-share",
+  "file_name": "231-patient-share.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 96353,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00316",
+    "payer_paid_cents": 96353,
+    "statement_cents": 24088
+   }
+  ]
+ },
+ {
+  "scenario": "second-payer",
+  "file_name": "232-second-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 48666,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00317",
+    "payer_paid_cents": 48666,
+    "statement_cents": 0,
+    "next_payer": "SUP"
+   }
+  ]
+ },
+ {
+  "scenario": "crossed-over",
+  "file_name": "233-crossed-over.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 51372,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00318",
+    "payer_paid_cents": 51372,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "first-of-two",
+  "file_name": "234-first-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 46973,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "second-of-two",
+  "file_name": "235-second-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 11983,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00319",
+    "payer_paid_cents": 58956,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "qmb",
+  "file_name": "236-qmb.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 42887,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00320",
+    "payer_paid_cents": 42887,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "medicaid-copay",
+  "file_name": "237-medicaid-copay.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 46143,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00321",
+    "payer_paid_cents": 46143,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-merged",
+  "file_name": "238-round-trip-merged.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 55543,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00322",
+    "payer_paid_cents": 55543,
+    "statement_cents": 14169,
+    "trip_paid_cents": {
+     "T00322": 17436,
+     "T00323": 17436
+    }
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-two-claims",
+  "file_name": "239-round-trip-two-claims.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 56289,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00324",
+    "payer_paid_cents": 26764,
+    "statement_cents": 6691
+   },
+   {
+    "claim_id": "LM00325",
+    "payer_paid_cents": 29525,
+    "statement_cents": 7382
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-appeal",
+  "file_name": "240-necessity-appeal.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00326",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-no-case",
+  "file_name": "241-necessity-no-case.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00327",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-patient-named",
+  "file_name": "242-necessity-patient-named.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00328",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "gather_records"
+   }
+  ]
+ },
+ {
+  "scenario": "authorization-found",
+  "file_name": "243-authorization-found.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00329",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "authorization",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "late-with-proof",
+  "file_name": "244-late-with-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00330",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "late-no-proof",
+  "file_name": "245-late-no-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00331",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "wrong-payer",
+  "file_name": "246-wrong-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00332",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "wrong_payer",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "underpaid",
+  "file_name": "247-underpaid.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 100291,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00333",
+    "payer_paid_cents": 100291,
+    "statement_cents": 25698,
+    "short_cents": 2500
+   }
+  ]
+ },
+ {
+  "scenario": "lower-level",
+  "file_name": "248-lower-level.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 39881,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00334",
+    "payer_paid_cents": 39881,
+    "statement_cents": 9971,
+    "short_cents": 8664
+   }
+  ]
+ },
+ {
+  "scenario": "paid-then-reversed",
+  "file_name": "249-paid-then-reversed.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 41791,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "takeback",
+  "file_name": "250-takeback.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 9498,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00335",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "takeback_cents": 41791
+   },
+   {
+    "claim_id": "LM00336",
+    "payer_paid_cents": 51289,
+    "statement_cents": 13084
+   }
+  ]
+ },
+ {
+  "scenario": "withheld",
+  "file_name": "251-withheld.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 98208,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00337",
+    "payer_paid_cents": 98208,
+    "statement_cents": 24552
+   }
+  ]
+ },
+ {
+  "scenario": "paid-once",
+  "file_name": "252-paid-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 77446,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "paid-twice",
+  "file_name": "253-paid-twice.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 77446,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00338",
+    "payer_paid_cents": 154892,
+    "statement_cents": 19361,
+    "refund_to": "COM",
+    "refund_cents": 77446
+   }
+  ]
+ },
+ {
+  "scenario": "sent-once",
+  "file_name": "254-sent-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 39508,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00339",
+    "payer_paid_cents": 39508,
+    "statement_cents": 9877
+   }
+  ]
+ },
+ {
+  "scenario": "sent-again",
+  "file_name": "255-sent-again.835",
+  "broken": false,
+  "file_status": "nothing_new",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "two-payments",
+  "file_name": "256-two-payments.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced",
+   "balanced"
+  ],
+  "posted_cents": 92348,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00340",
+    "payer_paid_cents": 41424,
+    "statement_cents": 10568
+   },
+   {
+    "claim_id": "LM00341",
+    "payer_paid_cents": 50924,
+    "statement_cents": 12990
+   }
+  ]
+ },
+ {
+  "scenario": "no-deposit",
+  "file_name": "257-no-deposit.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "waiting_for_deposit"
+  ],
+  "posted_cents": 72862,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00342",
+    "payer_paid_cents": 72862,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "one-cent-short",
+  "file_name": "258-one-cent-short.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 76900,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00343",
+    "payer_paid_cents": 76900,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "bad-line",
+  "file_name": "259-bad-line.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 146082,
+  "held_cents": 23898,
+  "claims": [
+   {
+    "claim_id": "LM00344",
+    "payer_paid_cents": 57040,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00345",
+    "payer_paid_cents": 89042,
+    "statement_cents": 22260
+   }
+  ]
+ },
+ {
+  "scenario": "line-off-a-cent",
+  "file_name": "260-line-off-a-cent.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 108356,
+  "held_cents": 57040,
+  "claims": [
+   {
+    "claim_id": "LM00346",
+    "payer_paid_cents": 11239,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00347",
+    "payer_paid_cents": 97117,
+    "statement_cents": 24279
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-claim",
+  "file_name": "261-unknown-claim.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 105192,
+  "held_cents": 76354,
+  "claims": [
+   {
+    "claim_id": "LM00348",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00349",
+    "payer_paid_cents": 105192,
+    "statement_cents": 26298
+   }
+  ]
+ },
+ {
+  "scenario": "number-lost",
+  "file_name": "262-number-lost.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 156230,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00350",
+    "payer_paid_cents": 63696,
+    "statement_cents": 15924
+   },
+   {
+    "claim_id": "LM00351",
+    "payer_paid_cents": 92534,
+    "statement_cents": 23133
+   }
+  ]
+ },
+ {
+  "scenario": "other-person",
+  "file_name": "263-other-person.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 100609,
+  "held_cents": 71771,
+  "claims": [
+   {
+    "claim_id": "LM00352",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00353",
+    "payer_paid_cents": 100609,
+    "statement_cents": 25152
+   }
+  ]
+ },
+ {
+  "scenario": "other-agency",
+  "file_name": "264-other-agency.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 167796,
+  "held_cents": 67188,
+  "claims": [
+   {
+    "claim_id": "LM00354",
+    "payer_paid_cents": 79846,
+    "statement_cents": 19962
+   },
+   {
+    "claim_id": "LM00355",
+    "payer_paid_cents": 87950,
+    "statement_cents": 21988
+   },
+   {
+    "claim_id": "LM00356",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off",
+  "file_name": "265-cut-off.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 71226,
+  "held_cents": 100063,
+  "claims": [
+   {
+    "claim_id": "LM00357",
+    "payer_paid_cents": 71226,
+    "statement_cents": 17806
+   },
+   {
+    "claim_id": "LM00358",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off-first-try",
+  "file_name": "266-cut-off-first-try.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": null,
+  "posted_cents": 79301,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "whole-second-try",
+  "file_name": "267-whole-second-try.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 87405,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00359",
+    "payer_paid_cents": 79301,
+    "statement_cents": 19825
+   },
+   {
+    "claim_id": "LM00360",
+    "payer_paid_cents": 87405,
+    "statement_cents": 21851
+   }
+  ]
+ },
+ {
+  "scenario": "total-wrong",
+  "file_name": "268-total-wrong.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 162122,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00361",
+    "payer_paid_cents": 66642,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00362",
+    "payer_paid_cents": 95480,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "count-wrong",
+  "file_name": "269-count-wrong.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 178273,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00363",
+    "payer_paid_cents": 74718,
+    "statement_cents": 18679
+   },
+   {
+    "claim_id": "LM00364",
+    "payer_paid_cents": 103555,
+    "statement_cents": 25889
+   }
+  ]
+ },
+ {
+  "scenario": "only-envelope",
+  "file_name": "270-only-envelope.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00365",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-file-not-payment",
+  "file_name": "271-claim-file-not-payment.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00367",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "amount-unreadable",
+  "file_name": "272-amount-unreadable.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00369",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "no-trace",
+  "file_name": "273-no-trace.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00371",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-payer",
+  "file_name": "274-unknown-payer.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00373",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-agency",
+  "file_name": "275-unknown-agency.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00375",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-header-damaged",
+  "file_name": "276-claim-header-damaged.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 69043,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00377",
+    "payer_paid_cents": 69043,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00378",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "patient-share",
+  "file_name": "277-patient-share.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 101918,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00379",
+    "payer_paid_cents": 101918,
+    "statement_cents": 25480
+   }
+  ]
+ },
+ {
+  "scenario": "second-payer",
+  "file_name": "278-second-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 38499,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00380",
+    "payer_paid_cents": 38499,
+    "statement_cents": 0,
+    "next_payer": "SUP"
+   }
+  ]
+ },
+ {
+  "scenario": "crossed-over",
+  "file_name": "279-crossed-over.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 41204,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00381",
+    "payer_paid_cents": 41204,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "first-of-two",
+  "file_name": "280-first-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 50705,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "second-of-two",
+  "file_name": "281-second-of-two.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 12934,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00382",
+    "payer_paid_cents": 63639,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "qmb",
+  "file_name": "282-qmb.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 46618,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00383",
+    "payer_paid_cents": 46618,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "medicaid-copay",
+  "file_name": "283-medicaid-copay.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 50111,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00384",
+    "payer_paid_cents": 50111,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-merged",
+  "file_name": "284-round-trip-merged.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 50587,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00385",
+    "payer_paid_cents": 50587,
+    "statement_cents": 12905,
+    "trip_paid_cents": {
+     "T00385": 17436,
+     "T00386": 17436
+    }
+   }
+  ]
+ },
+ {
+  "scenario": "round-trip-two-claims",
+  "file_name": "285-round-trip-two-claims.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 63902,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00387",
+    "payer_paid_cents": 30570,
+    "statement_cents": 7643
+   },
+   {
+    "claim_id": "LM00388",
+    "payer_paid_cents": 33332,
+    "statement_cents": 8333
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-appeal",
+  "file_name": "286-necessity-appeal.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00389",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-no-case",
+  "file_name": "287-necessity-no-case.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00390",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "necessity-patient-named",
+  "file_name": "288-necessity-patient-named.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00391",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "medical_necessity",
+    "action": "gather_records"
+   }
+  ]
+ },
+ {
+  "scenario": "authorization-found",
+  "file_name": "289-authorization-found.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00392",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "authorization",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "late-with-proof",
+  "file_name": "290-late-with-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00393",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "appeal"
+   }
+  ]
+ },
+ {
+  "scenario": "late-no-proof",
+  "file_name": "291-late-no-proof.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00394",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "timely_filing",
+    "action": "write_off_review"
+   }
+  ]
+ },
+ {
+  "scenario": "wrong-payer",
+  "file_name": "292-wrong-payer.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "no_money_expected"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00395",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "cause": "wrong_payer",
+    "action": "correct_claim"
+   }
+  ]
+ },
+ {
+  "scenario": "underpaid",
+  "file_name": "293-underpaid.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 85123,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00396",
+    "payer_paid_cents": 85123,
+    "statement_cents": 21906,
+    "short_cents": 2500
+   }
+  ]
+ },
+ {
+  "scenario": "lower-level",
+  "file_name": "294-lower-level.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 43688,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00397",
+    "payer_paid_cents": 43688,
+    "statement_cents": 10922,
+    "short_cents": 8664
+   }
+  ]
+ },
+ {
+  "scenario": "paid-then-reversed",
+  "file_name": "295-paid-then-reversed.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 45520,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "takeback",
+  "file_name": "296-takeback.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 9500,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00398",
+    "payer_paid_cents": 0,
+    "statement_cents": 0,
+    "takeback_cents": 45520
+   },
+   {
+    "claim_id": "LM00399",
+    "payer_paid_cents": 55020,
+    "statement_cents": 14035
+   }
+  ]
+ },
+ {
+  "scenario": "withheld",
+  "file_name": "297-withheld.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 103773,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00400",
+    "payer_paid_cents": 103773,
+    "statement_cents": 25943
+   }
+  ]
+ },
+ {
+  "scenario": "paid-once",
+  "file_name": "298-paid-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 62278,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "paid-twice",
+  "file_name": "299-paid-twice.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 62278,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00401",
+    "payer_paid_cents": 124556,
+    "statement_cents": 15569,
+    "refund_to": "COM",
+    "refund_cents": 62278
+   }
+  ]
+ },
+ {
+  "scenario": "sent-once",
+  "file_name": "300-sent-once.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 43315,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00402",
+    "payer_paid_cents": 43315,
+    "statement_cents": 10829
+   }
+  ]
+ },
+ {
+  "scenario": "sent-again",
+  "file_name": "301-sent-again.835",
+  "broken": false,
+  "file_status": "nothing_new",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "two-payments",
+  "file_name": "302-two-payments.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced",
+   "balanced"
+  ],
+  "posted_cents": 99810,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00403",
+    "payer_paid_cents": 45155,
+    "statement_cents": 11520
+   },
+   {
+    "claim_id": "LM00404",
+    "payer_paid_cents": 54655,
+    "statement_cents": 13942
+   }
+  ]
+ },
+ {
+  "scenario": "no-deposit",
+  "file_name": "303-no-deposit.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "waiting_for_deposit"
+  ],
+  "posted_cents": 78427,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00405",
+    "payer_paid_cents": 78427,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "one-cent-short",
+  "file_name": "304-one-cent-short.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 61732,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00406",
+    "payer_paid_cents": 61732,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "bad-line",
+  "file_name": "305-bad-line.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 151647,
+  "held_cents": 8730,
+  "claims": [
+   {
+    "claim_id": "LM00407",
+    "payer_paid_cents": 57040,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00408",
+    "payer_paid_cents": 94607,
+    "statement_cents": 23652
+   }
+  ]
+ },
+ {
+  "scenario": "line-off-a-cent",
+  "file_name": "306-line-off-a-cent.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 119487,
+  "held_cents": 57040,
+  "claims": [
+   {
+    "claim_id": "LM00409",
+    "payer_paid_cents": 16805,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00410",
+    "payer_paid_cents": 102682,
+    "statement_cents": 25670
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-claim",
+  "file_name": "307-unknown-claim.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 90024,
+  "held_cents": 61186,
+  "claims": [
+   {
+    "claim_id": "LM00411",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00412",
+    "payer_paid_cents": 90024,
+    "statement_cents": 22506
+   }
+  ]
+ },
+ {
+  "scenario": "number-lost",
+  "file_name": "308-number-lost.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 167361,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00413",
+    "payer_paid_cents": 69262,
+    "statement_cents": 17315
+   },
+   {
+    "claim_id": "LM00414",
+    "payer_paid_cents": 98099,
+    "statement_cents": 24525
+   }
+  ]
+ },
+ {
+  "scenario": "other-person",
+  "file_name": "309-other-person.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 85441,
+  "held_cents": 77336,
+  "claims": [
+   {
+    "claim_id": "LM00415",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00416",
+    "payer_paid_cents": 85441,
+    "statement_cents": 21360
+   }
+  ]
+ },
+ {
+  "scenario": "other-agency",
+  "file_name": "310-other-agency.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 158194,
+  "held_cents": 72754,
+  "claims": [
+   {
+    "claim_id": "LM00417",
+    "payer_paid_cents": 64678,
+    "statement_cents": 16170
+   },
+   {
+    "claim_id": "LM00418",
+    "payer_paid_cents": 93516,
+    "statement_cents": 23379
+   },
+   {
+    "claim_id": "LM00419",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off",
+  "file_name": "311-cut-off.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced_with_held_money"
+  ],
+  "posted_cents": 76790,
+  "held_cents": 105628,
+  "claims": [
+   {
+    "claim_id": "LM00420",
+    "payer_paid_cents": 76790,
+    "statement_cents": 19198
+   },
+   {
+    "claim_id": "LM00421",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "cut-off-first-try",
+  "file_name": "312-cut-off-first-try.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": null,
+  "posted_cents": 64133,
+  "held_cents": 0,
+  "claims": null
+ },
+ {
+  "scenario": "whole-second-try",
+  "file_name": "313-whole-second-try.835",
+  "broken": false,
+  "file_status": "posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 92970,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00422",
+    "payer_paid_cents": 64133,
+    "statement_cents": 16033
+   },
+   {
+    "claim_id": "LM00423",
+    "payer_paid_cents": 92970,
+    "statement_cents": 23243
+   }
+  ]
+ },
+ {
+  "scenario": "total-wrong",
+  "file_name": "314-total-wrong.835",
+  "broken": true,
+  "file_status": "posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 173253,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00424",
+    "payer_paid_cents": 72208,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00425",
+    "payer_paid_cents": 101045,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "count-wrong",
+  "file_name": "315-count-wrong.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "balanced"
+  ],
+  "posted_cents": 168669,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00426",
+    "payer_paid_cents": 80282,
+    "statement_cents": 20071
+   },
+   {
+    "claim_id": "LM00427",
+    "payer_paid_cents": 88387,
+    "statement_cents": 22097
+   }
+  ]
+ },
+ {
+  "scenario": "wrong-separators",
+  "file_name": "316-wrong-separators.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00428",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-file-not-payment",
+  "file_name": "317-claim-file-not-payment.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00430",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "amount-unreadable",
+  "file_name": "318-amount-unreadable.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00432",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "no-trace",
+  "file_name": "319-no-trace.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00434",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-payer",
+  "file_name": "320-unknown-payer.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00436",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "unknown-agency",
+  "file_name": "321-unknown-agency.835",
+  "broken": true,
+  "file_status": "rejected",
+  "payment_status": null,
+  "posted_cents": 0,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00438",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ },
+ {
+  "scenario": "claim-header-damaged",
+  "file_name": "322-claim-header-damaged.835",
+  "broken": true,
+  "file_status": "partly_posted",
+  "payment_status": [
+   "out_of_balance"
+  ],
+  "posted_cents": 74608,
+  "held_cents": 0,
+  "claims": [
+   {
+    "claim_id": "LM00440",
+    "payer_paid_cents": 74608,
+    "statement_cents": 0
+   },
+   {
+    "claim_id": "LM00441",
+    "payer_paid_cents": 0,
+    "statement_cents": 0
+   }
+  ]
+ }
+]
