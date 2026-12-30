@@ -1,4 +1,7 @@
 {
+  "app": {
+    "processes": [{"package": ".", "ports": 5, "setup": ["migrate", "-data", "{data}"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
+  },
   "charting": {
     "build": [
       {"run": ["go", "build", "-trimpath", "-o", "web/chart.wasm", "./wasm"], "env": {"GOOS": "js", "GOARCH": "wasm"}},

@@ -50,9 +50,10 @@ type unit struct {
 	state    State
 	why      string
 	pid      int
-	path     string // the page that proved it is working
-	loose    bool   // it answers, but has no page we know, so any answer without an error counts
-	bare     bool   // no page to check, so only the process is watched
+	path     string                      // the page that proved it is working
+	loose    bool                        // it answers, but has no page we know, so any answer without an error counts
+	share    func(context.Context) error // lets it use roles other parts made
+	bare     bool                        // no page to check, so only the process is watched
 	since    time.Time
 	restarts int
 	fails    []time.Time
@@ -122,9 +123,16 @@ func (u *unit) prepare(ctx context.Context, longest time.Duration) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, longest)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, u.bin, u.Setup...)
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = u.dir, u.env, u.log, u.log, 2*time.Second
-	if err := cmd.Run(); err != nil {
+	setup := func() error {
+		cmd := exec.CommandContext(ctx, u.bin, u.Setup...)
+		cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = u.dir, u.env, u.log, u.log, 2*time.Second
+		return cmd.Run()
+	}
+	err := setup()
+	if err != nil && u.share != nil && u.share(ctx) == nil {
+		err = setup() // it may have needed a role that another part made first
+	}
+	if err != nil {
 		return fmt.Errorf("%s: %w. Its log has the reason", strings.Join(u.Setup, " "), err)
 	}
 	return nil
@@ -519,13 +527,23 @@ func exe() string {
 	return ""
 }
 
-func freePort(want int, taken map[int]bool) (int, error) {
-	for taken[want] {
-		want++
+// freePort finds n free ports in a row, from want upward, and marks them taken.
+func freePort(want, n int, taken map[int]bool) (int, error) {
+	free := func(p int) bool {
+		got, err := pg.FreePort(p)
+		return !taken[p] && err == nil && got == p
 	}
-	p, err := pg.FreePort(want)
-	if err == nil {
-		taken[p] = true
+next:
+	for p := want; p < want+2000; p++ {
+		for i := range n {
+			if !free(p + i) {
+				continue next
+			}
+		}
+		for i := range n {
+			taken[p+i] = true
+		}
+		return p, nil
 	}
-	return p, err
+	return 0, errors.New("no free port")
 }

@@ -309,6 +309,32 @@ func (s *Server) Everything(ctx context.Context) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// Share lets a part use the group roles other parts have made. Such roles belong
+// to the whole server, so two parts that make a role with the same name would
+// otherwise shut each other out. A part still cannot open another's database.
+func (s *Server) Share(ctx context.Context, login string) error {
+	c, err := pgx.Connect(ctx, s.Admin)
+	if err != nil {
+		return err
+	}
+	defer c.Close(ctx) //nolint:errcheck // each statement has already been answered
+	rows, err := c.Query(ctx, `select rolname from pg_roles where not (rolcanlogin or rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls) and rolname not like 'pg\_%' order by 1`)
+	if err != nil {
+		return err
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	var bad error
+	for _, n := range names {
+		if _, err := c.Exec(ctx, `grant `+pgx.Identifier{n}.Sanitize()+` to `+pgx.Identifier{login}.Sanitize()+` with admin option`); err != nil {
+			bad = errors.Join(bad, err)
+		}
+	}
+	return bad
+}
+
 // Ensure makes a database with an owner of its own and returns the owner's
 // address. Tables belong to that owner, so another part cannot read them.
 func (s *Server) Ensure(ctx context.Context, db, pass string) (string, error) {
@@ -341,6 +367,7 @@ func (s *Server) Ensure(ctx context.Context, db, pass string) (string, error) {
 	if !base {
 		stmts = append(stmts, `create database `+id+` owner `+id)
 	}
+	stmts = append(stmts, `revoke connect, temporary on database `+id+` from public`)
 	for _, q := range stmts {
 		if _, err := c.Exec(ctx, q); err != nil {
 			return "", fmt.Errorf("could not prepare database %s: %w", db, err)

@@ -242,13 +242,25 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 	for _, p := range known {
 		taken[p] = true
 	}
+	for _, p := range found { // a part that uses several ports may have grown into its neighbour
+		for _, q := range p.Processes {
+			for i := 1; i < q.Ports && known[q.Name] != 0; i++ {
+				if taken[known[q.Name]+i] {
+					delete(known, q.Name)
+				}
+			}
+			for i := 1; i < q.Ports && known[q.Name] != 0; i++ {
+				taken[known[q.Name]+i] = true
+			}
+		}
+	}
 	next := 8100
 	for _, p := range found {
 		for _, q := range p.Processes {
 			port := known[q.Name]
 			if port == 0 || trial {
 				var err error
-				if port, err = freePort(next, taken); err != nil {
+				if port, err = freePort(next, max(1, q.Ports), taken); err != nil {
 					return nil, err
 				}
 			}
@@ -278,6 +290,7 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 				}
 			}
 			u := &unit{Process: q, bin: bin, port: ports[q.Name], state: Stopped, since: time.Now(), done: make(chan struct{})}
+			u.share = func(ctx context.Context) error { return srv.Share(ctx, p.Database) }
 			u.dir = filepath.Join(rel, "src", filepath.FromSlash(p.Name))
 			data := r.path("data", p.Name)
 			extra := []string{"LISTEN=" + fmt.Sprintf("127.0.0.1:%d", u.port), "LM_TEST=1"}
@@ -501,7 +514,8 @@ func (r *Runner) tidy() {
 	}
 }
 
-// CopyTree copies the code, leaving out this program, Git and whatever is in skip.
+// CopyTree copies the code, leaving out Git, this program's own data and
+// whatever is in skip. This program's code goes along, because a part may use it.
 func CopyTree(from, to, skip string) error {
 	from, err := filepath.Abs(from)
 	if err != nil {
@@ -512,7 +526,7 @@ func CopyTree(from, to, skip string) error {
 			return err
 		}
 		rel, _ := filepath.Rel(from, path)
-		if d.IsDir() && (path == skip || rel == ".git" || d.Name() == "node_modules" || rel == "ops") {
+		if d.IsDir() && (path == skip || rel == ".git" || d.Name() == "node_modules" || rel == filepath.Join("ops", ".run") || rel == filepath.Join("ops", "bin")) {
 			return filepath.SkipDir
 		}
 		dst := filepath.Join(to, rel)

@@ -32,6 +32,7 @@ type Process struct {
 	Setup   []string          `json:"setup,omitempty"`   // arguments for a first run that prepares the database, such as migrate
 	Env     map[string]string `json:"env,omitempty"`     // same placeholders
 	Health  string            `json:"health,omitempty"`  // page that answers 200 when well; empty means try the usual ones
+	Ports   int               `json:"ports,omitempty"`   // how many ports in a row it uses, when more than one
 	Worker  bool              `json:"worker,omitempty"`  // no web page, so only the process is watched
 	NoTrial bool              `json:"noTrial,omitempty"` // left out when an update is tried on a copy of the data
 }

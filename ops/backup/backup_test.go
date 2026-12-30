@@ -354,3 +354,43 @@ func TestLimitedAdministrator(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Two parts that make a role with the same name must both work, and still not
+// see each other's data.
+func TestSharedRole(t *testing.T) {
+	ctx := t.Context()
+	srv := server(t)
+	const setup = `do $$ begin create role lm_shared_test nologin; exception when duplicate_object then null; end $$;
+do $$ begin execute format('grant lm_shared_test to %I', current_user); end $$;
+create table if not exists t(x int); grant select on t to lm_shared_test;`
+	var addr []string
+	for i, db := range []string{"lm_first", "lm_second"} {
+		a, err := srv.Ensure(ctx, db, strings.Repeat("cd", 24))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := pgx.Connect(ctx, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close(ctx)
+		_, err = c.Exec(ctx, setup)
+		if i == 1 {
+			if err == nil {
+				t.Fatal("the second part was expected to be shut out before sharing")
+			}
+			if err := srv.Share(ctx, db); err != nil {
+				t.Fatal(err)
+			}
+			_, err = c.Exec(ctx, setup)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr = append(addr, a)
+	}
+	if c, err := pgx.Connect(ctx, strings.Replace(addr[1], "/lm_second", "/lm_first", 1)); err == nil {
+		c.Close(ctx)
+		t.Fatal("one part opened another's database")
+	}
+}

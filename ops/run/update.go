@@ -451,7 +451,7 @@ func untar(in io.Reader, to string) error {
 			return err
 		}
 		name := filepath.FromSlash(h.Name)
-		if !filepath.IsLocal(name) || name == "ops" || strings.HasPrefix(name, "ops"+string(filepath.Separator)) {
+		if !filepath.IsLocal(name) {
 			continue
 		}
 		dst := filepath.Join(to, name)

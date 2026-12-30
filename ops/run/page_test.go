@@ -101,3 +101,19 @@ func parts1(name string) (p parts.Process) {
 	p.Name, p.Env = name, map[string]string{"MINE": "{port}-lm"}
 	return p
 }
+
+func TestPortsInARow(t *testing.T) {
+	taken := map[int]bool{38102: true}
+	a, err := freePort(38100, 1, taken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := freePort(38100, 5, taken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := freePort(38100, 1, taken)
+	if err != nil || b < 38103 || a == c || c == 38102 || (c >= b && c < b+5) {
+		t.Fatalf("%d, %d to %d, %d: %v", a, b, b+4, c, err)
+	}
+}
