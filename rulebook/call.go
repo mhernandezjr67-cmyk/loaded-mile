@@ -1,6 +1,7 @@
 package rulebook
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -20,7 +21,12 @@ func (s *Store) Call(action string, in []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.MarshalIndent(v, "", "  ")
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	err = enc.Encode(v)
+	return bytes.TrimSpace(out.Bytes()), err
 }
 
 // Actions lists every action by name.

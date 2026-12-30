@@ -796,6 +796,37 @@ func TestInputMistakesAreRefused(t *testing.T) {
 	}
 }
 
+// The README's inputs must work as printed.
+func TestReadmeExamples(t *testing.T) {
+	raw, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := open(t, nil)
+	ran := 0
+	for _, block := range strings.Split(string(raw), "```json")[1:] {
+		head, body, _ := strings.Cut(block, "\n")
+		body, _, _ = strings.Cut(body, "```")
+		if !json.Valid([]byte(body)) {
+			t.Errorf("not valid JSON: %.80s", body)
+		}
+		if head = strings.TrimSpace(head); head == "" {
+			continue
+		}
+		out, err := s.Call(head, []byte(body))
+		if err != nil {
+			t.Errorf("%s: %v", head, err)
+		}
+		if head == "ask" && !strings.Contains(string(out), `"allowed_cents": 66446`) {
+			t.Error("the ask example no longer gives the printed answer")
+		}
+		ran++
+	}
+	if ran != 3 {
+		t.Errorf("ran %d examples", ran)
+	}
+}
+
 // TestLive reads the real official sites. Run it with RULEBOOK_LIVE=1.
 func TestLive(t *testing.T) {
 	if os.Getenv("RULEBOOK_LIVE") == "" {
