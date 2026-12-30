@@ -117,7 +117,10 @@ type build struct {
 	owes  int64
 }
 
-var asOf = mustDay(AsOf)
+var (
+	asOf       = mustDay(AsOf)
+	recentFrom = ago(14)
+)
 
 func mustDay(s string) time.Time {
 	t, err := time.Parse("2006-01-02", s)
@@ -213,10 +216,10 @@ func (bk Book) make(n int) *records.Trip {
 		t.Status = "needs_person"
 		t.StatusText = t.Items[0].Title
 	}
-	for i := len(t.History) - 1; i >= 0; i-- {
-		if e := t.History[i]; e.UserID == records.Autopilot {
-			t.Last = records.Last{RecordID: e.RecordID, At: e.At, Kind: e.Kind, Did: e.Did}
-			break
+	t.Recent = []records.Did{}
+	for _, e := range t.History {
+		if e.UserID == records.Autopilot && e.At[:10] > recentFrom {
+			t.Recent = append(t.Recent, records.Did{RecordID: e.RecordID, At: e.At, Kind: e.Kind, Did: e.Did})
 		}
 	}
 	return t

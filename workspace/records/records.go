@@ -55,12 +55,13 @@ type Summary struct {
 	StatusText    string `json:"status_text"`
 	ChargeCents   int64  `json:"charge_cents"`
 	BalanceCents  int64  `json:"balance_cents"`
-	Last          Last   `json:"last"`
+	Recent        []Did  `json:"recent"` // what the software did in the last 14 days, oldest first
 	Items         []Item `json:"items"`
 }
 
-// Last is the newest thing the software did on the trip.
-type Last struct {
+// Did is one thing the software did, in short. The Event with the same record_id
+// has the reason and the proof.
+type Did struct {
 	RecordID string `json:"record_id"`
 	At       string `json:"at"`
 	Kind     string `json:"kind"`
@@ -214,9 +215,10 @@ type Rule struct {
 type Answer struct {
 	AnswerID string `json:"answer_id"`
 	Label    string `json:"label"`
-	Says     string `json:"says"` // how the history will tell it
-	Next     string `json:"next"` // what happens after
-	WaitDays int    `json:"wait_days"`
+	Says     string `json:"says"`      // how the history will tell it
+	Next     string `json:"next"`      // what happens after
+	WaitDays int    `json:"wait_days"` // 0 settles it, otherwise it comes back after this many days
+	MeetsDue bool   `json:"meets_due"` // the answer itself meets the deadline, such as sending the appeal
 	Input    *Input `json:"input"`
 }
 
@@ -367,6 +369,11 @@ func (t *Trip) Check() error {
 		}
 		if err := proof(fmt.Sprintf("%q", e.Did), e.Proof); err != nil {
 			return err
+		}
+	}
+	for _, d := range t.Recent {
+		if _, ok := seen[d.RecordID]; !ok || d.Did == "" {
+			return fmt.Errorf("trip %s: recent points at %q, which is not there", t.TripID, d.RecordID)
 		}
 	}
 	queues := map[string]bool{}

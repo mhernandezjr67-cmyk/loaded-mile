@@ -72,6 +72,9 @@ func say(id, label, says, next string, wait int) records.Answer {
 	return records.Answer{AnswerID: id, Label: label, Says: says, Next: next, WaitDays: wait}
 }
 
+// meets marks an answer that itself meets the deadline.
+func meets(a records.Answer) records.Answer { a.MeetsDue = true; return a }
+
 func ask(a records.Answer, label, typ, hint string) records.Answer {
 	a.Input = &records.Input{Label: label, Type: typ, Hint: hint}
 	return a
@@ -164,7 +167,7 @@ var kinds = []*kind{
 			b.item("papers", "No Medicaid authorization number", why, b.planShare(), on, due, "The hospital's request is due by the next business day.", rulePAN, pr,
 				say("called", "I called the hospital", "Called the discharge planner at "+b.t.Chart.From+" to send the request", "It comes back to you tomorrow if no number is in.", 1),
 				ask(say("have-number", "I have the number", "Entered the Medicaid authorization number", "The claim goes with the next batch.", 0), "Authorization number", "text", "From the hospital or Texas Medicaid"),
-				say("bill-hospital", "Bill the hospital", "Decided to bill "+b.t.Chart.From+", which never asked for authorization", "The software makes the invoice for the agency.", 0))
+				meets(say("bill-hospital", "Bill the hospital", "Decided to bill "+b.t.Chart.From+", which never asked for authorization", "The software makes the invoice for the agency.", 0)))
 		}},
 	{id: "signature", stage: beforeClaim, from: 1, to: 15, weight: 8, calls: []string{"ams", "faint"}, payers: []string{"medicare"},
 		before: func(b *build) {
@@ -217,7 +220,7 @@ var kinds = []*kind{
 				due = last
 			}
 			b.item("coverage", "Medicaid was added after the trip", why, medicaidCents[b.code]+medicaidCents["A0425"]*b.miles/10, added, due, "95 days from the day Medicaid was added.", ruleRetro, pr,
-				say("bill-medicaid", "Bill Medicaid and stop the patient's bills", "Billed Texas Medicaid and stopped the patient's statements", "The claim goes with the next batch, and a letter tells the patient to ignore the bill.", 0),
+				meets(say("bill-medicaid", "Bill Medicaid and stop the patient's bills", "Billed Texas Medicaid and stopped the patient's statements", "The claim goes with the next batch, and a letter tells the patient to ignore the bill.", 0)),
 				say("check-again", "Check the answer again first", "Asked Texas Medicaid to confirm the coverage dates", "It comes back to you with the answer.", 2))
 		}},
 	{id: "birth", stage: beforeClaim, from: 0, to: 9, weight: 5, payers: []string{"medicare", "commercial", "medicaid"}, calls: []string{"chest", "fall", "belly", "breath"},
@@ -352,7 +355,7 @@ var kinds = []*kind{
 			pr := b.stopped(on, why, p(id, "The denial", "not medically necessary"), p("chart-story", "What the crew wrote", best), p("paper-appeal", "The appeal letter", ""))
 			due, dueWhy, r := b.appealDue(on)
 			b.item("denials", "Denied: not medically necessary", why, b.planShare(), on, due, dueWhy, r, pr,
-				say("appeal", "Sign and send the appeal", "Signed the appeal and sent it with the run report", "The software watches for the decision.", 60),
+				meets(say("appeal", "Sign and send the appeal", "Signed the appeal and sent it with the run report", "The software watches for the decision.", 60)),
 				say("ask-records", "Get the hospital's records first", "Asked the facility for the records behind the certification", "It comes back to you when they arrive.", 7),
 				say("accept", "Accept the denial", "Accepted the denial", "The balance goes to the agency to decide.", 0))
 		}},
@@ -365,7 +368,7 @@ var kinds = []*kind{
 			pr := b.stopped(on, why, p(id, "The denial", "No authorization on file"), p("chart-dispatch", "Dispatch", q), p("paper-appeal", "The appeal letter", ""))
 			due, dueWhy, r := b.appealDue(on)
 			b.item("denials", "Denied: no authorization on a 911 call", why, b.planShare(), on, due, dueWhy, r, pr,
-				say("appeal", "Sign and send the appeal", "Signed the appeal and sent it with the dispatch record", "The software watches for the decision.", 45),
+				meets(say("appeal", "Sign and send the appeal", "Signed the appeal and sent it with the dispatch record", "The software watches for the decision.", 45)),
 				say("called", "Call the plan", "Called "+b.t.Payer+" about the emergency", "It comes back to you tomorrow.", 1),
 				say("accept", "Accept the denial", "Accepted the denial", "The balance goes to the agency to decide.", 0))
 		}},
@@ -380,7 +383,7 @@ var kinds = []*kind{
 				r = ruleLate
 			}
 			b.item("denials", "Denied: filed too late", why, b.planShare(), on, due, dueWhy, r, pr,
-				say("appeal", "Sign and send the appeal", "Signed the appeal and sent it with the acceptance report", "The software watches for the decision.", 45),
+				meets(say("appeal", "Sign and send the appeal", "Signed the appeal and sent it with the acceptance report", "The software watches for the decision.", 45)),
 				say("called", "Call the payer", "Called "+b.t.Payer+" about the filing date", "It comes back to you tomorrow.", 1),
 				say("accept", "Accept the denial", "Accepted the denial", "The patient may not be billed for a late claim. The balance goes to the agency.", 0))
 		}},
@@ -396,7 +399,7 @@ var kinds = []*kind{
 			pr := b.stopped(on, why, p(id, "The payment", "paid "+records.Money(got)), p("paper-contract", "The rates on file", "should pay "+records.Money(plan)))
 			due, dueWhy, r := b.appealDue(on)
 			b.item("money", "Paid "+records.Money(gap)+" too little", why, gap, on, due, dueWhy, r, pr,
-				say("dispute", "Dispute the missing amount", "Asked "+b.t.Payer+" for the missing "+records.Money(gap), "The software sends the rate sheet and watches for the money.", 30),
+				meets(say("dispute", "Dispute the missing amount", "Asked "+b.t.Payer+" for the missing "+records.Money(gap), "The software sends the rate sheet and watches for the money.", 30)),
 				say("accept", "Accept the payment", "Accepted the payment as it is", "The missing amount goes to the agency to write off.", 0),
 				say("rate-wrong", "Our rate is out of date", "Marked the rate on file as out of date", "The rate goes to whoever keeps the contracts.", 0))
 		}},
@@ -412,8 +415,8 @@ var kinds = []*kind{
 			due, dueWhy, r := b.appealDue(on)
 			b.t.BalanceCents = b.t.ChargeCents
 			b.item("money", "Medicare took its payment back", why, plan, on, due, dueWhy, r, pr,
-				say("dispute", "Dispute it. This was the discharge ride", "Disputed the takeback with the discharge record", "The software watches for the decision.", 60),
-				say("bill-hospital", "Bill the hospital", "Billed "+b.t.Chart.From+" for the ride", "The software makes the invoice.", 30),
+				meets(say("dispute", "Dispute it. This was the discharge ride", "Disputed the takeback with the discharge record", "The software watches for the decision.", 60)),
+				meets(say("bill-hospital", "Bill the hospital", "Billed "+b.t.Chart.From+" for the ride", "The software makes the invoice.", 30)),
 				say("ask-hospital", "Ask the hospital for the discharge time", "Asked "+b.t.Chart.From+" for the discharge time", "It comes back to you when they answer.", 3))
 		}},
 	{id: "credit", stage: answered, from: 40, to: 200, weight: 4, payers: []string{"medicare", "medicaid"},
