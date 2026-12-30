@@ -14,6 +14,8 @@ const clock = at => { const [h, m] = at.slice(11, 16).split(':').map(Number); re
 const id16 = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
 const store = { get(k) { try { return localStorage.getItem('lm-' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('lm-' + k, v); } catch { /* a private window still works */ } } };
 const query = o => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== '' && v != null)).toString();
+/* A full stop only a screen reader hears, so a row reads as sentences. */
+const dot = '<span class="sr">. </span>';
 const key = k => `<kbd aria-hidden="true">${k}</kbd>`;
 
 let S, me, keysOn = store.get('keys') !== 'off', view = {}, lastSeq = 0;
@@ -268,8 +270,12 @@ async function inbox(p) {
   main.innerHTML = `<div class="bar" id="ibar"></div><div class="pair"><div class="side"><div class="picked" id="picked" hidden></div><div id="list"></div></div><section class="sheet" id="sheet" aria-label="The item" tabindex="0"></section></div>`;
   const list = new List({
     el: $('#list'), height: 74, label: 'Items that need a person', multi: true, load, chosen,
-    html: r => `<span class="box"></span><div class="r"><b>${esc(r.patient_name)}</b><span class="num">${money(r.amount_cents)}</span></div><div class="t">${esc(r.title)}</div><div class="r m"><span class="t">${esc(agency(r.agency_id))}</span><span class="nowrap">${r.state.state === 'open' ? (r.due && daysTo(r.due) <= 14 ? `<span class="due">${dueWords(r.due)}</span>` : r.state.owner_id ? esc(person(r.state.owner_id)) : 'Nobody') : r.state.state === 'done' ? 'Answered' : `Back ${day(r.state.until)}`}</span></div>`,
-    name: r => `${r.patient_name}. ${r.title}. ${money(r.amount_cents)}. ${agency(r.agency_id)}. ${r.due ? dueWords(r.due) + '. ' : ''}${r.state.state !== 'open' ? r.state.says + '. ' : ''}${r.state.owner_id ? person(r.state.owner_id) + (r.state.owner_id === me ? ' have it' : ' has it') : 'Nobody has it'}.${r.notes ? ` ${plural(r.notes, 'note')}.` : ''}`,
+    html: r => {
+      const o = r.state.owner_id, has = o === me ? ' have it.' : ' has it.', who = o ? esc(person(o)) : 'Nobody', s = r.state;
+      const right = s.state === 'done' ? `Answered<span class="sr">: ${esc(s.says)}. ${who}${has}</span>` : s.state !== 'open' ? `Back ${day(s.until)}<span class="sr">. ${esc(s.says)}. ${who}${has}</span>` : r.due && daysTo(r.due) <= 14 ? `<span class="due">${dueWords(r.due)}</span><span class="sr">. ${who}${has}</span>` : `${who}<span class="sr">${has}${r.due ? ' ' + dueWords(r.due) + '.' : ''}</span>`;
+      return `<span class="box"></span><div class="r"><b>${esc(r.patient_name)}</b>${dot}<span class="num">${money(r.amount_cents)}</span></div>${dot}<div class="t">${esc(r.title)}</div>${dot}<div class="r m"><span class="t">${esc(agency(r.agency_id))}</span>${dot}<span class="nowrap">${right}</span></div>${r.notes ? `<span class="sr"> ${plural(r.notes, 'note')}.</span>` : ''}`;
+    },
+    say: r => `${r.patient_name}. ${r.title}. ${money(r.amount_cents)}. ${agency(r.agency_id)}. ${r.due ? dueWords(r.due) + '. ' : ''}${r.state.state !== 'open' ? r.state.says + '. ' : ''}${r.state.owner_id ? person(r.state.owner_id) + (r.state.owner_id === me ? ' have it' : ' has it') : 'Nobody has it'}.${r.notes ? ` ${plural(r.notes, 'note')}.` : ''}`,
     move: (r, i, how, from) => {
       if (how === 'choose') return toggle(r);
       if (how === 'stretch') { const a = list.row(from); if (a) pick(a); pick(r); picked(); }
@@ -328,7 +334,7 @@ async function inbox(p) {
   function bar() {
     const c = info?.by_agency ?? {}, st = info?.by_state ?? {}, num = k => (st[k]?.items ?? 0).toLocaleString('en-US');
     const had = document.activeElement?.id;
-    $('#ibar').innerHTML = `<h1 id="h1" tabindex="-1">${esc(f.queue ? queueOf(f.queue)?.name ?? 'Inbox' : 'Inbox')}<small>${plural(list.total, 'item')}, ${money(info?.total.amount_cents ?? 0)}${f.payer ? ', ' + esc(f.payer) : ''}${f.due ? ', due by ' + day(f.due) : ''}</small></h1><p class="sr" id="listhint">Up and down move. Space chooses. ${keysOn ? 'A number gives that answer, Enter takes the first.' : 'Tab goes to the answers.'}</p>
+    $('#ibar').innerHTML = `<h1 id="h1" tabindex="-1">${esc(f.queue ? queueOf(f.queue)?.name ?? 'Inbox' : 'Inbox')} <small>${plural(list.total, 'item')}, ${money(info?.total.amount_cents ?? 0)}${f.payer ? ', ' + esc(f.payer) : ''}${f.due ? ', due by ' + day(f.due) : ''}</small></h1><p class="sr" id="listhint">Up and down move. Space chooses. ${keysOn ? 'A number gives that answer, Enter takes the first.' : 'Tab goes to the answers.'}</p>
       ${select('fa', 'Agency', [['', 'All agencies'], ...S.agencies.filter(a => c[a.agency_id] || a.agency_id === f.agency_id).map(a => [a.agency_id, `${a.name} (${c[a.agency_id]?.items ?? 0})`])], f.agency_id)}
       ${select('fo', 'Who', [['me', 'Mine and nobody\'s'], ['all', 'Everyone'], ['none', 'Nobody\'s'], ...S.users.map(u => [u.user_id, u.user_id === me ? 'Only mine' : u.name])], f.owner)}
       ${select('fs', 'Show', [['open', `Needs a person (${num('open')})`], ['parked', `Parked (${num('parked')})`], ['waiting', `Waiting (${num('waiting')})`], ['done', `Answered (${num('done')})`]], f.state)}
@@ -359,7 +365,7 @@ async function inbox(p) {
       const same = r && r.changed.length === 1 && r.changed[0].state.state === f.state;
       await refresh(undone || same ? r.changed[0]?.item_id : undefined);
       if (!dlg.open && (inSheet || document.activeElement === document.body)) list.el.focus();
-      if (r) say(`${r.says}. ${plural(list.total, 'item')} left. ${list.row() ? 'Now: ' + list.name(list.row()) : 'Nothing left in this view.'}`);
+      if (r) say(`${r.says}. ${plural(list.total, 'item')} left. ${list.row() ? 'Now: ' + list.say(list.row()) : 'Nothing left in this view.'}`);
     },
     queue: by => { const q = ['', ...S.queues.map(x => x.queue).filter(x => info.by_queue[x])]; const at = q.indexOf(f.queue ?? ''); go({ queue: q[(at + by + q.length) % q.length] }); },
     poll: async () => {
@@ -412,7 +418,7 @@ async function trip(p, [a, t]) {
       <div class="acts">${x ? `<button type="button" class="btn slim" data-do="assign">${x.state.owner_id ? esc(person(x.state.owner_id)) + (x.state.owner_id === me ? ' have it' : ' has it') : 'Nobody has it'} ${key('g')}</button>${x.state.state === 'done' ? '' : `<button type="button" class="btn slim" data-do="park">${x.state.state === 'open' ? 'Park' : 'Bring it back'} ${key('p')}</button>`}` : ''}<button type="button" class="btn slim" data-do="note">Note ${key('n')}</button><button type="button" class="btn slim" data-do="back">Back ${key('b')}</button></div></div>
       <div class="facts"><span><span>Trip</span> ${esc(d.trip_id)}, ${day(d.date_of_service)}</span><span><span>Agency</span> ${esc(d.agency_name)}</span><span><span>Payer</span> ${esc(d.payer)}</span>${d.member_id ? `<span><span>Member</span> <span class="mono">${esc(d.member_id)}</span></span>` : ''}<span><span>Born</span> ${esc(d.birth_date)}</span><span>${esc(d.patient.address || 'No address on file')}</span><span>${esc(d.patient.phone)}</span></div></div>
       ${parts ? `<section class="strip" aria-label="What needs you"><div><h2>${esc(x.title)}, ${money(x.amount_cents)}</h2>${open.length > 1 ? `<p><button type="button" class="link" data-do="nextitem">${plural(open.length - 1, 'more item')} on this trip. Show the next one</button></p>` : ''}${parts[0]}</div>${parts[1]}</section>` : ''}
-      <div class="cols${five ? ' five' : ''}">${cols.map((x, i) => `<div class="col" tabindex="0" role="region" aria-label="${five ? ['Chart', 'Claim', 'Payments', 'Papers', 'History'][i] : ['Chart', 'Claim and payments', 'Papers and history'][i]}">${x}</div>`).join('')}</div>`;
+      <div class="cols${five ? ' five' : ''}">${cols.map((x, i) => `<div class="col" tabindex="0" role="group" aria-label="${five ? ['Chart', 'Claim', 'Payments', 'Papers', 'History'][i] : ['Chart', 'Claim and payments', 'Papers and history'][i]}">${x}</div>`).join('')}</div>`;
     $$('[data-flag]', main).forEach(b => b.addEventListener('click', () => flag(a, t, b.dataset.flag, d.history.find(e => e.record_id === b.dataset.flag).did)));
     document.title = `${d.patient_name}, trip ${t}, Loaded Mile`;
     shownAt = performance.now();
@@ -453,13 +459,12 @@ async function trips(p) {
   let total = 0;
   const f = { q: p.q ?? '', agency_id: p.agency_id ?? '', status: p.status ?? '' }, go = m => { location.hash = '#/trips?' + query({ ...f, ...m }); };
   $('#find').value = f.q;
-  $('#main').innerHTML = `<div class="bar"><h1 id="h1" tabindex="-1">Trips<small id="many"></small></h1>${select('ta', 'Agency', [['', 'All agencies'], ...S.agencies.map(a => [a.agency_id, a.name])], f.agency_id)}${select('ts', 'Where it stands', [['', 'Anywhere'], ...Object.entries(S.statuses)], f.status)}</div><div id="list" class="tripsl"></div>`;
+  $('#main').innerHTML = `<div class="bar"><h1 id="h1" tabindex="-1">Trips <small id="many"></small></h1>${select('ta', 'Agency', [['', 'All agencies'], ...S.agencies.map(a => [a.agency_id, a.name])], f.agency_id)}${select('ts', 'Where it stands', [['', 'Anywhere'], ...Object.entries(S.statuses)], f.status)}</div><div id="list" class="tripsl"></div>`;
   $('#ta').onchange = e => go({ agency_id: e.target.value }); $('#ts').onchange = e => go({ status: e.target.value });
   const list = new List({
     el: $('#list'), height: 58, label: 'Trips', id: r => r.trip_id,
     load: async (offset, limit) => { const r = await api('/api/trips?' + query({ ...f, offset, limit })); total = r.total; return r; },
-    html: r => `<div class="r"><b>${esc(r.patient_name)}</b><span class="num">${money(r.charge_cents)}</span></div><div class="r m"><span class="t">${day(r.date_of_service)}, trip ${esc(r.trip_id)}, ${esc(agency(r.agency_id))}, ${esc(r.payer)}, ${esc(r.service)}</span><span class="st ${esc(r.status.status)}">${esc(r.status.text)}</span></div>`,
-    name: r => `${r.patient_name}, ${day(r.date_of_service)}, trip ${r.trip_id}, ${agency(r.agency_id)}, ${r.payer}, ${money(r.charge_cents)}. ${r.status.text}.`,
+    html: r => `<div class="r"><b>${esc(r.patient_name)}</b>${dot}<span class="num">${money(r.charge_cents)}</span></div>${dot}<div class="r m"><span class="t">${day(r.date_of_service)}, trip ${esc(r.trip_id)}, ${esc(agency(r.agency_id))}, ${esc(r.payer)}, ${esc(r.service)}</span>${dot}<span class="st ${esc(r.status.status)}">${esc(r.status.text)}</span></div>`,
     move: (r, i, how) => { if (how === 'click') list.open(r); }, open: r => { if (r) { store.set('tripat', JSON.stringify([location.hash, list.at])); location.hash = tripHash(r.agency_id, r.trip_id); } },
   });
   $('#list').classList.add('plain');
@@ -480,8 +485,7 @@ async function done(p) {
   $('#main').innerHTML = `<div class="bar" id="ibar"></div><div class="pair"><div class="side"><div id="list"></div></div><section class="sheet" id="sheet" aria-label="What it did and why" tabindex="0"></section></div>`;
   const list = new List({
     el: $('#list'), height: 74, label: 'What the software did, newest first', load: async (offset, limit) => { info = await api('/api/activity?' + query({ ...f, offset, limit })); return info; },
-    html: r => `<div class="r"><b>${esc(r.did)}</b></div><div class="t">${esc(r.patient_name)}, ${esc(r.payer)}</div><div class="r m"><span class="t">${esc(agency(r.agency_id))}</span><span class="nowrap">${clock(r.at)}</span></div>`,
-    name: r => `${r.did}. ${r.patient_name}, ${agency(r.agency_id)}, ${clock(r.at)}. Reason: ${r.reason}`,
+    html: r => `<div class="r"><b>${esc(r.did)}</b></div>${dot}<div class="t">${esc(r.patient_name)}, ${esc(r.payer)}</div>${dot}<div class="r m"><span class="t">${esc(agency(r.agency_id))}</span>${dot}<span class="nowrap">${clock(r.at)}</span></div>`,
     move: r => { cur = r; sheet(); }, open: r => { if (r) location.hash = tripHash(r.agency_id, r.trip_id, r.record_id); },
   });
   $('#list').classList.add('plain');
@@ -494,7 +498,7 @@ async function done(p) {
     open: () => list.open(cur), changed: async r => { await list.reload(); cur = list.row(); sheet(); rail(); list.el.focus(); if (r) say(r.says + '.'); },
   });
   await list.reload(0); if (view.list !== list) return;
-  $('#ibar').innerHTML = `<h1 id="h1" tabindex="-1">Done for you<small>${plural(list.total, 'thing')} in 14 days, ${info.today.toLocaleString('en-US')} today</small></h1>${select('dk', 'What', [['', 'Everything'], ...S.activity_kinds.filter(k => info.by_kind[k.kind] || k.kind === f.kind).map(k => [k.kind, `${k.name} (${(info.by_kind[k.kind] ?? 0).toLocaleString('en-US')})`])], f.kind)}${select('da', 'Agency', [['', 'All agencies'], ...S.agencies.map(a => [a.agency_id, a.name])], f.agency_id)}<label><span class="sr">Filter this list by patient, payer or number</span><input class="in" id="fq" type="search" placeholder="Filter this list" value="${esc(f.q)}" autocomplete="off"></label>`;
+  $('#ibar').innerHTML = `<h1 id="h1" tabindex="-1">Done for you <small>${plural(list.total, 'thing')} in 14 days, ${info.today.toLocaleString('en-US')} today</small></h1>${select('dk', 'What', [['', 'Everything'], ...S.activity_kinds.filter(k => info.by_kind[k.kind] || k.kind === f.kind).map(k => [k.kind, `${k.name} (${(info.by_kind[k.kind] ?? 0).toLocaleString('en-US')})`])], f.kind)}${select('da', 'Agency', [['', 'All agencies'], ...S.agencies.map(a => [a.agency_id, a.name])], f.agency_id)}<label><span class="sr">Filter this list by patient, payer or number</span><input class="in" id="fq" type="search" placeholder="Filter this list" value="${esc(f.q)}" autocomplete="off"></label>`;
   $('#dk').onchange = e => go({ kind: e.target.value }); $('#da').onchange = e => go({ agency_id: e.target.value }); $('#fq').onchange = e => go({ q: e.target.value.trim() });
   document.title = 'Done for you, Loaded Mile';
   cur = list.row() ?? null; sheet(); counts ? drawRail() : rail(); list.el.focus();

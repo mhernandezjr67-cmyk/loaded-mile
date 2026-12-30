@@ -3,7 +3,7 @@
 const PAGE = 100;
 
 export class List {
-  /* o: el, height, label, load(offset, limit) -> {total, rows}, id(row), html(row), name(row),
+  /* o: el, height, label, load(offset, limit) -> {total, rows}, id(row), html(row),
      move(row, index), open(row), multi, chosen(row) */
   constructor(o) {
     Object.assign(this, o);
@@ -87,7 +87,7 @@ export class List {
       }
       if (fresh || d.row !== row) {
         d.row = row; d.innerHTML = row ? this.html(row) : '';
-        d.setAttribute('aria-label', row ? this.name(row) : 'Loading');
+        if (row) d.removeAttribute('aria-label'); else d.setAttribute('aria-label', 'Loading');
       }
       d.setAttribute('aria-setsize', this.total);
       d.classList.toggle('on', i === this.at);
