@@ -259,6 +259,11 @@ func (b *Book) Patterns(in PatternsIn) (PatternsOut, error) {
 					b.write(software, "pattern_flagged", ids{agency: a, ref: f.FlagID}, f)
 				}
 			}
+			b.write(software, "patterns_checked", ids{agency: a, ref: in.Month}, struct {
+				Trips    int `json:"trips"`
+				Measured int `json:"measured"`
+				Flags    int `json:"flags"`
+			}{p.Trips, len(p.Measured), len(p.Flags)})
 			out.Agencies = append(out.Agencies, p)
 		}
 		out.Sources = cited(used)

@@ -167,9 +167,10 @@ func Verify(dir string, in VerifyIn) (VerifyOut, error) {
 	return out, nil
 }
 
-// fileRefs finds the stored files an entry names: every "file" field, at any depth.
+// fileRefs finds the stored files an entry names: every field called "file", or
+// ending in "_file", at any depth.
 func fileRefs(data json.RawMessage) []string {
-	if !bytes.Contains(data, []byte(`"file":"`)) {
+	if !bytes.Contains(data, []byte(`file":"`)) {
 		return nil
 	}
 	var v any
@@ -182,7 +183,7 @@ func fileRefs(data json.RawMessage) []string {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, c := range x {
-				if s, ok := c.(string); ok && k == "file" && len(s) == 64 {
+				if s, ok := c.(string); ok && (k == "file" || strings.HasSuffix(k, "_file")) && len(s) == 64 {
 					out = append(out, s)
 				}
 				walk(c)

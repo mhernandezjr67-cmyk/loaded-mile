@@ -425,7 +425,7 @@ func (b *Book) stepOverpayment(o *Overpayment, in OverpaymentStepIn) error {
 		}
 		v.Steps = append(v.Steps, Step{in.On, in.What, in.By})
 		if in.Step == "investigation_end" {
-			if o.AmountCents == nil {
+			if in.AmountCents == nil {
 				return errors.New("the investigation ends when the whole amount is known. Give amount_cents and how_counted")
 			}
 			v.EndedOn = in.On

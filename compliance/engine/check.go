@@ -212,6 +212,9 @@ func (x *exam) rightPatient() {
 			x.say(k, stop, "The payer's own eligibility record shows a different name, birth date or member number.", "not-as-claimed", x.lie())
 		}
 	}
+	if on != nil && on.Eligibility == nil {
+		x.say(k, note, "The payer's own eligibility record is not on file, so a typing mistake shared by the chart and the claim would not show.", "before-billing")
+	}
 	x.settled(k, "The name, birth date, sex and member number match the chart.", "not-as-claimed")
 }
 

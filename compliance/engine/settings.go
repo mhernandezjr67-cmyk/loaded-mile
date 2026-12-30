@@ -63,6 +63,11 @@ type Staff struct {
 	Certificates []Certificate `json:"certificates,omitempty"`
 }
 
+// samePerson says whether a search done for one record still answers for the other.
+func (s *Staff) samePerson(t *Staff) bool {
+	return s.LastName == t.LastName && s.FirstName == t.FirstName && s.BirthDate == t.BirthDate && s.NPI == t.NPI && s.BusinessName == t.BusinessName && slices.Equal(s.OtherNames, t.OtherNames)
+}
+
 type OtherName struct {
 	LastName  string `json:"last_name"`
 	FirstName string `json:"first_name"`
@@ -111,14 +116,19 @@ func init() {
 		if err := b.fetch(in.File, &list); err != nil {
 			return fmt.Errorf("the staff list it names: %w", err)
 		}
-		for k := range b.s.staff {
+		before := map[string]*Staff{}
+		for k, s := range b.s.staff {
 			if k.agency == e.AgencyID {
+				before[k.claim] = s
 				delete(b.s.staff, k)
 			}
 		}
 		names := map[string]*Staff{}
 		for i := range list {
 			s := &list[i]
+			if old := before[s.StaffID]; old != nil && !old.samePerson(s) {
+				delete(b.s.screens, claimKey{e.AgencyID, s.StaffID}) // the old search was for someone else
+			}
 			b.s.staff[claimKey{e.AgencyID, s.StaffID}] = s
 			for _, n := range []string{s.ChartName, s.FirstName + " " + s.LastName, s.LastName + ", " + s.FirstName} {
 				if plain(n) != "" {
