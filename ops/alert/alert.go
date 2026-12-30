@@ -184,6 +184,13 @@ func (d *Desk) Open() []Alert {
 	return out
 }
 
+// IsOpen says whether a problem has been raised and has not ended.
+func (d *Desk) IsOpen(key string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.open[key] != nil
+}
+
 // Recent lists the newest alerts first.
 func (d *Desk) Recent(n int) []Alert {
 	d.mu.Lock()

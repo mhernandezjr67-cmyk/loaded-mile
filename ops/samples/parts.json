@@ -1,0 +1,4 @@
+{
+  "frontdesk": {"processes": [{"package": ".", "health": "/healthz"}]},
+  "nightjob": {"database": "lm_frontdesk", "processes": [{"package": ".", "worker": true, "noTrial": true}]}
+}

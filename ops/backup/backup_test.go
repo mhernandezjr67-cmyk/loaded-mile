@@ -82,6 +82,9 @@ func TestBackupAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Close(ctx)
+	if err := srv.Exec(ctx, "postgres", `alter database lm_core set app.greeting='it''s 100% on'`, `alter role lm_core in database lm_core set search_path to "Odd Name", public`, `revoke connect on database lm_core from public`, `grant connect on database lm_core to lm_reader_test`); err != nil {
+		t.Fatal(err)
+	}
 
 	dir := t.TempDir()
 	key := filepath.Join(dir, "keys", "backup.key")
@@ -163,8 +166,13 @@ func TestBackupAndRestore(t *testing.T) {
 		if _, err := c.Exec(ctx, `create table after_restore(x int); set app.agency_id='BAY'`); err != nil {
 			t.Error(err)
 		}
+		var hi, path string
+		var may bool
+		if err := c.QueryRow(ctx, `select current_setting('app.greeting'), current_setting('search_path'), has_database_privilege('lm_reader_test','lm_core','connect') and not has_database_privilege('public','lm_core','connect')`).Scan(&hi, &path, &may); err != nil || hi != "it's 100% on" || path != `"Odd Name", public` || !may {
+			t.Errorf("database settings lost: %q %q %v %v", hi, path, may, err)
+		}
 		var n int
-		if err := c.QueryRow(ctx, `select count(*) from claims`).Scan(&n); err != nil || n != 1000 {
+		if err := c.QueryRow(ctx, `select count(*) from public.claims`).Scan(&n); err != nil || n != 1000 {
 			t.Errorf("agencies are no longer separated: %d %v", n, err)
 		}
 		if dbs, _ := srv.Databases(ctx); len(dbs) != 1 {

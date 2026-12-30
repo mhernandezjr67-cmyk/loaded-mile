@@ -51,6 +51,7 @@ type File struct {
 type Dump struct {
 	Database string `json:"database"`
 	File
+	Settings []string `json:"settings,omitempty"` // what is set on the database itself; %s stands for its name
 	Contents Contents `json:"contents"`
 }
 
@@ -273,8 +274,35 @@ func one(ctx context.Context, srv *pg.Server, dir, db, public string) (Dump, str
 	if err != nil {
 		return Dump{}, "", err
 	}
+	set, err := settings(ctx, tx)
+	if err != nil {
+		return Dump{}, "", err
+	}
 	got, err := measure(ctx, tx)
-	return Dump{Database: db, File: f, Contents: got}, version, err
+	return Dump{Database: db, File: f, Settings: set, Contents: got}, version, err
+}
+
+// settings reads what belongs to the database itself, which a dump leaves out:
+// options set on it, and who may connect.
+func settings(ctx context.Context, tx pgx.Tx) ([]string, error) {
+	rows, err := tx.Query(ctx, `select format('alter %s set %I = %s', case when r.rolname is null then 'database %1$s' else format('role %I in database ', r.rolname) || '%1$s' end, k, case when k = 'search_path' then v else quote_literal(v) end)
+		from pg_db_role_setting s left join pg_roles r on r.oid=s.setrole, unnest(s.setconfig) c, lateral (select split_part(c,'=',1) k, substr(c, strpos(c,'=')+1) v) x
+		where s.setdatabase=(select oid from pg_database where datname=current_database())
+		union all select 'revoke all on database %1$s from public' from pg_database where datname=current_database() and datacl is not null
+		union all select format('grant %s on database ', a.privilege_type) || '%1$s' || format(' to %s', case when a.grantee=0 then 'public' else quote_ident(g.rolname) end)
+		from pg_database d, lateral aclexplode(d.datacl) a left join pg_roles g on g.oid=a.grantee where d.datname=current_database()`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func applySettings(ctx context.Context, srv *pg.Server, db string, set []string) error {
+	var stmts []string
+	for _, s := range set {
+		stmts = append(stmts, strings.ReplaceAll(s, "%1$s", pgx.Identifier{db}.Sanitize()))
+	}
+	return srv.Exec(ctx, "postgres", stmts...)
 }
 
 func measure(ctx context.Context, tx pgx.Tx) (Contents, error) {
@@ -534,6 +562,9 @@ func (s Store) Into(ctx context.Context, m Manifest, d Dump, key string, to *pg.
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("pg_restore failed: %w: %s", err, firstLine(said.String()))
 	}
+	if err := applySettings(ctx, to, name, d.Settings); err != nil {
+		return err
+	}
 	got, err := Measure(ctx, to, name)
 	if err != nil {
 		return err
@@ -640,21 +671,137 @@ func (s Store) Replace(ctx context.Context, m Manifest, db, key string, srv *pg.
 		_ = srv.Exec(context.WithoutCancel(ctx), "postgres", `drop database if exists `+q(incoming)+` with (force)`)
 		return "", err
 	}
+	return Swap(ctx, srv, db, incoming, kept)
+}
+
+// Swap puts database incoming in place of db. The old one stays under the name
+// kept, which comes back empty when there was no old one.
+func Swap(ctx context.Context, srv *pg.Server, db, incoming, kept string) (string, error) {
+	q := func(n string) string { return pgx.Identifier{n}.Sanitize() }
 	live, err := srv.Databases(ctx)
 	if err != nil {
 		return "", err
 	}
-	if slices.Contains(live, db) {
-		if err := srv.Exec(ctx, "postgres", `alter database `+q(db)+` allow_connections false`); err != nil {
+	if !slices.Contains(live, db) {
+		kept = ""
+	} else {
+		if err := lock(ctx, srv, db); err != nil {
 			return "", err
 		}
-		if err := srv.Exec(ctx, "postgres", `select pg_terminate_backend(pid) from pg_stat_activity where datname='`+strings.ReplaceAll(db, "'", "''")+`'`, `alter database `+q(db)+` rename to `+q(kept), `alter database `+q(kept)+` allow_connections true`); err != nil {
+		if err := srv.Exec(ctx, "postgres", `alter database `+q(db)+` rename to `+q(kept), `alter database `+q(kept)+` allow_connections true`); err != nil {
 			_ = srv.Exec(context.WithoutCancel(ctx), "postgres", `alter database `+q(db)+` allow_connections true`)
 			return "", err
 		}
-	} else {
-		kept = ""
 	}
-	// The database itself keeps its owner and its lock on outsiders.
-	return kept, srv.Exec(ctx, "postgres", `alter database `+q(incoming)+` rename to `+q(db), `alter database `+q(db)+` owner to `+q(db), `revoke connect on database `+q(db)+` from public`)
+	return kept, srv.Exec(ctx, "postgres", `alter database `+q(incoming)+` rename to `+q(db), `alter database `+q(db)+` owner to `+q(db))
+}
+
+// lock turns everyone away from a database and ends the sessions that are open.
+func lock(ctx context.Context, srv *pg.Server, db string) error {
+	return srv.Exec(ctx, "postgres", `alter database `+pgx.Identifier{db}.Sanitize()+` allow_connections false`,
+		`select pg_terminate_backend(pid, 5000) from pg_stat_activity where datname='`+strings.ReplaceAll(db, "'", "''")+`'`)
+}
+
+// Freeze makes a quick copy of a database on the same server, to go back to if
+// an update fails. The parts must be stopped, so nothing is written meanwhile.
+func Freeze(ctx context.Context, srv *pg.Server, db, as string) error {
+	c, err := pgx.Connect(ctx, srv.DB(db))
+	if err != nil {
+		return err
+	}
+	tx, err := c.Begin(ctx)
+	if err != nil {
+		c.Close(ctx)
+		return err
+	}
+	set, err := settings(ctx, tx)
+	c.Close(ctx)
+	if err != nil {
+		return err
+	}
+	if err := lock(ctx, srv, db); err != nil {
+		return err
+	}
+	q := func(n string) string { return pgx.Identifier{n}.Sanitize() }
+	err = srv.Exec(ctx, "postgres", `create database `+q(as)+` template `+q(db))
+	if e := srv.Exec(context.WithoutCancel(ctx), "postgres", `alter database `+q(db)+` allow_connections true`); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	return applySettings(ctx, srv, as, set)
+}
+
+// Copy fills another server with this one's users and databases, straight from
+// one to the other. Updates are tried on such a copy.
+func Copy(ctx context.Context, from, to *pg.Server, dbs []string) error {
+	if err := pipe(ctx, from, to, "postgres", "postgres", "pg_dumpall", []string{"--roles-only", "--no-role-passwords"}, "psql", []string{"-X", "-q", "-f", "-"}); err != nil {
+		return err
+	}
+	for _, db := range dbs {
+		if err := to.Exec(ctx, "postgres", `create database `+pgx.Identifier{db}.Sanitize()+` template template0`); err != nil {
+			return err
+		}
+		if err := pipe(ctx, from, to, db, db, "pg_dump", []string{"--format=custom", "--compress=0"}, "pg_restore", []string{"--exit-on-error", "--dbname=" + db}); err != nil {
+			return fmt.Errorf("copying %s: %w", db, err)
+		}
+		c, err := pgx.Connect(ctx, from.DB(db))
+		if err != nil {
+			return err
+		}
+		tx, err := c.Begin(ctx)
+		if err == nil {
+			var set []string
+			if set, err = settings(ctx, tx); err == nil {
+				err = applySettings(ctx, to, db, set)
+			}
+		}
+		c.Close(ctx)
+		if err != nil {
+			return err
+		}
+		if err := to.Exec(ctx, "postgres", `alter database `+pgx.Identifier{db}.Sanitize()+` owner to `+pgx.Identifier{db}.Sanitize()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func pipe(ctx context.Context, from, to *pg.Server, fromDB, toDB, out string, outArgs []string, in string, inArgs []string) error {
+	a, err := tool(ctx, from.Bin, out, from.DB(fromDB), outArgs...)
+	if err != nil {
+		return err
+	}
+	b, err := tool(ctx, to.Bin, in, to.DB(toDB), inArgs...)
+	if err != nil {
+		return err
+	}
+	var saidA, saidB strings.Builder
+	a.Stderr, b.Stderr = &limited{w: &saidA, left: 2000}, &limited{w: &saidB, left: 2000}
+	// A real pipe, with our own ends closed: if one side dies, the other notices.
+	r, w, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	a.Stdout, b.Stdin = w, r
+	errB := b.Start()
+	r.Close()
+	if errB != nil {
+		w.Close()
+		return errB
+	}
+	errA := a.Start()
+	w.Close()
+	if errA == nil {
+		errA = a.Wait()
+	}
+	errB = b.Wait()
+	if errB != nil {
+		return fmt.Errorf("%s: %w: %s", in, errB, firstLine(saidB.String()))
+	}
+	if errA != nil {
+		return fmt.Errorf("%s: %w: %s", out, errA, firstLine(saidA.String()))
+	}
+	return nil
 }

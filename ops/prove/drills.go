@@ -1,0 +1,681 @@
+package prove
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"loadedmile/ops/backup"
+	"loadedmile/ops/pg"
+	"loadedmile/ops/run"
+)
+
+func crashPart(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	c := f.hire()
+	pause(700 * time.Millisecond)
+	p, err := f.part("frontdesk")
+	if err != nil {
+		return "", err
+	}
+	if err := f.kill("frontdesk"); err != nil {
+		return "", err
+	}
+	took, err := f.until("frontdesk", p.Pid, 15*time.Second)
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.inbox.wait("frontdesk failed and was restarted", 5*time.Second); err != nil {
+		return "", err
+	}
+	pause(500 * time.Millisecond)
+	n, err := c.leave()
+	return fmt.Sprintf("It was working again after %s and a person was told. All %d claims saved before, during and after were there once.", short(took), n), err
+}
+
+func freezePart(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	p, err := f.part("frontdesk")
+	if err != nil {
+		return "", err
+	}
+	if err := freeze(p.Pid); err != nil {
+		return "", err
+	}
+	took, err := f.until("frontdesk", p.Pid, 40*time.Second)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.inbox.wait("frontdesk failed and was restarted", 5*time.Second)
+	if err != nil {
+		_, err = f.inbox.wait("frontdesk is working again", time.Second)
+	}
+	return fmt.Sprintf("The watchdog noticed that it stopped answering and replaced it in %s.", short(took)), err
+}
+
+func killWorker(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	p, err := f.part("nightjob")
+	if err != nil {
+		return "", err
+	}
+	if err := f.kill("nightjob"); err != nil {
+		return "", err
+	}
+	took, err := f.until("nightjob", p.Pid, 15*time.Second)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.inbox.wait("nightjob failed", 5*time.Second)
+	return fmt.Sprintf("It was working again after %s and a person was told.", short(took)), err
+}
+
+func crashLoop(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	times := 0
+	for end := time.Now().Add(60 * time.Second); f.inbox.find("keeps failing") == nil; {
+		if time.Now().After(end) {
+			return "", errors.New("no one was told that it keeps failing")
+		}
+		if p, err := f.part("frontdesk"); err == nil && p.State == run.Well && f.kill("frontdesk") == nil {
+			times++
+			for q := p; q.Pid == p.Pid && q.State == run.Well; q, _ = f.part("frontdesk") {
+				pause(10 * time.Millisecond)
+			}
+		}
+		pause(10 * time.Millisecond)
+	}
+	if s := f.r.Status(); s.Overall != "bad" {
+		return "", fmt.Errorf("the status page still says %q", s.Headline)
+	}
+	if p, err := f.part("nightjob"); err != nil || p.State != run.Well || p.Restarts != 0 {
+		return "", errors.New("the other part was disturbed")
+	}
+	if _, err := f.until("frontdesk", 0, 20*time.Second); err != nil {
+		return "", err
+	}
+	_, err := f.inbox.wait("frontdesk is working again", 5*time.Second)
+	return fmt.Sprintf("After %d crashes it raised a critical alert, slowed its retries and kept the other part running. Once the crashing stopped it came back by itself and sent an all-clear.", times), err
+}
+
+func killDatabase(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	c := f.hire()
+	pause(700 * time.Millisecond)
+	before := c.count()
+	b, err := os.ReadFile(filepath.Join(f.conf.Dir, "postgres", "data", "postmaster.pid"))
+	if err != nil {
+		return "", err
+	}
+	var pid int
+	if _, err := fmt.Sscan(string(b), &pid); err != nil {
+		return "", err
+	}
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return "", err
+	}
+	start := time.Now()
+	if err := p.Kill(); err != nil {
+		return "", err
+	}
+	for c.count() < before+20 {
+		if time.Since(start) > 60*time.Second {
+			return "", errors.New("claims could not be saved again within a minute")
+		}
+		pause(10 * time.Millisecond)
+	}
+	took := time.Since(start)
+	if _, err := f.inbox.wait("database", 10*time.Second); err != nil {
+		return "", err
+	}
+	if q, err := f.part("frontdesk"); err != nil || q.Restarts != 0 {
+		return "", errors.New("a healthy part was restarted for no reason")
+	}
+	n, err := c.leave()
+	return fmt.Sprintf("Claims were being saved again after %s and a person was told. All %d saved claims were there once, including those saved just before the kill.", short(took), n), err
+}
+
+func killWatchdog(f *field) (string, error) {
+	if runtime.GOOS != "linux" {
+		return "", skip("This drill needs Linux")
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(f.dir, "run")
+	launch := func() (*exec.Cmd, run.Status, error) {
+		cmd := exec.Command(self, "up", "--root", f.repo)
+		cmd.Env = append(os.Environ(), "LM_REPO="+f.repo, "LM_DIR="+dir, "LM_PAGE=127.0.0.1:0", "LM_BACKUP_EVERY=0s")
+		if err := cmd.Start(); err != nil {
+			return nil, run.Status{}, err
+		}
+		for end := time.Now().Add(60 * time.Second); time.Now().Before(end); pause(50 * time.Millisecond) {
+			var k run.Control
+			b, err := os.ReadFile(filepath.Join(dir, "control.json"))
+			if err != nil || json.Unmarshal(b, &k) != nil {
+				continue
+			}
+			resp, err := http.Get("http://" + k.Addr + "/status.json")
+			if err != nil {
+				continue
+			}
+			var s run.Status
+			err = json.NewDecoder(resp.Body).Decode(&s)
+			resp.Body.Close()
+			if err == nil && s.Overall == "good" && len(s.Parts) == 2 {
+				return cmd, s, nil
+			}
+		}
+		_ = cmd.Process.Kill()
+		return nil, run.Status{}, errors.New("it did not come up")
+	}
+	cmd, s, err := launch()
+	if err != nil {
+		return "", err
+	}
+	if resp, err := http.Post(s.Parts[0].Page+"claims/LM-WATCHDOG", "", nil); err != nil || resp.StatusCode != http.StatusCreated {
+		return "", errors.New("the claim was not saved")
+	}
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	pause(300 * time.Millisecond)
+	for _, p := range s.Parts {
+		if _, err := os.Stat(fmt.Sprintf("/proc/%d/cmdline", p.Pid)); err == nil {
+			if b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p.Pid)); len(b) > 0 {
+				return "", fmt.Errorf("%s kept running on its own", p.Name)
+			}
+		}
+	}
+	start := time.Now()
+	cmd, s, err = launch()
+	if err != nil {
+		return "", err
+	}
+	took := time.Since(start)
+	resp, err := http.Get(s.Parts[0].Page + "claims")
+	if err != nil {
+		return "", err
+	}
+	var ids []string
+	err = json.NewDecoder(resp.Body).Decode(&ids)
+	resp.Body.Close()
+	_ = cmd.Process.Signal(os.Interrupt)
+	_ = cmd.Wait()
+	if err != nil || len(ids) != 1 {
+		return "", fmt.Errorf("the saved claim is gone: %v", ids)
+	}
+	return fmt.Sprintf("Its parts stopped with it, so none ran unwatched. Starting it again took %s with the data intact. On a server the system starts it again by itself.", short(took)), nil
+}
+
+func fillDisk(f *field) (string, error) {
+	// A real small disk when we may make one, otherwise the limit alone.
+	const size = 420 << 20
+	real := false
+	if runtime.GOOS == "linux" {
+		dir := filepath.Join(f.dir, "disk")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", err
+		}
+		args := []string{"mount", "-t", "tmpfs", "-o", fmt.Sprintf("size=%d,mode=755", size), "tmpfs", dir}
+		undo := []string{"umount", "-l", dir}
+		if os.Geteuid() != 0 {
+			args, undo = append([]string{"sudo", "-n"}, args...), append([]string{"sudo", "-n"}, undo...)
+		}
+		if exec.Command(args[0], args[1:]...).Run() == nil {
+			defer func() { _ = exec.Command(undo[0], undo[1:]...).Run() }()
+			if os.Geteuid() != 0 {
+				_ = exec.Command("sudo", "-n", "chown", fmt.Sprint(os.Geteuid()), dir).Run()
+			}
+			real = true
+			f.conf.Dir = dir
+			f.conf.KeyFile, f.conf.Backups = filepath.Join(dir, "keys", "backup.key"), filepath.Join(dir, "backups")
+		}
+	}
+	f.conf.Limit = size
+	f.conf.Reserve = 40 << 20
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	defer func() { f.close(); f.r = nil }() // before the disk goes away
+	for range 4 {
+		if _, err := f.r.Backup(f.ctx, "by-hand"); err != nil {
+			return "", err
+		}
+	}
+	c := f.hire()
+	pause(time.Second)
+	reserve := filepath.Join(f.conf.Dir, "reserve")
+	if _, err := os.Stat(reserve); err != nil {
+		return "", errors.New("no emergency space was set aside")
+	}
+	junk, err := os.Create(filepath.Join(f.conf.Dir, "junk"))
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(junk.Name())
+	block := make([]byte, 1<<20)
+	filled := 0
+	full := false
+	for range 2 * size >> 20 {
+		if !real && f.r.Status().Room.Free == 0 {
+			full = true
+			break
+		}
+		if _, err := junk.Write(block); err != nil {
+			full = true
+			break
+		}
+		filled++
+		if !real {
+			pause(5 * time.Millisecond)
+		}
+	}
+	junk.Close()
+	if !full {
+		return "", errors.New("the disk never filled")
+	}
+	a, err := f.inbox.wait("almost full", 15*time.Second)
+	if err != nil {
+		return "", err
+	}
+	_ = a
+	if s := f.r.Status(); s.Overall != "bad" {
+		return "", fmt.Errorf("the status page says %q", s.Headline)
+	}
+	if _, err := os.Stat(reserve); !errors.Is(err, fs.ErrNotExist) {
+		return "", errors.New("the emergency space was not given back")
+	}
+	// Room came back, so claims are being saved although nobody has helped yet.
+	at := c.count()
+	for end := time.Now().Add(20 * time.Second); c.count() < at+20; pause(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			return "", errors.New("claims were not being saved after the emergency space was freed")
+		}
+	}
+	if _, err := f.r.Update(f.ctx, "main"); !errors.Is(err, run.ErrRefused) {
+		return "", errors.New("an update was allowed on a full disk")
+	}
+	if err := os.Remove(junk.Name()); err != nil {
+		return "", err
+	}
+	if _, err := f.inbox.wait("enough disk space again", 15*time.Second); err != nil {
+		return "", err
+	}
+	for end := time.Now().Add(10 * time.Second); ; pause(50 * time.Millisecond) {
+		if _, err := os.Stat(reserve); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			return "", errors.New("the emergency space was not set aside again")
+		}
+	}
+	if _, err := f.r.Backup(f.ctx, "by-hand"); err != nil {
+		return "", err
+	}
+	n, err := c.leave()
+	where := "a real 420 MB disk until writing failed"
+	if !real {
+		where = "the 420 MB limit"
+	}
+	return fmt.Sprintf("Wrote %d MB of junk to fill %s. A person was told, older backups and the emergency space were cleared, updates were refused, and claims kept being saved. After the junk was removed it sent an all-clear and set the space aside again. All %d saved claims were there once.", filled, where, n), err
+}
+
+func (f *field) server() (*pg.Server, error) {
+	bin, err := pg.FindBin()
+	if err != nil {
+		return nil, err
+	}
+	b, err := os.ReadFile(filepath.Join(f.conf.Dir, "state.json"))
+	if err != nil {
+		return nil, err
+	}
+	var s struct{ Ports map[string]int }
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, err
+	}
+	return pg.Local(bin, filepath.Join(f.conf.Dir, "postgres"), s.Ports["postgres"])
+}
+
+func restoreBackup(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	srv, err := f.server()
+	if err != nil {
+		return "", err
+	}
+	const many = 100000
+	if err := srv.Exec(f.ctx, "lm_frontdesk", fmt.Sprintf(`insert into claims(claim_id, trip_id, agency_id, amount_cents, service_date) select 'BULK-'||g, 'T-'||g, 'MADE-UP', g, date '2026-01-01' + g%%365 from generate_series(1,%d) g`, many)); err != nil {
+		return "", err
+	}
+	c := f.hire()
+	pause(500 * time.Millisecond)
+	m, err := f.r.Backup(f.ctx, "by-hand") // taken while claims are being entered
+	if err != nil {
+		return "", err
+	}
+	pause(300 * time.Millisecond)
+	if _, err := c.leave(); err != nil {
+		return "", err
+	}
+	if res := f.r.TestRestore(f.ctx, ""); !res.OK {
+		return "", errors.New(res.Error)
+	}
+	if err := srv.Exec(f.ctx, "lm_frontdesk", `drop table claims`); err != nil {
+		return "", err
+	}
+	start := time.Now()
+	if err := f.r.Restore(f.ctx, m.ID); err != nil {
+		return "", err
+	}
+	took := time.Since(start)
+	have, err := f.claims()
+	if err != nil {
+		return "", err
+	}
+	want := m.Databases[0].Contents.Tables["public.claims"].Rows
+	if int64(len(have)) != want || want < many {
+		return "", fmt.Errorf("%d claims came back, not %d", len(have), want)
+	}
+	if err := srv.Exec(f.ctx, "lm_frontdesk", `delete from audit`); err == nil {
+		return "", errors.New("the audit record can be edited after a restore")
+	}
+	all, err := srv.Everything(f.ctx)
+	if err != nil {
+		return "", err
+	}
+	if !strings.Contains(strings.Join(all, " "), "_replaced_") {
+		return "", errors.New("the data that was live was not kept")
+	}
+	more := f.hire()
+	pause(300 * time.Millisecond)
+	if n, err := more.leave(); err != nil || n == 0 {
+		return "", fmt.Errorf("new claims cannot be saved after the restore: %w", err)
+	}
+	return fmt.Sprintf("The backup first passed a restore on an empty server, with every row compared. Then the claims table was dropped, and the restore brought back all %d claims and the uneditable audit record in %s. The damaged data was set aside, not deleted.", want, short(took)), nil
+}
+
+func damagedBackup(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	c := f.hire()
+	pause(300 * time.Millisecond)
+	if _, err := c.leave(); err != nil {
+		return "", err
+	}
+	m, err := f.r.Backup(f.ctx, "by-hand")
+	if err != nil {
+		return "", err
+	}
+	file := filepath.Join(f.conf.Backups, m.ID, m.Databases[0].Name)
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	if s := string(b); strings.Contains(s, "MADE-UP") || strings.Contains(s, "PGDMP") {
+		return "", errors.New("the backup can be read without the key")
+	}
+	b[len(b)/2] ^= 1
+	if err := os.WriteFile(file, b, 0o600); err != nil {
+		return "", err
+	}
+	if res := f.r.TestRestore(f.ctx, m.ID); res.OK {
+		return "", errors.New("a damaged backup passed")
+	}
+	if _, err := f.inbox.wait("A restore test failed", 5*time.Second); err != nil {
+		return "", err
+	}
+	if err := f.r.Restore(f.ctx, m.ID); err == nil {
+		return "", errors.New("a damaged backup was restored over good data")
+	}
+	if have, err := f.claims(); err != nil || len(have) != len(c.saved) {
+		return "", errors.New("the live data changed")
+	}
+	b[len(b)/2] ^= 1
+	if err := os.WriteFile(file, b, 0o600); err != nil {
+		return "", err
+	}
+	other := filepath.Join(f.dir, "other.key")
+	if _, err := backup.NewKey(other); err != nil {
+		return "", err
+	}
+	bin, err := pg.FindBin()
+	if err != nil {
+		return "", err
+	}
+	if res := (backup.Store{Dir: f.conf.Backups}).Rehearse(f.ctx, m, other, bin, filepath.Join(f.dir, "tmp"), nil); res.OK {
+		return "", errors.New("another key opened it")
+	}
+	if res := f.r.TestRestore(f.ctx, m.ID); !res.OK {
+		return "", errors.New(res.Error)
+	}
+	return "One changed bit was caught and a person was told. Restoring it was refused and the live data was untouched. The wrong key opened nothing. Once repaired, the backup passed.", nil
+}
+
+func goodUpdate(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	c := f.hire()
+	pause(400 * time.Millisecond)
+	if _, err := f.version("2", "", nil); err != nil {
+		return "", err
+	}
+	u, err := f.r.Update(f.ctx, "main")
+	if err != nil {
+		return "", err
+	}
+	if err := f.says("2"); err != nil {
+		return "", err
+	}
+	pause(300 * time.Millisecond)
+	n, err := c.leave()
+	if err != nil {
+		return "", err
+	}
+	srv, err := f.server()
+	if err != nil {
+		return "", err
+	}
+	if all, err := srv.Everything(f.ctx); err != nil || len(all) != 1 {
+		return "", fmt.Errorf("spare copies were left behind: %v", all)
+	}
+	return fmt.Sprintf("It was backed up, tried on a copy of the data, then switched. The parts were stopped for %s. All %d claims saved around it were there once.", u.Away, n), nil
+}
+
+func badUpdates(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	good, err := git(f.repo, "rev-parse", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	c := f.hire()
+	p, err := f.part("frontdesk")
+	if err != nil {
+		return "", err
+	}
+	for i, fault := range []string{"crash-at-start", "bad-tables", "no-build"} {
+		var more map[string]string
+		if fault == "no-build" {
+			more = map[string]string{"frontdesk/oops.go": "package main\n\nvar x int = \"no\"\n"}
+		}
+		if _, err := f.version(fmt.Sprint("9", i), fault, more); err != nil {
+			return "", err
+		}
+		if _, err := f.r.Update(f.ctx, "main"); !errors.Is(err, run.ErrRefused) {
+			return "", fmt.Errorf("%s was not refused: %w", fault, err)
+		}
+		if err := f.back(good); err != nil {
+			return "", err
+		}
+	}
+	if q, err := f.part("frontdesk"); err != nil || q.Pid != p.Pid || q.Restarts != 0 {
+		return "", errors.New("the live part was disturbed")
+	}
+	if err := f.says("1"); err != nil {
+		return "", err
+	}
+	tries := c.tries.Load()
+	n, err := c.leave()
+	if err != nil {
+		return "", err
+	}
+	if tries > int64(n)+2 {
+		return "", fmt.Errorf("%d claims had to be sent again", tries-int64(n))
+	}
+	return fmt.Sprintf("All three were refused before the live system was touched. The running part was never restarted, and %d claims were saved meanwhile without one retry.", n), nil
+}
+
+func lateFailure(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	good, err := git(f.repo, "rev-parse", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	c := f.hire()
+	for i, fault := range []string{"dies-later", "goes-sick"} {
+		if _, err := f.version(fmt.Sprint("8", i), fault, nil); err != nil {
+			return "", err
+		}
+		if _, err := f.r.Update(f.ctx, "main"); !errors.Is(err, run.ErrUndone) || !strings.Contains(err.Error(), "no data was lost") {
+			return "", fmt.Errorf("%s was not undone cleanly: %w", fault, err)
+		}
+		if err := f.says("1"); err != nil {
+			return "", err
+		}
+		if err := f.back(good); err != nil {
+			return "", err
+		}
+	}
+	if _, err := f.inbox.wait("An update was undone", 5*time.Second); err != nil {
+		return "", err
+	}
+	pause(300 * time.Millisecond)
+	n, err := c.leave()
+	return fmt.Sprintf("One version crashed and one began answering with errors. Both were undone without anyone acting, and a person was told. All %d claims were kept, including those entered while the bad versions ran.", n), err
+}
+
+func dataUndo(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	c := f.hire()
+	pause(300 * time.Millisecond)
+	if _, err := c.leave(); err != nil {
+		return "", err
+	}
+	if _, err := f.version("7", "breaks-later", nil); err != nil {
+		return "", err
+	}
+	_, err := f.r.Update(f.ctx, "main")
+	if !errors.Is(err, run.ErrUndone) || !strings.Contains(err.Error(), "just before the update") {
+		return "", fmt.Errorf("not undone as expected: %w", err)
+	}
+	if err := f.says("1"); err != nil {
+		return "", err
+	}
+	have, err := f.claims()
+	if err != nil {
+		return "", err
+	}
+	for _, id := range c.saved {
+		if have[id] != 1 {
+			return "", errors.New("a claim from before the update is missing")
+		}
+	}
+	srv, err := f.server()
+	if err != nil {
+		return "", err
+	}
+	all, err := srv.Everything(f.ctx)
+	if err != nil || !strings.Contains(strings.Join(all, " "), "_failed_") {
+		return "", errors.New("the changed data was not kept")
+	}
+	if _, err := f.inbox.wait("An undone update changed data", 5*time.Second); err != nil {
+		return "", err
+	}
+	more := f.hire()
+	pause(300 * time.Millisecond)
+	if n, err := more.leave(); err != nil || n == 0 {
+		return "", fmt.Errorf("claims cannot be saved after the undo: %w", err)
+	}
+	return fmt.Sprintf("The old version could not read the changed tables, so the copy frozen at the switch went back. All %d earlier claims were there. The changed data was set aside, and a person was told to compare it.", len(c.saved)), nil
+}
+
+func privateDetails(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	p, err := f.part("frontdesk")
+	if err != nil {
+		return "", err
+	}
+	resp, err := http.Post(p.Page+"mistake", "", nil)
+	if err != nil {
+		return "", err
+	}
+	resp.Body.Close()
+	if _, err := f.inbox.wait("tried to log something private", 5*time.Second); err != nil {
+		return "", err
+	}
+	pause(200 * time.Millisecond)
+	words := []string{"zebra-9-orange", "Zebediah", "Orangetree", "ORANGETREE", "1949-06-14", "0T52KN8PA16"}
+	seen := false
+	for _, d := range []string{"logs", "alerts.jsonl"} {
+		err := filepath.WalkDir(filepath.Join(f.conf.Dir, d), func(path string, e fs.DirEntry, err error) error {
+			if err != nil || e.IsDir() {
+				return err
+			}
+			b, err := os.ReadFile(path)
+			for _, w := range words {
+				if strings.Contains(string(b), w) {
+					return fmt.Errorf("%s holds %q", e.Name(), w)
+				}
+			}
+			seen = seen || strings.Contains(string(b), "T-77")
+			return err
+		})
+		if err != nil {
+			return "", err
+		}
+	}
+	if !seen {
+		return "", errors.New("the harmless part of the line was lost too")
+	}
+	key := "AKIA" + "QWERTYUIOPASDFGH"
+	if _, err := f.version("6", "", map[string]string{"frontdesk/notes.txt": "key " + key + "\n"}); err != nil {
+		return "", err
+	}
+	if _, err := f.r.Update(f.ctx, "main"); !errors.Is(err, run.ErrRefused) || strings.Contains(err.Error(), key) {
+		return "", fmt.Errorf("an update holding a key was not refused quietly: %w", err)
+	}
+	if err := f.says("1"); err != nil {
+		return "", err
+	}
+	return "The password, name, birth date and Medicare number never reached the logs or the alerts, while the trip number stayed readable. A person was told which part did it. The update that held a cloud key was refused.", nil
+}

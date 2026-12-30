@@ -1,0 +1,437 @@
+package run
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"loadedmile/ops/alert"
+	"loadedmile/ops/leaks"
+	"loadedmile/ops/parts"
+	"loadedmile/ops/pg"
+	"loadedmile/ops/proc"
+)
+
+// State is how a part is doing, in the words the status page uses.
+type State string
+
+// States of a part.
+const (
+	Starting State = "starting"
+	Well     State = "working"
+	Unwell   State = "not answering"
+	Down     State = "down"
+	Stopped  State = "stopped"
+	Broken   State = "cannot start"
+)
+
+// unit is one program being kept alive.
+type unit struct {
+	parts.Process
+	bin, dir string
+	env      []string
+	port     int
+	log      *leaks.Log
+
+	mu       sync.Mutex
+	state    State
+	why      string
+	pid      int
+	path     string // the page that proved it is working
+	bare     bool   // no page to check, so only the process is watched
+	since    time.Time
+	restarts int
+	fails    []time.Time
+	stop     context.CancelFunc
+	done     chan struct{}
+}
+
+func (u *unit) set(s State, why string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.state != s {
+		u.since = time.Now()
+	}
+	u.state, u.why = s, why
+}
+
+func (u *unit) now() (State, int) { u.mu.Lock(); defer u.mu.Unlock(); return u.state, u.pid }
+
+// Only these pass from our own surroundings into a part, so the keys and
+// passwords this program holds do not leak into every part.
+var passOn = []string{"PATH", "HOME", "USER", "LANG", "LC_ALL", "TZ", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "SystemRoot", "SYSTEMDRIVE", "SystemDrive", "WINDIR", "windir", "COMSPEC", "ComSpec", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "PATHEXT", "NUMBER_OF_PROCESSORS", "SSL_CERT_FILE", "SSL_CERT_DIR"}
+
+func baseEnv() []string {
+	var out []string
+	for _, k := range passOn {
+		if v, ok := os.LookupEnv(k); ok {
+			out = append(out, k+"="+v)
+		}
+	}
+	return out
+}
+
+// fill puts real values into {port}, {addr}, {db}, {data} and {url:part}.
+func fill(s string, port int, db, data string, urls map[string]string) string {
+	s = strings.NewReplacer("{port}", strconv.Itoa(port), "{addr}", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), "{db}", db, "{data}", data).Replace(s)
+	for k, v := range urls {
+		s = strings.ReplaceAll(s, "{url:"+k+"}", v)
+	}
+	return s
+}
+
+// partEnv is what every part is told: its database, its port and where the others are.
+func partEnv(p parts.Process, port int, db, data string, urls map[string]string, extra ...string) []string {
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	env := append(baseEnv(), "DATABASE_URL="+db, "PORT="+strconv.Itoa(port), "ADDR="+addr, "LISTEN_ADDR="+addr, "HTTP_ADDR="+addr, "DATA_DIR="+data)
+	if u, err := url.Parse(db); err == nil {
+		pass, _ := u.User.Password()
+		env = append(env, "PGHOST="+u.Hostname(), "PGPORT="+u.Port(), "PGUSER="+u.User.Username(), "PGPASSWORD="+pass, "PGDATABASE="+strings.TrimPrefix(u.Path, "/"))
+		if m := u.Query().Get("sslmode"); m != "" {
+			env = append(env, "PGSSLMODE="+m)
+		}
+	}
+	for k, v := range urls {
+		env = append(env, strings.ToUpper(strings.ReplaceAll(k, "-", "_"))+"_URL="+v)
+	}
+	env = append(env, extra...)
+	for k, v := range p.Env {
+		env = append(env, k+"="+fill(v, port, db, data, urls))
+	}
+	return env
+}
+
+// launch starts the program once. The returned channel closes when it has ended.
+func (u *unit) launch() (*exec.Cmd, chan struct{}, error) {
+	cmd := exec.Command(u.bin, u.Args...)
+	cmd.Dir, cmd.Env = u.dir, u.env
+	cmd.Stdout, cmd.Stderr = u.log, u.log
+	cmd.WaitDelay = 2 * time.Second // do not wait for a grandchild that kept the log open
+	proc.Group(cmd)
+	started := make(chan error, 1)
+	exited := make(chan struct{})
+	go func() {
+		// On Linux a program is tied to the thread that started it, so that
+		// thread has to stay for as long as the program runs.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		err := cmd.Start()
+		started <- err
+		if err == nil {
+			_ = cmd.Wait()
+		}
+		close(exited)
+	}()
+	if err := <-started; err != nil {
+		return nil, nil, err
+	}
+	return cmd, exited, nil
+}
+
+var usualPages = []string{"/healthz", "/health", "/readyz", "/livez", "/api/health", "/"}
+
+var checker = &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func (u *unit) get(ctx context.Context, path string) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d%s", u.port, path), nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := checker.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	resp.Body.Close()
+	return resp.StatusCode, nil
+}
+
+func good(code int) bool { return code/100 == 2 || code/100 == 3 || code == 401 || code == 403 }
+
+var errNoPage = errors.New("it has not opened its port")
+
+// check asks the part whether it is well. While no page is known it looks for one.
+func (u *unit) check(ctx context.Context) error {
+	if u.Worker {
+		return nil
+	}
+	if p := u.page(); p != "" {
+		code, err := u.get(ctx, p)
+		if err != nil {
+			return errors.New("no answer")
+		}
+		if !good(code) {
+			return fmt.Errorf("%s answered %d", p, code)
+		}
+		return nil
+	}
+	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(u.port)), time.Second)
+	if err != nil {
+		return errNoPage
+	}
+	c.Close()
+	last := errors.New("no page answers")
+	for _, p := range usualPages {
+		code, err := u.get(ctx, p)
+		if err == nil && good(code) {
+			u.mu.Lock()
+			u.path = p
+			u.mu.Unlock()
+			return nil
+		}
+		if err == nil && code >= 500 {
+			last = fmt.Errorf("%s answered %d", p, code)
+			break // it has a health page, and the page says no
+		}
+	}
+	return last
+}
+
+func (u *unit) page() string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.Health != "" {
+		return u.Health
+	}
+	return u.path
+}
+
+// ready waits until the part answers. bare is true when it never opened a port,
+// which is normal for a part that only works in the background.
+func (u *unit) ready(ctx context.Context, exited <-chan struct{}, longest time.Duration) (bare bool, err error) {
+	if u.Worker {
+		select { // it has to survive its first moments
+		case <-exited:
+			return false, errors.New("it stopped as soon as it started")
+		case <-time.After(min(1500*time.Millisecond, longest)):
+			return true, nil
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+	}
+	end, quiet := time.Now().Add(longest), time.Now().Add(min(20*time.Second, longest/2))
+	for {
+		err := u.check(ctx)
+		if err == nil {
+			return false, nil
+		}
+		if u.Health == "" && errors.Is(err, errNoPage) && time.Now().After(quiet) {
+			return true, nil
+		}
+		if time.Now().After(end) {
+			return false, err
+		}
+		select {
+		case <-exited:
+			return false, errors.New("it stopped while starting")
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func exitWords(cmd *exec.Cmd) string {
+	if cmd.ProcessState == nil {
+		return "it stopped"
+	}
+	if c := cmd.ProcessState.ExitCode(); c >= 0 {
+		return fmt.Sprintf("it stopped with exit code %d", c)
+	}
+	return "it was ended by the system (" + cmd.ProcessState.String() + ")"
+}
+
+// keep runs one part until ctx ends, restarting it whenever it stops or hangs.
+func (r *Runner) keep(ctx context.Context, u *unit) {
+	defer close(u.done)
+	key, wait := "part:"+u.Name, 250*time.Millisecond
+	var broke time.Time // when the current trouble began
+	first := true
+	for ctx.Err() == nil {
+		if !first {
+			u.mu.Lock()
+			u.restarts++
+			u.mu.Unlock()
+		}
+		first = false
+		began, worked := time.Now(), false
+		reason := r.once(ctx, u, func() {
+			wait, worked = 250*time.Millisecond, true
+			if !broke.IsZero() {
+				took := time.Since(broke).Round(100 * time.Millisecond)
+				if r.desk.IsOpen(key) {
+					r.desk.Clear(key, fmt.Sprintf("%s is working again after %s", u.Name, took))
+				} else {
+					r.desk.Tell(key, fmt.Sprintf("%s failed and was restarted", u.Name), fmt.Sprintf("It was working again after %s", took))
+				}
+				r.say("%s is working again after %s", u.Name, took)
+				broke = time.Time{}
+			}
+		})
+		if ctx.Err() != nil {
+			break
+		}
+		now := time.Now()
+		if broke.IsZero() {
+			broke = now
+			if !worked {
+				broke = began // a start that never finished counts from its beginning
+			}
+		}
+		u.mu.Lock()
+		u.fails = slices.DeleteFunc(append(u.fails, now), func(t time.Time) bool { return now.Sub(t) > 10*time.Minute })
+		n := len(u.fails)
+		u.mu.Unlock()
+		r.say("%s: %s. Restarting it", u.Name, reason)
+		if n >= 5 {
+			wait = r.Slow
+			u.set(Down, reason)
+			r.desk.Raise(key, alert.Critical, u.Name+" keeps failing", fmt.Sprintf("It failed %d times in 10 minutes; the last time %s. It is still tried every %s. The other parts keep running", n, reason, r.Slow))
+		} else if now.Sub(broke) > r.DownAfter {
+			u.set(Down, reason)
+			r.desk.Raise(key, alert.Critical, u.Name+" is down", "Restarting has not helped: "+reason)
+		} else {
+			u.set(Starting, reason)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, r.Slow)
+	}
+	u.set(Stopped, "")
+}
+
+// once runs the part a single time and says why it ended.
+func (r *Runner) once(ctx context.Context, u *unit, working func()) (why string) {
+	u.set(Starting, "")
+	cmd, exited, err := u.launch()
+	if err != nil {
+		return "it could not be started: " + plain(err)
+	}
+	u.mu.Lock()
+	u.pid = cmd.Process.Pid
+	u.mu.Unlock()
+	defer func() {
+		proc.Stop(cmd, exited, 8*time.Second)
+		u.mu.Lock()
+		u.pid = 0
+		u.mu.Unlock()
+	}()
+	bare, err := u.ready(ctx, exited, r.StartMax)
+	if err != nil {
+		select {
+		case <-exited:
+			return exitWords(cmd)
+		default:
+			return "it did not become ready: " + plain(err)
+		}
+	}
+	u.mu.Lock()
+	u.bare = bare
+	u.mu.Unlock()
+	u.set(Well, "")
+	working()
+	tick := time.NewTicker(r.Poll)
+	defer tick.Stop()
+	for misses := 0; ; {
+		select {
+		case <-ctx.Done():
+			return "it was asked to stop"
+		case <-exited:
+			return exitWords(cmd)
+		case <-tick.C:
+			if bare {
+				continue
+			}
+			err := u.check(ctx)
+			if err == nil {
+				misses = 0
+				u.set(Well, "")
+				continue
+			}
+			if ctx.Err() != nil || !r.dbUp.Load() {
+				misses = 0 // restarting it would not bring the database back
+				u.set(Unwell, "waiting for the database")
+				continue
+			}
+			misses++
+			u.set(Unwell, err.Error())
+			if misses >= 3 {
+				// Ask the database directly first, and give parts time to find it
+				// again after it was away: they are fine, it was not.
+				if r.srv.Ping(ctx) != nil || time.Since(time.UnixMilli(r.dbBack.Load())) < 10*time.Second {
+					misses = 0
+					continue
+				}
+				proc.Kill(cmd)
+				return "it stopped answering (" + err.Error() + ")"
+			}
+		}
+	}
+}
+
+func plain(err error) string {
+	var p *os.PathError
+	if errors.As(err, &p) {
+		return p.Err.Error()
+	}
+	s, _ := leaks.Clean(err.Error())
+	return s
+}
+
+// build compiles the programs of a release.
+func build(ctx context.Context, src, bin string, list []parts.Process) map[string]error {
+	out := map[string]error{}
+	for _, p := range list {
+		rel, err := filepath.Rel(filepath.FromSlash(p.Module), filepath.FromSlash(p.Package))
+		if err != nil {
+			out[p.Name] = err
+			continue
+		}
+		file, err := filepath.Abs(filepath.Join(bin, p.Name+exe()))
+		if err != nil {
+			out[p.Name] = err
+			continue
+		}
+		cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-buildvcs=false", "-o", file, "./"+filepath.ToSlash(rel))
+		cmd.Dir = filepath.Join(src, filepath.FromSlash(p.Module))
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=-mod=readonly")
+		if b, err := cmd.CombinedOutput(); err != nil {
+			said, _ := leaks.Clean(strings.Join(strings.Fields(string(b[:min(len(b), 600)])), " "))
+			out[p.Name] = fmt.Errorf("it does not build: %s", said)
+		}
+	}
+	return out
+}
+
+func exe() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
+func freePort(want int, taken map[int]bool) (int, error) {
+	for taken[want] {
+		want++
+	}
+	p, err := pg.FreePort(want)
+	if err == nil {
+		taken[p] = true
+	}
+	return p, err
+}

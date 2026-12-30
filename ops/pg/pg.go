@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -285,23 +286,31 @@ func (s *Server) Exec(ctx context.Context, db string, stmts ...string) error {
 	return nil
 }
 
-// Databases lists every database that holds our data. Set-aside copies from
-// a restore are left out.
+// Databases lists every database that holds our data. Copies set aside by an
+// update or a restore are left out.
 func (s *Server) Databases(ctx context.Context) ([]string, error) {
+	all, err := s.Everything(ctx)
+	return slices.DeleteFunc(all, setAside.MatchString), err
+}
+
+var setAside = regexp.MustCompile(`_(before|failed|incoming|replaced)_[0-9]+$`)
+
+// Everything lists our databases, the set-aside copies included.
+func (s *Server) Everything(ctx context.Context) ([]string, error) {
 	c, err := pgx.Connect(ctx, s.Admin)
 	if err != nil {
 		return nil, err
 	}
 	defer c.Close(ctx) //nolint:errcheck // only read
-	rows, err := c.Query(ctx, `select datname from pg_database where not datistemplate and datname not in ('postgres','rdsadmin','azure_maintenance','azure_sys','cloudsqladmin') and datname !~ '_(before|failed|incoming)_[0-9]+$' order by 1`)
+	rows, err := c.Query(ctx, `select datname from pg_database where not datistemplate and datname not in ('postgres','rdsadmin','azure_maintenance','azure_sys','cloudsqladmin') order by 1`)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
-// Ensure makes a database with an owner of its own, so one part cannot read
-// another part's data, and returns the owner's address.
+// Ensure makes a database with an owner of its own and returns the owner's
+// address. Tables belong to that owner, so another part cannot read them.
 func (s *Server) Ensure(ctx context.Context, db, pass string) (string, error) {
 	c, err := pgx.Connect(ctx, s.Admin)
 	if err != nil {
@@ -323,7 +332,7 @@ func (s *Server) Ensure(ctx context.Context, db, pass string) (string, error) {
 	}
 	stmts := []string{fmt.Sprintf(`%s role %s login createrole password '%s'`, verb, id, pass)}
 	if !base {
-		stmts = append(stmts, `create database `+id+` owner `+id, `revoke connect on database `+id+` from public`)
+		stmts = append(stmts, `create database `+id+` owner `+id)
 	}
 	for _, q := range stmts {
 		if _, err := c.Exec(ctx, q); err != nil {
