@@ -100,6 +100,16 @@ func testOne(ctx context.Context, srv *pg.Server, src string, p parts.Part, race
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			os.Stdout.Write(out[max(0, len(out)-20000):])
+			if os.Getenv("GITHUB_ACTIONS") != "" { // shown beside the commit, without opening the log
+				var why []string
+				for line := range strings.Lines(string(out)) {
+					if !strings.HasPrefix(line, "ok ") && !strings.Contains(line, "[no test files]") {
+						why = append(why, line)
+					}
+				}
+				said := strings.Join(why[max(0, len(why)-40):], "")
+				fmt.Printf("::error title=%s::%s\n", p.Name, strings.NewReplacer("%", "%25", "\r", "", "\n", "%0A").Replace(said))
+			}
 			return fmt.Errorf("go %s: %w", args[0], err)
 		}
 		if n := strings.Count(string(out), "\n"); args[0] == "test" {
