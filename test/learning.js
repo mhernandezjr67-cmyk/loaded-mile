@@ -15,7 +15,8 @@ const { openApp, openPage, closeApp, ok, finish, shot } = require('./open'), { e
   const at = async (v, tab) => { await p.evaluate(([v, t]) => { closeDialog(); if (t) L.tab = t; location.hash = v; render(); }, [v, tab]); await p.waitForTimeout(150); }, main = () => p.textContent('main'), idle = () => p.waitForFunction(() => L.out && !L.busy, null, { timeout: 60000 });
   const again = async () => { await at('today'); await p.click('[data-do=reset]'); await p.click('[data-do=resetNow]'); await idle(); };
 
-  await idle(); ok('the engine answers', await p.evaluate(() => !!ENGINE && !L.err && L.out.predictions.claims.length === 45), await p.evaluate(() => L.err));
+  await idle(); await again(); /* the app keeps its last day, so begin on a fresh morning */
+  ok('the engine answers', await p.evaluate(() => !!ENGINE && !L.err && L.out.predictions.claims.length === 45), await p.evaluate(() => L.err));
   ok('no name, birth date or member number is handed over', await p.evaluate(() => { const b = JSON.stringify(learnBook()); return !S.trips.some(t => b.includes(t.patient.name) || b.includes(t.patient.dob) || (t.member && b.includes(t.member)) || b.includes(t.patient.address)); }));
   ok('nothing is on before a person approves', await p.evaluate(() => S.rules.rules.every(r => r.status !== 'on') && !L.out.answers.answers.length));
   ok('banned topics never show up as rules', await p.evaluate(() => S.rules.rules.every(r => ['authorization', 'coverage', 'document', 'pickup_address'].includes(r.topic))));
