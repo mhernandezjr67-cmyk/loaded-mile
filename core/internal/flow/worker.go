@@ -228,8 +228,16 @@ func (s *Service) Step(ctx context.Context, agencyID string) (worked bool, err e
 				return err
 			}
 		}
-		// The service failed. When it is down for everyone it is not this trip's fault.
-		if !down {
+		// The service failed. That counts against this trip only if the service
+		// has worked for some other trip since the last time it failed here.
+		// During an outage nothing works, so nothing counts.
+		var counts bool
+		if err := t.QueryRow(ctx, `UPDATE trips SET failed_at=clock_timestamp() WHERE agency_id=$1 AND trip_id=$2
+			RETURNING coalesce((SELECT last_ok FROM services WHERE name=$3) > (SELECT old.failed_at FROM trips old WHERE old.agency_id=$1 AND old.trip_id=$2), true)`,
+			agencyID, id, call.Service).Scan(&counts); err != nil {
+			return err
+		}
+		if counts && !down {
 			tr.Attempts++
 		}
 		if tr.Attempts >= maxAttempts {
@@ -272,9 +280,13 @@ func (s *Service) report(ctx context.Context, service string, ok bool, why error
 	var err error
 	if ok {
 		var tag pgconn.CommandTag
-		tag, err = s.DB.Exec(ctx, "UPDATE services SET down_since=NULL WHERE name=$1 AND down_since IS NOT NULL", service)
+		tag, err = s.DB.Exec(ctx, `UPDATE services SET down_since=NULL WHERE name=$1 AND down_since IS NOT NULL`, service)
 		if tag.RowsAffected() > 0 {
 			slog.Info("service is back", "service", service)
+		}
+		if err == nil {
+			_, err = s.DB.Exec(ctx, `INSERT INTO services (name, last_ok) VALUES ($1, clock_timestamp())
+				ON CONFLICT (name) DO UPDATE SET last_ok=clock_timestamp()`, service)
 		}
 	} else {
 		slog.Error("service is down", "service", service, "error", why)

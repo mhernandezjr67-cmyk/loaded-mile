@@ -542,7 +542,8 @@ func (t *Tx) sendEnded(id string, a SendAnswer) error {
 	if status == "" {
 		return nil
 	}
-	return t.exec(`UPDATE claims SET status=$3, payer_ref=CASE WHEN $4='' THEN payer_ref ELSE $4 END, sent_on=$5
+	return t.exec(`UPDATE claims SET status=$3, payer_ref=CASE WHEN $4='' THEN payer_ref ELSE $4 END,
+		sent_on=CASE WHEN $3='rejected' THEN sent_on ELSE $5::date END
 		WHERE agency_id=$1 AND claim_id=$2 AND status IN ('ready','denied')`, t.Agency.ID, claim, status, a.Ref, t.Today)
 }
 

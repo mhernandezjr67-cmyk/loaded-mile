@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS trips (
   outcome text NOT NULL DEFAULT '',     -- how it ended
   next_at timestamptz NOT NULL,         -- when the worker should look again
   attempts int NOT NULL DEFAULT 0,      -- failures in a row at this step
+  failed_at timestamptz,                -- the last one, real time
   lease_token bigint NOT NULL DEFAULT 0,
   lease_until timestamptz NOT NULL DEFAULT '-infinity', -- real time, by the database clock
   dropped int NOT NULL DEFAULT 0,       -- times a worker died while holding this trip
@@ -152,7 +153,8 @@ CREATE INDEX IF NOT EXISTS outbox_waiting ON outbox (agency_id, seq) WHERE acked
 -- Outside services, for the "is something down?" line on the work page.
 CREATE TABLE IF NOT EXISTS services (
   name text PRIMARY KEY,
-  down_since timestamptz, last_error text NOT NULL DEFAULT ''
+  down_since timestamptz, last_error text NOT NULL DEFAULT '',
+  last_ok timestamptz                   -- real time, by the database clock
 );
 
 CREATE TABLE IF NOT EXISTS audit_log (

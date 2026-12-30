@@ -314,23 +314,27 @@ type breaker struct {
 	fails map[string]int
 	seen  map[string]bool // answered at least once since this program started
 	until map[string]time.Time
+	noted map[string]time.Time // when we last wrote down that it works
 }
 
 const failsUntilDown = 8
 
-// report notes how a call went. changed is true when the service just went
-// down or came back.
+// report notes how a call went. changed is true when it is time to write down
+// that the service works or that it went down.
 func (b *breaker) report(service string, ok bool, cool time.Duration) (down, changed bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.fails == nil {
-		b.fails, b.until, b.seen = map[string]int{}, map[string]time.Time{}, map[string]bool{}
+		b.fails, b.until, b.seen, b.noted = map[string]int{}, map[string]time.Time{}, map[string]bool{}, map[string]time.Time{}
 	}
 	was := b.fails[service] >= failsUntilDown
 	if ok {
 		// An earlier run may have marked it down and then stopped.
 		was = was || !b.seen[service]
 		b.seen[service] = true
+		if time.Since(b.noted[service]) > time.Second {
+			b.noted[service], was = time.Now(), true
+		}
 		delete(b.fails, service)
 		delete(b.until, service)
 		return false, was
@@ -340,8 +344,7 @@ func (b *breaker) report(service string, ok bool, cool time.Duration) (down, cha
 		b.until[service] = time.Now().Add(cool)
 		return true, !was
 	}
-	// Three in a row is already more than one trip's bad luck.
-	return b.fails[service] >= 3, false
+	return false, false
 }
 
 // closed lists services to leave alone right now.
