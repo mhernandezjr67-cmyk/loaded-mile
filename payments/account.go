@@ -30,6 +30,7 @@ type lineState struct {
 	l           *ClaimLine
 	active      []*answer        // by coverage order; nil means no answer
 	dup         map[string]int64 // cash from a payer that had already paid
+	dupTraces   [][2]string      // payer and trace of that cash
 	last        int              // the last coverage that answered; -1 for none
 	paid        int64
 	contractual int64
@@ -100,6 +101,7 @@ func (e *engine) line(c *Claim, l *ClaimLine) *lineState {
 		for _, a := range list {
 			if a != act && a.paid > 0 {
 				s.dup[v.PayerID] += a.paid
+				s.dupTraces = append(s.dupTraces, [2]string{v.PayerID, a.trace})
 				s.credit += a.paid
 			}
 		}

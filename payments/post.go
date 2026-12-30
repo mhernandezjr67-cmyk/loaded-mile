@@ -279,14 +279,45 @@ func (e *engine) keep(rec *PaymentRecord) {
 			bad := func(r *PaymentRecord) int64 {
 				return max(r.FileOffByCents, -r.FileOffByCents) + int64(len(r.Held)+len(r.Problems))
 			}
-			if bad(rec) < bad(old) {
+			if bad(rec) < bad(old) || rec.disputes {
 				e.st.Payments[i] = rec
 			}
+			e.settle(rec)
 			return
 		}
 	}
 	rec.PaymentID = id("pay", rec.AgencyID, rec.PayerID, rec.Trace, fmt.Sprint(n))
 	e.st.Payments = append(e.st.Payments, rec)
+	e.settle(rec)
+}
+
+// settle takes each payment's posted total from the ledger, so the two can
+// never disagree. Money an earlier copy posted and this one does not explain
+// shows up as held.
+func (e *engine) settle(rec *PaymentRecord) {
+	var parts []*PaymentRecord
+	for _, r := range e.st.Payments {
+		if r.AgencyID == rec.AgencyID && r.PayerID == rec.PayerID && r.Trace == rec.Trace {
+			r.PostedCents = 0
+			parts = append(parts, r)
+		}
+	}
+	for _, p := range e.st.Postings {
+		if p.AgencyID != rec.AgencyID || p.PayerID != rec.PayerID || p.Trace != rec.Trace {
+			continue
+		}
+		to := parts[0]
+		for _, r := range parts {
+			if has(r.Answers, p.AnswerID) {
+				to = r
+				break
+			}
+		}
+		to.PostedCents += p.PaidCents
+	}
+	for _, r := range parts {
+		r.HeldCents = r.ClaimPaidCents - r.PostedCents
+	}
 }
 
 func (e *engine) claimByReference(agency, payer, ref string) string {
@@ -325,6 +356,11 @@ func (p *poster) hold(code string, line int, amount int64, why string) {
 	h := HeldItem{Code: code, ClaimRef: p.c.ID, Line: line, AmountCents: amount, Why: why}
 	if p.claim != nil {
 		h.ClaimID = p.claim.ClaimID
+	}
+	for _, k := range p.e.answers[p.answer] {
+		if code != "changed_on_resend" && code != "claim_total_off" && line == 0 { // an earlier copy posted what this copy says is doubtful
+			h.ClaimID, p.rec.disputes = p.e.st.Postings[k].ClaimID, true
+		}
 	}
 	p.held += amount
 	p.rec.Held = append(p.rec.Held, h)
@@ -416,6 +452,10 @@ func (p *poster) post() {
 	}
 	if c.Status == "25" { // a cost estimate, not an answer
 		p.holdAll("estimate_only", "this is a predetermination, not a payment decision")
+		return
+	}
+	if c.Last == "" && c.MemberID == "" {
+		p.holdAll("no_patient", "the payer's answer names no patient, so it cannot be checked against our claim")
 		return
 	}
 	if code, why := p.find(); code != "" {
@@ -689,6 +729,10 @@ func (p *poster) write(n int, code string, ts []target, adjs []Adjustment, remar
 			x := p.e.st.Postings[k]
 			oldSum += x.PaidCents
 			same = same && x.PaidCents == q.PaidCents && x.ChargeCents == q.ChargeCents && fmt.Sprint(x.Adjustments) == fmt.Sprint(q.Adjustments)
+		} else if ch, pd, ok := p.otherCopy(t); ok {
+			old++
+			oldSum += pd
+			same = same && ch == q.ChargeCents && pd == q.PaidCents
 		}
 	}
 	if old > 0 {
@@ -706,6 +750,19 @@ func (p *poster) write(n int, code string, ts []target, adjs []Adjustment, remar
 	p.posted += sum
 }
 
+// otherCopy finds what an earlier, damaged copy of this same payment posted to a
+// line under a claim number that this copy does not have. One payment never
+// pays a line twice just because its file was sent twice.
+func (p *poster) otherCopy(t target) (charge, paid int64, found bool) {
+	for _, k := range p.e.byClaim[t.c.ClaimID] {
+		q := p.e.st.Postings[k]
+		if q.LineID == t.l.LineID && q.PayerID == p.rec.PayerID && q.Trace == p.rec.Trace && q.Reverses == "" && !p.e.reversed[q.AnswerID] && !has(p.rec.Answers, q.AnswerID) {
+			charge, paid, found = charge+q.ChargeCents, paid+q.PaidCents, true
+		}
+	}
+	return
+}
+
 // reverse takes back one earlier answer whole. The payer's numbers must be that
 // answer's numbers with the sign changed, or a person looks.
 func (p *poster) reverse() {
@@ -716,6 +773,19 @@ func (p *poster) reverse() {
 			p.posted += e.st.Postings[k].PaidCents
 		}
 		p.r.OldLines += len(done)
+		return
+	}
+	var before int64
+	n := 0
+	for _, k := range e.byClaim[p.claim.ClaimID] {
+		if q := e.st.Postings[k]; q.PayerID == p.rec.PayerID && q.Trace == p.rec.Trace && q.Reverses != "" && !has(p.rec.Answers, q.AnswerID) {
+			before += q.PaidCents
+			n++
+		}
+	}
+	if n > 0 && before == p.c.Paid { // a damaged copy of this payment already did it
+		p.posted += before
+		p.r.OldLines += n
 		return
 	}
 	pick, rank := "", -1
@@ -747,13 +817,45 @@ func (p *poster) reverse() {
 			pick, rank = a, score
 		}
 	}
+	picks := []string{pick}
+	if pick == "" { // one payment may have been posted in halves, from two damaged copies
+		type sums struct {
+			charge, paid int64
+			ids          []string
+		}
+		by := map[string]*sums{}
+		var traces []string
+		for _, a := range order {
+			for _, k := range e.answers[a] {
+				q := e.st.Postings[k]
+				if e.reversed[a] || q.Reverses != "" || q.PayerID != p.rec.PayerID || q.PayerClaimNo != p.c.PayerControl {
+					continue
+				}
+				if by[q.Trace] == nil {
+					by[q.Trace] = &sums{}
+					traces = append(traces, q.Trace)
+				}
+				x := by[q.Trace]
+				x.charge, x.paid, x.ids = x.charge+q.ChargeCents, x.paid+q.PaidCents, addOnce(x.ids, a)
+			}
+		}
+		for _, tr := range traces {
+			if x := by[tr]; x.charge == -p.c.Charge && x.paid == -p.c.Paid {
+				pick, picks = x.ids[0], x.ids
+			}
+		}
+	}
 	if pick == "" {
 		p.holdAll("reversal_without_match", fmt.Sprintf("no posted answer on claim %s has charge %s and payment %s to reverse", p.claim.ClaimID, dollars(-p.c.Charge), dollars(-p.c.Paid)))
 		return
 	}
-	for _, k := range append([]int(nil), e.answers[pick]...) {
+	var take []int
+	for _, a := range picks {
+		take = append(take, e.answers[a]...)
+	}
+	for _, k := range take {
 		q := e.st.Postings[k]
-		q.PostingID, q.AnswerID, q.Reverses = rid(q), p.answer, pick
+		q.PostingID, q.Reverses, q.AnswerID = rid(q), q.AnswerID, p.answer
 		q.Trace, q.FileName, q.Date, q.ClaimStatus = p.rec.Trace, p.rec.FileName, p.rec.Date, "22"
 		q.ChargeCents, q.PaidCents = -q.ChargeCents, -q.PaidCents
 		adj := make([]Adjustment, len(q.Adjustments))

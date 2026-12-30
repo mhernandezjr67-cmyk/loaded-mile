@@ -72,6 +72,24 @@ func (e *engine) trust(c *Claim, trace, payer string) bool {
 	return true
 }
 
+// cashConfirmed reports whether the bank confirms every payment on a claim. No
+// refund is proposed for money that may never have arrived.
+func (e *engine) cashConfirmed(s *claimState) bool {
+	for _, l := range s.lines {
+		for i, a := range l.active {
+			if a != nil && !e.trust(s.c, a.trace, s.c.Coverages[i].PayerID) {
+				return false
+			}
+		}
+		for _, d := range l.dupTraces {
+			if !e.trust(s.c, d[1], d[0]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (e *engine) heldOn(claim string) (n int64, any bool) {
 	for _, r := range e.st.Payments {
 		for _, h := range r.Held {
@@ -222,7 +240,7 @@ func (e *engine) claimWork(s *claimState) {
 	}
 	waits = append(waits, e.patientHolds(c)...)
 
-	settled := none == 0 && payersDone && denied == 0
+	settled := none == 0 && payersDone && denied == 0 && e.cashConfirmed(s)
 	patientCredit := max(0, netPaid-legal)
 	if patientCredit > 0 {
 		cr := Credit{AgencyID: c.AgencyID, ClaimID: c.ClaimID, Owner: "patient", AmountCents: patientCredit, Status: "waiting_on_payer", Why: fmt.Sprintf("the patient paid %s and owes %s", dollars(netPaid), dollars(legal))}
@@ -341,6 +359,10 @@ func (e *engine) payerCredits(s *claimState, refunded int64) (left int64) {
 			continue
 		}
 		e.out.Credits = append(e.out.Credits, Credit{AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, Owner: p, AmountCents: n, Why: why[p], Status: "refund_proposed"})
+		if !e.cashConfirmed(s) {
+			e.out.Credits[len(e.out.Credits)-1].Status = "waiting_for_deposit"
+			continue
+		}
 		e.propose(Proposal{Type: "refund", AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, AmountCents: n, Party: p, Subject: "payer_credit:" + s.c.ClaimID + ":" + p, Why: why[p]})
 	}
 	return left

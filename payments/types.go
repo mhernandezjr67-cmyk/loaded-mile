@@ -247,6 +247,8 @@ type PaymentRecord struct {
 	BankOffByCents int64                `json:"bank_off_by_cents"` // deposit less every payment under its trace
 	MatchedBy      string               `json:"matched_by,omitempty"`
 	Status         string               `json:"status"` // balanced, balanced_with_held_money, out_of_balance, waiting_for_deposit, no_money_expected
+
+	disputes bool // this copy doubts something an earlier copy posted
 }
 
 type FileResult struct {
@@ -428,7 +430,7 @@ type Credit struct {
 	Owner       string `json:"owner"` // a payer_id or "patient"
 	AmountCents int64  `json:"amount_cents"`
 	Why         string `json:"why"`
-	Status      string `json:"status"` // refund_proposed, waiting_on_payer
+	Status      string `json:"status"` // refund_proposed, waiting_on_payer, waiting_for_deposit
 }
 
 type MissingPayment struct {

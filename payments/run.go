@@ -162,6 +162,14 @@ func (e *engine) report() {
 			e.flag(x)
 		}
 		x.ClaimID, x.ClaimRef = "", ""
+		listed := r.HeldCents
+		for _, h := range r.Held {
+			listed -= h.AmountCents
+		}
+		if listed != 0 {
+			x.Code, x.AmountCents, x.Why = "copies_disagree", listed, "two copies of this payment posted different things; compare the postings with the payer's file"
+			e.flag(x)
+		}
 		if r.FileOffByCents != 0 {
 			x.Code, x.AmountCents, x.Why = "file_does_not_add_up", r.FileOffByCents, fmt.Sprintf("the payment is %s and its claims and adjustments add to %s", dollars(r.PaymentCents), dollars(r.PaymentCents-r.FileOffByCents))
 			e.flag(x)
