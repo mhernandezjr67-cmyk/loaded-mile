@@ -17,6 +17,8 @@ Needs Go 1.26 or later. Run these in the `compliance` folder.
     go test ./...                                               # good and bad claims for every check
     COMPLIANCE_LIVE=1 go test ./engine -run TestQuotes          # find every quote on its official page
 
+The third command sends the good claims to a person instead of clearing them, because no staff list is loaded and nobody was checked against the exclusion list. The demo loads both first.
+
 Every action reads one JSON value and prints one JSON value. Errors go to standard error, and the exit code is 1. Use `{}` for an action that needs no input.
 
     compliance -data FOLDER ACTION < in.json > out.json
