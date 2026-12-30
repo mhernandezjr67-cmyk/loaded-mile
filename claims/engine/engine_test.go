@@ -963,3 +963,41 @@ func TestTexasMedicaidOneClaimADay(t *testing.T) {
 		t.Error(holds(r))
 	}
 }
+
+func TestSmallerBranches(t *testing.T) {
+	trip := discharge()
+	trip.Necessity.CannotGetUpAlone, trip.Necessity.CannotWalk, trip.Necessity.CannotSit = T(), T(), T()
+	c := ready(t, check(t, trip))
+	if !has(c.Ambulance.ConditionCodes, "12") {
+		t.Errorf("bed-confined is missing: %v", c.Ambulance.ConditionCodes)
+	}
+	trip.Patient.FacilityResident, trip.PCS = F(), nil // at home and under a physician's care
+	r := check(t, trip)
+	if h := r.Holds[0]; h.Rule != "pcs" || h.Sources[len(h.Sources)-1].ID != "U11" {
+		t.Errorf("%+v", h)
+	}
+	r = check(t, commercial(emergency()), func(b *Batch) { b.Agencies[0].AcceptsAssignment = F() })
+	if c := ready(t, r); c.AssignmentCode != "C" {
+		t.Error(c.AssignmentCode)
+	}
+	r = check(t, emergency(), func(b *Batch) { b.Agencies[0].MapTolerancePct = n(15); b.Trips[0].Mileage.Mapped = q("9.9") })
+	ready(t, r) // the map shows a little more than the chart
+	trip = dialysis()
+	trip.Authorizations = append([]Authorization{{Kind: "plan", Number: "OTHER"}}, trip.Authorizations...)
+	if c := ready(t, check(t, trip)); c.Authorization != "TESTUTN0001" {
+		t.Error("the wrong authorization was used")
+	}
+	// Two policies with one company keep separate claim IDs.
+	two := commercial(emergency())
+	two.Payers = append(two.Payers, two.Payers[0])
+	two.Payers[1].MemberID, two.PayerOrderProof = "0RP5", "confirmed by phone"
+	first := ready(t, check(t, two))
+	paid := &Adjudication{Date: "2026-12-10"}
+	for _, l := range first.Lines {
+		paid.Lines = append(paid.Lines, AdjudicatedLine{HCPCS: l.HCPCS, PaidCents: l.ChargeCents})
+	}
+	two.Payers[0].Adjudication = paid
+	if second := ready(t, check(t, two)); second.ClaimID == first.ClaimID {
+		t.Error("the second policy reused the first claim_id")
+	}
+}

@@ -280,7 +280,7 @@ func (h *House) ack277(who string, claims []*claim, payer bool) []byte {
 		}
 		segs := []string{"BHT*0085*08*" + fmt.Sprint(n) + "*" + day + "*0900*TH", "HL*1**20*1", "NM1*" + who + "*2*PRETEND HOUSE*****46*PRETEND", "TRN*1*" + fmt.Sprint(n), "DTP*050*D8*" + day, "DTP*009*D8*" + day,
 			"HL*2*1*21*1", "NM1*41*2*PRETEND SENDER*****46*PRETEND", "TRN*2*" + c.batch, "STC*A1:19:PR*" + day + "*WQ*" + c.total,
-			"HL*3*2*19*1", "NM1*85*2*PRETEND AGENCY*****XX*" + c.npi, "TRN*1*0", "HL*4*3*PT", "NM1*QC*1*" + strings.ReplaceAll(c.patient, ",", "*") + "****MI*" + c.member,
+			"HL*3*2*19*1", "NM1*85*2*PRETEND AGENCY*****XX*" + c.npi, "TRN*1*0", "STC*A1:19:PR*" + day + "*WQ*" + c.total, "HL*4*3*PT", "NM1*QC*1*" + strings.ReplaceAll(c.patient, ",", "*") + "****MI*" + c.member,
 			"TRN*2*" + c.id, "STC*" + v + "*" + day + "*" + action + "*" + c.total}
 		if payer && action == "WQ" {
 			segs = append(segs, "REF*1K*PRETEND"+c.id[len(c.id)-6:])
