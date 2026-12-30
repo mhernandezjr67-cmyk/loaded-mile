@@ -280,6 +280,11 @@ func (b *Book) tripsByMonth() (map[string]map[string][]*ClaimState, []string) {
 			continue
 		}
 		seen[k] = true
+		if c.sentFile != "" { // measure what was billed, not a later version
+			sent := *c
+			sent.Facts = c.sentFacts
+			c = &sent
+		}
 		if out[c.AgencyID] == nil {
 			out[c.AgencyID] = map[string][]*ClaimState{}
 			agencies = append(agencies, c.AgencyID)

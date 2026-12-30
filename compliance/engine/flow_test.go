@@ -333,3 +333,23 @@ func TestInputThatCouldBeReadTwoWays(t *testing.T) {
 	refused(t, engine.Read(strings.NewReader(`{"claims": [{"total_cents": 10.5}]}`), &in), "could not be read")
 	refused(t, engine.Read(strings.NewReader(`{} {}`), &in), "more than one")
 }
+
+// Someone checks a sent claim again with a nicer chart. What was billed must not
+// be replaced by it, here or in an audit packet.
+func TestWhatWasSentIsNeverReplaced(t *testing.T) {
+	b := staffed(t)
+	i := sample.Emergency("1")
+	i.Trip.Necessity.Reason = "chest pain and needs a heart monitor"
+	check(t, b, i)
+	send(t, b, i)
+	nicer := i
+	nicer.Trip.Necessity.Reason = "crushing chest pain, near collapse, needs a heart monitor"
+	check(t, b, nicer)
+	if got := must[engine.ClaimShowOut](t)(b.ClaimShow(ref("C-1"))); got.Trip.Necessity.Reason != i.Trip.Necessity.Reason || got.SentOn == "" {
+		t.Errorf("the record now shows %q, which is not what was billed", got.Trip.Necessity.Reason)
+	}
+	v := must[engine.CaseView](t)(b.LetterAdd(letter("C-1")))
+	if !strings.Contains(strings.Join(v.Problems, " "), "changed") {
+		t.Errorf("the case should point out the later chart: %v", v.Problems)
+	}
+}

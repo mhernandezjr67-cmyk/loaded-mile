@@ -453,6 +453,9 @@ func (x *exam) signature() {
 	case x.medicare() && died:
 		x.settled(k, "The patient has died, so Medicare does not need a signature.", "signature")
 		return
+	case died && s == nil:
+		x.say(k, note, "The patient has died, so nobody could sign. Whether this payer wants anything instead is not confirmed.", "U-plan-signature")
+		return
 	case x.texas() && s == nil:
 		x.settled(k, "Texas Medicaid processes the claim without the patient's signature.", "tx-no-signature")
 		return

@@ -268,14 +268,15 @@ type ClaimShowOut struct {
 	Note     ChartNote  `json:"chart_note"`
 }
 
-// ClaimShow returns the exact claim and chart that were checked, for a reviewer.
+// ClaimShow returns the exact claim and chart that were sent, or that were last
+// checked when the claim has not gone out.
 func (b *Book) ClaimShow(in ClaimRef) (ClaimShowOut, error) {
 	c := b.s.claims[claimKey{in.AgencyID, in.ClaimID}]
 	if c == nil {
 		return ClaimShowOut{}, fmt.Errorf("claim %q is not on file", in.ClaimID)
 	}
 	var k kept
-	if err := b.fetch(c.File, &k); err != nil {
+	if err := b.fetch(c.billed(), &k); err != nil {
 		return ClaimShowOut{}, err
 	}
 	return ClaimShowOut{*c, c.Release, c.SentOn, c.Finished, k.Trip, k.Claim, k.Note}, nil

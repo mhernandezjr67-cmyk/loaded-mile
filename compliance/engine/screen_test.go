@@ -125,6 +125,24 @@ func TestExclusionListProblems(t *testing.T) {
 	finding(t, check(t, b, sample.Emergency("1"))["C-1"], "crew_not_excluded", "review", "more than a month before the trip")
 }
 
+// A newer State list must not make an old or missing OIG list look current.
+func TestAnotherListDoesNotStandInForOIGs(t *testing.T) {
+	b := staffed(t)
+	nobody := row("ZWICK", "PETRA", "", "", "19010101", "20250101", "00000000")
+	must[engine.StaffOut](t)(b.StaffLoad(sample.Staff()))
+	fresh := empty(t)
+	must[engine.StaffOut](t)(fresh.StaffLoad(sample.Staff()))
+	must[engine.ScreenOut](t)(fresh.Screen(engine.ScreenIn{AsOf: sample.AsOf, List: "Texas", Path: list(t, nobody), ListDate: sample.ListDate}))
+	finding(t, check(t, fresh, sample.Emergency("1"))["C-1"], "crew_not_excluded", "review", "never checked against OIG")
+
+	// A match on the State list still counts, and the OIG list does not erase it.
+	must[engine.ScreenOut](t)(b.Screen(engine.ScreenIn{AsOf: "2027-01-12", List: "Texas", Path: list(t, row("OKAFOR", "JONAH", "", "", "19880402", "20260101", "00000000")), ListDate: "2027-01-08"}))
+	out := must[engine.ScreenOut](t)(b.Screen(engine.ScreenIn{AsOf: "2027-01-12", Path: list(t, nobody), ListDate: "2027-01-08"}))
+	if len(out.Results) != 1 || out.Results[0].Matches[0].List != "Texas" {
+		t.Errorf("the State list's match was lost: %+v", out.Results)
+	}
+}
+
 func TestStaffNamesMustBeClear(t *testing.T) {
 	b := empty(t)
 	s := sample.Staff()

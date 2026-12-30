@@ -18,6 +18,8 @@ const (
 	excludedNow = "excluded"
 )
 
+const oigList = "OIG LEIE"
+
 // ListInfo is an exclusion list that was loaded.
 type ListInfo struct {
 	List   string `json:"list"`
@@ -31,7 +33,7 @@ type ListInfo struct {
 type Screen struct {
 	StaffID    string  `json:"staff_id"`
 	Result     string  `json:"result"`
-	ListDate   Date    `json:"list_date"`
+	ListDate   Date    `json:"list_date"` // of the OIG list; empty until that one is used
 	CheckedOn  Date    `json:"checked_on"`
 	ExcludedOn Date    `json:"excluded_on,omitempty"`
 	Matches    []Match `json:"matches,omitempty"`
@@ -250,7 +252,7 @@ func (b *Book) Screen(in ScreenIn) (ScreenOut, error) {
 			return ScreenOut{}, errors.New("give list_date, the day the list was published")
 		}
 		if in.List == "" {
-			in.List = "OIG LEIE"
+			in.List = oigList
 		}
 		if old := b.s.lists[in.List]; old != nil && in.ListDate < old.Date {
 			return ScreenOut{}, fmt.Errorf("this list is from %s, and a newer one from %s was already used", in.ListDate, old.Date)
@@ -275,13 +277,17 @@ func (b *Book) Screen(in ScreenIn) (ScreenOut, error) {
 		})
 		for _, k := range keys {
 			s := b.s.staff[k]
-			r := Screen{StaffID: s.StaffID, ListDate: in.ListDate, CheckedOn: asOf}
+			r := Screen{StaffID: s.StaffID, CheckedOn: asOf}
 			if old := b.s.screens[k]; old != nil {
+				r.ListDate = old.ListDate
 				for _, m := range old.Matches { // other lists keep their own results
 					if m.List != in.List {
 						r.Matches = append(r.Matches, m)
 					}
 				}
+			}
+			if in.List == oigList { // a newer State list must not hide an old OIG list
+				r.ListDate = in.ListDate
 			}
 			for _, l := range index.near(s) {
 				if l.reinstated != "" && l.reinstated <= asOf {

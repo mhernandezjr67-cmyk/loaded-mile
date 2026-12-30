@@ -234,7 +234,7 @@ func (b *Book) openOverpayment(in OverpaymentOpenIn) (Overpayment, error) {
 		o.TripID = c.TripID
 		if o.PayerKind == "" {
 			var k kept
-			if err := b.fetch(c.File, &k); err != nil {
+			if err := b.fetch(c.billed(), &k); err != nil {
 				return o, err
 			}
 			o.PayerKind, o.PayerName = k.Claim.Payer.Kind, k.Claim.Payer.Name

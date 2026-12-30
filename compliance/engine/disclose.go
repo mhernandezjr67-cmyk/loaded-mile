@@ -300,8 +300,10 @@ func (b *Book) screeningDue(asOf Date, add func(Due)) {
 	oldest, unsettled := map[string]Date{}, map[string]int{}
 	for k, s := range b.s.staff {
 		r := b.s.screens[k]
-		if r == nil {
+		if r == nil || r.ListDate == "" {
 			oldest[k.agency] = "0000"
+		}
+		if r == nil {
 			continue
 		}
 		if d, ok := oldest[k.agency]; !ok || r.ListDate < d {
@@ -316,7 +318,7 @@ func (b *Book) screeningDue(asOf Date, add func(Due)) {
 	}
 	for _, a := range sortedKeys(oldest) {
 		if d := oldest[a]; d == "0000" {
-			add(Due{Kind: "screening", AgencyID: a, Ref: a, What: "Some staff were never checked against the exclusion list.", Urgent: true})
+			add(Due{Kind: "screening", AgencyID: a, Ref: a, What: "Some staff were never checked against OIG's exclusion list.", Urgent: true})
 		} else if Days(d, asOf) > 31 {
 			add(Due{Kind: "screening", AgencyID: a, Ref: a, What: "The exclusion list last used is from " + string(d) + ". Check staff against this month's list."})
 		}

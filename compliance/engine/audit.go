@@ -223,7 +223,7 @@ func (b *Book) LetterAdd(in LetterIn) (CaseView, error) {
 			seen[id] = true
 			x := CaseClaim{ClaimID: id}
 			if s := b.s.claims[claimKey{in.AgencyID, id}]; s != nil {
-				x.TripID, x.File = s.TripID, s.File
+				x.TripID, x.File = s.TripID, s.billed()
 			}
 			c.Claims = append(c.Claims, x)
 		}

@@ -64,7 +64,6 @@ type exam struct {
 	changed   []string // chart fields that differ from the last check
 	lastCheck Date
 	openAudit string
-	set       Settings
 	out       []Finding
 }
 
@@ -534,8 +533,8 @@ func (x *exam) exclusions() {
 		}
 		r := x.screen(s.StaffID)
 		switch {
-		case r == nil:
-			x.say(k, review, m.Name+" was never checked against the exclusion list.", "excluded", "screen-monthly")
+		case r == nil || r.ListDate == "" && r.Result == notListed:
+			x.say(k, review, m.Name+" was never checked against OIG's exclusion list.", "excluded", "screen-monthly")
 		case r.Result == excludedNow && (r.ExcludedOn == "" || r.ExcludedOn <= x.t.DateOfService):
 			result := stop
 			if !x.federal() {
@@ -548,5 +547,5 @@ func (x *exam) exclusions() {
 			x.say(k, review, fmt.Sprintf("The last list %s was checked against is from %s, more than a month before the trip.", m.Name, r.ListDate), "excluded", "screen-monthly")
 		}
 	}
-	x.settled(k, "Every crew member was checked and is not on the exclusion list.", "excluded", "screen-monthly")
+	x.settled(k, "Every crew member was checked, and none was excluded on the day of the trip.", "excluded", "screen-monthly")
 }

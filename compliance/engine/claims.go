@@ -96,7 +96,16 @@ type ClaimState struct {
 	Release  *Release  `json:"-"`
 	SentOn   Date      `json:"-"`
 	Finished *Finished `json:"-"`
+
+	// What really left. A later check of the same claim never replaces these, so a
+	// chart changed afterwards cannot take the place of the one that was billed.
+	sentFile  string
+	sentFacts Facts
 }
+
+// billed is the stored claim and chart as they were sent, or as last checked when
+// the claim has not gone out.
+func (c *ClaimState) billed() string { return orElse(c.sentFile, c.File) }
 
 type Release struct {
 	By     string   `json:"by"`
@@ -119,7 +128,8 @@ func init() {
 	readers["claim_sent"] = reads(func(b *Book, e Entry, v *struct {
 		On Date `json:"on"`
 	}) {
-		b.s.claims[claimKey{e.AgencyID, e.ClaimID}].SentOn = v.On
+		c := b.s.claims[claimKey{e.AgencyID, e.ClaimID}]
+		c.SentOn, c.sentFile, c.sentFacts = v.On, c.File, c.Facts
 	})
 	readers["claim_finished"] = reads(func(b *Book, e Entry, f *Finished) { b.s.claims[claimKey{e.AgencyID, e.ClaimID}].Finished = f })
 }
@@ -129,7 +139,7 @@ var readers = map[string]func(*Book, Entry) error{}
 func (s *state) putClaim(c *ClaimState) {
 	k := claimKey{c.AgencyID, c.ClaimID}
 	if old := s.claims[k]; old != nil {
-		c.SentOn, c.Finished = old.SentOn, old.Finished
+		c.SentOn, c.Finished, c.sentFile, c.sentFacts = old.SentOn, old.Finished, old.sentFile, old.sentFacts
 		if old.Release != nil && old.Release.File == c.File {
 			c.Release = old.Release
 		}
@@ -280,7 +290,7 @@ func (k kept) state(asOf Date) *ClaimState {
 
 // examine runs every check on one claim against everything on file.
 func (b *Book) examine(k kept, me *ClaimState, asOf Date, batch map[string][]*ClaimState, before map[*ClaimState]bool, newer map[claimKey]bool) []Finding {
-	x := &exam{asOf: asOf, agency: k.Agency, t: k.Trip, c: k.Claim, n: k.Note, replaces: k.Replaces, facts: me.Facts, history: k.History, set: b.s.settings}
+	x := &exam{asOf: asOf, agency: k.Agency, t: k.Trip, c: k.Claim, n: k.Note, replaces: k.Replaces, facts: me.Facts, history: k.History}
 	if k.Trip.TripID == "" {
 		x.say("right_chart", stop, "There is no chart for trip "+k.Claim.TripID+". A claim may not go out without one.", "keep-records", "before-billing", x.lie())
 		return x.out
