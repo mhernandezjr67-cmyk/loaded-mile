@@ -175,7 +175,17 @@ func (w *World) makeAgency(s agencySpec) *Agency {
 				level = "aemt"
 			}
 		}
-		a.Crew = append(a.Crew, &Crew{fmt.Sprintf("%s-%03d", s.id, 101+i), pick(d, firstNames), pick(d, lastNames), level})
+		c := &Crew{fmt.Sprintf("%s-%03d", s.id, 101+i), pick(d, firstNames), pick(d, lastNames), level}
+		same := 0
+		for _, x := range a.Crew {
+			if x.name() == c.name() || strings.HasPrefix(x.First, c.First+" ") && x.Last == c.Last {
+				same++
+			}
+		}
+		if same > 0 { // charts tell two people of one name apart by a middle letter
+			c.First += " " + string(rune('A'+same)) + "."
+		}
+		a.Crew = append(a.Crew, c)
 	}
 	for i := 0; i < s.crews/4; i++ {
 		a.Units = append(a.Units, fmt.Sprintf("%s-M%02d", s.id, i+1))

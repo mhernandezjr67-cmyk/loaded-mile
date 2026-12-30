@@ -12,7 +12,7 @@ All people, places, plans and numbers are made up. Nothing here connects to anyt
 Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tesseract` and poppler (`pdftotext`, `pdftoppm`). A part whose tools are missing is marked `not_run` with the reason.
 
     cd world/feed
-    go run . -out out                      # the whole year against every part, about 30 minutes
+    go run . -out out                      # the whole year against every part, about 25 minutes
     go run . -out out -trips 5000 -parts claims_and_payments,charting   # a quick look
     go run . -explain HBR-26-002414        # everything that happened to one trip
 
@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `ops` |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
 | `-every`, `-pay-every` | `7`, `2` | Days between rounds in the billing office, and rounds between runs of payments |
@@ -68,9 +68,10 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `mailroom` | 150 papers, half as PDF and half as fax pictures | Kind, trip, facts, reply dates |
 | `core` | 1,000 trips of one month, played over 100 days with nobody at the desk | Claims right, sent once, and why it stopped |
 | `workspace` | The whole year as one book | Items, searches, changes, questions |
+| `compliance` | Three months of one agency's claims, one in six made false on purpose, and a crew member on the exclusion list | False claims held; true ones let through |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 
-Not scored: `compliance` and `app` were still being built, and the demo program at the top of the repository takes no input.
+Not scored: `app`, which was still being built and plays its own outside world, and the demo program at the top of the repository, which takes no input.
 
 ## Shared rules
 

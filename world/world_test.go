@@ -74,3 +74,35 @@ func TestKeyAddsUp(t *testing.T) {
 		}
 	}
 }
+
+func TestNobodyIsInTwoPlaces(t *testing.T) {
+	w := Make(1, 100000)
+	clash := 0
+	for _, a := range w.Agencies {
+		type ride struct {
+			t          *Trip
+			start, end int
+		}
+		last := map[string][]ride{}
+		for _, x := range w.Of(a.AgencyID) {
+			if x.CopyOf != nil {
+				continue
+			}
+			_, leave, arrive := x.times()
+			at := DaysBetween("2026-01-01", x.Date) * 1440
+			r := ride{x, at + leave, at + arrive}
+			k := x.Crew[0].UserID
+			for _, o := range last[k] {
+				if o.start < r.end && r.start < o.end {
+					clash++
+				}
+			}
+			if last[k] = append(last[k], r); len(last[k]) > 40 {
+				last[k] = last[k][20:]
+			}
+		}
+	}
+	if clash > 10 { // a very busy day may leave no crew free
+		t.Fatalf("%d trips have a crew that is somewhere else", clash)
+	}
+}

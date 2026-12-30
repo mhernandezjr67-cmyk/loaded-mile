@@ -398,6 +398,9 @@ func (w *World) finish(t *Trip, i int, all []*Trip) {
 	pair := d.N(len(a.Crew) / 2)
 	t.Crew, t.Unit = [2]*Crew{a.Crew[pair*2], a.Crew[pair*2+1]}, pick(d, a.Units)
 	t.Odometer = int64(d.Between(100000, 1899999))
+	if _, leave, _ := t.times(); leave >= 1440 { // the date of service is the day the patient was picked up
+		t.Minute -= leave - 1439
+	}
 	t.ChartDone = AddDays(t.Date, d.weigh(62, 24, 9, 5))
 	t.Covers = append([]Cover{}, p.Covers...)
 	if t.Kind == Emergency && t.Problem.crash && d.Chance(6000) {

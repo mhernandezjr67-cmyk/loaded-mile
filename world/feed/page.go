@@ -174,6 +174,15 @@ func (c *Card) markdown() string {
 		}
 		p.counts("Held for a person without need|Papers|Example", counts(h.HeldWhy, held), 8)
 	}
+	if h := got[auditScore](c, "compliance"); h != nil {
+		p.f("## Compliance\n")
+		rows = nil
+		for _, k := range h.Kinds {
+			rows = append(rows, []string{k.What, n(k.Tried), n(k.Stopped + k.Asked), n(k.Missed)})
+		}
+		p.table("False claim|Tried|Held|Let through", rows...)
+		p.counts("Why true claims were held|Claims|Example", h.Why, 8)
+	}
 	p.f("## To check a run\n")
 	p.table("What|SHA-256", []string{"Answer key", "`" + c.WorldSHA + "`"}, []string{"Every file sent and received", "`" + c.FilesSHA + "`"}, []string{"This result", "`" + c.ResultSHA + "`"})
 	p.f("The result leaves out %s, which run against a real clock or real programs.", strings.Join(loose, " and "))
@@ -219,6 +228,9 @@ func (c *Card) line(name string) string {
 	case "workspace":
 		s := got[deskScore](c, name)
 		return fmt.Sprintf("Opened %s trips and %s items. %d of %d searches, %d of %d changes and %d of %d questions right", n(s.Shown), n(s.ItemsShown), s.Found, s.Searches, s.ChangesOK, s.Changes, s.Right, s.Questions)
+	case "compliance":
+		s := got[auditScore](c, name)
+		return fmt.Sprintf("Held %s of %s false claims. Let %s of %s true claims through", n(s.Caught), n(s.False), n(s.Passed), n(s.True))
 	case "ops":
 		s := got[opsScore](c, name)
 		if !s.UpOK || !s.ScanOK {

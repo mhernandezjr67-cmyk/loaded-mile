@@ -46,7 +46,7 @@ type Card struct {
 	ResultSHA string           `json:"result_sha256"` // everything above that must repeat exactly
 }
 
-var allParts = []string{"claims_and_payments", "learning", "charting", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "ops"}
+var allParts = []string{"claims_and_payments", "learning", "charting", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "ops"}
 
 // loose parts run against a real clock or real programs, so they are left out
 // of result_sha256.
@@ -202,6 +202,14 @@ func run() error {
 	try("mailroom", func() (any, error) { return mail(ctx, *repo, dir, filepath.Join(*out, "samples"), offices, 150) })
 	try("core", withDB(func(db *database) (any, error) { return heart(ctx, *repo, dir, db, offices, 1000) }))
 	try("workspace", func() (any, error) { return desk(ctx, *repo, dir, offices) })
+	try("compliance", func() (any, error) {
+		for _, o := range offices {
+			if o.id == "GLD" {
+				return audit(dir, o)
+			}
+		}
+		return nil, errors.New("the agency it plays is missing")
+	})
 	try("ops", func() (any, error) { return watch(ctx, *repo, dir) })
 
 	same := *c
