@@ -1,6 +1,6 @@
 // The full click-through. In a browser: node test/clickthrough.js. In the real app: APP="Loaded Mile Test.exe" node test/clickthrough.js
 const { openApp, openPage, closeApp, ok, finish, shot } = require('./open');
-const SCREENS = ['today', 'needs-you', 'queues', 'trips', 'clearinghouse', 'denials', 'payments', 'patients', 'agencies', 'limits', 'whats-new'];
+const SCREENS = ['today', 'needs-you', 'queues', 'trips', 'clearinghouse', 'denials', 'payments', 'patients', 'agencies', 'limits', 'learning', 'whats-new'];
 const BROKEN = /undefined|NaN|\[object/;
 
 (async () => {
@@ -64,7 +64,8 @@ const BROKEN = /undefined|NaN|\[object/;
   ok('answer then undo', await p.evaluate(() => todo().length) === n0, s1.slice(0, 80));
   await p.keyboard.press('?'); ok('shortcuts open', await p.evaluate(() => document.querySelector('#dlg').open)); await shot(p, String(n++) + '-shortcuts'); await p.keyboard.press('Escape');
   ok('the test covers every screen in the menu', await p.evaluate(() => NAV.map(x => x[0]).join()) === SCREENS.slice(0, -1).join());
-  for (const [i, v] of SCREENS.slice(0, -1).entries()) { await p.keyboard.press(String((i + 1) % 10)); await p.waitForTimeout(40); if (await p.evaluate(() => route().view) !== v) ok('key ' + (i + 1) % 10, false, v); }
+  for (const [i, v] of SCREENS.slice(0, 10).entries()) { await p.keyboard.press(String((i + 1) % 10)); await p.waitForTimeout(40); if (await p.evaluate(() => route().view) !== v) ok('key ' + (i + 1) % 10, false, v); }
+  await p.keyboard.press('l'); await p.waitForTimeout(60); ok('l opens Learning', await p.evaluate(() => route().view) === 'learning');
   await p.keyboard.press('v'); await p.waitForTimeout(60); ok('number keys and v', await p.evaluate(() => route().view) === 'whats-new');
   await at('today'); await p.fill('#find', first); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
   ok('search opens a trip', await p.evaluate(() => location.hash) === '#trip-' + first);

@@ -20,7 +20,7 @@ cp go.mod $work/test.mod; cp go.sum $work/test.sum
 go mod edit -replace "$webview=./$work/webview" $work/test.mod
 src=.
 if [ -n "$version" ]; then # a pretend newer release, built from a copy
-  src=$work/src; mkdir -p $src; cp -r *.go go.mod go.sum updates.json dist internal $src/
+  src=$work/src; mkdir -p $src; cp -r *.go go.mod go.sum updates.json dist internal learning $src/
   cp $work/test.mod $src/test.mod; cp $work/test.sum $src/test.sum; mv $work/webview $src/webview
   (cd $src && go mod edit -replace "$webview=./webview" test.mod)
   sed -i "0,/{\"version\": \"/s//{\"version\": \"$version\", \"date\": \"2027-01-02\", \"notes\": [\"A pretend release for testing.\"]},\n  &/" $src/dist/index.html
