@@ -173,13 +173,18 @@ func (o *op) watch(st *state, r *TickReport, raise func(kind, subject, severity,
 			if t.PickupAt.Sub(o.now) < 2*time.Hour {
 				severity = "critical"
 			}
-			raise("no_crew", t.TripID, severity, "No unit can take this trip on time: %s at %s.", label(t), t.PickupAt.Format("15:04"))
+			raise("no_crew", t.TripID, severity, "No unit can take this trip on time: %s on %s.", label(t), t.PickupAt.Format("Mon Jan 2 at 15:04"))
 			continue
 		}
 		if j.NeedsPerson() && t.Status == "assigned" && t.ConfirmedAt != nil && o.now.Sub(*t.ConfirmedAt) >= 5*time.Minute {
 			raise("not_moving", t.TripID, "critical", "%s was confirmed at %s but is not driving yet: %s. Call the crew or send another.", *t.VehicleName, t.ConfirmedAt.Format("15:04"), label(t))
 		}
-		if t.LateMinutes >= o.LateWarn && (t.Status == "assigned" || t.Status == "enroute") {
+		// A will-call time is only a guess, so it cannot be late until the patient calls ready.
+		if t.LateMinutes >= o.LateWarn && !t.WillCall && (t.Status == "assigned" || t.Status == "enroute") {
+			if ahead := t.PickupAt.Sub(o.now); ahead > 2*time.Hour {
+				raise("late", t.TripID, "warning", "The best plan so far is about %d minutes late on %s: %s, due %s. A different time or another crew would fix it.", roundUp(t.LateMinutes, 5), t.PickupAt.Format("Mon Jan 2"), label(t), t.PickupAt.Format("15:04"))
+				continue
+			}
 			severity := "warning"
 			if t.LateMinutes >= 30 {
 				severity = "critical"

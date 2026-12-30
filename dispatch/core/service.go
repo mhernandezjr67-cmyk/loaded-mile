@@ -121,7 +121,9 @@ func friendly(err error) error {
 	switch pg.Code {
 	case "23503":
 		return bad("unknown_id", "One of the ids does not exist in this agency (%s).", pg.ConstraintName)
-	case "23514", "22P02", "22007", "22008", "23502":
+	case "22007", "22008":
+		return bad("bad_date", "Dates are YYYY-MM-DD and clock times are HH:MM.")
+	case "23514", "22P02", "23502":
 		return bad("invalid_value", "A value is not allowed (%s).", pg.ConstraintName+pg.ColumnName)
 	case "23505":
 		return conflict("already_exists", "That already exists (%s).", pg.ConstraintName)
@@ -235,6 +237,7 @@ type Trip struct {
 	// Worked out when the trip is read.
 	BillingGaps []Gap      `json:"billing_gaps" db:"-"`
 	ProjectedAt *time.Time `json:"projected_pickup_at" db:"-"`
+	DoneBy      *time.Time `json:"projected_done_at" db:"-"`
 	LateMinutes int        `json:"late_minutes" db:"-"`
 }
 
@@ -389,7 +392,8 @@ func (st *state) project(now time.Time) {
 		for i := range stops {
 			t := st.byTrip[stops[i].TripID]
 			at := stops[i].Arrive.In(t.PickupAt.Location()).Truncate(time.Second)
-			t.ProjectedAt = &at
+			end := stops[i].Finish.In(t.PickupAt.Location()).Truncate(time.Second)
+			t.ProjectedAt, t.DoneBy = &at, &end
 			t.LateMinutes = int(max(stops[i].Late, stops[i].ApptLate) + 0.5)
 		}
 	}

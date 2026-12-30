@@ -548,7 +548,7 @@ func Suggest(units []*Unit, j *Job, now time.Time) []Suggestion {
 		s.OK = true
 		if j.NeedsPerson() {
 			mins := int(math.Ceil(st.Arrive.Sub(now).Minutes()))
-			s.Reasons = append(s.Reasons, fmt.Sprintf("about %d minutes away", mins))
+			s.Reasons = append(s.Reasons, "about "+minutes(mins)+" away")
 			s.away = float64(mins)
 			s.cost = float64(mins) + 4*float64(levelRank[u.Level]-levelRank[j.Level]) + 3*float64(len(s.Displaces))
 			if len(s.Displaces) > 0 {
@@ -569,7 +569,7 @@ func Suggest(units []*Unit, j *Job, now time.Time) []Suggestion {
 			if s.LateMinutes == 0 {
 				s.Reasons = append(s.Reasons, "on time")
 			} else {
-				s.Reasons = append(s.Reasons, fmt.Sprintf("%d minutes late", s.LateMinutes))
+				s.Reasons = append(s.Reasons, minutes(s.LateMinutes)+" late")
 			}
 			for _, b := range before {
 				if a := stopFor(stops, b.TripID); a.Late > b.Late+5 {
@@ -618,7 +618,14 @@ func advice(list []Suggestion) string {
 		}
 	}
 	if near != nil {
-		msg += fmt.Sprintf(" %s (%s crew) is free %d minutes away for first help.", near.VehicleName, near.Level, int(math.Ceil(near.away)))
+		msg += fmt.Sprintf(" %s (%s crew) is free %s away for first help.", near.VehicleName, near.Level, minutes(int(math.Ceil(near.away))))
 	}
 	return msg + " Call for outside help now."
+}
+
+func minutes(n int) string {
+	if n == 1 {
+		return "1 minute"
+	}
+	return fmt.Sprintf("%d minutes", n)
 }

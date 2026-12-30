@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dispatch | Loaded Mile</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<header>
+  <strong class="brand">Loaded Mile <span>Dispatch</span></strong>
+  <label><span class="sr">Agency</span><select id="agency"></select></label>
+  <label class="who">Signed in as <select id="user"></select></label>
+  <time id="clock"></time>
+  <button id="call" class="go">Take a call</button>
+</header>
+<nav aria-label="Views">
+  <button data-view="board" aria-current="page">Board</button>
+  <button data-view="crews">Crews and vehicles</button>
+  <button data-view="repeats">Repeat rides</button>
+  <span class="gap"></span>
+  <span class="days"><button id="prev" aria-label="Day before">‹</button><input type="date" id="date" aria-label="Date"><button id="next" aria-label="Day after">›</button><button id="today">Today</button></span>
+  <label class="switch"><input type="checkbox" id="auto"> <span>Autopilot</span></label>
+</nav>
+<p id="offline" role="alert" hidden></p>
+<main id="main"></main>
+<aside id="drawer" aria-label="Trip" hidden></aside>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>
