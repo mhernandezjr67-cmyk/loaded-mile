@@ -32,3 +32,21 @@ func TestReserve(t *testing.T) {
 		t.Fatalf("over the limit should be no room: %+v", m)
 	}
 }
+
+// A log that is open and growing must count at once, on Windows too.
+func TestGrowingFile(t *testing.T) {
+	dir := t.TempDir()
+	f, err := os.Create(filepath.Join(dir, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for i := range 3 {
+		if _, err := f.Write(make([]byte, 1<<20)); err != nil {
+			t.Fatal(err)
+		}
+		if n := Size(dir); n != int64(i+1)<<20 {
+			t.Fatalf("%d MB written, but %d bytes counted", i+1, n)
+		}
+	}
+}

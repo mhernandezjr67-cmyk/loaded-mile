@@ -39,12 +39,14 @@ func Measure(dir string, limit int64) (Room, error) {
 // Size adds up the files under dir. Files that vanish while it looks are skipped.
 func Size(dir string) int64 {
 	var n int64
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil //nolint:nilerr // a file removed mid-walk is not a problem
 		}
 		if !d.IsDir() {
-			if st, err := d.Info(); err == nil {
+			// Asked for by name: on Windows a folder listing shows an old size
+			// for a file that is still open and growing.
+			if st, err := os.Lstat(p); err == nil {
 				n += st.Size()
 			}
 		}
