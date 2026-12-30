@@ -6,6 +6,12 @@
     ],
     "processes": [{"package": ".", "args": ["-addr", "{addr}", "-data", "{data}"], "health": "/"}]
   },
+  "core": {
+    "processes": [
+      {"name": "core-pretend-payers", "package": "cmd/core", "args": ["pretend"], "env": {"HOUSE_URL": "http://{addr}"}},
+      {"package": "cmd/core", "setup": ["migrate"], "args": ["serve"], "env": {"HOUSE_URL": "{url:core-pretend-payers}", "PATIENTS_URL": ""}, "health": "/v1/health"}
+    ]
+  },
   "patients": {
     "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "env": {"SITE_URL": "{url:patients}"}, "health": "/v1/health"}]
   }

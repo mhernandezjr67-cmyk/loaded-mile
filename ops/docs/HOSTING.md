@@ -93,7 +93,7 @@ HHS has proposed a stricter Security Rule: encryption and two-step sign-in witho
 ## Setting it up, when you decide to
 
 1. Accept the provider's agreement. Turn on two-step sign-in and the access records.
-2. Make the database, private, encrypted, with a standby and 35 days of its own backups.
+2. Make the database, private, encrypted, with a standby and 35 days of its own backups. Its administrator needs the `BYPASSRLS` right, because some parts hide each agency's rows. Without it a backup stops with an error.
 3. Make the server with an encrypted disk. Install Go and the PostgreSQL tools, plus what the parts need, such as Tesseract for the mailroom.
 4. On another computer, run `keygen`. Copy only the `.pub` file to the server.
 5. Fill in [ops.env.example](../server/ops.env.example) and install [loadedmile.service](../server/loadedmile.service), so the server starts the watchdog again if it ever stops.
