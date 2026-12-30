@@ -852,6 +852,9 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 			tr.wake(t.Now.AddDate(0, 0, daysForDeposit+1))
 			continue
 		}
+		if tr.disputing(f.Payer, out) { // the patient's share may still change, so nobody is billed yet
+			continue
+		}
 		said, err := tr.answers(f.Payer)
 		if err != nil {
 			return err
@@ -960,8 +963,32 @@ func (tr *Trip) approvals(out *payments.Output) error {
 		if err := tr.mailAppeal(x.PayerID, x.ApprovalID, x.Letter, x.AmountCents); err != nil {
 			return err
 		}
+		if tr.Rec.Disputed == nil {
+			tr.Rec.Disputed = map[string]string{}
+		}
+		tr.Rec.Disputed[x.ApprovalID] = tr.t.Today
 	}
 	return tr.asks("money", need)
+}
+
+// daysForAppeal is how long we wait for a payer to answer a letter.
+const daysForAppeal = 75
+
+// disputing says whether we still argue with a payer about a payment it made.
+func (tr *Trip) disputing(payer string, out *payments.Output) bool {
+	for _, x := range out.Appeals {
+		if x.PayerID != payer || slices.ContainsFunc(out.Denials, func(d payments.Denial) bool { return d.DenialID == x.Subject }) {
+			continue
+		}
+		switch on := tr.Rec.Disputed[x.ApprovalID]; {
+		case x.Status == "waiting_for_approval", x.Status == "approved_to_send" && on == "":
+			return true
+		case x.Status == "approved_to_send" && tr.t.Today < addDays(on, daysForAppeal):
+			tr.wake(at(addDays(on, daysForAppeal)).Add(18 * time.Hour))
+			return true
+		}
+	}
+	return false
 }
 
 func (tr *Trip) mailAppeal(payer, id, letter string, cents int64) error {
@@ -971,12 +998,12 @@ func (tr *Trip) mailAppeal(payer, id, letter string, cents int64) error {
 	if err != nil {
 		return err
 	}
-	var last string
-	if _, err := t.one("SELECT filing_id FROM filings WHERE agency_id=$1 AND trip_id=$2 AND payer_id=$3 ORDER BY attempt DESC LIMIT 1", []any{t.Agency.AgencyID, tr.ID, payer}, &last); err != nil {
+	last, err := t.knownAs(tr.ID, payer)
+	if err != nil {
 		return err
 	}
-	tr.Rec.Letters = append(tr.Rec.Letters, id)
-	tr.wake(t.Now.AddDate(0, 0, 75))
+	tr.Rec.Letters, tr.Rec.LetterOn = append(tr.Rec.Letters, id), t.Today
+	tr.wake(tr.t.Now.AddDate(0, 0, daysForAppeal))
 	return joinErr(t.send("letter", id, tr.ID, parts.Letter{LetterID: id, Kind: "appeal", AgencyID: t.Agency.AgencyID, NPI: t.Agency.Billing.NPI, ClaimNumber: last, PayerID: p.OfficeAllyID, PayerClaim: no, AmountCents: cents, Text: letter}),
 		tr.step("the program", "appeal.mailed", map[string]any{"payer": p.Name, "cents": cents}))
 }
@@ -1044,15 +1071,33 @@ func (tr *Trip) finish(out *payments.Output) error {
 		return err
 	}
 	owed := now["owed"]
+	if owed < 0 { // money came for a balance a person had already given up
+		var gave int64
+		if err := t.QueryRow(t.ctx, `SELECT coalesce(sum(e.cents),0)::bigint FROM entries e JOIN txns x USING (agency_id, txn_id)
+			WHERE e.agency_id=$1 AND e.trip_id=$2 AND e.account='written_off' AND x.kind='write_off_by_person'`, t.Agency.AgencyID, tr.ID).Scan(&gave); err != nil {
+			return err
+		}
+		if back := min(-owed, gave); back > 0 {
+			if _, err := t.book(fmt.Sprintf("found:%s:%d", tr.Claim, tr.steps), tr.ID, "write_off_by_person", t.Today, "undone: a payer paid after all", entry{"written_off", -back}, entry{"owed", back}); err != nil {
+				return err
+			}
+			if err := tr.step("the program", "write_off.undone", map[string]any{"cents": back}); err != nil {
+				return err
+			}
+			owed += back
+		}
+	}
+	if r.CoreOutcome == "closed_by_manager" {
+		if err := t.exec("UPDATE filings SET status='given_up' WHERE agency_id=$1 AND trip_id=$2 AND status IN ('queued','sent','received','at_payer','accepted','refused','needs_person','crossed_over')", t.Agency.AgencyID, tr.ID); err != nil {
+			return err
+		}
+	}
 	if owed > 0 && r.CoreOutcome == "closed_by_manager" {
 		// The manager gave up the money when closing the trip in core.
 		if _, err := t.book("closed:"+tr.Claim+fmt.Sprintf(":%d", tr.steps), tr.ID, "write_off_by_person", t.Today, r.ClosedBy, entry{"written_off", owed}, entry{"owed", -owed}); err != nil {
 			return err
 		}
 		if err := tr.step(r.ClosedBy, "written_off", map[string]any{"cents": owed}); err != nil {
-			return err
-		}
-		if err := t.exec("UPDATE filings SET status='given_up' WHERE agency_id=$1 AND trip_id=$2 AND status IN ('queued','accepted','refused','needs_person','crossed_over') AND (answer IS NOT NULL OR status IN ('queued','refused','needs_person'))", t.Agency.AgencyID, tr.ID); err != nil {
 			return err
 		}
 		if now, err = tr.balances(); err != nil {
@@ -1066,6 +1111,15 @@ func (tr *Trip) finish(out *payments.Output) error {
 	}
 	if err := t.QueryRow(t.ctx, "SELECT count(*) FROM filings WHERE agency_id=$1 AND trip_id=$2 AND status IN ('queued','in_file','sent','received','at_payer','accepted','refused','needs_person','crossed_over') AND answer IS NULL", t.Agency.AgencyID, tr.ID).Scan(&live); err != nil {
 		return err
+	}
+	if out != nil && live == 0 && len(r.Bill) > 0 && r.CoreOutcome != "closed_by_manager" {
+		if sent, err := tr.billAgain(out, now); err != nil || sent {
+			return err
+		}
+	}
+	if owed != 0 && r.BillEnd == "open" { // patient billing has our new amount and is working it
+		tr.wake(t.Now.AddDate(0, 0, 30))
+		return nil
 	}
 	if owed != 0 && open == 0 && live == 0 && out != nil {
 		// Core and patient billing say nobody else pays, and the books disagree.
@@ -1090,6 +1144,29 @@ func (tr *Trip) finish(out *payments.Output) error {
 		outcome = "paid"
 	}
 	return tr.close(outcome, "")
+}
+
+// billAgain sends patient billing a new balance when a payer changed its answer
+// after core was done. Patient billing then asks for more, or offers a refund.
+func (tr *Trip) billAgain(out *payments.Output, now map[string]int64) (bool, error) {
+	t, r := tr.t, &tr.Rec
+	var b map[string]any
+	if err := json.Unmarshal(r.Bill, &b); err != nil {
+		return false, err
+	}
+	m, _ := b["amounts"].(map[string]any)
+	was, _ := m["patient_responsibility_cents"].(float64)
+	owes := out.Claims[0].OpenPatientCents + out.Claims[0].PatientPaidCents
+	paid, charge := now["payer_cash_due"]+now["bank"], tr.charged()
+	if int64(was) == owes || paid < 0 || charge-paid-owes < 0 {
+		return false, nil
+	}
+	r.Bills++
+	b["message_id"], b["as_of"] = fmt.Sprintf("books-%s-%d", sum(t.Agency.AgencyID, tr.ID), r.Bills), t.Today
+	b["amounts"] = map[string]any{"charge_cents": charge, "insurance_paid_cents": paid, "adjustment_cents": charge - paid - owes, "deductible_cents": 0, "coinsurance_cents": owes, "copay_cents": 0, "patient_responsibility_cents": owes}
+	r.Bill, r.BillEnd = mustJSON(b), "open"
+	tr.wake(t.Now.AddDate(0, 0, 30))
+	return true, joinErr(t.send("patient_bill", fmt.Sprint(b["message_id"]), tr.ID, b), tr.step("payments", "patient.billed_again", map[string]any{"was_cents": int64(was), "cents": owes}))
 }
 
 func (tr *Trip) close(outcome, why string) error {

@@ -38,7 +38,7 @@ func (a *App) crash(where string) {
 func (a *App) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	wg.Go(func() { a.Core.Run(ctx, a.Workers) })
-	quiet, last := 0, time.Time{}
+	quiet, last, seen := 0, time.Time{}, time.Time{}
 	var lock *pgx.Conn
 	defer func() {
 		if lock != nil {
@@ -60,6 +60,9 @@ func (a *App) Run(ctx context.Context) {
 			}
 		}
 		now := a.Clock.Now()
+		if !now.Equal(seen) {
+			seen, quiet = now, 0
+		}
 		did, err := a.Pass(ctx)
 		switch {
 		case err != nil:
@@ -71,7 +74,7 @@ func (a *App) Run(ctx context.Context) {
 		case did > 0 || !now.Equal(a.Clock.Now()) && a.Stepped:
 			quiet = 0
 		default:
-			if quiet++; quiet == 2 && !now.Equal(last) {
+			if quiet++; quiet >= 2 && !now.Equal(last) {
 				if _, err := a.DB.Exec(ctx, "INSERT INTO idle (one, clock, at) VALUES (true,$1,now()) ON CONFLICT (one) DO UPDATE SET clock=excluded.clock, at=now()", now); err == nil {
 					last = now
 				} else {
@@ -210,7 +213,8 @@ func (a *App) stepDue(ctx context.Context, agency string) (did int, err error) {
 	for range 3 {
 		wg.Go(func() {
 			for id := range next {
-				if err := a.stepTrip(ctx, agency, id); err != nil {
+				err := a.stepTrip(ctx, agency, id)
+				if err = a.patience(ctx, agency, id, err); err != nil {
 					mu.Lock()
 					errs = append(errs, fmt.Errorf("trip %s: %w", id, err))
 					mu.Unlock()
@@ -332,7 +336,9 @@ func (tr *Trip) work() (*parts.CoverageQuestion, bool, error) {
 // silent looks for claims a payer took long ago and never answered.
 func (tr *Trip) silent() error {
 	t := tr.t
-	list, err := t.filings("trip_id=$2 AND status IN ('accepted','crossed_over','sent','received','at_payer') AND answer IS NULL", tr.ID)
+	// Core asks about a payer that took a claim and never decided it. This is
+	// about a claim nobody ever said they had.
+	list, err := t.filings("trip_id=$2 AND status IN ('sent','received','at_payer') AND answer IS NULL", tr.ID)
 	if err != nil {
 		return err
 	}
@@ -342,21 +348,18 @@ func (tr *Trip) silent() error {
 		if f.SentOn == "" {
 			continue
 		}
-		due := addDays(f.SentOn, p.PayDays+15)
-		if len(tr.Rec.Letters) > 0 {
-			due = addDays(due, 75) // an appeal takes longer
-		}
+		due := addDays(f.SentOn, 12)
 		if t.Today < due {
 			tr.wake(at(due).Add(18 * time.Hour))
 			continue
 		}
 		var asked int
-		if err := t.QueryRow(t.ctx, "SELECT count(*) FROM asks WHERE agency_id=$1 AND trip_id=$2 AND code='payer_silent' AND closed_at IS NOT NULL AND closed_by <> 'the program' AND closed_at > $3", t.Agency.AgencyID, tr.ID, t.Now.AddDate(0, 0, -25)).Scan(&asked); err != nil {
+		if err := t.QueryRow(t.ctx, "SELECT count(*) FROM asks WHERE agency_id=$1 AND trip_id=$2 AND code='no_receipt' AND closed_at IS NOT NULL AND closed_by <> 'the program' AND closed_at > $3", t.Agency.AgencyID, tr.ID, t.Now.AddDate(0, 0, -25)).Scan(&asked); err != nil {
 			return err
 		}
 		tr.wake(t.Now.AddDate(0, 0, 10))
 		if asked == 0 {
-			need = append(need, ask{Code: "payer_silent", Subject: f.ID, Why: p.Name + " took the claim on " + f.SentOn + " and has not answered.", Actions: []string{"asked_the_payer"}, Body: map[string]any{"claim_id": f.ID, "office_ally_payer_id": p.OfficeAllyID}})
+			need = append(need, ask{Code: "no_receipt", Subject: f.ID, Why: "The claim to " + p.Name + " left on " + f.SentOn + " and nobody has said it arrived.", Actions: []string{"asked_the_payer"}, Body: map[string]any{"claim_id": f.ID, "office_ally_payer_id": p.OfficeAllyID}})
 		}
 	}
 	return tr.asks("silent", need)
@@ -413,4 +416,26 @@ func (a *App) deliver(ctx context.Context, agency string) (did int, err error) {
 		did++
 	}
 	return did, nil
+}
+
+// patience tries a trip that fails a few times, then sets it aside for an hour
+// and tells a person, so that one bad trip never holds up the others.
+func (a *App) patience(ctx context.Context, agency, id string, err error) error {
+	k := agency + "/" + id
+	if err == nil {
+		a.failing.Delete(k)
+		return nil
+	}
+	if ctx.Err() != nil || WorthWaiting(err) {
+		return err
+	}
+	n, _ := a.failing.LoadOrStore(k, new(atomic.Int32))
+	if n.(*atomic.Int32).Add(1) < 6 {
+		return err
+	}
+	slog.Error("a trip is set aside", "trip", k, "error", err)
+	return a.In(ctx, agency, func(t *Tx) error {
+		return joinErr(t.exec("UPDATE trips SET wake_at=$3 WHERE agency_id=$1 AND trip_id=$2", agency, id, t.Now.Add(time.Hour)),
+			t.ask(id, ask{Code: "kept_failing", Subject: "work", Why: "This trip keeps failing: " + err.Error(), Actions: []string{"try_again"}}))
+	})
 }

@@ -304,7 +304,7 @@ func (r *Run) Season(ctx context.Context) error {
 	quiet := 0
 	for n := 0; ; n++ {
 		day := First.AddDate(0, 0, n)
-		if n > 1100 {
+		if n > r.Days+510 {
 			return fmt.Errorf("after %d days some trips are still open", n)
 		}
 		r.SimDays = n + 1
@@ -326,7 +326,7 @@ func (r *Run) Season(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if r.Say != nil && (n%10 == 0 || r.Slow > 0) {
+		if r.Say != nil && (n%30 == 0 || r.Slow > 0) {
 			r.Say("%s  %6d open  %6d closed  %4d crashes  %s", day.Format(time.DateOnly), open, closed, r.Crashes.Load(), time.Since(began).Round(time.Second))
 		}
 		if open == 0 && answered == 0 && !r.World.Busy() {

@@ -479,6 +479,15 @@ func (t *Tx) event(id, source, typ, trip string, body []byte, forCore bool) (fre
 }
 
 func (a *App) pullCore(ctx context.Context, agency string) (did int, err error) {
+	if last, ok := a.nudged.Load(agency); !ok || a.Clock.Now().Sub(last.(time.Time)) >= time.Hour {
+		n, err := a.nudge(ctx, agency)
+		if err != nil {
+			return n, err
+		}
+		if did += n; n == 0 { // otherwise look once more
+			a.nudged.Store(agency, a.Clock.Now())
+		}
+	}
 	list, err := a.Core.Events(ctx, agency)
 	if err != nil {
 		return 0, fmt.Errorf("core: %w", err)
@@ -527,6 +536,35 @@ func (a *App) pullCore(ctx context.Context, agency string) (did int, err error) 
 		}
 		if err := a.Core.Ack(ctx, agency, e.EventID); err != nil {
 			return did, err
+		}
+		did++
+	}
+	return did, nil
+}
+
+// nudge gives core the answers it stopped waiting for: once core has asked a
+// person about a silent payer, it no longer looks for the answer itself.
+func (a *App) nudge(ctx context.Context, agency string) (did int, err error) {
+	tasks, err := a.Core.Tasks(ctx, agency, 100000)
+	if err != nil {
+		return 0, err
+	}
+	for _, k := range tasks {
+		if k.Reason != "payer_silent" {
+			continue
+		}
+		var raw []byte
+		if err := a.In(ctx, agency, func(t *Tx) error {
+			_, err := t.one("SELECT answer FROM filings WHERE agency_id=$1 AND trip_id=$2 AND status IN ('accepted','crossed_over','answered') ORDER BY cover DESC, attempt DESC LIMIT 1", []any{agency, k.TripID}, &raw)
+			return err
+		}); err != nil {
+			return did, err
+		}
+		if len(raw) == 0 {
+			continue
+		}
+		if err := a.Core.Tell(ctx, agency, raw); err != nil {
+			return did, fmt.Errorf("core: %w", err)
 		}
 		did++
 	}

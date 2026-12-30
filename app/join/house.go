@@ -269,6 +269,22 @@ func (a *App) authorize(ctx context.Context, q authAsk) (*authAnswer, error) {
 		return nil, fmt.Errorf("no agency %q", q.AgencyID)
 	}
 	p := ag.PayerByOA(q.Payer.PayerID)
+	if p == nil { // core has only a name when the patient typed it in
+		if err := a.In(ctx, q.AgencyID, func(t *Tx) error {
+			tr, err := t.trip(q.TripID)
+			if err != nil || tr == nil {
+				return err
+			}
+			for _, c := range tr.Rec.covers() {
+				if clean(c.MemberID) == clean(q.Payer.MemberID) {
+					p = ag.PayerByOA(c.OfficeAllyID)
+				}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
 	if p == nil {
 		return &authAnswer{Decision: "denied", Reason: "the payer is not on the agency's list"}, nil
 	}

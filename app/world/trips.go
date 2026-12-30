@@ -99,7 +99,7 @@ func (w *World) person(r *rand.Rand, n int, old bool) Person {
 		born = 1962 + r.IntN(42)
 	}
 	p := Person{Last: pick(r, lasts) + string(rune('a'+n%26)), First: pick(r, firsts), Birth: fmt.Sprintf("%d-%02d-%02d", born, 1+r.IntN(12), 1+r.IntN(28)), Sex: pick(r, []string{"F", "M"}),
-		Street: fmt.Sprintf("%d Example Bend", 100+n), Zip: pick(r, homes), Phone: fmt.Sprintf("555-01%d-%04d", r.IntN(9), n%10000)}
+		Street: fmt.Sprintf("%d Example Bend", 100+n), Zip: pick(r, homes), Phone: fmt.Sprintf("281-555-01%02d", n%100)}
 	if old {
 		p.Basis = "age"
 	}
@@ -263,13 +263,13 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 			case x < 82 || medicaidOnly:
 				t.Kind, t.Emergency, t.From, t.To = "emergency", true, home, place(g, "hospital")
 				t.ALS = r.IntN(100) < 55
-				t.Dx, t.Call = pick(r, []string{"M25.551", "S72.001A", "R55"}), "2301033"
+				t.Dx, t.Call = pick(r, []string{"R42", "R53.1", "R55"}), "2301033"
 				if t.ALS {
 					t.Dx, t.Call = pick(r, []string{"I20.9", "R07.9", "I63.9"}), pick(r, []string{"2301021", "2301067", "2301013"})
 				}
 			default:
 				t.Kind, t.From, t.To, t.SNF = "discharge", place(g, "hospital"), place(g, "skilled_nursing"), false
-				t.Dx, t.Call, t.Booked, t.PCSDay, t.AuthNo = "I69.351", "2301071", r.IntN(2) == 0, date, fmt.Sprintf("AUTH%07d", len(w.Trips))
+				t.Dx, t.Call, t.Booked, t.PCSDay, t.AuthNo = "Z74.01", "2301071", r.IntN(2) == 0, date, fmt.Sprintf("AUTH%07d", len(w.Trips))
 				t.Cancelled = t.Booked && r.IntN(12) == 0
 			}
 			if t.Kind != "refusal" {

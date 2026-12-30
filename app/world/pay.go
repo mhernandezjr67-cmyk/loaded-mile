@@ -264,7 +264,7 @@ func (w *World) after(t *Truth, c claim, a answer) {
 		return
 	}
 	d := c
-	d.OA = t.Covers[1].OA
+	d.OA, d.Member, d.Last = t.Covers[1].OA, t.Covers[1].Number, t.Person.Last
 	w.later(6, func() { w.decideSecond(t, d) })
 }
 
@@ -593,8 +593,12 @@ func (w *World) letter(r *http.Request) (any, error) {
 		}
 	case "appeal", "question":
 		ref, ok := w.byClaim[l.ClaimNumber]
-		if !ok || ref.t == nil {
+		if !ok {
 			return nil, fmt.Errorf("no claim %s", l.ClaimNumber)
+		}
+		if ref.t == nil {
+			w.Surprises["a payer was asked about a claim it never took"]++
+			break
 		}
 		t, c := ref.t, ref.c
 		if l.PayerID != "" {
@@ -603,6 +607,8 @@ func (w *World) letter(r *http.Request) (any, error) {
 		second := c.OA != t.first()
 		w.later(25+w.r.IntN(8), func() {
 			switch {
+			case l.Kind == "question" && t.decided[c.OA] > 0:
+				// It answered already; the letters crossed.
 			case second:
 				w.decideSecond(t, c)
 			case t.Payer == "necessity_upheld":

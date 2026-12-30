@@ -66,7 +66,7 @@ func Setup() *parts.Setup {
 			{PayerID: "UNI", Name: "Harbor Union Plan", Kind: engine.Commercial, OfficeAllyID: oaUnion, RemitIDs: []string{"R0005"}, PayDays: 30, AppealDays: 180, FilingDays: 365, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
 				InNetwork: yes, AuthNonEmergency: no, PCSNonEmergency: no, ContractID: "UNI-2026", PercentBps: 7000, FilingCode: "CI"},
 			{PayerID: "SUP", Name: "Pelican Medicare Supplement", Kind: engine.MedicareSupp, OfficeAllyID: oaSupplement, RemitIDs: []string{"R0006"}, PayDays: 30, AppealDays: 180, FilingDays: 365, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
-				ContractID: "SUP-2026", FilingCode: "CI"},
+				InNetwork: yes, AuthNonEmergency: no, PCSNonEmergency: no, ContractID: "SUP-2026", FilingCode: "CI"},
 		}
 		for i, c := range [][2]string{{"Jude Okafor", "paramedic"}, {"Tilda Lindqvist", "emt"}, {"Rosa Amador", "paramedic"}, {"Seth Pruitt", "emt"}} {
 			g.Crew = append(g.Crew, parts.Crew{UserID: fmt.Sprintf("%s-10%d", a.id, i+1), Name: c[0], Level: c[1]})

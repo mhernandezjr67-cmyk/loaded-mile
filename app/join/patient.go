@@ -145,6 +145,7 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 				}
 			}
 		}
+		tr.Rec.Bill = mustJSON(b)
 		if err := tr.step("core", "patient.billed", map[string]any{"cents": owes, "message_id": b["message_id"]}); err != nil {
 			return err
 		}
@@ -230,6 +231,9 @@ func (a *App) pullPatients(ctx context.Context, agency string) (did int, err err
 				tr.wake(t.Now)
 				if tr.Stage == Closed {
 					tr.Stage, tr.Outcome = Settling, ""
+					if err := tr.step("the program", "reopened", map[string]any{"why": "patient billing had more news"}); err != nil {
+						return err
+					}
 				}
 			}
 			return tr.save()

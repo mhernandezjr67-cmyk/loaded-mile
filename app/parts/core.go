@@ -25,6 +25,11 @@ func (c *Core) Give(ctx context.Context, agency string, body []byte) error {
 	return c.do(ctx, "POST", "/v1/trips", c.key(agency), body, nil)
 }
 
+// Tell hands core a payer's answer while core waits for a person about it.
+func (c *Core) Tell(ctx context.Context, agency string, answer []byte) error {
+	return c.do(ctx, "POST", "/v1/answers", c.key(agency), answer, nil)
+}
+
 func (c *Core) Events(ctx context.Context, agency string) ([]json.RawMessage, error) {
 	var out struct {
 		Events []json.RawMessage `json:"events"`

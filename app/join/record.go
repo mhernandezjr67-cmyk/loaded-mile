@@ -46,12 +46,17 @@ type Record struct {
 	Shown    map[string]payments.Proposal `json:"shown,omitempty"`
 	Decide   []payments.Decision          `json:"decide,omitempty"` // a person's answers the payments part has not seen yet
 
-	Money     bool     `json:"money,omitempty"`     // something about money changed
-	Rechecked []string `json:"rechecked,omitempty"` // denials for which we asked the payer again who is covered
-	Letters   []string `json:"letters,omitempty"`   // appeals sent
-	Terms     int      `json:"terms,omitempty"`     // how often the terms were posted
-	HandOff   int64    `json:"hand_off_cents,omitempty"`
-	SelfPay   bool     `json:"self_pay,omitempty"`
+	Money     bool              `json:"money,omitempty"`     // something about money changed
+	Rechecked []string          `json:"rechecked,omitempty"` // denials for which we asked the payer again who is covered
+	Letters   []string          `json:"letters,omitempty"`   // appeals sent
+	LetterOn  string            `json:"letter_on,omitempty"` // when the last one left
+	Terms     int               `json:"terms,omitempty"`     // how often the terms were posted
+	Disputed  map[string]string `json:"disputed,omitempty"`  // short payments we wrote to the payer about, and when
+	Bill      json.RawMessage   `json:"bill,omitempty"`      // the last balance patient billing got
+	Bills     int               `json:"bills,omitempty"`     // how many of them came from these books and not from core
+	BillEnd   string            `json:"bill_end,omitempty"`  // what patient billing made of the last one of ours
+	HandOff   int64             `json:"hand_off_cents,omitempty"`
+	SelfPay   bool              `json:"self_pay,omitempty"`
 
 	CoreOutcome string `json:"core_outcome,omitempty"`
 	ClosedBy    string `json:"closed_by,omitempty"`

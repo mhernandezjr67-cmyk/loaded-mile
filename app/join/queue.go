@@ -52,7 +52,20 @@ func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, e
 	if err != nil {
 		return nil, err
 	}
+	argue := map[string]bool{} // trips on which we already wrote to the payer
+	if err := a.In(ctx, agency, func(t *Tx) error {
+		ids, err := rowsOf[string](t, "SELECT trip_id FROM trips WHERE agency_id=$1 AND stage='in_core' AND record->>'letter_on' > $2", agency, addDays(t.Today, -daysForAppeal))
+		for _, id := range ids {
+			argue[id] = true
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
 	for _, k := range tasks {
+		if k.Reason == "payer_silent" && argue[k.TripID] {
+			continue // nobody has to do anything yet
+		}
 		out = append(out, Work{WorkID: "core/" + k.ID, From: "core", AgencyID: agency, TripID: k.TripID, Code: k.Reason, Why: k.Detail, Actions: k.Actions, Since: k.Since.Format(time.DateOnly)})
 	}
 	items, err := a.Patients.Work(ctx, agency)
@@ -138,6 +151,11 @@ func (a *App) answerCore(ctx context.Context, agency, id string, who *parts.Pers
 	user, err := a.coreUser(ctx, agency, who, role)
 	if err != nil {
 		return err
+	}
+	if tasks[i].Reason == "payer_silent" && r.Action == "wait" { // waiting works better with a letter
+		if err := a.In(ctx, agency, func(t *Tx) error { return t.askPayers(tasks[i].TripID, id, r.Words) }); err != nil {
+			return err
+		}
 	}
 	err = a.Core.Act(ctx, agency, tasks[i].TripID, user, who.Name, role, r.Action, form)
 	if status, code, text, ok := core.Refused(err); ok {
@@ -333,4 +351,34 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 		}
 		return tr.save()
 	})
+}
+
+// askPayers writes to every payer that has a claim of this trip and no answer.
+func (t *Tx) askPayers(trip, mark, words string) error {
+	list, err := t.filings("trip_id=$2 AND status IN ('accepted','crossed_over') AND answer IS NULL", trip)
+	if err != nil {
+		return err
+	}
+	for _, f := range list {
+		p, id := t.Agency.Payer(f.Payer), "wait-"+mark+"-"+f.ID
+		number, err := t.knownAs(trip, f.Payer)
+		if err != nil {
+			return err
+		}
+		if words == "" {
+			words = "Please tell us how you decided this claim."
+		}
+		if err := t.send("letter", id, trip, parts.Letter{LetterID: id, Kind: "question", AgencyID: t.Agency.AgencyID, NPI: t.Agency.Billing.NPI, ClaimNumber: number, PayerID: p.OfficeAllyID, Text: words}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// knownAs is the claim number a payer has seen. A claim the first payer passed
+// on carries the first claim's number.
+func (t *Tx) knownAs(trip, payer string) (id string, err error) {
+	_, err = t.one(`SELECT coalesce((SELECT b.filing_id FROM filings b WHERE b.agency_id=f.agency_id AND b.trip_id=f.trip_id AND f.status='crossed_over' AND b.cover=f.cover-1 ORDER BY b.attempt DESC LIMIT 1), f.filing_id)
+		FROM filings f WHERE f.agency_id=$1 AND f.trip_id=$2 AND f.payer_id=$3 ORDER BY f.attempt DESC LIMIT 1`, []any{t.Agency.AgencyID, trip, payer}, &id)
+	return
 }

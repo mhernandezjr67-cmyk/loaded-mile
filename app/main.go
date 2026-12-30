@@ -260,19 +260,17 @@ func proveIt(ctx context.Context, args []string) error {
 	}
 	defer r.Close()
 	r.Rough(ctx)
-	if err := r.Season(ctx); err != nil {
-		return errors.Join(err, r.World.Save(filepath.Join(r.Dir, "world.json")))
-	}
+	late := r.Season(ctx)
 	r.Halt()
-	if err := r.World.Save(filepath.Join(r.Dir, "world.json")); err != nil {
-		return err
+	if err := r.World.Save(filepath.Join(r.Dir, "world.json")); err != nil || ctx.Err() != nil {
+		return errors.Join(late, err)
 	}
 	rep, err := prove.Audit(ctx, r.DSN, filepath.Join(r.Dir, "world.json"))
 	if err != nil {
 		return err
 	}
 	rep.Run = map[string]any{"seed": p.Seed, "made_up_days": r.SimDays, "real_minutes": r.Took.Minutes(), "times_the_program_died": r.Crashes.Load(), "of_those_killed_from_outside": r.Kills.Load(), "times_the_database_was_stopped_dead": r.Drops.Load()}
-	return finish(rep, r.Dir)
+	return errors.Join(late, finish(rep, r.Dir)) // a run that did not end is audited too, to show where it stands
 }
 
 func finish(rep *prove.Report, dir string) error {

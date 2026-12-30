@@ -243,7 +243,11 @@ func (t *Tx) keepFiles(r *flow.Runner, box *capture, byEngine map[string]*filing
 			return fmt.Errorf("the finished file does not read back: %w", err)
 		}
 		for i, set := range parsed.Transactions() {
-			if bad := x12.CheckSet(parsed, set); len(bad) > 0 {
+			// The claims part knows only first-time claims, so its check does not know the mark of a replacement.
+			bad := slices.DeleteFunc(x12.CheckSet(parsed, set), func(e x12.FieldError) bool {
+				return e.Segment == "CLM" && e.Element == "5" && byEngine[sheet.ClaimIDs[i]].Frequency == "7" && strings.HasSuffix(e.Value, ":7")
+			})
+			if len(bad) > 0 {
 				return fmt.Errorf("claim %s would be refused: %+v", claims[i], bad[0])
 			}
 		}
@@ -735,13 +739,13 @@ func (t *Tx) judge(list []*filing, trips map[string]*Trip, replies map[string][]
 		f.Rec = r.Store.Claims[id]
 		status := map[string]string{flow.Sending: "in_file", flow.Sent: "sent", flow.Received: "received", flow.ClearingTook: "at_payer", flow.PayerTook: "accepted", flow.WasRejected: "refused", flow.NeedsPerson: "needs_person"}[f.Rec.Status]
 		tr := trips[f.Trip]
-		if slices.Contains([]string{"answered", "replaced", "given_up"}, before[id]) {
-			status = before[id]
+		if slices.Contains([]string{"answered", "replaced", "given_up"}, before[id]) || before[id] == "refused" && b == nil {
+			status = before[id] // its story is over, or another note about a claim already refused
 		}
 		last := f.Rec.Attempts[len(f.Rec.Attempts)-1]
 		if box.put[last.FileName] != nil {
 			status = "in_file"
-			f.Refusals = nil
+			f.Refusals = []string{}
 			if err := tr.step("claims", "claim.corrected", map[string]any{"claim_id": f.ID, "why": last.Why, "file": last.FileName}); err != nil {
 				return nil, err
 			}

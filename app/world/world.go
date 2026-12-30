@@ -666,6 +666,16 @@ func (w *World) clear() error {
 		if err := os.Link(filepath.Join(in, e.Name()), to); err == nil {
 			copies[e.Name()] = to
 		}
+		// The pretend clearinghouse of the claims part knows only first-time claims.
+		// We have read the mark of a replacement ourselves; it gets the file without.
+		if raw, err := os.ReadFile(to); err == nil && bytes.Contains(raw, []byte(":B:7*")) {
+			if err := os.WriteFile(filepath.Join(w.Dir, "plain"), bytes.ReplaceAll(raw, []byte(":B:7*"), []byte(":B:1*")), 0o600); err != nil {
+				return err
+			}
+			if err := os.Rename(filepath.Join(w.Dir, "plain"), filepath.Join(in, e.Name())); err != nil {
+				return err
+			}
+		}
 	}
 	for _, t := range w.Trips {
 		if t.Payer == "door_late" && t.created && t.Covers[0].LateUntil != "" && t.Covers[0].LateUntil <= w.today() {

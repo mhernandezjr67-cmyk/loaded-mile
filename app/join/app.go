@@ -85,6 +85,8 @@ type App struct {
 	houseKeys   map[string]string
 	house       *http.Server
 	users       sync.Map
+	nudged      sync.Map // when core last heard late answers, by agency
+	failing     sync.Map // trips that fail, and how often in a row
 	lastLetters time.Time
 	closers     []func()
 }

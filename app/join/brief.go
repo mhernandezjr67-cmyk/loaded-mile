@@ -155,6 +155,29 @@ func (a *App) hand(ctx context.Context, agency, kind, trip string, body []byte) 
 			return err
 		}
 		return a.Post.Send(ctx, l)
+	case "patient_bill":
+		if _, err := a.Patients.Bill(ctx, agency, body); err != nil {
+			return err
+		}
+		raw, err := a.Patients.Status(ctx, agency, trip)
+		if err != nil {
+			return err
+		}
+		var st struct {
+			Status string `json:"status"`
+		}
+		if err := json.Unmarshal(raw, &st); err != nil || st.Status != "not_billable" {
+			return err
+		}
+		return a.In(ctx, agency, func(t *Tx) error { // the law says no: what is left is ours to settle
+			tr, err := t.trip(trip)
+			if err != nil {
+				return err
+			}
+			tr.Rec.BillEnd, tr.Rec.Money = st.Status, true
+			tr.wake(t.Now)
+			return tr.save()
+		})
 	case "dispatch_claim":
 		var m map[string]string
 		if err := json.Unmarshal(body, &m); err != nil {
