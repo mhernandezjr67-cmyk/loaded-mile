@@ -19,4 +19,6 @@ Needs Node with Playwright and its Chromium.
 
     node test/clickthrough.js
 
+Add `core` or `queues` to run one half. The two can run side by side.
+
 "Loaded Mile" is a placeholder name. The fonts are under the SIL Open Font License; see `licenses/`.

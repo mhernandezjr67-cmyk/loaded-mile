@@ -148,6 +148,12 @@ dl.kv dt{color:var(--mute)}dl.kv dd{overflow-wrap:anywhere}
 svg text{font-family:var(--sans);font-size:13px;fill:var(--mute)}
 .tip{position:fixed;z-index:30;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 11px;border-radius:6px;font-size:14px;line-height:1.35;max-width:280px}
 
+/* work queues */
+.grp{padding:9px 16px 7px;font-size:14px;font-weight:700;color:var(--mute);background:var(--panel);border-bottom:1px solid var(--line)}
+.inbox.tall>ul{max-height:880px;overflow-y:auto}
+.tools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px}.tools select{height:36px}
+.qtable select{height:36px;font-size:14px}.qtable td{vertical-align:middle}@media(min-width:900px){.qtable th:nth-child(8),.qtable td:nth-child(8){padding-left:28px}}
+
 /* dialog + toast */
 dialog{border:0;border-radius:10px;padding:0;max-width:720px;width:calc(100vw - 32px);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 dialog::backdrop{background:rgba(10,14,20,.5)}
@@ -521,14 +527,14 @@ const HEROES = [
     story: 'Found patient unresponsive to verbal stimuli, responds to pain. IV established, cardiac monitor shows sinus tachycardia. Patient unable to sign due to altered mental status. No family or representative on scene. Care transferred to ED staff at bedside, receiving nurse did not sign.',
     proof: ['Patient unable to sign due to altered mental status', 'No family or representative on scene', 'receiving nurse did not sign'],
     rule: 'Crew statement, time and place of arrival, plus a hospital signature or a record such as the face sheet. 42 CFR 424.36(b)(6).',
-    answers: [{ act: 'wait', label: "Request the hospital's face sheet", until: 3, says: 'Asked Coastal Trauma Center for the face sheet to back up the crew statement' }, { act: 'clear', label: 'I have the face sheet', says: 'Confirmed the face sheet is on file' }] },
+    answers: [{ act: 'wait', ask: true, label: "Request the hospital's face sheet", until: 3, says: 'Asked Coastal Trauma Center for the face sheet to back up the crew statement' }, { act: 'clear', label: 'I have the face sheet', says: 'Confirmed the face sheet is on file' }] },
   { at: 9, called: 'Rutledge, Floyd', agency: 'NLM', payer: 'medicare', emergency: false, als: false, repeat: false, bed: true, what: 'Hospital discharge, bed-confined', icd: ['Z74.01'], did: ['Two-person sheet lift', 'Vital signs'],
     from: H('stb'), to: H('rsn'), miles: 19.6, reason: 'a stage 4 sacral wound',
     pcsGap: 'The certification is signed by D. Castellan, EMT, who works for the ambulance company. Medicare does not accept that signature.',
     story: 'Scheduled discharge to skilled nursing. Patient is unable to get out of bed without assistance, unable to walk and unable to sit in a wheelchair due to a stage 4 sacral wound. Moved by two-person sheet lift. Remained supine throughout transport.',
     proof: ['unable to get out of bed without assistance, unable to walk and unable to sit in a wheelchair'],
     rule: 'The attending physician signs. When that cannot be had, a nurse, social worker, case manager or discharge planner who works for the hospital or the physician and knows the patient may sign. 42 CFR 410.40(e).',
-    answers: [{ act: 'wait', label: "Ask the hospital's case manager to sign", until: 3, says: 'Sent a blank certification to the St. Brendan case manager' }, { act: 'clear', label: 'A valid one is on file', says: 'Confirmed a valid certification is on file' }] },
+    answers: [{ act: 'wait', ask: true, label: "Ask the hospital's case manager to sign", until: 3, says: 'Sent a blank certification to the St. Brendan case manager' }, { act: 'clear', label: 'A valid one is on file', says: 'Confirmed a valid certification is on file' }] },
   { at: 13, called: 'Montemayor, Opal', agency: 'NLM', payer: 'medicare', emergency: false, als: false, repeat: false, bed: true, what: 'Hospital discharge', icd: ['M62.81'], did: ['Vital signs', 'Walked to stretcher with help'],
     from: H('lks'), to: H('wbn'), miles: 9.7,
     pcsNote: "Signed by the hospital's discharge planner within 48 hours of the trip. It says bed-confined, which the crew's note does not support.",
@@ -543,7 +549,7 @@ const HEROES = [
     story: 'Scheduled dialysis transport, Tuesday, Thursday and Saturday schedule started Dec 10. Patient is bed-confined with bilateral contractures. Moved by two-person sheet lift, oxygen at 2 liters by cannula.',
     proof: ['schedule started Dec 10', 'bed-confined with bilateral contractures'],
     rule: 'Medicare decides within 7 calendar days. One approval covers up to 40 round trips in 60 days. Medicare prior authorization model for repetitive scheduled ambulance trips (RSNAT).',
-    answers: [{ act: 'wait', label: 'Send the authorization request', until: 7, says: 'Sent the prior authorization request with the certification and records' }, { act: 'clear', label: 'I have the tracking number', says: 'Confirmed the authorization tracking number' }] },
+    answers: [{ act: 'wait', ask: true, label: 'Send the authorization request', until: 7, says: 'Sent the prior authorization request with the certification and records' }, { act: 'clear', label: 'I have the tracking number', says: 'Confirmed the authorization tracking number' }] },
   { at: 21, called: 'Underhill, Ruthanne', agency: 'BAY', payer: 'medicare', emergency: true, als: false, repeat: false, bed: false, what: 'Fall with hip pain', icd: ['M25.551'], did: ['Splinting', 'Vital signs every 5 min'],
     from: { mod: 'S', name: 'Scene, Fenner St', zip: '77034' }, to: H('stb'), miles: 14.6, nearMiles: 9.1,
     milesDoubt: 'The crew drove 14.6 miles because the family asked. Lakeshore General was 9.1 miles away and could have treated the patient.',
@@ -564,7 +570,7 @@ const HEROES = [
     story: 'Abdominal pain for six hours, vitals stable. Patient requested Saltgrass Emergency Center, 4.4 miles. Transported in position of comfort, report given to RN.',
     proof: ['Patient requested Saltgrass Emergency Center'],
     rule: 'Medicare covers a trip to the nearest appropriate hospital, critical access hospital or rural emergency hospital. 42 CFR 410.40(f). Whether this center is part of a hospital is the question to settle first.',
-    answers: [{ act: 'wait', label: 'Check who owns it', until: 3, says: 'Asked the emergency center whether a hospital owns it' }, { act: 'notcov', label: 'Bill the patient, not Medicare', says: 'Decided the destination is not covered by Medicare' }] },
+    answers: [{ act: 'wait', ask: true, label: 'Check who owns it', until: 3, says: 'Asked the emergency center whether a hospital owns it' }, { act: 'notcov', label: 'Bill the patient, not Medicare', says: 'Decided the destination is not covered by Medicare' }] },
   { at: 34, called: 'Boudreaux, Roscoe', agency: 'BAY', payer: 'commercial', emergency: true, als: true, repeat: false, bed: false, what: 'Chest pain', icd: ['R07.9'], did: ['12-lead ECG', 'IV access'],
     from: { mod: 'S', name: 'Scene, Tidewater Blvd', zip: '77062' }, to: H('hph'), miles: 8.9, twin: 'a', unit: 'Medic 4', dob: '1972-04-20',
     story: 'Chest pain while walking, onset 30 minutes. 12-lead shows no ST elevation. IV established. Transported emergent with R. Amador, paramedic from Medic 7, riding in.', proof: [] },
@@ -579,7 +585,7 @@ const HEROES = [
     story: 'Active seizure on arrival, midazolam 5 mg given, seizure stopped. Patient postictal, no identification on scene. Name and date of birth given by a coworker who was not certain.',
     proof: ['Name and date of birth given by a coworker who was not certain'],
     rule: 'Look again before billing a patient who may have coverage.',
-    answers: [{ act: 'wait', label: "Request the hospital's face sheet", until: 3, says: 'Asked Coastal Trauma Center for the face sheet' }, { act: 'self', label: 'Bill the patient', says: 'Decided to bill the patient' }] },
+    answers: [{ act: 'wait', ask: true, label: "Request the hospital's face sheet", until: 3, says: 'Asked Coastal Trauma Center for the face sheet' }, { act: 'self', label: 'Bill the patient', says: 'Decided to bill the patient' }] },
   /* Handled alone */
   { at: 11, called: 'Fontenot, Priscilla', agency: 'BAY', payer: 'medadv', emergency: true, als: true, repeat: false, bed: false, what: 'Shortness of breath', icd: ['R06.02'], did: ['Cardiac monitor', 'Albuterol nebulizer', 'IV access'],
     from: { mod: 'E', name: PLACES.mcl.name, zip: '77062' }, to: H('lks'), miles: 3.4,
@@ -619,6 +625,9 @@ const LIMITS = [
   { id: 'fix', name: 'Correct and resend rejected or denied claims', set: true, why: 'Only when the correct value is already in the chart or the eligibility answer.' },
   { id: 'post', name: 'Post payments that match to the penny', set: true, why: 'A short payment, a takeback or a credit always stops.' },
   { id: 'bill', name: 'Send patient statements', set: true, why: 'Never for a balance the law says the patient does not owe, and never while a second payer has yet to answer.' },
+  { id: 'chase', name: 'Ask for missing papers and follow up', set: true, why: 'It asks the hospital, the doctor or the plan, and asks again. It never signs anything, and a paper with five days left comes to you.' },
+  { id: 'recheck', name: 'Check again for coverage and bill what it finds', set: true, why: "Medicaid can be approved after the trip. It looks again every week for up to a year, and withdraws the patient's bill when it finds coverage." },
+  { id: 'dup', name: "Close a second chart when its own crew wrote that they did not carry the patient", set: true, why: 'You can reopen it from the trip page. Any other duplicate stops for you.' },
   { id: 'level', name: 'Change the level of service', why: 'The chart decides it and a person confirms any doubt. Billing a higher level than the chart supports is fraud.' },
   { id: 'vouch', name: 'Vouch for a signature or a certification', why: 'A signature has to exist in the records. Software must never fill one in.' },
   { id: 'need', name: 'Decide a trip was medically necessary', why: 'The software can point at the conflict. It cannot make the judgment.' },
@@ -697,12 +706,13 @@ const openDenial = (t, s) => t.deny && (t.deny.state === 'open' || (t.deny.state
 /* What a payer said when asked about a claim it has not answered. */
 const QUIET = { proc: 'In process', pay: `Finalized, payment set for ${fdate(addDays(TODAY, 4))}`, none: 'Not on file', resent: 'Not on file' };
 
-/* Everything that needs a person, from every part of the work, in one list. A date within two weeks comes first, then the most money. */
-function todo(s = S) {
+/* Everything a person could answer, from every part of the work. st says who has it now: h a person, w someone we asked, p parked.
+   A date within two weeks comes first, then the most money. */
+const waitingOn = t => !!t.wait && t.wait.until > TODAY;
+function work(s = S) {
   const out = [];
   for (const t of s.trips) {
-    if (t.wait && t.wait.until > TODAY) continue;
-    if (t.wait) { /* a wait that ends today never leaves the list: that is how deadlines get missed */
+    if (t.wait && !waitingOn(t)) { /* a wait that ends today never leaves the list: that is how deadlines get missed */
       const c = openStops(t).find(x => x.id === t.held) || { title: 'Waiting' };
       out.push({ key: 'trip-' + t.id, kind: 'trip', t, title: `${c.title}: waiting, due today`, why: `${t.wait.for}. ${t.wait.back || 'It is due today, so check again before the day ends.'}`, amount: chargeOf(t), due: t.due || TODAY,
         answers: [{ act: 'still', label: 'Not in yet. Chase it again', says: 'Chased it again. Still waiting' }, ...(t.answers || []).filter(a => a.act !== 'wait')] });
@@ -727,8 +737,111 @@ function todo(s = S) {
       answers: [{ act: 'billhosp', label: 'Bill the hospital', says: `Decided to bill ${t.from.name} for the transfer` }, { act: 'fight', label: 'Dispute the takeback', says: 'Disputed the takeback with Medicare' }, { act: 'offback', label: 'Write it off', says: 'Wrote off the taken-back payment' }] });
     if (t.hard) out.push({ key: 'pt-' + t.id, kind: 'patient', t, title: 'Asked for financial help', why: t.hard, amount: patientOwes(t), due: null, answers: [{ act: 'waive', label: 'Approve the hardship request', says: 'Approved the hardship request after reviewing income' }, { act: 'plan', label: 'Offer 12 monthly payments', says: 'Offered 12 monthly payments' }] });
   }
+  for (const d of s.docs) {
+    const st = docState(d, s); if (st === 'a') continue;
+    const t = docTrip(d, s), left = daysBetween(TODAY, d.exp), gap = docGap(d), who = DOC[d.kind].from, lost = gap[0] ? ` The first ride it will not cover is ${fdate(gap[0])}.` : '';
+    out.push({ key: 'doc-' + d.id, kind: 'paper', d, t, title: `${DOC[d.kind].name} runs out ${fdate(d.exp)}`, amount: docRisk(d, s), due: d.exp, rule: DOC[d.kind].rule, st,
+      why: d.wait ? `${d.wait.for}. It comes back to you on ${fdate(d.wait.until)} if it is not in.` : d.asked ? `Autopilot asked ${who} on ${fdate(d.asked)}${d.again.length ? ` and again on ${d.again.map(fdate).join(' and ')}` : ''}. Nothing has come back.${lost}` : `${plural(left, 'day')} left.${lost} You asked to send these requests yourself.`,
+      answers: d.asked ? [{ act: 'docwait', label: 'Call them today, check again tomorrow', until: 1, says: `Called ${who} about the ${DOC[d.kind].small} for ${d.name}` }, { act: 'docgot', label: 'I have the new one', says: `Confirmed the new ${DOC[d.kind].small} for ${d.name} is on file` }] : [{ act: 'docask', label: 'Send the request', says: `Asked ${who} for a new ${DOC[d.kind].small} for ${d.name}` }] });
+  }
+  if (s.retro && s.ran && !byId(s.retro, s).retro && s.limits.recheck === 'ask') { const t = byId(s.retro, s); out.push({ key: 'retro-' + t.id, kind: 'trip', t, title: 'Coverage found after the trip', why: `Eligibility now shows Texas Medicaid active on ${fdate(t.dos)}. The patient was billed because nothing was found then.`, amount: chargeOf(t), due: [addDays(TODAY, 95), addDays(t.dos, 365)].sort()[0], rule: 'When Texas Medicaid adds coverage later, the claim is due within 95 days of the day it was added, and never more than 365 days after the trip. Texas Administrative Code 354.1003.', answers: [{ act: 'retro', label: 'Bill Texas Medicaid', says: 'Approved billing Texas Medicaid' }] }); }
+  for (const x of out) {
+    if (x.kind !== 'paper' && waitingOn(x.t)) { x.st = 'w'; x.why = `${x.t.wait.for}. It comes to you on ${fdate(x.t.wait.until)} if nobody answers.`; x.answers = x.answers.filter(y => y.act !== 'wait'); }
+    const pk = s.park[x.key]; if (pk && pk.until > TODAY && x.st !== 'w') { x.st = 'p'; x.park = pk; }
+    x.st ||= 'h';
+  }
   const soon = x => x.due && daysBetween(TODAY, x.due) <= 14 ? x.due : '9999';
   return out.sort((a, b) => soon(a).localeCompare(soon(b)) || b.amount - a.amount);
+}
+const TEAM = { me: 'You', dr: 'D. Reyes', kp: 'K. Pham' };
+const ownerOf = (x, s = S) => s.own[x.key] || s.team[queueOf(x)] || 'me';
+const forPeople = (s = S) => work(s).filter(x => x.st === 'h');
+const todo = (s = S) => forPeople(s).filter(x => ownerOf(x, s) === 'me');
+
+/* Papers a repeat patient's rides depend on. Autopilot asks 14 days before one runs out and again every few days.
+   With five days left and nothing back, a person calls. Round trips can run out before the date does. */
+const DOC = {
+  pcs: { name: 'Physician certification (PCS)', small: 'PCS', from: "the attending physician's office", rule: 'For repeat rides the attending physician must sign it, no more than 60 days before the ride. Nobody else may sign in their place. 42 CFR 410.40(e)(2).' },
+  rsnat: { name: 'Medicare prior authorization', small: 'Medicare prior authorization', from: 'Medicare', rule: 'One approval covers up to 40 round trips in 60 days. Medicare decides within 7 calendar days. Medicare prior authorization model for repetitive scheduled ambulance trips (RSNAT).' },
+  plan: { name: 'Plan authorization', small: 'plan authorization', from: 'Gulfstar Advantage', rule: "The plan's own approval, set by its contract. The dates here are a sample." },
+};
+const riderOf = d => RIDERS.find(p => p.name === d.name);
+const ridesAfter = (d, from, days) => Array.from({ length: days }, (_, i) => addDays(from, i + 1)).filter(x => RIDE_DAYS[riderOf(d).days].includes(dow(x)));
+const docTrip = (d, s = S) => s.trips.findLast(t => t.patient.name === d.name);
+const docGap = d => ridesAfter(d, TODAY, 21).filter(x => x > d.exp);
+const docRisk = (d, s = S) => cents(docGap(d).length * 2 * expect(docTrip(d, s)).plan);
+function docState(d, s = S) {
+  const left = daysBetween(TODAY, d.exp);
+  if (d.wait && d.wait.until > TODAY) return 'w';
+  if (d.asked) return left <= 5 ? 'h' : 'w';
+  return left <= 14 && s.ran && s.limits.chase === 'ask' ? 'h' : 'a';
+}
+function askDoc(s, d, by) { d.asked = TODAY; d.again = []; note(s, by, docTrip(d, s).id, `Asked ${DOC[d.kind].from} for a new ${DOC[d.kind].small}. The one on file runs out ${fdate(d.exp)}`); }
+
+/* Work queues. Every open item sits in exactly one queue, or with a payer that is still inside its usual time to pay. */
+const QUEUES = [
+  ['auth', 'Authorization and PCS', 'Papers a ride needs before it can be billed.'], ['cover', 'Insurance review', 'Who should pay, and looking again when nobody was found.'],
+  ['code', 'Coding and filing', "From the crew's chart to a claim that is ready to go."], ['send', 'Transmission', 'Claims on their way, until the payer answers.'],
+  ['appeal', 'Appeals and disputes', 'Denials, short payments and takebacks.'], ['bill', 'Patient invoicing', 'Statements, payment plans, requests for help and refunds.'], ['stale', 'Stale claims', 'Accepted by the payer, then nothing for 45 days.'],
+];
+function queueOf(x) {
+  if (x.q) return x.q;
+  if (x.kind === 'paper') return 'auth';
+  if (x.kind === 'denial') return 'appeal';
+  if (x.kind === 'patient') return 'bill';
+  if (x.kind === 'payment') return x.t.var?.kind === 'credit' ? 'bill' : 'appeal';
+  return x.key.startsWith('quiet-') ? 'stale' : x.key.startsWith('retro-') ? 'cover' : { cover: 'cover', auth: 'auth', pcs: 'auth', reject: 'send', bill: 'bill' }[x.t.held] || 'code';
+}
+/* Sample policy: three statements, 30 days apart, then the agency decides. */
+function statementOf(t) {
+  const from = selfBill(t) ? t.sent : t.paid.on, days = daysBetween(from, TODAY), n = Math.min(3, Math.floor(days / 30) + 1);
+  return { n, from, done: days >= 90, last: addDays(from, (n - 1) * 30), next: addDays(from, n * 30) };
+}
+function queues(s = S) {
+  const items = work(s).map(x => ({ ...x, q: queueOf(x) })), seen = new Set(items.filter(x => x.kind !== 'paper').map(x => x.t.id)), rest = { pay: [], post: [] };
+  const worth = t => selfBill(t) ? chargeOf(t) : expect(t).plan;
+  for (const d of s.docs) if (docState(d, s) === 'a') {
+    const left = daysBetween(TODAY, d.exp), due = left <= 14, on = addDays(d.exp, -14);
+    items.push({ key: 'doc-' + d.id, kind: 'paper', q: 'auth', st: 'a', d, t: docTrip(d, s), title: `${DOC[d.kind].name}, good through ${fdate(d.exp)}`, why: due ? `It runs out in ${plural(left, 'day')}, so it is time to ask for a new one.` : 'On file and good. Nothing to do yet.', next: due ? 'The request goes out when the batch runs' : `Asks for the next one on ${fdate(on)}`, amount: docRisk(d, s), due: d.exp, rule: DOC[d.kind].rule });
+  }
+  for (const t of s.trips) {
+    if (seen.has(t.id) || t.closed || balance(t) <= 0) continue;
+    const add = (q, st, title, why, next, amount = worth(t), due = null) => items.push({ key: 'q-' + t.id, kind: 'auto', q, st, t, title, why, next, amount, due }), days = t.sent ? daysBetween(t.sent, TODAY) : 0, pays = PAYER[t.payer].name, ag = AGENCIES[t.agency].name, limit = PAYER[t.payer].fileDays;
+    if (t.noBill) add('bill', 'w', 'The agency decides', `Not billed to Medicare. Asked ${ag} what to do with the balance.`, 'Waiting on the agency', chargeOf(t));
+    else if (t.stage < 5) add('code', 'a', t.stage ? 'Moving through the checks' : 'Chart is in', t.stage ? 'Autopilot is working on it now.' : 'Coverage, coding and every check run together.', 'Goes with the batch', worth(t), limit ? addDays(t.dos, limit) : null);
+    else if (t.back) add('appeal', 'w', t.backAns === 'hosp' ? 'Hospital billed' : 'Takeback disputed', t.backAns === 'hosp' ? `${t.from.name} was billed for the transfer.` : 'Medicare is reviewing the dispute.', 'Waiting on their answer', balance(t));
+    else if (t.disputed) add('appeal', 'w', 'Short payment disputed', `Asked ${pays} for the missing ${money(t.disputed)}.`, 'Waiting on the plan', t.disputed);
+    else if (t.deny && !t.paid) {
+      if (t.deny.state === 'new') add('appeal', 'a', DENY[t.deny.kind].cause, 'Arrived this morning. The right answer is already on file.', 'Corrected when the batch runs', worth(t), appealBy(t));
+      else if (t.deny.state === 'appealed') add('appeal', 'w', 'Appeal sent', `${DENY[t.deny.kind].cause}. The appeal went out on ${fdate(t.deny.sentOn || addDays(t.deny.on, 4))}.`, `Waiting on ${pays}`);
+      else add('send', 'w', 'Corrected and sent again', `${DENY[t.deny.kind].act}.`, `Waiting on ${pays}`);
+    }
+    else if (t.paid && !t.paid.posted) rest.post.push(t);
+    else if (t.quiet && t.quiet.kind !== 'resent') add('stale', t.quiet.asked ? 'w' : 'a', t.quiet.asked ? QUIET[t.quiet.kind] : `No answer in ${days} days`, t.quiet.asked ? `Asked ${pays} for the status this morning.` : `${pays} accepted it and never answered.`, t.quiet.asked ? (t.quiet.kind === 'pay' ? 'Watches for the deposit' : `Asks again on ${fdate(addDays(TODAY, 7))}`) : 'Asks for the status when the batch runs');
+    else if (t.quiet) add('send', 'w', 'Sent again with proof', `${pays} had no record of the claim. It went again with the saved acceptance.`, `Waiting on ${pays}`);
+    else if (secondWait(t)) add('send', 'w', 'With the second payer', `The first plan has paid. ${secondName(t)[0].toUpperCase() + secondName(t).slice(1)} has the rest, and the patient is not billed for it.`, 'Waiting on the second payer', t.paid.share);
+    else if (t.plan12) add('bill', 'w', 'Payment plan offered', `12 payments of ${money(t.plan12)}.`, 'Waiting on the patient', patientOwes(t));
+    else if (patientOwes(t) > 0) {
+      const f = statementOf(t), old = daysBetween(t.dos, TODAY), sent = f.done ? `Three statements since ${fdate(f.from)} and no payment.` : `Statement ${f.n} of 3 went out ${fdate(f.last)}.`;
+      if (t.payer === 'self' && !f.done && old <= 365) add('cover', 'a', 'No coverage found yet', `${sent} Autopilot still looks for coverage every week, because Medicaid can be approved after the trip.`, 'Looks again with every Friday batch', patientOwes(t), old <= 95 ? addDays(t.dos, 95) : null);
+      else if (f.done) add('bill', 'w', 'The agency decides', `${sent} It is on ${ag}'s monthly list.${t.payer === 'self' ? ' Autopilot still looks for coverage every week, up to a year after the trip.' : ''}`, 'Waiting on the agency', patientOwes(t));
+      else add('bill', 'a', `Statement ${f.n} of 3 sent`, `${sent} ${whyOwes(t)}.`, f.n < 3 ? `Statement ${f.n + 1} goes out ${fdate(f.next)}` : `Goes on ${ag}'s monthly list ${fdate(f.next)}`, patientOwes(t));
+    }
+    else if (t.queued) add('send', 'a', 'Queued for the 12:00 PM file', `Passed every check. It goes to ${pays}.`, 'Leaves at 12:00 PM');
+    else if (days <= 6) add('send', 'w', onPaper(t) ? 'Mailed' : 'Sent', onPaper(t) ? `Printed and mailed to ${pays} on ${fdate(t.sent)}.` : `Sent on ${fdate(t.sent)}. The clearinghouse passed it to ${pays}.`, onPaper(t) ? 'Waiting on the insurer' : "Waiting for the payer's own acceptance");
+    else if (days >= 45) add('stale', t.nudged ? 'w' : 'a', `No answer in ${days} days`, t.nudged ? `Mailed ${pays} a status request with the run report today.` : `${pays} has not answered the paper claim mailed on ${fdate(t.sent)}.`, t.nudged ? `Asks again on ${fdate(addDays(TODAY, 14))}` : 'Mails a status request when the batch runs');
+    else rest.pay.push(t);
+  }
+  const rank = { h: 0, p: 1, w: 2, a: 3 };
+  items.sort((a, b) => rank[a.st] - rank[b.st] || (a.st === 'h' ? 0 : (a.due || '9999').localeCompare(b.due || '9999') || b.amount - a.amount));
+  return { items, rest };
+}
+
+/* Coverage that turned up after the patient was billed. */
+function applyRetro(s, by) {
+  const t = byId(s.retro, s); t.wasSelf = t.sent; t.retro = true; t.payer = 'medicaid'; t.member = memberId(rng(Number(t.id)), 'medicaid'); t.sent = TODAY; t.queued = true;
+  t.found = `Nothing was found at first. A later check shows Texas Medicaid was active on ${fdate(t.dos)}, so the claim goes there and the patient's bill is withdrawn.`;
+  note(s, by, t.id, `Found Texas Medicaid active on ${fdate(t.dos)}. Withdrew the patient's bill and queued claim ${t.claimNo} for ${money(chargeOf(t))}`);
 }
 const navCounts = () => ({ 'needs-you': todo().length, trips: S.trips.length });
 
@@ -773,15 +886,32 @@ function afterRun(s) {
   if (s.limits.post === 'auto') postDay(s, 'a');
   if (s.limits.fix === 'auto') newDenials(s).forEach(t => fixDenial(s, t, 'a'));
   s.trips.filter(t => t.quiet && !t.quiet.asked).forEach(t => { t.quiet.asked = true; note(s, 'a', t.id, `Asked ${PAYER[t.payer].name} for claim status, ${plural(daysBetween(t.sent, TODAY), 'day')} after sending. Answer: ${QUIET[t.quiet.kind].toLowerCase()}`); });
+  if (s.limits.fix === 'auto') s.trips.filter(t => t.quiet?.kind === 'none').forEach(t => { t.quiet.kind = 'resent'; t.resent = TODAY; note(s, 'a', t.id, `Sent the claim again with the saved acceptance, reference ${refId(t)}, as proof of the first filing`); });
+  s.trips.filter(t => onPaper(t) && !t.batch && !t.paid && !t.deny && daysBetween(t.sent, TODAY) >= 45).forEach(t => { t.nudged = TODAY; note(s, 'a', t.id, `Mailed ${PAYER[t.payer].name} a status request with the run report, ${plural(daysBetween(t.sent, TODAY), 'day')} after the claim`); });
+  if (s.limits.dup === 'auto') batch(s).filter(t => t.held === 'dup' && /did not transport the patient/.test(t.story || '')).forEach(t => { t.closed = true; t.closedBy = 'a'; t.held = null; note(s, 'a', t.id, `Closed this copy. Its own crew wrote that they did not carry the patient. Trip ${t.dupOf} bills the ride`); });
+  if (s.limits.chase === 'auto') {
+    batch(s).filter(t => t.held && !t.wait && t.answers?.[0].ask).forEach(t => { const a = t.answers[0]; t.wait = { for: a.says, until: addDays(TODAY, a.until), back: '', by: 'a' }; note(s, 'a', t.id, `${a.says}. Following up until ${fdate(t.wait.until)}`); });
+    s.docs.filter(d => !d.asked && daysBetween(TODAY, d.exp) <= 14).forEach(d => askDoc(s, d, 'a'));
+  }
+  if (s.limits.recheck === 'auto' && s.retro) applyRetro(s, 'a');
 }
 
 /* A person's answer. It is logged as theirs, then the trip carries on by itself. A wait never runs past a deadline. */
 function answer(s, key, i) {
-  const it = todo(s).find(x => x.key === key), a = it.answers[i], t = it.t;
-  s.clock += 2; note(s, 'h', t.id, a.says);
-  if (a.act === 'wait') { const u = addDays(TODAY, a.until); t.wait = { for: a.says, until: it.due && it.due < u ? it.due : u, back: a.back || '' }; }
+  const it = work(s).find(x => x.key === key), a = it.answers[i], t = it.t;
+  s.clock += 2; note(s, 'h', t.id, a.says); delete s.park[key];
+  if (it.kind === 'paper') {
+    const d = s.docs.find(x => x.id === it.d.id);
+    if (a.act === 'docwait') { const u = addDays(TODAY, a.until); d.wait = { for: a.says, until: d.exp < u ? d.exp : u }; }
+    else if (a.act === 'docask') { d.asked = TODAY; d.again = []; }
+    else { d.exp = addDays(TODAY, 60); d.on = TODAY; d.used = 0; d.asked = null; d.again = []; d.wait = null; }
+    return a;
+  }
+  if (!['wait', 'still'].includes(a.act)) t.wait = null;
+  if (a.act === 'retro') applyRetro(s, 'h');
+  else if (a.act === 'wait') { const u = addDays(TODAY, a.until); t.wait = { for: a.says, until: it.due && it.due < u ? it.due : u, back: a.back || '' }; }
   else if (a.act === 'still') t.wait = { ...t.wait, n: (t.wait.n || 0) + 1 };
-  else if (a.act === 'void') { t.closed = true; t.held = null; t.wait = null; }
+  else if (a.act === 'void') { t.closed = true; t.closedBy = 'h'; t.held = null; t.wait = null; }
   else if (a.act === 'refer') { t.noBill = true; t.held = null; t.wait = null; }
   else if (a.act === 'fix') { reroute(t); t.deny.state = 'fixed'; t.deny.fixedOn = TODAY; t.deny.by = 'h'; }
   else if (a.act === 'appeal') { t.deny.state = 'appealed'; t.deny.sentOn = TODAY; }
@@ -872,11 +1002,20 @@ function freshState() {
   /* Claims the payer accepted and then never answered. Autopilot asks for their status when the batch runs. */
   const hush = (p, k) => trips.filter(t => settled(t) && t.payer === p && ago(t.sent) >= 45 && ago(t.sent) <= 85).slice(0, k);
   [...hush('commercial', 3), ...hush('medicaid', 2)].forEach((t, i) => { delete t.paid; t.quiet = { kind: ['none', 'proc', 'pay', 'proc', 'proc'][i], asked: false }; });
-  return { v: 5, back, supp, bank, pilotOn: true, ran: false, clock: 362, filter: {}, sel: null, limits: { send: 'auto', fix: 'auto', post: 'auto', bill: 'auto', cap: 0 }, trips, log: [{ m: 360, who: 'a', trip: null, text: 'Picked up 48 finished charts from three agencies' }] };
+  /* Papers for the repeat patients, at different points on the way to running out. */
+  const paper = (id, kind, name, on, x = {}) => ({ id, kind, name, on, exp: addDays(on, 60), asked: null, again: [], wait: null, ...x });
+  const docs = [
+    paper('1', 'pcs', 'Ibarra, Yolanda', '2026-10-23', { asked: '2026-12-08', again: ['2026-12-11', '2026-12-15'] }), paper('2', 'rsnat', 'Kowalczyk, Ernest', '2026-10-30', { asked: '2026-12-15' }),
+    paper('3', 'pcs', 'Galindo, Juanita', '2026-11-01'), paper('4', 'rsnat', 'Nwosu, Delphine', '2026-11-13', { used: 36 }), paper('5', 'plan', 'Yarbrough, Emmett', '2026-11-05'), paper('6', 'pcs', 'Jessup, Otis', '2026-11-30'),
+  ];
+  docs.filter(d => d.used).forEach(d => { const by = ridesAfter(d, TODAY, 60)[40 - d.used - 1]; if (by < d.exp) d.exp = by; });
+  /* One patient billed because nothing was found, whose Medicaid was approved later. */
+  const retro = trips.find(t => !t.batch && t.payer === 'self' && t.emergency && !t.pt && !t.hard && !t.died && ago(t.dos) >= 25 && ago(t.dos) <= 80)?.id || null;
+  return { v: 6, docs, retro, own: {}, park: {}, team: {}, back, supp, bank, pilotOn: true, ran: false, clock: 362, filter: {}, sel: null, limits: { send: 'auto', fix: 'auto', post: 'auto', bill: 'auto', chase: 'auto', recheck: 'auto', dup: 'auto', cap: 0 }, trips, log: [{ m: 360, who: 'a', trip: null, text: 'Picked up 48 finished charts from three agencies' }] };
 }
 
 /* Frame: navigation, search, autopilot switch, shortcut help. Counts come from the engine, never typed in. */
-const NAV = [['today', 'Today'], ['needs-you', 'Needs you'], ['trips', 'Trips'], ['clearinghouse', 'Clearinghouse'], ['denials', 'Denials'], ['payments', 'Payments'], ['patients', 'Patient balances'], ['agencies', 'Agency reports'], ['limits', 'Autopilot limits']];
+const NAV = [['today', 'Today'], ['needs-you', 'Needs you'], ['queues', 'Work queues'], ['trips', 'Trips'], ['clearinghouse', 'Clearinghouse'], ['denials', 'Denials'], ['payments', 'Payments'], ['patients', 'Patient balances'], ['agencies', 'Agency reports'], ['limits', 'Autopilot limits']];
 function drawFrame(r) {
   const n = navCounts(), at = r.view === 'trip' ? 'trips' : r.view;
   $('#nav').innerHTML = NAV.map(([k, label]) => {
@@ -890,9 +1029,9 @@ function drawFrame(r) {
 DO.pilot = () => act(S.pilotOn ? 'Autopilot paused. Nothing goes out until you turn it back on.' : 'Autopilot is back on', s => { s.pilotOn = !s.pilotOn; note(s, 'h', null, s.pilotOn ? 'Turned autopilot on' : 'Paused autopilot'); if (s.pilotOn && s.ran) batch(s).filter(t => !t.held && !t.wait).forEach(t => runOut(s, t)); });
 DO.reset = () => dialog(`<h2>Start the demo over?</h2><p>This clears every decision made so far and puts the sample day back to the morning.</p><div class="acts"><button type="button" class="btn go" data-do="resetNow">Start over</button><button type="button" class="btn" data-do="close">Keep going</button></div>`);
 DO.resetNow = () => { closeDialog(); clearInterval(running); running = null; undoStack = []; S = freshState(); save(); go('today'); render(); toast('Back to the morning of ' + fdate(TODAY)); };
-const SHORTCUTS = [['/', 'Find a trip, patient or claim'], ['j  k', 'Next or previous item in a list'], ['Enter', 'Take the suggested action'], ['o', 'Open the whole trip'], ['u', 'Undo the last thing you did'], ['g', 'Run the next batch'], ['1 to 9', 'Jump to a screen'], ['?', 'Show this list']];
+const SHORTCUTS = [['/', 'Find a trip, patient or claim'], ['j  k', 'Next or previous item in a list'], ['Enter', 'Take the suggested action'], ['o', 'Open the whole trip'], ['u', 'Undo the last thing you did'], ['g', 'Run the next batch'], ['p', 'Park the item until a date'], ['[  ]', 'Previous or next queue'], ['1 to 9, 0', 'Jump to a screen'], ['?', 'Show this list']];
 DO.keys = () => dialog(`<h2>Keyboard shortcuts</h2><dl class="kv">${SHORTCUTS.map(([k, t]) => `<dt>${k.split('  ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</dt><dd>${esc(t)}</dd>`).join('')}</dl><div class="acts"><button type="button" class="btn go" data-do="close">Close</button></div>`);
-NAV.forEach(([k], i) => { KEYS.all[i + 1] = () => go(k); });
+NAV.forEach(([k], i) => { KEYS.all[(i + 1) % 10] = () => go(k); });
 
 /* Search matches trip number, patient name, member ID, claim number or unit. One hit opens it. */
 function findTrips(q) {
@@ -940,10 +1079,10 @@ const fig = (v, l) => `<div class="fig"><b>${v}</b><span>${l}</span></div>`;
 /* Today: the batch, one block per trip */
 let running = null;
 VIEWS.today = () => {
-  const b = batch(), all = todo(), open = all.filter(x => x.t.batch), older = all.length - open.length, through = b.filter(t => t.stage >= 5), alone = through.filter(t => !t.cleared).length, helped = through.length - alone, sent = b.filter(t => t.stage >= 4), waiting = b.filter(t => (t.wait && t.wait.until > TODAY) || t.noBill).length, paused = running && !S.pilotOn;
+  const b = batch(), all = todo(), open = all.filter(x => x.t.batch && x.kind !== 'paper'), older = all.length - open.length, through = b.filter(t => t.stage >= 5), alone = through.filter(t => !t.cleared).length, helped = through.length - alone, sent = b.filter(t => t.stage >= 4), waiting = b.filter(t => (t.wait && t.wait.until > TODAY) || t.noBill).length, paused = running && !S.pilotOn;
   const title = paused ? `Paused. ${sent.length} of ${b.length} trips went out before you paused.` : running ? "Billing last night's trips" : !S.ran ? `${b.length} trips came in overnight` : open.length ? `${alone} of ${b.length} trips billed themselves. ${open.length} ${open.length === 1 ? 'needs' : 'need'} you.` : `${through.length} of ${b.length} trips are billed. None of them needs you.`;
-  const lede = paused ? 'Nothing else goes out until you turn autopilot back on.' : !S.ran && !running ? 'Run the batch to find coverage, code, check and send every claim the rules allow. Anything doubtful stops and waits for you.' : running ? 'Each block is a trip moving through the checks. Orange ones have stopped.' : `${helped ? `${plural(helped, 'more trip')} went out after your answer. ` : ''}${older ? `${plural(older, 'older item')} also ${older === 1 ? 'needs' : 'need'} an answer. ` : ''}${waiting ? `${plural(waiting, 'trip')} ${waiting === 1 ? 'is' : 'are'} waiting on someone else.` : ''}`;
-  const main = running ? `<button type="button" class="btn" disabled>${paused ? 'Paused' : 'Running'}</button>` : !S.ran ? '<button type="button" class="btn go" id="run" data-do="run">Run the batch <kbd>g</kbd></button>' : all.length ? '<button type="button" class="btn go" data-do="go" data-to="needs-you">Open what needs you</button>' : '';
+  const lede = paused ? 'Nothing else goes out until you turn autopilot back on.' : !S.ran && !running ? 'Run the batch to find coverage, code, check and send every claim the rules allow. Anything doubtful stops and waits for you.' : running ? 'Each block is a trip moving through the checks. Orange ones have stopped.' : `${helped ? `${plural(helped, 'more trip')} went out after your answer. ` : ''}${older ? `${plural(older, 'older item')} also ${older === 1 ? 'needs' : 'need'} an answer. ` : ''}${waiting ? `Autopilot is following up on ${plural(waiting, 'trip')} that ${waiting === 1 ? 'waits' : 'wait'} on someone else.` : ''}`;
+  const main = running ? `<button type="button" class="btn" disabled>${paused ? 'Paused' : 'Running'}</button>` : !S.ran ? '<button type="button" class="btn go" id="run" data-do="run">Run the batch <kbd>g</kbd></button>' : all.length ? '<button type="button" class="btn go" data-do="go" data-to="needs-you">Open what needs you</button>' + (S.ran ? '<button type="button" class="btn" data-do="go" data-to="queues">See every queue</button>' : '') : S.ran ? '<button type="button" class="btn go" data-do="go" data-to="queues">See every queue</button>' : '';
   const dep = deposits().filter(d => d.posted), fixed = S.trips.filter(t => t.deny?.fixedOn === TODAY || t.fixedCh).length;
   return `<div class="wrap"><div class="headrow"><div><h1>${title}</h1><p class="lede">${lede}</p></div><div class="acts">${main}</div></div>
   <section class="part" aria-label="Where each trip is"><div class="board" id="board">${STAGES.map((s, i) => `<div class="lane" data-lane="${i}"><b>${s}</b><span></span></div>`).join('')}${b.map(t => `<button type="button" class="tok" data-tok="${t.id}" data-do="go" data-to="trip-${t.id}"></button>`).join('')}</div>
@@ -957,7 +1096,7 @@ AFTER.today = drawBoard;
 addEventListener('resize', drawBoard);
 function finishRun() {
   clearInterval(running); running = null; S.ran = true; S.clock += 1; afterRun(S); S.clock += 1;
-  note(S, 'a', null, `Batch finished. ${plural(todo().length, 'item')} left for a person`); save(); render();
+  note(S, 'a', null, `Batch finished. ${plural(forPeople().length, 'item')} left for a person`); save(); render();
 }
 DO.run = () => {
   if (running || S.ran) return;
@@ -1000,13 +1139,15 @@ const packet = t => ({ need: ['Run report', 'Dispatch record', 'Signature form',
 
 /* Needs you: one item at a time, answered from the keyboard */
 let show = 'all';
-const KIND = { all: 'All', trip: 'Trips', denial: 'Denials', payment: 'Payments', patient: 'Patients' };
+const KIND = { all: 'All', trip: 'Trips', paper: 'Papers', denial: 'Denials', payment: 'Payments', patient: 'Patients' };
 const shown = () => todo().filter(x => show === 'all' || x.kind === show);
 const current = () => { const a = shown(); return a.find(x => x.key === S.sel) || a[0]; };
 const move = d => { const a = shown(), i = a.findIndex(x => x.key === current()?.key); if (a.length) { S.sel = a[(i + d + a.length) % a.length].key; render(); } };
 const dueText = x => !x.due ? '' : x.due === TODAY ? 'Due today' : `${plural(daysBetween(TODAY, x.due), 'day')} left, until ${fdate(x.due)}`;
-const askBox = x => `<div class="ask"><h3>${esc(x.title)}</h3><p>${esc(x.why)}${x.due ? ` <b>${dueText(x)}.</b>` : ''}</p><div class="acts">${x.answers.map((a, i) => `<button type="button" class="btn${i ? '' : ' go'}" data-do="answer" data-key="${x.key}" data-i="${i}">${esc(a.label)}${i ? '' : ' <kbd>Enter</kbd>'}</button>`).join('')}</div>${x.kind === 'trip' && x.t.rule ? `<p class="small mute">The rule: ${esc(x.t.rule)}</p>` : ''}</div>`;
-const itemBody = x => { const t = x.t; return x.kind === 'denial' ? (DENY[t.deny.kind].who === 'you' ? `<section class="part"><h3>The appeal, ready to sign</h3><label class="sr" for="letter">Appeal letter</label><textarea id="letter" rows="17" data-change="letter" data-id="${t.id}">${esc(t.letter ?? letter(t))}</textarea><p class="small mute">Goes with it: ${packet(t).join(', ').toLowerCase()}.</p></section>` : '') + `<section class="part"><h3>The claim</h3>${claimTable(t)}</section>`
+const toolRow = x => { const stuck = x.due && x.due <= TODAY; return `<div class="tools"><label>Who has it <select data-change="own" data-key="${x.key}" aria-label="Who has it">${Object.entries(TEAM).map(([k, n]) => `<option value="${k}"${ownerOf(x) === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${x.st === 'p' ? `<button type="button" class="btn" data-do="unpark" data-key="${x.key}">Bring it back now</button>` : stuck ? '<span class="mute">Due today, so it cannot be parked.</span>' : `<button type="button" class="btn" data-do="park" data-key="${x.key}">Park it <kbd>p</kbd></button>`}</div>`; };
+const askBox = x => x.st === 'w' ? `<div class="did"><h3>${esc(x.title)}</h3><p>${esc(x.why)}</p>${x.answers.length ? `<p class="small mute">If the answer is already in your hands:</p><div class="acts">${x.answers.map((a, i) => `<button type="button" class="btn" data-do="answer" data-key="${x.key}" data-i="${i}">${esc(a.label)}</button>`).join('')}</div>` : ''}${x.rule || x.t.rule ? `<p class="small mute">The rule: ${esc(x.rule || x.t.rule)}</p>` : ''}</div>` : `<div class="ask"><h3>${esc(x.title)}</h3><p>${esc(x.why)}${x.due ? ` <b>${dueText(x)}.</b>` : ''}</p><div class="acts">${x.answers.map((a, i) => `<button type="button" class="btn${i ? '' : ' go'}" data-do="answer" data-key="${x.key}" data-i="${i}">${esc(a.label)}${i ? '' : ' <kbd>Enter</kbd>'}</button>`).join('')}</div>${x.rule || (x.kind === 'trip' && x.t.rule) ? `<p class="small mute">The rule: ${esc(x.rule || x.t.rule)}</p>` : ''}</div>`;
+const paperBody = x => { const d = x.d, gap = docGap(d), p = riderOf(d); return `<section class="part"><h3>The paper</h3><dl class="kv"><dt>Patient</dt><dd>${esc(d.name)}, ${esc(AGENCIES[x.t.agency].name)}</dd><dt>Kind</dt><dd>${esc(DOC[d.kind].name)}</dd><dt>${d.kind === 'pcs' ? 'Signed' : 'Approved'}</dt><dd>${fdateY(d.on)}</dd><dt>Good through</dt><dd>${fdateY(d.exp)}${d.used ? `. ${d.used} of 40 round trips are used, so it runs out before its 60 days do` : ''}</dd><dt>Rides</dt><dd>${p.days === 'MWF' ? 'Monday, Wednesday and Friday' : 'Tuesday, Thursday and Saturday'}, there and back</dd><dt>Not covered</dt><dd>${gap.length ? `${plural(gap.length, 'ride day')} in the next three weeks, starting ${fdate(gap[0])}. Worth ${money(x.amount)} from the payer` : 'None in the next three weeks'}</dd>${d.asked ? `<dt>Asked</dt><dd>${[d.asked, ...d.again].map(fdate).join(', ')}</dd>` : ''}</dl></section>`; };
+const itemBody = x => { const t = x.t; return x.kind === 'paper' ? paperBody(x) : x.kind === 'denial' ? (DENY[t.deny.kind].who === 'you' ? `<section class="part"><h3>The appeal, ready to sign</h3><label class="sr" for="letter">Appeal letter</label><textarea id="letter" rows="17" data-change="letter" data-id="${t.id}">${esc(t.letter ?? letter(t))}</textarea><p class="small mute">Goes with it: ${packet(t).join(', ').toLowerCase()}.</p></section>` : '') + `<section class="part"><h3>The claim</h3>${claimTable(t)}</section>`
   : x.kind === 'payment' ? `<section class="part"><h3>Expected against paid</h3>${moneyTable(t)}</section><section class="part"><h3>The claim</h3>${claimTable(t)}</section>`
   : x.kind === 'patient' ? `<section class="part"><h3>What the patient owes</h3>${claimTable(t)}</section>${facts(t)}`
   : `<section class="part"><h3>What the crew wrote</h3>${crewNote(t)}</section><section class="part"><h3>The claim as coded</h3>${claimTable(t)}</section>${facts(t)}`; };
@@ -1016,13 +1157,51 @@ VIEWS['needs-you'] = () => {
   if (!x) return `<div class="wrap"><h1>${every.length ? `No ${KIND[show].toLowerCase()} need you` : 'Nothing needs you'}</h1>${every.length ? tabs : ''}<div class="empty"><p>${S.ran ? 'Every item here has an answer.' : 'Run the batch first. Stops will show up here.'}</p><button type="button" class="btn go" data-do="go" data-to="today">Back to today</button></div></div>`;
   return `<div class="wrap"><div><h1>${plural(every.length, 'item')} ${every.length === 1 ? 'needs' : 'need'} a person</h1><p class="lede">What is due soon, then the most money. <kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> takes the suggestion, <kbd>o</kbd> opens the trip, <kbd>u</kbd> undoes.</p></div>${tabs}
   <div class="inbox"><ul>${a.map(y => `<li><button type="button" class="item" data-do="pick" data-key="${y.key}" aria-current="${y === x}"><span class="r"><b>${esc(y.t.patient.name)}</b><span class="num">${money(y.amount)}</span></span><span class="small mute">${esc(y.title)}${y.due ? `, due ${y.due === TODAY ? 'today' : fdate(y.due)}` : ''}</span></button></li>`).join('')}</ul>
-  <article class="sheet"><div class="headrow"><h2>${esc(x.t.patient.name)}</h2><a href="#trip-${x.t.id}">Open trip ${x.t.id}</a></div>${askBox(x)}${itemBody(x)}</article></div></div>`;
+  <article class="sheet"><div class="headrow"><h2>${esc(x.t.patient.name)}</h2><a href="#trip-${x.t.id}">Open trip ${x.t.id}</a></div>${askBox(x)}${toolRow(x)}${itemBody(x)}</article></div></div>`;
 };
 DO.letter = (d, el) => { byId(d.id).letter = el.value; save(); };
 DO.show = d => { show = d.k; render(); };
 DO.pick = d => { S.sel = d.key; render(); };
-DO.answer = d => { const x = todo().find(y => y.key === d.key); if (x) act(x.answers[+d.i].says, s => answer(s, d.key, +d.i)); };
-KEYS['needs-you'] = { j: () => move(1), k: () => move(-1), ArrowDown: () => move(1), ArrowUp: () => move(-1), o: () => current() && go('trip-' + current().t.id), Enter: () => current() && DO.answer({ key: current().key, i: 0 }) };
+DO.answer = d => { const x = work().find(y => y.key === d.key); if (x) act(x.answers[+d.i].says, s => answer(s, d.key, +d.i)); };
+KEYS['needs-you'] = { j: () => move(1), k: () => move(-1), ArrowDown: () => move(1), ArrowUp: () => move(-1), o: () => current() && go('trip-' + current().t.id), p: () => current() && DO.park({ key: current().key }), Enter: () => current() && DO.answer({ key: current().key, i: 0 }) };
+
+/* Work queues: every open item, who has it, and what happens next */
+let qn = '', qkey = '', qmany = 40;
+const ST = { h: 'Needs a person', p: 'Parked', w: 'Waiting on someone else', a: 'Autopilot has it' };
+const qlist = () => { const { items } = queues(); if (!qn) qn = items.find(x => x.st === 'h')?.q || 'auth'; return items.filter(x => x.q === qn); };
+const qcurrent = l => l.find(x => x.key === qkey) || l[0];
+const qmove = d => { const l = qlist(), i = l.indexOf(qcurrent(l)); if (!l.length) return; const n = (i + d + l.length) % l.length; qkey = l[n].key; if (n >= qmany) qmany = n + 20; render(); $('.item[aria-current=true]')?.scrollIntoView({ block: 'nearest' }); };
+const qstep = d => { const i = QUEUES.findIndex(q => q[0] === qn); DO.queue({ k: QUEUES[(i + d + QUEUES.length) % QUEUES.length][0] }); };
+const ageOf = x => x.kind === 'denial' ? daysBetween(x.t.deny.on, TODAY) : x.kind === 'paper' ? daysBetween(x.d.on, TODAY) : daysBetween(x.t.dos, TODAY);
+VIEWS.queues = () => {
+  qlist(); const { items, rest } = queues(), n = (l, st) => l.filter(x => x.st === st).length, all = n(items, 'h'), l = items.filter(x => x.q === qn), x = qcurrent(l), at = QUEUES.find(q => q[0] === qn), rows = l.slice(0, qmany);
+  const dates = l => l.map(y => y.due).filter(d => d && d >= TODAY).sort()[0];
+  return `<div class="wrap"><div><h1>${all} of ${plural(items.length, 'open item')} ${all === 1 ? 'needs' : 'need'} a person</h1><p class="lede">${S.ran ? 'Autopilot works the rest, and keeps asking whoever owes an answer.' : 'Run the batch and autopilot starts on its share.'} ${plural(rest.pay.length, 'more claim')} ${rest.pay.length === 1 ? 'is' : 'are'} with a payer still inside its usual time to pay${rest.post.length ? `, and ${plural(rest.post.length, 'payment')} ${rest.post.length === 1 ? 'is' : 'are'} waiting to be posted` : ''}.</p></div>
+  <table class="stack qtable" id="queuelist"><thead><tr><th>Queue</th><th class="num">Person</th><th class="num">Parked</th><th class="num">Waiting</th><th class="num">Autopilot</th><th class="num">Worth</th><th class="num">Oldest</th><th>Next deadline</th><th>Exceptions go to</th></tr></thead><tbody>${QUEUES.map(([k, name]) => { const q = items.filter(y => y.q === k), h = n(q, 'h'), next = dates(q); return `<tr class="${k === qn ? 'sel' : ''}">${cell('Queue', `<button type="button" class="link" data-do="queue" data-k="${k}"${k === qn ? ' aria-current="true"' : ''}>${name}</button>`)}${cell('Person', h ? `<span class="st hold">${h}</span>` : '0', 'num')}${cell('Parked', n(q, 'p'), 'num')}${cell('Waiting', n(q, 'w'), 'num')}${cell('Autopilot', n(q, 'a'), 'num')}${cell('Worth', dollars(sum(q, y => y.amount)), 'num')}${cell('Oldest', q.length ? plural(Math.max(...q.map(ageOf)), 'day') : 'None', 'num')}${cell('Next deadline', next ? (next === TODAY ? '<b>Today</b>' : `${fdate(next)}, ${plural(daysBetween(TODAY, next), 'day')}`) : 'None', 'nowrap')}${cell('Exceptions go to', `<select data-change="team" data-k="${k}" aria-label="Exceptions in ${name} go to">${Object.entries(TEAM).map(([o, w]) => `<option value="${o}"${(S.team[k] || 'me') === o ? ' selected' : ''}>${w}</option>`).join('')}</select>`)}</tr>`; }).join('')}</tbody></table>
+  <section class="part"><h2>${at[1]}</h2><p class="mute">${at[2]} <kbd>j</kbd> <kbd>k</kbd> move, <kbd>[</kbd> <kbd>]</kbd> change queue, <kbd>o</kbd> opens the trip.</p>
+  ${x ? `<div class="inbox tall"><ul>${rows.map((y, i) => `${i && rows[i - 1].st === y.st ? '' : `<li class="grp">${ST[y.st]}, ${n(l, y.st)}</li>`}<li><button type="button" class="item" data-do="qpick" data-key="${y.key}" aria-current="${y === x}"><span class="r"><b>${esc(y.t.patient.name)}</b><span class="num">${money(y.amount)}</span></span><span class="small mute">${esc(y.title)}${y.st === 'h' && ownerOf(y) !== 'me' ? `, with ${TEAM[ownerOf(y)]}` : ''}${y.st === 'p' ? `, back ${fdate(y.park.until)}` : ''}</span></button></li>`).join('')}${l.length > rows.length ? `<li class="grp"><button type="button" class="link" data-do="qmore">Show ${Math.min(40, l.length - rows.length)} more of ${l.length}</button></li>` : ''}</ul>
+  <article class="sheet"><div class="headrow"><h2>${esc(x.t.patient.name)}</h2><a href="#trip-${x.t.id}">Open trip ${x.t.id}</a></div>${x.st === 'a' || !x.answers ? `<div class="did"><h3>${esc(x.title)}</h3><p>${esc(x.why)}</p><p><b>Next:</b> ${esc(x.next)}.${x.due ? ` Deadline ${fdate(x.due)}.` : ''}</p>${x.rule ? `<p class="small mute">The rule: ${esc(x.rule)}</p>` : ''}</div>` : `${x.st === 'p' ? `<p class="did">Parked until ${fdate(x.park.until)}. ${esc(x.park.why)}.</p>` : ''}${askBox(x)}${x.st === 'w' ? '' : toolRow(x)}`}${x.kind === 'auto' ? `<section class="part"><h3>The claim</h3>${claimTable(x.t)}</section>${facts(x.t)}` : itemBody(x)}</article></div>` : '<div class="empty"><p>This queue is empty.</p></div>'}</section></div>`;
+};
+DO.queue = d => { qn = d.k; qkey = ''; qmany = 40; render(); };
+DO.qpick = d => { qkey = d.key; render(); };
+DO.qmore = () => { qmany += 40; render(); };
+DO.own = (d, el) => { const x = work().find(y => y.key === d.key); if (x) act(`${x.t.patient.name} is with ${el.value === 'me' ? 'you' : TEAM[el.value]}`, s => { s.own[d.key] = el.value; note(s, 'h', x.t.id, `Gave this item to ${el.value === 'me' ? 'yourself' : TEAM[el.value]}`); }); };
+DO.team = (d, el) => { const name = QUEUES.find(q => q[0] === d.k)[1]; act(`${name}: exceptions go to ${el.value === 'me' ? 'you' : TEAM[el.value]}`, s => { s.team[d.k] = el.value; note(s, 'h', null, `Sent exceptions in ${name} to ${el.value === 'me' ? 'yourself' : TEAM[el.value]}`); }); };
+const PARK_WHY = ['Waiting on records', 'Waiting on the agency', 'Waiting on the payer', 'Needs a second opinion', 'Patient asked for time'];
+DO.park = d => {
+  const x = work().find(y => y.key === d.key); if (!x || x.st !== 'h') return;
+  if (x.due && x.due <= TODAY) return toast('It is due today, so it cannot be parked');
+  const top = x.due || addDays(TODAY, 60), week = addDays(TODAY, 7), day = top < week ? top : week;
+  dialog(`<h2>Park ${esc(x.t.patient.name)}</h2><p>It leaves the list and comes back on the day you pick.${x.due ? ` It is due ${fdate(x.due)}, so it cannot be parked past that.` : ''}</p><div class="form"><label>Why<select id="parkwhy">${PARK_WHY.map(w => `<option>${w}</option>`).join('')}</select></label><label>Bring it back<input class="in" type="date" id="parkday" value="${day}" min="${addDays(TODAY, 1)}" max="${top}"></label></div><div class="acts"><button type="button" class="btn go" data-do="parkNow" data-key="${x.key}" data-top="${top}">Park it</button><button type="button" class="btn" data-do="close">Cancel</button></div>`);
+};
+DO.parkNow = d => {
+  const x = work().find(y => y.key === d.key), v = $('#parkday').value, why = $('#parkwhy').value;
+  if (!v || v <= TODAY || v > d.top) return toast(`Pick a day from ${fdate(addDays(TODAY, 1))} to ${fdate(d.top)}`);
+  closeDialog(); act(`Parked until ${fdate(v)}`, s => { s.park[d.key] = { why, until: v }; note(s, 'h', x.t.id, `Parked until ${fdate(v)}. ${why}`); });
+};
+DO.unpark = d => { const x = work().find(y => y.key === d.key); act('Back on the list', s => { delete s.park[d.key]; note(s, 'h', x.t.id, 'Brought back from parked'); }); };
+DO.reopen = d => act('Reopened. It needs your answer', s => { const t = byId(d.id, s); t.closed = false; t.closedBy = null; t.held = 'dup'; note(s, 'h', t.id, 'Reopened this copy'); });
+KEYS.queues = { j: () => qmove(1), k: () => qmove(-1), ArrowDown: () => qmove(1), ArrowUp: () => qmove(-1), ']': () => qstep(1), '[': () => qstep(-1), o: () => { const x = qcurrent(qlist()); if (x) go('trip-' + x.t.id); }, p: () => { const x = qcurrent(qlist()); if (x) DO.park({ key: x.key }); }, Enter: () => { const x = qcurrent(qlist()); if (x?.st === 'h') DO.answer({ key: x.key, i: 0 }); } };
 
 /* Trips: the full list, newest first */
 VIEWS.trips = () => {
@@ -1039,6 +1218,7 @@ DO.more = () => { S.filter = { ...S.filter, n: (S.filter.n || 50) + 50 }; render
 function story(t) {
   const past = [], add = (on, text) => on && on <= TODAY && past.push({ on, text }), first = PAYER[t.was || t.payer], nm = first.name.replace(/ \(.*/, ''), d = t.deny && DENY[t.deny.kind], own = selfBill(t), paper = onPaper(t);
   if (t.batch) return '';
+  if (t.wasSelf) add(t.wasSelf, 'No coverage found. Opened a patient account');
   add(t.sent, own ? 'Opened a patient account' : paper ? `Printed claim ${t.claimNo} and mailed it to ${first.name}` : `Sent claim ${t.claimNo} to ${first.name}`);
   if (!own && !paper && daysBetween(t.sent, TODAY) > 6) add(addDays(t.sent, 2), `Accepted by ${nm}, reference ${refId(t)}`);
   if (t.refiled) { add(addDays(t.refiled, -1), 'No payment or denial had come. Claim status said: not on file'); add(t.refiled, `Sent the claim again to ${first.name}`); }
@@ -1051,14 +1231,14 @@ function story(t) {
 VIEWS.trip = id => {
   const t = byId(id);
   if (!t) return `<div class="wrap"><h1>No trip ${esc(id)}</h1><p><a href="#trips">See all trips</a></p></div>`;
-  const e = expect(t), log = S.log.filter(l => l.trip === t.id), x = todo().find(y => y.t === t), own = selfBill(t), bal = balance(t), agency = AGENCIES[t.agency].name;
+  const e = expect(t), log = S.log.filter(l => l.trip === t.id), x = work().find(y => y.t === t && y.kind !== 'paper'), own = selfBill(t), bal = balance(t), agency = AGENCIES[t.agency].name;
   const ledger = t.paid?.posted || t.pt || t.off || t.refunded || t.back || (own && t.stage >= 5);
   const sums = ledger ? [['Charged', chargeOf(t)], ...(t.paid?.posted ? [['Contractual adjustment (CO-45)', -t.paid.adj], ...(t.paid.seq ? [['Sequestration (CO-253)', -t.paid.seq]] : []), ['Plan paid', -t.paid.plan]] : []), ...(t.sec ? [[t.qmb ? 'Medicaid paid' : t.was ? `${PAYER[t.was].short} paid second` : 'Supplement paid', -t.sec]] : []), ...(t.pt ? [['Patient paid', -t.pt]] : []), ...(t.back ? [['Recouped by the plan (takeback)', t.back]] : []), ...(t.refunded ? [['Refunded to the patient', t.refunded]] : []), ...(t.off ? [[t.waived ? 'Waived, hardship' : 'Written off', -t.off]] : [])] : null;
   const owes = bal <= 0 ? '' : secondWait(t) ? `Waiting on ${secondName(t)}. The patient is not billed for it.` : t.back && !t.backAns ? 'Open until you answer the takeback.' : t.backAns === 'hosp' ? `${t.from.name} is being billed for it.` : t.backAns === 'fight' ? 'Open while Medicare reviews the dispute.' : t.plan12 ? `Payment plan offered: 12 payments of ${money(t.plan12)}.` : t.disputed ? `${money(t.disputed)} more is disputed with the plan. The balance here is the patient's share.` : '';
   const moneyBox = t.closed ? '<p>Nothing billed. Balance $0.00.</p>' : t.noBill ? `<p>Charged ${money(chargeOf(t))}. Not billed to Medicare. ${esc(agency)} decides whether the patient is billed or the balance is written off. That choice is the agency's, not the software's.</p>`
     : sums ? `<table><tbody>${sums.map(([l, v]) => `<tr><td>${esc(l)}</td><td class="num">${money(v)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Balance</td><td class="num">${money(bal)}</td></tr></tfoot></table>${owes ? `<p class="small mute">${esc(owes)}</p>` : ''}`
     : `<dl class="kv"><dt>Expected allowed</dt><dd>${money(e.allowed)}</dd><dt>Expected from the plan</dt><dd>${money(e.plan)}</dd><dt>Expected patient share</dt><dd>${money(e.patient)}</dd></dl>`;
-  return `<div class="wrap"><div class="headrow"><div><h1>${esc(t.patient.name)}</h1><p class="lede">Trip ${t.id}${t.claimNo ? `, claim ${t.claimNo}` : ''}, ${esc(t.what.toLowerCase())}</p></div>${state(t)}</div>${x ? askBox(x) : t.wait ? `<p class="did">${esc(t.wait.for)}. It comes back to you on ${fdate(t.wait.until)} if nobody answers.</p>` : ''}
+  return `<div class="wrap"><div class="headrow"><div><h1>${esc(t.patient.name)}</h1><p class="lede">Trip ${t.id}${t.claimNo ? `, claim ${t.claimNo}` : ''}, ${esc(t.what.toLowerCase())}</p></div>${state(t)}</div>${x ? askBox(x) : t.closed && t.closedBy === 'a' ? `<div class="did"><p>Autopilot closed this copy, because its own crew wrote that they did not carry the patient. <a href="#trip-${t.dupOf}">Trip ${t.dupOf}</a> bills the ride.</p><div class="acts"><button type="button" class="btn" data-do="reopen" data-id="${t.id}">Reopen it</button></div></div>` : t.wait ? `<p class="did">${esc(t.wait.for)}. It comes back to you on ${fdate(t.wait.until)} if nobody answers.</p>` : ''}
   <div class="two"><section class="part"><h2>The claim</h2>${claimTable(t)}<p>${esc(codeTrip(t).level.why)}</p>${own || t.closed || t.noBill ? '' : onPaper(t) ? '<p class="small mute">This insurer takes paper claims only, so there is no electronic claim to show.</p>' : `<p><button type="button" class="link" data-do="x12" data-id="${t.id}">See the 837P</button></p>`}</section><section class="part"><h2>What the crew wrote</h2>${crewNote(t)}${facts(t)}</section></div>
   <div class="two"><section class="part"><h2>Money</h2>${moneyBox}</section><section class="part"><h2>Everything that happened</h2>${story(t)}${log.length ? logRows(log) : t.batch ? '<p class="mute">Nothing yet. The batch has not run.</p>' : ''}</section></div>
   <section class="part"><h2>Checks</h2>${passed(t)}</section></div>`;
@@ -1183,8 +1363,8 @@ DO.limit = d => { const l = LIMITS.find(x => x.id === d.id), w = d.v === 'auto' 
 DO.cap = (d, el) => act(+el.value ? `It will ask before any claim over ${dollars(+el.value)}` : 'No claim size limit', s => { s.limits.cap = +el.value; note(s, 'h', null, +el.value ? `Set the claim limit to ${dollars(+el.value)}` : 'Removed the claim limit'); });
 DO.copylog = () => { const text = S.log.map(l => [clock(l.m), l.who === 'h' ? 'Person' : 'Autopilot', l.trip || '', l.text].join('\t')).join('\n'); navigator.clipboard.writeText(text).then(() => toast('Copied the record'), () => toast('Windows would not allow copying')); };
 
-/* Start: saved work if it still fits this version, else a fresh morning. Version 5 changed the sample world, so older saved work is dropped. */
-const fits = x => x && x.v === 5 && Array.isArray(x.trips), hot = window.claude?.hot;
+/* Start: saved work if it still fits this version, else a fresh morning. Version 6 added the work queues, so older saved work is dropped. */
+const fits = x => x && x.v === 6 && Array.isArray(x.trips), hot = window.claude?.hot;
 function start(held) { const saved = load(); S = fits(held) ? held : fits(saved) ? saved : freshState(); render(); }
 addEventListener('claude:export', e => {
   if ($('#triplist')) e.detail.setRows('#triplist', (S.filter.q ? findTrips(S.filter.q) : S.trips).filter(t => !S.filter.agency || t.agency === S.filter.agency).map(t => ({ Trip: t.id, Patient: t.patient.name, Date: t.dos, Agency: AGENCIES[t.agency].name, Payer: PAYER[t.payer].name, Level: codeTrip(t).level.code, Charge: money(chargeOf(t)), Balance: money(balance(t)), Status: stateOf(t)[1] })));
