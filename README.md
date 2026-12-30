@@ -13,13 +13,17 @@ A Windows desktop demo of ambulance billing software. It bills each trip by itse
 - `docs/RELEASING.md`: how to put out a new version
 - `docs/HOSTING-AND-SIGNING.md`: where to host updates, and what removes the Windows warning
 
+## Live demo
+
+https://mhernandezjr67-cmyk.github.io/loaded-mile/ is republished after each change to `main` that passes the Windows tests. Anyone with the link can open it.
+
 ## Build
 
     ./build.sh
 
 ## Test
 
-GitHub runs everything on Windows after each push and keeps the screenshots for 14 days: **Actions > Windows app > the newest run > Artifacts**.
+GitHub runs everything on Windows after each push and keeps the screenshots for 14 days: **Actions > the newest run > Artifacts**.
 
 By hand, with Node and `npm ci && npx playwright install chromium`:
 

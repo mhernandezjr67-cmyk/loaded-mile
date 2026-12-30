@@ -1,7 +1,7 @@
 # Making a new version
 
 1. In `dist/index.html`, add an entry at the top of the `releases` list: version, date, and what changed in plain words. That one entry sets the version in the menu, in Windows and in the update.
-2. Merge to `main`. The **Windows app** job builds it, opens it, clicks through it and tests a real update.
+2. Merge to `main`. The **Windows app** job builds it, opens it, clicks through it and tests a real update. If that passes, the web demo is updated too.
 3. In GitHub, open **Actions > Release > Run workflow**. Leave **publish** unticked to get the signed files without putting anything online. Tick it to publish.
 
 Always use a new version number. Copies ignore the same or an older number.
