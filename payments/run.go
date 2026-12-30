@@ -96,11 +96,20 @@ func (e *engine) bank() {
 			}
 		}
 	}
+	traced, bare := map[string][]*Deposit{}, map[string][]*Deposit{} // by agency and trace; by agency and amount
+	for i := range e.in.Deposits {
+		d := &e.in.Deposits[i]
+		if d.Trace != "" {
+			traced[d.AgencyID+"|"+d.Trace] = append(traced[d.AgencyID+"|"+d.Trace], d)
+		} else if len(d.Traces) == 0 {
+			k := fmt.Sprint(d.AgencyID, "|", d.AmountCents)
+			bare[k] = append(bare[k], d)
+		}
+	}
 	for _, k := range order {
 		r := groups[k][0]
-		for i := range e.in.Deposits {
-			d := &e.in.Deposits[i]
-			if !used[d.DepositID] && d.Trace != "" && d.Trace == r.Trace && d.AgencyID == r.AgencyID && (d.PayerID == "" || d.PayerID == r.PayerID) {
+		for _, d := range traced[r.AgencyID+"|"+r.Trace] {
+			if !used[d.DepositID] && (d.PayerID == "" || d.PayerID == r.PayerID) {
 				match([]string{k}, d, "trace")
 				break
 			}
@@ -108,6 +117,9 @@ func (e *engine) bank() {
 	}
 	for i := range e.in.Deposits { // several checks, one deposit
 		d := &e.in.Deposits[i]
+		if len(d.Traces) == 0 {
+			continue
+		}
 		var ks []string
 		for _, k := range order {
 			r := groups[k][0]
@@ -119,25 +131,25 @@ func (e *engine) bank() {
 			match(ks, d, "trace")
 		}
 	}
+	rivals := map[string]int{} // payments still open, by agency and amount
+	open := func(k string) string { return fmt.Sprint(groups[k][0].AgencyID, "|", sum(k)) }
+	for _, k := range order {
+		if groups[k][0].DepositID == "" {
+			rivals[open(k)]++
+		}
+	}
 	for _, k := range order {
 		r := groups[k][0]
 		if r.DepositID != "" || sum(k) == 0 {
 			continue
 		}
 		var hit []*Deposit
-		for i := range e.in.Deposits {
-			d := &e.in.Deposits[i]
-			if gap := daysBetween(r.Date, d.Date); !used[d.DepositID] && d.Trace == "" && len(d.Traces) == 0 && d.AgencyID == r.AgencyID && (d.PayerID == "" || d.PayerID == r.PayerID) && d.AmountCents == sum(k) && gap >= -1 && gap <= 5 {
+		for _, d := range bare[open(k)] {
+			if gap := daysBetween(r.Date, d.Date); !used[d.DepositID] && (d.PayerID == "" || d.PayerID == r.PayerID) && gap >= -1 && gap <= 5 {
 				hit = append(hit, d)
 			}
 		}
-		rivals := 0
-		for _, o := range order {
-			if q := groups[o][0]; q.DepositID == "" && q.AgencyID == r.AgencyID && sum(o) == sum(k) {
-				rivals++
-			}
-		}
-		if len(hit) == 1 && rivals == 1 {
+		if len(hit) == 1 && rivals[open(k)] == 1 {
 			match([]string{k}, hit[0], "amount_and_date")
 		}
 	}

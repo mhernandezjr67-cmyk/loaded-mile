@@ -1,7 +1,10 @@
 package payments_test
 
 import (
+	"fmt"
+	"regexp"
 	"testing"
+	"time"
 
 	"loadedmile/demo/payments"
 )
@@ -65,4 +68,74 @@ func TestSeveralChecksInOneDeposit(t *testing.T) {
 			t.Errorf("gap %d: the patient is billed only once the bank agrees", gap)
 		}
 	}
+}
+
+// A big book must not slow the engine down: it once took time that grew with the
+// square of the claims. This fails if that comes back.
+func TestManyClaimsStayFast(t *testing.T) {
+	if testing.Short() {
+		t.Skip()
+	}
+	small, large := bigBook(t, 4), bigBook(t, 16)
+	took := func(in *payments.Input) time.Duration {
+		best := time.Hour
+		for range 3 {
+			at := time.Now()
+			if _, err := payments.Run(in); err != nil {
+				t.Fatal(err)
+			}
+			best = min(best, time.Since(at))
+		}
+		return best
+	}
+	a, b := took(small), took(large)
+	if b > a*10 { // four times the work; ten leaves room for a busy machine
+		t.Errorf("%d claims took %v and %d took %v", len(small.Claims), a, len(large.Claims), b)
+	}
+}
+
+// bigBook repeats the sample for many patients, under new numbers each time.
+func bigBook(t testing.TB, copies int) *payments.Input {
+	in, _ := load(t)
+	out := &payments.Input{AsOf: in.AsOf, Agencies: in.Agencies, Payers: in.Payers, Approvers: in.Approvers}
+	for n := range copies {
+		x := func(s string) string {
+			if s == "" {
+				return s
+			}
+			return fmt.Sprintf("%s%02d", s, n)
+		}
+		text := func(s string) string {
+			s = regexp.MustCompile(`LM\d{5}`).ReplaceAllStringFunc(s, x)
+			return regexp.MustCompile(`TR\d{6}`).ReplaceAllStringFunc(s, x)
+		}
+		for _, p := range in.Patients {
+			p.PatientID = x(p.PatientID)
+			out.Patients = append(out.Patients, p)
+		}
+		for _, v := range in.Trips {
+			v.TripID, v.PatientID, v.RoundTripID = x(v.TripID), x(v.PatientID), x(v.RoundTripID)
+			v.Documents = append([]payments.Document{}, v.Documents...)
+			for i := range v.Documents {
+				v.Documents[i].DocumentID = x(v.Documents[i].DocumentID)
+			}
+			out.Trips = append(out.Trips, v)
+		}
+		for _, c := range in.Claims {
+			c.ClaimID, c.PatientID = x(c.ClaimID), x(c.PatientID)
+			c.Lines = append([]payments.ClaimLine{}, c.Lines...)
+			for i := range c.Lines {
+				c.Lines[i].TripID = x(c.Lines[i].TripID)
+			}
+			out.Claims = append(out.Claims, c)
+		}
+		for _, d := range in.Deposits {
+			d.DepositID, d.Trace = x(d.DepositID), text(d.Trace)
+			out.Deposits = append(out.Deposits, d)
+		}
+		for _, f := range in.PaymentFiles {
+			out.PaymentFiles = append(out.PaymentFiles, payments.PaymentFile{FileName: x(f.FileName), Content: text(f.Content)})
+		}
+	}
+	return out
 }

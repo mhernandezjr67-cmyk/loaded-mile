@@ -9,12 +9,31 @@ import (
 func (e *engine) flag(x Exception) { e.out.Exceptions = append(e.out.Exceptions, x) }
 
 func (e *engine) action(subject, kind string) *Action {
-	for i := range e.st.Actions {
-		if a := &e.st.Actions[i]; a.Subject == subject && a.Type == kind {
-			return a
-		}
+	if l := e.acts[subject+"|"+kind]; len(l) > 0 {
+		return l[0]
 	}
 	return nil
+}
+
+// lookups rebuilds what depends on held money and on decisions.
+func (e *engine) lookups() {
+	e.held, e.acts, e.actsOn = map[string]*heldSum{}, map[string][]*Action{}, map[string][]*Action{}
+	for _, r := range e.st.Payments {
+		for _, h := range r.Held {
+			if h.ClaimID == "" || h.Code == "estimate_only" {
+				continue
+			}
+			if e.held[h.ClaimID] == nil {
+				e.held[h.ClaimID] = &heldSum{}
+			}
+			e.held[h.ClaimID].cents += h.AmountCents
+		}
+	}
+	for i := range e.st.Actions {
+		a := &e.st.Actions[i]
+		e.acts[a.Subject+"|"+a.Type] = append(e.acts[a.Subject+"|"+a.Type], a)
+		e.actsOn[a.ClaimID] = append(e.actsOn[a.ClaimID], a)
+	}
 }
 
 // prepared gives a document its first-prepared date, which later runs keep.
@@ -27,14 +46,15 @@ func (e *engine) prepared(doc string) string {
 
 func (e *engine) propose(p Proposal, content ...string) string {
 	n := 0
-	for _, a := range e.st.Actions {
-		if a.Subject == p.Subject && a.Type == p.Type && a.Status == "approved" && p.Type == "refund" {
+	acts := e.acts[p.Subject+"|"+p.Type]
+	for _, a := range acts {
+		if a.Status == "approved" && p.Type == "refund" {
 			n++ // a later refund on the same claim is a new decision
 		}
 	}
 	parts := append([]string{p.Type, p.ClaimID, p.Party, p.Subject, fmt.Sprint(p.AmountCents), fmt.Sprint(n)}, content...)
 	p.ApprovalID, p.Status = id("apr", parts...), "waiting"
-	for _, a := range e.st.Actions {
+	for _, a := range acts {
 		if a.ApprovalID == p.ApprovalID {
 			p.Status, p.Person, p.DecidedOn = a.Status, a.Person, a.DecidedOn
 		}
@@ -62,11 +82,9 @@ func (e *engine) contract(p *Payer, agency, day string) *Contract {
 
 // trust reports whether the money behind an answer is confirmed.
 func (e *engine) trust(c *Claim, trace, payer string) bool {
-	for _, r := range e.st.Payments {
-		if r.AgencyID == c.AgencyID && r.PayerID == payer && r.Trace == trace {
-			if r.Status == "out_of_balance" || r.Status == "waiting_for_deposit" {
-				return false
-			}
+	for _, i := range e.payments[payKey(c.AgencyID, payer, trace)] {
+		if s := e.st.Payments[i].Status; s == "out_of_balance" || s == "waiting_for_deposit" {
+			return false
 		}
 	}
 	return true
@@ -91,17 +109,14 @@ func (e *engine) cashConfirmed(s *claimState) bool {
 }
 
 func (e *engine) heldOn(claim string) (n int64, any bool) {
-	for _, r := range e.st.Payments {
-		for _, h := range r.Held {
-			if h.ClaimID == claim && h.Code != "estimate_only" {
-				n, any = n+h.AmountCents, true
-			}
-		}
+	if h := e.held[claim]; h != nil {
+		return h.cents, true
 	}
-	return
+	return 0, false
 }
 
 func (e *engine) work() {
+	e.lookups()
 	trips := map[string]*TripAccount{}
 	for i := range e.in.Trips {
 		t := &e.in.Trips[i]
@@ -130,14 +145,10 @@ func (e *engine) work() {
 func (e *engine) claimWork(s *claimState) {
 	c := s.c
 	acct := ClaimAccount{ClaimID: c.ClaimID, AgencyID: c.AgencyID, ChargeCents: c.charge()}
-	var patientPaid, payerRefund, patientRefund int64
-	for _, p := range e.in.PatientPayments {
-		if p.ClaimID == c.ClaimID {
-			patientPaid += p.AmountCents
-		}
-	}
-	for _, a := range e.st.Actions {
-		if a.ClaimID == c.ClaimID && a.Type == "refund" && a.Status == "approved" {
+	var payerRefund, patientRefund int64
+	patientPaid := e.paidIn[c.ClaimID]
+	for _, a := range e.actsOn[c.ClaimID] {
+		if a.Type == "refund" && a.Status == "approved" {
 			if a.Party == "patient" {
 				patientRefund += a.AmountCents
 			} else {
@@ -351,8 +362,8 @@ func (e *engine) payerCredits(s *claimState, refunded int64) (left int64) {
 			}
 		}
 	}
-	for _, a := range e.st.Actions {
-		if a.ClaimID == s.c.ClaimID && a.Type == "refund" && a.Status == "approved" && a.Party != "patient" {
+	for _, a := range e.actsOn[s.c.ClaimID] {
+		if a.Type == "refund" && a.Status == "approved" && a.Party != "patient" {
 			by[a.Party] -= a.AmountCents
 		}
 	}

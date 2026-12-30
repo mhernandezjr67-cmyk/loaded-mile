@@ -24,11 +24,27 @@ type engine struct {
 	answers  map[string][]int    // answer id to its postings
 	byClaim  map[string][]int
 	reversed map[string]bool // answer ids taken back
+
+	// Indexes, so a year of payments does not slow every new one down.
+	byTrace  map[string][]int     // postings, by payKey
+	payments map[string][]int     // places in st.Payments, by payKey
+	paidIn   map[string]int64     // patient payments, by claim
+	held     map[string]*heldSum  // held money, by claim; set by work
+	acts     map[string][]*Action // by subject and type; set by work
+	actsOn   map[string][]*Action // by claim; set by work
 }
+
+type heldSum struct{ cents int64 }
+
+func payKey(agency, payer, trace string) string { return agency + "|" + payer + "|" + trace }
 
 func newEngine(in *Input) *engine {
 	e := &engine{in: in, agency: map[string]*Agency{}, payer: map[string]*Payer{}, patient: map[string]*Patient{}, trip: map[string]*Trip{}, claim: map[string]*Claim{},
-		round: map[string][]*Claim{}, posted: map[string]int{}, answers: map[string][]int{}, byClaim: map[string][]int{}, reversed: map[string]bool{}}
+		round: map[string][]*Claim{}, posted: map[string]int{}, answers: map[string][]int{}, byClaim: map[string][]int{}, reversed: map[string]bool{},
+		byTrace: map[string][]int{}, payments: map[string][]int{}, paidIn: map[string]int64{}}
+	for _, p := range in.PatientPayments {
+		e.paidIn[p.ClaimID] += p.AmountCents
+	}
 	for i := range in.Agencies {
 		e.agency[in.Agencies[i].AgencyID] = &in.Agencies[i]
 	}
@@ -56,6 +72,10 @@ func newEngine(in *Input) *engine {
 	for i, p := range e.st.Postings {
 		e.index(i, p)
 	}
+	for i, r := range e.st.Payments {
+		k := payKey(r.AgencyID, r.PayerID, r.Trace)
+		e.payments[k] = append(e.payments[k], i)
+	}
 	return e
 }
 
@@ -63,6 +83,8 @@ func (e *engine) index(i int, p Posting) {
 	e.posted[p.PostingID] = i
 	e.answers[p.AnswerID] = append(e.answers[p.AnswerID], i)
 	e.byClaim[p.ClaimID] = append(e.byClaim[p.ClaimID], i)
+	k := payKey(p.AgencyID, p.PayerID, p.Trace)
+	e.byTrace[k] = append(e.byTrace[k], i)
 	if p.Reverses != "" {
 		e.reversed[p.Reverses] = true
 	}
@@ -265,10 +287,9 @@ func (e *engine) postPayment(t *edi835.Transaction, r *FileResult) {
 // one deposit.
 func (e *engine) keep(rec *PaymentRecord) {
 	n := 1
-	for i, old := range e.st.Payments {
-		if old.AgencyID != rec.AgencyID || old.PayerID != rec.PayerID || old.Trace != rec.Trace {
-			continue
-		}
+	key := payKey(rec.AgencyID, rec.PayerID, rec.Trace)
+	for _, i := range e.payments[key] {
+		old := e.st.Payments[i]
 		n++
 		resend := old.PaymentCents == rec.PaymentCents
 		for _, a := range rec.Answers {
@@ -287,6 +308,7 @@ func (e *engine) keep(rec *PaymentRecord) {
 		}
 	}
 	rec.PaymentID = id("pay", rec.AgencyID, rec.PayerID, rec.Trace, fmt.Sprint(n))
+	e.payments[key] = append(e.payments[key], len(e.st.Payments))
 	e.st.Payments = append(e.st.Payments, rec)
 	e.settle(rec)
 }
@@ -296,16 +318,14 @@ func (e *engine) keep(rec *PaymentRecord) {
 // shows up as held.
 func (e *engine) settle(rec *PaymentRecord) {
 	var parts []*PaymentRecord
-	for _, r := range e.st.Payments {
-		if r.AgencyID == rec.AgencyID && r.PayerID == rec.PayerID && r.Trace == rec.Trace {
-			r.PostedCents = 0
-			parts = append(parts, r)
-		}
+	key := payKey(rec.AgencyID, rec.PayerID, rec.Trace)
+	for _, i := range e.payments[key] {
+		r := e.st.Payments[i]
+		r.PostedCents = 0
+		parts = append(parts, r)
 	}
-	for _, p := range e.st.Postings {
-		if p.AgencyID != rec.AgencyID || p.PayerID != rec.PayerID || p.Trace != rec.Trace {
-			continue
-		}
+	for _, i := range e.byTrace[key] {
+		p := e.st.Postings[i]
 		to := parts[0]
 		for _, r := range parts {
 			if has(r.Answers, p.AnswerID) {
