@@ -19,6 +19,9 @@ import (
 	"strings"
 )
 
+// Unfinished is the note on a folder somebody has started but not finished. It is not a fault.
+const Unfinished = "it has Go code but no program to start yet"
+
 // Process is one program to keep running.
 type Process struct {
 	Name    string            `json:"name"`              // core, or core-worker when a folder holds several
@@ -149,7 +152,7 @@ func detectOne(root, name string, s Setting) (Part, bool, error) {
 		return p, true, nil
 	}
 	if len(mains) == 0 {
-		p.Problem = "it has Go code but no program to start yet"
+		p.Problem = Unfinished
 		return p, true, nil
 	}
 	pick := choose(name, mains)

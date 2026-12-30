@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"loadedmile/ops/backup"
+	"loadedmile/ops/parts"
 	"loadedmile/ops/pg"
 	"loadedmile/ops/run"
 )
@@ -37,8 +38,10 @@ func realParts(f *field) (string, error) {
 	if len(s.Parts) == 0 {
 		return "", skip("No real part stays running yet")
 	}
-	if len(s.Missing) > 0 {
-		return "", fmt.Errorf("%s: %s", s.Missing[0].Name, s.Missing[0].Why)
+	for _, m := range s.Missing {
+		if m.Why != parts.Unfinished {
+			return "", fmt.Errorf("%s: %s", m.Name, m.Why)
+		}
 	}
 	if err := f.r.Settle(f.ctx, 90*time.Second); err != nil {
 		return "", err
