@@ -246,7 +246,7 @@ func WordsToNumber(ws []string) (int64, bool) {
 	n := 0
 	for _, w := range ws {
 		for _, x := range strings.FieldsFunc(w, func(r rune) bool { return !unicode.IsLetter(r) }) {
-			if strings.EqualFold(x, "and") {
+			if strings.EqualFold(x, "and") || strings.EqualFold(x, "dollars") {
 				continue
 			}
 			v, ok := numberWord(x)
@@ -283,7 +283,7 @@ func (p *Page) AmountInWords() (int64, []int, bool) {
 	for i := at[0] - 1; i >= 0 && p.line[i] == line; i-- {
 		ok := true
 		for _, x := range strings.FieldsFunc(p.W[i].Text, func(r rune) bool { return !unicode.IsLetter(r) }) {
-			if _, num := numberWord(x); !num && !strings.EqualFold(x, "and") {
+			if _, num := numberWord(x); !num && !strings.EqualFold(x, "and") && !strings.EqualFold(x, "dollars") {
 				ok = false
 			}
 		}

@@ -123,6 +123,22 @@ func TestDeadlines(t *testing.T) {
 	}
 }
 
+// A label that is not known must not lend its first word to a wrong date.
+func TestLetterDateLabels(t *testing.T) {
+	for _, c := range [][2]string{
+		{"Date of this notice: 12/19/2026", "2026-12-19"},
+		{"Date of our letter: 12/19/2026", "2026-12-19"},
+		{"Date: 12/19/2026", "2026-12-19"},
+		{"Date of last visit: 12/19/2026", ""},
+	} {
+		s := sheetOf(Denial, "Texas Medicaid", c[0], "", "Date of Service:   11/22/2026")
+		v, _, _ := s.Pages[0].pull(fLetter)
+		if got, _ := v.val.(string); got != c[1] {
+			t.Errorf("%q gave the letter date %q, want %q", c[0], got, c[1])
+		}
+	}
+}
+
 func TestRequestedRecords(t *testing.T) {
 	names := func(s *Sheet) (out []string) {
 		for _, i := range s.Items {

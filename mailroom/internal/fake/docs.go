@@ -730,6 +730,7 @@ func (m *maker) request(layout, kase string) *Doc {
 	case "patient_signed":
 		who = natural(t.Patient.Name)
 		d.Signed = "yes"
+		d.person("requester_not_known")
 	case "no_deadline":
 		due = time.Time{}
 		d.person("no_deadline_found")

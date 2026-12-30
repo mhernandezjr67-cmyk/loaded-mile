@@ -12,10 +12,10 @@ type Row struct {
 
 var columns = func() map[string][][]string {
 	in := map[string][]string{
-		"claim":   {"pt account", "patient acct", "pt acct", "account", "claim ref", "claim reference", "control no", "provider claim no", "your claim no", "claim no", "claim id", "acct no", "account no", "patient control no", "patient account", "claim"},
+		"claim":   {"your acct", "acct", "pt account", "patient acct", "pt acct", "account", "claim ref", "claim reference", "control no", "provider claim no", "your claim no", "claim no", "claim id", "acct no", "account no", "patient control no", "patient account", "claim"},
 		"name":    {"pt name", "insured", "enrollee", "beneficiary", "recipient", "patient name", "member name", "patient", "member", "subscriber", "name"},
 		"date":    {"date of svc", "serv date", "date", "service", "dates", "service dates", "service date", "date of service", "dos", "dates of service", "svc date", "from date"},
-		"billed":  {"submitted charge", "charged", "total billed", "bill amount", "gross", "billed amount", "billed", "charges", "charge", "submitted", "amount billed", "billed amt", "total charge"},
+		"billed":  {"chg amt", "charge amt", "chg", "charge amount", "submitted charge", "charged", "total billed", "bill amount", "gross", "billed amount", "billed", "charges", "charge", "submitted", "amount billed", "billed amt", "total charge"},
 		"allowed": {"eligible", "covered", "allowable", "contracted", "approved amount", "allowed amount", "allowed amt", "allowed", "approved", "contract amount"},
 		"paid":    {"amt paid", "payment amount", "we paid", "check amount", "benefit", "net payment", "amount paid", "paid amount", "payment", "paid", "net paid", "plan paid", "benefit paid", "paid amt"},
 		"owes":    {"pt owes", "pt share", "member share", "member pays", "patient pays", "you owe", "mbr resp", "patient liability", "patient due", "pt liability", "pt balance", "patient owes", "patient share", "pt resp", "patient resp", "patient responsibility", "member owes", "you may bill", "member resp", "patient balance"},

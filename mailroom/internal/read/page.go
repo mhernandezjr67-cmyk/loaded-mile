@@ -310,6 +310,8 @@ func edits(a, b string, lim int) int {
 }
 
 // phraseAt reports how many words of the page match the phrase from word i on.
+var filler = map[string]bool{"this": true, "the": true, "your": true, "our": true}
+
 func (p *Page) phraseAt(i int, phrase []string) int { return p.phrase(i, phrase, false) }
 
 // phrase can follow a sentence onto its next line when wrap is set.
@@ -335,6 +337,8 @@ func (p *Page) phrase(i int, phrase []string, wrap bool) int {
 			j, k = j+1, k+2
 		case strings.HasSuffix(g, "#") && strings.TrimSuffix(g, "#") == phrase[k] && k+1 < len(phrase) && phrase[k+1] == "no":
 			j, k = j+1, k+2
+		case k > 0 && filler[g] && stray == 0: // "date of this notice"
+			j, stray = j+1, 1
 		case k > 0 && p.W[j].Conf < 0.4 && stray == 0: // pen strokes read as a word
 			j, stray = j+1, 1
 		default:

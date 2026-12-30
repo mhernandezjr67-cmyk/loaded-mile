@@ -10,7 +10,12 @@ import (
 	"loadedmile/mailroom/internal/reply"
 )
 
-const enough = 0.55 // a fact read with less than this is not taken on its own
+const (
+	enough = 0.55 // text read with less than this is not taken on its own
+	// Two readings by one program can make the same slip. When nothing but the
+	// second reading backs a fact, both must have been clear.
+	enoughTwice = 0.9
+)
 
 // KindNames is what each kind is called on screen.
 var KindNames = map[string]string{
@@ -218,7 +223,7 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 		if has([]string{"payer_name", "requester_name"}, name) && has(r.known.Payers, f.Str()) {
 			o.Checked = "trip_list"
 		}
-		sure[name] = o.Checked == "trip_list" || o.Checked == "read_twice" && f.Conf >= enough || f.Type == "text" && f.Conf >= enough
+		sure[name] = o.Checked == "trip_list" || o.Checked == "read_twice" && f.Conf >= enoughTwice && !f.Guess || o.Checked == "read_twice" && f.Page.Typed && !f.Guess || f.Type == "text" && f.Conf >= enough
 		d.Facts = append(d.Facts, o)
 	}
 
@@ -239,6 +244,12 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 	}
 	if len(s.Missing) > 0 {
 		d.why("missing_page", "Page %s of %d did not come through.", list(s.Missing), s.Of)
+	}
+	if s.NoCount {
+		d.why("missing_page", "It carries a page number that could not be read, so a page may be missing.")
+	}
+	if f := s.Get("requester_name"); s.Kind == read.Records && f != nil && !has(r.known.Payers, f.Str()) {
+		d.why("requester_not_known", "\"%s\" is not a payer in the trip list. A person must check who is asking before any record is released.", f.Str())
 	}
 	if s.Loose {
 		d.why("loose_page", "One page does not say which document it belongs to. It was kept with this one because they came together.")
@@ -456,6 +467,9 @@ func (r *Room) deadline(d *Document, s *read.Sheet, sure map[string]bool, at fun
 	if x.Date < r.Today {
 		d.why("deadline_passed", "The date for an answer, %s, has already passed.", x.Date)
 	}
+	if l, o := str(s, "letter_date"), str(s, "service_date"); l != "" && l <= o && s.Kind != read.Legal {
+		d.why("facts_disagree", "The letter's date is not later than the date of service, so one of them was read from the wrong place.")
+	}
 	if l := str(s, "letter_date"); l != "" && l > d.Source.ReceivedOn {
 		d.why("facts_disagree", "The letter is dated after it was received.")
 	}
@@ -519,8 +533,12 @@ func (r *Room) lines(d *Document, s *read.Sheet, c match.Clues, at func(*read.Fa
 		} else {
 			d.why("line_not_matched", "Line %d could not be tied to a trip.", i+1)
 		}
+		least := enoughTwice
+		if row.Allowed != nil && row.Paid != nil && row.Owes != nil && row.Paid.Cents()+row.Owes.Cents() == row.Allowed.Cents() {
+			least = enough // the arithmetic is a witness too
+		}
 		for _, f := range []*read.Fact{row.Billed, row.Allowed, row.Paid, row.Owes} {
-			if f == nil || f.Again != "same" || f.Conf < enough {
+			if f == nil || f.Again != "same" || f.Conf < least {
 				d.why("unsure_fact", "An amount on line %d is hard to read. Please check it.", i+1)
 				break
 			}

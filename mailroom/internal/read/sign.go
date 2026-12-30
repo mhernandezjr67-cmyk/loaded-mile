@@ -17,7 +17,7 @@ type Signature struct {
 }
 
 var (
-	signWord  = regexp.MustCompile(`(?i)\b(?:signature|signed(?:\s+by)?|signer|sign\s+here)\b`)
+	signWord  = regexp.MustCompile(`(?i)^(?:attending|ordering|certifying)\s+(?:physician|provider|clinician):$|\b(?:signature|signed(?:\s+by)?|signer|sign\s+here)\b`)
 	signNot   = regexp.MustCompile(`(?i)date\s+signed|signature\s+date|signature\s+form|signature\s+page|\bbelow\b|\bsection\b|\bwitness|on\s+file|electronically|signed\s+(?:pcs|copy|form)`)
 	signOther = regexp.MustCompile(`(?i)\bpatient|\bcrew|\bbeneficiary|\brepresentative|\bguardian|\bemt\b|\bparamedic|\bdriver|\breceiving`)
 	signRole  = regexp.MustCompile(`(?i)physician|clinician|practitioner|professional|provider|doctor|authorized|attending`)
@@ -123,7 +123,7 @@ func (p *Page) signedAt(words []int) *Signature {
 			if beside == nil {
 				beside = &r
 			}
-		} else if r.Max.Y <= lab.Min.Y+h/4 && r.Min.Y > lab.Min.Y-2*h && r.Min.X < lab.Max.X && r.Max.X > lab.Min.X {
+		} else if r.Max.Y <= lab.Min.Y+h/4 && r.Min.Y > lab.Min.Y-4*h && r.Min.X < lab.Max.X && r.Max.X > lab.Min.X {
 			over = &r
 		}
 	}

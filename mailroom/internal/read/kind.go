@@ -82,16 +82,16 @@ var ideas = func() []idea {
 	add("transport", `\btransport|\bpick ?-?up\b|\borigin\b|\bdestination\b`)
 	add("necessity", `medical(?:ly)?\s+necess|necessity|contraindicat|bed[- ]?confined|\bstretcher|by (?:any )?other means|cannot (?:sit|be moved|walk|safely)|unsafe|physician'?s? (?:order|certif)`)
 	add("certify", `\bcertif(?:y|ies|ication|icate)|\battest|\bphysician'?s?\s+(?:order|statement)`)
-	add("doctor signs", `(?:signature|signed)[^.\n]{0,40}(?:physician|clinician|practitioner|professional|doctor|provider)|(?:physician|clinician|practitioner|doctor|provider)'?s?\s+signature|ordering physician|electronically signed`)
-	add("authorize", `\bpre-?auth|\bauth(?:orization|orized|orize)?\b|\bpre-?cert|\bprior approval|\bapproval\b|\breferral\b`)
-	add("approved", `\bapproved\b|\bapproval\b|\bcertified days|\bunits\b|\bqty\b|has been (?:authorized|granted)|not (?:a guarantee|promise)|does not (?:guarantee|promise)`)
+	add("doctor signs", `(?:signature|signed)[^.\n]{0,40}(?:physician|clinician|practitioner|professional|doctor|provider)|(?:physician|clinician|practitioner|doctor|provider)'?s?\s+signature|(?:ordering|attending|certifying|treating) (?:physician|doctor|clinician|provider)|my signature|electronically signed`)
+	add("authorize", `\bpre-?auth|\bauth(?:oriz\w+)?\b|\bpre-?cert|\bprior approval|\bapproval\b|\breferral\b`)
+	add("approved", `\bapproved\b|\bapproval\b|\bcertified (?:days|in total|in full)|\bunits\b|\bqty\b|has been (?:authorized|granted)|not (?:a guarantee|promise)|does not (?:guarantee|promise)`)
 	add("code", `\bA0[34]\d\d\b|\bHCPCS|\bCPT\b|procedure code|service code`)
 	add("date span", `(?:valid|effective|approved|covers|from)\b[^.]{0,60}?`+DateText+`\s*(?:to|through|thru|until|-|–)\s*`+DateText+`|expir`)
-	add("refused", `\bden(?:y|ied|ial|ies)\b|\bdisallow|\breject|not\s+(?:able|going)\s+to\s+pay|unable\s+to\s+pay|cannot\s+(?:pay|be\s+paid)|will\s+not\s+pay|not\s+(?:payable|covered|paid)|non-?covered|adverse|did\s+not\s+pay|no\s+payment`)
-	add("appeal", `\bappeal|\breconsider|\bredetermin|\bdisput|\bgrievance|disagree|do not agree|second look|another review`)
+	add("refused", `\bden(?:y|ied|ial|ies)\b|\bdisallow|\breject|not\s+(?:able|going)\s+to\s+pay|unable\s+to\s+pay|cannot\s+(?:pay|be\s+paid)|will\s+not\s+pay|not\s+(?:payable|covered|paid)|not\s+to\s+pay|no\s+payment\s+will|non-?payment|non-?covered|adverse|did\s+not\s+pay|no\s+payment`)
+	add("appeal", `\bappeal|\bchallenge|\breconsider|\bredetermin|\bdisput|\bgrievance|disagree|do not agree|second look|another review`)
 	add("claim", `\bclaim`)
 	add("deny code", `\b(?:CO|PR|OA|PI)\s*[- ]\s*\d{1,3}\b`)
-	add("ask", `\bplease\s+(?:send|provide|submit|furnish|forward|return|mail|fax|supply|include)|\bsend\s+(?:us|a|the|copies)|we\s+(?:need|require|request|must have)|\brequest(?:ed|ing)?\b|\bneeded\b|\brequired\b|hand over|items?\s+(?:needed|requested)|return (?:these|the|this)`)
+	add("ask", `\bplease\s+(?:send|provide|submit|furnish|forward|return|mail|fax|supply|include)|\bsend\s+(?:us|a|the|copies)|we\s+(?:need|require|request|must have)|\brequest(?:ed|ing)?\b|\bneeded\b|\brequired\b|hand over|items?\s+(?:needed|requested)|return (?:these|the|this)|\b(?:mail|fax|send|bring)\b[^.]{0,30}\b(?:items|records|documents|copies)`)
 	add("records", `\brecords?\b|\bdocument(?:s|ation)\b|\bpaperwork\b|\bpapers\b|\bcop(?:y|ies)\s+of`)
 	add("paid", `\bpaid\b|\bpayment\b|\bremit`)
 	add("statement", `explanation of (?:benefits|payment)|remittance|payment (?:summary|statement|detail|voucher)|claims? (?:paid|payment)|\bpayee\b|pay to\b`)
@@ -107,7 +107,7 @@ var ideas = func() []idea {
 	add("group", `\bgroup\b|\bgrp\b`)
 	add("pay order", `order\s+of\b|pay\s+to\s+the|\bpay\s+exactly|\bvoid after|not negotiable|\bdollars\b`)
 	add("memo", `\bmemo\b|\bauthorized signature|\bcheck\s+(?:no|num|date|#)|\bdisbursement`)
-	add("court", `\bsubpoena|\b(?:district|county|superior|supreme|federal|municipal|justice|probate|circuit|state|appeals)\s+court|\bcourt\s+(?:of|at law|order|clerk|reporter|costs)|\b(?:the|of|this)\s+court\b|\bsummons|\bdeposition|\bplaintiff|\bdefendant|\bcause no|\bcase no\.?\s*\d+[- ]?(?:cv|dcv|cr)|\baffidavit|\binterrogator|\bjudge\b|\bnotary|\bin the matter of`)
+	add("court", `\bsubpoena|\b(?:district|county|superior|supreme|federal|municipal|justice|probate|circuit|state|appeals)\s+court|\bcourt\s+(?:of|at law|order|clerk|reporter|costs)|\b(?:the|of|this)\s+court\b|\bsummons|\bdeposition|\bplaintiff|\bdefendant|\bcause no|\bcase no\.?\s*\d+[- ]?(?:cv|dcv|cr)|\baffidavit|\binterrogator|\bjudge\b|\bcounty of\b|\border to\b|\bcourt orders|\bnotary|\bin the matter of`)
 	add("lawyer", `\battorneys?\b|\blaw\s+(?:firm|office|group)|\blawyers?\b|\bLLP\b|\bPLLC\b|\bP\.?C\.?,|\besq\b|\bcounsel\b|\bcounselor|\bparalegal`)
 	add("dispute at law", `our client|represent(?:s|ed|ing)?\b[^.]{0,40}(?:client|injur|for|in)|\blitigation|file suit|\blawsuit|\bsue\b|legal action|\blien\b|preserve|\bdemand\b|\bsettlement\b|\bliabilit|\bstatute|\bnegligen|contempt|custodian`)
 	return out
@@ -123,7 +123,7 @@ var points = map[string]map[string]float64{
 	Records:   {"ask": 3.5, "records": 3.5, "claim": 0.5},
 	Card:      {"card talk": 4, "member no": 2.5, "group": 2.5, "insurance": 1},
 	Check:     {"pay order": 5, "memo": 3, "paid": 0.5},
-	Legal:     {"court": 6, "lawyer": 6, "dispute at law": 4},
+	Legal:     {"court": 7, "lawyer": 7, "dispute at law": 4},
 }
 
 type score map[string]float64
@@ -248,6 +248,7 @@ type Group struct {
 	Scores  score
 	Of      int // pages it says it has, 0 when it does not say
 	Missing []int
+	NoCount bool // a page number is printed and cannot be read
 	Loose   bool // holds a page tied to it only by its place in the file
 }
 
@@ -401,6 +402,24 @@ func Sort(pages []*Page) (groups []*Group, blank, covers []int) {
 	var docs []*build
 	var rest []face
 	for _, f := range fs {
+		// A second page of the same letter can look like a letter itself. With
+		// the same patient, numbers and kind, it is kept with the first, and a
+		// person is told.
+		if joined := false; f.no == 0 {
+			for _, d := range docs {
+				if d.first.kind == f.kind && f.kind != Statement && f.kind != Other && f.ties(d.first) >= 2.5 {
+					if f.top > d.first.top { // the fuller page leads
+						f, d.first = d.first, f
+						d.by = map[int]face{1: d.first}
+					}
+					d.loose, d.weak, joined = append(d.loose, f), true, true
+					break
+				}
+			}
+			if joined {
+				continue
+			}
+		}
 		if f.no == 1 || f.no == 0 && f.top >= sureKind {
 			docs = append(docs, &build{first: f, by: map[int]face{max(1, f.no): f}})
 		} else {
@@ -471,6 +490,9 @@ func Sort(pages []*Page) (groups []*Group, blank, covers []int) {
 		for _, f := range d.loose {
 			g.Pages = append(g.Pages, f.p)
 		}
+		for _, p := range g.Pages {
+			g.NoCount = g.NoCount || g.Of == 0 && p.lonePage()
+		}
 		g.Kind, g.Top, g.Next = g.Scores.best()
 		if g.Top < sureKind {
 			g.Kind = Other
@@ -478,6 +500,24 @@ func Sort(pages []*Page) (groups []*Group, blank, covers []int) {
 		groups = append(groups, g)
 	}
 	return groups, blank, covers
+}
+
+// lonePage finds "Page" at the foot or head of a sheet with no number that
+// could be read after it. Part of the document may then be somewhere else.
+func (p *Page) lonePage() bool {
+	h := p.Img.Rect.Dy()
+	for i, w := range p.low {
+		b := p.W[i].Box
+		if (w != "page" && w != "pg") || b.Min.Y > h/7 && b.Max.Y < h*4/5 {
+			continue
+		}
+		// Standing alone, not in a sentence such as "attach this page to".
+		if p.gapBefore(i) < p.high*2 || i+3 < len(p.W) && p.line[i+3] == p.line[i] && p.gapBefore(i+1) < p.high && p.gapBefore(i+3) < p.high {
+			continue
+		}
+		return !pageOf.MatchString(p.Text)
+	}
+	return false
 }
 
 func hasPage(m map[int]face, n int) bool { _, ok := m[n]; return ok }

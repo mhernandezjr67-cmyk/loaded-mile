@@ -17,6 +17,7 @@ type Fact struct {
 	Box    image.Rectangle   // on the straightened page
 	Parts  []image.Rectangle // one for each line, when the value runs over
 	Conf   float64
+	Guess  bool   // taken from its place on the page, with no label to say what it is
 	Again  string // what a second look at the same spot gave: same, different, unread
 	Other  any    // the second value when it was different
 }
@@ -50,14 +51,14 @@ var (
 	fTrip     = fl("trip_id", "id", "trip no", "trip id", "run no", "incident no", "call no", "run", "trip", "incident", "pcr no", "trip ticket no", "transport no")
 	fMember   = fl("member_id", "id", "member id", "member no", "member id no", "subscriber id", "subscriber no", "policy no", "policy id", "insured id", "identification no", "id no", "member identification no", "medicare no", "id", "enrollee id", "health plan id", "policy", "recipient id", "medicaid no", "medicaid id", "mbi", "hicn", "certificate no", "card no", "insureds id", "member", "enrollee no", "subscriber", "medicare id", "insured id no", "plan id", "policy id no", "member id card")
 	fGroup    = fl("group_number", "id", "group no", "group", "grp", "grp no", "group id", "employer group", "employer group no", "group plan", "plan group")
-	fAuth     = fl("auth_number", "id", "authorization no", "auth no", "prior authorization no", "auth", "authorization", "authorization id", "auth id", "approval no", "certification no", "pa no", "reference no", "reference auth no", "auth reference no", "precert no", "pre cert no", "precertification no", "confirmation no", "referral no", "case reference no", "prior auth no", "authorization reference", "authorization code", "pre auth no", "approval code", "approval")
+	fAuth     = fl("auth_number", "id", "authorization no", "auth no", "prior authorization no", "auth", "authorization", "authorization id", "auth id", "approval no", "certification no", "auth id", "pa no", "reference no", "reference auth no", "auth reference no", "precert no", "pre cert no", "precertification no", "confirmation no", "referral no", "case reference no", "prior auth no", "authorization reference", "authorization code", "pre auth no", "approval code", "approval")
 	fFrom     = fl("valid_from", "date", "effective date", "start date", "valid from", "from date", "begin date", "approved from", "effective", "from", "first date", "service from", "approved start", "beginning", "service dates", "dates of service", "approved dates", "valid dates", "coverage dates", "authorized dates", "begins", "authorization dates", "starts", "start")
 	fTo       = fl("valid_to", "date", "expiration date", "end date", "valid through", "valid to", "expires", "through", "thru", "approved through", "expiration", "last date", "to", "valid until", "approved end", "ending", "ends", "valid thru", "expires on", "last covered date", "service to", "finish", "end")
 	fCode     = fl("service_code", "code", "procedure code", "hcpcs code", "hcpcs", "service", "cpt code", "service code", "code")
 	fPayer    = fl("payer_name", "text", "insurance company", "primary payer", "plan name", "payer name", "payer", "insurance", "health plan", "carrier", "primary insurance", "insurer", "insurance name", "insurance plan", "coverage", "coverage 1", "ins 1", "primary coverage", "insurance 1", "primary ins", "ins co", "insurance co", "payor", "primary payor", "insurance plan name", "health insurance", "plan", "company", "financial class", "ins")
 	fMRN      = fl("medical_record_number", "id", "mrn", "medical record no", "med rec no", "mr no", "medical record", "record no", "unit no", "hospital no", "med record no", "mr", "patient id", "chart no", "hospital id", "medical record id", "patient no", "med rec")
 	fPayNo    = fl("payment_number", "id", "check no", "eft check no", "check eft no", "eft no", "payment no", "trace no", "check", "warrant no", "remittance no", "check trace no", "payment reference", "payment id", "payment ref", "reference", "draft no", "deposit no", "payment control no", "eft trace no", "payment", "voucher no", "check eft", "remittance id")
-	fTotal    = fl("total_paid_cents", "money", "total paid", "payment amount", "check amount", "total payment", "net payment", "amount paid", "amount of check", "total amount paid", "amount", "net paid", "total amount", "total payments", "payment total", "amount of payment", "total net payment", "total payment amount", "net amount paid", "check total", "total amount", "grand total paid", "paid amount")
+	fTotal    = fl("total_paid_cents", "money", "total paid", "payment amount", "check amount", "total payment", "net payment", "amount paid", "amount of check", "total amount paid", "amount", "net paid", "total amount", "total payments", "payment total", "amount of payment", "total net payment", "total we paid", "check eft amount", "eft amount", "eft check amount", "total payment amount", "net amount paid", "check total", "total amount", "grand total paid", "paid amount")
 	fDenied   = fl("denied_cents", "money", "amount denied", "denied amount", "billed amount denied", "total denied", "billed amount", "amount billed", "charge", "total charge", "charges", "amount", "amount not paid", "not paid", "disallowed", "amount disallowed", "not covered", "charges denied", "submitted charge", "claim amount", "claim total", "amount of claim", "billed", "total billed", "unpaid amount")
 	fRef      = fl("reference_number", "id", "reference no", "case no", "ref no", "reference", "ref", "request no", "request id", "cause no", "audit no", "review no", "file no", "our file no", "docket no", "case id", "tracking no", "case", "control no", "our file", "tracking", "request", "ticket no", "letter id", "correspondence id", "inquiry no", "reference id", "audit id", "docket", "matter no", "our reference", "file")
 	fOrigin   = fl("origin", "text", "transported from", "pick up location", "pickup location", "origin", "from", "pick up", "pickup", "picked up at", "point of pickup", "sending facility", "transport from", "origin facility", "from facility", "transfer from", "point of origin", "patient picked up from", "pickup address", "leaving from", "from location", "transported from facility", "transport from facility")
@@ -191,7 +192,7 @@ func (p *Page) parse(typ string, ws []int) (valueAt, bool) {
 		if typ == "signer" { // drop the title after the name
 			cut := len(ws)
 			for i, w := range ws {
-				if i >= 2 && titles[p.low[w]] {
+				if i >= 2 && titles[p.low[w]] || i == 1 && titles[p.low[w]] && strings.HasSuffix(p.W[ws[0]].Text, ",") {
 					cut = i
 					break
 				}
@@ -293,7 +294,7 @@ func (p *Page) pull(f field) (best valueAt, top float64, seen bool) {
 			if len(l) == 1 && len(l[0]) <= 4 && form < 2 && !(f.typ == "date" && form == 1) || f.typ == "text" && form < 2 {
 				continue
 			}
-			if f.typ != "date" && f.typ != "money" && f.typ != "code" && form < 1 && !(f.typ == "id" && len(l) > 1) {
+			if f.typ != "date" && f.typ != "money" && f.typ != "code" && form < 1 && !(f.typ == "id" && (len(l) > 1 || l[0] == "reference")) {
 				continue
 			}
 			r, gap := p.right(i + n - 1)
@@ -301,6 +302,13 @@ func (p *Page) pull(f field) (best valueAt, top float64, seen bool) {
 			rv, rok := p.parse(f.typ, r)
 			bv, bok := p.parse(f.typ, b)
 			colon := strings.HasSuffix(p.W[i+n-1].Text, ":")
+			// When more words follow at once, this is only the front of a longer
+			// label that is not known, and what lies below or beyond is not its
+			// value. "Date" is not the label in "Date of last review: 11/22".
+			if e := i + n; !colon && e < len(p.W) && p.gapBefore(e) < p.high*3/2 && !(rok && rv.words[0] == e) {
+				rok, bok = false, false
+				continue
+			}
 			v, ok := rv, rok
 			if bok && !colon {
 				taller := p.box(b).Dy() > p.box(seq(i, n)).Dy()*115/100
@@ -456,11 +464,12 @@ type Known struct {
 }
 
 var (
-	validText = regexp.MustCompile(`(?i)(` + DateText + `)\s*(?:through|thru|to|until|and|-|–|—)\s*(` + DateText + `)`)
-	fileText  = regexp.MustCompile(`(?i)\b(?:cause|case|docket|file|matter)?\s*no\.?\s*:?\s*(\d[\w-]{5,20})`)
-	eSigned   = regexp.MustCompile(`(?i)(?:electronically|digitally|e-?)\s*signed\s+by:?\s+([^\n]{4,60}?)\s+(?:on\s+)?(` + DateText + `)`)
-	datedText = regexp.MustCompile(`(?i)\b(?:issued|dated|date|entered)\b:?\s*(?:on\s+)?(` + DateText + `)`)
-	aboutText = regexp.MustCompile(`(?i)(?:claim (?:for|of)|represents|records (?:of|for)|family of|client,?|for)\s+([A-Z][A-Za-z'\-]+(?:\s+[A-Z]\.?)?\s+[A-Z][A-Za-z'\-]+)\s*(?:,|\.|for injuries|date|born|who)`)
+	validText  = regexp.MustCompile(`(?i)(` + DateText + `)\s*(?:through|thru|to|until|and|-|–|—)\s*(` + DateText + `)`)
+	fileText   = regexp.MustCompile(`(?i)\b(?:cause|case|docket|file|matter)?\s*no\.?\s*:?\s*(\d[\w-]{5,20})`)
+	eSigned    = regexp.MustCompile(`(?i)(?:electronically|digitally|e-?)\s*signed\s+by:?\s+([^\n]{4,60}?)\s+(?:on\s+)?(` + DateText + `)`)
+	chargeWord = regexp.MustCompile(`(?i)claim|charge|bill|amount|denied|total|for`)
+	datedText  = regexp.MustCompile(`(?i)\b(?:issued|dated|date|entered)\b:?\s*(?:on\s+)?(` + DateText + `)`)
+	aboutText  = regexp.MustCompile(`(?i)(?:claim (?:for|of)|represents|records (?:of|for)|family of|client,?|for)\s+([A-Z][A-Za-z'\-]+(?:\s+[A-Z]\.?)?\s+[A-Z][A-Za-z'\-]+)\s*(?:,|\.|for injuries|date|born|who)`)
 )
 
 // Extract pulls the facts for the kind of paper this is.
@@ -496,6 +505,10 @@ func Extract(g *Group, k Known) *Sheet {
 	s.running(g)
 	s.spot(g, k)
 	s.payer(first, k)
+	if f := s.Get("denied_cents"); f != nil && f.Cents() == 0 { // nothing is ever denied for nothing
+		delete(s.Facts, "denied_cents")
+		s.Unread = append(s.Unread, "denied_cents")
+	}
 	s.spotName(g, k)
 	if g.Kind == Card && s.Get("patient_name") == nil {
 		s.Put(first.loneName())
@@ -563,8 +576,10 @@ func (s *Sheet) running(g *Group) {
 		}
 		if s.Get("denied_cents") == nil && g.Kind == Denial {
 			for i, w := range p.W {
-				if v, ok := ParseMoney(w.Text); ok {
-					s.Put(p.fact("denied_cents", "money", valueAt{[]int{i}, v}))
+				if v, ok := ParseMoney(w.Text); ok && v > 0 {
+					f := p.fact("denied_cents", "money", valueAt{[]int{i}, v})
+					f.Guess = i == 0 || !chargeWord.MatchString(p.join(seq(max(0, i-6), min(i, 6))))
+					s.Put(f)
 					break
 				}
 			}

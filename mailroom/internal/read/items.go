@@ -50,7 +50,7 @@ var recordWords = func() map[string][][]string {
 }()
 
 var (
-	askCue     = regexp.MustCompile(`(?i)following\s+(?:records|documents|items|documentation|information)|listed\s+below|records\s+requested|documents\s+requested|check\s+all|send\s+(?:us\s+)?(?:a\s+)?cop(?:y|ies)|please\s+(?:send|provide|submit|furnish|forward)|we\s+(?:need|require)|items\s+(?:requested|needed)|requested\s+(?:records|documents|items)`)
+	askCue     = regexp.MustCompile(`(?i)(?:send|mail|fax|bring|provide|give|furnish|return)\b[^.]{0,30}\b(?:these|following|below|listed)\b|(?:items|records|documents)\s+below|following\s+(?:records|documents|items|documentation|information)|listed\s+below|records\s+requested|documents\s+requested|check\s+all|send\s+(?:us\s+)?(?:a\s+)?cop(?:y|ies)|please\s+(?:send|provide|submit|furnish|forward)|we\s+(?:need|require)|items\s+(?:requested|needed)|requested\s+(?:records|documents|items)`)
 	everything = regexp.MustCompile(`(?i)\b(?:any\s+and\s+all|all\s+(?:medical\s+|available\s+|of\s+the\s+)?(?:records|documents|documentation)|complete\s+(?:medical\s+)?(?:record|chart|file)|entire\s+(?:record|file|chart))\b`)
 	doNot      = regexp.MustCompile(`(?i)\bdo\s+not\b|\bnot\s+(?:needed|required|necessary)\b|\bno\s+need\b|\bdon.?t\b`)
 	bullet     = regexp.MustCompile(`^(?:[-•*«»+·o¢e©®—–=~]|\(?\d{1,2}[.)]|\(?[a-z][.)]|\[.?\]|\(.?\)|[oO0])$`)

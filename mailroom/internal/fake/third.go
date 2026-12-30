@@ -8,10 +8,9 @@ import (
 	"loadedmile/mailroom/internal/match"
 )
 
-// The third set. Written last, after all reading rules were finished, with
-// layouts and wording in neither of the first two sets. The rules were run on
-// it once and not changed afterwards. Its result is the fairest guess at how
-// the mailroom does on a paper it has never seen.
+// The third set. Written after the rules were widened for the second, with
+// layouts and wording in neither. README reports its first run as it came out.
+// Three faults it showed were then fixed, so it no longer counts as unseen.
 
 var thirdLooks = []look{{"serif", "serifb", 30, 0}, {"dejavu", "dejavub", 24, 0}, {"sans", "sansb", 28, 0}, {"mono", "monob", 26, 0}, {"go", "gob", 25, 0}}
 

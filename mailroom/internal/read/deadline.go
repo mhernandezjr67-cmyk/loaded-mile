@@ -33,6 +33,9 @@ var (
 	appeal  = regexp.MustCompile(`(?i)second look|another review|appeal|reconsider|redetermin|dispute|grievance`)
 )
 
+// firmLimit is a limit whatever the rest of the sentence says.
+var firmLimit = regexp.MustCompile(`(?i)(?:no later than|not later than|on or before)\s*$`)
+
 type sentence struct{ a, b int }
 
 var abbrev = regexp.MustCompile(`(?i)\b(?:no|dr|st|mr|mrs|ms|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|inc|attn|ref|acct|[a-z])$`)
@@ -75,7 +78,7 @@ func (s *Sheet) SetDeadline(received string) {
 			t := flat[z.a:z.b]
 			for _, m := range dueBy.FindAllStringSubmatchIndex(t, -1) {
 				lead := t[max(0, m[2]-90):m[2]]
-				if !dueCue.MatchString(lead) || notOurs.MatchString(lead) {
+				if !dueCue.MatchString(lead) && !firmLimit.MatchString(lead) || notOurs.MatchString(lead) {
 					continue
 				}
 				if v, ok := ParseDate(t[m[2]:m[3]]); ok && v > letter {
