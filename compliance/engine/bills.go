@@ -154,22 +154,29 @@ func checkBill(p PatientBill, t Trip, haveTrip bool, asOf Date) []Finding {
 	case !haveTrip:
 		x.say(who, stop, "There is no chart for this trip, so nothing shows this person was carried.", "keep-records")
 	case p.SentTo.DateOfService != "" && p.SentTo.DateOfService != t.DateOfService:
-		x.say(who, stop, "The date of service on the bill is not the one in the chart.", "false-any-plan")
+		x.say(who, stop, "The date of service on the bill is not the one in the chart.", "disclose-not-allowed")
 	default:
 		if why := (Shows{LastName: p.SentTo.LastName, FirstName: p.SentTo.FirstName, BirthDate: p.SentTo.BirthDate}).wrong(t); why != "" {
-			x.say(who, stop, "This bill is addressed to someone who is not the patient in the chart: "+why+".", "false-any-plan")
+			x.say(who, stop, "This bill is addressed to someone who is not the patient in the chart: "+why+".", "disclose-not-allowed")
 		}
 		if d := t.Patient.DeathDate; d != "" {
-			x.say(who, review, "The patient has died. A bill may only go to the estate, and only a person should send it.", "false-any-plan")
+			x.say(who, review, "The patient has died. A bill may only go to the estate, and only a person should send it.", "disclose-not-allowed", "U-balance-bill")
 		}
 	}
-	x.settled(who, "The bill is addressed to the patient in the chart.", "false-any-plan")
+	x.settled(who, "The bill is addressed to the patient in the chart.", "disclose-not-allowed")
 
+	// Medicare's limit is official. Other plans' limits depend on their contracts.
+	law := "U-balance-bill"
+	if slices.ContainsFunc(p.Coverage, func(c CoverageFact) bool {
+		return c.Kind == medicare && !(c.Decision == "denied" && c.DenialCause == "not_active")
+	}) {
+		law = "assignment"
+	}
 	limit, known := int64(0), false
 	for _, c := range p.Coverage {
 		name := orElse(c.Name, words(c.Kind))
 		if c.Decision == "waiting" || c.Decision == "not_billed" {
-			x.say(wait, stop, name+" has not decided yet, so nobody knows what the patient owes.", "assignment")
+			x.say(wait, stop, name+" has not decided yet, so nobody knows what the patient owes.", law, "tx-bill-late")
 			continue
 		}
 		if c.Decision == "denied" && c.DenialCause == "not_active" {
@@ -185,7 +192,7 @@ func checkBill(p PatientBill, t Trip, haveTrip bool, asOf Date) []Finding {
 		case c.Kind == workersComp:
 			x.say(owes, stop, "This was a work injury. The injured worker may not be billed.", "tx-work-injury")
 		case c.Decision == "denied" && has([]string{"agency_mistake", "late_filing", "no_authorization"}, c.DenialCause):
-			x.say(owes, stop, name+" refused the trip because of "+words(c.DenialCause)+". That is not the patient's debt.", map[bool]string{true: "assignment", false: "U-balance-bill"}[c.Kind == medicare])
+			x.say(owes, stop, name+" refused the trip because of "+words(c.DenialCause)+". That is not the patient's debt.", law)
 		case c.Decision == "denied" && c.Kind == medicare && c.DenialCause == "not_medically_necessary":
 			if p.Notice == nil || p.Notice.SignedDate == "" || haveTrip && p.Notice.SignedDate > t.DateOfService {
 				x.say(owes, stop, "Medicare refused the trip as not medically necessary, and the patient signed no notice before it.", "patient-did-not-know", "patient-notice", "U-notice")
@@ -210,27 +217,18 @@ func checkBill(p PatientBill, t Trip, haveTrip bool, asOf Date) []Finding {
 			x.say(owes, stop, "Nobody confirmed whether the patient had any coverage that day.", "tx-bill-late")
 		}
 	}
-	original := slices.ContainsFunc(p.Coverage, func(c CoverageFact) bool { return c.Kind == medicare && c.Decision == "paid" })
 	if left := limit - p.PaidCents; known && p.AmountCents > left {
-		src := "U-balance-bill"
-		if original {
-			src = "assignment"
-		}
-		x.say(owes, stop, fmt.Sprintf("The bill asks for %s, but the patient owes at most %s.", dollars(p.AmountCents), dollars(max(left, 0))), src)
+		x.say(owes, stop, fmt.Sprintf("The bill asks for %s, but the patient owes at most %s.", dollars(p.AmountCents), dollars(max(left, 0))), law)
 	}
 	if p.AmountCents <= 0 {
-		x.say(owes, stop, "The bill asks for nothing.", "false-any-plan")
+		x.say(owes, stop, "The bill asks for nothing.", law)
 	}
-	if original {
-		x.settled(owes, "The amount is no more than Medicare says the patient owes.", "assignment")
-	} else {
-		x.settled(owes, "The amount is no more than the plans say the patient owes.", "U-balance-bill")
-	}
-	x.settled(wait, "Every plan on file has decided.", "assignment")
+	x.settled(owes, "The amount is no more than the patient owes.", law)
+	x.settled(wait, "Every plan on file has decided.", law, "tx-bill-late")
 	if len(p.OtherBills) > 0 {
-		x.say(copies, stop, "Bill "+strings.Join(p.OtherBills, ", ")+" is already out for this trip.", "false-any-plan")
+		x.say(copies, stop, "Bill "+strings.Join(p.OtherBills, ", ")+" is already out for this trip.", law)
 	}
-	x.settled(copies, "No other bill is out for this trip.", "false-any-plan")
+	x.settled(copies, "No other bill is out for this trip.", law)
 	if haveTrip && len(p.Coverage) > 0 {
 		// Texas gives until the first day of the 11th month after the trip.
 		d := t.DateOfService.time()

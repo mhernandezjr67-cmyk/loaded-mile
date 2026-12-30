@@ -273,13 +273,6 @@
   "quote": "makes or uses any materially false writing or document"
  },
  {
-  "id": "any-plan-means",
-  "title": "18 U.S.C. 24",
-  "section": "(b)",
-  "url": "https://www.law.cornell.edu/uscode/text/18/24",
-  "quote": "means any public or private plan or contract, affecting commerce, under which any medical benefit, item, or service is provided to any individual"
- },
- {
   "id": "do-not-alter",
   "title": "18 U.S.C. 1519",
   "url": "https://www.govinfo.gov/content/pkg/USCODE-2024-title18/html/USCODE-2024-title18-partI-chap73-sec1519.htm",
@@ -465,6 +458,13 @@
   "section": "(d)(1)",
   "url": "https://www.ecfr.gov/current/title-45/section-164.512",
   "quote": "may disclose protected health information to a health oversight agency for oversight activities authorized by law, including audits"
+ },
+ {
+  "id": "disclose-not-allowed",
+  "title": "45 CFR 164.502",
+  "section": "(a)",
+  "url": "https://www.ecfr.gov/current/title-45/section-164.502",
+  "quote": "may not use or disclose protected health information, except as permitted or required"
  },
  {
   "id": "disclose-minimum",

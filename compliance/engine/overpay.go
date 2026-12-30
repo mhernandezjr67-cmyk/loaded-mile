@@ -127,10 +127,12 @@ func (o *Overpayment) clock(asOf Date, quiet int) Clock {
 		c.Words = "Settled: " + words(o.Status) + "."
 		return c
 	}
+	c.Sources = append(c.Sources, "return-reason")
 	c.IfNoPause = runOut(o.IdentifiedOn, nil)
 	c.DueDate = c.IfNoPause
 	switch o.PayerKind {
 	case medicare:
+		c.Sources = append(c.Sources, "return-how")
 		pauses := slices.Clone(o.Pauses)
 		limit := o.IdentifiedOn.Add(180)
 		if v := o.Investigation; v != nil {
@@ -139,7 +141,7 @@ func (o *Overpayment) clock(asOf Date, quiet int) Clock {
 				end = min(v.EndedOn, limit)
 			}
 			pauses = append(pauses, Pause{From: v.StartedOn, To: end})
-			c.Paused = asOf > v.StartedOn && asOf <= end && v.StartedOn < c.IfNoPause && (v.EndedOn == "" || asOf < v.EndedOn)
+			c.Paused = asOf >= v.StartedOn && asOf <= end && v.StartedOn < c.IfNoPause && (v.EndedOn == "" || asOf < v.EndedOn)
 			if c.Paused && v.EndedOn == "" {
 				today := slices.Clone(o.Pauses)
 				c.IfEndsToday = runOut(o.IdentifiedOn, append(today, Pause{From: v.StartedOn, To: asOf}))
