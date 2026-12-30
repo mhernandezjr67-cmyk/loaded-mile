@@ -10,7 +10,7 @@ Needs Go 1.26 or newer and PostgreSQL 16 or newer.
 
     export DATABASE_URL=postgres://owner:password@localhost/patients
     go build ./cmd/patientbilling
-    ./patientbilling migrate     # build or update the database; needs an owner login
+    ./patientbilling migrate     # build or update the database; needs an owner login with CREATEROLE
     ./patientbilling demo        # two made-up agencies, six trips, two staff logins (printed once)
     ./patientbilling serve       # website, staff pages, JSON interface and worker
 

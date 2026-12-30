@@ -5,6 +5,10 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'patients_app') THEN
     CREATE ROLE patients_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
   END IF;
+  -- Let the login that runs the program switch to the limited role.
+  IF NOT pg_has_role(current_user, 'patients_app', 'SET') THEN
+    EXECUTE format('GRANT patients_app TO %I', current_user);
+  END IF;
 END $$;
 
 CREATE SCHEMA IF NOT EXISTS patients;
