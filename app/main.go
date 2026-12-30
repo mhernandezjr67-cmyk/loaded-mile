@@ -120,6 +120,8 @@ func options(c *prove.Config, patients string) join.Options {
 	if c.ClockFile != "" {
 		o.Clock, o.Stepped, o.FileEvery, o.Rest = &prove.FileClock{Path: c.ClockFile}, true, 0, 25*time.Millisecond
 		o.Workers, o.BriefDays = 6, 30
+		// A test must not wait minutes for core to let go of what a dead worker held.
+		o.Tune = core.Tune{Lease: 6 * time.Second, Send: 2 * time.Second, Margin: 2 * time.Second, Cool: time.Second}
 	}
 	o.Lists = filepath.Join(c.Data, "exclusions")
 	if x := c.Outside; x != nil {
