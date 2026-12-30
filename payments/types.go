@@ -17,6 +17,7 @@ type Input struct {
 	Deposits        []Deposit        `json:"deposits"`
 	PatientPayments []PatientPayment `json:"patient_payments"`
 	PaymentFiles    []PaymentFile    `json:"payment_files"`
+	Approvers       []Approver       `json:"approvers"`
 	Decisions       []Decision       `json:"decisions"`
 	State           *State           `json:"state,omitempty"`
 }
@@ -143,7 +144,10 @@ type Deposit struct {
 	Date        string `json:"date"`
 	AmountCents int64  `json:"amount_cents"`
 	Trace       string `json:"trace,omitempty"`
-	PayerID     string `json:"payer_id,omitempty"`
+	// Traces lists every payment in the deposit when it holds more than one, such
+	// as a stack of checks. Use it instead of Trace.
+	Traces  []string `json:"traces,omitempty"`
+	PayerID string   `json:"payer_id,omitempty"`
 }
 
 type PatientPayment struct {
@@ -156,6 +160,12 @@ type PatientPayment struct {
 type PaymentFile struct {
 	FileName string `json:"file_name"`
 	Content  string `json:"content"`
+}
+
+// Approver is a person who may decide. A name that is not listed decides nothing.
+type Approver struct {
+	Person string   `json:"person"`
+	May    []string `json:"may"` // appeal, refund, write_off
 }
 
 type Decision struct {

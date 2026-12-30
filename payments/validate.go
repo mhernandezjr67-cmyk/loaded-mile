@@ -175,8 +175,23 @@ func (in *Input) Validate() error {
 		}
 	}
 	seen = map[string]bool{}
+	for _, a := range in.Approvers {
+		one("approver", a.Person, seen)
+		if a.Person != strings.TrimSpace(a.Person) {
+			bad("approver %q has spaces around the name", a.Person)
+		}
+		for _, k := range a.May {
+			if k != "appeal" && k != "refund" && k != "write_off" {
+				bad("approver %s: %q is not appeal, refund or write_off", a.Person, k)
+			}
+		}
+	}
+	seen = map[string]bool{}
 	for _, d := range in.Deposits {
 		one("deposit_id", d.DepositID, seen)
+		if d.Trace != "" && len(d.Traces) > 0 {
+			bad("deposit %s: use trace or traces, not both", d.DepositID)
+		}
 		cents("deposit "+d.DepositID, d.AmountCents)
 		day("deposit "+d.DepositID, d.Date, true)
 		if !agencies[d.AgencyID] {

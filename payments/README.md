@@ -27,7 +27,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 |---|---|
 | `as_of` | The run date. Deadlines and ages count from it |
 | `policy` | Optional. `underpayment_tolerance_cents` for each line (1) and `deposit_wait_days` (5) |
-| `agencies`, `payers`, `patients`, `trips`, `claims`, `deposits`, `patient_payments`, `payment_files`, `decisions` | Lists, below |
+| `agencies`, `payers`, `patients`, `trips`, `claims`, `deposits`, `patient_payments`, `payment_files`, `approvers`, `decisions` | Lists, below |
 | `state` | The last output's `state`. Leave out on the first run |
 
 **agencies**: `agency_id`, `name`, `payee_ids` (NPI and other numbers payers use), `charges_cents` (price by code, used to reprice a corrected level).
@@ -44,13 +44,15 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **claims**: `claim_id`, `agency_id`, `patient_id`, `coverages` (in billing order: `payer_id`, `member_id`, `authorization`, `submitted_on`; empty means self-pay), `pickup_zip`, `lines` (`line_id`, `trip_id`, `code`, `modifiers`, `units_tenths`, `unit_charge_cents`, `charge_cents`), `frequency_code`, `original_payer_claim_number`.
 
-**deposits**: `deposit_id`, `agency_id`, `date`, `amount_cents`, `trace`, `payer_id`.
+**deposits**: `deposit_id`, `agency_id`, `date`, `amount_cents`, `trace`, `payer_id`. When one deposit holds several payments, such as a stack of checks, leave `trace` out and list them all in `traces`.
 
 **patient_payments**: `patient_payment_id`, `claim_id`, `date`, `amount_cents`.
 
 **payment_files**: `file_name`, `content` (the raw 835).
 
-**decisions**: `approval_id`, `decision` (`approve` or `reject`), `person`, `date`, `amount_cents` (must repeat the amount shown), `note`.
+**approvers**: the people who may decide. `person`, `may` (any of `appeal`, `refund`, `write_off`). A decision by anyone else is refused.
+
+**decisions**: `approval_id`, `decision` (`approve` or `reject`), `person` (exactly as in `approvers`), `date`, `amount_cents` (must repeat the amount shown), `note`.
 
 ```json
 {
@@ -66,7 +68,8 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
     "coverages": [{"payer_id": "COM", "member_id": "COM001001A", "submitted_on": "2026-10-22"}],
     "lines": [{"line_id": "1", "trip_id": "T00001", "code": "A0427", "modifiers": ["RH"], "units_tenths": 10, "unit_charge_cents": 165000, "charge_cents": 165000}]}],
   "deposits": [{"deposit_id": "DEP0001", "agency_id": "BAY", "date": "2026-11-21", "amount_cents": 81840, "trace": "TR000001"}],
-  "patient_payments": [], "payment_files": [{"file_name": "a.835", "content": "ISA*00*..."}], "decisions": []
+  "patient_payments": [], "payment_files": [{"file_name": "a.835", "content": "ISA*00*..."}],
+  "approvers": [{"person": "D. Biller", "may": ["appeal", "refund", "write_off"]}], "decisions": []
 }
 ```
 
@@ -132,7 +135,7 @@ Never billed: Medicaid patients, Qualified Medicare Beneficiaries (Medicare shar
 
 Stopped until a person decides: bankruptcy or hardship at any time since the trip, an open accident claim, custody on the trip date, death, a minor with no responsible adult on file, and a Qualified Medicare Beneficiary whose claim does not list Medicare. Patients are never billed the gap between the charge and a plan's allowed amount.
 
-**Approvals** need a person's name, the exact amount, and a proposal an earlier run showed. If the claim changes, the old approval no longer counts.
+**Approvals** need a person on the `approvers` list, the exact amount, and a proposal an earlier run showed. If the claim changes, the old approval no longer counts.
 
 ## Limits
 

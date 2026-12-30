@@ -234,7 +234,10 @@ func (b *builder) put(name, content string, x Expect) string {
 }
 
 func Build() (payments.Input, []Expect) {
-	b := &builder{in: payments.Input{AsOf: AsOf}}
+	b := &builder{in: payments.Input{AsOf: AsOf, Approvers: []payments.Approver{
+		{Person: "D. Biller", May: []string{"appeal", "refund", "write_off"}},
+		{Person: "R. Clerk", May: []string{"appeal"}},
+	}}}
 	b.in.Trips = make([]payments.Trip, 0, 4000)
 	b.in.Claims = make([]payments.Claim, 0, 4000)
 	for _, a := range agencies {

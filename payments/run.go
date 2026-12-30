@@ -78,13 +78,21 @@ func (e *engine) bank() {
 		}
 		return
 	}
-	match := func(k string, d *Deposit, by string) {
+	off := map[string]bool{} // deposits that differ from their payments
+	match := func(ks []string, d *Deposit, by string) {
 		used[d.DepositID] = true
-		for i, r := range groups[k] {
-			r.DepositID, r.MatchedBy, r.DepositCents = d.DepositID, by, r.PaymentCents
-			if i == 0 { // one deposit, several payments: any difference shows once
-				r.BankOffByCents = d.AmountCents - sum(k)
-				r.DepositCents += r.BankOffByCents
+		gap := d.AmountCents
+		for _, k := range ks {
+			gap -= sum(k)
+		}
+		off[d.DepositID] = gap != 0
+		for _, k := range ks {
+			for _, r := range groups[k] {
+				r.DepositID, r.MatchedBy, r.DepositCents = d.DepositID, by, r.PaymentCents
+				// One deposit, several payments: any difference shows once.
+				r.BankOffByCents = gap
+				r.DepositCents += gap
+				gap = 0
 			}
 		}
 	}
@@ -93,9 +101,22 @@ func (e *engine) bank() {
 		for i := range e.in.Deposits {
 			d := &e.in.Deposits[i]
 			if !used[d.DepositID] && d.Trace != "" && d.Trace == r.Trace && d.AgencyID == r.AgencyID && (d.PayerID == "" || d.PayerID == r.PayerID) {
-				match(k, d, "trace")
+				match([]string{k}, d, "trace")
 				break
 			}
+		}
+	}
+	for i := range e.in.Deposits { // several checks, one deposit
+		d := &e.in.Deposits[i]
+		var ks []string
+		for _, k := range order {
+			r := groups[k][0]
+			if r.DepositID == "" && r.Trace != "" && has(d.Traces, r.Trace) && d.AgencyID == r.AgencyID && (d.PayerID == "" || d.PayerID == r.PayerID) {
+				ks = append(ks, k)
+			}
+		}
+		if len(ks) > 0 {
+			match(ks, d, "trace")
 		}
 	}
 	for _, k := range order {
@@ -106,7 +127,7 @@ func (e *engine) bank() {
 		var hit []*Deposit
 		for i := range e.in.Deposits {
 			d := &e.in.Deposits[i]
-			if gap := daysBetween(r.Date, d.Date); !used[d.DepositID] && d.Trace == "" && d.AgencyID == r.AgencyID && (d.PayerID == "" || d.PayerID == r.PayerID) && d.AmountCents == sum(k) && gap >= -1 && gap <= 5 {
+			if gap := daysBetween(r.Date, d.Date); !used[d.DepositID] && d.Trace == "" && len(d.Traces) == 0 && d.AgencyID == r.AgencyID && (d.PayerID == "" || d.PayerID == r.PayerID) && d.AmountCents == sum(k) && gap >= -1 && gap <= 5 {
 				hit = append(hit, d)
 			}
 		}
@@ -117,17 +138,13 @@ func (e *engine) bank() {
 			}
 		}
 		if len(hit) == 1 && rivals == 1 {
-			match(k, hit[0], "amount_and_date")
+			match([]string{k}, hit[0], "amount_and_date")
 		}
 	}
 	for _, r := range e.st.Payments {
 		k := strings.Join([]string{r.AgencyID, r.PayerID, r.Trace}, "|")
-		off := false
-		for _, g := range groups[k] {
-			off = off || g.BankOffByCents != 0
-		}
 		switch {
-		case r.FileOffByCents != 0 || off:
+		case r.FileOffByCents != 0 || off[r.DepositID]:
 			r.Status = "out_of_balance"
 		case r.DepositID == "" && sum(k) == 0:
 			r.Status = "no_money_expected"
@@ -187,7 +204,7 @@ func (e *engine) report() {
 	}
 	for _, d := range e.in.Deposits {
 		if age := daysBetween(d.Date, e.in.AsOf); !used[d.DepositID] && age > e.in.Policy.DepositWaitDays {
-			ref := d.Trace
+			ref := d.Trace + strings.Join(d.Traces, ", ")
 			if ref == "" {
 				ref = d.DepositID
 			}
@@ -246,6 +263,8 @@ func (e *engine) decisions() (bad []Exception) {
 			refuse("the claim has changed since, so this no longer applies")
 		case strings.TrimSpace(d.Person) == "":
 			refuse("it names no person")
+		case !e.mayDecide(d.Person, p.Type):
+			refuse(fmt.Sprintf("%q is not on the approvers list for a %s", d.Person, strings.ReplaceAll(p.Type, "_", "-")))
 		case d.Decision != "approve" && d.Decision != "reject":
 			refuse(fmt.Sprintf("%q is not approve or reject", d.Decision))
 		case !validDate(d.Date) || d.Date > e.in.AsOf:
@@ -259,6 +278,15 @@ func (e *engine) decisions() (bad []Exception) {
 		}
 	}
 	return
+}
+
+func (e *engine) mayDecide(person, kind string) bool {
+	for _, a := range e.in.Approvers {
+		if a.Person == strings.TrimSpace(person) && has(a.May, kind) {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *engine) totals() {

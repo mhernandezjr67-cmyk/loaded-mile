@@ -31390,5 +31390,21 @@
  ],
  "patient_payments": null,
  "payment_files": null,
+ "approvers": [
+  {
+   "person": "D. Biller",
+   "may": [
+    "appeal",
+    "refund",
+    "write_off"
+   ]
+  },
+  {
+   "person": "R. Clerk",
+   "may": [
+    "appeal"
+   ]
+  }
+ ],
  "decisions": null
 }
