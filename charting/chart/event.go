@@ -75,6 +75,9 @@ func (e *Event) Validate() error {
 			return fmt.Errorf("%s is missing or has characters that are not allowed", x[0])
 		}
 	}
+	if len(e.TripID) < 3 || len(e.TripID) > 50 {
+		return fmt.Errorf("trip_id must have 3 to 50 characters")
+	}
 	if _, err := time.Parse(time.RFC3339, e.MadeAt); err != nil {
 		return fmt.Errorf("made_at must be a time such as 2026-12-30T14:07:00-06:00")
 	}
@@ -195,6 +198,8 @@ func CheckValue(path string, v any) error {
 	case "date":
 		if d, err := time.Parse("2006-01-02", s); err != nil || d.Year() < 1890 || d.Year() > 2049 {
 			return bad("must be a date such as 2026-12-30")
+		} else if f.Key != "birth_date" && d.Year() < 1950 {
+			return bad("is too long ago")
 		}
 	case "time":
 		if d, err := time.Parse(time.RFC3339, s); err != nil || d.Year() < 1950 || d.Year() > 2049 {

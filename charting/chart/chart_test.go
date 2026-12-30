@@ -18,7 +18,7 @@ import (
 var now = time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
 
 func ev(n int, device, kind string, changes ...chart.Change) chart.Event {
-	return chart.Event{EventID: fmt.Sprintf("%08x-0000-4000-8000-000000000000", n), AgencyID: "BAY", TripID: "T1", DeviceID: device, UserID: "BAY-101", Kind: kind, MadeAt: "2026-12-30T10:00:00-06:00", Changes: changes}
+	return chart.Event{EventID: fmt.Sprintf("%08x-0000-4000-8000-000000000000", n), AgencyID: "BAY", TripID: "T-1", DeviceID: device, UserID: "BAY-101", Kind: kind, MadeAt: "2026-12-30T10:00:00-06:00", Changes: changes}
 }
 func set(path string, v any, replaces ...string) chart.Change {
 	return chart.Change{Path: path, Value: v, Replaces: replaces}
