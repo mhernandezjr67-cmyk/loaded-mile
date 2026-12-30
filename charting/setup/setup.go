@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"loadedmile/charting/chart"
 )
@@ -72,8 +73,8 @@ func Read(raw []byte) (*File, error) {
 	}
 	agencies, users, units := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	person := func(id, pin string) error {
-		if !chart.GoodID(id) || len(id) < 2 || len(id) > 50 || users[id] {
-			return fmt.Errorf("agencies file: user_id %q is not valid or is used twice", id)
+		if !chart.GoodID(id) || id != strings.ToUpper(id) || len(id) < 2 || len(id) > 50 || users[id] {
+			return fmt.Errorf("agencies file: user_id %q must be capital letters and digits, and used once", id)
 		}
 		if !pinRE.MatchString(pin) {
 			return fmt.Errorf("agencies file: the PIN for %s must be 6 to 12 digits", id)
