@@ -1,0 +1,149 @@
+{
+  "made_up_data": true,
+  "as_of": "2026-12-18",
+  "agencies": [
+    {
+      "agency_id": "BAY",
+      "name": "Bayline EMS"
+    }
+  ],
+  "payers": [
+    {
+      "payer_id": "meridian",
+      "name": "Meridian Health Plan",
+      "kind": "commercial",
+      "filing_limit_days": 180,
+      "appeal_limit_days": 180
+    }
+  ],
+  "trips": [
+    {
+      "trip_id": "T1",
+      "agency_id": "BAY",
+      "service_date": "2026-11-01",
+      "payer_id": "meridian",
+      "base_code": "A0429",
+      "origin": "R",
+      "destination": "H",
+      "emergency": true,
+      "repetitive": false,
+      "miles_tenths": 62,
+      "crew_id": "BAY-crew-1",
+      "chart_done_on": "2026-11-01",
+      "not_billable_reason": "",
+      "expected_allowed_cents": 76580
+    },
+    {
+      "trip_id": "T2",
+      "agency_id": "BAY",
+      "service_date": "2026-11-20",
+      "payer_id": "meridian",
+      "base_code": "A0428",
+      "origin": "H",
+      "destination": "N",
+      "emergency": false,
+      "repetitive": false,
+      "miles_tenths": 97,
+      "crew_id": "BAY-crew-2",
+      "chart_done_on": "2026-11-21",
+      "not_billable_reason": "",
+      "expected_allowed_cents": 62730
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "C1",
+      "trip_id": "T1",
+      "agency_id": "BAY",
+      "payer_id": "meridian",
+      "created_on": "2026-11-02",
+      "sent_on": "2026-11-02",
+      "replaces_claim_id": "",
+      "charge_cents": 196450,
+      "expected_allowed_cents": 76580,
+      "facts": {
+        "authorization": "not_needed",
+        "certification": "not_needed",
+        "signature": "on_file",
+        "eligibility": "active",
+        "pickup_address": "complete",
+        "run_report": "not_attached"
+      }
+    },
+    {
+      "claim_id": "C2",
+      "trip_id": "T2",
+      "agency_id": "BAY",
+      "payer_id": "meridian",
+      "created_on": "2026-11-22",
+      "sent_on": null,
+      "replaces_claim_id": "",
+      "charge_cents": 161825,
+      "expected_allowed_cents": 62730,
+      "facts": {
+        "authorization": "missing",
+        "certification": "on_file",
+        "signature": "on_file",
+        "eligibility": "active",
+        "pickup_address": "complete",
+        "run_report": "not_attached"
+      }
+    }
+  ],
+  "denials": [
+    {
+      "denial_id": "N1",
+      "claim_id": "C1",
+      "trip_id": "T1",
+      "agency_id": "BAY",
+      "denied_on": "2026-11-20",
+      "reason_code": "CO-252",
+      "amount_cents": 196450,
+      "worked_on": null
+    }
+  ],
+  "payments": [],
+  "decisions": [
+    {
+      "decision_id": "D1",
+      "trip_id": "T1",
+      "claim_id": "C1",
+      "agency_id": "BAY",
+      "payer_id": "meridian",
+      "decided_on": "2026-11-02",
+      "made_by": "person",
+      "biller_id": "BAY-biller-1",
+      "rule_id": "",
+      "topic": "document",
+      "action": "send_without_report",
+      "undone_on": null,
+      "facts": {
+        "authorization": "not_needed",
+        "certification": "not_needed",
+        "signature": "on_file",
+        "eligibility": "active",
+        "pickup_address": "complete",
+        "run_report": "not_attached"
+      }
+    }
+  ],
+  "questions": [
+    {
+      "question_id": "Q1",
+      "trip_id": "T2",
+      "claim_id": "C2",
+      "agency_id": "BAY",
+      "payer_id": "meridian",
+      "asked_on": "2026-12-17",
+      "topic": "authorization",
+      "facts": {
+        "authorization": "missing",
+        "certification": "on_file",
+        "signature": "on_file",
+        "eligibility": "active",
+        "pickup_address": "complete",
+        "run_report": "not_attached"
+      }
+    }
+  ]
+}
