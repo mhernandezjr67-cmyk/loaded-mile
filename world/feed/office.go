@@ -488,7 +488,7 @@ func plainReason(s string) string {
 	var b strings.Builder
 	digit := false
 	for _, w := range strings.Fields(s) {
-		if strings.ContainsAny(w, "0123456789") {
+		if strings.ContainsAny(w, "0123456789") || len(w) == 14 && strings.HasPrefix(w, "LM") && w == strings.ToUpper(w) { // a claim number can be all letters
 			if !digit {
 				b.WriteString("# ")
 			}

@@ -199,7 +199,7 @@ func run() error {
 	try("mailroom", func() (any, error) { return mail(ctx, *repo, dir, filepath.Join(*out, "samples"), offices, 150) })
 	try("core", withDB(func(db *database) (any, error) { return heart(ctx, *repo, dir, db, offices, 1000) }))
 	try("workspace", func() (any, error) { return desk(ctx, *repo, dir, offices) })
-	try("ops", func() (any, error) { return watch(ctx, *repo) })
+	try("ops", func() (any, error) { return watch(ctx, *repo, dir) })
 
 	same := *c
 	same.Commit, same.Parts = "", map[string]*part{}

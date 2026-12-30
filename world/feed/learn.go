@@ -217,3 +217,15 @@ func (o *office) answers(b *learning.Book, short map[string]string) {
 		}
 	}
 }
+
+func (l *learnScore) line() string {
+	real, found, extra := 0, 0, 0
+	for _, x := range l.Lost {
+		real, found, extra = real+x.Real, found+x.Found, extra+x.Extra
+	}
+	out := fmt.Sprintf("Found %s of %s places where money was lost, %d false", n(found), n(real), extra)
+	if a := l.Accuracy; a != nil {
+		out += fmt.Sprintf(". Its denial flags caught %d of %d, and %.1f%% of flags were right", a.Model.Caught, a.TestDenied, a.Model.Precision*100)
+	}
+	return out
+}

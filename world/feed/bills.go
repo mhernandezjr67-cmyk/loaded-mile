@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -100,12 +99,11 @@ func patients(ctx context.Context, repo, work string, db *database, offices []*o
 	if err != nil {
 		return nil, err
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	port, err := spare()
 	if err != nil {
 		return nil, err
 	}
-	addr := l.Addr().String()
-	l.Close()
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	env := []string{"DATABASE_URL=" + url, "LISTEN=" + addr, "SITE_URL=http://" + addr}
 	if out, err := command(work, env, bin, "migrate"); err != nil {
 		return nil, fmt.Errorf("migrate: %s", out)

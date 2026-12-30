@@ -1,0 +1,220 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+func group(n int64) string {
+	s := fmt.Sprint(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+func cash(c int64) string {
+	sign := ""
+	if c < 0 {
+		sign, c = "-", -c
+	}
+	return fmt.Sprintf("%s$%s.%02d", sign, group(c/100), c%100)
+}
+
+func share(a, b int64) string {
+	if b == 0 {
+		return "none"
+	}
+	return fmt.Sprintf("%d.%d%%", a*1000/b/10, a*1000/b%10)
+}
+
+type page struct{ strings.Builder }
+
+func (p *page) f(format string, a ...any) { fmt.Fprintf(p, format+"\n", a...) }
+
+func (p *page) table(head string, rows ...[]string) {
+	cols := strings.Split(head, "|")
+	p.f("| %s |", strings.Join(cols, " | "))
+	line := "| ---"
+	for _, c := range cols[1:] {
+		if slices.Contains([]string{"State", "Result", "Example", "Examples", "SHA-256"}, c) {
+			line += " | ---"
+		} else {
+			line += " | ---:"
+		}
+	}
+	p.f("%s |", line)
+	for _, r := range rows {
+		for i := range r {
+			r[i] = strings.ReplaceAll(r[i], "|", "/")
+		}
+		p.f("| %s |", strings.Join(r, " | "))
+	}
+	p.f("")
+}
+
+func (p *page) counts(head string, list []Count, most int) {
+	rows := [][]string{}
+	for i, x := range list {
+		if i == most {
+			break
+		}
+		rows = append(rows, []string{x.What, group(int64(x.Count)), x.Example})
+	}
+	if len(rows) > 0 {
+		p.table(head, rows...)
+	}
+}
+
+func n(x int) string { return group(int64(x)) }
+
+func got[T any](c *Card, name string) *T {
+	if p := c.Parts[name]; p != nil && p.Status == "scored" {
+		if v, ok := p.Score.(*T); ok {
+			return v
+		}
+	}
+	return nil
+}
+
+// markdown is the scorecard for people.
+func (c *Card) markdown() string {
+	p := &page{}
+	p.f("# Scorecard\n")
+	p.f("%s made-up trips, %d agencies, the year %d, played until %s. Seed %d, code at commit `%s`. All data is made up.\n", n(c.Trips), c.Agencies, c.Year, c.Until, c.Seed, c.Commit)
+	m := got[MoneyScore](c, "claims_and_payments")
+	if m != nil {
+		t := m.Total
+		p.table("The headline|",
+			[]string{"Money that was due", cash(t.Due + t.PatientDue)},
+			[]string{"Money collected", cash(t.Got+t.PatientGot) + " (" + fmt.Sprintf("%d.%02d%%", t.CollectedBps/100, t.CollectedBps%100) + ")"},
+			[]string{"Of that, on claims a person had to file by hand", cash(m.People.HandCents) + " on " + n(m.People.HandTrips) + " trips"},
+			[]string{"Trips with money missing", n(t.MissedTrips)},
+			[]string{"Trips billed that nobody owes for", n(mistakes(m, "billed a trip nobody owes for"))},
+			[]string{"Filing deadlines missed", n(m.Deadlines.Missed)},
+			[]string{"Times a person was needed", n(m.People.Touches) + fmt.Sprintf(" (%.1f per 100 trips)", m.People.Per100)},
+			[]string{"Trips where better software could have avoided it", n(m.People.Avoidable)})
+		p.f("The collected share assumes an office that does everything the software asks, never makes a mistake, and files by hand whatever the software cannot send. A real office will collect less. The count of times a person was needed shows how much rests on that.\n")
+	}
+	p.f("## Every part\n")
+	rows := [][]string{}
+	for _, name := range allParts {
+		x := c.Parts[name]
+		says := x.Why
+		if x.Status == "scored" {
+			says = c.line(name)
+		}
+		rows = append(rows, []string{strings.ReplaceAll(name, "_", " "), strings.ReplaceAll(x.Status, "_", " "), says})
+	}
+	p.table("Part|State|Result", rows...)
+
+	if m != nil {
+		p.f("## Money\n")
+		row := func(r Row) []string {
+			return []string{r.Name, n(r.Trips), cash(r.Due + r.PatientDue), cash(r.Got + r.PatientGot), fmt.Sprintf("%d.%02d%%", r.CollectedBps/100, r.CollectedBps%100), n(r.Touches)}
+		}
+		rows = nil
+		for _, r := range m.Agencies {
+			rows = append(rows, row(r))
+		}
+		p.table("Agency|Trips|Due|Collected|Share|Times a person was needed", rows...)
+		rows = nil
+		for _, r := range m.Payers {
+			rows = append(rows, []string{r.Name, n(r.Trips), cash(r.Due), cash(r.Got), cash(r.Short)})
+		}
+		p.table("Payer|Trips|Should have paid|Paid|Missing", rows...)
+		rows = nil
+		for _, g := range m.Missing {
+			rows = append(rows, []string{g.Why, n(g.Trips), cash(g.Cents), g.Example})
+		}
+		p.f("### Why money is missing\n")
+		p.table("Reason|Trips|Money|Example", rows...)
+		p.f("### Mistakes\n")
+		rows = nil
+		for _, x := range m.Mistakes {
+			rows = append(rows, []string{x.What, n(x.Count), strings.Join(x.Trips[:min(2, len(x.Trips))], ", ")})
+		}
+		if len(rows) == 0 {
+			p.f("None.\n")
+		} else {
+			p.table("Mistake|Count|Examples", rows...)
+		}
+		p.f("The books and the payers agree on %s claims and differ on %s, by %s in all. %s sat unposted on the last day.\n", n(m.Books.Agree), n(m.Books.Differ), cash(m.Books.Cents), cash(m.Books.Held))
+		p.f("### Deadlines\n")
+		p.f("%s claims that should have been paid missed the last day to file, worth %s. On %s of them the record was ready less than 14 days before that day. %s more were not counted, because the crew finished the chart after the last day.\n", n(m.Deadlines.Missed), cash(m.Deadlines.Cents), n(m.Deadlines.Tight), n(m.Deadlines.CrewLate))
+		p.f("### People\n")
+		p.f("%s trips needed a person. For %s no software could have avoided it, because a fact was missing or two records disagreed.\n", n(m.People.Trips), n(m.People.Fair))
+		p.counts("Why a person was needed|Times|Example", m.People.ByReason, 15)
+		p.f("Claims the software could not send, so a person filed or closed them:\n")
+		p.counts("What it said|Claims|Example", m.People.HandFiled, 12)
+		p.f("### What the outside world did\n")
+		rows = nil
+		for _, k := range sortedKeys(m.World) {
+			rows = append(rows, []string{strings.ReplaceAll(k, "_", " "), n(m.World[k])})
+		}
+		p.table("Event|Times", rows...)
+	}
+	if h := got[heartScore](c, "core"); h != nil {
+		p.f("## Core, with nobody at the desk\n")
+		p.counts("Why it stopped for a person|Trips|Example", h.Reasons, 12)
+		p.counts("Claims that were wrong|Claims|Example", h.Wrong, 8)
+	}
+	if h := got[mailScore](c, "mailroom"); h != nil && len(h.HeldWhy) > 0 {
+		p.f("## Mailroom\n")
+		p.counts("Held for a person without need|Papers|Example", counts(h.HeldWhy, nil), 8)
+	}
+	p.f("## To check a run\n")
+	p.table("What|SHA-256", []string{"Answer key", "`" + c.WorldSHA + "`"}, []string{"Every file sent and received", "`" + c.FilesSHA + "`"}, []string{"This result", "`" + c.ResultSHA + "`"})
+	p.f("The result leaves out %s, which run against a real clock or real programs.", strings.Join(loose, " and "))
+	return p.String()
+}
+
+func mistakes(m *MoneyScore, what string) int {
+	for _, x := range m.Mistakes {
+		if x.What == what {
+			return x.Count
+		}
+	}
+	return 0
+}
+
+// line is one part's score in a sentence.
+func (c *Card) line(name string) string {
+	switch name {
+	case "claims_and_payments":
+		m := got[MoneyScore](c, name)
+		return fmt.Sprintf("%s of %s collected", cash(m.Total.Got+m.Total.PatientGot), cash(m.Total.Due+m.Total.PatientDue))
+	case "learning":
+		l := got[learnScore](c, name)
+		return l.line()
+	case "charting":
+		s := got[chartScore](c, name)
+		return fmt.Sprintf("%s charts, %s entries, %d refused. Asked about %s of %s planted gaps. %s of %s good charts got a question they did not need", n(s.Charts), n(s.Entries), s.Refused, n(s.Noticed), n(s.Gaps), n(s.Needless), n(s.Clean))
+	case "rulebook":
+		s := got[ruleScore](c, name)
+		return fmt.Sprintf("Level right on %s of %s, deadline on %s of %s. Priced %s of %s, %d wrong, the rest left to a person", n(s.Level.Right), n(s.Level.Asked), n(s.Deadline.Right), n(s.Deadline.Asked), n(s.Price.Right), n(s.Price.Asked), s.Price.Wrong)
+	case "patients":
+		s := got[billScore](c, name)
+		return fmt.Sprintf("%s balances, %s billed right, %d too much, %d too little. %d of %s protected patients billed", n(s.Asked), n(s.Right), s.TooMuch, s.TooLittle, s.Harmed, n(s.Protected))
+	case "dispatch":
+		s := got[callScore](c, name)
+		return fmt.Sprintf("%d calls in %d days, %d missing from the billing list, %d with wrong miles. Listed %d of %d missing papers", s.Calls, s.Days, s.Lost, s.WrongMiles, s.Caught, s.Missing)
+	case "mailroom":
+		s := got[mailScore](c, name)
+		return fmt.Sprintf("%d papers, %d kinds right, %d of %d trips right, %d tied to a wrong trip. %d of %d sent on alone had a mistake", s.Papers, s.Kind, s.Trip, s.Trips, s.WrongTrip, s.SentWrong, s.SentOn)
+	case "core":
+		s := got[heartScore](c, name)
+		return fmt.Sprintf("%d trips, %d finished alone, %d stopped for a person (%d without need). %d claims, %d wrong, %d sent twice", s.Trips, s.Finished, s.Waiting, s.Needless, s.Claims, s.WrongClaim, s.Twice)
+	case "workspace":
+		s := got[deskScore](c, name)
+		return fmt.Sprintf("Opened %s trips and %s items. %d of %d searches, %d of %d changes and %d of %d questions right", n(s.Shown), n(s.ItemsShown), s.Found, s.Searches, s.ChangesOK, s.Changes, s.Right, s.Questions)
+	case "ops":
+		s := got[opsScore](c, name)
+		if !s.UpOK || !s.ScanOK {
+			return "Failed: " + s.Problems["everything together"] + " " + s.Scan
+		}
+		return fmt.Sprintf("Started %d services, backed up, restored and stopped. Scan passed", len(s.Working))
+	}
+	return ""
+}

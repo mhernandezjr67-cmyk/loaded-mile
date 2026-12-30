@@ -153,7 +153,7 @@ func (o *office) selfPay(f *file) {
 		return
 	}
 	f.firstSent = o.day
-	f.state, f.claimID, f.sentOn = "sent", "SELF"+strings.ReplaceAll(f.t.TripID[3:], "-", ""), o.day
+	f.state, f.claimID, f.sentOn = "sent", "SELF"+strings.ReplaceAll(f.t.TripID, "-", ""), o.day
 	lines := append([]world.Line{}, f.t.Key.Lines...)
 	for i := range lines {
 		lines[i].ID = fmt.Sprintf("%s-%d", f.claimID, i+1)

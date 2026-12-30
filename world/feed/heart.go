@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"loadedmile/world"
 )
 
@@ -184,11 +186,19 @@ func (h *outside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		json.Unmarshal(body, &a)
 		var covers []world.Cover
+		best := 0
 		for _, f := range h.o.trips { // the patient as the payers know them that day
-			t := f.t
-			if t.Date == a.Day && strings.EqualFold(t.Patient.Last, a.Last) && strings.EqualFold(t.Patient.First, a.First) {
-				covers = t.Covers
-				break
+			t, n := f.t, 0
+			if t.Date != a.Day {
+				continue
+			}
+			for _, same := range []bool{a.Payer != nil && place(t, a.Payer.Member) >= 0, t.Patient.Birth == a.Birth, strings.EqualFold(t.Patient.Last, a.Last), strings.EqualFold(t.Patient.First, a.First)} {
+				if same {
+					n++
+				}
+			}
+			if n > best && n >= 2 {
+				best, covers = n, t.Covers
 			}
 		}
 		for _, c := range covers {
@@ -294,12 +304,11 @@ func heart(ctx context.Context, repo, work string, db *database, offices []*offi
 	house := &http.Server{Handler: h}
 	go house.Serve(l)
 	defer house.Close()
-	spare, err := net.Listen("tcp", "127.0.0.1:0")
+	port, err := spare()
 	if err != nil {
 		return nil, err
 	}
-	at := spare.Addr().String()
-	spare.Close()
+	at := fmt.Sprintf("127.0.0.1:%d", port)
 
 	start := time.Date(2026, 4, 1, 13, 0, 0, 0, time.UTC)
 	env := []string{"DATABASE_URL=" + dsn + "?sslmode=disable", "HOUSE_URL=http://" + l.Addr().String(), "PATIENTS_URL=http://" + l.Addr().String(), "PATIENT_KEYS=" + o.id + "=made-up", "LISTEN=" + at}
@@ -313,6 +322,18 @@ func heart(ctx context.Context, repo, work string, db *database, offices []*offi
 		if out, err := command(work, env, bin, "set-price", o.id, code, fmt.Sprint(o.a.Prices[code])); err != nil {
 			return nil, fmt.Errorf("core set-price: %s", lastLines(out, 3))
 		}
+	}
+	// add-agency always writes the same two advanced skills and no command
+	// changes them, so the agency's real list goes in by hand.
+	als, _ := json.Marshal(o.w.GivenAgency(o.a)["als_procedures"])
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return nil, err
+	}
+	_, err = pool.Exec(ctx, "UPDATE agencies SET als_procedures = $1 WHERE agency_id = $2", als, o.id)
+	pool.Close()
+	if err != nil {
+		return nil, fmt.Errorf("core's agency list has changed: %w", err)
 	}
 	out, err := command(work, env, bin, "add-key", o.id, "world")
 	if err != nil {
@@ -448,7 +469,10 @@ func heart(ctx context.Context, repo, work string, db *database, offices []*offi
 			r.Finished++
 		case "needs_person":
 			r.Waiting++
-			k := s.Waiting.Reason + ": " + plainReason(s.Waiting.Detail)
+			k := s.Waiting.Reason
+			if k != "denied" {
+				k += ": " + plainReason(s.Waiting.Detail)
+			}
 			r.reasonCount[k]++
 			if reasons[k] == "" {
 				reasons[k] = t.TripID

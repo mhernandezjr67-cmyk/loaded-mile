@@ -68,15 +68,18 @@ type People struct {
 	Avoidable    int     `json:"of_those_trips_better_software_could_avoid"`
 	AvoidTouches int     `json:"avoidable_times"`
 	Per100       float64 `json:"times_per_100_trips"`
+	HandTrips    int     `json:"trips_a_person_had_to_file_by_hand"`
+	HandCents    int64   `json:"money_that_came_only_because_of_that_cents"`
 	ByReason     []Count `json:"by_reason"`
 	HandFiled    []Count `json:"claims_the_software_could_not_send"`
 }
 
 type Deadlines struct {
 	Missed   int      `json:"payable_claims_that_missed_the_filing_deadline"`
+	Tight    int      `json:"of_those_ready_less_than_14_days_before_it"` // the crew or the doctor was slow
 	Cents    int64    `json:"cents"`
 	CrewLate int      `json:"not_counted_because_the_crew_finished_the_chart_too_late"`
-	Trips    []string `json:"example_trip_ids"`
+	Each     []string `json:"each"`
 }
 
 type Books struct {
@@ -150,6 +153,10 @@ func score(w *world.World, offices []*office) *MoneyScore {
 				n += c
 			}
 			payers[f.t.Key.FirstPayer].Touches += n
+			if o.touched[f.t.TripID]["claim_filed_by_hand"] > 0 {
+				s.People.HandTrips++
+				s.People.HandCents += m.Got + m.PatientGot
+			}
 			if n > 0 {
 				s.People.Trips++
 				if f.t.Key.PersonNeeded || o.w.PayerErred(f.t) {
@@ -314,8 +321,15 @@ func (o *office) deadline(f *file, d *Deadlines) {
 	if first := o.h.First[t.TripID+"|"+t.Key.FirstPayer]; first == "" || first > t.Key.FileBy {
 		d.Missed++
 		d.Cents += t.Key.Due[0].Cents - min(t.Key.Due[0].Cents, o.h.Got[t.TripID+"|"+t.Key.FirstPayer])
-		if len(d.Trips) < 5 {
-			d.Trips = append(d.Trips, t.TripID)
+		ready := t.ChartDone
+		for _, x := range t.Flaws {
+			ready = max(ready, world.AddDays(t.ChartDone, max(0, x.Fix)))
+		}
+		if world.DaysBetween(ready, t.Key.FileBy) < 14 {
+			d.Tight++
+		}
+		if len(d.Each) < 40 {
+			d.Each = append(d.Each, fmt.Sprintf("%s: could be billed from %s, last day %s, sent %s, reached the payer %s. Last hold: %s", t.TripID, ready, t.Key.FileBy, f.firstSent, first, f.why))
 		}
 	}
 }
