@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"loadedmile/demo/learning"
-	"loadedmile/demo/learning/sample"
+	"loadedmile/learning"
+	"loadedmile/learning/sample"
 )
 
 const usage = `learn <command> [flags]
@@ -156,6 +156,7 @@ func run(b *learning.Book, rb *learning.RuleBook, rules, out string) error {
 
 func trial(from, to uint64, trips int) error {
 	fmt.Println("seed  tested  denied  flagged  right  caught  reason  AUC    best possible  checklist right/caught")
+	var sum, fresh [7]float64
 	for s := from; s <= to; s++ {
 		b, truth := sample.Make(s, trips)
 		if err := b.Prepare(); err != nil {
@@ -167,6 +168,24 @@ func trial(from, to uint64, trips int) error {
 		}
 		fmt.Printf("%4d  %6d  %6d  %7d  %4.0f%%  %5.0f%%  %5.0f%%  %.3f  %.3f          %.0f%% / %.0f%%\n", s, a.TestClaims, a.TestDenied, a.Model.Flagged, a.Model.Precision*100, a.Model.Recall*100,
 			100*float64(a.ReasonRight)/float64(max(a.Model.Caught, 1)), a.AUC, a.RankingOfTruth(b, truth), a.Checklist.Precision*100, a.Checklist.Recall*100)
+		for i, v := range []float64{a.Model.Precision, a.Model.Recall, float64(a.ReasonRight) / float64(max(a.Model.Caught, 1)), a.AUC, a.Checklist.Precision, a.Checklist.Recall, a.ChecklistAUC} {
+			sum[i] += v
+		}
+		for _, x := range b.Agencies {
+			n, err := learning.MeasureNewAgency(b, learning.AddDays(b.AsOf, -140), x.AgencyID)
+			if err != nil {
+				return err
+			}
+			for i, v := range []float64{n.Model.Precision, n.Model.Recall, float64(n.ReasonRight) / float64(max(n.Model.Caught, 1)), n.AUC, n.Checklist.Precision, n.Checklist.Recall, n.ChecklistAUC} {
+				fresh[i] += v / float64(len(b.Agencies))
+			}
+		}
+	}
+	for name, v := range map[string][7]float64{"average": sum, "an agency it never saw, average": fresh} {
+		for i := range v {
+			v[i] /= float64(to - from + 1)
+		}
+		fmt.Printf("%s: right %.1f%%, caught %.1f%%, reason %.1f%%, AUC %.3f. Checklist: right %.1f%%, caught %.1f%%, AUC %.3f\n", name, v[0]*100, v[1]*100, v[2]*100, v[3], v[4]*100, v[5]*100, v[6])
 	}
 	return nil
 }

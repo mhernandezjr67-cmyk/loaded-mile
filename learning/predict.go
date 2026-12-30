@@ -340,7 +340,7 @@ func (m *Model) because(b *Book, c *Claim, x []int, reason string) []string {
 	})
 	out := []string{}
 	for _, f := range fields {
-		if s := b.words(f, c); s != "" && len(out) < 3 {
+		if s := b.words(f, c); s != "" && len(out) < 3 && !oneOf(s, out...) {
 			out = append(out, s)
 		}
 	}

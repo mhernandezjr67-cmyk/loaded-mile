@@ -502,7 +502,7 @@ func (b *Book) propose(agency, topic string, all, learn []habit, cs []cond) *Rul
 	r.Replay = b.replay(r, all)
 	if f := r.Replay.Followed; f.Answered >= minResults && f.rate() >= badEnough {
 		r.Status = Withheld
-		r.Why = fmt.Sprintf("Billers do this every time, but %d of %d claims were denied or too late. The habit needs a person's look, not a rule.", f.Bad, f.Answered)
+		r.Why = fmt.Sprintf("Billers nearly always do this, but %d of %d claims were denied or too late. The habit needs a person's look, not a rule.", f.Bad, f.Answered)
 	}
 	return r
 }

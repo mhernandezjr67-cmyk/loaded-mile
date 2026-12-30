@@ -12,7 +12,7 @@ import (
 	"math/rand/v2"
 	"sort"
 
-	"loadedmile/demo/learning"
+	"loadedmile/learning"
 )
 
 const (

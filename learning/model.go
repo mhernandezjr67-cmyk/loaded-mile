@@ -55,7 +55,7 @@ type Payer struct {
 type Trip struct {
 	TripID               string  `json:"trip_id"`
 	AgencyID             string  `json:"agency_id"`
-	ServiceDate          string  `json:"service_date"`
+	ServiceDate          string  `json:"date_of_service"`
 	PayerID              string  `json:"payer_id"`
 	BaseCode             string  `json:"base_code"`
 	Origin               string  `json:"origin"`

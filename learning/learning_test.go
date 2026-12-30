@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	. "loadedmile/demo/learning"
-	"loadedmile/demo/learning/sample"
+	. "loadedmile/learning"
+	"loadedmile/learning/sample"
 )
 
 func book(t *testing.T, seed uint64, trips int) (*Book, map[string]float64) {
@@ -242,6 +242,34 @@ func cut(b *Book) *Book {
 		panic(err)
 	}
 	return &n
+}
+
+func TestPredictionsExplainThemselves(t *testing.T) {
+	b, _ := book(t, 1, 9000)
+	m, err := Train(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := m.Predict(b)
+	sent := map[string]bool{}
+	for _, c := range b.Claims {
+		sent[c.ClaimID] = c.SentOn != nil
+	}
+	for _, x := range out.Claims {
+		seen := map[string]bool{}
+		for _, w := range x.Because {
+			if seen[w] {
+				t.Errorf("claim %s gives the same reason twice: %s", x.ClaimID, w)
+			}
+			seen[w] = true
+		}
+		if sent[x.ClaimID] {
+			t.Errorf("claim %s was already sent", x.ClaimID)
+		}
+		if x.Flagged && (len(x.Because) == 0 || x.Fix == "" || x.ReasonWords == "") {
+			t.Errorf("claim %s is flagged without a reason", x.ClaimID)
+		}
+	}
 }
 
 func TestTooLittleHistory(t *testing.T) {
