@@ -1,0 +1,10 @@
+{{define "main"}}{{$p := .}}<h1>Waiting for a person</h1>
+{{if not .Work}}<p>Nothing is waiting. Everything else runs by itself.</p>{{end}}
+<ul class="work">{{range .Work}}<li>
+<div><b>{{if eq .Kind "approval:write_off"}}Write off {{money .Cents}}{{else if eq .Kind "approval:refund"}}Refund {{money .Cents}}{{else if eq .Kind "approval:collections"}}Send {{money .Cents}} to collections{{else if eq .Kind "insurance"}}Patient added insurance{{else if eq .Kind "help"}}Asked for help paying{{else if eq .Kind "dispute"}}Disputes the bill{{else if eq .Kind "bankruptcy"}}Bankruptcy{{else if eq .Kind "death"}}Patient has died{{else if eq .Kind "needs_review"}}Check before billing{{else}}Payer silent for 45 days{{end}}</b>
+<br><a href="/staff/{{$p.Agency.ID}}/trip/{{.TripID}}">{{.TripID}}</a> · {{.Name}} · since {{iso .Since}}{{if .Text}}{{if ne .Kind "insurance"}}<br>{{.Text}}{{end}}{{end}}</div>
+{{if starts .Kind "approval:"}}{{if ne $p.Who.Role "approver"}}<p class="quiet">Waiting for an approver.</p>{{else if eq .AskedBy $p.Who.ID}}<p class="quiet">You asked for this, so someone else must decide.</p>{{else}}
+<form method="post" action="/staff/{{$p.Agency.ID}}/decide/{{.ID}}"><label>Note (optional)<input name="words" maxlength="1000"></label>
+<button name="answer" value="approve">Approve</button> <button class="second" name="answer" value="decline">Decline</button></form>{{end}}
+{{else}}<a class="button second" href="/staff/{{$p.Agency.ID}}/trip/{{.TripID}}">Open</a>{{end}}
+</li>{{end}}</ul>{{end}}

@@ -1,0 +1,11 @@
+{{define "title"}}{{t .L "plan.title"}}{{end}}
+{{define "main"}}{{$p := .}}
+<h1>{{t .L "plan.title"}}</h1>
+{{if .V.A.Paused}}<p>{{t .L "err.paused"}}</p>{{else if .V.A.Plan}}<p>{{t .L "plan.exists"}}</p>
+{{else if not .V.Offers}}<p>{{t .L "plan.none"}}</p><p><a href="/bill/help">{{t .L "do.help"}}</a></p>{{else}}
+<p>{{t .L "plan.lead"}}</p>
+<form method="post"><fieldset><legend class="skip">{{t .L "plan.title"}}</legend>
+{{range .V.Offers}}<label class="pick tall"><input type="radio" name="months" value="{{.Months}}" required><span><b>{{t $p.L "plan.offer" (money .MonthlyCents) .Months}}</b><br><span class="quiet">{{t $p.L "plan.first" (day $p.L .FirstDue)}}{{if ne .LastCents .MonthlyCents}}<br>{{t $p.L "plan.last" (money .LastCents)}}{{end}}</span></span></label>{{end}}</fieldset>
+<p class="hint">{{t .L "plan.terms" (money .V.A.Balance)}}</p>
+<button>{{t .L "plan.go"}}</button></form>{{end}}
+{{end}}

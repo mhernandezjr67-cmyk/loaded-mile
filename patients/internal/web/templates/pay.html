@@ -1,0 +1,14 @@
+{{define "title"}}{{t .L "pay.title"}}{{end}}
+{{define "main"}}
+<h1>{{t .L "pay.title"}}</h1>
+{{if .V.A.Paused}}<p>{{t .L "err.paused"}}</p>{{else if le .V.A.Balance 0}}<p>{{t .L "err.nothing_owed"}}</p>{{else}}
+<p class="note">{{t .L "pay.note"}}</p>
+<form method="post"><input type="hidden" name="once" value="{{.Once}}">
+<label for="amount">{{t .L "pay.amount"}}</label>
+<p class="hint" id="ah">{{t .L "pay.hint" (money .V.A.Balance)}}</p>
+<div class="money"><span aria-hidden="true">$</span><input id="amount" name="amount" inputmode="decimal" autocomplete="off" required aria-describedby="ah" value="{{with .F.Get "amount"}}{{.}}{{else}}{{if $.V.A.Plan}}{{plain $.V.A.Plan.Next.Left}}{{else}}{{plain $.V.A.Balance}}{{end}}{{end}}"></div>
+<fieldset><legend>{{t .L "pay.card"}}</legend>
+<label class="pick"><input type="radio" name="card" value="test_ok" checked>{{t .L "pay.ok"}}</label>
+<label class="pick"><input type="radio" name="card" value="test_declined">{{t .L "pay.no"}}</label></fieldset>
+<button>{{t .L "pay.go"}}</button></form>{{end}}
+{{end}}

@@ -1,0 +1,5 @@
+{{define "main"}}<h1>Staff sign in</h1>
+<form method="post"><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="username" value="{{.Email}}">
+<label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password">
+<label for="code">Six-digit code from your authenticator app</label><input id="code" name="code" inputmode="numeric" required maxlength="6" autocomplete="one-time-code">
+<button>Sign in</button></form>{{end}}

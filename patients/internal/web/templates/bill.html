@@ -1,0 +1,41 @@
+{{define "main"}}{{$l := .L}}{{$a := .V.A}}
+<h1>{{t .L "bill.title"}}</h1>
+<p class="quiet">{{t .L "bill.trip" (day .L $a.ServiceDate)}}<br>{{t .L "bill.for" $a.PatientName}}<br>{{t .L "bill.number" $a.TripID}}</p>
+{{if $a.Paused}}
+<section class="hold"><h2>{{t .L "hold.title"}}</h2>
+{{range $a.Pauses}}<p>{{t $l (printf "hold.%s" .Reason)}}</p>{{end}}
+{{if not ($a.PausedFor "death")}}<p><strong>{{t .L "hold.lead"}}</strong></p>{{end}}</section>
+{{end}}
+{{if gt $a.Balance 0}}
+{{if not $a.Paused}}
+<section class="owe"><p>{{t .L "bill.owe"}}</p><p class="big">{{money $a.Balance}}</p>
+{{if $a.Plan}}{{with $a.Plan.Next}}<p>{{t $l "plan.next" (money .Left) (day $l .DueOn)}}</p>{{end}}
+{{else if eq $a.Status "collections"}}<p>{{t .L "bill.collections"}}</p>
+{{else if $a.DueOn}}<p>{{t .L "bill.due" (day .L $a.DueOn)}}</p>{{else}}<p>{{t .L "bill.nodue"}}</p>{{end}}
+<a class="button" href="/bill/pay">{{t .L "do.pay"}}</a></section>
+{{end}}
+{{else if not $a.Paused}}
+<section class="owe"><p class="mid">{{t .L "bill.zero"}}</p>{{if and (lt $a.Balance 0) (gt $a.Paid 0)}}<p>{{t .L "bill.credit" (money $a.Credit)}}</p>{{end}}</section>
+{{end}}
+<nav class="choices" aria-label="{{t .L "menu"}}">
+{{if not ($a.PausedFor "death")}}
+<a href="/bill/insurance"><b>{{t .L "do.insurance"}}</b><span>{{t .L "do.insurance.sub"}}</span></a>
+{{if .V.Offers}}<a href="/bill/plan"><b>{{t .L "do.plan"}}</b><span>{{t .L "do.plan.sub"}}</span></a>{{end}}
+{{if and (gt $a.Balance 0) (not ($a.PausedFor "help_request"))}}<a href="/bill/help"><b>{{t .L "do.help"}}</b><span>{{t .L "do.help.sub"}}</span></a>{{end}}
+{{if not ($a.PausedFor "dispute")}}<a href="/bill/dispute"><b>{{t .L "do.dispute"}}</b><span>{{t .L "do.dispute.sub"}}</span></a>{{end}}
+<a href="/bill/tell"><b>{{t .L "do.tell"}}</b><span>{{t .L "do.tell.sub"}}</span></a>
+{{end}}
+<a href="/bill/contact"><b>{{t .L "do.contact"}}</b><span>{{t .L "do.contact.sub"}}</span></a>
+<a href="/rights"><b>{{t .L "do.rights"}}</b><span>{{t .L "do.rights.sub"}}</span></a>
+</nav>
+{{if $a.Plan}}<section><h2>{{t .L "plan.yours"}}</h2><table>
+{{range $a.Plan.Items}}<tr><th scope="row">{{t $l "plan.row" .Number}}<br><span class="quiet">{{day $l .DueOn}}</span></th><td>{{money .AmountCents}}{{if eq .Left 0}}<br><span class="quiet">{{t $l "plan.paid"}}</span>{{end}}</td></tr>{{end}}
+</table></section>{{end}}
+{{if or (gt $a.Billable 0) (gt $a.Paid 0)}}<section><h2>{{t .L "bill.how"}}</h2><table>
+{{range $a.Math}}<tr{{if .Sum}} class="sum"{{end}}><th scope="row">{{t $l .Key}}</th><td>{{money .Cents}}</td></tr>{{end}}</table></section>{{end}}
+<section><h2>{{t .L "bill.each"}}</h2><table>
+{{range $a.Source.Lines}}<tr><th scope="row">{{if and (eq $l "es") .Spanish}}{{.Spanish}}{{else}}{{.Description}}{{end}} ({{.Code}})<br><span class="quiet">{{t $l "bill.qty" .Quantity}}</span></th><td>{{money .ChargeCents}}</td></tr>{{end}}
+</table></section>
+<section><h2>{{t .L "bill.letters"}}</h2>
+{{if .V.Letters}}<ul>{{range .V.Letters}}<li><a href="/bill/letter/{{.ID}}">{{t $l "bill.letter" .Subject (day $l .CreatedOn)}}</a></li>{{end}}</ul>{{else}}<p>{{t .L "contact.none"}}</p>{{end}}</section>
+{{end}}

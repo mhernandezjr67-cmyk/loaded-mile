@@ -1,0 +1,36 @@
+{{define "letter"}}<!doctype html>
+<html lang="{{.L}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{t .L (printf "letter.subject.%s" .Page)}}</title>
+<style>
+body{font:12pt/1.5 "Atkinson Hyperlegible Next","Segoe UI",system-ui,sans-serif;color:#14181d;background:#fff;max-width:42rem;margin:0 auto;padding:1.5rem}
+h1{font-size:20pt;line-height:1.2;margin:1.5rem 0 .5rem}h2{font-size:14pt;margin:1.5rem 0 .25rem}
+.to{margin:2rem 0}.to div:first-child{font-weight:700}
+.owe{border:2px solid #0b48a0;border-radius:8px;padding:1rem;margin:1rem 0;display:flex;flex-wrap:wrap;gap:.5rem 2.5rem}
+.owe b{display:block;font-size:20pt;line-height:1.2}
+table{width:100%;border-collapse:collapse}td,th{padding:.35rem 0;border-bottom:1px solid #dddfe0;text-align:left;font-weight:400;vertical-align:top}
+td:last-child{text-align:right;white-space:nowrap;padding-left:1rem}tr.sum th,tr.sum td{font-weight:700;border:0}
+li{margin:.3rem 0}.final{border-left:4px solid #b93a08;padding-left:1rem}.code{font-size:16pt;font-weight:700;letter-spacing:.06em}
+@media print{body{padding:0}@page{margin:.75in}}
+</style></head><body>
+<header><strong>{{.Agency.Name}}</strong><br>{{range lines .Agency.Address}}{{.}}<br>{{end}}{{.Agency.Phone}}</header>
+<div class="to"><div>{{.To}}</div>{{range lines .A.Address.String}}<div>{{.}}</div>{{end}}</div>
+<p>{{t .L "letter.date" (day .L .Today)}}<br>{{t .L "bill.for" .A.PatientName}}<br>{{t .L "bill.number" .A.TripID}}<br>{{t .L "bill.trip" (day .L .A.ServiceDate)}}</p>
+<h1>{{t .L (printf "letter.subject.%s" .Page)}}</h1>
+{{if eq .Page "statement"}}
+{{if .Final}}<p class="final">{{t .L "letter.final"}}</p>{{end}}
+<div class="owe"><div>{{t .L "bill.owe"}}<b>{{money .A.Balance}}</b></div><div>{{t .L "letter.due"}}<b>{{day .L .A.DueOn}}</b></div></div>
+{{if eq .A.BillTo "estate"}}<p>{{t .L "letter.estate_note"}}</p>{{end}}
+<h2>{{t .L "bill.how"}}</h2>
+<table>{{$l := .L}}{{range .A.Source.Lines}}<tr><th scope="row">{{if and (eq $l "es") .Spanish}}{{.Spanish}}{{else}}{{.Description}}{{end}} ({{.Code}})<br>{{t $l "bill.qty" .Quantity}}</th><td>{{money .ChargeCents}}</td></tr>{{end}}
+{{range .A.Math}}<tr{{if .Sum}} class="sum"{{end}}><th scope="row">{{t $l .Key}}</th><td>{{money .Cents}}</td></tr>{{end}}</table>
+<h2>{{t .L "letter.choices"}}</h2>
+<ul><li>{{t .L "letter.c1"}}</li><li>{{t .L "letter.c2"}}</li><li>{{t .L "letter.c3"}}</li><li>{{t .L "letter.c4"}}</li><li>{{t .L "letter.c5"}}</li></ul>
+{{else if eq .Page "plan_due"}}<p>{{t .L "letter.plan_due" .Number .Of (money .Left) (day .L .Due)}}</p>
+{{else if eq .Page "plan_late"}}<p>{{t .L "letter.plan_late" .Number .Of (money .Left) (day .L .Due)}}</p>
+{{else}}{{if eq .Page "helped"}}<p>{{t .L "letter.helped" (money .Off)}}</p>{{else}}<p>{{t .L "letter.answer"}}</p>{{end}}
+<blockquote>{{range lines .Words}}{{.}}<br>{{end}}</blockquote>
+{{if eq .Page "helped"}}<p>{{t .L "letter.now"}} <strong>{{if gt .A.Balance 0}}{{money .A.Balance}}{{else}}$0.00{{end}}</strong></p>{{end}}<p>{{t .L "letter.answer_after"}}</p>{{end}}
+<p>{{t .L "letter.go"}} <strong>{{.Site}}</strong> {{t .L "letter.orcall" .Agency.Phone}}.<br>{{t .L "letter.code"}}: <span class="code">{{code .A.Code}}</span></p>
+<p>{{t .L "letter.language" .Agency.Phone}}</p>
+<p><small>{{t .L "test"}}</small></p>
+</body></html>{{end}}

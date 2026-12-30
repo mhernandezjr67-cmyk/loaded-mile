@@ -1,0 +1,10 @@
+{{define "title"}}{{t .L "tell.title"}}{{end}}
+{{define "main"}}
+<h1>{{t .L "tell.title"}}</h1><p>{{t .L "tell.lead"}}</p>
+<form method="post"><fieldset><legend>{{t .L "tell.what"}}</legend>
+<label class="pick"><input type="radio" name="what" value="bankruptcy" required{{if eq "bankruptcy" (.F.Get "what")}} checked{{end}}>{{t .L "tell.bankruptcy"}}</label>
+<label class="pick"><input type="radio" name="what" value="death"{{if eq "death" (.F.Get "what")}} checked{{end}}>{{t .L "tell.death"}}</label></fieldset>
+<label for="date">{{t .L "tell.date"}}</label><input id="date" name="date" type="date" required value="{{.F.Get "date"}}">
+<label for="more">{{t .L "tell.more"}} ({{t .L "optional"}})</label><textarea id="more" name="more" rows="3" maxlength="500">{{.F.Get "more"}}</textarea>
+<button>{{t .L "tell.go"}}</button></form>
+{{end}}

@@ -1,0 +1,11 @@
+{{define "title"}}{{t .L "con.title"}}{{end}}
+{{define "main"}}
+<h1>{{t .L "con.title"}}</h1><p>{{t .L "con.lead"}}</p>
+<form method="post">
+{{if .V.A.Email}}<label class="pick"><input type="checkbox" name="email"{{if .V.A.EmailOK}} checked{{end}}>{{t .L "con.email" .V.A.Email}}</label>{{end}}
+{{if .V.A.Phone}}<label class="pick"><input type="checkbox" name="text"{{if .V.A.TextOK}} checked{{end}}>{{t .L "con.text" .V.A.Phone}}</label>{{end}}
+<fieldset><legend>{{t .L "con.lang"}}</legend>
+<label class="pick"><input type="radio" name="language" value="en"{{if eq .V.A.Language "en"}} checked{{end}}><span lang="en">English</span></label>
+<label class="pick"><input type="radio" name="language" value="es"{{if eq .V.A.Language "es"}} checked{{end}}><span lang="es">Español</span></label></fieldset>
+<button>{{t .L "con.go"}}</button></form>
+{{end}}

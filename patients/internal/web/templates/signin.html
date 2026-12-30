@@ -1,0 +1,14 @@
+{{define "title"}}{{t .L "in.title"}}{{end}}
+{{define "main"}}
+<h1>{{t .L "in.title"}}</h1>
+<p>{{t .L "in.lead"}}</p>
+<form method="post" action="/">
+<label for="code">{{t .L "in.code"}}</label>
+<input id="code" name="code" class="code" value="{{.F.Get "code"}}" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20">
+<label for="birth">{{t .L "in.birth"}}</label>
+<input id="birth" name="birth" type="date" value="{{.F.Get "birth"}}" required>
+<button>{{t .L "in.go"}}</button>
+</form>
+<p class="quiet">{{t .L "in.lost"}}</p>
+<p><a href="/rights">{{t .L "do.rights"}}</a></p>
+{{end}}

@@ -1,0 +1,6 @@
+{{define "title"}}{{t .L "rights.title"}}{{end}}
+{{define "main"}}{{$l := .L}}
+<h1>{{t .L "rights.title"}}</h1><p>{{t .L "rights.lead"}}</p>
+<ul class="rights">{{range .Rights}}{{$w := law .}}<li>{{t $l (printf "rights.%s" .)}}<br><a class="quiet" href="{{$w.URL}}" rel="noreferrer">{{t $l "rights.source"}}: {{$w.Cite}}</a></li>{{end}}</ul>
+<p>{{t .L "rights.free"}}</p>
+{{end}}

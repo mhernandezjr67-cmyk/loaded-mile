@@ -1,0 +1,22 @@
+{{define "title"}}{{t .L "ins.title"}}{{end}}
+{{define "main"}}{{$p := .}}
+<h1>{{t .L "ins.title"}}</h1>
+<p>{{t .L "ins.lead" (day .L .V.A.ServiceDate)}}</p>
+{{if .V.A.PausedFor "insurance_added"}}<p class="note">{{t .L "ins.again"}}</p>{{end}}
+<form method="post">
+<fieldset><legend>{{t .L "ins.kind"}}</legend>
+{{range list "commercial" "medicare" "medicare_advantage" "medicaid" "va" "workers_comp" "other"}}<label class="pick"><input type="radio" name="kind" value="{{.}}" required{{if eq . ($p.F.Get "kind")}} checked{{end}}>{{t $p.L (printf "ins.%s" .)}}</label>{{end}}</fieldset>
+<label for="payer">{{t .L "ins.payer"}}</label><input id="payer" name="payer" required maxlength="100" value="{{.F.Get "payer"}}">
+<label for="member">{{t .L "ins.member"}}</label><input id="member" name="member" required maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" value="{{.F.Get "member"}}">
+<label for="group">{{t .L "ins.group"}} ({{t .L "optional"}})</label><input id="group" name="group" maxlength="40" autocomplete="off" value="{{.F.Get "group"}}">
+<fieldset><legend>{{t .L "ins.who"}}</legend>
+<label class="pick"><input type="radio" name="who" value="self" required{{if eq "self" (.F.Get "who")}} checked{{end}}>{{t .L "ins.self"}}</label>
+<label class="pick"><input type="radio" name="who" value="spouse"{{if eq "spouse" (.F.Get "who")}} checked{{end}}>{{t .L "ins.spouse"}}</label>
+<label class="pick"><input type="radio" name="who" value="child"{{if eq "child" (.F.Get "who")}} checked{{end}}>{{t .L "ins.child"}}</label>
+<label class="pick"><input type="radio" name="who" value="other"{{if eq "other" (.F.Get "who")}} checked{{end}}>{{t .L "ins.otherwho"}}</label></fieldset>
+<p class="hint">{{t .L "ins.holderhint"}}</p>
+<label for="holder">{{t .L "ins.holder"}}</label><input id="holder" name="holder" maxlength="100" value="{{.F.Get "holder"}}">
+<label for="hb">{{t .L "ins.holderbirth"}}</label><input id="hb" name="holder_birth" type="date" value="{{.F.Get "holder_birth"}}">
+<label for="start">{{t .L "ins.start"}} ({{t .L "optional"}})</label><input id="start" name="start" type="date" value="{{.F.Get "start"}}">
+<button>{{t .L "ins.go"}}</button></form>
+{{end}}

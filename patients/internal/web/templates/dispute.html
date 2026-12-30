@@ -1,0 +1,8 @@
+{{define "title"}}{{t .L "dis.title"}}{{end}}
+{{define "main"}}{{$p := .}}
+<h1>{{t .L "dis.title"}}</h1><p>{{t .L "dis.lead"}}</p>
+<form method="post"><fieldset><legend>{{t .L "dis.what"}}</legend>
+{{range .Reasons}}<label class="pick"><input type="radio" name="reason" value="{{.}}" required{{if eq . ($p.F.Get "reason")}} checked{{end}}>{{t $p.L (printf "dis.%s" .)}}</label>{{end}}</fieldset>
+<label for="more">{{t .L "dis.more"}} ({{t .L "optional"}})</label><textarea id="more" name="more" rows="4" maxlength="2000">{{.F.Get "more"}}</textarea>
+<button>{{t .L "dis.go"}}</button></form>
+{{end}}

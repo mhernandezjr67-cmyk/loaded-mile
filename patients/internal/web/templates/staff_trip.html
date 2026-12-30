@@ -1,0 +1,47 @@
+{{define "main"}}{{$p := .}}{{$a := .H.Account}}{{$base := printf "/staff/%s/trip/%s" .Agency.ID $a.TripID}}
+<h1>Trip {{$a.TripID}}</h1>
+<p>{{$a.PatientName}} · born {{iso $a.BirthDate}} · trip on {{iso $a.ServiceDate}} · claim {{$a.ClaimID}}<br>
+Status: {{words $a.Status}}. Owes {{money $a.Balance}}. Paid {{money $a.Paid}}. Bill goes to: {{if eq $a.BillTo "guardian"}}{{$a.Guardian}}, parent or guardian{{else if eq $a.BillTo "estate"}}the estate, care of {{$a.EstateRep}}{{else}}the patient{{end}}.
+{{if $a.NextStatement}}<br>Next statement: {{day "en" $a.NextStatement}}.{{end}}</p>
+{{if eq $a.Language "es"}}<p class="note">This patient reads Spanish. Write answers to them in Spanish.</p>{{end}}
+{{if $a.Paused}}<section class="hold"><h2>Billing is paused</h2><ul>{{range $a.Pauses}}<li>{{words .Reason}}, since {{iso .OpenedOn}}{{if ne .Reason "insurance_added"}}{{with .Detail}}: {{.}}{{end}}{{end}}</li>{{end}}</ul></section>{{end}}
+{{range .Requests}}<section class="task">
+{{if eq .Kind "insurance"}}{{$f := fields .Body}}<h2>Patient added insurance</h2>
+<p>{{index $f "payer_name"}} ({{words (print (index $f "kind"))}}), member {{index $f "member_id"}}. The claim was sent back for filing. Billing starts again by itself when the answer comes in.</p>
+<details><summary>This insurance is no good</summary><form method="post" action="{{$base}}/answer"><input type="hidden" name="kind" value="insurance">
+<label>What to tell the patient<textarea name="words" rows="3" required></textarea></label><button>Tell the patient and restart billing</button></form></details>
+{{else if eq .Kind "help"}}{{$f := fields .Body}}<h2>Asked for help paying</h2>
+<p>{{index $f "household"}} in the home, about {{cents (index $f "yearly_income_cents")}} a year, which is {{index $f "poverty_percent"}}% of the federal poverty guideline.{{with index $f "situation"}}<br>“{{.}}”{{end}}</p>
+<p>Suggested: {{with index $f "suggested_percent"}}{{if .}}forgive {{.}}%{{else}}no discount{{end}}{{end}}. This is only a suggestion. Check the facts for this person and write down why.</p>
+<form method="post" action="{{$base}}/writeoff"><input type="hidden" name="kind" value="help"><label>Forgive how much<input name="amount" inputmode="decimal" value="{{plain $a.Balance}}" required></label>
+<label>Why (the patient sees this)<textarea name="words" rows="3" required></textarea></label><button>Ask an approver</button></form>
+<details><summary>Say no</summary><form method="post" action="{{$base}}/answer"><input type="hidden" name="kind" value="help"><label>What to tell the patient<textarea name="words" rows="3" required></textarea></label><button>Send answer and restart billing</button></form></details>
+{{else if eq .Kind "dispute"}}{{$f := fields .Body}}<h2>Disputes the bill</h2><p>{{words (print (index $f "reason"))}}{{with index $f "text"}}<br>“{{.}}”{{end}}</p>
+<form method="post" action="{{$base}}/writeoff"><input type="hidden" name="kind" value="dispute"><label>The patient is right. Take off<input name="amount" inputmode="decimal" value="{{plain $a.Balance}}" required></label>
+<label>Why (the patient sees this)<textarea name="words" rows="3" required></textarea></label><button>Ask an approver</button></form>
+<details><summary>The bill is right</summary><form method="post" action="{{$base}}/answer"><input type="hidden" name="kind" value="dispute"><label>Explain it to the patient<textarea name="words" rows="3" required></textarea></label><button>Send answer and restart billing</button></form></details>
+{{else if eq .Kind "needs_review"}}<h2>Check before billing</h2><p>{{.Text}}</p>
+<form method="post" action="{{$base}}/review"><label>The patient owes (0 means do not bill)<input name="amount" inputmode="decimal" value="0" required></label>
+<label>Parent or guardian, if the patient was under 18<input name="guardian" value="{{$a.Guardian}}"></label><label>Why<textarea name="words" rows="3" required></textarea></label><button>Save</button></form>
+{{else if eq .Kind "bankruptcy"}}<h2>Bankruptcy</h2><p>{{.Text}}</p>
+{{if gt $a.Balance 0}}<form method="post" action="{{$base}}/writeoff"><input type="hidden" name="kind" value="bankruptcy"><input type="hidden" name="amount" value="{{plain $a.Balance}}">
+<label>The debt was discharged. Case number and date<textarea name="words" rows="2" required></textarea></label><button>Ask to write off {{money $a.Balance}}</button></form>{{end}}
+<details><summary>The case was dismissed</summary><form method="post" action="{{$base}}/dismissed"><label>Case number and date<textarea name="words" rows="2" required></textarea></label><button>Restart billing</button></form></details>
+{{else if eq .Kind "death"}}<h2>Patient has died</h2><p>{{.Text}}</p><p>Never ask family to pay. Bill the estate, or write it off.</p>
+{{if gt $a.Balance 0}}<form method="post" action="{{$base}}/writeoff"><input type="hidden" name="kind" value="death"><input type="hidden" name="amount" value="{{plain $a.Balance}}">
+<label>There is no estate to bill. What you found<textarea name="words" rows="2" required></textarea></label><button>Ask to write off {{money $a.Balance}}</button></form>{{end}}
+<details><summary>There is an estate</summary><form method="post" action="{{$base}}/estate"><label>Executor or administrator<input name="rep" required></label><label>Street<input name="line1" required></label><label>Unit<input name="line2"></label>
+<label>City<input name="city" required></label><label>State<input name="state" maxlength="2" required></label><label>ZIP<input name="zip" required></label><button>Bill the estate</button></form></details>
+{{else if starts .Kind "approval:"}}<h2>Waiting for approval</h2><p>{{words .Kind}} {{money .Cents}}: {{.Text}}</p><p><a href="/staff/{{$p.Agency.ID}}">Go to the list to decide</a></p>
+{{else}}<h2>The payer has not answered in 45 days</h2><p>{{.Text}} Call the payer. The bill stays paused until a new balance arrives.</p>{{end}}
+</section>{{end}}
+<section><h2>Why this amount</h2><p>Rule result: {{words .H.Decision.Action}}, {{money .H.Decision.BillableCents}}.</p>
+<ul>{{range .H.Decision.Notes}}<li>{{.}}</li>{{end}}{{range .H.Decision.Why}}{{$w := law .}}<li>{{$w.Says}} <a href="{{$w.URL}}" rel="noreferrer">{{$w.Cite}}</a></li>{{end}}</ul></section>
+<section><h2>Money</h2><table><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Amount</th></tr>{{range .H.Ledger}}<tr><td>{{iso .At}}</td><td>{{words .Kind}}{{with .Note}}: {{.}}{{end}}</td><td>{{money .Cents}}</td></tr>{{end}}</table></section>
+<section><h2>Pauses</h2>{{if .H.Pauses}}<table><tr><th scope="col">Reason</th><th scope="col">Open</th><th scope="col">Closed</th></tr>{{range .H.Pauses}}<tr><td>{{words .Reason}}</td><td>{{iso .Opened}}</td><td>{{if .Closed}}{{day "en" .Closed}}{{with .Outcome}}: {{.}}{{end}}{{else}}Still open{{end}}</td></tr>{{end}}</table>{{else}}<p>None.</p>{{end}}</section>
+<section><h2>Letters, emails and texts</h2>{{if .H.Messages}}<ul>{{range .H.Messages}}<li>{{iso .CreatedOn}}, {{.Channel}}, {{words .Kind}}, {{words .Status}}{{if eq .Channel "mail"}}: <a href="{{$base}}/letter/{{.ID}}">read it</a>{{end}}</li>{{end}}</ul>{{else}}<p>None yet.</p>{{end}}</section>
+<section><h2>Record a bankruptcy or a death</h2><details><summary>Open the form</summary><form method="post" action="{{$base}}/notice"><fieldset><legend>What happened</legend><label class="pick"><input type="radio" name="what" value="bankruptcy" required>Bankruptcy filed</label><label class="pick"><input type="radio" name="what" value="death">Patient died</label></fieldset>
+<label>Date<input type="date" name="date" required></label><label>Details<input name="words"></label><button>Save and pause all their trips</button></form></details></section>
+{{if gt $a.Balance 0}}<section><h2>Write off for another reason</h2><details><summary>Open the form</summary><form method="post" action="{{$base}}/writeoff"><label>Amount<input name="amount" inputmode="decimal" required></label><label>Why<textarea name="words" rows="2" required></textarea></label><button>Ask an approver</button></form></details></section>{{end}}
+<section><h2>Record of changes</h2><details><summary>Show {{len .H.Audit}}</summary><table>{{range .H.Audit}}<tr><td>{{stamp .At}}</td><td>{{.Action}}<br><span class="quiet">{{.Who}} {{.Detail}}</span></td></tr>{{end}}</table></details></section>
+{{end}}

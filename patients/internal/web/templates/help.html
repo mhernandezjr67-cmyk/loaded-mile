@@ -1,0 +1,10 @@
+{{define "title"}}{{t .L "help.title"}}{{end}}
+{{define "main"}}
+<h1>{{t .L "help.title"}}</h1><p>{{t .L "help.lead"}}</p>
+<form method="post">
+<label for="people">{{t .L "help.people"}}</label><input id="people" name="people" inputmode="numeric" required maxlength="2" value="{{.F.Get "people"}}">
+<label for="income">{{t .L "help.income"}}</label><p class="hint" id="ih">{{t .L "help.incomehint"}}</p>
+<div class="money"><span aria-hidden="true">$</span><input id="income" name="income" inputmode="decimal" required aria-describedby="ih" value="{{.F.Get "income"}}"></div>
+<label for="story">{{t .L "help.story"}} ({{t .L "optional"}})</label><textarea id="story" name="story" rows="4" maxlength="2000">{{.F.Get "story"}}</textarea>
+<button>{{t .L "help.go"}}</button></form>
+{{end}}

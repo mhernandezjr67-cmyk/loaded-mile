@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{{.L}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{block "title" .}}{{t .L "bill.title"}}{{end}}</title>
+<link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<a class="skip" href="#main">{{t .L "skip"}}</a>
+<p class="test">{{t .L "test"}}</p>
+<header class="top">
+<strong>{{if .V}}{{if .V.A}}{{.V.Agency.Name}}{{else}}{{t .L "in.title"}}{{end}}{{else}}{{t .L "in.title"}}{{end}}</strong>
+<a class="lang" lang="{{if eq .L "en"}}es{{else}}en{{end}}" href="{{.Path}}?lang={{if eq .L "en"}}es{{else}}en{{end}}{{with .F.Get "code"}}&amp;code={{.}}{{end}}">{{t .L "lang.other"}}</a>
+</header>
+<main id="main">
+{{if .Err}}<p class="note bad" role="alert">{{t .L .Err}}</p>{{end}}
+{{if .Done}}<p class="note good" role="status">{{t .L .Done}}</p>{{end}}
+{{block "main" .}}{{end}}
+</main>
+{{if .V}}<footer>
+{{if .V.A}}{{if ne .Name "bill"}}<p><a href="/bill">{{t .L "back"}}</a></p>{{end}}<p>{{t .L "call" .V.Agency.Phone}}</p>{{else}}<p><a href="/bill">{{t .L "back"}}</a></p>{{end}}
+<form method="post" action="/signout"><button class="link">{{t .L "signout"}}</button></form>
+</footer>{{end}}
+</body>
+</html>
