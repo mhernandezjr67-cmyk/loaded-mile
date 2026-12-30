@@ -127,8 +127,12 @@ type builder struct {
 // Build writes a whole set: trips.json, inbox/ and truth.json.
 func Build(dir, set string, n int, seed uint64) error {
 	recipes, theme := devRecipes(), looks
-	if set == "heldout" {
-		recipes, theme = heldoutRecipes(), heldoutLooks
+	if set == "second" {
+		recipes, theme = secondRecipes(), secondLooks
+	} else if set == "third" {
+		recipes, theme = thirdRecipes(), thirdLooks
+	} else if set != "first" {
+		return fmt.Errorf("there is no set %q; use first, second or third", set)
 	}
 	w := NewWorld(seed)
 	r := rand.New(rand.NewPCG(seed, 1))

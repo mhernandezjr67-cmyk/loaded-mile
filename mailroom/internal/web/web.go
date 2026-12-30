@@ -19,6 +19,7 @@ import (
 
 	"loadedmile/mailroom/internal/match"
 	"loadedmile/mailroom/internal/room"
+	"loadedmile/mailroom/internal/scan"
 )
 
 //go:embed index.html
@@ -52,6 +53,13 @@ func Handler(r *room.Room, host string) http.Handler {
 	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)
+	})
+	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		if err := scan.Ready(); err != nil {
+			send(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+			return
+		}
+		send(w, 200, map[string]bool{"ok": true})
 	})
 	m.HandleFunc("GET /api/documents", func(w http.ResponseWriter, q *http.Request) {
 		st := q.URL.Query().Get("status")

@@ -9,13 +9,14 @@ import (
 	"loadedmile/mailroom/internal/match"
 )
 
-// The held-out set. These layouts, words, date styles and type faces were
-// written after the reading rules were set on the first set, and the rules
-// were run on them once before anything was changed. README has both results.
+// The second set. These layouts, words, date styles and type faces were
+// written after the reading rules were set on the first set. The first run on
+// them is reported in README as it came out. The rules were then widened using
+// what went wrong, so this set no longer counts as unseen.
 
-var heldoutLooks = []look{{"go", "gob", 27, 0}, {"serif", "serifb", 29, 0}, {"narrow", "narrowb", 30, 0}, {"mono", "monob", 24, 0}, {"sans", "sansb", 26, 0}}
+var secondLooks = []look{{"go", "gob", 27, 0}, {"serif", "serifb", 29, 0}, {"narrow", "narrowb", 30, 0}, {"mono", "monob", 24, 0}, {"sans", "sansb", 26, 0}}
 
-func heldoutRecipes() []recipe {
+func secondRecipes() []recipe {
 	xy := []string{"X", "Y"}
 	return []recipe{
 		{"pcs", (*maker).pcs2, xy, []string{"plain", "unsigned", "plain", "plain", "stale", "plain", "undated"}},

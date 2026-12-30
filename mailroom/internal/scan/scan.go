@@ -201,12 +201,30 @@ func openTIFF(b []byte) ([]Page, error) {
 				if ratio := xr / yr; ratio > 0.2 && ratio < 5 {
 					h = int(float64(h) * ratio)
 				}
-				pages = append(pages, Page{Img: fitTo(img, w, h)})
+				pages = append(pages, Page{Img: lightPaper(fitTo(img, w, h))})
 			}
 		}
 		off = bo.Uint32(b[end:])
 	}
 	return pages, nil
+}
+
+// lightPaper turns a page the right way round when black and white came out
+// swapped. Fax files say which is which in more than one way, and some say it
+// wrongly. No paper is mostly ink.
+func lightPaper(g *image.Gray) *image.Gray {
+	dark := 0
+	for _, p := range g.Pix {
+		if p < 128 {
+			dark++
+		}
+	}
+	if dark*10 > len(g.Pix)*7 {
+		for i, p := range g.Pix {
+			g.Pix[i] = 255 - p
+		}
+	}
+	return g
 }
 
 // Run starts a local program with a time limit and no way to hang the mailroom.
@@ -222,6 +240,16 @@ func Run(ctx context.Context, stdin io.Reader, name string, args ...string) ([]b
 		return nil, fmt.Errorf("%s: %v: %s", name, err, firstLine(errb.String()))
 	}
 	return out.Bytes(), nil
+}
+
+// Ready says whether the programs that read pages are installed.
+func Ready() error {
+	for _, p := range []string{"tesseract", "pdftoppm", "pdftotext", "pdfimages", "pdfinfo"} {
+		if _, err := exec.LookPath(p); err != nil {
+			return fmt.Errorf("%s is not installed; see README.md", p)
+		}
+	}
+	return nil
 }
 
 func firstLine(s string) string {

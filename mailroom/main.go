@@ -8,7 +8,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"time"
@@ -26,7 +25,7 @@ const usage = `usage: mailroom <command> [flags]
   run      read every file in a folder        -in DIR -trips FILE -out DIR
   serve    the review screen, and reading a   -trips FILE -out DIR [-in DIR] [-addr 127.0.0.1:8787]
            folder as files are dropped in it
-  samples  make a set of made-up mail         -out DIR [-set dev|heldout] [-n 240] [-seed 1]
+  samples  make a set of made-up mail         -out DIR [-set first|second|third] [-n 240] [-seed 1]
   look     print what is read from one file   FILE
   score    hold a run against its answer key  -truth FILE -out DIR [-report FILE.json]
 `
@@ -43,7 +42,7 @@ func main() {
 	out := fs.String("out", "out", "output folder")
 	trips := fs.String("trips", "trips.json", "the trip list")
 	today := fs.String("today", time.Now().Format("2006-01-02"), "today's date, for drafts and late papers")
-	set := fs.String("set", "dev", "which sample set to make")
+	set := fs.String("set", "first", "which sample set to make")
 	n := fs.Int("n", 240, "how many documents to make")
 	addr := fs.String("addr", "127.0.0.1:8787", "where the review screen listens; this computer only")
 	seed := fs.Uint64("seed", 1, "sample seed")
@@ -79,10 +78,8 @@ func main() {
 }
 
 func open(out, trips, today string) (*room.Room, error) {
-	for _, p := range []string{"tesseract", "pdftoppm", "pdftotext", "pdfimages", "pdfinfo"} {
-		if _, err := exec.LookPath(p); err != nil {
-			return nil, fmt.Errorf("%s is not installed; see README.md", p)
-		}
+	if err := scan.Ready(); err != nil {
+		return nil, err
 	}
 	if _, err := time.Parse("2006-01-02", today); err != nil {
 		return nil, fmt.Errorf("-today must be YYYY-MM-DD")
