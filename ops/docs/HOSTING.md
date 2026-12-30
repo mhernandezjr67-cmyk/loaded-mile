@@ -34,9 +34,9 @@ For one billing company with up to about 25 agencies, 10,000 trips a month and 1
 
 | Item | Size | A month | Price from |
 |---|---|---|---|
-| Server (EC2) | t4g.large, 2 processors, 8 GB | $49 | Published price |
+| Server (EC2) | t4g.large, 2 processors, 8 GB | $49 | Price tracker |
 | Its disk (EBS) | 100 GB, encrypted | $8 | Estimate |
-| Database (RDS PostgreSQL) | db.t4g.medium with a standby in a second building | $94 | Published price |
+| Database (RDS PostgreSQL) | db.t4g.medium with a standby in a second building | $94 | Price tracker |
 | Database disk | 100 GB, kept twice | $23 | Estimate |
 | Load balancer and certificate | One, with public addresses | $30 | Estimate |
 | Backups away from the server (S3) | 300 GB, locked against deletion | $8 | Estimate |
