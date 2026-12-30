@@ -122,6 +122,7 @@ type Trip struct {
 	Flaws             []*Flaw
 	CopyOf            *Trip // the same call entered twice
 	pays              bool  // the patient pays a bill that is right
+	estate            bool  // the patient dies later in the year, so a person decides about old bills
 	seq               int
 	flawAt            map[string]*Flaw
 	Key               *Key
@@ -303,6 +304,7 @@ func (w *World) tripsFor(a *Agency, n int, spec agencySpec) []*Trip {
 			t.DiedBeforeLoading, t.DiedAfterLoading, t.Code = false, false, "A0433"
 			t.Procs, t.Meds = append(append([]string{}, t.Problem.adv...), "shock"), nil
 		}
+		t.estate = last[t.Patient].DiedBeforeLoading || last[t.Patient].DiedAfterLoading
 		w.finish(t, i, out)
 	}
 	return out
@@ -434,6 +436,7 @@ func (w *World) finish(t *Trip, i int, all []*Trip) {
 	if len(t.Covers) == 0 {
 		t.pays = d.N(100) < 9
 	}
+	t.pays = t.pays && !t.estate
 	if t.transported() {
 		w.papers(t, d)
 		w.plant(t, d, i, all)

@@ -96,3 +96,6 @@ func (w *World) Contracts(p *Payer, a *Agency) []Contract {
 	}
 	return []Contract{c}
 }
+
+// City is the town's name.
+func (t town) City() string { return t.city }

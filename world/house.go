@@ -43,11 +43,12 @@ type House struct {
 	control  int
 	serial   int
 
-	Lost     []string         // claim files that vanished
-	Got      map[string]int64 // money paid less money taken back, by trip and payer
+	Lost     []string                    // claim files that vanished
+	Got      map[string]int64            // money paid less money taken back, by trip and payer
+	First    map[string]string           // the day a payer first had a claim for a trip
+	sentOut  map[string]map[string]int64 // money by trip and payer, by the day its file was made
 	Refunded map[string]int64
-	Seen     map[string]bool // trips some payer has a claim for
-	Log      map[string]int  // what happened, counted
+	Log      map[string]int // what happened, counted
 }
 
 type account struct {
@@ -71,7 +72,7 @@ type account struct {
 // Open starts the outside world for one agency on a day.
 func (w *World) Open(agency, day string) *House {
 	h := &House{w: w, a: w.Agency(agency), Day: day, accounts: map[string]*account{}, byTrip: map[string][]*account{}, members: map[string][]*Trip{}, names: map[string]string{}, people: map[string]person{},
-		controls: map[string]bool{}, events: map[string][]func(){}, due: map[string][]remit{}, extra: map[string][]plb{}, hidden: map[string]*File{}, Got: map[string]int64{}, Refunded: map[string]int64{}, Seen: map[string]bool{}, Log: map[string]int{}, control: 100000, serial: 700000000}
+		controls: map[string]bool{}, events: map[string][]func(){}, due: map[string][]remit{}, extra: map[string][]plb{}, hidden: map[string]*File{}, Got: map[string]int64{}, First: map[string]string{}, sentOut: map[string]map[string]int64{}, Refunded: map[string]int64{}, Log: map[string]int{}, control: 100000, serial: 700000000}
 	know := func(p *Payer, member string, who person, t *Trip) {
 		member = strings.ReplaceAll(member, "-", "")
 		k := p.ClearingID + "|" + member
@@ -260,30 +261,37 @@ func (h *House) take(p *Payer, c *Filed) status {
 	return status{c, "A2:20:PR", false, ac.payerNo}
 }
 
-// match finds the ride a claim is about, the way a payer could: by member, day
-// and route.
+// match finds the ride a claim is about, the way a payer could: by member, day,
+// route and miles. It prefers a ride nobody has billed yet.
 func (h *House) match(p *Payer, c *Filed) *Trip {
-	var spare *Trip
+	var best *Trip
+	top := -1
 	for _, t := range h.members[p.ClearingID+"|"+c.Member+"|"+c.Day] {
 		if t.CopyOf != nil || !t.transported() {
 			continue
 		}
-		if spare == nil {
-			spare = t
+		n := 0
+		if len(c.Lines[0].Mods) > 0 && c.Lines[0].Mods[0] == t.route() {
+			n += 8
 		}
-		if len(c.Lines[0].Mods) == 0 || c.Lines[0].Mods[0] != t.route() {
-			continue
-		}
-		spare = t
 		taken := false
 		for _, ac := range h.byTrip[t.TripID+"|"+p.PayerID] {
 			taken = taken || ac.c.ClaimID != c.ClaimID
 		}
 		if !taken {
-			return t
+			n += 4
+		}
+		if len(c.Lines) > 1 && c.Lines[1].Tenths == t.billedMiles() {
+			n += 2
+		}
+		if c.Lines[0].Code == t.Code {
+			n++
+		}
+		if n > top {
+			best, top = t, n
 		}
 	}
-	return spare
+	return best
 }
 
 func (h *House) open(p *Payer, c *Filed, t *Trip) *account {
@@ -306,7 +314,9 @@ func (h *House) open(p *Payer, c *Filed, t *Trip) *account {
 	h.accounts[accountKey(c.ClaimID, p)] = ac
 	h.byTrip[t.TripID+"|"+p.PayerID] = append(mates, ac)
 	h.order = append(h.order, ac)
-	h.Seen[t.TripID] = true
+	if h.First[t.TripID+"|"+p.PayerID] == "" {
+		h.First[t.TripID+"|"+p.PayerID] = h.Day
+	}
 	h.Log["claims_accepted"]++
 	return ac
 }
@@ -386,7 +396,7 @@ func (h *House) decide(ac *account) {
 	ac.answered = h.Day
 	say := func(r remit, what string) { h.Log[what]++; h.later(ac, r) }
 	// Reasons to deny that are the biller's fault.
-	deadline := p.fileBy(t.Date)
+	deadline := p.FileBy(t.Date)
 	if len(c.Prior) > 0 {
 		deadline = AddDays(c.Day, 540)
 	}
@@ -422,6 +432,9 @@ func (h *House) decide(ac *account) {
 				weights = append(weights, x.weight)
 			}
 			x := wrongDenials[d.weigh(weights...)]
+			if ac.place > 0 {
+				x = wrongDenials[d.weigh(3, 0, 2)] // a later payer has fewer excuses
+			}
 			ac.denial = x.reason
 			say(deny(c, "CO", x.reason, x.remarks...), "denied_by_mistake")
 			return
@@ -461,7 +474,7 @@ func lowerBy(adjs []Adj, cut int64) []Adj {
 // settle pays the right amount and plans what follows from it.
 func (h *House) settle(ac *account, what string) {
 	r := h.right(ac, "")
-	ac.denial = ""
+	ac.denial, ac.answered = "", h.Day
 	if ac.p.Kind == "medicare" && ac.place == 0 && len(ac.t.Covers) > 1 && owed(r.lines) > 0 && h.roll("cross", ac.t.TripID).Chance(9200) {
 		r.passedTo, r.status = ac.t.Covers[1].Payer, "19"
 	}
@@ -580,7 +593,12 @@ func (h *House) pay(p *Payer) {
 		if ac == nil {
 			continue
 		}
-		h.Got[ac.t.TripID+"|"+p.PayerID] += r.paid()
+		k := ac.t.TripID + "|" + p.PayerID
+		h.Got[k] += r.paid()
+		if h.sentOut[k] == nil {
+			h.sentOut[k] = map[string]int64{}
+		}
+		h.sentOut[k][h.Day] += r.paid()
 		ac.paidOn = h.Day
 		if r.passedTo != nil && r.sign > 0 {
 			h.passOn(ac, r)
@@ -591,11 +609,34 @@ func (h *House) pay(p *Payer) {
 // passOn is Medicare forwarding a claim to the next payer by itself.
 func (h *House) passOn(ac *account, r remit) {
 	next := ac.t.Covers[1]
-	if h.accounts[accountKey(ac.c.ClaimID, next.Payer)] != nil {
-		return
-	}
 	c := *ac.c
 	c.Member, c.ClearingID, c.Prior = strings.ReplaceAll(next.Member, "-", ""), next.Payer.ClearingID, r.lines
+	mates := h.byTrip[ac.t.TripID+"|"+next.Payer.PayerID]
+	if len(mates) > 0 { // it has the claim already, so this only corrects what it knew
+		to := mates[len(mates)-1]
+		if to.answer == nil {
+			to.c.Prior = r.lines
+			return
+		}
+		right := *to.c
+		right.Prior = r.lines
+		h.on(AddDays(h.Day, 9), func() {
+			if to.answer == nil || to.denial != "" {
+				return
+			}
+			back := *to.answer
+			back.sign, back.status = -1, "22"
+			to.c = &right
+			now := h.right(to, "")
+			if total(now.lines) == total(to.answer.lines) {
+				return
+			}
+			h.due[next.Payer.PayerID] = append(h.due[next.Payer.PayerID], back)
+			h.Log["second_payer_corrected_itself"]++
+			h.later(to, now)
+		})
+		return
+	}
 	to := h.open(next.Payer, &c, ac.t)
 	h.Log["claims_passed_on"]++
 	if to.trick == "lost" && !to.tricked {
@@ -613,17 +654,21 @@ func (h *House) passOn(ac *account, r remit) {
 
 // ByHand files a claim on the payer's own web page: a claim the software could
 // not send, a corrected one, or one the payer lost.
-func (h *House) ByHand(c *Filed) bool {
+// It gives the payer's receipt number, or "".
+func (h *House) ByHand(c *Filed) string {
 	h.Log["claims_filed_by_hand"]++
 	p := h.clearing(c.ClearingID)
 	if p == nil {
-		return false
+		return ""
 	}
 	s := h.take(p, c)
 	if s.verdict == "" || s.refused && s.verdict == "A7:562:85" { // the person sees it at once and tries again
 		s = h.take(p, c)
 	}
-	return !s.refused && s.verdict != ""
+	if s.refused {
+		return ""
+	}
+	return s.payerNo
 }
 
 // Call asks a payer about a claim. The answers are lost, waiting, answered or unknown.
@@ -649,9 +694,9 @@ func (h *House) Dispute(claim, payerID string) bool {
 	if ac == nil || ac.answer == nil || strings.HasSuffix(ac.denial, "true") || ac.denial == "27" {
 		return false
 	}
-	was := *ac.answer
 	right := h.right(ac, "")
-	if total(was.lines) >= total(right.lines) {
+	settled := func() bool { return ac.denial == "" && total(ac.answer.lines) >= total(right.lines) }
+	if settled() {
 		return false
 	}
 	if ac.paidOn != "" && DaysBetween(ac.paidOn, h.Day) > ac.p.AppealDays {
@@ -660,7 +705,7 @@ func (h *House) Dispute(claim, payerID string) bool {
 	}
 	days := h.roll("dispute", ac.t.TripID, payerID).Between(18, 55)
 	h.on(AddDays(h.Day, days), func() {
-		if ac.answer == nil || total(ac.answer.lines) >= total(right.lines) {
+		if ac.answer == nil || settled() {
 			return
 		}
 		if total(ac.answer.lines) > 0 {
@@ -700,6 +745,43 @@ func (h *House) Refund(claim, payerID string, cents int64) {
 	ac.twice = false
 	h.Got[ac.t.TripID+"|"+payerID] -= cents
 	h.Refunded[ac.t.TripID+"|"+payerID] += cents
+}
+
+// Standing says where a payer's part of a trip stands: never, lost, waiting,
+// denied, due (decided, not paid out yet) or paid. With a denial comes its reason.
+func (h *House) Standing(t *Trip, payerID string) (state, denial string) {
+	state = "never"
+	for _, ac := range h.byTrip[t.TripID+"|"+payerID] {
+		switch {
+		case ac.answer == nil:
+			state = ac.state
+		case total(ac.answer.lines) == 0 && ac.denial != "":
+			if state != "paid" {
+				state, denial = "denied", ac.denial
+			}
+		default:
+			if state = "paid"; ac.paidOn == "" || ac.paidOn < ac.answered {
+				state = "due"
+			}
+		}
+	}
+	return
+}
+
+// InTransit is money already counted as paid whose file cannot have arrived by a day.
+func (h *House) InTransit(t *Trip, payerID, day string) int64 {
+	return h.sentOut[t.TripID+"|"+payerID][day]
+}
+
+// PayerErred says whether some payer handles this trip wrongly, so that a
+// person is needed however good the software is.
+func (w *World) PayerErred(t *Trip) bool {
+	for _, c := range t.Covers {
+		if x := w.trick(t, c.Payer); x != "" && x != "double" {
+			return true
+		}
+	}
+	return false
 }
 
 // About names the ride behind a claim number, for the scorekeeper only.

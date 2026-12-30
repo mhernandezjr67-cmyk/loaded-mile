@@ -18,7 +18,7 @@ func (o *office) openPayments() {
 	in := &payments.Input{Policy: &payments.Policy{UnderpaymentToleranceCents: 1, DepositWaitDays: 5}, Approvers: []payments.Approver{{Person: "Sample Manager", May: []string{"appeal", "refund", "write_off"}}}}
 	in.Agencies = []payments.Agency{{AgencyID: o.id, Name: o.a.Name, PayeeIDs: []string{o.a.NPI}, ChargesCents: o.a.Prices}}
 	for _, p := range o.w.Payers {
-		x := payments.Payer{PayerID: p.PayerID, Name: p.Name, Kind: p.Kind, RemitIDs: []string{p.RemitID}, PayDays: p.Lag[1] + 14, AppealDays: p.AppealDays, FilingDays: p.FilingDays, CorrectionDays: p.AppealDays, TakebackDisputeDays: p.DisputeDays, AcceptsReplacement: p.Replacement}
+		x := payments.Payer{PayerID: p.PayerID, Name: p.Name, Kind: p.Kind, RemitIDs: []string{p.RemitID}, PayDays: p.Lag[1] + 21, AppealDays: p.AppealDays, FilingDays: p.FilingDays, CorrectionDays: p.AppealDays, TakebackDisputeDays: p.DisputeDays, AcceptsReplacement: p.Replacement}
 		if k := kindInPayments[p.Kind]; k != "" {
 			x.Kind = k
 		}
@@ -152,6 +152,7 @@ func (o *office) selfPay(f *file) {
 	if !f.t.Key.Payable {
 		return
 	}
+	f.firstSent = o.day
 	f.state, f.claimID, f.sentOn = "sent", "SELF"+strings.ReplaceAll(f.t.TripID[3:], "-", ""), o.day
 	lines := append([]world.Line{}, f.t.Key.Lines...)
 	for i := range lines {
@@ -287,10 +288,17 @@ func (o *office) work(out *payments.Output) {
 	for _, m := range out.Missing {
 		o.missing(m)
 	}
+	denied := map[string]bool{}
+	for _, d := range out.Denials {
+		denied[d.ClaimID+"|"+d.PayerID] = true
+	}
 	for _, t := range out.Takebacks {
-		if o.once("takeback", t.TakebackID) && t.Kind == "withheld_without_reversal" {
-			o.touch(o.trip(t.ClaimID), "looked_into_a_takeback")
+		if t.Kind == "duplicate_recovered" || !o.once("takeback", t.TakebackID) || denied[t.ClaimID+"|"+t.PayerID] {
+			continue // nothing to argue about, or it is already being worked as a denial
 		}
+		o.touch(o.trip(t.ClaimID), "argued_about_a_takeback")
+		t := t
+		o.after(7, func() { o.dispute(t.ClaimID, t.PayerID) })
 	}
 	for _, x := range out.Exceptions {
 		if !o.once("exception", x.Code, x.Trace, x.ClaimID, x.ClaimRef, x.FileName) {
@@ -312,8 +320,23 @@ func (o *office) work(out *payments.Output) {
 	for _, s := range out.Statements {
 		o.statement(s)
 	}
+	why := map[string]string{}
+	for _, n := range out.NotBilled {
+		if !n.Final && why[n.ClaimID] == "" {
+			why[n.ClaimID] = n.Rule
+		}
+	}
 	for _, c := range out.Claims {
-		if c.Next == "person_review" && o.once("review", c.ClaimID) {
+		if c.Next != "person_review" {
+			delete(o.seen, c.ClaimID)
+			continue
+		}
+		if o.seen[c.ClaimID]++; o.seen[c.ClaimID] == 1 {
+			o.review[why[c.ClaimID]]++
+		}
+		// Most of these settle by themselves when a deposit lands, so a sensible
+		// person looks only at what is still there two weeks later.
+		if o.seen[c.ClaimID] == 2 && o.once("review", c.ClaimID) {
 			o.touch(o.trip(c.ClaimID), "decided_who_owes_the_rest")
 		}
 	}
@@ -456,12 +479,15 @@ func (o *office) statement(s payments.Statement) {
 	if s.AmountCents > k.PatientOwes-o.patientMoney[k.TripID] {
 		o.mistake("patient_billed_too_much", k.TripID)
 	}
-	if k.PatientPays == 0 || !o.once("patient pays", k.TripID) {
+	cents := s.AmountCents - o.paying[k.TripID]
+	if k.PatientPays == 0 || cents <= 0 {
 		return
 	}
-	days := world.Roll(o.w.Seed, "patient pays", k.TripID).Between(9, 70)
+	o.paying[k.TripID] += cents
+	days := world.Roll(o.w.Seed, "patient pays", k.TripID, s.StatementID).Between(9, 70)
 	o.after(days, func() {
-		o.patientMoney[k.TripID] += s.AmountCents
-		o.pay.PatientPayments = append(o.pay.PatientPayments, payments.PatientPayment{PatientPaymentID: "PP-" + k.TripID, ClaimID: s.ClaimID, Date: o.day, AmountCents: s.AmountCents})
+		o.paying[k.TripID] -= cents
+		o.patientMoney[k.TripID] += cents
+		o.pay.PatientPayments = append(o.pay.PatientPayments, payments.PatientPayment{PatientPaymentID: fmt.Sprintf("PP-%s-%d", k.TripID, len(o.pay.PatientPayments)), ClaimID: s.ClaimID, Date: o.day, AmountCents: cents})
 	})
 }

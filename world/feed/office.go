@@ -23,22 +23,23 @@ import (
 
 // office is one agency's billing office for the year.
 type office struct {
-	w      *world.World
-	h      *world.House
-	a      *world.Agency
-	id     string
-	day    string
-	tick   int
-	dir    string
-	agency engine.Agency
-	trips  []*file
-	byID   map[string]*file
-	byNo   map[string]*file // by claim number, and by the second payer's own
-	stores map[string]*month
-	names  []string // of stores, in the order they were opened
-	past   map[string][]engine.PriorClaim
-	later  []job
-	done   map[string]bool
+	w        *world.World
+	h        *world.House
+	a        *world.Agency
+	id       string
+	day      string
+	tick     int
+	dir      string
+	agency   engine.Agency
+	trips    []*file
+	byID     map[string]*file
+	byNo     map[string]*file // by claim number, and by the second payer's own
+	stores   map[string]*month
+	names    []string // of stores, in the order they were opened
+	past     map[string][]engine.PriorClaim
+	byHandNo map[string]bool
+	later    []job
+	done     map[string]bool
 
 	pay       *payments.Input
 	last      *payments.Output
@@ -58,7 +59,10 @@ type office struct {
 	spent    map[string]time.Duration
 
 	exceptions   map[string]int
-	calls        map[string]int // what payers said on the phone
+	calls        map[string]int   // what payers said on the phone
+	paying       map[string]int64 // patient checks in the mail
+	review       map[string]int   // claims the payments part wanted looked at, by its reason
+	seen         map[string]int   // how many runs in a row it asked
 	patientMoney map[string]int64
 	billed       map[string]int64
 }
@@ -82,6 +86,7 @@ type file struct {
 	claimID   string // the first payer's claim number
 	why       string // the last hold
 	sentOn    string
+	firstSent string
 	lastClaim *engine.Claim
 	numbers   map[string]string // the claim number each later payer knows
 }
@@ -152,7 +157,7 @@ func strict(v, into any) error {
 
 func newOffice(w *world.World, agency, dir string, keep func(kind, name, body string)) (*office, error) {
 	o := &office{w: w, id: agency, a: w.Agency(agency), h: w.Open(agency, fmt.Sprintf("%d-01-01", w.Year)), day: fmt.Sprintf("%d-01-01", w.Year), dir: dir, byID: map[string]*file{}, byNo: map[string]*file{}, stores: map[string]*month{},
-		past: map[string][]engine.PriorClaim{}, done: map[string]bool{}, touches: map[string]int{}, touched: map[string]map[string]int{}, why: map[string]int{}, example: map[string]string{}, wrong: map[string][]string{}, problems: map[string]int{}, money: map[string]int{}, folder: map[string]int{}, keep: keep, spent: map[string]time.Duration{}, exceptions: map[string]int{}, calls: map[string]int{}, patientMoney: map[string]int64{}, billed: map[string]int64{}}
+		past: map[string][]engine.PriorClaim{}, byHandNo: map[string]bool{}, done: map[string]bool{}, touches: map[string]int{}, touched: map[string]map[string]int{}, why: map[string]int{}, example: map[string]string{}, wrong: map[string][]string{}, problems: map[string]int{}, money: map[string]int{}, folder: map[string]int{}, keep: keep, spent: map[string]time.Duration{}, exceptions: map[string]int{}, calls: map[string]int{}, paying: map[string]int64{}, review: map[string]int{}, seen: map[string]int{}, patientMoney: map[string]int64{}, billed: map[string]int64{}}
 	if err := strict(w.GivenAgency(o.a), &o.agency); err != nil {
 		return nil, fmt.Errorf("the claims software does not read this agency: %w", err)
 	}
@@ -184,12 +189,18 @@ func (o *office) settle(f *file, kind string) {
 	f.settled[kind], f.in = true, nil
 }
 
+// drawer names the state file a trip's claims live in. The claims software
+// rewrites the whole file for every reply, so each holds only ten days of trips.
+func drawer(date string) string {
+	return date[:7] + string("abc"[min(2, (int(date[8]-'0')*10+int(date[9]-'0')-1)/10)])
+}
+
 func (o *office) store(f *file) (*month, error) {
-	name := f.t.Date[:7]
+	name := drawer(f.t.Date)
 	if m := o.stores[name]; m != nil {
 		return m, nil
 	}
-	st, err := flow.OpenStore(filepath.Join(o.dir, "claims", o.id+"-"+name+".json"))
+	st, err := flow.OpenStore(filepath.Join(o.dir, "claims-"+o.id, name+".json"))
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +217,7 @@ func (o *office) close() {
 	for _, m := range o.stores {
 		m.run.Store.Close()
 	}
-	os.RemoveAll(filepath.Join(o.dir, "claims"))
+	os.RemoveAll(filepath.Join(o.dir, "claims-"+o.id))
 }
 
 func (o *office) timed(what string, f func() error) error {
@@ -266,7 +277,7 @@ func (o *office) bill() error {
 				}
 				continue
 			}
-			k := f.t.Date[:7]
+			k := drawer(f.t.Date)
 			if groups[k] == nil {
 				order = append(order, k)
 			}
@@ -293,7 +304,7 @@ func (o *office) bill() error {
 				if key := member(p.MemberID); !asked[key] {
 					asked[key] = true
 					for _, h := range o.past[key] {
-						if string(h.DateOfService)[:7] != k {
+						if drawer(string(h.DateOfService)) != k || o.byHandNo[h.ClaimID] {
 							b.History = append(b.History, h)
 						}
 					}
@@ -337,6 +348,9 @@ func (o *office) bill() error {
 func (o *office) sent(f *file, r *engine.Result) {
 	c := r.Claim
 	f.state, f.sentOn, f.lastClaim = "sent", o.day, c
+	if f.firstSent == "" {
+		f.firstSent = o.day
+	}
 	o.byNo[c.ClaimID] = f
 	key := member(c.Payer.MemberID)
 	o.past[key] = append(o.past[key], engine.PriorClaim{ClaimID: c.ClaimID, AgencyID: c.AgencyID, TripID: c.TripID, MemberID: c.Payer.MemberID, NPI: c.Agency.NPI, DateOfService: c.DateOfService, HCPCS: c.Lines[0].HCPCS, RouteModifier: c.Lines[0].Modifiers[0], TotalCents: c.TotalCents, Status: "accepted"})
@@ -381,6 +395,9 @@ var answers = map[string][]string{
 // held asks a person about each thing that stopped a trip.
 func (o *office) held(f *file, r *engine.Result) {
 	t := f.t
+	if f.state == "closed" { // a person just closed it while looking at its twin
+		return
+	}
 	f.state, f.since = "waiting", o.day
 	if r.ClaimID != "" && f.stage == 0 {
 		f.claimID = r.ClaimID
@@ -432,7 +449,7 @@ func (o *office) held(f *file, r *engine.Result) {
 	// A copy of this ride in the same batch holds the good one too, until a person removes it.
 	if rules["duplicate"] != "" {
 		for _, g := range o.near(t) {
-			if g.t.CopyOf == t && g.state == "waiting" {
+			if g.t.CopyOf == t && (g.state == "waiting" || g.state == "new") {
 				o.touch(t.TripID, "asked_about_entered_twice")
 				o.shut(g, "entered twice")
 				g.asked["entered_twice"] = true
@@ -506,14 +523,24 @@ func (o *office) byHand(f *file, claimID string) {
 		claimID = "HAND" + strings.ReplaceAll(f.t.TripID[3:], "-", "")
 	}
 	c := o.h.Truth(f.t, f.stage, claimID, f.prior)
-	o.h.ByHand(c)
+	receipt := o.h.ByHand(c)
+	o.byHandNo[claimID] = true
+	key := member(c.Member) // so the claims software knows this ride is already billed
+	o.past[key] = append(o.past[key], engine.PriorClaim{ClaimID: claimID, AgencyID: o.id, TripID: f.t.TripID, MemberID: c.Member, NPI: c.NPI, DateOfService: engine.Date(c.Day), HCPCS: c.Lines[0].Code, RouteModifier: c.Lines[0].Mods[0], TotalCents: c.Total, Status: "accepted"})
 	f.state, f.sentOn = "sent", o.day
+	if f.firstSent == "" {
+		f.firstSent = o.day
+	}
 	o.byNo[claimID] = f
 	if f.stage == 0 {
 		f.claimID = claimID
 		o.addMoney(f, c.Lines)
 	} else {
 		o.sentNext(f)
+		f.numbers[f.t.Covers[f.stage].Payer.PayerID] = claimID
+	}
+	if receipt != "" {
+		o.addPaper(f, payments.Document{Kind: "filing_acceptance", Date: o.day, PayerID: f.t.Covers[f.stage].Payer.PayerID, Reference: receipt})
 	}
 }
 

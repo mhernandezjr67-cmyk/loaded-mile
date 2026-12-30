@@ -1,42 +1,306 @@
+// Command feed plays the made-up year against the other folders of this
+// repository and writes a scorecard. Everything runs on this computer.
 package main
 
 import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
+	"hash"
 	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
 
 	"loadedmile/world"
 )
 
+// part is one folder's line on the scorecard.
+type part struct {
+	Status string `json:"status"` // scored or not_run
+	Why    string `json:"why,omitempty"`
+	Score  any    `json:"score,omitempty"`
+}
+
+// Card is scorecard.json.
+type Card struct {
+	Seed      uint64           `json:"seed"`
+	Trips     int              `json:"trips"`
+	Agencies  int              `json:"agencies"`
+	Year      int              `json:"year"`
+	Until     string           `json:"until"`
+	Commit    string           `json:"commit"`
+	WorldSHA  string           `json:"world_sha256"` // the answer key
+	FilesSHA  string           `json:"files_sha256"` // every file sent and received
+	Files     map[string]int   `json:"files"`
+	Parts     map[string]*part `json:"parts"`
+	ResultSHA string           `json:"result_sha256"` // everything above that must repeat exactly
+}
+
+var allParts = []string{"claims_and_payments", "learning", "charting", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "ops"}
+
+// loose parts run against a real clock or real programs, so they are left out
+// of result_sha256.
+var loose = []string{"core", "ops"}
+
 func main() {
-	w := world.Make(1, 100000)
-	o, err := newOffice(w, os.Args[1], "/dev/shm/worldrun", func(k, n, b string) {
-		os.MkdirAll("/tmp/world/"+k, 0o755)
-		os.WriteFile("/tmp/world/"+k+"/"+n, []byte(b), 0o644)
-	})
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "feed:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	seed := flag.Uint64("seed", 1, "the same seed gives the same year")
+	trips := flag.Int("trips", 100000, "trips in the year")
+	out := flag.String("out", "out", "where to write")
+	work := flag.String("work", "", "scratch folder (default: memory if there is room, or the temporary folder)")
+	repo := flag.String("repo", "", "the loaded-mile folder (default: found from here)")
+	until := flag.String("until", "2027-06-30", "last day played")
+	every := flag.Int("every", 7, "days between rounds of work in the billing office")
+	pay := flag.Int("pay-every", 2, "rounds between runs of the payments part")
+	parts := flag.String("parts", strings.Join(allParts, ","), "which parts to score")
+	leave := flag.Bool("keep", false, "leave the scratch folder behind, to look into a result")
+	trip := flag.String("explain", "", "print all that happened to one trip, and stop")
+	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	if *repo == "" {
+		at, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
+		if err != nil {
+			return errors.New("not inside the repository; name it with -repo")
+		}
+		*repo = strings.TrimSpace(string(at))
+	}
+	if *work == "" {
+		*work = os.TempDir()
+		if s, err := os.Stat("/dev/shm"); err == nil && s.IsDir() {
+			*work = "/dev/shm"
+		}
+	}
+	dir, err := os.MkdirTemp(*work, "world-")
 	if err != nil {
-		panic(err)
+		return err
 	}
-	defer o.close()
-	if err := o.year("2027-06-30", 7, 2); err != nil {
-		fmt.Println("ERR", err)
-	}
-	fmt.Println(o.h.Log)
-	for _, m := range []map[string]int{o.touches, o.why, o.problems, o.exceptions, o.calls} {
-		for _, k := range sortedKeys(m) {
-			fmt.Println("  ", m[k], k, " e.g.", o.example[k])
+	defer func() {
+		if *leave {
+			fmt.Fprintln(os.Stderr, "scratch folder:", dir)
+			return
 		}
-		fmt.Println()
+		os.RemoveAll(dir)
+	}()
+	if err := os.Chmod(dir, 0o755); err != nil { // PostgreSQL runs as another user
+		return err
 	}
-	for k, v := range o.wrong {
-		fmt.Println(k, len(v), v[:min(3, len(v))])
-	}
-	var due, got, pat int64
-	for _, f := range o.trips {
-		for _, d := range f.t.Key.Due {
-			due += d.Cents
-			got += o.h.Got[f.t.TripID+"|"+d.PayerID]
+	want := strings.Split(*parts, ",")
+	for _, p := range want {
+		if !slices.Contains(allParts, p) {
+			return fmt.Errorf("there is no part %q; choose from %s", p, strings.Join(allParts, ", "))
 		}
-		pat += o.patientMoney[f.t.TripID]
 	}
-	fmt.Println("due", due/100, "got", got/100, "patients", pat/100, o.spent)
+
+	say := func(f string, a ...any) { fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05 ")+f+"\n", a...) }
+	w := world.Make(*seed, *trips)
+	say("made %d trips for %d agencies", len(w.Trips), len(w.Agencies))
+	if *trip != "" {
+		return explain(os.Stdout, w, *trip, dir, *until, *every, *pay)
+	}
+	if err := os.MkdirAll(filepath.Join(*out, "samples"), 0o755); err != nil {
+		return err
+	}
+	c := &Card{Seed: *seed, Trips: len(w.Trips), Agencies: len(w.Agencies), Year: w.Year, Until: *until, Files: map[string]int{}, Parts: map[string]*part{}}
+	if b, err := exec.Command("git", "-C", *repo, "rev-parse", "--short", "HEAD").Output(); err == nil {
+		c.Commit = strings.TrimSpace(string(b))
+	}
+	if c.WorldSHA, err = writeKey(w, filepath.Join(*out, "answer-key.jsonl")); err != nil {
+		return err
+	}
+
+	took := map[string]float64{}
+	try := func(name string, f func() (any, error)) {
+		if !slices.Contains(want, name) {
+			c.Parts[name] = &part{Status: "not_run", Why: "not asked for"}
+			return
+		}
+		say("%s ...", name)
+		at := time.Now()
+		v, err := f()
+		took[name] = time.Since(at).Round(time.Millisecond).Seconds()
+		if err != nil {
+			c.Parts[name] = &part{Status: "not_run", Why: err.Error()}
+			say("%s could not be scored: %v", name, err)
+			return
+		}
+		c.Parts[name] = &part{Status: "scored", Score: v}
+		say("%s done in %.0f seconds", name, took[name])
+	}
+
+	offices := make([]*office, len(w.Agencies))
+	ran := false
+	try("claims_and_payments", func() (any, error) {
+		if err := everyYear(w, offices, *out, dir, *until, *every, *pay, c, took, say); err != nil {
+			return nil, err
+		}
+		ran = true
+		return score(w, offices), nil
+	})
+	if !ran { // the other parts need the offices' trips, not their money
+		for i, a := range w.Agencies {
+			if offices[i], err = newOffice(w, a.AgencyID, dir, func(string, string, string) {}); err != nil {
+				return err
+			}
+		}
+	}
+	try("learning", func() (any, error) {
+		if !ran {
+			return nil, errors.New("it learns from claims_and_payments, which did not run")
+		}
+		return learn(w, offices)
+	})
+	try("charting", func() (any, error) { return charts(w) })
+	try("rulebook", func() (any, error) { return rules(w) })
+
+	var db *database
+	withDB := func(f func(*database) (any, error)) func() (any, error) {
+		return func() (any, error) {
+			if db == nil {
+				if db, err = startDatabase(filepath.Join(dir, "pg")); err != nil {
+					db = nil
+					return nil, err
+				}
+			}
+			return f(db)
+		}
+	}
+	defer func() {
+		if db != nil {
+			db.stop()
+		}
+	}()
+	try("patients", withDB(func(db *database) (any, error) { return patients(ctx, *repo, dir, db, offices, 10000) }))
+	try("dispatch", withDB(func(db *database) (any, error) {
+		for _, o := range offices {
+			if o.id == "CDR" {
+				return calls(ctx, o, db, "2026-03-02", 14)
+			}
+		}
+		return nil, errors.New("the agency it plays is missing")
+	}))
+	try("mailroom", func() (any, error) { return mail(ctx, *repo, dir, filepath.Join(*out, "samples"), offices, 150) })
+	try("core", withDB(func(db *database) (any, error) { return heart(ctx, *repo, dir, db, offices, 1000) }))
+	try("workspace", func() (any, error) { return desk(ctx, *repo, dir, offices) })
+	try("ops", func() (any, error) { return watch(ctx, *repo) })
+
+	same := *c
+	same.Commit, same.Parts = "", map[string]*part{}
+	for k, p := range c.Parts {
+		if !slices.Contains(loose, k) {
+			same.Parts[k] = p
+		}
+	}
+	b, err := json.Marshal(same)
+	if err != nil {
+		return err
+	}
+	x := sha256.Sum256(b)
+	c.ResultSHA = hex.EncodeToString(x[:])
+	if err := save(filepath.Join(*out, "scorecard.json"), c); err != nil {
+		return err
+	}
+	if err := save(filepath.Join(*out, "timings.json"), took); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(*out, "scorecard.md"), []byte(c.markdown()), 0o644); err != nil {
+		return err
+	}
+	say("done; result %s", c.ResultSHA[:16])
+	fmt.Println(filepath.Join(*out, "scorecard.md"))
+	return nil
+}
+
+func save(name string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(name, append(b, '\n'), 0o644)
+}
+
+// writeKey saves the hidden answers and gives their fingerprint.
+func writeKey(w *world.World, name string) (string, error) {
+	f, err := os.Create(name)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	b, sum := bufio.NewWriter(f), sha256.New()
+	for _, t := range w.Trips {
+		line, err := json.Marshal(t.Key)
+		if err != nil {
+			return "", err
+		}
+		line = append(line, '\n')
+		sum.Write(line)
+		if _, err := b.Write(line); err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(sum.Sum(nil)), b.Flush()
+}
+
+// everyYear runs each agency's whole year, as many at once as there are processors.
+func everyYear(w *world.World, offices []*office, out, dir, until string, every, pay int, c *Card, took map[string]float64, say func(string, ...any)) error {
+	type count struct {
+		sum   hash.Hash
+		files map[string]int
+	}
+	counts, errs := make([]count, len(offices)), make([]error, len(offices))
+	slots, done := make(chan bool, runtime.NumCPU()), make(chan int)
+	for i, a := range w.Agencies {
+		k := count{sha256.New(), map[string]int{}}
+		counts[i] = k
+		go func() {
+			slots <- true
+			defer func() { <-slots; done <- i }()
+			o, err := newOffice(w, a.AgencyID, dir, func(kind, name, body string) {
+				fmt.Fprintf(k.sum, "%s %s %d\n%s", kind, name, len(body), body)
+				if k.files[kind]++; k.files[kind] == 3 && i == 0 {
+					os.WriteFile(filepath.Join(out, "samples", name), []byte(body), 0o644)
+				}
+			})
+			if err == nil {
+				err = o.year(until, every, pay)
+				o.close()
+			}
+			offices[i], errs[i] = o, err
+		}()
+	}
+	for range offices {
+		i := <-done
+		if errs[i] == nil {
+			say("  %s: %d trips", offices[i].id, len(offices[i].trips))
+			for k, d := range offices[i].spent {
+				took["seconds in "+k] += d.Seconds()
+			}
+		}
+	}
+	all := sha256.New()
+	for _, k := range counts {
+		all.Write(k.sum.Sum(nil))
+		for kind, n := range k.files {
+			c.Files[kind] += n
+		}
+	}
+	c.FilesSHA = hex.EncodeToString(all.Sum(nil))
+	return errors.Join(errs...)
 }
