@@ -1,0 +1,76 @@
+package world
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestSameSeedSameYear(t *testing.T) {
+	dump := func(seed uint64) string {
+		w := Make(seed, 4000)
+		var out []byte
+		for _, x := range w.Trips {
+			k, _ := json.Marshal(x.Key)
+			g, _ := json.Marshal(w.Given(x, func(string) bool { return false }, nil))
+			out = append(append(out, k...), g...)
+		}
+		return string(out)
+	}
+	if dump(7) != dump(7) {
+		t.Fatal("one seed gave two different years")
+	}
+	if dump(7) == dump(8) {
+		t.Fatal("two seeds gave the same year")
+	}
+}
+
+func TestExactNumberOfTrips(t *testing.T) {
+	for _, n := range []int{1000, 3001, 100000} {
+		w := Make(1, n)
+		if len(w.Trips) != n {
+			t.Fatalf("%d trips, want %d", len(w.Trips), n)
+		}
+		seen := map[string]bool{}
+		for _, a := range w.Agencies {
+			for _, x := range w.Of(a.AgencyID) {
+				if seen[x.TripID] || x.Date < "2026-01-01" || x.Date > "2026-12-31" {
+					t.Fatalf("trip %s on %s", x.TripID, x.Date)
+				}
+				seen[x.TripID] = true
+			}
+		}
+		if len(seen) != n {
+			t.Fatalf("the agencies hold %d trips, want %d", len(seen), n)
+		}
+	}
+}
+
+// Every payer's lines must add up: charge less reductions is what it pays.
+func TestKeyAddsUp(t *testing.T) {
+	w := Make(3, 6000)
+	for _, x := range w.Trips {
+		if len(x.Covers) == 0 || !x.Key.Payable {
+			continue
+		}
+		var last []Paid
+		for i, c := range x.Covers {
+			if i == 0 {
+				last = w.first(c.Payer, x.Agency, x.Origin.Town.key(), x.Date, x.Key.Lines, x.Kind == Dialysis, x.Deductible)
+			} else {
+				last = w.second(c.Payer, x.Agency, x.Origin.Town.key(), x.Date, x.Key.Lines, x.Kind == Dialysis, last)
+			}
+			for j, p := range last {
+				sum := p.Paid
+				for _, a := range p.Adjs {
+					if a.Cents <= 0 {
+						t.Fatalf("%s: %s takes %d off", x.TripID, c.Payer.PayerID, a.Cents)
+					}
+					sum += a.Cents
+				}
+				if sum != x.Key.Lines[j].Charge || p.Paid < 0 {
+					t.Fatalf("%s: %s line %d adds to %d, not %d", x.TripID, c.Payer.PayerID, j, sum, x.Key.Lines[j].Charge)
+				}
+			}
+		}
+	}
+}
