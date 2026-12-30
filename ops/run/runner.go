@@ -48,6 +48,7 @@ type Runner struct {
 	hidden  int
 	st      saved
 	room    disk.Room
+	gave    time.Time // when emergency space last went back; only watchDisk uses it
 	dbWhy   string
 	doing   string
 	started time.Time
@@ -632,8 +633,12 @@ func (r *Runner) checkDisk() {
 	mb := func(n int64) string { return fmt.Sprintf("%d MB", n>>20) }
 	switch s := room.Share(); {
 	case s >= roomWarn:
+		r.gave = time.Time{}
 		if r.desk.IsOpen("disk") {
 			r.desk.Clear("disk", "There is enough disk space again, "+mb(room.Free)+" free")
+		}
+		if r.desk.IsOpen("disk-last") {
+			r.desk.Clear("disk-last", "The emergency disk space is being set aside again")
 		}
 		if err := r.reserve().Hold(room); err != nil {
 			r.say("The emergency space could not be set aside: %s", plain(err))
@@ -641,17 +646,20 @@ func (r *Runner) checkDisk() {
 	case s >= roomLow:
 		r.desk.Raise("disk", alert.Warning, "Disk space is running low", mb(room.Free)+" left. Nothing has stopped yet")
 	default:
-		freed := r.makeRoom()
+		freed := r.makeRoom(room)
 		detail := mb(room.Free) + " left."
 		if freed > 0 {
-			detail += " Older logs, spare backups and the emergency space were cleared, which gave back " + mb(freed) + "."
+			detail += " Clearing old logs, spare backups or emergency space gave back " + mb(freed) + "."
 		}
 		r.desk.Raise("disk", alert.Critical, "The disk is almost full", detail+" Updates are paused. A person has to free space or raise the limit")
+		if r.Reserve > 0 && r.reserve().Needed(room) && r.reserve().Left() == 0 {
+			r.desk.Raise("disk-last", alert.Critical, "The emergency disk space is used up", "Something is still filling the disk. The parts may stop saving work. A person has to free space now")
+		}
 	}
 }
 
 // makeRoom clears only what can be made again. The newest two backups always stay.
-func (r *Runner) makeRoom() (freed int64) {
+func (r *Runner) makeRoom(room disk.Room) (freed int64) {
 	r.mu.Lock()
 	for _, l := range r.logs {
 		freed += l.Trim()
@@ -662,8 +670,12 @@ func (r *Runner) makeRoom() (freed int64) {
 		freed += r.store.Shrink(2)
 		r.job.Unlock()
 	}
-	if r.reserve().Release() {
-		freed += r.Reserve
+	// The emergency space is for when there is nothing else, and goes slowly so
+	// that some is left once the thing filling the disk has stopped.
+	if freed == 0 && r.reserve().Needed(room) && time.Since(r.gave) >= 10*r.Poll {
+		if freed = r.reserve().Release(); freed > 0 {
+			r.gave = time.Now()
+		}
 	}
 	if freed > 0 {
 		r.say("The disk is almost full. Cleared %d MB", freed>>20)
@@ -689,10 +701,14 @@ func (r *Runner) schedule() {
 		} else if _, err := os.Stat(r.KeyFile); test && !due && !busy && err == nil {
 			_ = r.TestRestore(r.ctx, "")
 		}
+		wait := max(time.Second, min(r.BackupEvery/10, time.Minute))
+		if busy {
+			wait = min(wait, 3*time.Second)
+		}
 		select {
 		case <-r.ctx.Done():
 			return
-		case <-time.After(max(time.Second, min(r.BackupEvery/10, time.Minute))):
+		case <-time.After(wait):
 		}
 	}
 }

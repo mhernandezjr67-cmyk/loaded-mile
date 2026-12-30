@@ -272,6 +272,13 @@ func (u *unit) ready(ctx context.Context, exited <-chan struct{}, longest time.D
 	}
 }
 
+func gap(d time.Duration) string {
+	if d >= time.Minute && d%time.Minute == 0 {
+		return count(int(d/time.Minute), "minute")
+	}
+	return count(int(d.Seconds()), "second")
+}
+
 func exitWords(cmd *exec.Cmd) string {
 	if cmd.ProcessState == nil {
 		return "it stopped"
@@ -327,7 +334,7 @@ func (r *Runner) keep(ctx context.Context, u *unit) {
 		if n >= 5 {
 			wait = r.Slow
 			u.set(Down, reason)
-			r.desk.Raise(key, alert.Critical, u.Name+" keeps failing", fmt.Sprintf("It failed %d times in 10 minutes; the last time %s. It is still tried every %s. The other parts keep running", n, reason, r.Slow))
+			r.desk.Raise(key, alert.Critical, u.Name+" keeps failing", fmt.Sprintf("It failed %d times in 10 minutes; the last time %s. It is still tried every %s. The other parts keep running", n, reason, gap(r.Slow)))
 		} else if now.Sub(broke) > r.DownAfter {
 			u.set(Down, reason)
 			r.desk.Raise(key, alert.Critical, u.Name+" is down", "Restarting has not helped: "+reason)

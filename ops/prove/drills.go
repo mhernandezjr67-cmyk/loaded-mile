@@ -275,7 +275,7 @@ func killWatchdog(f *field) (string, error) {
 
 func fillDisk(f *field) (string, error) {
 	// A real small disk when we may make one, otherwise the limit alone.
-	const size = 420 << 20
+	const size = 600 << 20
 	real := false
 	if runtime.GOOS == "linux" {
 		dir := filepath.Join(f.dir, "disk")
@@ -298,7 +298,7 @@ func fillDisk(f *field) (string, error) {
 		}
 	}
 	f.conf.Limit = size
-	f.conf.Reserve = 40 << 20
+	f.conf.Reserve = 96 << 20
 	if err := f.start(); err != nil {
 		return "", err
 	}
@@ -310,7 +310,7 @@ func fillDisk(f *field) (string, error) {
 	}
 	c := f.hire()
 	pause(time.Second)
-	reserve := filepath.Join(f.conf.Dir, "reserve")
+	reserve := filepath.Join(f.conf.Dir, "reserve.1")
 	if _, err := os.Stat(reserve); err != nil {
 		return "", errors.New("no emergency space was set aside")
 	}
@@ -336,10 +336,21 @@ func fillDisk(f *field) (string, error) {
 			pause(5 * time.Millisecond)
 		}
 	}
-	junk.Close()
 	if !full {
 		return "", errors.New("the disk never filled")
 	}
+	// Whatever fills a disk does not stop politely. It grabs any room it is given.
+	if real {
+		for end := time.Now().Add(3 * time.Second); time.Now().Before(end); {
+			if n, err := junk.Write(block); err != nil {
+				pause(time.Millisecond)
+			} else {
+				filled += n >> 20
+			}
+		}
+	}
+	junk.Close()
+	stopped := time.Now()
 	a, err := f.inbox.wait("almost full", 15*time.Second)
 	if err != nil {
 		return "", err
@@ -351,13 +362,14 @@ func fillDisk(f *field) (string, error) {
 	if _, err := os.Stat(reserve); !errors.Is(err, fs.ErrNotExist) {
 		return "", errors.New("the emergency space was not given back")
 	}
-	// Room came back, so claims are being saved although nobody has helped yet.
+	// The filler stopped, so claims must be saved again although nobody has helped yet.
 	at := c.count()
 	for end := time.Now().Add(20 * time.Second); c.count() < at+20; pause(20 * time.Millisecond) {
 		if time.Now().After(end) {
 			return "", errors.New("claims were not being saved after the emergency space was freed")
 		}
 	}
+	again := time.Since(stopped).Round(10 * time.Millisecond)
 	if _, err := f.r.Update(f.ctx, "main"); !errors.Is(err, run.ErrRefused) {
 		return "", errors.New("an update was allowed on a full disk")
 	}
@@ -379,11 +391,11 @@ func fillDisk(f *field) (string, error) {
 		return "", err
 	}
 	n, err := c.leave()
-	where := "a real 420 MB disk until writing failed"
+	where := "a real 600 MB disk, and the filler kept grabbing room for 3 more seconds"
 	if !real {
-		where = "the 420 MB limit"
+		where = "the 600 MB limit"
 	}
-	return fmt.Sprintf("Wrote %d MB of junk to fill %s. A person was told, older backups and the emergency space were cleared, updates were refused, and claims kept being saved. After the junk was removed it sent an all-clear and set the space aside again. All %d saved claims were there once.", filled, where, n), err
+	return fmt.Sprintf("Wrote %d MB of junk to fill %s. A person was told, older backups and emergency space were cleared, and updates were refused. Saving can pause while a disk is truly full; %s after the filler stopped, 20 more claims had been saved with no help from anyone. After the junk was removed it sent an all-clear and set the space aside again. All %d saved claims were there once.", filled, where, again, n), err
 }
 
 func (f *field) server() (*pg.Server, error) {
