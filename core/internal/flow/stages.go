@@ -382,22 +382,25 @@ func total(lines []Line) (sum int64) {
 
 // ---- filing ----
 
-// fileBy is the last day a payer takes a claim. Medicare: 12 months after the
-// trip (42 CFR 424.44). Texas Medicaid: 95 days, from the first payer's answer
-// when there was one (1 TAC 354.1003). Others vary by contract, so 365 days is
-// only a backstop.
-func fileBy(kind string, service time.Time, firstAnswer *time.Time) time.Time {
+// FileBy is the last day to file, counted from the trip, or from the first
+// payer's answer when there was one and the rule allows it.
+//
+//   - Medicare and Medicare Advantage: one calendar year (42 CFR 424.44).
+//   - Texas Medicaid: 95 days (1 TAC 354.1003).
+//   - Commercial plans in Texas: 95 days, with or without a contract (Texas
+//     Insurance Code 843.337, 1301.102). Plans the state does not regulate may
+//     allow more, so a person can choose to file anyway.
+//   - Workers' compensation in Texas: 95 days (Labor Code 408.027).
+//   - Anything else: 95 days too, so a person looks before it is too late.
+func FileBy(kind string, service time.Time, firstAnswer *time.Time) time.Time {
+	if kind == Medicare || kind == Advantage {
+		return service.AddDate(1, 0, 0)
+	}
 	from := service
-	if firstAnswer != nil && kind != Medicare {
+	if firstAnswer != nil && kind != WorkersComp {
 		from = *firstAnswer
 	}
-	switch kind {
-	case Medicare:
-		return service.AddDate(1, 0, 0)
-	case TexasMedicaid:
-		return from.AddDate(0, 0, 95)
-	}
-	return from.AddDate(0, 0, 365)
+	return from.AddDate(0, 0, 95)
 }
 
 func (t *Tx) filing(tr *Trip) (Next, error) {
@@ -421,7 +424,7 @@ func (t *Tx) filing(tr *Trip) (Next, error) {
 			return stuck("already_billed", "Claim %s was already corrected by %s.", st.Replaces, c.ID), nil
 		}
 	}
-	if last := fileBy(p.Kind, tr.ServiceDate, answered); t.Today.After(last) && st.Replaces == "" {
+	if last := FileBy(p.Kind, tr.ServiceDate, answered); t.Today.After(last) && st.Replaces == "" && !tr.Chart.FileAnyway {
 		return stuck("too_late_to_file", "%s took claims for this trip until %s.", p.Name, last.Format(time.DateOnly)), nil
 	}
 	payer, _ := json.Marshal(p)

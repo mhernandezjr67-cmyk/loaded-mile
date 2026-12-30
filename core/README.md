@@ -1,0 +1,300 @@
+# Core
+
+The heart of the billing system. It holds every agency's trips, moves them from stage to stage day and night, and asks a person only when a rule cannot decide. People work in the browser; other folders talk to it in JSON.
+
+**Made-up data only.** There is no live mode. Core refuses to talk to any clearinghouse or payer that is not on this machine. Have a billing compliance person or a health care lawyer review the rules before any real use.
+
+## Run it
+
+Needs Go 1.26 or newer and PostgreSQL 16 or newer.
+
+    export DATABASE_URL=postgres://owner:password@localhost/core
+    go build ./cmd/core
+    ./core migrate      # build or update the database; needs an owner login with CREATEROLE
+    ./core demo         # two made-up agencies, 200 trips, four logins (printed once)
+    ./core pretend &    # pretend payers, clearinghouse and patient billing
+    ./core serve        # browser pages, JSON interface and worker
+
+Open `http://127.0.0.1:8090`. Run `./core` alone to see every command and setting. To add workers, run `./core work` as many times as you like, on any machine that reaches the database.
+
+To use the real `patients` folder in place of the pretend one, set `PATIENTS_URL` to its address and `PATIENT_KEYS` to `AGENCY_ID=KEY`.
+
+## Test it
+
+    TEST_DATABASE_URL=postgres://owner:password@localhost/core_test go test -race ./...
+    CORE_DB=... PATIENTS_DB=... node test/walkthrough.js
+
+    go build -o core ./cmd/core
+    DATABASE_URL=... go run ./crashtest -core ./core -trips 10000 \
+        -crash-db "pg_ctl -D DATA stop -m immediate; pg_ctl -D DATA -w start"
+
+- The first runs every stage, every way a send can go wrong, and this README's own examples. Without `TEST_DATABASE_URL` the database tests are skipped.
+- The second clicks through the pages for each role, then passes a trip to the real `patients` folder and back. It needs Node with Playwright, `psql`, and two empty databases.
+- The third is the crash test. The database must be empty.
+
+### Crash test result, 2026-12-30
+
+10,000 trips for four agencies, about two months of business in 5 minutes 20 seconds, with three worker programs:
+
+| | |
+| --- | ---: |
+| Workers killed with `kill -9` | 232 |
+| Workers frozen past their time limit, then woken | 20 |
+| Database crashes | 14 |
+| Clearinghouse outages | 9 |
+| Replies lost on purpose | 1,526 |
+| Trips picked up after a worker died holding them | 400 |
+| Sends with no clear answer that had arrived, and were not sent again | 519 |
+| Sends that never arrived, and were sent again | 567 |
+| **Claims expected / accepted / billed twice** | **8,826 / 8,826 / 0** |
+| Trips finished with no person / sent to a person | 8,868 / 1,132 |
+
+Every trip ended where it should, for the reason it should. With the double-billing guard taken out on purpose, the same test fails and lists the trips billed twice.
+
+## The stages
+
+| Stage | What happens by itself | When a person is asked |
+| --- | --- | --- |
+| `received` | Trips with nobody transported are finished | `possible_duplicate`, `check_outcome` (the patient died) |
+| `qa` | Checks the facts a claim needs. Asks for a missing signature or physician certification, then waits up to 7 days | `missing_facts`, `miles_disagree`, `missing_paper` |
+| `authorization` | Asks the payer when a planned trip needs approval; waits up to 14 days | `authorization_denied`, `authorization_slow` |
+| `insurance_review` | Puts payers in order, checks each was active, searches for coverage nobody mentioned | `payer_order` |
+| `coding` | Level, miles, places and price | `check_level`, `no_price`, `missing_facts` |
+| `filing` | Makes the claim and freezes it | `too_late_to_file`, `already_billed` |
+| `transmission` | Sends it, once | `claim_rejected` |
+| `awaiting_payment` | Checks for an answer; bills the next payer if there is one | `payer_silent` after 45 days, `answer_unclear`, `unexpected_answer`, `chart_changed` |
+| `appeal` | If coverage had ended, looks for other coverage | `denied` |
+| `invoicing` | Passes the balance to patient billing and waits for the end. If the patient adds insurance, files again | |
+| `finished` | | |
+
+`service_refused` and `kept_failing` can come up at any stage that talks to an outside service. A trip with no coverage skips from `coding` to `invoicing`.
+
+**Filing deadlines.** A late claim goes to a person, who can close it or file it anyway and say why.
+
+| Payer | Last day | Source |
+| --- | --- | --- |
+| Medicare, Medicare Advantage | 1 calendar year after the trip | [42 CFR 424.44](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-424/subpart-C/section-424.44) (Original Medicare; we use the same for Advantage) |
+| Texas Medicaid | 95 days after the trip, or after the first payer's answer | [1 TAC 354.1003](https://law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1003) |
+| Commercial plans | 95 days, with or without a contract | [Texas Department of Insurance](https://tdi.texas.gov/hprovider/ppsb418faq.html) |
+| Workers' compensation | 95 days after the trip | Labor Code 408.027, quoted in a [Texas Department of Insurance decision](https://www.tdi.texas.gov/medcases/medfee25/m4251441.pdf) |
+| Everyone else | 95 days, so a person looks in time | Our choice |
+
+Medicare takes appeals for [120 days after its notice arrives](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-405/subpart-I/subject-group-ECFR3ec6343ada14c59/section-405.942). We count from the answer date, which is a little stricter. Core also refuses to send Medicare a replacement claim after an answer; that rule is from general knowledge and should be checked with the Medicare contractor.
+
+## How it never bills twice
+
+1. **One claim.** The database allows one original claim per trip per payer, and one replacement per claim. A claim cannot be changed after it is made.
+2. **Written down first.** Before anything is sent, a row saying "sending" is saved. While that row is open or accepted, the database refuses another.
+3. **Ask, never guess.** If the answer is lost or the worker dies, the next worker asks the clearinghouse whether that send arrived. It sends again only when the clearinghouse says no **and** says it has finished everything received up to well past our time limit.
+4. **No late sends.** Each send has a time limit, and the clock starts before "sending" is saved. A worker that freezes and wakes up checks the clock at the moment it writes to the line, and does not send if its time is over.
+5. **One ride, one trip.** A second trip for the same patient, day and pickup goes to a person.
+
+What this rests on: the clearinghouse must be able to say whether a send arrived and how far it has caught up. The pretend one can. **Before connecting a real one, confirm that it can too.** If it cannot, an unclear send must go to a person.
+
+## How it recovers
+
+Each step is one database transaction, so a worker that dies leaves the trip exactly where it was. While a worker waits for an outside service it holds a two-minute lease; if it dies, the lease runs out and another worker takes the trip. Failures are tried again after 30 seconds, then longer each time up to an hour, and go to a person after 8 in a row. When a service is down for everyone, trips wait and nobody is bothered; the work page says what is down.
+
+## People
+
+Everyone signs in with a password and a six-digit code from an authenticator app. Five wrong tries lock the login for 15 minutes. A person has one role at each agency:
+
+| Role | Can do |
+| --- | --- |
+| `viewer` | Look |
+| `reviewer` | Fix charts: received, QA and coding |
+| `biller` | All waiting work |
+| `manager` | The same, plus close a trip without billing it, and read the audit log |
+
+Agencies are kept apart by the database itself: a query for one agency cannot see another's rows, even if the program has a mistake.
+
+**The audit log** records every move, decision, sign-in and send. The program can only add to it, and the database refuses changes and deletions from the owner's login too. Someone with full control of the database could still remove that lock, so for real use also copy the log somewhere they do not control.
+
+## JSON
+
+IDs are text of 1 to 64 letters, digits, `-` or `_`. Money is whole cents. Dates are `YYYY-MM-DD`. Every call needs `Authorization: Bearer <key>`; a key belongs to one agency (`./core add-key AGENCY_ID LABEL`). Sending the same `message_id` with the same body again gives the same answer and changes nothing, so it is always safe to retry.
+
+Errors come with status 400 (fix it), 401 (bad key), 403 (not yours), 404 (not found), 409 (does not fit what is on file) or 500 (send it again):
+
+<!-- example: error -->
+```json
+{"error": "bad_date", "message": "date_of_service must be a date written YYYY-MM-DD."}
+```
+
+### In: `POST /v1/trips`
+
+A new trip, or a newer chart for one we have. `trip` is the same shape as one of the `trips` the `claims` folder reads. Core keeps all of it and uses the fields below. Missing facts are allowed: QA finds them.
+
+If a newer chart arrives before a claim is out, the trip starts over with the new facts. After that, a person decides.
+
+<!-- example: trip -->
+```json
+{
+  "message_id": "chart-2001-1",
+  "trip": {
+    "agency_id": "pecan-ems",
+    "trip_id": "PC-2001",
+    "date_of_service": "2026-12-28",
+    "pickup_time": "09:05",
+    "vehicle": "ground",
+    "outcome": "transported",
+    "patient": {
+      "first_name": "Rosa", "last_name": "Ejemplo", "birth_date": "1950-02-03", "death_date": "",
+      "address": {"street": "10 Example Street", "city": "Pecan", "state": "TX", "zip": "75000"},
+      "language": "es", "email": "rosa@example.com", "email_consent": true, "phone": "555-010-0110", "text_consent": true,
+      "guardian_name": ""
+    },
+    "call": {"immediate_response": true, "repetitive": false},
+    "care": {
+      "als_assessment_by": "",
+      "procedures": [{"name": "Splinting"}],
+      "medications": [{"name": "Example drug", "administrations": 1}],
+      "specialty_care": null
+    },
+    "origin": {"kind": "residence", "name": "Residence", "address": {"street": "10 Example Street", "city": "Pecan", "state": "TX", "zip": "75000"}},
+    "destination": {"kind": "hospital", "name": "Example Medical Center", "address": {"street": "1 Example Way", "city": "Pecan", "state": "TX", "zip": "75000"}},
+    "mileage": {"odometer_at_pickup": 48210.2, "odometer_at_destination": 48219.6, "charted_miles": 9.4},
+    "necessity": {"why_other_transport_unsafe": "hip pain after a fall, unable to stand"},
+    "pcs": {"signer_name": "A. Example", "signed_date": "2026-12-28", "certifies_necessity": true},
+    "signature": {"kind": "patient", "signed_date": "2026-12-28", "authorizes_billing": true},
+    "authorizations": [{"kind": "medicare", "number": "AUTH1", "decision": "approved", "valid_from": "2026-12-01", "valid_to": "2026-12-31"}],
+    "payers": [{"kind": "medicare", "name": "Medicare Part B", "office_ally_payer_id": "TEST", "member_id": "TEST-PAID-1", "group_number": "",
+      "active_on_date_of_service": true, "qmb_only": false, "texas_regulated_plan": false, "in_network": true}],
+    "payer_order_proof": ""
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `outcome` | `transported`, `no_transport`, or how the patient died: `died_before_dispatch`, `died_before_loading`, `died_after_loading` |
+| `vehicle` | Anything with "air" or "wing" in it is an air ambulance |
+| `immediate_response` | An emergency response. Leave it out if not charted |
+| `repetitive` | A repeating scheduled trip, such as dialysis |
+| `kind` of place | `residence`, `scene`, `hospital`, `skilled_nursing`, `custodial_facility`, `dialysis_center`, `hospital_dialysis`, `physician_office`, `diagnostic_site`, `transfer_point`, `physician_stop` |
+| `charted_miles` | With the patient on board. If empty, the odometer is used |
+| `kind` of payer | `medicare`, `medicare_advantage`, `medicare_supplement`, `texas_medicaid`, `other_medicaid`, `commercial`, `auto_no_fault`, `liability`, `workers_comp`, `va` |
+| `payer_order_proof` | If filled in, `payers` is already in billing order |
+| `language`, `email`, `phone`, consents, `guardian_name` | Passed to patient billing |
+
+### Out: where a trip stands
+
+The answer to `POST /v1/trips` and `POST /v1/answers`, and what `GET /v1/trips/{trip_id}` returns.
+
+<!-- example: status -->
+```json
+{
+  "agency_id": "pecan-ems",
+  "trip_id": "PC-2001",
+  "stage": "awaiting_payment",
+  "status": "needs_person",
+  "outcome": "",
+  "waiting_for": {"reason": "payer_silent", "detail": "Medicare Part B has not answered since 2026-12-30. Call them.", "since": "2027-02-13"},
+  "claims": [
+    {"claim_id": "LM7KQ2MXB4N8RT", "payer": "Medicare Part B", "status": "sent", "charge_cents": 135680, "paid_cents": 0, "sent_on": "2026-12-30"}
+  ]
+}
+```
+
+`status` is `moving`, `needs_person` or `finished`. `waiting_for` is `null` unless a person is needed; its reasons are in the stages table. A claim is `ready`, `sent`, `rejected` (never reached the payer), `paid`, `denied`, `appealed` or `replaced`. `outcome` is empty until the trip is finished:
+
+| `outcome` | |
+| --- | --- |
+| `paid_by_insurance` | Nothing was left for the patient |
+| `paid_by_patient` | |
+| `patient_owes_nothing` | Patient billing found the law does not let the patient be billed |
+| `written_off` | By patient billing |
+| `nobody_transported` | |
+| `duplicate` | A person said so |
+| `closed_by_manager` | Closed without billing |
+
+### In: `POST /v1/answers`
+
+A payer's decision that someone else read, such as the `payments` folder. For a paid claim the five amounts must add up to the charge. An answer nobody was waiting for changes nothing and goes to a person.
+
+<!-- example: answer -->
+```json
+{
+  "message_id": "era-77-1",
+  "agency_id": "pecan-ems",
+  "claim_id": "LM7KQ2MXB4N8RT",
+  "answered_on": "2026-12-30",
+  "result": "paid",
+  "paid_cents": 80000,
+  "adjustment_cents": 35680,
+  "deductible_cents": 0,
+  "coinsurance_cents": 20000,
+  "copay_cents": 0,
+  "denial_reason": "",
+  "denial_text": ""
+}
+```
+
+`result` is `paid` or `denied`. With `denied`, `denial_reason` is `not_covered`, `not_medically_necessary`, `provider_error`, `coverage_inactive` or `other`.
+
+### Out: `GET /v1/events?limit=100`
+
+What other folders need to act on, oldest first, until each is acknowledged with `POST /v1/events/{event_id}/ack` (no body). Handle an event, then acknowledge it. If you stop in between you will see it again, so skip any `event_id` you already handled.
+
+<!-- example: events -->
+```json
+{
+  "events": [
+    {"event_id": "evt_7KQ2MXB4N8RTY3HWCDEF", "type": "claim.answered", "agency_id": "pecan-ems", "trip_id": "PC-2001", "date": "2026-12-30",
+     "claim_id": "LM7KQ2MXB4N8RT", "result": "paid", "paid_cents": 80000, "denial_reason": ""}
+  ]
+}
+```
+
+<!-- example: ack -->
+```json
+{"acked": true, "event_id": "evt_7KQ2MXB4N8RTY3HWCDEF"}
+```
+
+Every event has the first five fields. The rest depends on `type`:
+
+| `type` | Extra fields | What to do |
+| --- | --- | --- |
+| `document.needed` | `document` (`signature` or `physician_certification`), `patient`, `date_of_service` | Find the paper, then send the chart again with it |
+| `claim.answered` | `claim_id`, `result`, `paid_cents`, `denial_reason` | For your records |
+| `trip.finished` | `outcome` | For your records |
+
+### Out: to patient billing
+
+Core sends `POST /v1/balances` in the shape the [patients README](../patients/README.md) describes, reads its `/v1/trips/{trip_id}` and `/v1/events`, and acts on `claim.refile_requested` and `claim.refile_cancelled`. The balance is saved before the first try, so a retry is always the same message.
+
+### Out: to the clearinghouse and payers
+
+The pretend ones answer at `HOUSE_URL`. A real connection has to do the same work. The exact fields are in `internal/flow/partners.go`.
+
+| Call | Asks |
+| --- | --- |
+| `POST /eligibility` | Was this patient covered that day? With no payer: is there any coverage? |
+| `POST /authorizations` | Approve this trip. The same `request_id` never opens two requests |
+| `POST /sends` | Here is a claim or an appeal |
+| `GET /sends/{agency_id}/{send_id}` | Did this arrive? How far have you caught up? |
+| `GET /answers/{agency_id}/{claim_id}?on=DATE` | Has the payer decided? |
+
+### Health: `GET /v1/health`
+
+Needs no key.
+
+<!-- example: health -->
+```json
+{"mode": "test", "ok": true}
+```
+
+## Where things are
+
+- `internal/flow`: stages, worker, people's decisions, sign-in. `schema.sql` is the database.
+- `internal/web`: pages and JSON interface.
+- `internal/pretend`: pretend payers, clearinghouse, patient billing, and made-up trips. The words in a made-up member number decide what its payer does; see the top of `house.go`.
+- `crashtest`: the crash test.
+
+## Not here yet
+
+- **The full coding rules.** Core has a plain coder: level, miles, places, price. The `claims` folder has the full rules and writes real claim files. Joining the two is the next step.
+- **The `mailroom`, `payments` and `charting` folders** can talk to core through the JSON above, but nothing has been wired up or tested yet.
+- A real clearinghouse.
+- Pages for managers to add people, agencies and prices. Use the commands for now.
+- Deadlines for payers outside Texas and Medicare.

@@ -26,6 +26,8 @@ func (s *Service) soon(d time.Duration) time.Time {
 
 var keepPanics bool // tests only
 
+var afterLease = func() {} // tests only: a chance to freeze right after the lease is saved
+
 const (
 	maxAttempts = 8  // failures in a row before a person is asked
 	maxDropped  = 10 // worker deaths on one trip before a person is asked
@@ -118,6 +120,11 @@ func (s *Service) Step(ctx context.Context, agencyID string) (worked bool, err e
 			worked, err = true, s.failed(ctx, agencyID, id, token, fmt.Errorf("the program tripped on this trip: %v", p))
 		}
 	}()
+	// The time limit for an outside call starts here, before the lease or the
+	// "sending" record is saved. If it started after, a worker that froze in
+	// between would wake up, think it had plenty of time, and send a claim that
+	// another worker had already sent.
+	limit := time.Now().Add(s.Tune.Send)
 	skip := []string{}
 	for _, down := range s.down.closed() {
 		for stage, service := range serviceOf {
@@ -187,7 +194,8 @@ func (s *Service) Step(ctx context.Context, agencyID string) (worked bool, err e
 		return true, nil
 	}
 
-	do, cancel := context.WithTimeout(ctx, s.Tune.Send)
+	afterLease()
+	do, cancel := context.WithDeadline(ctx, limit)
 	callErr := call.Do(do)
 	cancel()
 	if ctx.Err() != nil {

@@ -167,6 +167,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS audit_trip ON audit_log (agency_id, trip_id, audit_id);
 CREATE INDEX IF NOT EXISTS audit_who ON audit_log (agency_id, audit_id);
 
+-- Columns added after the first version.
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS failed_at timestamptz;
+ALTER TABLE services ADD COLUMN IF NOT EXISTS last_ok timestamptz;
+
 -- Nobody edits the audit log, not even the table owner.
 CREATE OR REPLACE FUNCTION refuse_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION '% cannot be changed', TG_TABLE_NAME; END $$;

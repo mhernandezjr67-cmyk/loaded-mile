@@ -367,6 +367,41 @@ func TestLateWakerDoesNotSend(t *testing.T) {
 	}
 }
 
+func TestFrozenRightAfterSavingTheSend(t *testing.T) {
+	// The 10,000-trip crash test found this one. A worker saves "sending" and
+	// freezes before its request starts. Others take over and send the claim.
+	// When it wakes, it must not send too.
+	w := setup(t, pretend.Faults{})
+	w.take("A", "TEST-PAID", nil)
+	froze := false
+	for range 10 {
+		FreezeAfterLease(func() {
+			if w.count("SELECT count(*) FROM sends WHERE agency_id=$1") == 0 {
+				return // a call that is not the send
+			}
+			froze = true
+			time.Sleep(600 * time.Millisecond) // the lease runs out
+			for range 5 {
+				w.now = w.now.Add(time.Hour)
+				w.idle()
+			}
+			if w.billed("claim") != 1 {
+				t.Error("the others did not take over")
+			}
+		})
+		if w.Step(w.ctx, w.agency); froze {
+			break
+		}
+	}
+	if !froze {
+		t.Fatal("the test missed the moment")
+	}
+	if n := w.billed("claim"); n != 1 {
+		t.Fatalf("the payer got %d claims", n)
+	}
+	w.at("A", "awaiting_payment")
+}
+
 // noCancel keeps the deadline but does not cancel, like a process whose timers
 // have not caught up yet.
 type noCancel struct{ context.Context }
@@ -603,6 +638,34 @@ func TestCorrectedClaim(t *testing.T) {
 	if b := w.patients.Balances()[w.agency+"/A"]; b.Coverage.ClaimStatus != "denied" || b.Coverage.DenialReason != "not_medically_necessary" || b.Amounts.PatientResponsibility != b.Amounts.Charge {
 		t.Fatalf("%+v", b)
 	}
+}
+
+func TestFileBy(t *testing.T) {
+	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
+	trip, answer := day("2026-01-10"), day("2026-03-01")
+	for _, c := range []struct {
+		kind  string
+		first *time.Time
+		want  string
+	}{{Medicare, nil, "2027-01-10"}, {Medicare, &answer, "2027-01-10"}, {TexasMedicaid, nil, "2026-04-15"}, {TexasMedicaid, &answer, "2026-06-04"},
+		{Commercial, nil, "2026-04-15"}, {WorkersComp, &answer, "2026-04-15"}} {
+		if got := FileBy(c.kind, trip, c.first).Format(time.DateOnly); got != c.want {
+			t.Errorf("%s: %s, want %s", c.kind, got, c.want)
+		}
+	}
+}
+
+func TestLateClaim(t *testing.T) {
+	w := setup(t, pretend.Faults{})
+	w.take("A", "", func(t obj) {
+		t["date_of_service"] = "2026-09-01"
+		t["payers"] = []any{obj{"kind": "commercial", "name": "Example Health", "member_id": "TEST-PAID"}}
+	})
+	w.idle()
+	w.at("A", "filing/too_late_to_file")
+	w.ok(w.act("A", w.biller, "file_anyway", Form{"words": "The employer's own plan allows a year"}))
+	w.idle()
+	w.at("A", "awaiting_payment")
 }
 
 func TestRejectedClaimIsFixed(t *testing.T) {

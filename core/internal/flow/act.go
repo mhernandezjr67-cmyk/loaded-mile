@@ -62,8 +62,8 @@ var Reasons = map[string]struct {
 	"check_level":          {"Choose the level of service", []string{"level", "close"}},
 	"no_price":             {"The agency has no price", []string{"retry", "close"}},
 	"already_billed":       {"This payer already has a claim", []string{"to_patient", "close"}},
-	"too_late_to_file":     {"Too late to file", []string{"close"}},
-	"claim_rejected":       {"The claim was refused", []string{"resend", "insurance", "close"}},
+	"too_late_to_file":     {"Too late to file", []string{"file_anyway", "close"}},
+	"claim_rejected":       {"The claim was refused", []string{"insurance", "resend", "close"}},
 	"payer_silent":         {"The payer has not answered", []string{"wait", "close"}},
 	"answer_unclear":       {"The payer's answer is unclear", []string{"enter_answer", "wait", "close"}},
 	"denied":               {"The claim was denied", []string{"appeal", "correct", "to_patient", "close"}},
@@ -209,6 +209,13 @@ func (t *Tx) act(tr *Trip, k *Task, who User, action string, f Form) (Next, stri
 			return fail(err)
 		}
 		return here, v, tr.fix("core_outcome_ok", true)
+
+	case "file_anyway":
+		w, err := f.words()
+		if err != nil {
+			return fail(err)
+		}
+		return here, w, tr.fix("core_file_anyway", true)
 
 	case "paper":
 		w, err := f.words()

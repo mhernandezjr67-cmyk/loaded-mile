@@ -113,6 +113,7 @@ type Chart struct {
 	SeparateTrip    bool   `json:"core_separate_trip"`     // a person said it is not a duplicate
 	OutcomeOK       bool   `json:"core_outcome_ok"`        // a person said a trip where the patient died may be billed
 	MilesOK         bool   `json:"core_miles_ok"`          // a person settled the mileage
+	FileAnyway      bool   `json:"core_file_anyway"`       // a person knows why a late claim is still good
 	SelfPay         bool   `json:"core_self_pay"`          // nobody found coverage
 	SignatureOnFile bool   `json:"core_signature_on_file"` // a person has the paper
 	PCSOnFile       bool   `json:"core_pcs_on_file"`

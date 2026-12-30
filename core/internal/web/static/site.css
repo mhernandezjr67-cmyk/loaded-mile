@@ -52,7 +52,7 @@ summary{cursor:pointer;color:var(--blue);padding:.75rem 0}
 @media(min-width:40rem){button,.button{width:auto;display:inline-block;min-width:11rem}.staff form{max-width:32rem}.work li{display:grid;grid-template-columns:1fr 19rem;gap:1.5rem;align-items:start}.work button,.work .button{min-width:7rem;margin-top:.25rem}}
 
 /* core */
-nav{display:flex;gap:1.25rem;flex-wrap:wrap}nav a{padding:.5rem 0}nav a[aria-current]{color:var(--ink);font-weight:700;text-decoration-color:var(--orange);text-decoration-thickness:3px;text-underline-offset:6px}
+nav{display:flex;gap:0 1.1rem;flex-wrap:wrap}nav a{padding:.5rem 0}nav a[aria-current]{color:var(--ink);font-weight:700;text-decoration-color:var(--orange);text-decoration-thickness:3px;text-underline-offset:6px}
 .top{flex-wrap:wrap}.top form{margin-left:auto}.narrow{max-width:32rem}.lead{font-size:1.25rem}
 .scroll{overflow-x:auto}td:last-child{text-align:left}th[scope=col]{color:var(--mute);font-size:1rem}.board td,.facts td{font-variant-numeric:tabular-nums}.time{white-space:nowrap;font-variant-numeric:tabular-nums}
 .facts th{width:12rem;color:var(--mute)}
@@ -61,3 +61,5 @@ nav{display:flex;gap:1.25rem;flex-wrap:wrap}nav a{padding:.5rem 0}nav a[aria-cur
 select{width:100%;min-height:3rem;padding:.625rem .75rem;border:1px solid var(--edge);border-radius:8px;background:var(--bg);color:inherit;font:inherit;font-weight:400}
 .danger{background:transparent;color:var(--bad);border-color:var(--bad)}
 @media(max-width:40rem){td,th{overflow-wrap:normal}.board th[scope=row]{min-width:9rem}}
+button.link{min-width:0}
+@media(max-width:40rem){.top nav{gap:0 1rem}.facts th{width:8rem}}

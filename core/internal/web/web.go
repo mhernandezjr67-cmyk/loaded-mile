@@ -50,7 +50,7 @@ func New(s *flow.Service) http.Handler {
 	pick := func(pairs [][2]string) func() [][2]string { return func() [][2]string { return pairs } }
 	funcs := template.FuncMap{
 		"money": flow.Dollars, "stage": func(s string) string { return StageNames[s] }, "title": func(r string) string { return flow.Reasons[r].Title },
-		"actions": func(r string) []string { return flow.Reasons[r].Actions }, "words": func(s string) string { return strings.ReplaceAll(s, "_", " ") },
+		"actions": func(r string) []string { return flow.Reasons[r].Actions }, "words": func(s string) string { return strings.NewReplacer("_", " ", ".", " ").Replace(s) },
 		"day": func(v any) string {
 			switch d := v.(type) {
 			case time.Time:
