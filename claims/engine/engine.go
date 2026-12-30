@@ -1,0 +1,687 @@
+package engine
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Payer kinds.
+const (
+	Medicare          = "medicare"
+	MedicareAdvantage = "medicare_advantage"
+	MedicareSupp      = "medicare_supplement"
+	TexasMedicaid     = "texas_medicaid"
+	OtherMedicaid     = "other_medicaid"
+	Commercial        = "commercial"
+	AutoNoFault       = "auto_no_fault"
+	Liability         = "liability"
+	WorkersComp       = "workers_comp"
+)
+
+// Trip outcomes.
+const (
+	Transported       = "transported"
+	DiedBeforeCall    = "died_before_dispatch"
+	DiedBeforeLoading = "died_before_loading"
+	DiedAfterLoading  = "died_after_loading"
+	NoTransport       = "no_transport"
+)
+
+type run struct {
+	b *Batch
+	t *Trip
+	a *Agency
+	r *Result
+
+	ordered []Payer // proven order, first pays first
+	at      int     // which of them is billed now
+	payer   *Payer  // the same, nil until it is known
+
+	code  string
+	emerg bool // proven emergency response
+	mods  []string
+	route string
+	miles Quantity
+	auth  string
+	pcs   string
+	repet bool
+}
+
+// Check runs every rule on every trip. It does not change the batch.
+func (b *Batch) Check() *Report {
+	rep := &Report{AsOf: b.AsOf, Results: []Result{}}
+	agency := map[string]*Agency{}
+	for i := range b.Agencies {
+		agency[b.Agencies[i].AgencyID] = &b.Agencies[i]
+	}
+	for i := range b.Trips {
+		t := b.Trips[i] // a copy, so the caller's records stay as they were
+		t.Payers = append([]Payer(nil), t.Payers...)
+		rep.Results = append(rep.Results, *checkTrip(b, &t, agency[t.AgencyID]))
+	}
+	holdTwins(rep)
+	for _, r := range rep.Results {
+		switch r.Status {
+		case Ready:
+			rep.Counts.Ready++
+		case Held:
+			rep.Counts.Held++
+		default:
+			rep.Counts.NotBillable++
+		}
+	}
+	return rep
+}
+
+func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
+	x := &run{b: b, t: t, a: a, r: &Result{AgencyID: t.AgencyID, TripID: t.TripID, Checks: []Check{}, Fixes: []Fix{}, Holds: []Hold{}, Notes: []Note{}}}
+	if t.Outcome == NoTransport || t.Outcome == DiedBeforeCall {
+		x.nothingToBill()
+		if x.r.Status != "" {
+			return x.r
+		}
+	}
+	x.basics()
+	x.payerOrder()
+	if x.payer != nil {
+		x.r.ClaimID = ClaimID(t.AgencyID, t.TripID, x.payer.Kind, x.payer.MemberID)
+		x.identity()
+	}
+	x.level()
+	x.places()
+	x.modifiers()
+	x.mileage()
+	x.necessity()
+	x.isRepetitive()
+	x.certification()
+	x.signature()
+	x.authorization()
+	x.duplicates()
+	x.deadline()
+	claim := x.claim()
+	x.finishChecks()
+	if len(x.r.Holds) > 0 || claim == nil {
+		x.r.Status = Held
+		return x.r
+	}
+	x.r.Status, x.r.Claim = Ready, claim
+	return x.r
+}
+
+// ---- recording what happened ----
+
+func (x *run) pass(rule, why string)      { x.add(rule, "pass", why) }
+func (x *run) notNeeded(rule, why string) { x.add(rule, "not_needed", why) }
+func (x *run) add(rule, status, why string) {
+	x.r.Checks = append(x.r.Checks, Check{rule, status, why})
+}
+func (x *run) hold(rule, why string, src ...string) {
+	x.r.Holds = append(x.r.Holds, Hold{rule, why, Src(src...)})
+}
+func (x *run) fix(rule, field, before, after, why string, src ...string) {
+	x.r.Fixes = append(x.r.Fixes, Fix{rule, field, before, after, why, Src(src...)})
+}
+func (x *run) note(rule, text string, src ...string) {
+	x.r.Notes = append(x.r.Notes, Note{rule, text, Src(src...)})
+}
+func (x *run) heldOn(rule string) bool {
+	for _, h := range x.r.Holds {
+		if h.Rule == rule {
+			return true
+		}
+	}
+	return false
+}
+
+// AllRules is every check, in the order a biller would read them.
+var AllRules = []string{"record", "payer_order", "patient_identity", "level_of_service", "origin_destination", "modifiers", "mileage", "medical_necessity", "pcs", "signature", "authorization", "duplicate", "filing_deadline", "claim_data"}
+
+// finishChecks folds holds and fixes into the one-line-per-rule list.
+func (x *run) finishChecks() {
+	got := map[string]Check{}
+	for _, c := range x.r.Checks {
+		got[c.Rule] = c
+	}
+	for _, f := range x.r.Fixes {
+		got[f.Rule] = Check{f.Rule, "fixed", f.Reason}
+	}
+	for i := len(x.r.Holds) - 1; i >= 0; i-- {
+		got[x.r.Holds[i].Rule] = Check{x.r.Holds[i].Rule, "held", x.r.Holds[i].Reason}
+	}
+	out := []Check{}
+	for _, rule := range AllRules {
+		if c, ok := got[rule]; ok {
+			out = append(out, c)
+		}
+	}
+	x.r.Checks = out
+}
+
+// ---- small questions the rules ask ----
+
+func (x *run) kind() string {
+	if x.payer == nil {
+		return ""
+	}
+	return x.payer.Kind
+}
+func (x *run) medicare() bool { return x.kind() == Medicare }
+func (x *run) texas() bool    { return x.kind() == TexasMedicaid }
+func (x *run) contract() *Contract {
+	if x.payer == nil || x.payer.Contract == nil || blank(x.payer.Contract.Source) {
+		return nil
+	}
+	return x.payer.Contract
+}
+func (x *run) planSource() string {
+	if x.kind() == MedicareAdvantage {
+		return "U02"
+	}
+	return "U03"
+}
+func (x *run) crewLevel(name string) string {
+	for _, c := range x.t.Crew {
+		if !blank(name) && strings.EqualFold(strings.TrimSpace(c.Name), strings.TrimSpace(name)) {
+			return c.Level
+		}
+	}
+	return ""
+}
+func (x *run) isALS(name string) bool {
+	l := x.crewLevel(name)
+	return l == "aemt" || l == "paramedic"
+}
+
+// ---- rules ----
+
+func (x *run) nothingToBill() {
+	t := x.t
+	medicareOnly := len(t.Payers) > 0
+	for _, p := range t.Payers {
+		medicareOnly = medicareOnly && (p.Kind == Medicare || p.Kind == MedicareSupp)
+	}
+	if !medicareOnly {
+		return
+	}
+	why := "Nobody was transported. Medicare pays for a transport, so there is no claim to send."
+	if t.Outcome == DiedBeforeCall {
+		why = "The patient was pronounced dead before the ambulance was called. Medicare does not pay for this trip."
+	}
+	x.r.Status = NotBillable
+	x.add("level_of_service", "not_needed", why)
+	x.note("level_of_service", why, "transport-only")
+}
+
+func (x *run) basics() {
+	t, a := x.t, x.a
+	const rule = "record"
+	if t.DateOfService == "" {
+		x.hold(rule, "The trip has no date of service.", "edits")
+	} else if t.DateOfService.After(x.b.AsOf) {
+		x.hold(rule, "The date of service is in the future.", "edits")
+	}
+	if t.Vehicle != "ground" {
+		x.hold(rule, "This engine bills ground ambulances only. The record says the vehicle was \""+t.Vehicle+"\".", "level-definitions")
+	}
+	switch t.Outcome {
+	case Transported, DiedBeforeLoading, DiedAfterLoading:
+	case NoTransport, DiedBeforeCall:
+		x.hold(rule, "Nobody was transported. This payer's rule for that was not found, so a person must decide whether to bill.", "U03")
+	default:
+		x.hold(rule, "The record does not say how the trip ended.", "loaded-mileage")
+	}
+	if a.InstitutionBased == nil {
+		x.hold(rule, "The agency record does not say whether a hospital or other institution owns the ambulance. That decides which claim form is used.", "institutional")
+	} else if *a.InstitutionBased {
+		x.hold(rule, "The agency belongs to an institution. Its trips go on an institutional claim (837I), and this engine makes only the professional claim (837P).", "institutional")
+	}
+	if !NPIValid(a.NPI) {
+		x.hold(rule, "The agency's NPI "+a.NPI+" fails its check digit.", "npi")
+	} else if c := a.NPI[0]; c != '1' && c != '2' && !x.b.TestData {
+		x.hold(rule, "The agency's NPI "+a.NPI+" is a made-up test number, and this batch is not marked as test data.", "npi")
+	}
+	if !taxID.MatchString(a.TaxID) {
+		x.hold(rule, "The agency's tax ID must have nine digits.", "edits")
+	}
+	if len(x.t.Crew) < 2 {
+		x.hold(rule, "The record names fewer than two crew members. An ambulance needs at least two.", "level-definitions")
+	}
+	for _, c := range t.Crew {
+		if !has([]string{"emt", "aemt", "paramedic", "other"}, c.Level) {
+			x.hold(rule, "The record does not give a usable certification level for "+c.Name+".", "level-definitions")
+		}
+	}
+	x.pass(rule, "The trip and agency records are complete.")
+}
+
+func (x *run) payerOrder() {
+	const rule = "payer_order"
+	t := x.t
+	live := []Payer{}
+	for _, p := range t.Payers {
+		switch {
+		case unknown(p.Active):
+			x.hold(rule, "Nobody has confirmed that "+p.Name+" was active on the trip date.", "payer-order")
+			return
+		case no(p.Active):
+			x.fix(rule, "payers", p.Name, "removed", p.Name+" was not active on the trip date.", "payer-order")
+			continue
+		}
+		if p.Kind == AutoNoFault || p.Kind == Liability || p.Kind == WorkersComp {
+			if unknown(p.CoversThisInjury) {
+				x.hold(rule, "Nobody has recorded whether "+p.Name+" covers this injury. If it does, it pays before Medicare.", "payer-order")
+				return
+			}
+			if no(p.CoversThisInjury) {
+				x.fix(rule, "payers", p.Name, "removed", p.Name+" does not cover this injury.", "payer-order")
+				continue
+			}
+		}
+		live = append(live, p)
+	}
+	if len(live) == 0 {
+		x.hold(rule, "No active coverage is on file, so there is no payer to send a claim to.", "payer-order")
+		return
+	}
+	rank := make(map[int]int, len(live))
+	why := []string{}
+	src := map[string]bool{}
+	count := map[string]int{}
+	for _, p := range live {
+		count[p.Kind]++
+	}
+	if count[Medicare] > 0 && count[MedicareAdvantage] > 0 {
+		x.hold(rule, "Both Medicare and a Medicare Advantage plan show as active. The patient can be billed to only one of them, so check eligibility again.", "U02")
+		return
+	}
+	hasMedicare := count[Medicare]+count[MedicareAdvantage] > 0
+	for i, p := range live {
+		switch p.Kind {
+		case AutoNoFault, Liability, WorkersComp:
+			rank[i] = 10
+			if hasMedicare {
+				why, src["payer-order"] = append(why, p.Name+" pays before Medicare for this injury."), true
+			}
+		case Medicare, MedicareAdvantage:
+			rank[i] = 30
+		case MedicareSupp:
+			if !hasMedicare {
+				x.hold(rule, p.Name+" is a Medicare supplement, but no active Medicare coverage is on file.", "medigap")
+				return
+			}
+			rank[i] = 40
+			why, src["medigap"] = append(why, p.Name+" only covers what Medicare leaves."), true
+		case TexasMedicaid, OtherMedicaid:
+			rank[i] = 90
+			if len(live) > 1 {
+				why, src["medicaid-last"] = append(why, "Medicaid pays after every other payer."), true
+			}
+		case Commercial:
+			rank[i] = 20
+			if hasMedicare {
+				first, reason, id, ok := x.groupPlanFirst(p, count[MedicareAdvantage] > 0)
+				if !ok {
+					x.hold(rule, reason, id)
+					return
+				}
+				if !first {
+					rank[i] = 40
+				}
+				why, src[id] = append(why, reason), true
+			}
+		default:
+			x.hold(rule, "The payer kind \""+p.Kind+"\" is not one this engine knows.", "U03")
+			return
+		}
+	}
+	idx := make([]int, len(live))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(i, j int) bool { return rank[idx[i]] < rank[idx[j]] })
+	for i := 1; i < len(idx); i++ {
+		if rank[idx[i]] == rank[idx[i-1]] && blank(t.PayerOrderProof) {
+			id := "U13"
+			if rank[idx[i]] == 10 {
+				id = "U23"
+			}
+			x.hold(rule, "The records do not show which pays first, "+live[idx[i-1]].Name+" or "+live[idx[i]].Name+".", id)
+			return
+		}
+	}
+	for _, i := range idx {
+		x.ordered = append(x.ordered, live[i])
+	}
+	if len(x.ordered) > 3 {
+		x.hold(rule, "More than three payers are active. Check the list by hand.", "edits")
+		x.ordered = nil
+		return
+	}
+	x.at = -1
+	for i := range x.ordered {
+		if x.ordered[i].Adjudication == nil {
+			x.at = i
+			break
+		}
+	}
+	if x.at < 0 {
+		x.hold(rule, "Every payer has already answered this trip. There is nothing left to bill.", "duplicates")
+		return
+	}
+	for i := x.at + 1; i < len(x.ordered); i++ {
+		if x.ordered[i].Adjudication != nil {
+			x.hold(rule, x.ordered[i].Name+" has already answered, but "+x.ordered[x.at].Name+" should have been billed first.", "payer-order")
+			return
+		}
+	}
+	x.payer = &x.ordered[x.at]
+
+	names := func(l []Payer) (s []string) {
+		for _, p := range l {
+			s = append(s, p.Name)
+		}
+		return
+	}
+	before := names(live)
+	if t.Draft != nil && len(t.Draft.PayerOrder) > 0 {
+		before = t.Draft.PayerOrder
+	}
+	after := names(x.ordered)
+	if len(why) == 0 {
+		why = []string{x.payer.Name + " is the only active coverage."}
+		if len(live) > 1 {
+			why = []string{"The order follows the proof on file: " + t.PayerOrderProof + "."}
+		}
+	}
+	reason := strings.Join(why, " ")
+	if !same(before, after) {
+		ids := []string{}
+		for id := range src {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		if len(ids) == 0 {
+			ids = []string{"payer-order"}
+		}
+		x.fix(rule, "payer_order", strings.Join(before, ", "), strings.Join(after, ", "), reason, ids...)
+	}
+	x.pass(rule, reason)
+}
+
+// groupPlanFirst says whether an employer plan pays before Medicare.
+func (x *run) groupPlanFirst(p Payer, advantage bool) (first bool, reason, source string, ok bool) {
+	g, basis := p.GroupPlan, x.t.Patient.MedicareBasis
+	if advantage {
+		return false, "The records show a Medicare Advantage plan and " + p.Name + ". The rule for that pair was not found.", "U02", false
+	}
+	if g == nil {
+		return false, "The record does not say whether " + p.Name + " comes from a job. That decides whether it pays before Medicare.", "payer-order", false
+	}
+	if basis == "esrd" {
+		start := x.t.Patient.ESRDMedicareStart
+		if start == "" {
+			return false, "The patient has Medicare for kidney failure, but the start month is missing. The employer plan pays first for the first 30 months.", "payer-order-esrd", false
+		}
+		s, d := start.Time(), x.t.DateOfService.Time()
+		month := (d.Year()-s.Year())*12 + int(d.Month()) - int(s.Month()) + 1
+		if month < 1 {
+			return false, "The trip came before the Medicare start month on file.", "payer-order-esrd", false
+		}
+		if month <= 30 {
+			return true, fmt.Sprintf("%s pays first. This is month %d of the 30 months when an employer plan pays before Medicare for kidney failure.", p.Name, month), "payer-order-esrd", true
+		}
+		return false, fmt.Sprintf("Medicare pays first. The 30 months for kidney failure have ended, and this is month %d.", month), "payer-order-esrd", true
+	}
+	need, id := 20, "payer-order-age"
+	if basis == "disability" {
+		need, id = 100, "payer-order-disabled"
+	} else if basis != "age" {
+		return false, "The record does not say why the patient has Medicare: age, disability or kidney failure. The payer order depends on it.", "payer-order", false
+	}
+	if unknown(g.CurrentEmployment) {
+		return false, "The record does not say whether " + p.Name + " comes from someone's current job.", id, false
+	}
+	if no(g.CurrentEmployment) {
+		return false, "Medicare pays first. " + p.Name + " does not come from a current job.", id, true
+	}
+	if g.EmployerSize == nil || unknown(g.MultiEmployer) {
+		return false, "The record does not give the employer's size, or say whether several employers share the plan.", id, false
+	}
+	if *g.EmployerSize >= need {
+		return true, fmt.Sprintf("%s pays first. It comes from a current job at an employer with at least %d employees.", p.Name, need), id, true
+	}
+	if yes(g.MultiEmployer) {
+		return false, "Several employers share this plan. Medicare pays second if any of them is large enough, so confirm it with the plan.", id, false
+	}
+	return false, fmt.Sprintf("Medicare pays first. The employer has fewer than %d employees.", need), id, true
+}
+
+// identity compares the claim with what the payer has on file. One different
+// field is corrected to the payer's own answer. More than one could be another person.
+func (x *run) identity() {
+	const rule = "patient_identity"
+	p, pt := x.payer, &x.t.Patient
+	who := ClaimPerson{LastName: pt.LastName, FirstName: pt.FirstName, BirthDate: pt.BirthDate, Sex: pt.Sex}
+	if s := p.Subscriber; s != nil {
+		who = ClaimPerson{LastName: s.LastName, FirstName: s.FirstName, BirthDate: s.BirthDate, Sex: s.Sex}
+	}
+	if e := p.Eligibility; e != nil {
+		type field struct{ name, ours, theirs string }
+		diff, blankAnswer := []field{}, false
+		for _, f := range []field{
+			{"member_id", p.MemberID, e.MemberID}, {"last_name", who.LastName, e.LastName}, {"first_name", who.FirstName, e.FirstName},
+			{"birth_date", string(who.BirthDate), string(e.BirthDate)}, {"sex", who.Sex, e.Sex},
+		} {
+			if blank(f.theirs) {
+				blankAnswer = true
+			} else if !strings.EqualFold(strings.ReplaceAll(f.ours, "-", ""), strings.ReplaceAll(f.theirs, "-", "")) {
+				diff = append(diff, f)
+			}
+		}
+		switch {
+		case len(diff) > 1 || (len(diff) == 1 && blankAnswer):
+			names := []string{}
+			for _, f := range diff {
+				names = append(names, strings.ReplaceAll(f.name, "_", " "))
+			}
+			x.hold(rule, p.Name+"'s answer differs from the trip record on "+strings.Join(names, " and ")+". The rest of the answer is not enough to prove it is the same person.", "edits")
+		case len(diff) == 1:
+			f := diff[0]
+			x.fix(rule, f.name, f.ours, f.theirs, "The other four details match, so the claim uses "+p.Name+"'s own record from "+string(e.CheckedDate)+".", "edits")
+			set := func(last, first *string, birth *Date, sex *string) {
+				switch f.name {
+				case "last_name":
+					*last = e.LastName
+				case "first_name":
+					*first = e.FirstName
+				case "birth_date":
+					*birth = e.BirthDate
+				case "sex":
+					*sex = e.Sex
+				}
+			}
+			if f.name == "member_id" {
+				p.MemberID = e.MemberID
+			} else if p.Subscriber != nil {
+				s := *p.Subscriber
+				set(&s.LastName, &s.FirstName, &s.BirthDate, &s.Sex)
+				p.Subscriber = &s
+			} else {
+				set(&pt.LastName, &pt.FirstName, &pt.BirthDate, &pt.Sex)
+			}
+		}
+	}
+	if blank(p.MemberID) {
+		x.hold(rule, "The member ID for "+p.Name+" is missing.", "edits")
+	} else if p.Kind == Medicare {
+		id := strings.ToUpper(strings.ReplaceAll(p.MemberID, "-", ""))
+		if !mbiFormat.MatchString(id) {
+			x.hold(rule, "The Medicare number "+p.MemberID+" does not have the right pattern of letters and digits.", "edits")
+		} else if id[0] == '0' && !x.b.TestData {
+			x.hold(rule, "The Medicare number starts with 0, which only made-up test numbers do.", "edits")
+		}
+	}
+	if blank(pt.LastName) || blank(pt.FirstName) || pt.BirthDate == "" || !has([]string{"M", "F", "U"}, pt.Sex) {
+		x.hold(rule, "The patient's name, birth date or sex is missing.", "edits")
+	} else if pt.BirthDate.After(x.t.DateOfService) {
+		x.hold(rule, "The patient's birth date is after the trip.", "edits")
+	}
+	x.pass(rule, "The patient's details match what the payer needs.")
+}
+
+var als2Procedures = map[string]string{
+	"manual_defibrillation_cardioversion": "manual defibrillation or cardioversion", "endotracheal_intubation": "endotracheal intubation",
+	"central_venous_line": "a central venous line", "cardiac_pacing": "cardiac pacing", "chest_decompression": "chest decompression",
+	"surgical_airway": "a surgical airway", "intraosseous_line": "an intraosseous line", "prehospital_blood_transfusion": "a blood transfusion before the hospital",
+}
+
+func crystalloid(name string) bool {
+	n := strings.ToLower(name)
+	for _, w := range []string{"dextrose", "d5w", "d10", "d50", "saline", "ringer"} {
+		if strings.Contains(n, w) {
+			return true
+		}
+	}
+	return false
+}
+
+func (x *run) level() {
+	const rule = "level_of_service"
+	t := x.t
+	if t.Outcome != Transported && t.Outcome != DiedBeforeLoading && t.Outcome != DiedAfterLoading {
+		return
+	}
+	if unknown(t.Call.EmergencyLine) || (yes(t.Call.EmergencyLine) && unknown(t.Call.ImmediateResponse)) {
+		x.hold(rule, "The dispatch record does not say whether this was a 911 call answered at once. That decides emergency or non-emergency.", "level-definitions")
+		return
+	}
+	x.emerg = yes(t.Call.EmergencyLine) && yes(t.Call.ImmediateResponse)
+	pick := func(e, n string) string {
+		if x.emerg {
+			return e
+		}
+		return n
+	}
+	how := pick("It was a 911 call answered at once.", "It was not an immediate response to a 911 call.")
+	why, source := "", "level-definitions"
+
+	if t.Outcome == DiedBeforeLoading {
+		if !x.medicare() {
+			id := "U03"
+			if x.texas() {
+				id = "U17"
+			}
+			if x.payer != nil {
+				x.hold(rule, "The patient died before loading. How this payer wants that billed was not confirmed.", id)
+			}
+			return
+		}
+		x.code, why, source = pick("A0429", "A0428"), "The patient died after dispatch and before loading, so Medicare pays the basic rate only.", "death"
+	} else if s := t.Care.SpecialtyCare; s != nil {
+		if unknown(s.BeyondParamedicScope) || blank(s.Provider) || blank(s.Care) {
+			x.hold(rule, "Specialty care is charted, but not who gave it, what it was, or whether it was beyond what a paramedic may do.", "level-definitions")
+			return
+		}
+		if yes(s.BeyondParamedicScope) {
+			facility := func(k string) bool { return k == "hospital" || k == "skilled_nursing" || k == "hospital_dialysis" }
+			if !facility(t.Origin.Kind) || !facility(t.Destination.Kind) {
+				x.hold(rule, "Specialty care transport must run between hospitals or skilled nursing facilities. This trip did not.", "level-manual")
+				return
+			}
+			x.code, why = "A0434", s.Provider+" gave "+s.Care+" on a trip between facilities, beyond what a paramedic may do."
+		}
+	}
+	if x.code == "" {
+		x.als(&why, pick)
+		if x.heldOn(rule) {
+			return
+		}
+	}
+	if x.code == "" {
+		x.code, why = pick("A0429", "A0428"), "No care reserved for ALS staff is charted."
+	}
+	why += " " + how
+	if d := t.Draft; d != nil && d.HCPCS != "" && d.HCPCS != x.code {
+		x.fix(rule, "hcpcs", d.HCPCS, x.code, why, source, "level-manual")
+	}
+	if x.payer != nil && !x.medicare() {
+		x.note(rule, "The level was judged by Medicare's definitions. This payer's own definitions were not confirmed.", x.planSource())
+	}
+	x.pass(rule, x.code+". "+why)
+}
+
+// als works out ALS2 and ALS1. It holds when a fact that would change the answer is missing.
+func (x *run) als(why *string, pick func(e, n string) string) {
+	const rule = "level_of_service"
+	t := x.t
+	for _, p := range t.Care.Procedures {
+		if name, ok := als2Procedures[p.Name]; ok {
+			if !x.isALS(p.DoneBy) {
+				x.hold(rule, "The chart shows "+name+", but not that a paramedic or advanced EMT on this crew did it.", "level-definitions")
+				return
+			}
+			x.code, *why = "A0433", p.DoneBy+" did "+name+", which is on the ALS level 2 list."
+			return
+		}
+	}
+	sure, maybe := 0, 0
+	for _, m := range t.Care.Medications {
+		if m.Route != "iv_push" && m.Route != "iv_infusion" || crystalloid(m.Name) {
+			continue
+		}
+		n := m.Administrations
+		if m.Route == "iv_infusion" && n > 1 {
+			n = 1 // one continuous infusion is one administration
+		}
+		if !x.isALS(m.DoneBy) || unknown(m.FullProtocolDose) {
+			maybe += n
+		} else if yes(m.FullProtocolDose) {
+			sure += n
+		}
+	}
+	if sure >= 3 {
+		x.code, *why = "A0433", fmt.Sprintf("The chart shows %d separate full IV doses, and three make ALS level 2.", sure)
+		return
+	}
+	if sure+maybe >= 3 {
+		x.hold(rule, "There may be three IV doses, which would make ALS level 2. The chart does not show that each was a full protocol dose given by ALS staff.", "level-manual")
+		return
+	}
+	for _, p := range t.Care.Procedures {
+		if has(x.a.ALSProcedures, p.Name) && !has(x.a.BLSProcedures, p.Name) && x.isALS(p.DoneBy) {
+			x.code, *why = pick("A0427", "A0426"), p.DoneBy+" did an ALS procedure: "+p.Name+"."
+			return
+		}
+	}
+	for _, p := range t.Care.Procedures {
+		als, bls := has(x.a.ALSProcedures, p.Name), has(x.a.BLSProcedures, p.Name)
+		if als == bls {
+			x.hold(rule, "The agency's lists do not settle whether \""+p.Name+"\" is reserved for ALS staff in its State.", "level-definitions", "U04")
+			return
+		}
+		if als {
+			x.hold(rule, "\""+p.Name+"\" is reserved for ALS staff, but the chart does not show that a paramedic or advanced EMT on this crew did it.", "level-definitions")
+			return
+		}
+	}
+	for _, m := range t.Care.Medications {
+		if m.Route == "iv_push" || m.Route == "iv_infusion" {
+			x.hold(rule, "An IV drug is charted, but no procedure on the agency's ALS list covers it.", "level-definitions", "U04")
+			return
+		}
+	}
+	if !blank(t.Care.ALSAssessmentBy) && x.emerg {
+		if !x.isALS(t.Care.ALSAssessmentBy) {
+			x.hold(rule, "An ALS assessment is charted, but not that a paramedic or advanced EMT on this crew did it.", "level-definitions")
+			return
+		}
+		if unknown(t.Call.ALSAssessmentNeededByCall) {
+			x.hold(rule, "A paramedic assessed the patient. The dispatch record does not say whether the reported problem needed an ALS crew to assess it.", "level-definitions")
+			return
+		}
+		if yes(t.Call.ALSAssessmentNeededByCall) {
+			x.code, *why = "A0427", "The reported problem needed an ALS crew to assess it, and "+t.Care.ALSAssessmentBy+" did."
+		}
+	}
+}

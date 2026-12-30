@@ -1,0 +1,148 @@
+package engine
+
+import "sort"
+
+// Source is the official page behind a rule. Every hold and every fix names at
+// least one. When no official page could be found, the source says so and points
+// at the matching entry in Unverified, so nobody mistakes a house choice for law.
+type Source struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Section string `json:"section"`
+	URL     string `json:"url"`
+}
+
+// SourcesReadOn is the day the pages below were read.
+const SourcesReadOn = Date("2026-12-30")
+
+func cfr(section string) string {
+	part, _, _ := cut(section, ".")
+	title := "42"
+	if part == "162" {
+		title = "45"
+	}
+	return "https://www.ecfr.gov/current/title-" + title + "/section-" + section
+}
+
+const (
+	urlCh15  = "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf"
+	urlCh1   = "https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf"
+	urlCh10  = "https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf"
+	urlEdits = "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r1947otn.pdf"
+	urlRSNAT = "https://www.cms.gov/files/document/mln6805343-repetitive-scheduled-non-emergent-ambulance-transport-prior-authorization-model.pdf"
+	urlTMHP  = "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf"
+	urlOA    = "https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf"
+)
+
+var sources = map[string]Source{
+	"level-definitions":    {Title: "42 CFR 414.605, Definitions", Section: "ALS assessment, ALS intervention, ALS1, ALS2, BLS, emergency response, SCT", URL: cfr("414.605")},
+	"level-manual":         {Title: "Medicare Benefit Policy Manual, chapter 10", Section: "30.1.1", URL: urlCh10},
+	"necessity":            {Title: "42 CFR 410.40, Coverage of ambulance services", Section: "(e)(1)", URL: cfr("410.40")},
+	"transport-only":       {Title: "Medicare Benefit Policy Manual, chapter 10", Section: "10 and 10.2.6", URL: urlCh10},
+	"death":                {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30.2.1 D and 30.2.4 (modifier QL)", URL: urlCh15},
+	"modifiers":            {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30 A", URL: urlCh15},
+	"multiple-patients":    {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30.1.2 (modifier GM)", URL: urlCh15},
+	"mileage":              {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30.1.2 (mileage)", URL: urlCh15},
+	"loaded-mileage":       {Title: "42 CFR 414.605, Definitions", Section: "Loaded mileage", URL: cfr("414.605")},
+	"nearest":              {Title: "Medicare Benefit Policy Manual, chapter 10", Section: "10.3 and 10.3.5", URL: urlCh10},
+	"places":               {Title: "42 CFR 410.40, Coverage of ambulance services", Section: "(f)", URL: cfr("410.40")},
+	"pickup-zip":           {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30.1.2 (origin)", URL: urlCh15},
+	"diagnosis":            {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30.1.2 (diagnosis code)", URL: urlCh15},
+	"snf":                  {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30.2.2", URL: urlCh15},
+	"inpatient":            {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30.1.4", URL: urlCh15},
+	"pcs-who":              {Title: "42 CFR 410.40, Coverage of ambulance services", Section: "(a)", URL: cfr("410.40")},
+	"pcs-repetitive":       {Title: "42 CFR 410.40, Coverage of ambulance services", Section: "(e)(2)", URL: cfr("410.40")},
+	"pcs-other":            {Title: "42 CFR 410.40, Coverage of ambulance services", Section: "(e)(3)", URL: cfr("410.40")},
+	"pcs-on-claim":         {Title: "42 CFR 410.41, Requirements for ambulance suppliers", Section: "(c)(1)", URL: cfr("410.41")},
+	"signature":            {Title: "42 CFR 424.36, Signature requirements", Section: "(a) and (b)", URL: cfr("424.36")},
+	"signature-crew":       {Title: "42 CFR 424.36, Signature requirements", Section: "(b)(6)", URL: cfr("424.36")},
+	"rsnat":                {Title: "CMS MLN6805343, Repetitive Scheduled Non-Emergent Ambulance Transport Prior Authorization Model, January 2026", Section: "all", URL: urlRSNAT},
+	"tx-authorization":     {Title: "1 Tex. Admin. Code 354.1115", Section: "(3)", URL: "https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115"},
+	"tx-handbook":          {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2 to 2.4", URL: urlTMHP},
+	"payer-order":          {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
+	"payer-order-age":      {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
+	"payer-order-disabled": {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},
+	"payer-order-esrd":     {Title: "42 U.S.C. 1395y(b)(1)(C) and 42 CFR 411.162", Section: "30-month period", URL: "https://www.law.cornell.edu/uscode/text/42/1395y"},
+	"medigap":              {Title: "42 CFR 403.205, Medicare supplemental policy", Section: "(a)", URL: cfr("403.205")},
+	"medicaid-last":        {Title: "42 CFR 433.139, Payment of claims", Section: "(b)", URL: cfr("433.139")},
+	"duplicates":           {Title: "Medicare Claims Processing Manual, chapter 1", Section: "120.2 B and 120.3", URL: urlCh1},
+	"deadline-medicare":    {Title: "42 CFR 424.44, Time limits for filing claims", Section: "(a), (b) and (c)", URL: cfr("424.44")},
+	"deadline-feb29":       {Title: "Medicare Claims Processing Manual, chapter 1", Section: "70.1 and 70.3", URL: urlCh1},
+	"deadline-tx-medicaid": {Title: "1 Tex. Admin. Code 354.1003", Section: "(a) and (d)", URL: "https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1003"},
+	"deadline-tx-plans":    {Title: "28 Tex. Admin. Code 21.2806", Section: "(a)", URL: "https://www.law.cornell.edu/regulations/texas/28-Tex-Admin-Code-SS-21-2806"},
+	"assignment":           {Title: "42 CFR 414.610, Basis of payment", Section: "(b)", URL: cfr("414.610")},
+	"npi":                  {Title: "45 CFR 162.406, Standard unique health identifier for health care providers", Section: "(a)", URL: cfr("162.406")},
+	"edits":                {Title: "CMS Transmittal 1947, 837P 005010X222A1 edits", Section: "the edit for this field", URL: urlEdits},
+	"institutional":        {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30 and 30.2", URL: urlCh15},
+	"office-ally":          {Title: "Office Ally 837P Companion Guide, revised 01/25/2023", Section: "3 to 9 and appendices A to C", URL: urlOA},
+	"status-codes":         {Title: "X12 Claim Status Category Codes and Claim Status Codes", Section: "A0 to A8", URL: "https://x12.org/codes/claim-status-category-codes"},
+	"999-codes":            {Title: "CMS Encounter Data Submission guide, Appendix 4B, 999 acknowledgement", Section: "IK5, AK9", URL: "https://www.hhs.gov/guidance/sites/default/files/hhs-guidance-documents/Appendix_4B_Ack_Report_999_20190321.pdf"},
+}
+
+func init() {
+	for id, s := range sources {
+		s.ID = id
+		sources[id] = s
+	}
+	for _, u := range Unverified {
+		sources[u.ID] = Source{ID: u.ID, Title: "No official source found. " + u.Topic, Section: "see the unverified list"}
+	}
+}
+
+// Src looks sources up by name. An unknown name is a programming mistake.
+func Src(ids ...string) []Source {
+	out := make([]Source, len(ids))
+	for i, id := range ids {
+		s, ok := sources[id]
+		if !ok {
+			panic("no source called " + id)
+		}
+		out[i] = s
+	}
+	return out
+}
+
+// AllSources lists every source, for the README and the command line.
+func AllSources() []Source {
+	out := []Source{}
+	for _, s := range sources {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// UnverifiedItem is something the engine needed to know and could not confirm
+// from an official page. WhatWeDo is the cautious behaviour chosen instead.
+type UnverifiedItem struct {
+	ID       string `json:"id"`
+	Topic    string `json:"topic"`
+	WhatWeDo string `json:"what_the_engine_does"`
+}
+
+var Unverified = []UnverifiedItem{
+	{"U01", "The X12 implementation guides (TR3) for the 837P, 999 and 277CA are sold by X12 and were not read.", "The 837P follows CMS's published edit list and Office Ally's guide. The files have not been run through a certified X12 validator."},
+	{"U02", "Medicare Advantage rules for PCS, signatures, mileage rounding, authorization and deadlines.", "Holds unless the plan's own contract terms are entered under payers[].contract."},
+	{"U03", "Commercial, auto, liability, workers' compensation and other-state Medicaid rules, apart from the Texas 95-day limit.", "Holds unless the terms are entered under payers[].contract."},
+	{"U04", "Which procedures each State reserves for ALS staff.", "Uses each agency's own als_procedures and bls_procedures lists. A procedure on neither list holds the trip."},
+	{"U05", "How suppliers who bill the 837P should bill miles past the nearest appropriate facility. The manual's A0888 and GY text sits in the institutional section.", "Holds the trip. It never splits the miles itself."},
+	{"U06", "The modifier letter for a critical access hospital, a rural emergency hospital and the public health emergency destinations.", "Holds the trip."},
+	{"U07", "Whether a trip to a transfer point, such as a helipad, is covered by itself.", "Holds the trip for a person."},
+	{"U08", "How far charted miles may differ from the map.", "Compares only when the agency sets map_tolerance_percent, and says it is the agency's own limit."},
+	{"U09", "Mileage rounding for any payer other than Medicare. Texas Medicaid says only to bill the actual miles.", "Sends the recorded miles when they have at most one decimal. Holds when they have more."},
+	{"U10", "Where on the 837P to say that the PCS is on file. The regulation requires it but does not name the field.", "Puts it in the claim note, NTE with code CER. Ask the Medicare contractor before going live."},
+	{"U11", "PCS for a patient who lives at home and is under a physician's direct care. The regulation covers facility residents and patients with no direct physician care.", "Asks for the PCS."},
+	{"U12", "State holidays that move the Texas Medicaid deadline.", "Moves the deadline for weekends only, so it may show a day that is slightly early."},
+	{"U13", "Order of two plans of the same kind, such as two commercial plans.", "Holds unless payer_order_proof says how the order was confirmed."},
+	{"U14", "The claim filing code for Medicare Advantage and other plans.", "Holds unless claim_filing_code is entered. Medicare uses MB, which CMS requires."},
+	{"U15", "The published meanings of the ambulance condition codes (CRC) and transport reason codes (CR104). CMS lists the allowed values only.", "Uses the meanings printed in public X12 code tables. Confirm them against the licensed guide."},
+	{"U16", "Whether Texas Medicaid wants ET before or after the origin and destination letters.", "Puts the origin and destination letters first."},
+	{"U17", "How Texas Medicaid wants a death before loading sent electronically. The handbook describes the paper form.", "Holds the trip."},
+	{"U18", "Patient signature rules for payers other than Medicare.", "Does not check the signature rule. It still needs the assignment and release answers that the 837P carries."},
+	{"U19", "Office Ally's own error code numbers and the section headings inside its text reports.", "Shows the text to a person. Never corrects a claim from it."},
+	{"U20", "Whether Office Ally's inbound folder accepts a temporary name followed by a rename, and Office Ally's SSH host key.", "Uploads under the final name and checks the size. Refuses to connect without a host key that a person entered."},
+	{"U21", "Which 277CA identifiers Office Ally returns for a claim sent twice under one claim_id.", "Matches the file number first. If two sends could match, a person decides."},
+	{"U22", "Whether each HCPCS, ICD-10 and ZIP code is real and active on the trip date.", "Checks the format only. No code tables are included."},
+	{"U23", "Order among auto, liability and workers' compensation when more than one applies.", "Holds unless payer_order_proof says how the order was confirmed."},
+	{"U24", "A patient signature dated before the trip that is meant to cover later trips.", "Holds the trip."},
+}

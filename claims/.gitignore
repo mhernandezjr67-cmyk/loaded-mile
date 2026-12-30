@@ -1,0 +1,5 @@
+# Work files. They can hold claim data, so they never go in the repository.
+/work/
+/claims
+*.exe
+state.json
