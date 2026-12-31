@@ -36,7 +36,45 @@ Settings: `LM_WORKSPACE_WEB` and `LM_CHART_WEB` name the web folders of those tw
 
 ## The proof
 
-PROOF
+Run on 2026-12-30 from a clean copy of commit `fa0e867`, on a machine with 2 processors and 7 GB of memory:
+
+    go build -o app . && ./app prove -dir /tmp/proof -trips 10000 -seed 1 -kill-every 30s -drop-every 3m
+
+| | Season 1 | Season 2 |
+| --- | --- | --- |
+| Trips, all closed | 10,000 | 10,000 |
+| Made-up days, real minutes | 282 days in 27 minutes | 297 days in 27 minutes |
+| Times the program died | 134, of those 53 killed from outside | 133, of those 54 killed from outside |
+| Times the database was stopped dead | 7 | 8 |
+| Checks passed | 20 of 20 | 20 of 20 |
+
+Every dollar charged, season by season:
+
+| | Season 1 | Season 2 |
+| --- | ---: | ---: |
+| **Charged** | **$15,424,099.00** | **$15,321,027.20** |
+| Paid by payers | $4,983,341.93 | $4,939,007.25 |
+| Given back to payers | −$36,299.39 | −$27,391.93 |
+| Paid by patients, after refunds | $1,913,058.22 | $1,848,554.16 |
+| Taken off under contracts and Medicare's rates | $7,807,477.64 | $7,856,149.52 |
+| Written off, approved by a person | $480,072.90 | $474,490.77 |
+| Sent to collections, approved by a person | $276,447.70 | $230,217.43 |
+| Still owed | $0.00 | $0.00 |
+
+The lines add up to the charge, for the whole season and for each trip. The bank's list agrees to the cent, including the interest that payers added ($309.14 and $250.30).
+
+**People** answered 4,216 and 4,042 questions, and 6,868 and 6,935 of the 10,000 trips closed with nobody asked anything. Most questions are ones the law or a payer leaves to a person: appeals, write-offs, collections, papers, and corrected claims.
+
+**Earlier runs failed, and that is why the proof exists.** Money balanced each time, but the audit and the made-up patients caught these, all fixed before the runs above:
+
+- A crash at one moment lost the second look at a patient's coverage, and a Medicaid patient got a bill.
+- When Medicare said "not covered", patients were billed before their Medicaid was asked.
+- After a name was corrected, the second insurance could be skipped.
+- A late receipt for an old claim could hide the state of the corrected one.
+- A claim could leave before compliance's last check had been written down.
+- People were asked about a leftover balance while the bank's amount was still being put right.
+
+The numbers show that the program does its bookkeeping. They say nothing about how often real payers deny or real patients pay, because the made-up ones follow rates chosen for the test.
 
 ### How it is done
 
@@ -94,6 +132,8 @@ At the end the audit reads the tables with plain SQL and compares them, trip by 
 1. The database allows one open claim for each trip and payer.
 2. A claim file has a number and is saved whole before it leaves. After an unclear upload, or three days without any reply, the program sends the same file with the same number, which the clearinghouse refuses if it had the first. After five tries a person is asked. The pretend one does this. **Confirm that a real one does.** If not, set `RepeatsRefused` to false and a person is asked instead.
 3. A second claim to a payer needs an answer to the first, and compliance has a person confirm it.
+
+**Never bill the wrong person.** Core cannot bill a patient while an insurance we know of has not been asked, while our newest search still shows active coverage, or when the payer's code says the patient does not owe it (group CO). A person gets it instead.
 
 **Never post twice.** A payment line is known by payer, trace number and line. Every entry in the books names the one event behind it, and the database refuses a second. Entries cannot be changed, and each set must add up to zero.
 
@@ -160,6 +200,7 @@ Nothing outside `app` was changed. The app translates all of these.
 | Same question again | `compliance` has a person confirm every corrected claim | `claims` corrects some by itself, such as a new member number | `compliance` wins. The question shows what our records say |
 | Payer's answer | `payments`: by line and reason code | `core`: one total and one reason for each claim | Added up. The bank must have the money first |
 | "The patient owes all" (PR-27, PR-31) | `payments` lists it as the patient's share | `core` needs a denial to look for other coverage | Told to core as a denial |
+| "Not covered" with another insurance left | `core` stops and offers to bill the patient | The other insurance must be asked first | Told to core as "nothing paid, all of it is left", so it asks the next one. If that one refuses too, the patient's bill says so |
 | Second payer | `core` always bills it | The first payer may already have passed the claim on | Core is told yes, and nothing more is sent |
 | Late change by a payer | `payments` works it out at any time | `core` is finished after the bill | The app sends `patients` the new balance itself |
 | Money taken back whole | `payments` may call it a contract reduction when a second payer has paid | `core` is done with the trip | The app sees it in the postings and asks a person: appeal it or accept it |
@@ -178,7 +219,7 @@ Nothing outside `app` was changed. The app translates all of these.
 
 `world/BUGS.md` lists faults found in the other folders. They were not fixed here. What they mean for this program:
 
-- **Worked around:** numbers of claims and takebacks by a second payer (1, 4), a full takeback that nobody hears of (3), lost claim files (17), corrected claims nobody could send (21), and the missing step from chart to claim (30).
+- **Worked around:** numbers of claims and takebacks by a second payer (1, 4), a full takeback that nobody hears of (3), lost claim files (17), corrected claims nobody could send (21), and the missing step from chart to claim (31).
 - **Caught, and sent to a person:** where `core` picks a lower level or more miles than the `claims` rules allow (7, 8). The two must agree or the claim waits.
 - **Still there:** a planned trip denied for a missing authorization that the payer does not ask for is proposed as a write-off (5), and rural miles look overpaid (14). A person sees both.
 
