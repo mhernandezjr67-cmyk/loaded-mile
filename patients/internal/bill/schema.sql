@@ -56,6 +56,15 @@ CREATE TABLE IF NOT EXISTS staff_sessions (
   expires_at timestamptz NOT NULL
 );
 
+-- A link with which a person sets their own password and authenticator app.
+CREATE TABLE IF NOT EXISTS joins (
+  token_hash bytea PRIMARY KEY,
+  staff_id text NOT NULL REFERENCES staff,
+  agency_id text NOT NULL REFERENCES agencies,
+  totp_secret text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+
 -- The code printed on a statement. It names a trip but holds nothing about the
 -- patient, because it is read before we know which agency is asking.
 CREATE TABLE IF NOT EXISTS bill_codes (
@@ -103,6 +112,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   PRIMARY KEY (agency_id, trip_id)
 );
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS address_ours boolean NOT NULL DEFAULT false; -- given to us here, not by the sender
+-- The last notice of this cycle went out. Empty on bills from before this column: then the count decides.
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_notice boolean;
 -- For finding a patient on the phone (see Find).
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS name_key text GENERATED ALWAYS AS (lower(first_name || ' ' || last_name)) STORED;
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS phone_key text GENERATED ALWAYS AS (right(phone, 10)) STORED;
@@ -310,6 +321,6 @@ END $$;
 
 GRANT USAGE ON SCHEMA patients TO patients_app;
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA patients TO patients_app;
-GRANT DELETE ON staff_sessions, patient_sessions TO patients_app;
+GRANT DELETE ON staff_sessions, patient_sessions, joins, staff_agencies, api_keys TO patients_app;
 REVOKE UPDATE ON audit_log, ledger FROM patients_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA patients TO patients_app;

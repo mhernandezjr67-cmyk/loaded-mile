@@ -137,6 +137,20 @@ function totp(secret, step) {
     await p.fill('#zip', '75001'); await p.click('main button'); await p.waitForURL('**/bill?done=address'); ok(!(await text(p)).includes('fue devuelta'), 'the wait for an address is over');
     await b.goto(milo); ok((await text(b)).includes('9 Calle Nueva, Pecan, TX 75001'), 'staff see it');
 
+    // An approver changes how patients are billed, and lets somebody in.
+    ok(!(await b.$('nav a:has-text("Settings")')) && (await b.goto(SITE + '/staff/pecan-ems/settings')).status() === 404, 'a biller has no settings');
+    await a.goto(SITE + '/staff/pecan-ems'); await a.click('nav a:has-text("Settings")'); await a.fill('#plan_min', '15'); await a.fill('#count', '5'); await a.click('text=Save how patients are billed'); await a.waitForURL('**saved=terms');
+    ok(await a.inputValue('#plan_min') === '15.00' && /Now: smallest plan payment \$15\.00, statements 5/.test(await text(a)), 'the page says what changed');
+    ok(await a.inputValue('#address') === '100 Example Road\nPecan, TX 75000', 'the address keeps its lines');
+    await a.fill('#person', 'Nia New'); await a.fill('#email', 'nia@example.com'); await a.click('button:has-text("Add this person")'); await a.waitForSelector('#link'); const link = await a.innerText('#link');
+    await a.setViewportSize({ width: 390, height: 800 }); await look(a, 'staff-settings'); await a.setViewportSize({ width: 1200, height: 900 });
+    p = await phone(); await p.goto(link); const secret = (await p.innerText('#secret')).replace(/\s/g, ''); await look(p, 'staff-join');
+    for (const f of ['#password', '#again']) await p.fill(f, 'nia has a long one'); await p.fill('#code', totp(secret, Math.floor(Date.now() / 30000))); await p.click('main button'); await p.waitForURL('**/staff/signin?joined');
+    await p.fill('#email', 'nia@example.com'); await p.fill('#password', 'nia has a long one'); await p.fill('#code', totp(secret, Math.floor(Date.now() / 30000))); await p.click('main button'); await p.waitForURL('**/staff/pecan-ems'); ok(/Nia New, biller/.test(await text(p)), 'she is in with her own password');
+    ok((await p.goto(link)).status() === 404, 'the link works once');
+    await a.goto(SITE + '/staff/pecan-ems/settings'); const row = a.locator('.work li:has-text("nia@example.com")'); await row.locator('summary').click(); await row.locator('button:has-text("End their access here")').click(); await a.waitForURL('**saved=remove');
+    await p.goto(SITE + '/staff/pecan-ems'); ok(/signin/.test(p.url()), 'and out at once');
+
     // The answer from Medicaid comes back and ends the hold.
     const [st, trip] = await api('GET', '/v1/trips/PC-1001'); ok(st === 200 && trip.paused[0] === 'insurance_added', 'trip JSON');
     ok((await api('GET', '/v1/trips/PC-1001', null, 'nope'))[0] === 401, 'bad key refused');

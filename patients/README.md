@@ -103,6 +103,34 @@ Staff work at `/staff`. The list shows what waits, by kind. When a patient phone
 - **Record a letter that came back.** It holds the person's bills to that address, because time should not run against someone who saw no bill.
 - **Write a note.** Notes are part of the audit log, so nobody can change them, and the patient does not see them.
 
+## Settings
+
+An approver opens **Settings** to change the name, phone, address and time zone that letters use, how patients are billed, who may work here, and the keys of other programs. The page lists the last 50 changes, before and after.
+
+| How patients are billed | At first | Allowed |
+| --- | ---: | --- |
+| Days between statements | 30 | 14 to 90 |
+| How many statements | 4 | 3 to 12 |
+| Days before collections may be asked for | 120 | 120 to 365 |
+| Smallest payment a month on a plan | $25.00 | $1.00 to $500.00 |
+| Longest payment plan, in months | 24 | 2 to 60 |
+
+- **Bills already on their way keep their promises.** A due date already printed stays. A plan already agreed stays. A bill that has had its last statement gets no more of them when the number goes up. When the number goes down, the next statement is the last one and says so. Nobody is put up for collections without that notice.
+- **People set their own password**, with a link from an approver that works once, for three days. A new link, for a lost phone or password, ends the old password once it is used. For somebody who also works elsewhere it takes an approver of all those agencies.
+- **Nobody can change their own access**, so an agency always keeps an approver.
+- **Behind the shared sign-in**, people are added there and that section is gone. A company owner can also add an agency at `/new-agency`.
+
+The gate in `access` refuses addresses it does not know. These are the new ones:
+
+```json
+{"on": "GET /staff/{agency}/settings", "act": "look", "need": "log.look", "say": "Opened the settings for patient bills"},
+{"on": "POST /staff/{agency}/settings/{what}", "act": "change", "need": "log.look", "say": "Changed the settings for patient bills"},
+{"on": "GET /new-agency", "act": "look", "need": "log.look", "say": "Opened the form for a new agency"},
+{"on": "POST /new-agency", "act": "change", "need": "log.look", "say": "Added an agency to patient billing"}
+```
+
+`GET /join` and `POST /join` stay closed there: they do not exist behind the gate.
+
 ## Who can be billed
 
 When a fact is missing, the rules take the reading that protects the patient, or ask a person. Each answer lists the laws it used.

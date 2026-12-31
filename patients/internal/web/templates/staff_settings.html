@@ -1,0 +1,37 @@
+{{define "main"}}{{$p := .}}{{$s := .Set}}{{$at := printf "/staff/%s/settings" .Agency.ID}}<h1>Settings</h1>
+{{if .Link}}<section class="note good" role="status"><h2>A link for {{.For}}</h2><p>Hand it over yourself. It is shown only now, works once, and ends in three days. Whoever opens it first sets the password.</p><p class="key" id="link">{{.Link}}</p></section>{{end}}
+{{if .Key}}<section class="note good" role="status"><h2>The key for {{.For}}</h2><p>It is shown only now. If it gets lost, end it and make another.</p><p class="key" id="key">{{.Key}}</p></section>{{end}}
+<h2>What letters and the website say</h2>
+<form method="post" action="{{$at}}/agency"><input type="hidden" name="seen" value="{{$s.Seen}}">
+{{if .F.Has "phone"}}{{template "agency" (dict "Name" (.F.Get "name") "Phone" (.F.Get "phone") "Address" (.F.Get "address") "Zone" (.F.Get "zone"))}}{{else}}{{template "agency" (dict "Name" $s.Name "Phone" $s.Phone "Address" $s.Address "Zone" $s.Timezone)}}{{end}}
+<button>Save this</button></form>
+
+<h2>How patients are billed</h2>
+<p>A due date already printed, a payment plan already agreed, and a bill that has had its last statement all stay as they are.</p>
+<form method="post" action="{{$at}}/terms"><input type="hidden" name="seen" value="{{$s.Seen}}">
+{{$f := .F.Has "every"}}<label for="every">Days between statements</label><p class="hint" id="everyh">From 14 to 90. A bill is due after the same number of days.</p><input id="every" name="every" inputmode="numeric" required aria-describedby="everyh" value="{{if $f}}{{.F.Get "every"}}{{else}}{{$s.EveryDays}}{{end}}">
+<label for="count">How many statements</label><p class="hint" id="counth">From 3 to 12. The last one says that it is the last.</p><input id="count" name="count" inputmode="numeric" required aria-describedby="counth" value="{{if $f}}{{.F.Get "count"}}{{else}}{{$s.BeforeFinal}}{{end}}">
+<label for="collections">Days before collections may be asked for</label><p class="hint" id="collectionsh">From 120 to 365, counted from the first statement. A person always decides.</p><input id="collections" name="collections" inputmode="numeric" required aria-describedby="collectionsh" value="{{if $f}}{{.F.Get "collections"}}{{else}}{{$s.CollectionsAfter}}{{end}}">
+<label for="plan_min">Smallest payment a month on a plan, in dollars</label><input id="plan_min" name="plan_min" inputmode="decimal" required value="{{if $f}}{{.F.Get "plan_min"}}{{else}}{{plain $s.PlanMinCents}}{{end}}">
+<label for="plan_months">Longest payment plan, in months</label><p class="hint" id="monthsh">From 2 to 60.</p><input id="plan_months" name="plan_months" inputmode="numeric" required aria-describedby="monthsh" value="{{if $f}}{{.F.Get "plan_months"}}{{else}}{{$s.PlanMaxMonths}}{{end}}">
+<button>Save how patients are billed</button></form>
+
+{{if not .Gate}}<h2>People</h2>
+<ul class="work">{{range $s.People}}<li><div><b>{{.Name}}</b><br><span class="quiet">{{.Email}}{{if .Waiting}}. Has not used the link yet{{end}}{{if .Elsewhere}}. Works at another agency too{{end}}</span></div>
+<div>{{if eq .ID $p.Who.ID}}<p>You, an approver.</p>{{else}}{{$m := .}}<form method="post" action="{{$at}}/role"><input type="hidden" name="who" value="{{.ID}}"><label for="r{{.ID}}">May do</label><select id="r{{.ID}}" name="role">{{range roles}}<option value="{{index . 0}}"{{if eq (index . 0) $m.Role}} selected{{end}}>{{short (index . 1)}}</option>{{end}}</select><button class="second">Change</button></form>
+<details><summary>Lost the password or phone, or leaves</summary><form method="post" action="{{$at}}/link"><input type="hidden" name="who" value="{{.ID}}"><input type="hidden" name="person" value="{{.Name}}"><button class="second">Make a new link</button></form>
+<form method="post" action="{{$at}}/remove"><input type="hidden" name="who" value="{{.ID}}"><button class="second">End their access here</button></form></details>{{end}}</div></li>{{end}}</ul>
+<h3>Add a person</h3>
+<form method="post" action="{{$at}}/invite">
+<label for="person">Name</label><input id="person" name="person" required maxlength="100" autocomplete="off" value="{{if .Err}}{{.F.Get "person"}}{{end}}">
+<label for="email">Email</label><input id="email" name="email" type="email" required maxlength="200" autocomplete="off" value="{{if .Err}}{{.F.Get "email"}}{{end}}">
+<label for="role">May do</label><select id="role" name="role">{{range roles}}<option value="{{index . 0}}">{{index . 1}}</option>{{end}}</select>
+<button>Add this person</button></form>{{end}}
+
+<h2>Keys of other programs</h2>
+<p>A program that sends balances here needs its own key. It sees this agency only.</p>
+{{if $s.Keys}}<ul class="work">{{range $s.Keys}}<li><div><b>{{.Label}}</b></div><div><form method="post" action="{{$at}}/end-key"><input type="hidden" name="key" value="{{.ID}}"><button class="second" aria-label="End the key of {{.Label}}">End this key</button></form></div></li>{{end}}</ul>{{end}}
+<form method="post" action="{{$at}}/key"><label for="label">Which program?</label><input id="label" name="label" required maxlength="60" autocomplete="off"><button>Make a key</button></form>
+{{if $s.Changes}}<h2>What was changed</h2><table class="stack"><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr>
+{{range $s.Changes}}<tr><td>{{stamp .At}}</td><td>{{.Who}}</td><td>{{changeword .Action}}<br><span class="quiet">{{changed .Detail}}</span></td></tr>{{end}}</table>{{end}}
+{{if .Owner}}<h2>Another agency</h2><p><a href="/new-agency">Add an agency</a></p>{{end}}{{end}}

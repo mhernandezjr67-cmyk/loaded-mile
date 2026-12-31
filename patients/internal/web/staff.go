@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,12 @@ type staffPage struct {
 	Reasons          []string // for a dispute
 	Here             string
 	Email            string
+	Owner            bool // may add agencies
+	Set              *bill.Settings
+	F                url.Values
+	Link, Key        string // shown once
+	For              string // whose link, or which program's key
+	Join             *bill.Joining
 	Gate             bool // signed in at the gate, which has its own way out
 }
 
@@ -39,7 +46,11 @@ func (p staffPage) CanWork() bool { return p.Who.Role != "viewer" }
 func (w *Server) staffRoutes(m *http.ServeMux) {
 	if w.gate == nil { // behind the gate there is one sign-in, and it is not here
 		m.HandleFunc("GET /staff/signin", func(rw http.ResponseWriter, r *http.Request) {
-			w.render(rw, 200, "staff_signin", staffPage{Title: "Staff sign in"})
+			p := staffPage{Title: "Staff sign in"}
+			if r.URL.Query().Has("joined") {
+				p.Done = "Your sign-in is ready. Use your new password, and the next code from the app."
+			}
+			w.render(rw, 200, "staff_signin", p)
 		})
 		m.HandleFunc("POST /staff/signin", func(rw http.ResponseWriter, r *http.Request) {
 			token, err := w.S.StaffSignIn(r.Context(), r.FormValue("email"), r.FormValue("password"), r.FormValue("code"))
@@ -52,7 +63,12 @@ func (w *Server) staffRoutes(m *http.ServeMux) {
 			http.Redirect(rw, r, "/staff", http.StatusSeeOther)
 		})
 	}
+	w.settingsRoutes(m)
 	m.HandleFunc("GET /staff", w.staff(func(rw http.ResponseWriter, r *http.Request, p staffPage) {
+		if len(p.Agencies) == 0 {
+			w.nowhere(rw, r, p)
+			return
+		}
 		http.Redirect(rw, r, "/staff/"+p.Agencies[0].ID, http.StatusSeeOther)
 	}))
 	m.HandleFunc("GET /staff/{agency}", w.staff(func(rw http.ResponseWriter, r *http.Request, p staffPage) { w.work(rw, r, p, 200) }))
@@ -140,7 +156,8 @@ func (w *Server) fromGate(rw http.ResponseWriter, r *http.Request, f func(http.R
 		}
 		in.Agencies = append(in.Agencies, a)
 	}
-	if len(in.Agencies) == 0 {
+	in.Owner = p.Can(mayLog, "*") && p.Can(mayWork, "*")
+	if len(in.Agencies) == 0 && r.PathValue("agency") != "" {
 		http.NotFound(rw, r)
 		return
 	}

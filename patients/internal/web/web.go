@@ -48,12 +48,43 @@ func New(s *bill.Service) http.Handler {
 		"starts": strings.HasPrefix,
 		"trim":   strings.TrimPrefix,
 		"plain":  func(c int64) string { return strings.NewReplacer("$", "", ",", "").Replace(bill.Dollars(c)) },
+		"zones":  func() [][2]string { return zoneNames }, "roles": func() [][2]string { return roleNames }, "changed": changed,
+		"short": func(s string) string { s, _, _ = strings.Cut(s, ":"); return s },
+		"changeword": func(s string) string {
+			_, last, _ := strings.Cut(s, ".")
+			if w := map[string]string{"settings.agency": "What letters say", "settings.terms": "How patients are billed", "person.added": "Person added", "person.removed": "Person removed",
+				"person.changed": "What a person may do", "person.new_link": "New link for a person", "person.joined": "Set up their sign-in", "key.made": "Key made", "key.ended": "Key ended", "agency.added": "Agency added"}[s]; w != "" {
+				return w
+			}
+			return strings.ReplaceAll(last, "_", " ")
+		},
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[kv[i].(string)] = kv[i+1]
+			}
+			return m
+		},
+		"otp": func(email, secret string) template.URL { // made only from our own secret
+			return template.URL("otpauth://totp/" + url.PathEscape("Patient billing:"+email) + "?secret=" + secret + "&issuer=" + url.PathEscape("Patient billing"))
+		},
+		"spaced": func(s string) string { // easier to type
+			var b strings.Builder
+			for i, r := range s {
+				if i > 0 && i%4 == 0 {
+					b.WriteByte(' ')
+				}
+				b.WriteRune(r)
+			}
+			return b.String()
+		},
 		"fields": func(j json.RawMessage) map[string]any { m := map[string]any{}; json.Unmarshal(j, &m); return m },
 		"cents":  func(v any) string { f, _ := v.(float64); return bill.Dollars(int64(f)) },
 	}
 	for name, layout := range map[string]string{"signin": "layout", "bill": "layout", "pay": "layout", "insurance": "layout", "plan": "layout",
 		"help": "layout", "dispute": "layout", "tell": "layout", "contact": "layout", "address": "layout", "rights": "layout",
-		"staff_signin": "staff_layout", "staff_work": "staff_layout", "staff_find": "staff_layout", "staff_trip": "staff_layout"} {
+		"staff_signin": "staff_layout", "staff_work": "staff_layout", "staff_find": "staff_layout", "staff_trip": "staff_layout",
+		"staff_settings": "staff_layout", "staff_message": "staff_layout", "staff_agency": "staff_layout", "staff_join": "staff_layout"} {
 		w.pages[name] = template.Must(template.New(layout+".html").Funcs(funcs).ParseFS(files, "templates/"+layout+".html", "templates/"+name+".html"))
 	}
 	m := http.NewServeMux()

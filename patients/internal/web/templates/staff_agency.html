@@ -1,0 +1,5 @@
+{{define "main"}}<h1>Add an agency</h1>
+<form method="post">
+<label for="id">Short name</label><p class="hint" id="idh">Such as BAY. It must be the same in every part of the program, and it never changes.</p><input id="id" name="id" required maxlength="64" aria-describedby="idh" value="{{.F.Get "id"}}">
+{{template "agency" (dict "Name" (.F.Get "name") "Phone" (.F.Get "phone") "Address" (.F.Get "address") "Zone" (.F.Get "zone"))}}
+<button>Add this agency</button></form>{{end}}

@@ -35,7 +35,7 @@ var jobs = []struct {
 		AND NOT EXISTS (SELECT 1 FROM pauses q WHERE q.agency_id=p.agency_id AND q.trip_id=p.trip_id AND q.closed_on IS NULL)
 		ORDER BY p.trip_id`, (*Tx).planDue},
 	{`SELECT a.trip_id FROM accounts a JOIN agencies g USING (agency_id) WHERE a.agency_id=$1 AND a.status='open'
-		AND a.next_statement_on IS NULL AND a.statements_sent >= g.statements_before_final AND a.due_on < $2::date
+		AND a.next_statement_on IS NULL AND coalesce(a.last_notice, a.statements_sent >= g.statements_before_final) AND a.due_on < $2::date
 		AND a.first_statement_on + g.collections_after_days <= $2::date
 		AND NOT EXISTS (SELECT 1 FROM pauses p WHERE p.agency_id=a.agency_id AND p.trip_id=a.trip_id AND p.closed_on IS NULL)
 		AND NOT EXISTS (SELECT 1 FROM approvals p WHERE p.agency_id=a.agency_id AND p.trip_id=a.trip_id AND p.kind='collections' AND p.status='waiting')
@@ -145,11 +145,11 @@ func (t *Tx) statementDue(a *Account, c *Counts) error {
 		a.FirstBilled = &today
 	}
 	a.NextStatement = nil
-	if a.Sent < t.Agency.BeforeFinal {
+	if a.LastNotice = a.Sent >= t.Agency.BeforeFinal; !a.LastNotice {
 		a.NextStatement = &due
 	}
 	if err := t.send(a, "statement", fmt.Sprintf("statement:%s:%d:%d", a.TripID, a.Cycle, a.Sent), "statement",
-		map[string]any{"Final": a.Sent >= t.Agency.BeforeFinal}); err != nil {
+		map[string]any{"Final": a.LastNotice}); err != nil {
 		return err
 	}
 	c.Statements++
@@ -224,7 +224,7 @@ func (t *Tx) planDue(a *Account, c *Counts) error {
 // collectionsDue only asks. A person decides.
 func (t *Tx) collectionsDue(a *Account, c *Counts) error {
 	if a.Paused() || a.Plan != nil || a.Status != "open" || a.Balance <= 0 || a.NextStatement != nil ||
-		a.Sent < t.Agency.BeforeFinal || a.FirstStatement == nil || a.DueOn == nil || !a.DueOn.Before(t.Today) ||
+		!a.LastNotice || a.FirstStatement == nil || a.DueOn == nil || !a.DueOn.Before(t.Today) ||
 		a.FirstStatement.AddDate(0, 0, t.Agency.CollectionsAfter).After(t.Today) {
 		return nil
 	}

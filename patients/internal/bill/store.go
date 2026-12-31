@@ -291,6 +291,7 @@ type Account struct {
 	Status                                                           string
 	Cycle, Sent                                                      int
 	FirstStatement, LastStatement, DueOn, NextStatement, FirstBilled *time.Time
+	LastNotice                                                       bool // the last statement of this cycle went out
 	AsOf                                                             time.Time
 
 	Balance int64 // what is owed now; below zero is a credit
@@ -327,11 +328,12 @@ func (t *Tx) Account(trip string) (*Account, error) {
 	var src, addr []byte
 	err := t.QueryRow(t.ctx, `SELECT claim_id, person_key, first_name, last_name, date_of_birth, language, email, phone,
 		email_ok, text_ok, address, guardian_name, estate_rep, bill_to, date_of_service, balance_json, billable_cents, status,
-		cycle, statements_sent, first_statement_on, last_statement_on, due_on, next_statement_on, first_billed_on, as_of
-		FROM accounts WHERE agency_id = $1 AND trip_id = $2 FOR UPDATE`, t.Agency.ID, trip).Scan(
+		cycle, statements_sent, first_statement_on, last_statement_on, due_on, next_statement_on, first_billed_on, as_of,
+		coalesce(last_notice, statements_sent >= $3)
+		FROM accounts WHERE agency_id = $1 AND trip_id = $2 FOR UPDATE`, t.Agency.ID, trip, t.Agency.BeforeFinal).Scan(
 		&a.ClaimID, &a.PersonKey, &a.First, &a.Last, &a.BirthDate, &a.Language, &a.Email, &a.Phone,
 		&a.EmailOK, &a.TextOK, &addr, &a.Guardian, &a.EstateRep, &a.BillTo, &a.ServiceDate, &src, &a.Billable, &a.Status,
-		&a.Cycle, &a.Sent, &a.FirstStatement, &a.LastStatement, &a.DueOn, &a.NextStatement, &a.FirstBilled, &a.AsOf)
+		&a.Cycle, &a.Sent, &a.FirstStatement, &a.LastStatement, &a.DueOn, &a.NextStatement, &a.FirstBilled, &a.AsOf, &a.LastNotice)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, notFound("trip")
 	}
@@ -385,16 +387,16 @@ func (t *Tx) save(a *Account) error {
 	}
 	return t.exec(`UPDATE accounts SET guardian_name=$3, estate_rep=$4, bill_to=$5, billable_cents=$6, status=$7, cycle=$8,
 		statements_sent=$9, first_statement_on=$10, last_statement_on=$11, due_on=$12, next_statement_on=$13, first_billed_on=$14,
-		email_ok=$15, text_ok=$16, address=$17 WHERE agency_id=$1 AND trip_id=$2`,
+		email_ok=$15, text_ok=$16, address=$17, last_notice=$18 WHERE agency_id=$1 AND trip_id=$2`,
 		t.Agency.ID, a.TripID, a.Guardian, a.EstateRep, a.BillTo, a.Billable, a.Status, a.Cycle,
-		a.Sent, a.FirstStatement, a.LastStatement, a.DueOn, a.NextStatement, a.FirstBilled, a.EmailOK, a.TextOK, addr)
+		a.Sent, a.FirstStatement, a.LastStatement, a.DueOn, a.NextStatement, a.FirstBilled, a.EmailOK, a.TextOK, addr, a.LastNotice)
 }
 
 // newCycle starts the statement count over, so nobody is rushed toward
 // collections on an amount they have not had time to look at.
 func (a *Account) newCycle(first time.Time) {
 	a.Cycle++
-	a.Sent, a.FirstStatement, a.DueOn, a.NextStatement = 0, nil, nil, &first
+	a.Sent, a.LastNotice, a.FirstStatement, a.DueOn, a.NextStatement = 0, false, nil, nil, &first
 }
 
 // settle puts an account in order after anything changed: its status, its
@@ -446,7 +448,7 @@ func (t *Tx) settle(a *Account) error {
 		if a.Balance <= 0 {
 			a.DueOn = nil
 		}
-	case a.NextStatement == nil && a.Sent < t.Agency.BeforeFinal:
+	case a.NextStatement == nil && !a.LastNotice:
 		next := t.Today
 		if a.LastStatement != nil {
 			next = t.Today.AddDate(0, 0, 7)

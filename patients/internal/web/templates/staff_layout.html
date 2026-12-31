@@ -4,7 +4,11 @@
 <body class="staff"><a class="skip" href="#main">Skip to the page</a>
 <p class="test">Test mode. Made-up patients only. No money moves and no message leaves this machine.</p>
 <header class="top"><strong>{{if .Agency.ID}}<a href="/staff/{{.Agency.ID}}">{{.Agency.Name}}</a>{{else}}Patient billing{{end}}</strong>
-{{if .Who.ID}}{{if .Agency.ID}}<nav><a href="/staff/{{.Agency.ID}}"{{if eq .Here "work"}} aria-current="page"{{end}}>Waiting</a> <a href="/staff/{{.Agency.ID}}/find"{{if eq .Here "find"}} aria-current="page"{{end}}>Find a patient</a></nav>{{end}}<nav>{{$cur := .Agency.ID}}{{range .Agencies}}{{if ne .ID $cur}}<a href="/staff/{{.ID}}">{{.Name}}</a> {{end}}{{end}}</nav>
+{{if .Who.ID}}{{if .Agency.ID}}<nav><a href="/staff/{{.Agency.ID}}"{{if eq .Here "work"}} aria-current="page"{{end}}>Waiting</a> <a href="/staff/{{.Agency.ID}}/find"{{if eq .Here "find"}} aria-current="page"{{end}}>Find a patient</a>{{if eq .Who.Role "approver"}} <a href="/staff/{{.Agency.ID}}/settings"{{if eq .Here "settings"}} aria-current="page"{{end}}>Settings</a>{{end}}</nav>{{end}}<nav>{{$cur := .Agency.ID}}{{range .Agencies}}{{if ne .ID $cur}}<a href="/staff/{{.ID}}">{{.Name}}</a> {{end}}{{end}}</nav>
 {{if .Gate}}<span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span>{{else}}<form method="post" action="/signout"><span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span> <button class="link">Sign out</button></form>{{end}}{{end}}</header>
 <main id="main">{{if .Err}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}{{if .Done}}<p class="note good" role="status">{{.Done}}</p>{{end}}
 {{block "main" .}}{{end}}</main></body></html>
+{{define "agency"}}<label for="name">Name</label><input id="name" name="name" required maxlength="100" autocomplete="off" value="{{.Name}}">
+<label for="phone">Phone number for questions about a bill</label><input id="phone" name="phone" type="tel" required maxlength="40" autocomplete="off" value="{{.Phone}}">
+<label for="address">Mailing address</label><p class="hint" id="addressh">Write it as on an envelope. Letters print the same lines.</p><textarea id="address" name="address" rows="3" required maxlength="200" aria-describedby="addressh">{{.Address}}</textarea>
+<label for="zone">Time zone</label><p class="hint" id="zoneh">Texts go out from 9 a.m. to 8 p.m. in this zone.</p><select id="zone" name="zone" aria-describedby="zoneh">{{$z := .Zone}}{{range zones}}<option value="{{index . 0}}"{{if eq (index . 0) $z}} selected{{end}}>{{index . 1}}</option>{{end}}</select>{{end}}
