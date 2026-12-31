@@ -198,6 +198,9 @@ func TestNewRequests(t *testing.T) {
 			t.Error("twins:", name)
 		}
 	}
+	if (Patient{Name: "Kim Do"}).Same(Patient{Name: "Kim Do"}) {
+		t.Error("without a birth date nobody is the same")
+	}
 	if (Patient{Name: "Kim Do", DOB: "1950-01-02"}).Same(Patient{Name: "Kim Le", DOB: "1950-01-02"}) {
 		t.Error("Do is a name")
 	}
@@ -303,6 +306,10 @@ func TestHowLongPapersAreKept(t *testing.T) {
 	child.Patient.DOB = "2002-02-28" // turned 18 the day before
 	if got := at(child, k); got.Until != "2030-03-01" {
 		t.Error("grown up on the day of the trip:", got)
+	}
+	child.Service = "2020-02-28" // their 18th birthday
+	if got := at(child, k); got.Until != "2030-02-28" {
+		t.Error("18 on the day itself:", got)
 	}
 	child.Patient.DOB = ""
 	if got := at(child, k); got.Until != "" {

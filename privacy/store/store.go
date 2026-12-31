@@ -421,7 +421,10 @@ func (s *Store) list(ctx context.Context, q querier, r *book.Request, today stri
 		return book.List{}, err
 	}
 	l := book.MakeList(r, mine, pauses, before, today)
-	if unknown > 0 {
+	switch {
+	case unknown == 1:
+		l.Staff = append(l.Staff, "1 record went out for a trip this program does not know, so nobody can say whose it was. Load that trip first.")
+	case unknown > 1:
 		l.Staff = append(l.Staff, fmt.Sprintf("%d records went out for trips this program does not know, so nobody can say whose they were. Load those trips first.", unknown))
 	}
 	return l, nil
