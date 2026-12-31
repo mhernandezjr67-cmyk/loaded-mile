@@ -33,6 +33,7 @@ const parts = {
   safeguards: ['.', [['demo']], ['serve', '-addr', '{a}']],
   estates: ['.', [['demo']], ['serve', '-addr', '{a}']],
   calls: ['.', [['demo']], ['serve', '-addr', '{a}', '-sample']],
+  golive: ['.', [], ['serve', '-addr', '{a}', '-root', root]],
   veterans: ['.', [['demo']], ['serve', '-addr', '{a}']],
   hours: ['.', [], ['serve', '-addr', '{a}', '-sample']],
   safety: ['.', [], ['serve', '-addr', '{a}', '-sample']],
@@ -52,7 +53,7 @@ const up = async (name, u) => { for (let i = 0; i < 300; i++) { try { if ((await
   const build = (name, dir, pkg) => execFileSync('go', ['build', '-o', path.join(tmp, name + '.bin'), pkg], { cwd: path.join(root, dir) });
   build('access', 'access', '.');
   const args = ['serve', '-addr', '127.0.0.1:8600', '-data', data, '-sample'], port = {};
-  let n = 8650;
+  let n = 8800; // the gate itself takes one door after 8600 for each part
   for (const name of names) { port[name] = n++; args.push('-part', `${name}=http://127.0.0.1:${port[name]}`); }
   start('access', args, { DATABASE_URL: db('access') }); if (!await up('access', hub + '/healthz')) process.exit(1);
   for (const name of names) {
