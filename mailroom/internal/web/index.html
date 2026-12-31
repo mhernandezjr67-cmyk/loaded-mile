@@ -43,6 +43,7 @@ header .note{margin-left:auto;color:var(--mute);font-size:14px}
 .why{background:var(--orangewash);border-radius:6px;padding:10px 12px;margin-top:12px}
 .why li+li{margin-top:6px}
 .ok{background:var(--goodwash);color:var(--good);border-radius:6px;padding:10px 12px;margin-top:12px}
+[hidden]{display:none!important}
 .row{display:grid;grid-template-columns:130px 1fr;gap:4px 10px;align-items:start;padding:5px 0;border-bottom:1px solid var(--line)}
 .row label{font-size:14px;color:var(--mute);padding-top:6px}
 .row input,.row select{width:100%;border:1px solid var(--line2);background:var(--raise);border-radius:5px;padding:5px 8px}
@@ -68,14 +69,15 @@ textarea{width:100%;border:1px solid var(--line2);background:var(--raise);border
 <aside id="side" aria-label="What it says"></aside>
 <script>
 const $=s=>document.querySelector(s), el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.filter(x=>x!=null));return e};
-const KIND={pcs:'PCS form',authorization:'Authorization',face_sheet:'Hospital face sheet',payment_statement:'Payment statement',denial_letter:'Denial letter',records_request:'Records request',insurance_card:'Insurance card',check:'Check',legal_letter:'Legal letter',other:'Other'};
+const KIND={pcs:'PCS form',authorization:'Authorization',face_sheet:'Hospital face sheet',payment_statement:'Payment statement',denial_letter:'Denial letter',records_request:'Records request',insurance_card:'Insurance card',check:'Check',legal_letter:'Legal letter',signature_form:'Patient signature form',other:'Other'};
 const TAB={review:'For a person',clear:'Sent on',handled:'Closed'};
 const SEEN={trip_list:'Agrees with the trip list',read_twice:'Read twice, both the same',read_once:'Read once. Please check it.',readings_differ:'Two readings differ. Please check it.',person:'Set by a person'};
+const WHO={patient:'The patient',representative:'Somebody for the patient',crew:'The crew',facility:'The place that received the patient'},SIGNS=['pcs','signature_form','check','other'];
 let tab='review',docs=[],cur=null,you='';
 const words=n=>{const s=n.replace(/_cents$/,'').replace(/_/g,' ').replace(/\bdob\b/,'birth date').replace(/\bid\b/,'number');return s[0].toUpperCase()+s.slice(1)};
 const cash=c=>c==null?'':'$'+(c/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const toCents=s=>{const m=s.replace(/[$,\s]/g,'').match(/^(\d+)(?:\.(\d\d))?$/);return m?+m[1]*100+ +(m[2]||0):null};
-async function call(u,o){const r=await fetch(u,o);const j=await r.json().catch(()=>({error:'The mailroom did not answer.'}));if(!r.ok)throw Error((j.error||'Something went wrong.').replace(/^not accepted: /,''));return j}
+async function call(u,o){const r=await fetch(u,o);const j=await r.json().catch(()=>({error:'The mailroom did not answer.'}));if(!r.ok)throw Error((j.error||'Something went wrong').replace(/^not accepted: /,'').replace(/^./,c=>c.toUpperCase()).replace(/\.?$/,'.'));return j}
 async function load(keep){
   const got=await call('/api/documents'),all=got.documents;you=got.you||'';
   $('#tabs').replaceChildren(...Object.keys(TAB).map(t=>el('button',{type:'button',ariaPressed:String(t===tab),onclick:()=>{tab=t;cur=null;load()}},`${TAB[t]} (${all.filter(d=>d.status===t).length})`)));
@@ -97,6 +99,20 @@ function sheet(){
 function light(n,go){document.querySelectorAll('.mark').forEach(m=>m.classList.toggle('on',m.dataset.m===n));if(go)document.querySelector('.mark.on')?.scrollIntoView({block:'center',behavior:'smooth'})}
 function field(name,value,o={}){const i=el('input',{value,disabled:cur.status!=='review',id:'f-'+name});i.dataset.f=name;if(o.type)i.dataset.t=o.type;i.dataset.was=value;i.onfocus=()=>light(name,true);
   const r=el('div',{className:'row',onmouseenter:()=>light(name)},el('label',{htmlFor:'f-'+name},o.label||words(name)),i);if(o.hint)r.append(el('small',{className:o.bad?'bad':''},o.hint));return r}
+function signature(d,open,kind){
+  const g=d.signature,by=g?.how==='person'?', set by a person':'';
+  if(!open)return g?[el('h3',{},'Signature'),el('p',{},({yes:'Signed',no:'Not signed',unclear:'It is not clear whether it is signed'}[g.present])+(g.who?' by '+WHO[g.who].toLowerCase():'')+(g.signed_on?', '+g.signed_on:'')+by+'.')]:[];
+  // On a paper of no known kind nothing is taken for granted: the person has to say it.
+  const was={present:d.kind==='other'||!g||g.present==='unclear'?'':g.present,signed_on:g?.signed_on||'',who:g?.who||''};
+  const pick=(id,label,list,v)=>el('div',{className:'row',onmouseenter:()=>light('signature')},el('label',{htmlFor:id},label),el('select',{id,onchange:show,onfocus:()=>light('signature',true)},...list.map(([k,t])=>el('option',{value:k,selected:k===v},t))));
+  const yes=pick('sig','Signed?',[['','Not decided'],['yes','Yes'],['no','No']],was.present);
+  const who=pick('sig-who','Who signed',[['','Not decided'],...['patient','representative','crew'].map(k=>[k,WHO[k]])],was.who);
+  const on=el('div',{className:'row'},el('label',{htmlFor:'sig-on'},'Date beside it'),el('input',{id:'sig-on',value:was.signed_on}),el('small',{},'YYYY-MM-DD. Leave it empty when there is none.'));
+  const box=el('div',{},el('h3',{},'Signature'),yes,who,on);
+  if(d.signers?.length>1)box.append(el('p',{className:'mute'},'Places to sign: '+d.signers.map(x=>WHO[x.who].toLowerCase()+' ('+({yes:'signed',no:'empty',unclear:'not clear'}[x.present])+')').join(', ')+'.'));
+  box.append(el('p',{className:'mute',id:'sig-other'},'Send this on only when it is signed. If you know what kind of paper it is, choose the kind above.'));
+  function show(){const k=kind.value,y=yes.querySelector('select').value==='yes';box.hidden=!SIGNS.includes(k);who.hidden=!y||k!=='signature_form';on.hidden=!y;box.querySelector('#sig-other').hidden=k!=='other'}
+  kind.addEventListener('change',show);show();box.was=was;box.id='signature';return [box]}
 async function side(){
   const s=$('#side'),d=cur;if(!d){s.replaceChildren();return}
   const open=d.status==='review',part=[];
@@ -109,17 +125,17 @@ async function side(){
   if(open||m.trip_id||m.trip_ids.length)part.push(field('trip_id',m.trip_id||(open?'':m.trip_ids.length+' trips'),{label:'Trip',hint:open?'Type a name, trip or claim number to search.':m.trip_ids.length>1?'Covers '+m.trip_ids.join(', '):null}));
   const found=el('div',{className:'mute'});part.push(found);
   if(['denial_letter','records_request','legal_letter'].includes(d.kind)||d.deadline)part.push(field('reply_by',d.deadline?.reply_by||'',{label:'Answer by',hint:d.deadline?(d.deadline.how==='counted'?`Counted: ${d.deadline.days} ${d.deadline.working_days?'working ':''}days from ${d.deadline.counted_from==='received_on'?'the day it came':'the letter date'}`:d.deadline.how==='stated'?'Printed on the paper':'Set by a person'):'No date was found. Use YYYY-MM-DD.',bad:!d.deadline}));
-  if(d.signature)part.push(el('p',{},{yes:'Signed.',no:'Not signed.',unclear:'It is not clear whether it is signed.'}[d.signature.present]));
   part.push(el('h3',{},'What it says'));
   const kind=el('select',{id:'kind',disabled:!open},...Object.entries(KIND).map(([k,v])=>el('option',{value:k,selected:k===d.kind},v)));
   part.push(el('div',{className:'row'},el('label',{htmlFor:'kind'},'Kind'),kind));
   for(const f of d.facts)part.push(field(f.name==='trip_id'?'trip_read':f.name,f.type==='money'?cash(f.value):f.value,{type:f.type,hint:SEEN[f.checked]+(f.other_reading!=null?` The other: ${f.type==='money'?cash(f.other_reading):f.other_reading}`:''),bad:/read_once|differ/.test(f.checked)}));
+  part.push(...signature(d,open,kind));
   if(d.not_found.length)part.push(el('p',{className:'mute'},'Not found: '+d.not_found.map(n=>words(n).toLowerCase()).join(', ')+'.'));
   if(d.payment_lines.length)part.push(el('h3',{},'Claims paid'),el('table',{},el('tr',{},...['Trip','Patient','Paid'].map((h,i)=>el('th',{className:i===2?'n':''},h))),...d.payment_lines.map((l,i)=>el('tr',{onmouseenter:()=>light('line'+i)},el('td',{},l.trip_id||'No match'),el('td',{},l.patient_name),el('td',{className:'n'},cash(l.paid_cents))))));
   if(d.requested_records.length)part.push(el('h3',{},'Records asked for'),el('ul',{},...d.requested_records.map((r,i)=>el('li',{onmouseenter:()=>light('ask'+i)},r.as_read+(r.record_type?'':' (not a kind the mailroom knows)')))));
   if(d.reply_draft){try{const r=await call('/api/replies/'+d.doc_id);if(cur!==d)return;part.push(el('h3',{},r.status==='hold'?'Draft reply, on hold':'Draft reply, ready to check'),el('pre',{},r.letter));if(r.on_file_not_asked.length)part.push(el('p',{className:'mute'},'Left out because it was not asked for: '+r.on_file_not_asked.join(', ')+'.'))}catch{}}
   if(open){part.push(el('h3',{},'Decide'),el('div',{className:'row'},el('label',{htmlFor:'by'},'Your name'),el('input',{id:'by',value:you||sessionStorage.by||'',readOnly:!!you})),el('label',{htmlFor:'note',className:'mute'},'Note'),el('textarea',{id:'note',rows:2}));
-    part.push(el('div',{className:'go'},['legal_letter','other'].includes(d.kind)?null:el('button',{type:'button',className:'main',onclick:()=>decide('release')},'Send on'),el('button',{type:'button',onclick:()=>decide('handled')},'Close as handled')),el('p',{id:'say',role:'status'}))}
+    part.push(el('div',{className:'go'},d.kind==='legal_letter'?null:el('button',{type:'button',className:'main',onclick:()=>decide('release')},'Send on'),el('button',{type:'button',onclick:()=>decide('handled')},'Close as handled')),el('p',{id:'say',role:'status'}))}
   s.replaceChildren(...part);s.scrollTop=0;
   const t=$('#f-trip_id');let wait;if(open)t.oninput=()=>{clearTimeout(wait);wait=setTimeout(async()=>{const r=await call('/api/trips?q='+encodeURIComponent(t.value)).catch(()=>({trips:[]}));found.replaceChildren(...r.trips.slice(0,6).map(x=>el('button',{type:'button',style:'display:block;width:100%;text-align:left;border:0;background:none;padding:5px 0;color:var(--blue)',onclick:()=>{t.value=x.trip_id;found.replaceChildren()}},`${x.trip_id}: ${x.patient.name}, ${x.service_date}, to ${x.destination}`)))},200)}}
 async function decide(action){
@@ -128,6 +144,9 @@ async function decide(action){
   if($('#kind').value!==cur.kind)b.kind=$('#kind').value;
   for(const i of document.querySelectorAll('#side [data-f]')){if(i.value.trim()===i.dataset.was)continue;const n=i.dataset.f,v=i.value.trim();
     if(n==='trip_id')b.trip_id=v;else if(n==='reply_by')b.reply_by=v;else if(i.dataset.t==='money'){const c=toCents(v);if(c==null)return say(words(n)+' needs dollars and cents, such as 804.56.');b.facts[n]=c}else b.facts[n==='trip_read'?'trip_id':n]=v}
+  const g=$('#signature');
+  if(g&&!g.hidden){const now={present:$('#sig').value,signed_on:'',who:''};if(now.present==='yes'){now.signed_on=$('#sig-on').value.trim();if($('#kind').value==='signature_form')now.who=$('#sig-who').value}
+    if(now.present&&['present','signed_on','who'].some(k=>now[k]!==(now.present==='yes'||k==='present'?g.was[k]:'')))b.signature=now}
   try{await call(`/api/documents/${cur.doc_id}/decision`,{method:'POST',headers:{'X-Mailroom':'1','Content-Type':'application/json'},body:JSON.stringify(b)});cur=null;await load()}catch(e){say(e.message)}}
 load().catch(e=>$('#sheet').replaceChildren(el('p',{className:'empty'},e.message)));
 </script>

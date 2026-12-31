@@ -1,47 +1,47 @@
 | Measure | Result |
 |---|---|
-| Documents, files, pages | 243, 180, 283 |
+| Documents, files, pages | 243, 177, 284 |
 | Pages lost | 0 |
 | Pages put together right | 242 of 243 (99.6%) |
-| Sorted into the right kind | 238 of 243 (97.9%) |
-| Key facts right | 1231 of 1364 (90.2%) |
-| Key facts wrong, not found | 23, 110 |
-| Facts pointed to the right place on the page | 1139 of 1160 (98.2%) |
-| Payment statement lines all right | 47 of 69 (68.1%) |
+| Sorted into the right kind | 237 of 243 (97.5%) |
+| Key facts right | 1213 of 1364 (88.9%) |
+| Key facts wrong, not found | 23, 128 |
+| Facts pointed to the right place on the page | 1120 of 1135 (98.7%) |
+| Payment statement lines all right | 61 of 74 (82.4%) |
 | Tied to the right patient and trip | 195 of 211 (92.4%) |
 | Tied to a wrong trip | 0 |
-| Signature called right | 47 of 51 (92.2%) |
-| Reply deadline right | 66 of 76 (86.8%) |
-| Requested records read exactly | 23 of 25 (92.0%) |
-| Papers for a person that reached one | 105 of 105 (100.0%) |
-| Of those, with every right reason given | 100 of 105 (95.2%) |
-| **Sent on without a person** | **70 of the 138 that could go** |
+| Signature called right | 44 of 51 (86.3%) |
+| Reply deadline right | 68 of 76 (89.5%) |
+| Requested records read exactly | 24 of 25 (96.0%) |
+| Papers for a person that reached one | 104 of 104 (100.0%) |
+| Of those, with every right reason given | 98 of 104 (94.2%) |
+| **Sent on without a person** | **75 of the 139 that could go** |
 | **Sent on with a mistake** | **0** |
-| Sent on with a fact not found | 12 |
-| Held for a person needlessly | 68 of 138 |
+| Sent on with a fact not found | 7 |
+| Held for a person needlessly | 64 of 139 |
 
 | Kind | Documents | Right kind | Facts right | Patient and trip | Sent on | With a mistake | Held needlessly |
 |---|---|---|---|---|---|---|---|
-| authorization | 27 | 96% | 92% | 96% | 6 | 0 | 13 of 19 |
-| check | 25 | 96% | 89% | 88% | 11 | 0 | 3 of 14 |
-| denial_letter | 26 | 96% | 95% | 96% | 8 | 0 | 17 of 25 |
-| face_sheet | 25 | 100% | 83% | 96% | 7 | 0 | 13 of 20 |
-| insurance_card | 25 | 100% | 92% | 88% | 11 | 0 | 8 of 19 |
-| legal_letter | 25 | 100% | 87% | 76% | 0 | 0 | 0 of 0 |
+| authorization | 27 | 100% | 92% | 100% | 8 | 0 | 11 of 19 |
+| check | 25 | 92% | 91% | 88% | 10 | 0 | 4 of 14 |
+| denial_letter | 26 | 92% | 92% | 92% | 15 | 0 | 10 of 25 |
+| face_sheet | 25 | 100% | 83% | 96% | 6 | 0 | 14 of 20 |
+| insurance_card | 25 | 100% | 93% | 88% | 14 | 0 | 5 of 19 |
+| legal_letter | 25 | 100% | 90% | 84% | 0 | 0 | 0 of 0 |
 | other | 13 | 100% | – | – | 0 | 0 | 0 of 0 |
-| payment_statement | 26 | 96% | 93% | 100% | 9 | 0 | 10 of 19 |
-| pcs | 26 | 96% | 86% | 96% | 13 | 0 | 2 of 15 |
-| records_request | 25 | 100% | 95% | 100% | 5 | 0 | 2 of 7 |
+| payment_statement | 26 | 96% | 90% | 100% | 9 | 0 | 10 of 19 |
+| pcs | 26 | 96% | 78% | 88% | 8 | 0 | 7 of 15 |
+| records_request | 25 | 100% | 94% | 100% | 5 | 0 | 3 of 8 |
 
 | Arrived | Documents | Right kind | Facts right | Patient and trip | Sent on | With a mistake | Held needlessly |
 |---|---|---|---|---|---|---|---|
-| clean | 23 | 100% | 94% | 95% | 12 | 0 | 3 of 15 |
-| coarse_fax | 17 | 100% | 78% | 88% | 1 | 0 | 8 of 9 |
-| crooked | 47 | 100% | 97% | 100% | 22 | 0 | 8 of 30 |
-| faded | 52 | 100% | 94% | 98% | 13 | 0 | 16 of 29 |
-| fax | 13 | 100% | 91% | 82% | 1 | 0 | 8 of 9 |
-| photo | 20 | 100% | 93% | 94% | 9 | 0 | 4 of 13 |
-| ruined | 7 | 43% | 3% | 0% | 0 | 0 | 2 of 2 |
-| stained | 27 | 100% | 88% | 87% | 6 | 0 | 12 of 18 |
-| turned | 30 | 100% | 99% | 100% | 4 | 0 | 6 of 10 |
-| typed_pdf | 7 | 86% | 71% | 83% | 2 | 0 | 1 of 3 |
+| clean | 21 | 100% | 89% | 100% | 7 | 0 | 5 of 12 |
+| coarse_fax | 14 | 93% | 63% | 71% | 0 | 0 | 7 of 7 |
+| crooked | 46 | 100% | 97% | 100% | 19 | 0 | 9 of 28 |
+| faded | 53 | 100% | 94% | 98% | 18 | 0 | 12 of 30 |
+| fax | 15 | 100% | 94% | 100% | 2 | 0 | 8 of 10 |
+| photo | 21 | 100% | 87% | 100% | 6 | 0 | 9 of 15 |
+| ruined | 7 | 43% | 6% | 0% | 0 | 0 | 2 of 2 |
+| stained | 27 | 96% | 83% | 74% | 9 | 0 | 9 of 18 |
+| turned | 30 | 100% | 99% | 100% | 8 | 0 | 3 of 11 |
+| typed_pdf | 9 | 100% | 95% | 100% | 6 | 0 | 0 of 6 |

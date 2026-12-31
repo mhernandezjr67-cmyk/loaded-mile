@@ -41,7 +41,7 @@ func main() {
 	in := fs.String("in", "inbox", "folder of incoming files")
 	out := fs.String("out", "out", "output folder")
 	trips := fs.String("trips", "trips.json", "the trip list")
-	today := fs.String("today", time.Now().Format("2006-01-02"), "today's date, for drafts and late papers")
+	today := fs.String("today", "", "the date to use for drafts and late papers, instead of the real one")
 	set := fs.String("set", "first", "which sample set to make")
 	n := fs.Int("n", 240, "how many documents to make")
 	addr := fs.String("addr", "127.0.0.1:8787", "where the review screen listens; this computer only")
@@ -81,7 +81,7 @@ func open(out, trips, today string) (*room.Room, error) {
 	if err := scan.Ready(); err != nil {
 		return nil, err
 	}
-	if _, err := time.Parse("2006-01-02", today); err != nil {
+	if _, err := time.Parse("2006-01-02", today); err != nil && today != "" {
 		return nil, fmt.Errorf("-today must be YYYY-MM-DD")
 	}
 	book, err := room.LoadBook(trips)
@@ -92,7 +92,9 @@ func open(out, trips, today string) (*room.Room, error) {
 	if err != nil {
 		return nil, err
 	}
-	return room.New(book, st, today), nil
+	r := room.New(book, st, today)
+	r.Follow(trips)
+	return r, nil
 }
 
 func run(ctx context.Context, in, out, trips, today string) error {

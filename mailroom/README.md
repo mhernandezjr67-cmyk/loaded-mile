@@ -77,6 +77,8 @@ PDF, TIFF (many pages, any usual fax compression), JPEG, PNG, GIF and email (`.e
 }
 ```
 
+The list is read again when the file changes, so another program can write it anew at any time. Write it beside, then rename it over the old one. While it is broken or gone, the last good list stays in use.
+
 `agency_id`, `trip_id` and the patient's name are required. Each `trip_id` may appear once. The rest is optional, but the less there is, the more goes to a person. `repetitive` marks scheduled repeat rides such as dialysis. Record types: `patient_care_report`, `dispatch_record`, `physician_certification`, `signature_form`, `itemized_bill`, `claim_form`, `mileage_log`, `crew_certifications`, `ecg_strips`, `hospital_face_sheet`.
 
 ## What comes out
@@ -138,7 +140,7 @@ The same shape in `clear`, `review` and `handled`.
 
 | Field | Meaning |
 |---|---|
-| `kind` | `pcs`, `authorization`, `face_sheet`, `payment_statement`, `denial_letter`, `records_request`, `insurance_card`, `check`, `legal_letter` or `other` |
+| `kind` | `pcs`, `authorization`, `face_sheet`, `payment_statement`, `denial_letter`, `records_request`, `insurance_card`, `check`, `legal_letter`, `signature_form` (a patient, or somebody for them, lets the agency bill) or `other` |
 | `source.pages` | Pages of the file that make up this document, in reading order |
 | `source.attachment` | The attachment's name, when it came by email |
 | `match.status` | `trip`: one trip. `patient`: the patient is certain and `trip_ids` lists the trips it covers. `lines`: a payment statement for many trips, matched line by line. `unsure`, `none` |
@@ -148,7 +150,8 @@ The same shape in `clear`, `review` and `handled`.
 | `box` | Where it is printed, as shares of the page from 0 to 1. `x`, `y`, `w`, `h` are on the picture in `pages`. `original` is the four corners on the page as it arrived. Empty (`null`) when a person typed the value |
 | `not_found` | Facts this kind of paper usually carries that were not found. **Check this list: a clear paper can still have gaps** |
 | `payment_lines[]` | `agency_id`, `trip_id`, `claim_id`, `patient_name`, `service_date`, `billed_cents`, `allowed_cents`, `paid_cents`, `patient_owes_cents`, `matched`, `box` |
-| `signature` | `present`: `yes`, `no` or `unclear`. `how`: `ink` or `electronic`. `signed_on`, `box` |
+| `signature` | `present`: `yes`, `no` or `unclear`. `how`: `ink`, `electronic`, or `person` when somebody said so. `signed_on`, `box`. On a signature form also `who`: `patient`, `representative` or `crew` |
+| `signers[]` | On a signature form, every place to sign: `who` (also `facility`), `present`, `signed_on`, `box` |
 | `deadline.for`, `.how` | `reply`, `appeal` or `call`. `stated` on the paper, `counted` from a date, or set by a `person` |
 | `requested_records[]` | `record_type` (empty when not a known kind), `as_read`, `box` |
 | `reply_draft` | Path of the draft reply, when there is one |
@@ -169,6 +172,7 @@ Fact names by kind, when printed on the paper:
 | `insurance_card` | `patient_name`, `payer_name`, `member_id`, `group_number` |
 | `check` | `payer_name`, `payment_number`, `check_date`, `amount_cents`, `amount_in_words_cents`, `claim_id`, `payer_claim_number`, `trip_id` |
 | `legal_letter` | `sender_name`, `patient_name`, `patient_dob`, `service_date`, `letter_date`, `reference_number`, `claim_id` |
+| `signature_form` | `patient_name`, `patient_dob`, `service_date`, `signature_date`, `signer_relationship`, `why_patient_could_not_sign`, `trip_id`, `claim_id`, `member_id`, `signer_name` |
 | `other` | `patient_name`, `patient_dob`, `service_date`, `letter_date`, `claim_id`, `trip_id` |
 
 Social Security numbers and the bank numbers on checks are never picked out. They are still visible in the page pictures, so treat the output folder as private.
@@ -178,9 +182,11 @@ Social Security numbers and the bank numbers on checks are never picked out. The
 | Code | Meaning |
 |---|---|
 | `legal` | From a lawyer or a court |
-| `unsigned`, `signature_unclear`, `signature_not_dated` | A PCS form or check without a proper signature |
+| `unsigned`, `signature_unclear`, `signature_not_dated` | A PCS form, a signature form or a check without a proper signature |
+| `who_signed_unclear` | A signature form that does not say plainly who signed it |
+| `no_reason_given`, `no_relationship`, `facility_not_signed` | Somebody signed for the patient, and the form lacks what [42 CFR 424.36](https://www.ecfr.gov/current/title-42/section-424.36) asks for then: why the patient could not, who the signer is, or, when only the crew signed, the place that received the patient |
 | `signed_too_early`, `signed_after_ride` | A PCS for repeat rides signed more than 60 days before the ride ([42 CFR 410.40(e)](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-410/subpart-B/section-410.40)) or after it. For other rides, signed more than two days after |
-| `unknown_kind`, `unsure_kind` | None of the nine kinds, or signs of two |
+| `unknown_kind`, `unsure_kind` | None of the ten kinds, or signs of two |
 | `no_match`, `unsure_match`, `line_not_matched` | No trip fits, or more than one could |
 | `facts_disagree` | Something printed does not agree with the trip list |
 | `missing_fact`, `unsure_fact` | A needed fact was not found, or was hard to read |
@@ -237,10 +243,13 @@ Social Security numbers and the bank numbers on checks are never picked out. The
 | `POST /api/documents/{doc_id}/decision` | The document after the decision |
 
 ```json
-{"action": "release", "by": "Pat", "note": "", "kind": "", "trip_id": "NLM-26-01423", "reply_by": "2027-03-24", "facts": {"denied_cents": 114780}}
+{"action": "release", "by": "Pat", "note": "", "kind": "", "trip_id": "NLM-26-01423", "reply_by": "2027-03-24", "facts": {"denied_cents": 114780},
+ "signature": {"present": "yes", "signed_on": "2026-10-09", "who": "representative"}}
 ```
 
 `action` is `release` (send it on) or `handled` (close it). `by` is required. Send only what changes. A legal letter can only be closed, never sent on.
+
+`signature` is what the person sees on the paper: `present` is `yes` or `no`, `signed_on` may be left out, and `who` is for a signature form. A PCS form or a signature form whose signature could not be judged goes on only with it. A paper of no known kind goes on only when the person says it is signed.
 
 ## How it decides
 
@@ -263,46 +272,48 @@ All papers are drawn by a program, then made crooked, faded, stained, photograph
 | Measure | Result |
 |---|---|
 | Pages lost | 0 |
-| Sorted into the right kind | 711 of 731 (97.3%) |
-| Key facts right | 3778 of 4132 (91.4%) |
-| Key facts wrong, not found | 44, 310 |
-| Facts pointed to the right place on the page | 3521 of 3554 (99.1%) |
-| Payment statement lines fully right | 233 of 281 (82.9%) |
-| Tied to the right patient and trip | 590 of 633 (93.2%) |
+| Sorted into the right kind | 708 of 731 (96.9%) |
+| Key facts right | 3693 of 4132 (89.4%) |
+| Key facts wrong, not found | 55, 384 |
+| Facts pointed to the right place on the page | 3438 of 3459 (99.4%) |
+| Payment statement lines fully right | 242 of 274 (88.3%) |
+| Tied to the right patient and trip | 578 of 633 (91.3%) |
 | Tied to a wrong trip | 0 |
-| Signature called right | 148 of 160 (92.5%) |
-| Reply date right | 202 of 227 (89.0%) |
-| Requested records read exactly | 63 of 68 (92.6%) |
-| **Papers that need a person and reached one** | **304 of 304 (100.0%)** |
-| **Went on by themselves** | **258 of the 427 that could** |
+| Signature called right | 142 of 160 (88.8%) |
+| Reply date right | 199 of 227 (87.7%) |
+| Requested records read exactly | 64 of 68 (94.1%) |
+| **Papers that need a person and reached one** | **300 of 300 (100.0%)** |
+| **Went on by themselves** | **259 of the 430 that could** |
 | **Went on with a mistake** | **0** |
-| Went on with a fact not found | 23 (named in `not_found` when it is a usual fact) |
+| Went on with a fact not found | 31 (named in `not_found` when it is a usual fact) |
+
+Measured again on 2026-12-31 with signature forms added as a tenth kind. The program before that change gives the same on the same papers, to within 3 facts. The figures first printed here were 1 to 2 points higher.
 
 | How it arrived | Papers | Right kind | Facts right | Patient and trip | Went on, of those that could |
 |---|---|---|---|---|---|
-| Clean scan | 68 | 100% | 97% | 98% | 38 of 43 |
-| PDF made by a program | 22 | 95% | 88% | 94% | 11 of 12 |
-| Crooked, 2 to 9 degrees | 141 | 100% | 96% | 98% | 62 of 82 |
-| Faded | 159 | 100% | 97% | 98% | 55 of 95 |
-| Fax | 42 | 98% | 86% | 89% | 6 of 26 |
-| Coarse fax | 45 | 98% | 81% | 82% | 5 of 27 |
-| Sideways or upside down | 90 | 99% | 95% | 100% | 31 of 44 |
-| Phone photo | 61 | 98% | 94% | 98% | 23 of 38 |
-| Stained, punched, dark edge | 81 | 100% | 91% | 89% | 27 of 51 |
-| Close to unreadable | 22 | 32% | 7% | 0% | 0 of 9 |
+| Clean scan | 57 | 100% | 95% | 98% | 26 of 36 |
+| PDF made by a program | 33 | 97% | 96% | 100% | 19 of 20 |
+| Crooked, 2 to 9 degrees | 138 | 100% | 94% | 96% | 57 of 79 |
+| Faded | 160 | 100% | 96% | 96% | 66 of 95 |
+| Fax | 44 | 98% | 89% | 97% | 9 of 28 |
+| Coarse fax | 42 | 95% | 75% | 74% | 6 of 25 |
+| Sideways or upside down | 90 | 100% | 94% | 99% | 31 of 46 |
+| Phone photo | 63 | 97% | 91% | 96% | 20 of 41 |
+| Stained, punched, dark edge | 81 | 98% | 85% | 82% | 25 of 51 |
+| Close to unreadable | 23 | 35% | 4% | 6% | 0 of 9 |
 
 | Kind | Papers | Right kind | Facts right | Patient and trip | Went on, of those that could |
 |---|---|---|---|---|---|
-| PCS forms | 80 | 96% | 80% | 94% | 33 of 53 |
-| Authorizations | 81 | 99% | 95% | 99% | 32 of 59 |
-| Face sheets | 76 | 97% | 90% | 96% | 39 of 59 |
-| Payment statements | 77 | 96% | 94% | 100% | 34 of 59 |
-| Denial letters | 77 | 96% | 94% | 95% | 27 of 67 |
-| Records requests | 75 | 100% | 97% | 100% | 14 of 17 |
-| Insurance cards | 75 | 100% | 96% | 91% | 48 of 69 |
-| Checks | 76 | 96% | 91% | 88% | 31 of 44 |
-| Legal letters | 75 | 93% | 89% | 81% | none may |
-| None of the nine | 39 | 100% | – | – | none may |
+| PCS forms | 80 | 98% | 79% | 90% | 30 of 53 |
+| Authorizations | 81 | 99% | 91% | 98% | 27 of 59 |
+| Face sheets | 76 | 97% | 87% | 97% | 40 of 59 |
+| Payment statements | 77 | 96% | 92% | 83% | 36 of 59 |
+| Denial letters | 77 | 94% | 93% | 94% | 36 of 67 |
+| Records requests | 75 | 100% | 96% | 99% | 14 of 20 |
+| Insurance cards | 75 | 100% | 94% | 88% | 51 of 69 |
+| Checks | 76 | 95% | 90% | 86% | 25 of 44 |
+| Legal letters | 75 | 93% | 86% | 81% | none may |
+| None of the nine | 39 | 97% | – | – | none may |
 
 Another 112 facts were read that the answer key does not list, so they were not scored.
 
@@ -317,6 +328,21 @@ This is the fairer guess for a payer or hospital you have not dealt with before.
 | 150 papers drawn by the `world` folder, written by someone else | 100% | 88 | 9 (10%) | All nine had one cause: "Date of this notice" was not known as a label, so the reply date was counted from the wrong day. Fixed and tested. Afterwards 0 of 89, and 0 of 88 on a second batch |
 
 So on a new layout, **some papers can go on with a mistake until that layout has been checked**. When a new payer's paper first arrives, have a person look at the first few that go on. The reports are in [results/](results).
+
+### Signature forms
+
+The form in which a patient, a relative or the crew allows billing. It has more shapes than any other paper, so four sets were drawn, each with layouts the rules had not seen. Each was scored **before** anything was learned from it, and again at the end.
+
+| Set, papers | | Right kind | Signature and signer right | Went on | Went on with a mistake |
+|---|---|---|---|---|---|
+| 2, 123 | First look | 46% | 43% | – | 2 |
+| | Now | 93% | 88% | 18 of 88 | 1 (a second copy of one PCS form was not noticed) |
+| 3, 122 | First look | 76% of the forms | 48% | 5 forms | 2 |
+| | Now | 95% | 73% | 22 of 88 | 0 |
+| 4, 124 | First look | 87% | 41% | 10 of 82 | 1 |
+| | Now | 95% | 80% | 28 of 82 | 0 |
+
+So **on an agency's own form expect about 4 in 10 signatures to be judged right at first**. The rest go to a person, and that is meant so: a wrong "signed by the patient" makes a claim false. Two out of three forms still go to a person even on known layouts. Send a blank copy of each agency's form when it starts, and have its layout added.
 
 ## Choices made without asking
 
@@ -336,9 +362,17 @@ So on a new layout, **some papers can go on with a mistake until that layout has
 - **Never tried on real mail.** All the figures above are from drawn papers.
 - **Handwriting is not read.** Handwritten facts go to a person as missing. Only typed facts were tested.
 - **English and US date order only.**
-- **Whether a form's boxes are ticked** is read only on records requests.
+- **Whether a form's boxes are ticked** is read only on records requests, and on signature forms for who signed.
+- **On a poor copy the caption under a signature can lose words.** When the form's text says somebody signs for the patient and only a patient's place was found, a person decides.
+- **A certification written as a letter, dated only at the top,** goes to a person: the date beside the signature is missing.
 - **One mailroom per output folder.** Two running at once on the same folder would clash.
 - **Old pages are never deleted.** Keep the output folder on an encrypted disk and set how long to keep it.
+
+## For the other parts
+
+- **`app`**: patient signature forms now come as `kind: "signature_form"`, with `signature.who` (patient, representative or crew), `signer_relationship` and `why_patient_could_not_sign`. In `join/intake.go` a new kind falls to `paper_to_read`. Add a case beside `other`: when `signature.present` is `yes`, ask `patient_signature_form` or `not_usable`, and show who signed.
+- A paper of kind `other` goes on only after a person said that it is signed.
+- The trip list may change while the mailroom runs. It is read again at once.
 
 ## Tests
 

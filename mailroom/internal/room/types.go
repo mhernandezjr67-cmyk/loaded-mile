@@ -69,6 +69,16 @@ type Signature struct {
 	How      string `json:"how,omitempty"`
 	SignedOn string `json:"signed_on,omitempty"`
 	Box      *Box   `json:"box"`
+	// Who signed a patient signature form: patient, representative or crew.
+	Who string `json:"who,omitempty"`
+}
+
+// Signer is one place to sign on a patient signature form.
+type Signer struct {
+	Who      string `json:"who"` // patient, representative, crew or facility
+	Present  string `json:"present"`
+	SignedOn string `json:"signed_on,omitempty"`
+	Box      *Box   `json:"box"`
 }
 
 type Deadline struct {
@@ -127,6 +137,7 @@ type Document struct {
 	NotFound       []string    `json:"not_found"` // facts this kind usually carries that were not found
 	PaymentLines   []Line      `json:"payment_lines"`
 	Signature      *Signature  `json:"signature"`
+	Signers        []Signer    `json:"signers,omitempty"` // on a signature form, every place to sign
 	Deadline       *Deadline   `json:"deadline"`
 	OtherDeadlines []Deadline  `json:"other_deadlines"`
 	Requested      []Requested `json:"requested_records"`

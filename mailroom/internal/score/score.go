@@ -342,8 +342,12 @@ func (r *Report) one(t *fake.TruthDoc, ds []*room.Document, taken map[*room.Docu
 	}
 	if t.Signed != "" {
 		ok := d.Signature != nil && d.Signature.Present == t.Signed
+		if ok && t.Signer != "" && d.Signature.Who != t.Signer {
+			ok = false
+			bad("signed by the %s, should be the %s", d.Signature.Who, t.Signer)
+		}
 		r.Signature.add(ok)
-		if !ok && d.Signature != nil {
+		if !ok && d.Signature != nil && d.Signature.Present != t.Signed {
 			bad("signature %s, should be %s", d.Signature.Present, t.Signed)
 		} else if !ok {
 			gaps = append(gaps, "signature")

@@ -19,6 +19,16 @@ type Decision struct {
 	TripID  string         `json:"trip_id"`  // set only to correct it
 	ReplyBy string         `json:"reply_by"` // set only to correct it
 	Facts   map[string]any `json:"facts"`    // corrected values by fact name; cents as whole numbers
+	// Signature is what the person sees where a signature goes. It is set only when
+	// they looked and say so.
+	Signature *Signed `json:"signature"`
+}
+
+// Signed is a person's word on whether a paper is signed.
+type Signed struct {
+	Present  string `json:"present"`   // yes or no
+	SignedOn string `json:"signed_on"` // the date beside it; empty when there is none
+	Who      string `json:"who"`       // patient, representative or crew; on a patient signature form
 }
 
 // ErrInput marks a decision that cannot be taken as given.
@@ -110,14 +120,20 @@ func (r *Room) Decide(id string, x Decision) (*Document, error) {
 			d.Deadline.ReplyBy, d.Deadline.How = x.ReplyBy, "person"
 		}
 	}
+	if x.Signature != nil {
+		if err := d.signed(*x.Signature, rv); err != nil {
+			return nil, err
+		}
+	}
 	var trip *match.Trip
 	want := x.TripID
 	if want == "" {
 		want = d.Match.TripID
 	}
-	for i := range r.Book.Trips {
-		if r.Book.Trips[i].TripID == want {
-			trip = &r.Book.Trips[i]
+	book := r.Book()
+	for i := range book.Trips {
+		if book.Trips[i].TripID == want {
+			trip = &book.Trips[i]
 		}
 	}
 	if x.TripID != "" {
@@ -132,8 +148,19 @@ func (r *Room) Decide(id string, x Decision) (*Document, error) {
 	}
 	if x.Action == "release" {
 		// The rules a person's word does not lift.
-		if d.Kind == read.Legal || d.Kind == read.Other {
-			return nil, refuse("a %s is closed as handled, not sent on", strings.ToLower(KindNames[d.Kind]))
+		if d.Kind == read.Legal {
+			return nil, refuse("a legal letter is closed as handled, not sent on")
+		}
+		if d.Kind == read.Other && (x.Signature == nil || x.Signature.Present != "yes") {
+			return nil, refuse("a paper of no known kind goes on only when you say it is signed; choose its kind, or close it as handled")
+		}
+		if d.Kind == read.Form || d.Kind == read.PCS {
+			switch {
+			case d.Signature == nil || d.Signature.Present == "unclear":
+				return nil, refuse("say whether the form is signed")
+			case d.Kind == read.Form && d.Signature.Present == "yes" && d.Signature.Who == "":
+				return nil, refuse("say who signed: the patient, somebody for the patient, or the crew")
+			}
 		}
 		if d.Match.AgencyID == "" {
 			return nil, refuse("choose the trip first")
@@ -151,4 +178,40 @@ func (r *Room) Decide(id string, x Decision) (*Document, error) {
 		}
 	}
 	return d, r.Store.Put(d)
+}
+
+// signed writes down what a person says about the signature, beside what the
+// mailroom made of it.
+func (d *Document) signed(x Signed, rv *Reviewed) error {
+	x.SignedOn = strings.TrimSpace(x.SignedOn)
+	switch {
+	case x.Present != "yes" && x.Present != "no":
+		return refuse("the signature must be yes or no")
+	case x.SignedOn != "" && !isDate(x.SignedOn):
+		return refuse("the date beside the signature must be YYYY-MM-DD")
+	case x.Present == "no" && (x.SignedOn != "" || x.Who != ""):
+		return refuse("a paper that is not signed has no signer and no date of signing")
+	case x.Who != "" && !has([]string{"patient", "representative", "crew"}, x.Who):
+		return refuse("who signed must be patient, representative or crew")
+	case x.Who != "" && d.Kind != read.Form:
+		return refuse("who signed is asked only for a patient signature form")
+	case x.SignedOn > time.Now().Add(24*time.Hour).Format(read.Day):
+		return refuse("the date beside the signature is in the future")
+	}
+	was := d.Signature
+	if was == nil {
+		was = &Signature{}
+	}
+	set := func(name, from, to string) {
+		if from != to {
+			rv.Changes = append(rv.Changes, Change{name, from, to})
+		}
+	}
+	set("signature_present", was.Present, x.Present)
+	set("signed_on", was.SignedOn, x.SignedOn)
+	if d.Kind == read.Form {
+		set("signed_by", was.Who, x.Who)
+	}
+	d.Signature = &Signature{Present: x.Present, How: "person", SignedOn: x.SignedOn, Who: x.Who, Box: was.Box}
+	return nil
 }

@@ -326,8 +326,13 @@ func hasLargeImage(list []byte) bool {
 	return false
 }
 
+var gluedWord = regexp.MustCompile(`^[A-Za-z&]{16,}$`)
+
 // visibleWords keeps the PDF's own words only where ink shows on the page. If
 // many do not show, none are trusted and the page is read from its picture.
+//
+// The same goes for a page whose words run together, "topaytheambulance", because
+// the program that made it left the spaces out.
 func visibleWords(x string, img *image.Gray) []Word {
 	s := pdfSize.FindStringSubmatch(x)
 	if s == nil {
@@ -336,12 +341,15 @@ func visibleWords(x string, img *image.Gray) []Word {
 	f := func(v string) float64 { n, _ := strconv.ParseFloat(v, 64); return n }
 	sx, sy := float64(img.Rect.Dx())/f(s[1]), float64(img.Rect.Dy())/f(s[2])
 	var out []Word
-	hidden := 0
+	hidden, glued := 0, 0
 	for _, m := range pdfWord.FindAllStringSubmatch(x, -1) {
 		r := image.Rect(int(f(m[1])*sx), int(f(m[2])*sy), int(f(m[3])*sx+1), int(f(m[4])*sy+1)).Intersect(img.Rect)
 		text := strings.TrimSpace(html.UnescapeString(m[5]))
 		if text == "" {
 			continue
+		}
+		if gluedWord.MatchString(text) {
+			glued++
 		}
 		ink := 0
 		for y := r.Min.Y; y < r.Max.Y; y++ {
@@ -360,7 +368,7 @@ func visibleWords(x string, img *image.Gray) []Word {
 		r.Min.Y, r.Max.Y = r.Min.Y+t, r.Max.Y-t/2
 		out = append(out, Word{Text: text, Conf: 0.99, Box: r})
 	}
-	if len(out) < 12 || hidden*10 > len(out) {
+	if len(out) < 12 || hidden*10 > len(out) || glued*25 > len(out) {
 		return nil
 	}
 	return out

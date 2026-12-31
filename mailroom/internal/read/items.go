@@ -4,6 +4,7 @@ import (
 	"image"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Item is one record someone asked for. Type is empty when it is not a kind
@@ -214,6 +215,15 @@ func from(l []int, i int) []int {
 
 func pageTwo(p *Page, g *Group) bool { return len(g.Pages) > 1 && p != g.Pages[0] }
 
+func letters(s string) (n int) {
+	for _, c := range s {
+		if unicode.IsLetter(c) || unicode.IsDigit(c) {
+			n++
+		}
+	}
+	return n
+}
+
 // ticked looks left of a word for a small square and whether it is marked.
 func (p *Page) ticked(i int) (boxed, tick bool) {
 	b := p.W[i].Box
@@ -223,7 +233,7 @@ func (p *Page) ticked(i int) (boxed, tick bool) {
 		return
 	}
 	for k, w := range p.W { // a word stands there, so there is no box
-		if k != i && w.Conf > 0.6 && len(p.low[k]) >= 2 && w.Box.Overlaps(a.Inset(h/4)) {
+		if k != i && w.Conf > 0.6 && letters(p.low[k]) >= 2 && w.Box.Overlaps(a.Inset(h/4)) {
 			return
 		}
 	}
@@ -249,8 +259,13 @@ func (p *Page) ticked(i int) (boxed, tick bool) {
 	if len(cols) < 2 {
 		return
 	}
+	// The right side is the one nearest the word. The last letter of the word before
+	// may stand in the area too, so the left side is the farthest that still makes a box.
 	l, r := cols[0], cols[len(cols)-1]
-	if w := r.x - l.x; w < h*6/10 || w > h*17/10 {
+	for i := 0; i < len(cols)-1 && r.x-l.x > h*17/10; i++ {
+		l = cols[i+1]
+	}
+	if w := r.x - l.x; w < h*6/10 {
 		return
 	}
 	boxed = true

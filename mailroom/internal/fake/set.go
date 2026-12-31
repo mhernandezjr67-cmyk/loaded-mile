@@ -28,6 +28,7 @@ type TruthDoc struct {
 	PatientOnly bool            `json:"patient_only"`
 	Facts       json.RawMessage `json:"facts"`
 	Signed      string          `json:"signed"`
+	Signer      string          `json:"signer,omitempty"`
 	ReplyBy     string          `json:"reply_by"`
 	Items       []string        `json:"items"`
 	Person      []string        `json:"person"` // why a person must see it
@@ -131,8 +132,16 @@ func Build(dir, set string, n int, seed uint64) error {
 		recipes, theme = secondRecipes(), secondLooks
 	} else if set == "third" {
 		recipes, theme = thirdRecipes(), thirdLooks
+	} else if set == "forms" {
+		recipes = formRecipes()
+	} else if set == "forms2" {
+		recipes, theme = formRecipes2(), secondLooks
+	} else if set == "forms3" {
+		recipes, theme = formRecipes3(), thirdLooks
+	} else if set == "forms4" {
+		recipes, theme = formRecipes4(), secondLooks
 	} else if set != "first" {
-		return fmt.Errorf("there is no set %q; use first, second or third", set)
+		return fmt.Errorf("there is no set %q; use first, second, third, forms, forms2, forms3 or forms4", set)
 	}
 	w := NewWorld(seed)
 	r := rand.New(rand.NewPCG(seed, 1))
@@ -256,7 +265,7 @@ func (b *builder) record(it item, file, channel string, part int, pages []int, s
 		d.person("deadline_passed")
 	}
 	t := TruthDoc{Kind: d.Kind, Layout: d.Layout, Case: d.Case, Damage: it.damage, File: file, Part: part, Pages: pages,
-		PatientOnly: d.PatientOnly, Signed: d.Signed, ReplyBy: d.ReplyBy, Items: d.Items, Person: d.Person, Mixed: it.mixed, Channel: channel}
+		PatientOnly: d.PatientOnly, Signed: d.Signed, Signer: d.Signer, ReplyBy: d.ReplyBy, Items: d.Items, Person: d.Person, Mixed: it.mixed, Channel: channel}
 	if d.Trip != nil {
 		t.AgencyID, t.TripID, t.ClaimID = d.Trip.AgencyID, d.Trip.TripID, d.Trip.ClaimID
 	} else if v, ok := d.Facts["agency_id"].(string); ok {

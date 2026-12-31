@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"loadedmile/mailroom/internal/match"
@@ -21,15 +22,72 @@ import (
 )
 
 type Room struct {
-	Book  *match.Book
 	Store *Store
-	Today string // YYYY-MM-DD, printed on drafts and used to tell what is late
-	known read.Known
+	today string // fixed for a test; empty means the real day
+	list  atomic.Pointer[tripList]
 	slots chan struct{} // pages being read at once
+
+	follow sync.Mutex // the trip list's file, when it is followed
+	path   string
+	mod    time.Time
+	size   int64
+	looked time.Time
 }
 
+type tripList struct {
+	book  *match.Book
+	known read.Known
+}
+
+// New makes a room. today fixes the date; leave it empty for the real one.
 func New(book *match.Book, store *Store, today string) *Room {
-	return &Room{Book: book, Store: store, Today: today, known: book.Known(), slots: make(chan struct{}, max(1, runtime.NumCPU()))}
+	r := &Room{Store: store, today: today, slots: make(chan struct{}, max(1, runtime.NumCPU()))}
+	r.list.Store(&tripList{book, book.Known()})
+	return r
+}
+
+// Today is printed on drafts and used to tell what is late.
+func (r *Room) Today() string {
+	if r.today != "" {
+		return r.today
+	}
+	return time.Now().Format(read.Day)
+}
+
+// Book is the trip list as it is now.
+func (r *Room) Book() *match.Book {
+	r.refresh()
+	return r.list.Load().book
+}
+
+func (r *Room) known() read.Known { return r.list.Load().known }
+
+// Follow keeps the trip list the same as its file, which other programs write anew
+// while the mailroom runs.
+func (r *Room) Follow(path string) {
+	r.follow.Lock()
+	defer r.follow.Unlock()
+	r.path = path // read once more at the first look, in case it changed meanwhile
+}
+
+func (r *Room) refresh() {
+	r.follow.Lock()
+	defer r.follow.Unlock()
+	if r.path == "" || time.Since(r.looked) < time.Second {
+		return
+	}
+	r.looked = time.Now()
+	i, err := os.Stat(r.path)
+	if err != nil || i.ModTime().Equal(r.mod) && i.Size() == r.size {
+		return // gone for a moment while it is replaced, or unchanged
+	}
+	r.mod, r.size = i.ModTime(), i.Size()
+	book, err := LoadBook(r.path)
+	if err != nil { // the list we have stays in use until the file is whole again
+		fmt.Fprintln(os.Stderr, "mailroom: the new trip list can not be used, so the last good one stays:", err)
+		return
+	}
+	r.list.Store(&tripList{book, book.Known()})
 }
 
 func LoadBook(path string) (*match.Book, error) {
@@ -77,6 +135,7 @@ func fingerprint(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 
 // open does the slow work. It writes nothing, so many files can be read at once.
 func (r *Room) open(ctx context.Context, name string, b []byte, m Meta) *opened {
+	r.refresh()
 	o := &opened{name: name, sum: fingerprint(b), meta: m}
 	for _, p := range scan.Open(ctx, name, b) {
 		op := openedPart{name: p.Name, err: p.Err, pages: make([]*read.Page, len(p.Pages)), errs: make([]string, len(p.Pages))}
@@ -107,10 +166,10 @@ func (r *Room) open(ctx context.Context, name string, b []byte, m Meta) *opened 
 		groups, blank, covers := read.Sort(good)
 		op.blank, op.covers = blank, covers
 		for _, g := range groups {
-			s := read.Extract(g, r.known)
+			s := read.Extract(g, r.known())
 			s.SetDeadline(m.ReceivedOn)
 			r.slots <- struct{}{}
-			s.Again(ctx, r.known)
+			s.Again(ctx, r.known())
 			<-r.slots
 			op.sheets = append(op.sheets, s)
 		}
@@ -131,7 +190,7 @@ func (r *Room) Take(ctx context.Context, name string, b []byte, m Meta) ([]*Docu
 
 func (r *Room) defaults(m *Meta, name string) {
 	if _, err := time.Parse(read.Day, m.ReceivedOn); err != nil {
-		m.ReceivedOn = r.Today
+		m.ReceivedOn = r.Today()
 	}
 	if m.Channel == "" {
 		m.Channel = map[string]string{".tif": "fax", ".tiff": "fax", ".eml": "email", ".pdf": "pdf"}[strings.ToLower(filepath.Ext(name))]
@@ -394,7 +453,7 @@ func (d *Document) why(code, msg string, a ...any) {
 }
 
 func (r *Room) agencyName(id string) string {
-	for _, a := range r.Book.Agencies {
+	for _, a := range r.Book().Agencies {
 		if a.AgencyID == id {
 			return a.Name
 		}

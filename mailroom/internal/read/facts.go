@@ -65,6 +65,8 @@ var (
 	fDest     = fl("destination", "text", "transported to", "destination", "to", "drop off", "drop off location", "dropoff", "receiving facility", "taken to", "delivered to", "transport to", "destination facility", "to facility", "transfer to", "dropped off at", "drop off address", "going to", "to location", "transported to facility", "transport to facility", "receiving hospital", "dropoff location")
 	fSigner   = fl("signer_name", "signer", "printed name", "print name", "name printed", "physician name", "name of physician", "name and title", "printed name and title", "name of signer", "ordering physician", "certifying physician", "physician", "attending physician", "printed name and credentials", "name of certifying clinician", "provider name", "name credentials", "doctor", "name print", "clinician name")
 	fDue      = fl("due_date", "date", "due date", "response due", "respond by", "reply by", "return by", "due by", "response due date", "deadline", "records due", "due", "appeal by", "appeal deadline", "last day to appeal", "reply due", "records due by", "last day to respond", "please respond by", "answer by", "needed by", "respond no later than", "must be received by", "return no later than", "last day to file", "documents due", "submit by")
+	fRelation = fl("signer_relationship", "relation", "relationship to patient", "relationship to beneficiary", "relation to patient", "relationship to the patient", "how are you related to the patient", "related to the patient", "relation to pt", "i am the patients", "relationship", "relation")
+	fWhy      = fl("why_patient_could_not_sign", "text", "reason patient is unable to sign", "reason patient unable to sign", "reason patient could not sign", "reason patient did not sign", "why can the patient not sign", "why could the patient not sign", "why can patient not sign", "why the beneficiary cannot sign", "why the patient cannot sign", "why patient cannot sign", "patient could not sign because", "patient cannot sign because", "patient is unable to sign because", "unable to sign because", "reason the patient cannot sign", "reason for not signing", "reason unable to sign", "reason not signed", "the patient cant sign because", "patient cant sign because", "why nobody could sign", "why no one could sign", "pt did not sign due to", "patient did not sign due to", "not signed due to")
 	fDecision = fl("decision", "text", "status", "decision", "determination", "outcome", "request status", "auth status", "review outcome", "result")
 )
 
@@ -78,6 +80,7 @@ var wanted = map[string][]field{
 	Card:      {fPatient, fMember, fGroup},
 	Check:     {fPayNo, fCheckDt, fClaim, fTrip, fPayClaim},
 	Legal:     {fPatient, fDOB, fService, fLetter, fRef, fClaim, fDue},
+	Form:      {fPatient, fDOB, fService, fTrip, fClaim, fMember, fRelation, fWhy, fSigner},
 	Other:     {fPatient, fDOB, fService, fClaim, fTrip, fLetter},
 }
 
@@ -91,7 +94,7 @@ var allLabels = func() [][]string {
 			out = append(out, l)
 		}
 	}
-	for _, f := range []field{fPatient, fDOB, fService, fAdmit, fLetter, fCheckDt, fPayDt, fClaim, fPayClaim, fTrip, fMember, fGroup, fAuth, fFrom, fTo, fCode, fPayer, fMRN, fPayNo, fTotal, fDenied, fRef, fOrigin, fDest, fSigner, fDue, fDecision} {
+	for _, f := range []field{fPatient, fDOB, fService, fAdmit, fLetter, fCheckDt, fPayDt, fClaim, fPayClaim, fTrip, fMember, fGroup, fAuth, fFrom, fTo, fCode, fPayer, fMRN, fPayNo, fTotal, fDenied, fRef, fOrigin, fDest, fSigner, fDue, fDecision, fRelation, fWhy} {
 		for _, l := range f.labels {
 			if len(l) > 1 || len(l[0]) > 3 || l[0] == "dob" || l[0] == "mrn" || l[0] == "dos" {
 				add(l)
@@ -204,14 +207,22 @@ func (p *Page) parse(typ string, ws []int) (valueAt, bool) {
 				return valueAt{ws[:n], v}, true
 			}
 		}
+	case "relation":
+		for n := min(3, len(ws)); n >= 1; n-- {
+			if s := strings.Trim(p.join(ws[:n]), " .,;:|"); kinWords.MatchString(s) {
+				return valueAt{ws[:n], s}, true
+			}
+		}
 	case "text":
 		s := strings.Trim(p.join(ws), " .,;:|")
-		if len(s) >= 3 {
+		if len(s) >= 3 && !(signWord.MatchString(s) && (len(ws) < 8 || signWord.MatchString(p.W[ws[0]].Text))) && !p.labelAt(ws[0]) {
 			return valueAt{ws, s}, true
 		}
 	}
 	return none, false
 }
+
+var kinWords = regexp.MustCompile(`(?i)^(?:(?:legal|court[- ]appointed)\s+)?(?:guardian|conservator)$|^(?:grand|step)?-?(?:daughter|son|mother|father|parent|child)(?:[- ]in[- ]law)?$|^(?:wife|husband|spouse|(?:domestic |life )?partner|brother|sister|sibling|aunt|uncle|niece|nephew|cousin|friend|neighbor|caregiver|relative|self|poa|(?:medical )?power of attorney|(?:registered )?nurse|rn|social worker|case manager|administrator|facility (?:staff|nurse|representative))$`)
 
 var titles = map[string]bool{"md": true, "do": true, "np": true, "pa": true, "rn": true, "pac": true, "cns": true, "lvn": true, "lpn": true, "dpm": true}
 
@@ -315,7 +326,7 @@ func (p *Page) pull(f field) (best valueAt, top float64, seen bool) {
 				if !rok || taller && gap > p.high*2 {
 					v, ok = bv, true
 				}
-			} else if bok && !rok && len(r) == 0 {
+			} else if bok && !rok && len(r) == 0 && !(f.typ == "text" && p.blankAfter(i+n-1)) {
 				v, ok = bv, true
 			}
 			if ok && f.typ == "id" && form < 1 { // in a sentence: the number must follow at once and be long
@@ -345,6 +356,18 @@ func (p *Page) pull(f field) (best valueAt, top float64, seen bool) {
 		}
 	}
 	return best, top, seen
+}
+
+// blankAfter says whether an empty line to write on follows a word. Then the answer
+// was left out, and the words underneath belong to something else.
+func (p *Page) blankAfter(w int) bool {
+	b := p.W[w].Box
+	for _, r := range p.Rules {
+		if r.Min.X > b.Max.X-p.high && r.Min.X < b.Max.X+4*p.high && r.Min.Y > b.Min.Y && r.Min.Y < b.Max.Y+p.high {
+			return true
+		}
+	}
+	return false
 }
 
 func seq(i, n int) []int {
@@ -425,6 +448,7 @@ var Expected = map[string][]string{
 	Card:      {"patient_name", "payer_name", "member_id", "group_number"},
 	Check:     {"payer_name", "payment_number", "check_date", "amount_cents", "amount_in_words_cents", "claim_id"},
 	Legal:     {"patient_name", "service_date", "letter_date", "sender_name"},
+	Form:      {"patient_name", "patient_dob", "service_date", "signature_date"},
 }
 
 // Sheet is what one document says.
@@ -433,6 +457,9 @@ type Sheet struct {
 	Facts      map[string]*Fact
 	Order      []string
 	Sign       *Signature
+	SignedBy   string   // on a signature form: patient, representative or crew
+	WhoUnsure  bool     // the label did not say plainly who signs there
+	Signers    []Signer // everybody a signature form has a place for
 	Deadline   *Deadline
 	Others     []*Deadline
 	Items      []Item
@@ -445,6 +472,11 @@ type Sheet struct {
 func (s *Sheet) Put(f *Fact) {
 	if f == nil {
 		return
+	}
+	if f.Name == "signer_relationship" || f.Name == "why_patient_could_not_sign" { // the same with or without a capital
+		if v, ok := f.Value.(string); ok && v != "" {
+			f.Value = strings.ToUpper(v[:1]) + v[1:]
+		}
 	}
 	if _, ok := s.Facts[f.Name]; !ok {
 		s.Order = append(s.Order, f.Name)
@@ -530,6 +562,11 @@ func Extract(g *Group, k Known) *Sheet {
 	return s
 }
 
+var (
+	kinText = regexp.MustCompile(`(?i)\b(?:I am|[l1|]\s?am) the (?:patient|beneficiary)'?s?:?\s+([a-z-]+(?:\s+[a-z-]+){0,2}?)(?:\s+(?:and|who)\b|\s*[,.])`)
+	whyText = regexp.MustCompile(`(?i)(?:unable to|not able to|cannot|can'?t|could not|did not) sign(?:[^.:]{0,20}(?:because|due to|:)|[^.:]{0,60}\.\s*Reason:)\s*:?\s*([^.:]{4,80}?)\s*(?:\.|$)`)
+)
+
 // running reads facts out of sentences.
 func (s *Sheet) running(g *Group) {
 	for _, p := range g.Pages {
@@ -572,6 +609,32 @@ func (s *Sheet) running(g *Group) {
 					s.Put(p.fact("patient_name", "name", valueAt{p.span(m[2], m[3]), v}))
 					break
 				}
+			}
+		}
+		if g.Kind == Form {
+			flat := strings.ReplaceAll(p.Text, "\n", " ")
+			if m := kinText.FindStringSubmatchIndex(flat); m != nil && s.Get("signer_relationship") == nil {
+				if v, ok := p.parse("relation", p.span(m[2], m[3])); ok {
+					s.Put(p.fact("signer_relationship", "relation", v))
+				}
+			}
+			if m := whyText.FindStringSubmatchIndex(flat); m != nil {
+				ws := p.span(m[2], m[3])
+				for i := 1; i < len(ws); i++ { // it runs on only from a line that is full
+					if p.line[ws[i]] != p.line[ws[i-1]] && p.W[ws[i-1]].Box.Max.X < p.Img.Rect.Dx()*8/10 {
+						ws = ws[:i]
+						break
+					}
+				}
+				if len(ws) == 0 || signWord.MatchString(p.join(ws)) {
+					continue // the blank is empty, and this is the next caption
+				}
+				if lab := p.span(m[0], m[2]); len(lab) > 0 {
+					if n := lab[len(lab)-1]; n != ws[0] && p.line[n] != p.line[ws[0]] && p.W[n].Box.Max.X < p.Img.Rect.Dx()*7/10 {
+						continue // nothing beside the label, so the words further down are not an answer to it
+					}
+				}
+				s.Put(p.fact("why_patient_could_not_sign", "text", valueAt{ws, strings.Trim(p.join(ws), " .,;:|")}))
 			}
 		}
 		if s.Get("denied_cents") == nil && g.Kind == Denial {

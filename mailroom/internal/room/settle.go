@@ -20,7 +20,7 @@ const (
 // KindNames is what each kind is called on screen.
 var KindNames = map[string]string{
 	read.PCS: "PCS form", read.Auth: "Authorization", read.Face: "Hospital face sheet", read.Statement: "Payment statement", read.Denial: "Denial letter",
-	read.Records: "Records request", read.Card: "Insurance card", read.Check: "Check", read.Legal: "Legal letter", read.Other: "Other",
+	read.Records: "Records request", read.Card: "Insurance card", read.Check: "Check", read.Legal: "Legal letter", read.Form: "Patient signature form", read.Other: "Other",
 }
 
 var factNames = map[string]string{
@@ -31,6 +31,7 @@ var factNames = map[string]string{
 	"facility_name": "the hospital", "admit_date": "the admission date", "medical_record_number": "the medical record number", "group_number": "the group number", "check_date": "the check date",
 	"payment_date": "the payment date", "reference_number": "the reference number", "payer_claim_number": "the payer's claim number", "trip_id": "the trip number", "requester_name": "who is asking",
 	"signer_name": "the signer's name", "origin": "the pickup place", "destination": "the destination", "decision": "the decision",
+	"signer_relationship": "how the signer is related to the patient", "why_patient_could_not_sign": "why the patient could not sign",
 }
 
 func called(name string) string {
@@ -50,6 +51,7 @@ var need = map[string][]string{
 	read.Records:   {"requester_name", "patient_name"},
 	read.Card:      {"patient_name", "member_id", "payer_name"},
 	read.Check:     {"payer_name", "payment_number", "amount_cents", "amount_in_words_cents"},
+	read.Form:      {"patient_name", "service_date"},
 }
 
 func str(s *read.Sheet, name string) string {
@@ -73,7 +75,7 @@ func (r *Room) clues(d *Document, s *read.Sheet, agency string) match.Clues {
 	for _, p := range s.Pages {
 		t.WriteString(p.Text)
 	}
-	c.NamedAgency = r.Book.Named(t.String())
+	c.NamedAgency = r.Book().Named(t.String())
 	return c
 }
 
@@ -103,8 +105,9 @@ func (r *Room) unlabelled(s *read.Sheet, c match.Clues, res match.Result) bool {
 	}
 	did := false
 	born, rode := map[string]bool{}, map[string]bool{}
-	for i := range r.Book.Trips {
-		t := &r.Book.Trips[i]
+	book := r.Book()
+	for i := range book.Trips {
+		t := &book.Trips[i]
 		if match.SameName(c.Name, t.Patient.Name) == match.Same && (c.NamedAgency == "" || c.NamedAgency == t.AgencyID) {
 			born[t.Patient.DOB] = true
 			rode[t.ServiceDate] = true
@@ -167,14 +170,14 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 	// Who is it about?
 	agency := d.mailbox
 	c := r.clues(d, s, agency)
-	res := r.Book.Find(c)
+	res := r.Book().Find(c)
 	if s.Kind != read.Statement && s.Kind != read.Card && r.unlabelled(s, c, res) {
 		c = r.clues(d, s, agency)
-		res = r.Book.Find(c)
+		res = r.Book().Find(c)
 	}
 	if res.Trip != nil && len(res.Differs) > 0 && swap(s, res.Trip) {
 		c = r.clues(d, s, agency)
-		res = r.Book.Find(c)
+		res = r.Book().Find(c)
 	}
 	if s.Kind == read.Statement {
 		r.lines(d, s, c, at)
@@ -204,6 +207,8 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 		o := Fact{Name: name, Type: f.Type, Value: f.Value, AsRead: f.AsRead, Confidence: round(f.Conf), Checked: "read_once", Box: at(f)}
 		if f.Type == "signer" {
 			o.Type = "name"
+		} else if f.Type == "relation" {
+			o.Type = "text"
 		}
 		switch f.Again {
 		case "same":
@@ -220,10 +225,10 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 				o.Checked = "trip_list"
 			}
 		}
-		if has([]string{"payer_name", "requester_name"}, name) && has(r.known.Payers, f.Str()) {
+		if has([]string{"payer_name", "requester_name"}, name) && has(r.known().Payers, f.Str()) {
 			o.Checked = "trip_list"
 		}
-		sure[name] = o.Checked == "trip_list" || o.Checked == "read_twice" && f.Conf >= enoughTwice && !f.Guess || o.Checked == "read_twice" && f.Page.Typed && !f.Guess || f.Type == "text" && f.Conf >= enough
+		sure[name] = o.Checked == "trip_list" || o.Checked == "read_twice" && f.Conf >= enoughTwice && !f.Guess || o.Checked == "read_twice" && f.Page.Typed && !f.Guess || (f.Type == "text" || f.Type == "relation") && f.Conf >= enough
 		d.Facts = append(d.Facts, o)
 	}
 
@@ -235,7 +240,7 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 
 	// Reasons for a person to look.
 	if s.Kind == read.Other {
-		d.why("unknown_kind", "This does not look like any of the nine kinds of paper the mailroom sorts.")
+		d.why("unknown_kind", "This does not look like any of the ten kinds of paper the mailroom sorts.")
 	} else if s.Top-s.Next < 2.5 && s.Next >= 6 {
 		d.why("unsure_kind", "This could be a %s, but it has signs of another kind of paper too.", strings.ToLower(KindNames[s.Kind]))
 	}
@@ -248,7 +253,7 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 	if s.NoCount {
 		d.why("missing_page", "It carries a page number that could not be read, so a page may be missing.")
 	}
-	if f := s.Get("requester_name"); s.Kind == read.Records && f != nil && !has(r.known.Payers, f.Str()) {
+	if f := s.Get("requester_name"); s.Kind == read.Records && f != nil && !has(r.known().Payers, f.Str()) {
 		d.why("requester_not_known", "\"%s\" is not a payer in the trip list. A person must check who is asking before any record is released.", f.Str())
 	}
 	if s.Loose {
@@ -297,12 +302,15 @@ func (r *Room) settle(d *Document, s *read.Sheet) error {
 	}
 
 	for _, n := range s.Unread {
+		if s.Kind == read.Form && has([]string{"signer_relationship", "why_patient_could_not_sign", "signer_name"}, n) {
+			continue // blank when the patient signed; form asks for them when somebody else did
+		}
 		if !has(need[s.Kind], n) {
 			d.why("unsure_fact", "%s has a label on the page, but what follows it could not be read.", upper(called(n)))
 		}
 	}
 	if f := s.Get("payer_name"); f != nil && s.Kind != read.Other {
-		if !has(r.known.Payers, f.Str()) {
+		if !has(r.known().Payers, f.Str()) {
 			d.why("payer_not_known", "The payer was read as \"%s\", which is not a payer in the trip list.", f.Str())
 		} else if res.Trip != nil && d.Match.Patient != nil && res.Trip.Payer != "" && f.Str() != res.Trip.Payer && s.Kind != read.Statement {
 			d.why("payer_differs", "The payer on the paper is not the one on file for this trip.")
@@ -368,7 +376,7 @@ func listed(t *match.Trip, kind, name string) (string, bool) {
 
 func (r *Room) signature(d *Document, s *read.Sheet, res match.Result, at func(*read.Fact) *Box) {
 	g := s.Sign
-	must := s.Kind == read.PCS || s.Kind == read.Check
+	must := s.Kind == read.PCS || s.Kind == read.Check || s.Kind == read.Form
 	if g == nil {
 		if must {
 			d.why("signature_unclear", "The place for a signature could not be found.")
@@ -381,7 +389,19 @@ func (r *Room) signature(d *Document, s *read.Sheet, res match.Result, at func(*
 			n = i + 1
 		}
 	}
-	d.Signature = &Signature{Present: g.Present, How: g.How, Box: place(g.Page, n, g.Box)}
+	d.Signature = &Signature{Present: g.Present, How: g.How, Box: place(g.Page, n, g.Box), Who: s.SignedBy}
+	for _, x := range s.Signers {
+		o := Signer{Who: x.Who, Present: x.Present}
+		for i, p := range s.Pages {
+			if p == x.Page {
+				o.Box = place(p, i+1, x.Box)
+			}
+		}
+		if x.Date != nil && x.Present != "no" {
+			o.SignedOn = x.Date.Str()
+		}
+		d.Signers = append(d.Signers, o)
+	}
 	if g.Date != nil && s.Kind != read.Check {
 		d.Signature.SignedOn = g.Date.Str()
 	}
@@ -391,6 +411,10 @@ func (r *Room) signature(d *Document, s *read.Sheet, res match.Result, at func(*
 		return
 	case "unclear":
 		d.why("signature_unclear", "There is a mark where the signature goes, but it may not be a signature.")
+	}
+	if s.Kind == read.Form {
+		r.form(d, s)
+		return
 	}
 	if s.Kind != read.PCS {
 		return
@@ -415,6 +439,33 @@ func (r *Room) signature(d *Document, s *read.Sheet, res match.Result, at func(*
 		d.why("signed_after_ride", "It was signed %d days after the ride.", -gap)
 	case gap > 366:
 		d.why("unsure_fact", "The date beside the signature is more than a year before the ride. Please check it.")
+	}
+}
+
+// form holds a patient signature form to what the Medicare rule asks when somebody
+// signs for the patient (42 CFR 424.36).
+func (r *Room) form(d *Document, s *read.Sheet) {
+	if s.Sign.Date == nil {
+		d.why("signature_not_dated", "It is signed, but no date was found beside the signature.")
+	}
+	if s.WhoUnsure {
+		d.why("who_signed_unclear", "It is signed, but the form does not say plainly who signed. It was read as the %s.", s.SignedBy)
+	}
+	has := map[string]string{}
+	for _, x := range s.Signers {
+		has[x.Who] = x.Present
+	}
+	if s.SignedBy == "patient" {
+		return
+	}
+	if s.Get("why_patient_could_not_sign") == nil {
+		d.why("no_reason_given", "Somebody signed for the patient, and the form does not say why the patient could not.")
+	}
+	if s.SignedBy == "representative" && s.Get("signer_relationship") == nil {
+		d.why("no_relationship", "The form does not say how the signer is related to the patient.")
+	}
+	if s.SignedBy == "crew" && has["facility"] != "yes" {
+		d.why("facility_not_signed", "Only the crew signed. The place that received the patient did not, so other proof of the arrival is needed.")
 	}
 }
 
@@ -464,7 +515,7 @@ func (r *Room) deadline(d *Document, s *read.Sheet, sure map[string]bool, at fun
 			break
 		}
 	}
-	if x.Date < r.Today {
+	if x.Date < r.Today() {
 		d.why("deadline_passed", "The date for an answer, %s, has already passed.", x.Date)
 	}
 	if l, o := str(s, "letter_date"), str(s, "service_date"); l != "" && l <= o && s.Kind != read.Legal {
@@ -497,12 +548,12 @@ func (r *Room) lines(d *Document, s *read.Sheet, c match.Clues, at func(*read.Fa
 			if o, _ := row.Date.Other.(string); o != "" {
 				alt := k
 				alt.Service = o
-				if a := r.Book.Find(alt); a.Status == "trip" && has(a.Agreed, "service_date") {
+				if a := r.Book().Find(alt); a.Status == "trip" && has(a.Agreed, "service_date") {
 					k, row.Date.Value = alt, o
 				}
 			}
 		}
-		res := r.Book.Find(k)
+		res := r.Book().Find(k)
 		l := Line{ClaimID: k.ClaimID, PatientName: k.Name, ServiceDate: k.Service, BilledCents: cents(row.Billed), AllowedCents: cents(row.Allowed), PaidCents: cents(row.Paid), PatientOwesCents: cents(row.Owes)}
 		var b = row.Paid
 		for _, f := range []*read.Fact{row.Claim, row.Name, row.Date, row.Billed, row.Allowed, row.Owes} {
@@ -605,7 +656,7 @@ func (r *Room) draft(d *Document, t *match.Trip) error {
 	if d.Deadline != nil {
 		due = d.Deadline.ReplyBy
 	}
-	dr := reply.Write(d.DocID, d.text("requester_name"), d.text("reference_number"), due, r.Today, t, r.agencyName(t.AgencyID), asks, holds)
+	dr := reply.Write(d.DocID, d.text("requester_name"), d.text("reference_number"), due, r.Today(), t, r.agencyName(t.AgencyID), asks, holds)
 	d.ReplyDraft = "replies/" + d.DocID + ".json"
 	if len(dr.NotOnFile) > 0 && d.Reviewed == nil {
 		d.why("record_not_on_file", "Asked for but not on file: %s.", strings.Join(dr.NotOnFile, ", "))
@@ -637,7 +688,7 @@ func (r *Room) related(d *Document, s *read.Sheet) {
 		if n := str(s, "payment_number"); n != "" {
 			key = str(s, "payer_name") + "|" + n
 		}
-	case read.PCS:
+	case read.PCS, read.Form:
 		if g := d.Signature; g != nil && len(d.Match.TripIDs) > 0 {
 			key = who + "|" + g.Present + g.SignedOn
 		}

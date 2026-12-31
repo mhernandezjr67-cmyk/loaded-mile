@@ -154,7 +154,7 @@ func Handler(r *room.Room, host string) http.Handler {
 			Destination string        `json:"destination"`
 		}
 		out, may := []item{}, reach.may(q, look)
-		for _, t := range r.Book.Trips {
+		for _, t := range r.Book().Trips {
 			if len(out) < 20 && may(t.AgencyID) && len(s) >= 2 && strings.Contains(strings.ToLower(t.TripID+" "+t.ClaimID+" "+t.Patient.Name+" "+t.ServiceDate), s) {
 				out = append(out, item{t.AgencyID, t.TripID, t.ClaimID, t.Patient, t.ServiceDate, t.Origin, t.Destination})
 			}

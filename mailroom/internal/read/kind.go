@@ -17,10 +17,11 @@ const (
 	Card      = "insurance_card"
 	Check     = "check"
 	Legal     = "legal_letter"
+	Form      = "signature_form" // the patient, or somebody for the patient, allows billing
 	Other     = "other"
 )
 
-var Kinds = []string{PCS, Auth, Face, Statement, Denial, Records, Card, Check, Legal, Other}
+var Kinds = []string{PCS, Auth, Face, Statement, Denial, Records, Card, Check, Legal, Form, Other}
 
 type clue struct {
 	kind   string
@@ -62,6 +63,7 @@ var clues = func() []clue {
 	add(Check, 3, "authorized signature", "dollars", "memo", "not negotiable", "void after", "check date")
 	add(Legal, 6, "subpoena", "attorneys at law", "attorney at law", "law offices", "law office", "duces tecum", "summons", "preserve evidence", "letter of representation", "you are commanded", "notice of lien", "law firm", "notice of deposition", "litigation hold")
 	add(Legal, 3, "plaintiff", "defendant", "firm represents", "our client", "district court", "litigation", "contempt of court", "counsel for", "retained by", "llp", "cause no", "notice of claim", "custodian of records", "attorney", "esq", "lawsuit", "pllc", "legal action", "legal counsel")
+	add(Form, 5, "patient signature form", "ambulance billing authorization", "authorization to bill", "billing authorization", "consent to bill", "permission to bill", "assignment of benefits", "signature on file form", "lifetime signature", "authorization for billing", "beneficiary signature form")
 	return out
 }()
 
@@ -110,6 +112,11 @@ var ideas = func() []idea {
 	add("court", `\bsubpoena|\b(?:district|county|superior|supreme|federal|municipal|justice|probate|circuit|state|appeals)\s+court|\bcourt\s+(?:of|at law|order|clerk|reporter|costs)|\b(?:the|of|this)\s+court\b|\bsummons|\bdeposition|\bplaintiff|\bdefendant|\bcause no|\bcase no\.?\s*\d+[- ]?(?:cv|dcv|cr)|\baffidavit|\binterrogator|\bjudge\b|\bcounty of\b|\border to\b|\bcourt orders|\bnotary|\bin the matter of`)
 	add("lawyer", `\battorneys?\b|\blaw\s+(?:firm|office|group)|\blawyers?\b|\bLLP\b|\bPLLC\b|\bP\.?C\.?,|\besq\b|\bcounsel\b|\bcounselor|\bparalegal`)
 	add("dispute at law", `our client|represent(?:s|ed|ing)?\b[^.]{0,40}(?:client|injur|for|in)|\blitigation|file suit|\blawsuit|\bsue\b|legal action|\blien\b|preserve|\bdemand\b|\bsettlement\b|\bliabilit|\bstatute|\bnegligen|contempt|custodian`)
+	add("claims", `\b(?:file|submit|send|make|forward|submission)\b[^.]{0,30}\bclaims?\b|\bclaims agreement|\bfile insurance|\bbill\s+(?:my|any|the|for)\b[^.]{0,30}insur|\bto bill\b|\bbilling\b`)
+	add("pays the agency", `\bpa(?:y|id|yments?)\b[^.]{0,80}\b(?:ambulance|supplier|directly|on my behalf|company)\b|\b(?:rights?|request)\b[^.]{0,30}\b(?:payments?|benefits)\b|assign(?:ment)?\s+(?:of\s+)?(?:all\s+|my\s+)?(?:insurance\s+)?benefits|benefits be (?:made|paid)|\baccept (?:its|their|the) payments?\b`)
+	add("I allow", `\b(?:request that|authorize|give permission|permission for)\s+(?:payment|the|any|that|my|anyone|release|submission)\b|\bI (?:ask|give|request|authorize|agree|allow|permit|let|assign|consent)\b|\bby signing\b|\bmy (?:insurance|name|plan|behalf)\b|\bauthorization to bill|\bconsent to bill|\bpermission to bill`)
+	add("patient signs", `sign(?:ed|s|ature)?\s*\((?:the\s+)?(?:patient|beneficiary|representative)|patient signs\b|(?:patient|beneficiary|member|guardian|representative|resident)(?:'?s)?\s+(?:signature|signed)|signature\s+(?:of|on behalf of)\s+(?:the\s+)?(?:patient|beneficiary|resident|member|guardian|representative|authorized)|sign(?:ing)?\s+(?:for|on behalf of)\s+(?:the\s+)?(?:patient|beneficiary)|\b(?:patient|beneficiary|resident)\s+date(?:$|\W*$|\s+[^o\s])`)
+	add("cannot sign", `(?:unable|not able|cannot|could not|can't|incapable|did not|not)\s+(?:to\s+|of\s+)?sign|(?:can|could) (?:the )?patient not sign|no one could sign|related to the patient|(?:crew ?member|crew|emt|paramedic)[^.\n]{0,25}signature|signature of (?:the )?(?:ambulance )?crew|relationship to (?:the )?(?:patient|beneficiary)`)
 	return out
 }()
 
@@ -124,6 +131,7 @@ var points = map[string]map[string]float64{
 	Card:      {"card talk": 4, "member no": 2.5, "group": 2.5, "insurance": 1},
 	Check:     {"pay order": 5, "memo": 3, "paid": 0.5},
 	Legal:     {"court": 7, "lawyer": 7, "dispute at law": 4},
+	Form:      {"claims": 4, "pays the agency": 4, "I allow": 4, "patient signs": 4, "cannot sign": 3},
 }
 
 type score map[string]float64
@@ -198,6 +206,12 @@ func (p *Page) kinds() score {
 		s[Check] += 6
 	} else {
 		s[Check] *= 0.6
+	}
+	if !has["I allow"] || !has["claims"] && !has["pays the agency"] || !has["patient signs"] && !has["cannot sign"] { // a signed refusal or a privacy notice lets nobody bill
+		s[Form] *= 0.3
+	} else {
+		s[Auth] *= 0.5 // "authorize", "request" and "records" are the patient's words here
+		s[Records] *= 0.5
 	}
 	if !has["hospital number"] && !has["face"] {
 		s[Face] *= 0.5

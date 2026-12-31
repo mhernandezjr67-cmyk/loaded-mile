@@ -18,6 +18,7 @@ type Doc struct {
 	PatientOnly        bool        // the paper names a patient but no single trip
 	Facts              map[string]any
 	Signed             string   // yes, no, or empty when a signature does not matter
+	Signer             string   // on a signature form: patient, representative or crew
 	ReplyBy            string   // YYYY-MM-DD
 	Items              []string // records asked for
 	Person             []string // reasons a person must see it; empty means it can go on by itself

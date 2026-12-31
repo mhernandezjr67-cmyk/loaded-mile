@@ -13,7 +13,7 @@ import (
 func (s *Sheet) Again(ctx context.Context, k Known) {
 	by := map[*Page][]*Fact{}
 	add := func(f *Fact) {
-		if f == nil || f.Type == "text" || f.Box.Empty() {
+		if f == nil || f.Type == "text" || f.Type == "relation" || f.Box.Empty() {
 			return
 		}
 		if f.Page.Typed {
