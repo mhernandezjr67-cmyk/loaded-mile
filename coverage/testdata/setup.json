@@ -1,0 +1,154 @@
+{
+ "test": true,
+ "sender_id": "PRETENDBILL",
+ "agencies": [
+  {
+   "agency_id": "BAY",
+   "name": "Bayline EMS (sample)",
+   "npi": "1999999919"
+  },
+  {
+   "agency_id": "CFA",
+   "name": "Coastal Field Ambulance (sample)",
+   "npi": "1999999927"
+  }
+ ],
+ "payers": [
+  {
+   "payer_id": "MCR",
+   "name": "Medicare Part B",
+   "other_names": [
+    "Medicare",
+    "Sample Medicare"
+   ],
+   "kind": "medicare",
+   "office_ally_payer_id": "T0001",
+   "eligibility_payer_id": "CMS",
+   "receiver_id": "CMS",
+   "ask": "from_65",
+   "searches": [
+    [
+     "member_id",
+     "last_name",
+     "first_name",
+     "birth_date"
+    ],
+    [
+     "member_id",
+     "last_name",
+     "birth_date"
+    ],
+    [
+     "member_id",
+     "last_name",
+     "first_name"
+    ]
+   ],
+   "past_days": 1400,
+   "future_days": 120,
+   "service_types": [
+    "30",
+    "45"
+   ],
+   "separators": {
+    "element": "*",
+    "component": "|",
+    "segment": "~",
+    "repeat": "^"
+   }
+  },
+  {
+   "payer_id": "MCD",
+   "name": "Sample State Medicaid",
+   "other_names": [
+    "Texas Medicaid",
+    "Medicaid"
+   ],
+   "kind": "texas_medicaid",
+   "office_ally_payer_id": "T0002",
+   "eligibility_payer_id": "MCD01",
+   "receiver_id": "PRETENDMCD",
+   "ask": "always",
+   "searches": [
+    [
+     "member_id",
+     "last_name",
+     "first_name",
+     "birth_date"
+    ],
+    [
+     "last_name",
+     "first_name",
+     "birth_date"
+    ]
+   ],
+   "past_days": 1000,
+   "future_days": 30
+  },
+  {
+   "payer_id": "ADV",
+   "name": "Gulfstar Advantage",
+   "other_names": [
+    "Gulfstar"
+   ],
+   "kind": "medicare_advantage",
+   "office_ally_payer_id": "T0003",
+   "eligibility_payer_id": "ADV01",
+   "receiver_id": "PRETENDHUB",
+   "ask": "when_named",
+   "searches": [
+    [
+     "member_id",
+     "last_name",
+     "first_name",
+     "birth_date"
+    ],
+    [
+     "last_name",
+     "first_name",
+     "birth_date"
+    ]
+   ],
+   "past_days": 700,
+   "future_days": 30,
+   "contract_numbers": [
+    "H1234"
+   ]
+  },
+  {
+   "payer_id": "COM",
+   "name": "Meridian Health Plan",
+   "other_names": [
+    "Meridian"
+   ],
+   "kind": "commercial",
+   "office_ally_payer_id": "T0004",
+   "eligibility_payer_id": "COM01",
+   "receiver_id": "PRETENDHUB",
+   "ask": "when_named",
+   "searches": [
+    [
+     "member_id",
+     "last_name",
+     "first_name",
+     "birth_date"
+    ],
+    [
+     "last_name",
+     "first_name",
+     "birth_date"
+    ]
+   ],
+   "past_days": 700,
+   "future_days": 30,
+   "send_sex": true
+  }
+ ],
+ "connector": {
+  "url": "http://127.0.0.1:8971/",
+  "username": "pretend",
+  "password_env": "COVERAGE_PRETEND_PASSWORD",
+  "timeout_seconds": 10,
+  "allow_live": false
+ }
+}
