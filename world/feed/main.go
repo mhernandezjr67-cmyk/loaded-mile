@@ -46,11 +46,11 @@ type Card struct {
 	ResultSHA string           `json:"result_sha256"` // everything above that must repeat exactly
 }
 
-var allParts = []string{"claims_and_payments", "learning", "charting", "coding", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "coverage", "approvals", "gateway", "series", "facilities", "accidents", "migrate", "owed", "joined", "storms", "ops"}
+var allParts = []string{"claims_and_payments", "learning", "charting", "coding", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "coverage", "approvals", "recheck", "gateway", "series", "facilities", "accidents", "migrate", "owed", "joined", "storms", "ops"}
 
 // loose parts run against a real clock or real programs, so they are left out
 // of result_sha256.
-var loose = []string{"core", "joined", "storms", "ops"}
+var loose = []string{"core", "recheck", "joined", "storms", "ops"}
 
 func main() {
 	if err := run(); err != nil {
@@ -215,6 +215,7 @@ func run() error {
 		return nil, errors.New("the agency it plays is missing")
 	})
 	try("coverage", func() (any, error) { return members(ctx, *repo, dir, w, min(4000, len(w.Trips)/5)) })
+	try("recheck", func() (any, error) { return booked(ctx, *repo, dir, w, min(1000, len(w.Trips)/20)) })
 	try("approvals", func() (any, error) { return approvals(ctx, *repo, dir, w, 1500) })
 	try("series", func() (any, error) { return standing(ctx, *repo, dir, w) })
 	try("gateway", withDB(func(db *database) (any, error) { return bankFiles(ctx, *repo, dir, db, w) }))

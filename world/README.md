@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `approvals`, `gateway`, `series`, `facilities`, `accidents`, `owed`, `migrate`, `joined`, `storms`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `approvals`, `recheck`, `gateway`, `series`, `facilities`, `accidents`, `owed`, `migrate`, `joined`, `storms`, `ops` |
 | `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
@@ -54,6 +54,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | Bank | Deposits that come days after the file. Three payers mail paper checks. Someone takes the stack to the bank on Fridays, and the bank shows one deposit |
 | Agencies | Charts finished late, some after the filing deadline. The same call entered twice |
 | Patients | Some do not pay. Some die during the year. Some lose or change coverage |
+| Patients who can not pay | One in four of those who would never have paid asks for help, 2 to 25 days after the first letter, and says how many live at home and what they earn. Every agency forgives all of the bill up to 200 percent of the 2026 poverty guideline and half of it up to 300 |
 | Medicaid that comes later | About one in seven people without insurance whom an ambulance takes to a hospital applies for Texas Medicaid. The state says yes 20 to 210 days after the trip, and the yes counts from the first of that month. Until then nobody can know: the patient gets the bill, and one in eleven pays it. Then the patient tells the office. Nothing may be billed to them any more, what they paid goes back, a planned ride needs an approval asked for afterwards, and the claim has 95 days from the day the state added them (1 TAC 354.1003), at most a year from the trip |
 | Shared rides | Some people hurt in the same crash ride in the same ambulance. Medicare then pays 75% of the base rate and half the miles for each, Texas Medicaid 80% and half the miles. The other payers here pay their usual price |
 | Texas Medicaid | Denies an emergency that names none of its emergency condition codes, or has no `ET`. After Medicare it pays the patient's whole share of an ambulance ride, with no limit at its own fee. Eight in ten people who have only Medicaid are in a health plan, which gets the claim and keeps the state's rules and fees. Asked about such a person, the state names the plan |
@@ -86,6 +87,8 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `joined` | The charts of two agencies for 30 days, sent from the crews' tablets to the whole program in `app`; then replies, payment files, deposits, mail, patients' card payments and people's answers until every trip is closed | Money, mistakes, deadlines, questions, and whether its books match the payers |
 | `storms` | The same as `joined`, on bad days. The program is killed in the middle of its work about once in five looks, sometimes together with its database. The clearinghouse or the payers' website is dead for a day or up to four, and some connections break after a few bytes | The same money, the same books and no second claim, as if nothing had happened |
 | `ledger`, `reports` (inside `joined`) | The joined program's database while it runs. Each month is closed on the third of the next, and reports are printed on the 20th and asked for again at the end | The bank's own deposits, the patients' card payments, what each payer paid, and whether a past day's report still says the same |
+| `supplement` (inside `joined`) | The program's books at the end, read by the part's own `pull` | The free care and the payments in the report to the state, against what the office really forgave to people without insurance. Free care ends when the state insures the patient later |
+| `recheck` | A thousand patients with rides booked for the next ten days: many insured as the booking says, the others with another plan, another number, no plan, a plan nobody wrote down, a job plan that pays first, or dead. The real `coverage` part asks this world's payers | Which bookings it names, with which reason and number, and whether a finding goes away once the booking is put right. It uses the computer's own date |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 
 Not scored: the demo program at the top of the repository, which takes no input, and the folders begun on the evening of 2026-12-30 or later that are not in the table above (`access`, `approvals`, `audits`, `clients`, `crew`, `packets`, `stress` and others).
@@ -261,6 +264,7 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
         "questions_a_careful_person_could_not_answer": [{"what": "core too late to file: …", "count": 3, "example": "CDR-26-003018"}],
         "trips_where_the_books_match_the_payers": 1170, "trips_where_they_do_not": 0, "difference_cents": 0,
         "patients_who_told_of_medicaid_added_later": 9,
+        "help_with_bills": {"patients_who_asked_for_help": 31, "trips_with_free_care": 25, "free_care_cents": 2480000, "free_care_ended_because_the_state_insured_them_later": 2, "reports_to_the_state": 2, "numbers_compared": 4, "numbers_right": 4, "wrong": [], "what_the_report_asks_about": [{"what": "needs_person: approved_after_write_off", "count": 1, "example": "CDR-26-002202"}]},
         "ledger": {"months_closed": 20, "refused": [], "events_that_came_after_their_month_was_closed": 0, "deposits_in_the_bank_cents": 13494994, "deposits_in_the_journals_cents": 13494994,
                    "card_payments_cents": 1687667, "card_payments_in_the_journals_cents": 1687667, "months_that_differ_from_the_bank": [], "journals_that_do_not_balance": 0,
                    "books_where_accrual_and_cash_disagree": 0, "files_that_name_a_patient": 0},
@@ -314,7 +318,7 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
 - `status` is `scored` or `not_run`. A part that could not run is never given a score.
 - Every count says in its name what it counts. `examples` give a trip or file to look at.
 - `by_agency` and `by_payer` split `total` the same way.
-- **`result_sha256` is the check that two runs are the same.** It leaves out `core`, which only runs against a real clock, `joined`, `storms` and `ops`, which start real programs, and the times and commit.
+- **`result_sha256` is the check that two runs are the same.** It leaves out `core`, which only runs against a real clock, `recheck`, `joined`, `storms` and `ops`, which start real programs, and the times and commit.
 
 ## How far to trust it
 

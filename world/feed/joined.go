@@ -63,6 +63,7 @@ type joinedScore struct {
 	LateMedicaid int               `json:"patients_who_told_of_medicaid_added_later"`
 	Ledger       *ledgerScore      `json:"ledger"`
 	Reports      *reportScore      `json:"reports"`
+	Free         *freeScore        `json:"help_with_bills"`
 	Storm        *stormScore       `json:"what_went_wrong_on_purpose,omitempty"`
 	Examples     map[string]string `json:"examples"`
 }
@@ -108,9 +109,17 @@ type joined struct {
 	token    map[string]string
 	lastMail time.Time
 	seenMail map[string]bool
-	heard    map[string]string    // why the program did not take an answer, by question
-	told     map[string]bool      // trips whose patient has told us of Medicaid
-	codes    map[string][2]string // the code and birth date on a letter
+	need     map[string]*world.Need // who will ask for help with a bill
+	pleaded  map[string]bool        // who has
+	owing    map[string]int64       // the balance on it
+	letterOn map[string]string      // the day of a trip's first letter
+	free     map[string]int64       // what the office forgave
+	freeOn   map[string]string      // and when
+	plans    map[string][]payment   // what patients still pay month by month
+	until    string                 // the last day of a plan
+	heard    map[string]string      // why the program did not take an answer, by question
+	told     map[string]bool        // trips whose patient has told us of Medicaid
+	codes    map[string][2]string   // the code and birth date on a letter
 
 	at      [5]string // the program's five addresses
 	client  *http.Client
@@ -812,8 +821,11 @@ func (j *joined) mail(ctx context.Context) error {
 			j.paid[l.TripID] -= back - j.back[l.TripID]
 			j.back[l.TripID] = back
 		}
+		j.owing[l.TripID] = l.BalanceCents
+		if j.codes[l.TripID] = [2]string{l.Code, l.BirthDate}; j.letterOn[l.TripID] == "" {
+			j.letterOn[l.TripID] = j.day
+		}
 		if t.Added != "" && !j.told[l.TripID] { // Medicaid is still to come
-			j.codes[l.TripID] = [2]string{l.Code, l.BirthDate}
 			if t.PaysBeforeMedicaid() {
 				if err := j.card(ctx, l.ID, l.Code, l.BirthDate, l.BalanceCents); err != nil {
 					return fmt.Errorf("trip %s: %w", l.TripID, err)
@@ -833,7 +845,12 @@ func (j *joined) mail(ctx context.Context) error {
 		}
 		j.billed[l.TripID] = l.BalanceCents
 		pay := min(l.BalanceCents, k.PatientPays-j.paid[l.TripID])
-		if pay <= 0 {
+		if pay <= 0 || len(j.plans[l.TripID]) > 0 { // nothing, or it is being paid month by month
+			continue
+		}
+		if done, err := j.startPlan(ctx, t, l.Code, l.BirthDate, pay, l.BalanceCents); err != nil {
+			return fmt.Errorf("trip %s: %w", l.TripID, err)
+		} else if done {
 			continue
 		}
 		if err := j.card(ctx, l.ID, l.Code, l.BirthDate, pay); err != nil {
@@ -858,7 +875,9 @@ func (j *joined) hearOfMedicaid(ctx context.Context) error {
 		if code[0] == "" {
 			continue // no letter came yet to answer
 		}
-		j.told[t.TripID] = true
+		if j.told[t.TripID] = true; j.free[t.TripID] > 0 {
+			j.r.Free.Lifted++
+		}
 		j.r.LateMedicaid++
 		at, _, err := j.visit(ctx, code[0], code[1])
 		if err != nil {
@@ -928,8 +947,8 @@ func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) 
 // ---- running it ----
 
 func runJoined(ctx context.Context, repo, work string, db *database, w *world.World, agencies []string, from string, days int, stormy bool) (*joinedScore, error) {
-	j := &joined{w: w, r: &joinedScore{Agencies: agencies, From: from, Days: days, Files: map[string]int{}, Examples: map[string]string{}}, houses: map[string]*world.House{}, byNPI: map[string]string{}, byID: map[string]*world.Trip{}, seq: map[string]int64{}, deposits: map[string][]world.M{},
-		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, told: map[string]bool{}, heard: map[string]string{}, codes: map[string][2]string{}, client: &http.Client{Timeout: 60 * time.Second}}
+	j := &joined{w: w, r: &joinedScore{Free: &freeScore{}, Agencies: agencies, From: from, Days: days, Files: map[string]int{}, Examples: map[string]string{}}, houses: map[string]*world.House{}, byNPI: map[string]string{}, byID: map[string]*world.Trip{}, seq: map[string]int64{}, deposits: map[string][]world.M{},
+		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, told: map[string]bool{}, heard: map[string]string{}, plans: map[string][]payment{}, need: map[string]*world.Need{}, pleaded: map[string]bool{}, letterOn: map[string]string{}, owing: map[string]int64{}, free: map[string]int64{}, freeOn: map[string]string{}, codes: map[string][2]string{}, client: &http.Client{Timeout: 60 * time.Second}}
 	dir := filepath.Join(work, "joined")
 	j.clear, j.mailbox = filepath.Join(dir, "clearinghouse"), filepath.Join(dir, "mail")
 	for _, d := range []string{"clearinghouse", "mail/clear", "lists", "data"} {
@@ -950,7 +969,7 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		j.houses[id], j.byNPI[a.NPI] = w.Open(id, from), id
 		for _, t := range w.Of(id) {
 			if t.Date >= from && t.Date <= last {
-				j.trips, j.byID[t.TripID] = append(j.trips, t), t
+				j.trips, j.byID[t.TripID], j.need[t.TripID] = append(j.trips, t), t, w.NeedOf(t)
 			}
 		}
 	}
@@ -1104,7 +1123,7 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		if err := j.crews(ctx); err != nil {
 			return nil, err
 		}
-		if err := errors.Join(j.mail(ctx), j.hearOfMedicaid(ctx)); err != nil {
+		if err := errors.Join(j.mail(ctx), j.hearOfMedicaid(ctx), j.needy(ctx), j.payPlans(ctx)); err != nil {
 			return nil, err
 		}
 		if err := settle(at.Add(22 * time.Hour)); err != nil {
@@ -1124,7 +1143,7 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		if n%30 == 0 {
 			fmt.Fprintf(os.Stderr, "%s   joined: %s, %d open, %d questions answered\n", time.Now().Format("15:04:05"), j.day, open, j.r.Questions)
 		}
-		if quiet++; j.day < late || did > 0 || open > 0 || j.next < len(j.trips) || len(j.riding) > 0 {
+		if quiet++; j.day < max(late, j.until) || did > 0 || open > 0 || j.next < len(j.trips) || len(j.riding) > 0 {
 			quiet = 0
 		}
 		if quiet > 45 { // long enough for a payer to take money back
@@ -1138,6 +1157,9 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		return nil, err
 	}
 	j.r.Ledger, j.r.Reports = j.books.l, j.books.r
+	if err := j.reportToState(ctx, repo, dir, setup, j.books.env); err != nil {
+		return nil, err
+	}
 	return j.r, j.count(ctx)
 }
 
@@ -1199,9 +1221,11 @@ type jobItem struct {
 	Cents   int64    `json:"amount_cents"`
 	Actions []string `json:"actions"`
 	Detail  struct {
-		What  string `json:"what"`
-		Claim string `json:"claim_id"`
-		Form  string `json:"form"`
+		What      string `json:"what"`
+		Household int    `json:"household"`
+		Poverty   int64  `json:"poverty_percent"`
+		Claim     string `json:"claim_id"`
+		Form      string `json:"form"`
 	} `json:"detail"`
 }
 
@@ -1434,7 +1458,14 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		return say("biller", "dismiss", "Looked at it. Nothing to change.")
 	case "patients needs_review":
 		return say("biller", "review", "Checked with the payers' answers.", "cents", fmt.Sprint(max(0, j.owed(t))), "guardian", "Sample "+t.Patient.Last)
-	case "patients approval:write_off", "patients approval:refund", "patients approval:collections":
+	case "patients help":
+		return j.plead(k, t)
+	case "patients approval:write_off":
+		if j.free[t.TripID] > 0 && j.freeOn[t.TripID] == "" {
+			j.freeOn[t.TripID] = j.day
+		}
+		return say("approver", "approve", "Agreed.")
+	case "patients approval:refund", "patients approval:collections":
 		return say("approver", "approve", "Agreed.")
 	case "patients payer_pending", "patients insurance": // the program looks a new card up by itself
 		return wait()
