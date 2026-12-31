@@ -57,10 +57,12 @@ type OneOf struct {
 	DueOn       *time.Time
 	Status      string
 	Paused      bool
+	Insured     bool // on hold for insurance and nothing else
 }
 
 const oneOfColumns = `SELECT o.trip_id, o.date_of_service, (SELECT coalesce(sum(amount_cents),0)::bigint FROM ledger l WHERE l.agency_id=o.agency_id AND l.trip_id=o.trip_id), o.due_on, o.status,
-	EXISTS (SELECT 1 FROM pauses p WHERE p.agency_id=o.agency_id AND p.trip_id=o.trip_id AND p.closed_on IS NULL)`
+	EXISTS (SELECT 1 FROM pauses p WHERE p.agency_id=o.agency_id AND p.trip_id=o.trip_id AND p.closed_on IS NULL),
+	coalesce((SELECT bool_and(p.reason='insurance_added') FROM pauses p WHERE p.agency_id=o.agency_id AND p.trip_id=o.trip_id AND p.closed_on IS NULL), false)`
 
 // deliver hands queued notices to the senders. Every sender is a test sender:
 // it marks the notice as sent and nothing leaves the machine.
@@ -95,7 +97,7 @@ func (t *Tx) deliver(a *Account, c *Counts) error {
 			return err
 		}
 		alike := []string{a.TripID}
-		if w.Kind == "statement" || w.Kind == "reminder" {
+		if w.Kind == "statement" || w.Kind == "reminder" || w.Kind == "answer" {
 			for _, id := range ids {
 				var same bool
 				if err := t.QueryRow(t.ctx, "SELECT count(*) > 0 FROM messages WHERE agency_id=$1 AND trip_id=$2 AND status='queued' AND channel=$3 AND kind=$4 AND send_to = ANY($5)",

@@ -113,6 +113,8 @@ Someone on dialysis rides three times a week. Each ride keeps a bill of its own,
 - **Statements for one person that go out on one day share an envelope.** Its first page lists every bill inside and adds them up. Somebody with 78 rides in half a year gets 7 envelopes, not 78 first letters and all that follow.
 - **A new bill waits for the person's next envelope,** 30 days at most (the days between statements), and only once. It does not wait when the trip is more than 240 days old, or when somebody billed the patient before.
 - **One email or text says it for all of them.** The others are marked `merged`.
+- **Insurance and requests for help count for all of them,** if the person leaves the box ticked. Insurance is left out for trips from before it started, and a typing mistake is corrected for all at once. A bill that is on hold for something else is left alone.
+- **The office answers once.** Staff ask to forgive the same share of each bill, and an approver decides on all of them with one button. Each bill still gets its own approval by a second person, with its own amount, and its own line in the log.
 - **On the website the person sees all these bills,** opens any of them without signing in again, and can pay all at once. Then the whole total is taken or nothing. Bills on hold are left out. If the total has changed since the page was opened, nothing is taken.
 
 Bills belong together when the name, the date of birth, the mailing address, and the parent or estate are all the same. A name and birth date alone are not enough. When someone has died, the website shows no other bills.

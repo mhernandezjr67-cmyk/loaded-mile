@@ -7,6 +7,6 @@
 <br><a href="/staff/{{$p.Agency.ID}}/trip/{{.TripID}}">{{.TripID}}</a> · {{.Name}} · since {{iso .Since}}{{if .Text}}{{if ne .Kind "insurance"}}<br>{{.Text}}{{end}}{{end}}</div>
 {{if starts .Kind "approval:"}}{{if ne $p.Who.Role "approver"}}<p class="quiet">Waiting for an approver.</p>{{else if eq .AskedBy $p.Who.ID}}<p class="quiet">You asked for this, so someone else must decide.</p>{{else}}
 <form method="post" action="/staff/{{$p.Agency.ID}}/decide/{{.ID}}"><label>Note (optional)<input name="words" maxlength="1000"></label>
-<button name="answer" value="approve">Approve</button> <button class="second" name="answer" value="decline">Decline</button></form>{{end}}
+<button name="answer" value="approve">Approve</button> <button class="second" name="answer" value="decline">Decline</button>{{if gt .Alike 1}}<p class="quiet">The same was asked for {{.Alike}} bills of this patient, {{money .AlikeCents}} in all.</p><button name="answer" value="approve_all">Approve all {{.Alike}}</button> <button class="second" name="answer" value="decline_all">Decline all {{.Alike}}</button>{{end}}</form>{{end}}
 {{else}}<a class="button second" href="/staff/{{$p.Agency.ID}}/trip/{{.TripID}}">Open</a>{{end}}
 </li>{{end}}</ul>{{end}}

@@ -98,7 +98,7 @@ func TestEnvelopesKeepPeopleApart(t *testing.T) {
 	}
 	cover, err := w.Letter(w.ctx, w.agency, "A2", env)
 	w.ok(err)
-	if !strings.Contains(cover, "This envelope has 2 bills") || !strings.Contains(cover, "$420.50") || strings.Contains(cover, "HELD") {
+	if !strings.Contains(cover, "This envelope has 2 letters") || !strings.Contains(cover, "$420.50") || strings.Contains(cover, "HELD") {
 		t.Error(cover)
 	}
 	_, err = w.Letter(w.ctx, w.agency, "MOVED", env)

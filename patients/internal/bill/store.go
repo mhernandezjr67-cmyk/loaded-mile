@@ -122,6 +122,7 @@ type Tx struct {
 	Agency Agency
 	Now    time.Time // local time at the agency
 	Today  time.Time // that day, at midnight UTC, the way dates are stored
+	group  string    // requests made now belong together
 	svc    *Service
 }
 
@@ -509,8 +510,8 @@ func (t *Tx) ask(a *Account, kind string, cents int64, reason, by, requestID, cl
 		return "", conflict("already_waiting", "A %s for this trip is already waiting for approval.", strings.ReplaceAll(kind, "_", "-"))
 	}
 	id := NewID("apr")
-	if err := t.exec(`INSERT INTO approvals (approval_id, agency_id, trip_id, kind, amount_cents, reason, asked_by, asked_at, request_id, closes_pause)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,nullif($9,''),nullif($10,''))`,
+	if err := t.exec(`INSERT INTO approvals (approval_id, agency_id, trip_id, kind, amount_cents, reason, asked_by, asked_at, request_id, closes_pause, group_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,nullif($9,''),nullif($10,''),coalesce((SELECT group_id FROM requests WHERE request_id=$9),''))`,
 		id, t.Agency.ID, a.TripID, kind, cents, reason, by, t.Now, requestID, closesPause); err != nil {
 		return "", err
 	}

@@ -266,7 +266,7 @@
 "err.photo_big": "That photo is too large. Take it again, or send one at a time.",
 "letter.scan": "Scan this square with your phone's camera.",
 "letter.subject.cover": "Your ambulance bills",
-"cover.lead": "This envelope has %d bills, one for each trip. This page adds them up.",
+"cover.lead": "This envelope has %d letters, one for each trip. This page adds up what you owe.",
 "cover.total": "All together",
 "cover.each": "You can pay them all at once, or one by one. On the website you see all of them, with your choices for each.",
 "others.title": "Your other bills",
@@ -278,5 +278,6 @@
 "payall.title": "Pay all your bills",
 "payall.lead": "This pays every bill that is not on hold, in full.",
 "payall.go": "Pay %s now",
-"err.total_changed": "The total has changed since you opened this page. Look at it again."
+"err.total_changed": "The total has changed since you opened this page. Look at it again.",
+"all.also": "For my other open bills too: %s"
 }

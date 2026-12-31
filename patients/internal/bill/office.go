@@ -246,13 +246,13 @@ func (s *Service) Copy(ctx context.Context, agencyID, trip string, who Staff) er
 }
 
 const workItems = `
-	SELECT 'approval:' || p.kind AS kind, p.approval_id AS id, p.trip_id, a.first_name || ' ' || a.last_name AS name, p.amount_cents, p.reason AS says, '{}'::jsonb AS body, p.asked_by, (p.asked_at AT TIME ZONE $3)::date AS since
+	SELECT 'approval:' || p.kind AS kind, p.approval_id AS id, p.trip_id, a.first_name || ' ' || a.last_name AS name, p.amount_cents, p.reason AS says, '{}'::jsonb AS body, p.asked_by, (p.asked_at AT TIME ZONE $3)::date AS since, p.group_id AS grp
 	  FROM approvals p JOIN accounts a USING (agency_id, trip_id) WHERE p.agency_id=$1 AND p.status='waiting'
 	UNION ALL
-	SELECT r.kind, r.request_id, r.trip_id, a.first_name || ' ' || a.last_name, 0, '', r.body, 'patient', (r.created_at AT TIME ZONE $3)::date
+	SELECT r.kind, r.request_id, r.trip_id, a.first_name || ' ' || a.last_name, 0, '', r.body, 'patient', (r.created_at AT TIME ZONE $3)::date, r.group_id
 	  FROM requests r JOIN accounts a USING (agency_id, trip_id) WHERE r.agency_id=$1 AND r.status='open'
 	UNION ALL
-	SELECT p.reason, p.pause_id, p.trip_id, a.first_name || ' ' || a.last_name, 0, p.detail, '{}'::jsonb, p.opened_by, p.opened_on
+	SELECT p.reason, p.pause_id, p.trip_id, a.first_name || ' ' || a.last_name, 0, p.detail, '{}'::jsonb, p.opened_by, p.opened_on, ''
 	  FROM pauses p JOIN accounts a USING (agency_id, trip_id) WHERE p.agency_id=$1 AND p.closed_on IS NULL
 	   AND (p.reason IN ('bankruptcy','death','needs_review','bad_address') OR p.reason='payer_pending' AND p.opened_on <= $2::date - 45)
 	   AND NOT EXISTS (SELECT 1 FROM approvals w WHERE w.agency_id=p.agency_id AND w.trip_id=p.trip_id AND w.closes_pause=p.reason AND w.status='waiting')`
@@ -266,7 +266,11 @@ func (s *Service) Work(ctx context.Context, agencyID string) ([]WorkItem, error)
 // WorkPart is the same for one kind of work, or for one trip.
 func (s *Service) WorkPart(ctx context.Context, agencyID, kind, trip string, limit int) (items []WorkItem, err error) {
 	err = s.In(ctx, agencyID, func(t *Tx) error {
-		return collect(t, &items, "SELECT * FROM ("+workItems+") w WHERE ($4='' OR kind=$4) AND ($5='' OR trip_id=$5) ORDER BY since, id LIMIT $6",
+		return collect(t, &items, `SELECT w.*, CASE WHEN grp='' THEN 1 WHEN kind LIKE 'approval:%' THEN (SELECT count(*)::int FROM approvals o WHERE o.agency_id=$1 AND o.group_id=grp AND o.status='waiting' AND 'approval:'||o.kind=w.kind AND o.asked_by=w.asked_by)
+				ELSE (SELECT count(*)::int FROM requests o WHERE o.agency_id=$1 AND o.group_id=grp AND o.status='open' AND o.kind=w.kind) END,
+			CASE WHEN grp='' THEN amount_cents WHEN kind LIKE 'approval:%' THEN (SELECT coalesce(sum(o.amount_cents),0)::bigint FROM approvals o WHERE o.agency_id=$1 AND o.group_id=grp AND o.status='waiting' AND 'approval:'||o.kind=w.kind AND o.asked_by=w.asked_by)
+				ELSE (SELECT coalesce(sum(l.amount_cents),0)::bigint FROM requests o JOIN ledger l USING (agency_id, trip_id) WHERE o.agency_id=$1 AND o.group_id=grp AND o.status='open' AND o.kind=w.kind) END
+			FROM (`+workItems+") w WHERE ($4='' OR kind=$4) AND ($5='' OR trip_id=$5) ORDER BY since, id LIMIT $6",
 			agencyID, t.Today, t.Agency.Timezone, kind, trip, limit)
 	})
 	return

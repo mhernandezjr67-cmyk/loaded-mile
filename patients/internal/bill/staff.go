@@ -48,32 +48,34 @@ func (s *Service) Answer(ctx context.Context, agencyID, trip string, who Staff, 
 	if err != nil {
 		return err
 	}
+	return s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error { return t.answerRequest(a, who, kind, words) })
+}
+
+func (t *Tx) answerRequest(a *Account, who Staff, kind, words string) error {
 	reason := map[string]string{"insurance": PauseInsurance, "help": PauseHelp, "dispute": PauseDispute, "card": PauseCard}[kind]
 	if reason == "" {
 		return bad("bad_value", "Unknown request.")
 	}
-	return s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error {
-		id, err := t.openRequest(a, kind)
-		if err != nil {
+	id, err := t.openRequest(a, kind)
+	if err != nil {
+		return err
+	}
+	if kind == "insurance" {
+		// The claim people must stop working on a claim we are giving up on.
+		if _, err := t.emit(a, "claim.refile_cancelled", map[string]any{"refile_event_id": a.pause(reason).Detail}); err != nil {
 			return err
 		}
-		if kind == "insurance" {
-			// The claim people must stop working on a claim we are giving up on.
-			if _, err := t.emit(a, "claim.refile_cancelled", map[string]any{"refile_event_id": a.pause(reason).Detail}); err != nil {
-				return err
-			}
-		}
-		if err := t.finishRequest(id, who.ID, words); err != nil {
-			return err
-		}
-		if err := t.audit(trip, who.ID, kind+".answered", map[string]any{"request_id": id, "answer": words}); err != nil {
-			return err
-		}
-		if err := t.closePause(a, reason, who.ID, "answered"); err != nil {
-			return err
-		}
-		return t.send(a, "answer", "answer:"+id, "answer", map[string]any{"Words": words})
-	})
+	}
+	if err := t.finishRequest(id, who.ID, words); err != nil {
+		return err
+	}
+	if err := t.audit(a.TripID, who.ID, kind+".answered", map[string]any{"request_id": id, "answer": words}); err != nil {
+		return err
+	}
+	if err := t.closePause(a, reason, who.ID, "answered"); err != nil {
+		return err
+	}
+	return t.send(a, "answer", "answer:"+id, "answer", map[string]any{"Words": words})
 }
 
 // AskWriteOff asks for part or all of a balance to be forgiven. When kind is
@@ -83,159 +85,171 @@ func (s *Service) AskWriteOff(ctx context.Context, agencyID, trip string, who St
 	if err != nil {
 		return err
 	}
-	return s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error {
-		if cents <= 0 || cents > a.Balance {
-			return bad("bad_amount", "The amount must be between 1 cent and %s.", Dollars(a.Balance))
-		}
-		var reqID, closes string
-		var err error
-		switch kind {
-		case "help", "dispute":
-			closes = map[string]string{"help": PauseHelp, "dispute": PauseDispute}[kind]
-			if reqID, err = t.openRequest(a, kind); err != nil {
-				return err
-			}
-		case PauseBankruptcy, PauseDeath:
-			// Forgiving part of the bill does not make the rest collectable.
-			if !a.PausedFor(kind) {
-				return conflict("not_paused", "The trip is not paused for that.")
-			}
-			if cents != a.Balance {
-				return bad("bad_amount", "Write off the whole balance, %s.", Dollars(a.Balance))
-			}
-			closes = kind
-		case "":
-		default:
-			return bad("bad_value", "Unknown reason.")
-		}
-		if _, err = t.ask(a, "write_off", cents, words, who.ID, reqID, closes); err != nil {
+	return s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error { return t.askWriteOff(a, who, kind, cents, words) })
+}
+
+func (t *Tx) askWriteOff(a *Account, who Staff, kind string, cents int64, words string) error {
+	if cents <= 0 || cents > a.Balance {
+		return bad("bad_amount", "The amount must be between 1 cent and %s.", Dollars(a.Balance))
+	}
+	var reqID, closes string
+	var err error
+	switch kind {
+	case "help", "dispute":
+		closes = map[string]string{"help": PauseHelp, "dispute": PauseDispute}[kind]
+		if reqID, err = t.openRequest(a, kind); err != nil {
 			return err
 		}
-		if reqID == "" {
-			return nil
+	case PauseBankruptcy, PauseDeath:
+		// Forgiving part of the bill does not make the rest collectable.
+		if !a.PausedFor(kind) {
+			return conflict("not_paused", "The trip is not paused for that.")
 		}
-		return t.exec("UPDATE requests SET status='awaiting_approval' WHERE request_id=$1", reqID)
-	})
+		if cents != a.Balance {
+			return bad("bad_amount", "Write off the whole balance, %s.", Dollars(a.Balance))
+		}
+		closes = kind
+	case "":
+	default:
+		return bad("bad_value", "Unknown reason.")
+	}
+	if _, err = t.ask(a, "write_off", cents, words, who.ID, reqID, closes); err != nil {
+		return err
+	}
+	if reqID == "" {
+		return nil
+	}
+	return t.exec("UPDATE requests SET status='awaiting_approval' WHERE request_id=$1", reqID)
 }
 
 // Decide approves or declines a write-off, refund or collections request. Only
 // an approver may do it, and never the one who asked. The database checks this too.
 func (s *Service) Decide(ctx context.Context, agencyID, approvalID string, who Staff, approve bool, words string) error {
+	if err := mayDecide(who, words); err != nil {
+		return err
+	}
+	return s.In(ctx, agencyID, func(t *Tx) error { return t.decide(approvalID, who, approve, words) })
+}
+
+func mayDecide(who Staff, words string) error {
 	if who.Role != "approver" {
 		return &Problem{403, "not_approver", "Only an approver can decide this."}
 	}
 	if len(words) > 4000 {
 		return bad("too_long", "That is too long.")
 	}
-	return s.In(ctx, agencyID, func(t *Tx) error {
-		var trip string
-		err := t.QueryRow(ctx, "SELECT trip_id FROM approvals WHERE agency_id=$1 AND approval_id=$2", agencyID, approvalID).Scan(&trip)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return notFound("request")
+	return nil
+}
+
+func (t *Tx) decide(approvalID string, who Staff, approve bool, words string) error {
+	ctx, agencyID := t.ctx, t.Agency.ID
+	var trip string
+	err := t.QueryRow(ctx, "SELECT trip_id FROM approvals WHERE agency_id=$1 AND approval_id=$2", agencyID, approvalID).Scan(&trip)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return notFound("request")
+	}
+	if err != nil {
+		return err
+	}
+	a, err := t.Account(trip) // lock first, then read what we are deciding
+	if err != nil {
+		return err
+	}
+	var kind, status, by, reason, reqID, closes string
+	var cents int64
+	if err := t.QueryRow(ctx, `SELECT kind, status, asked_by, reason, amount_cents, coalesce(request_id,''), coalesce(closes_pause,'')
+		FROM approvals WHERE approval_id=$1`, approvalID).Scan(&kind, &status, &by, &reason, &cents, &reqID, &closes); err != nil {
+		return err
+	}
+	if status != "waiting" {
+		return conflict("already_decided", "This was already decided or withdrawn.")
+	}
+	if by == who.ID {
+		return &Problem{403, "own_request", "You asked for this, so someone else must decide."}
+	}
+	word := "declined"
+	if approve {
+		word = "approved"
+		switch {
+		case kind == "write_off" && cents > a.Balance,
+			kind == "refund" && cents != a.refundable(),
+			kind == "collections" && cents != a.Balance:
+			return conflict("amount_changed", "The balance changed since this was asked. Decline it and ask again.")
+		case kind == "collections" && a.Paused():
+			return conflict("paused", "Billing is paused for this trip.")
 		}
-		if err != nil {
-			return err
-		}
-		a, err := t.Account(trip) // lock first, then read what we are deciding
-		if err != nil {
-			return err
-		}
-		var kind, status, by, reason, reqID, closes string
-		var cents int64
-		if err := t.QueryRow(ctx, `SELECT kind, status, asked_by, reason, amount_cents, coalesce(request_id,''), coalesce(closes_pause,'')
-			FROM approvals WHERE approval_id=$1`, approvalID).Scan(&kind, &status, &by, &reason, &cents, &reqID, &closes); err != nil {
-			return err
-		}
-		if status != "waiting" {
-			return conflict("already_decided", "This was already decided or withdrawn.")
-		}
-		if by == who.ID {
-			return &Problem{403, "own_request", "You asked for this, so someone else must decide."}
-		}
-		word := "declined"
-		if approve {
-			word = "approved"
-			switch {
-			case kind == "write_off" && cents > a.Balance,
-				kind == "refund" && cents != a.refundable(),
-				kind == "collections" && cents != a.Balance:
-				return conflict("amount_changed", "The balance changed since this was asked. Decline it and ask again.")
-			case kind == "collections" && a.Paused():
-				return conflict("paused", "Billing is paused for this trip.")
-			}
-		}
-		if err := t.exec(`UPDATE approvals SET status=$2, decided_by=$3, decided_at=$4, decided_note=$5 WHERE approval_id=$1`,
-			approvalID, word, who.ID, t.Now, words); err != nil {
-			return err
-		}
-		if err := t.audit(trip, who.ID, kind+"."+word, map[string]any{"approval_id": approvalID, "amount_cents": cents, "note": words}); err != nil {
-			return err
-		}
-		if !approve {
-			if reqID != "" { // back to staff, still paused
-				if err := t.exec("UPDATE requests SET status='open' WHERE request_id=$1", reqID); err != nil {
-					return err
-				}
-			}
-			if kind == "collections" {
-				// "No" means not yet. A bill nobody writes about, asks about or
-				// writes off would be forgotten, so the statements start over.
-				a.newCycle(t.Today.AddDate(0, 0, t.Agency.EveryDays))
-			}
-			return t.settle(a)
-		}
-		post := func(amount int64) error {
-			return t.exec(`INSERT INTO ledger (agency_id, trip_id, kind, amount_cents, once_key, approval_id, note, created_at)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, agencyID, trip, kind, amount, "approval:"+approvalID, approvalID, reason, t.Now)
-		}
-		switch kind {
-		case "write_off":
-			if err := post(-cents); err != nil {
+	}
+	if err := t.exec(`UPDATE approvals SET status=$2, decided_by=$3, decided_at=$4, decided_note=$5 WHERE approval_id=$1`,
+		approvalID, word, who.ID, t.Now, words); err != nil {
+		return err
+	}
+	if err := t.audit(trip, who.ID, kind+"."+word, map[string]any{"approval_id": approvalID, "amount_cents": cents, "note": words}); err != nil {
+		return err
+	}
+	if !approve {
+		if reqID != "" { // back to staff, still paused
+			if err := t.exec("UPDATE requests SET status='open' WHERE request_id=$1", reqID); err != nil {
 				return err
 			}
-			if _, err := t.emit(a, "write_off.posted", map[string]any{"amount_cents": cents}); err != nil {
-				return err
-			}
-			if reqID != "" {
-				if err := t.finishRequest(reqID, who.ID, reason); err != nil {
-					return err
-				}
-			}
-			if closes != "" {
-				if err := t.closePause(a, closes, who.ID, "write-off approved"); err != nil {
-					return err
-				}
-			}
-			if err := t.refresh(a); err != nil {
-				return err
-			}
-			// Do not write to someone in bankruptcy or to a grieving family about it.
-			if reqID != "" {
-				if err := t.send(a, "answer", "approval:"+approvalID, "helped", map[string]any{"Off": cents, "Words": reason}); err != nil {
-					return err
-				}
-			}
-		case "refund":
-			if err := post(cents); err != nil { // test mode: no money moves
-				return err
-			}
-			if _, err := t.emit(a, "refund.posted", map[string]any{"amount_cents": cents, "test": true}); err != nil {
-				return err
-			}
-			if err := t.refresh(a); err != nil {
-				return err
-			}
-			if err := t.send(a, "receipt", "approval:"+approvalID, "refund", map[string]any{"Paid": cents}); err != nil {
-				return err
-			}
-		case "collections":
-			a.Status = "collections"
-			if _, err := t.emit(a, "collections.placed", map[string]any{"amount_cents": cents, "test": true}); err != nil {
-				return err
-			}
+		}
+		if kind == "collections" {
+			// "No" means not yet. A bill nobody writes about, asks about or
+			// writes off would be forgotten, so the statements start over.
+			a.newCycle(t.Today.AddDate(0, 0, t.Agency.EveryDays))
 		}
 		return t.settle(a)
-	})
+	}
+	post := func(amount int64) error {
+		return t.exec(`INSERT INTO ledger (agency_id, trip_id, kind, amount_cents, once_key, approval_id, note, created_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, agencyID, trip, kind, amount, "approval:"+approvalID, approvalID, reason, t.Now)
+	}
+	switch kind {
+	case "write_off":
+		if err := post(-cents); err != nil {
+			return err
+		}
+		if _, err := t.emit(a, "write_off.posted", map[string]any{"amount_cents": cents}); err != nil {
+			return err
+		}
+		if reqID != "" {
+			if err := t.finishRequest(reqID, who.ID, reason); err != nil {
+				return err
+			}
+		}
+		if closes != "" {
+			if err := t.closePause(a, closes, who.ID, "write-off approved"); err != nil {
+				return err
+			}
+		}
+		if err := t.refresh(a); err != nil {
+			return err
+		}
+		// Do not write to someone in bankruptcy or to a grieving family about it.
+		if reqID != "" {
+			if err := t.send(a, "answer", "approval:"+approvalID, "helped", map[string]any{"Off": cents, "Words": reason}); err != nil {
+				return err
+			}
+		}
+	case "refund":
+		if err := post(cents); err != nil { // test mode: no money moves
+			return err
+		}
+		if _, err := t.emit(a, "refund.posted", map[string]any{"amount_cents": cents, "test": true}); err != nil {
+			return err
+		}
+		if err := t.refresh(a); err != nil {
+			return err
+		}
+		if err := t.send(a, "receipt", "approval:"+approvalID, "refund", map[string]any{"Paid": cents}); err != nil {
+			return err
+		}
+	case "collections":
+		a.Status = "collections"
+		if _, err := t.emit(a, "collections.placed", map[string]any{"amount_cents": cents, "test": true}); err != nil {
+			return err
+		}
+	}
+	return t.settle(a)
 }
 
 // Dismissed ends a bankruptcy pause when the court closed the case without a
@@ -344,6 +358,9 @@ type WorkItem struct {
 	Body       json.RawMessage
 	AskedBy    string
 	Since      time.Time
+	Group      string // made together with others
+	Alike      int    // how many of them wait, this one included
+	AlikeCents int64
 }
 
 // History is everything on file for one trip, for staff.

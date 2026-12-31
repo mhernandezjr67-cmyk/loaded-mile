@@ -342,7 +342,12 @@ func (w *Server) open(rw http.ResponseWriter, r *http.Request, v visit) {
 }
 
 func (w *Server) insurance(rw http.ResponseWriter, r *http.Request, v visit) {
-	_, err := w.S.AddInsurance(r.Context(), v.agency, v.trip, insuranceOf(r))
+	var err error
+	if r.FormValue("all") != "" {
+		_, err = w.S.AddInsuranceToAll(r.Context(), v.agency, v.trip, insuranceOf(r))
+	} else {
+		_, err = w.S.AddInsurance(r.Context(), v.agency, v.trip, insuranceOf(r))
+	}
 	w.finish(rw, r, v, "insurance", err)
 }
 
@@ -361,7 +366,13 @@ func helpOf(r *http.Request) bill.Help {
 }
 
 func (w *Server) help(rw http.ResponseWriter, r *http.Request, v visit) {
-	w.finish(rw, r, v, "help", w.S.AskForHelp(r.Context(), v.agency, v.trip, helpOf(r)))
+	var err error
+	if r.FormValue("all") != "" {
+		_, err = w.S.AskForHelpWithAll(r.Context(), v.agency, v.trip, helpOf(r))
+	} else {
+		err = w.S.AskForHelp(r.Context(), v.agency, v.trip, helpOf(r))
+	}
+	w.finish(rw, r, v, "help", err)
 }
 
 func (w *Server) dispute(rw http.ResponseWriter, r *http.Request, v visit) {

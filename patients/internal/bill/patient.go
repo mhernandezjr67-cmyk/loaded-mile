@@ -48,55 +48,67 @@ var memberPattern = regexp.MustCompile(`^[A-Za-z0-9 -]{3,40}$`)
 
 // AddInsurance pauses the bill and sends the trip back for claim filing.
 func (s *Service) AddInsurance(ctx context.Context, agencyID, trip string, in Insurance) (eventID string, err error) {
+	if err = in.check(); err != nil {
+		return
+	}
+	err = s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error {
+		eventID, err = t.addInsurance(a, in)
+		return err
+	})
+	return
+}
+
+func (in *Insurance) check() error {
 	for _, p := range []*string{&in.PayerName, &in.MemberID, &in.GroupNumber, &in.HolderName} {
 		if *p = strings.TrimSpace(*p); len(*p) > 100 {
-			return "", bad("too_long", "That is too long.")
+			return bad("too_long", "That is too long.")
 		}
 	}
 	if err := oneOf("kind", in.Kind, rules.CovMedicare, rules.CovAdvantage, rules.CovMedicaid, rules.CovCommercial, rules.CovVA, rules.CovWorkers, rules.CovOther); err != nil {
-		return "", bad("need_kind", "Choose the kind of insurance.")
+		return bad("need_kind", "Choose the kind of insurance.")
 	}
 	if in.PayerName == "" {
-		return "", bad("need_payer", "Enter the name of the insurance.")
+		return bad("need_payer", "Enter the name of the insurance.")
 	}
 	if !memberPattern.MatchString(in.MemberID) {
-		return "", bad("need_member", "Enter the member number from the card.")
+		return bad("need_member", "Enter the member number from the card.")
 	}
 	if err := oneOf("relationship", in.Relationship, "self", "spouse", "child", "other"); err != nil {
-		return "", bad("need_relationship", "Say whose insurance it is.")
+		return bad("need_relationship", "Say whose insurance it is.")
 	}
 	if in.Relationship != "self" && in.HolderName == "" {
-		return "", bad("need_holder", "Enter the name of the person who has the insurance.")
+		return bad("need_holder", "Enter the name of the person who has the insurance.")
 	}
 	for _, d := range []string{in.HolderBirth, in.StartedOn} {
 		if _, err := parseDay("date", d, false); err != nil {
-			return "", bad("bad_date", "Check the date.")
+			return bad("bad_date", "Check the date.")
 		}
 	}
-	err = s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error {
-		var replaces string
-		if p := a.pause(PauseInsurance); p != nil {
-			replaces = p.Detail // a correction: the new event takes over
-			if err := t.exec(`UPDATE requests SET status='done', closed_at=$3, closed_by=$4, answer='replaced by a correction'
-				WHERE agency_id=$1 AND trip_id=$2 AND kind='insurance' AND status <> 'done'`, t.Agency.ID, trip, t.Now, t.by()); err != nil {
-				return err
-			}
+	return nil
+}
+
+func (t *Tx) addInsurance(a *Account, in Insurance) (eventID string, err error) {
+	var replaces string
+	if p := a.pause(PauseInsurance); p != nil {
+		replaces = p.Detail // a correction: the new event takes over
+		if err := t.exec(`UPDATE requests SET status='done', closed_at=$3, closed_by=$4, answer='replaced by a correction'
+			WHERE agency_id=$1 AND trip_id=$2 AND kind='insurance' AND status <> 'done'`, t.Agency.ID, a.TripID, t.Now, t.by()); err != nil {
+			return "", err
 		}
-		id, err := t.request(a, "insurance", in)
-		if err != nil {
-			return err
-		}
-		eventID, err = t.emit(a, "claim.refile_requested", map[string]any{"insurance": in, "request_id": id,
-			"date_of_service": a.ServiceDate.Format(time.DateOnly), "replaces_event_id": replaces})
-		if err != nil {
-			return err
-		}
-		if err := t.openPause(a, PauseInsurance, t.by(), eventID); err != nil {
-			return err
-		}
-		return t.cardRead(a) // after the other pause, so billing does not start in between
-	})
-	return
+	}
+	id, err := t.request(a, "insurance", in)
+	if err != nil {
+		return "", err
+	}
+	eventID, err = t.emit(a, "claim.refile_requested", map[string]any{"insurance": in, "request_id": id,
+		"date_of_service": a.ServiceDate.Format(time.DateOnly), "replaces_event_id": replaces})
+	if err != nil {
+		return "", err
+	}
+	if err := t.openPause(a, PauseInsurance, t.by(), eventID); err != nil {
+		return "", err
+	}
+	return eventID, t.cardRead(a) // after the other pause, so billing does not start in between
 }
 
 func (t *Tx) request(a *Account, kind string, body any) (string, error) {
@@ -113,8 +125,8 @@ func (t *Tx) request(a *Account, kind string, body any) (string, error) {
 		return "", err
 	}
 	id := NewID("req")
-	if err := t.exec(`INSERT INTO requests (request_id, agency_id, trip_id, kind, body, created_at) VALUES ($1,$2,$3,$4,$5,$6)`,
-		id, t.Agency.ID, a.TripID, kind, j, t.Now); err != nil {
+	if err := t.exec(`INSERT INTO requests (request_id, agency_id, trip_id, kind, body, created_at, group_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		id, t.Agency.ID, a.TripID, kind, j, t.Now, t.group); err != nil {
 		return "", err
 	}
 	return id, t.audit(a.TripID, t.by(), kind+".requested", map[string]any{"request_id": id})
@@ -130,6 +142,13 @@ type Help struct {
 }
 
 func (s *Service) AskForHelp(ctx context.Context, agencyID, trip string, h Help) error {
+	if err := h.check(); err != nil {
+		return err
+	}
+	return s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error { return t.askForHelp(a, h) })
+}
+
+func (h *Help) check() error {
 	if h.Household < 1 || h.Household > 30 {
 		return bad("need_household", "Enter how many people live in the home.")
 	}
@@ -141,15 +160,17 @@ func (s *Service) AskForHelp(ctx context.Context, agencyID, trip string, h Help)
 	}
 	h.PovertyPercent = rules.PovertyPercent(h.Household, h.YearlyIncomeCents)
 	h.SuggestedPercent = rules.SuggestDiscount(h.Household, h.YearlyIncomeCents)
-	return s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error {
-		if a.Balance <= 0 {
-			return conflict("nothing_owed", "There is nothing to pay on this bill.")
-		}
-		if _, err := t.request(a, "help", h); err != nil {
-			return err
-		}
-		return t.openPause(a, PauseHelp, t.by(), "")
-	})
+	return nil
+}
+
+func (t *Tx) askForHelp(a *Account, h Help) error {
+	if a.Balance <= 0 {
+		return conflict("nothing_owed", "There is nothing to pay on this bill.")
+	}
+	if _, err := t.request(a, "help", h); err != nil {
+		return err
+	}
+	return t.openPause(a, PauseHelp, t.by(), "")
 }
 
 // Dispute says why a patient thinks the bill is wrong.

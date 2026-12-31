@@ -293,6 +293,12 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- Requests a person made once for several of their bills, and what staff asked for them.
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS group_id text NOT NULL DEFAULT '';
+ALTER TABLE approvals ADD COLUMN IF NOT EXISTS group_id text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS requests_group ON requests (agency_id, group_id) WHERE group_id <> '';
+CREATE INDEX IF NOT EXISTS approvals_group ON approvals (agency_id, group_id) WHERE group_id <> '';
+
 -- Nobody edits the audit log or the ledger, not even the table owner.
 CREATE OR REPLACE FUNCTION refuse_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION '% is append-only', TG_TABLE_NAME; END $$;

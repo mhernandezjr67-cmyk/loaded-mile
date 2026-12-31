@@ -20,5 +20,6 @@
 <label for="holder">{{t .L "ins.holder"}}</label><input id="holder" name="holder" maxlength="100" value="{{.F.Get "holder"}}">
 <label for="hb">{{t .L "ins.holderbirth"}}</label><input id="hb" name="holder_birth" type="date" value="{{.F.Get "holder_birth"}}">
 <label for="start">{{t .L "ins.start"}} ({{t .L "optional"}})</label><input id="start" name="start" type="date" value="{{.F.Get "start"}}">
+{{with .V.CanInsure}}<label class="pick"><input type="checkbox" name="all" value="1"{{if or ($.F.Has "all") (not $.Err)}} checked{{end}}>{{t $.L "all.also" (print .)}}</label>{{end}}
 <button>{{t .L "ins.go"}}</button></form>
 {{end}}

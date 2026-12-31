@@ -6,5 +6,6 @@
 <label for="income">{{t .L "help.income"}}</label><p class="hint" id="ih">{{t .L "help.incomehint"}}</p>
 <div class="money"><span aria-hidden="true">$</span><input id="income" name="income" inputmode="decimal" required aria-describedby="ih" value="{{.F.Get "income"}}"></div>
 <label for="story">{{t .L "help.story"}} ({{t .L "optional"}})</label><textarea id="story" name="story" rows="4" maxlength="2000">{{.F.Get "story"}}</textarea>
+{{with .V.CanJoin}}<label class="pick"><input type="checkbox" name="all" value="1"{{if or ($.F.Has "all") (not $.Err)}} checked{{end}}>{{t $.L "all.also" (print .)}}</label>{{end}}
 <button>{{t .L "help.go"}}</button></form>
 {{end}}

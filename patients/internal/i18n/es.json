@@ -266,7 +266,7 @@
 "err.photo_big": "Esa foto es demasiado grande. Tómela otra vez, o envíe una a la vez.",
 "letter.scan": "Escanee este cuadro con la cámara de su teléfono.",
 "letter.subject.cover": "Sus facturas de ambulancia",
-"cover.lead": "Este sobre tiene %d facturas, una por cada viaje. Esta página las suma.",
+"cover.lead": "Este sobre tiene %d cartas, una por cada viaje. Esta página suma lo que debe.",
 "cover.total": "En total",
 "cover.each": "Puede pagarlas todas a la vez o una por una. En el sitio web las ve todas, con sus opciones para cada una.",
 "others.title": "Sus otras facturas",
@@ -278,5 +278,6 @@
 "payall.title": "Pagar todas sus facturas",
 "payall.lead": "Esto paga por completo cada factura que no está en pausa.",
 "payall.go": "Pagar %s ahora",
-"err.total_changed": "El total cambió desde que abrió esta página. Revíselo otra vez."
+"err.total_changed": "El total cambió desde que abrió esta página. Revíselo otra vez.",
+"all.also": "También para mis otras facturas abiertas: %s"
 }

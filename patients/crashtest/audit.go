@@ -75,7 +75,7 @@ func audit(ctx context.Context, dsn string, agencies []string, t *town) int {
 		ask("a plan whose payments do not match the money taken", `SELECT p.trip_id FROM plans p WHERE p.agency_id=$1 AND p.status='done'
 			AND (SELECT sum(paid_cents) FROM installments i WHERE i.plan_id=p.plan_id) <> p.total_cents`)
 		ask("an envelope whose first page does not list what is in it", `SELECT envelope_id FROM envelopes e WHERE e.agency_id=$1 AND (e.bills <> (SELECT count(*) FROM messages m WHERE m.envelope_id=e.envelope_id)
-			OR EXISTS (SELECT 1 FROM messages m WHERE m.envelope_id=e.envelope_id AND (m.kind <> 'statement' OR m.channel <> 'mail' OR m.status <> 'test_sent' OR position(m.trip_id IN e.cover) = 0)))`)
+			OR EXISTS (SELECT 1 FROM messages m WHERE m.envelope_id=e.envelope_id AND (m.kind NOT IN ('statement','answer') OR m.channel <> 'mail' OR m.status <> 'test_sent' OR position(m.trip_id IN e.cover) = 0)))`)
 		ask("bills of two people or two addresses in one envelope", `SELECT m.envelope_id FROM messages m JOIN accounts a USING (agency_id, trip_id) WHERE m.agency_id=$1 AND m.envelope_id IS NOT NULL GROUP BY 1 HAVING count(DISTINCT a.person_key) > 1 OR count(DISTINCT m.send_to) > 1`)
 		ask("an email left out that nobody sent", `SELECT m.trip_id FROM messages m JOIN accounts a USING (agency_id, trip_id) WHERE m.agency_id=$1 AND m.status='merged' AND NOT EXISTS (SELECT 1 FROM messages o JOIN accounts b USING (agency_id, trip_id)
 			WHERE o.agency_id=$1 AND b.person_key=a.person_key AND o.status='test_sent' AND o.sent_at=m.sent_at AND o.kind=m.kind AND o.channel=m.channel AND o.send_to=m.send_to)`)

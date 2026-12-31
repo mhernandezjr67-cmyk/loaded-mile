@@ -84,7 +84,12 @@ func (w *Server) staffRoutes(m *http.ServeMux) {
 	}))
 	m.HandleFunc("GET /staff/{agency}/trip/{trip}/photo/{id}", w.staff(w.staffPhoto))
 	m.HandleFunc("POST /staff/{agency}/decide/{id}", w.worker(func(rw http.ResponseWriter, r *http.Request, p staffPage) {
-		err := w.S.Decide(r.Context(), p.Agency.ID, r.PathValue("id"), p.Who, r.FormValue("answer") == "approve", r.FormValue("words"))
+		decide := w.S.Decide
+		answer, all := strings.CutSuffix(r.FormValue("answer"), "_all")
+		if all {
+			decide = w.S.DecideAll
+		}
+		err := decide(r.Context(), p.Agency.ID, r.PathValue("id"), p.Who, answer == "approve", r.FormValue("words"))
 		if err != nil {
 			status, msg := staffProblem(err)
 			p.Err = msg
@@ -256,6 +261,7 @@ func (w *Server) act(rw http.ResponseWriter, r *http.Request, p staffPage) {
 		cents = -1
 	}
 	var err error
+	all := r.FormValue("all") != ""
 	phone := bill.As(ctx, p.Who) // what a patient says on the phone, in the name of who typed it
 	switch r.PathValue("action") {
 	case "note":
@@ -267,18 +273,32 @@ func (w *Server) act(rw http.ResponseWriter, r *http.Request, p staffPage) {
 	case "copy":
 		err = w.S.Copy(ctx, agency, trip, p.Who)
 	case "say_insurance":
-		_, err = w.S.AddInsurance(phone, agency, trip, insuranceOf(r))
+		if all {
+			_, err = w.S.AddInsuranceToAll(phone, agency, trip, insuranceOf(r))
+		} else {
+			_, err = w.S.AddInsurance(phone, agency, trip, insuranceOf(r))
+		}
 	case "say_dispute":
 		err = w.S.Dispute(phone, agency, trip, bill.Dispute{Reason: r.FormValue("reason"), Text: words})
 	case "say_help":
-		err = w.S.AskForHelp(phone, agency, trip, helpOf(r))
+		if all {
+			_, err = w.S.AskForHelpWithAll(phone, agency, trip, helpOf(r))
+		} else {
+			err = w.S.AskForHelp(phone, agency, trip, helpOf(r))
+		}
 	case "say_plan":
 		months, _ := strconv.Atoi(r.FormValue("months"))
 		err = w.S.StartPlan(phone, agency, trip, months)
 	case "say_contact":
 		err = w.S.SetContact(phone, agency, trip, r.FormValue("language"), r.FormValue("email") != "", r.FormValue("text") != "")
 	case "answer":
-		err = w.S.Answer(ctx, agency, trip, p.Who, r.FormValue("kind"), words)
+		if all {
+			err = w.S.AnswerAll(ctx, agency, trip, p.Who, r.FormValue("kind"), words)
+		} else {
+			err = w.S.Answer(ctx, agency, trip, p.Who, r.FormValue("kind"), words)
+		}
+	case "forgive":
+		err = w.S.ForgiveAll(ctx, agency, trip, p.Who, number(r.FormValue("percent")), words)
 	case "writeoff":
 		err = w.S.AskWriteOff(ctx, agency, trip, p.Who, r.FormValue("kind"), cents, words)
 	case "dismissed":
