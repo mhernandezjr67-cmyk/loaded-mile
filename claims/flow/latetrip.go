@@ -50,7 +50,9 @@ func (r *Runner) AddTrips(b *engine.Batch, claimID, number string, sendBy engine
 	had := old.TripIDs()
 	for _, t := range b.Trips {
 		if t.AgencyID != rec.AgencyID || t.DateOfService != old.DateOfService || !slices.ContainsFunc(t.Payers, func(p engine.Payer) bool {
-			return p.Kind == engine.TexasMedicaid && engine.MemberKey(p.MemberID) == engine.MemberKey(old.Payer.MemberID)
+			// A mistyped number is put right later, from the eligibility answer.
+			key := engine.MemberKey(old.Payer.MemberID)
+			return p.Kind == engine.TexasMedicaid && (engine.MemberKey(p.MemberID) == key || p.Eligibility != nil && engine.MemberKey(p.Eligibility.MemberID) == key)
 		}) {
 			continue
 		}

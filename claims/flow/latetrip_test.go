@@ -94,6 +94,32 @@ func TestLateRideRefusedAndCorrected(t *testing.T) {
 	}
 }
 
+// The late ride's member number was mistyped, and the eligibility answer has the right one.
+func TestLateRideWithAMistypedNumber(t *testing.T) {
+	w := start(t)
+	w.send(only(twoRides(), "2005"))
+	w.poll(only(twoRides(), "2005"))
+	b := twoRides()
+	for i := range b.Trips {
+		if x := &b.Trips[i]; x.TripID == "2005R" {
+			x.Payers = slices.Clone(x.Payers)
+			p, who := &x.Payers[0], x.Patient
+			right := p.MemberID
+			p.Eligibility = &engine.Eligibility{CheckedDate: x.DateOfService, MemberID: right, LastName: who.LastName, FirstName: who.FirstName, BirthDate: who.BirthDate, Sex: who.Sex}
+			d := byte('1')
+			if right[4] == d {
+				d = '2'
+			}
+			p.MemberID = right[:4] + string(d) + right[5:]
+		}
+	}
+	id := w.rec("2005").ClaimID
+	w.house.Decided = map[string]string{id: "ICN 5"}
+	if res, err := w.AddTrips(b, id, "ICN 5", "", "Pat Example"); err != nil || len(res.Sent) != 1 {
+		t.Errorf("%v %+v", err, res)
+	}
+}
+
 func TestNoLateRideForOthers(t *testing.T) {
 	w := start(t)
 	w.send(only(sample.Batch(), "2001"))
