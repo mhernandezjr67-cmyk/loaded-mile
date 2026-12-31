@@ -2,20 +2,24 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"loadedmile/migrate/internal/columns"
 	"loadedmile/migrate/internal/load"
 	"loadedmile/migrate/internal/office"
+	"loadedmile/migrate/internal/pass"
 )
 
 //go:embed index.html
@@ -65,7 +69,15 @@ func Handler(o *office.Office, fresh Fresh, host string) http.Handler {
 	post := func(path string, in func() any, f func(any) (any, error)) {
 		m.HandleFunc("POST "+path, func(w http.ResponseWriter, q *http.Request) {
 			x := in()
-			d := json.NewDecoder(http.MaxBytesReader(w, q.Body, 4<<20))
+			b, err := io.ReadAll(http.MaxBytesReader(w, q.Body, 4<<20))
+			if err == nil {
+				b, err = signed(q, b)
+			}
+			if err != nil {
+				fail(w, fmt.Errorf("%w: %v", office.ErrInput, err))
+				return
+			}
+			d := json.NewDecoder(bytes.NewReader(b))
 			d.DisallowUnknownFields()
 			if err := d.Decode(x); err != nil {
 				fail(w, fmt.Errorf("%w: %v", office.ErrInput, err))
@@ -200,7 +212,49 @@ func Handler(o *office.Office, fresh Fresh, host string) http.Handler {
 	})
 	post("/api/finish", func() any { return &who{} }, func(x any) (any, error) { return nil, o.Finish(x.(*who).Person, x.(*who).Note) })
 	post("/api/hand", none, func(any) (any, error) { return o.Hand() })
-	return guard(host, m)
+	return guard(host, gated(m))
+}
+
+// gated asks for a pass once the shared sign-in is on (LM_ACCESS_KEYS). An import holds the
+// whole old system, so a person needs the right to work on trips at every agency.
+func gated(next http.Handler) http.Handler {
+	gate := pass.FromEnv("migrate")
+	if gate == nil {
+		return next
+	}
+	return gate.Guard([]string{"/healthz"}, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path != "/healthz" && !pass.From(q.Context()).Can("trips.work", "*") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]string{"code": "not_allowed", "error": "Only someone who works for every agency may import an old system."})
+			return
+		}
+		next.ServeHTTP(w, q)
+	}))
+}
+
+// signed puts the name from the sign-in where the page sends one. A typed name then
+// counts for nothing.
+func signed(q *http.Request, b []byte) ([]byte, error) {
+	p := pass.From(q.Context())
+	if p == nil {
+		return b, nil
+	}
+	m := map[string]json.RawMessage{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	sent := false
+	for k := range m { // JSON names match in any case
+		if strings.EqualFold(k, "person") {
+			delete(m, k)
+			sent = true
+		}
+	}
+	if sent {
+		m["person"], _ = json.Marshal(p.Name)
+	}
+	return json.Marshal(m)
 }
 
 // guard keeps other websites, open in the same browser, away from patient data:
@@ -234,7 +288,7 @@ func Serve(ctx context.Context, addr string, o *office.Office, fresh Fresh) erro
 		return err
 	}
 	if ip := net.ParseIP(h); h != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return errors.New("-addr must be on this computer, such as 127.0.0.1:8793; the screen has no sign-in")
+		return errors.New("-addr must be on this computer, such as 127.0.0.1:8793; people from other computers come in through the access folder")
 	}
 	l, err := net.Listen("tcp", addr)
 	if err != nil {

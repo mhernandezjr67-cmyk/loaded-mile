@@ -333,7 +333,7 @@ What went unnoticed was a changed digit, a blank, a swap or an extra value in a 
 - From NEMSIS it takes what billing needs: names, times, places, insurance and the narrative. Vital signs, medicines and procedures stay in the source file. The report's own number is kept with the trip.
 - The original files are not copied into the books, because they may hold Social Security numbers. Keep them yourself as long as the law asks for.
 - 837 files for hospitals and dentists, Excel 95 and older, `.ods`, and workbooks with a password are refused with a message that says what to do.
-- The screen has no sign-in and answers only this computer.
+- The screen answers only this computer. For real people put it behind [`access`](../access) and set `LM_ACCESS_KEYS` to that program's `data/keys/public.txt`. Then it needs a pass with `trips.work` at every agency, because an import holds the whole old system, and names come from the sign-in.
 - The books are not encrypted. For real use, keep the work folder on an encrypted disk.
 - `patient_share_confirmed_by`, the same-person rule and the treatment of patient balances should be read by a billing compliance person or a health care lawyer before real use.
 
