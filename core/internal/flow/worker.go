@@ -376,8 +376,12 @@ func (t *Tx) move(tr *Trip, n Next, who string) error {
 	switch {
 	case n.Stuck != "":
 		tr.Status = "needs_person"
-		if err := t.exec(`INSERT INTO tasks (task_id, agency_id, trip_id, stage, reason, detail, opened_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-			NewID("tsk"), t.Agency.ID, tr.ID, tr.Stage, n.Stuck, n.Detail, t.Now); err != nil {
+		by, err := t.actBy(tr, n.Stuck)
+		if err != nil {
+			return err
+		}
+		if err := t.exec(`INSERT INTO tasks (task_id, agency_id, trip_id, stage, reason, detail, opened_at, act_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+			NewID("tsk"), t.Agency.ID, tr.ID, tr.Stage, n.Stuck, n.Detail, t.Now, by); err != nil {
 			return err
 		}
 		if err := t.audit(tr.ID, who, "needs_person", map[string]any{"stage": from, "reason": n.Stuck, "detail": n.Detail}); err != nil {

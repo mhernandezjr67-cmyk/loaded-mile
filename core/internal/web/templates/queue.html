@@ -1,5 +1,5 @@
 {{define "main"}}{{$p := .}}<h1>{{.Title}}</h1>
 {{if not .Tasks}}<p>{{if .Mine}}You have not taken anything. Open a trip and choose Take it.{{else}}Nothing is waiting here.{{end}}</p>{{else}}
-<div class="scroll"><table><tr><th scope="col">What is needed</th><th scope="col">Trip</th><th scope="col">Patient</th><th scope="col">Trip date</th><th scope="col">Waiting since</th><th scope="col">Taken by</th></tr>
-{{range .Tasks}}<tr><td><a href="/a/{{$p.Place.ID}}/trip/{{.TripID}}"><b>{{title .Reason}}</b></a><br><span class="quiet">{{.Detail}}</span></td><td>{{.TripID}}</td><td>{{.Patient}}</td><td class="time">{{day .ServiceDate}}</td><td class="time">{{day .Since}}</td><td>{{.TakenName}}</td></tr>{{end}}</table></div>
-{{if eq (len .Tasks) 200}}<p class="quiet">The 200 oldest are shown.</p>{{end}}{{end}}{{end}}
+<div class="scroll"><table><tr><th scope="col">What is needed</th><th scope="col">Trip</th><th scope="col">Patient</th><th scope="col">Trip date</th><th scope="col">Waiting since</th><th scope="col">Last day</th><th scope="col">Taken by</th></tr>
+{{range .Tasks}}<tr><td><a href="/a/{{$p.Place.ID}}/trip/{{.TripID}}"><b>{{title .Reason}}</b></a><br><span class="quiet">{{.Detail}}</span></td><td>{{.TripID}}</td><td>{{.Patient}}</td><td class="time">{{day .ServiceDate}}</td><td class="time">{{day .Since}}</td><td class="time">{{if .Soon}}<b class="soon">{{day .ActBy}}</b>{{else}}<span class="quiet">{{day .ActBy}}</span>{{end}}</td><td>{{.TakenName}}</td></tr>{{end}}</table></div>
+{{if eq (len .Tasks) 200}}<p class="quiet">The first 200 are shown.</p>{{end}}{{end}}{{end}}

@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   closed_at timestamptz, closed_by text, action text, note text NOT NULL DEFAULT '',
   FOREIGN KEY (agency_id, trip_id) REFERENCES trips
 );
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS act_by date; -- after this day the claim or the appeal is too late
 CREATE UNIQUE INDEX IF NOT EXISTS tasks_one_open ON tasks (agency_id, trip_id) WHERE closed_at IS NULL;
 CREATE INDEX IF NOT EXISTS tasks_open ON tasks (agency_id, stage, opened_at) WHERE closed_at IS NULL;
 

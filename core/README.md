@@ -94,12 +94,13 @@ These follow the [`claims`](../claims/README.md) folder, which names the officia
 - **Physician certification,** for planned Medicare and Medicare Advantage trips: who signed, who they work for, and when are all checked. A repeating trip needs the attending physician's own signature from the 60 days before. Whether every Advantage plan wants the same is not confirmed; we use the stricter reading.
 - **Signature:** a crew member may sign for a patient who cannot, when the file also shows why, that nobody else could, and the hospital's proof. Nobody has to sign for a patient who has died.
 
-**Filing deadlines.** A late claim goes to a person, who can close it or file it anyway and say why.
+**Filing deadlines.** A late claim goes to a person, who can close it or file it anyway and say why. Trips that wait for a person and run out of time within 30 days are at the top of the list, soonest first.
 
 | Payer | Last day | Source |
 | --- | --- | --- |
+| Any plan with a `contract` that names a limit | That many days after the trip, or after the first payer's answer | The contract |
 | Medicare, Medicare Advantage | 1 calendar year after the trip | [42 CFR 424.44](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-424/subpart-C/section-424.44) (Original Medicare; we use the same for Advantage) |
-| Texas Medicaid | 95 days after the trip, or after the first payer's answer | [1 TAC 354.1003](https://law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1003) |
+| Texas Medicaid | 95 days after the trip, the first payer's answer, or the day Medicaid was added (then at most 365 days after the trip) | [1 TAC 354.1003](https://law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1003) |
 | Commercial plans | 95 days, with or without a contract | [Texas Department of Insurance](https://tdi.texas.gov/hprovider/ppsb418faq.html) |
 | Workers' compensation | 95 days after the trip | Labor Code 408.027, quoted in a [Texas Department of Insurance decision](https://www.tdi.texas.gov/medcases/medfee25/m4251441.pdf) |
 | Everyone else | 95 days, so a person looks in time | Our choice |
@@ -204,7 +205,8 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
       "facility_proof": "", "facility_proof_date": ""},
     "authorizations": [{"kind": "medicare", "number": "AUTH1", "decision": "approved", "valid_from": "2026-12-01", "valid_to": "2026-12-31"}],
     "payers": [{"kind": "medicare", "name": "Medicare Part B", "office_ally_payer_id": "TEST", "member_id": "TEST-PAID-1", "group_number": "",
-      "active_on_date_of_service": true, "qmb_only": false, "texas_regulated_plan": false, "in_network": true}],
+      "active_on_date_of_service": true, "qmb_only": false, "texas_regulated_plan": false, "in_network": true, "eligibility_added_date": "",
+      "contract": {"source": "", "filing_limit_days": null, "authorization_for_non_emergency": null, "pcs_for_non_emergency": null}}],
     "payer_order_proof": ""
   }
 }
@@ -227,6 +229,8 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
 | `kind` of place | `residence`, `scene`, `hospital`, `skilled_nursing`, `custodial_facility`, `dialysis_center`, `hospital_dialysis`, `physician_office`, `diagnostic_site`, `transfer_point`, `physician_stop` |
 | `charted_miles` | With the patient on board. If empty, the odometer is used |
 | `kind` of payer | `medicare`, `medicare_advantage`, `medicare_supplement`, `texas_medicaid`, `other_medicaid`, `commercial`, `auto_no_fault`, `liability`, `workers_comp`, `va` |
+| `contract` | What the agency's contract with the plan says, and in `source` where that is written. Without a `source` it is not used. It never overrules Medicare or Texas Medicaid. `authorization_for_non_emergency` and `pcs_for_non_emergency` decide whether planned trips need those |
+| `eligibility_added_date` | The day Medicaid was given, when that was after the trip |
 | `payer_order_proof` | If filled in, `payers` is already in billing order |
 | `language`, `email`, `phone`, consents, `guardian_name` | Passed to patient billing |
 
@@ -242,14 +246,14 @@ The answer to `POST /v1/trips` and `POST /v1/answers`, and what `GET /v1/trips/{
   "stage": "awaiting_payment",
   "status": "needs_person",
   "outcome": "",
-  "waiting_for": {"reason": "payer_silent", "detail": "Medicare Part B has not answered since 2026-12-30. Call them.", "since": "2027-02-13"},
+  "waiting_for": {"reason": "payer_silent", "detail": "Medicare Part B has not answered since 2026-12-30. Call them.", "since": "2027-02-13", "act_by": ""},
   "claims": [
     {"claim_id": "LM7KQ2MXB4N8RT", "payer": "Medicare Part B", "status": "sent", "charge_cents": 135680, "paid_cents": 0, "sent_on": "2026-12-30"}
   ]
 }
 ```
 
-`status` is `moving`, `needs_person` or `finished`. `waiting_for` is `null` unless a person is needed; its reasons are in the stages table. A claim is `ready`, `sent`, `rejected` (never reached the payer), `paid`, `denied`, `appealed` or `replaced`. `outcome` is empty until the trip is finished:
+`status` is `moving`, `needs_person` or `finished`. `waiting_for` is `null` unless a person is needed; its reasons are in the stages table, and `act_by` is the last day it still helps: the last day to file, or to appeal to Medicare. It is empty when nothing runs out, or when we do not know. A claim is `ready`, `sent`, `rejected` (never reached the payer), `paid`, `denied`, `appealed` or `replaced`. `outcome` is empty until the trip is finished:
 
 | `outcome` | |
 | --- | --- |

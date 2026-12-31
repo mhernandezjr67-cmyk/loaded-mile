@@ -179,6 +179,9 @@ func needsAuth(c *Chart, p *Payer) bool {
 	if isTrue(c.Call.ImmediateResponse) {
 		return false
 	}
+	if by := p.terms().AuthNonEmerg; by != nil {
+		return *by
+	}
 	switch p.Kind {
 	case Medicare:
 		return isTrue(c.Call.Repetitive)
@@ -305,6 +308,9 @@ func (t *Tx) insuranceReview(tr *Trip) (Next, *Call, error) {
 					list[st.Payer].MemberID = got.Payer.MemberID
 				}
 				list[st.Payer].QMB = list[st.Payer].QMB || got.Payer.QMB
+				if got.Payer.AddedDate != "" {
+					list[st.Payer].AddedDate = got.Payer.AddedDate
+				}
 			}
 			list[st.Payer].Active = ptr(true)
 			st.Checked = append(st.Checked, list[st.Payer].key())
@@ -391,25 +397,67 @@ func total(lines []Line) (sum int64) {
 
 // ---- filing ----
 
-// FileBy is the last day to file, counted from the trip, or from the first
-// payer's answer when there was one and the rule allows it.
+// FileBy is the last day to file a claim, and where that comes from.
 //
-//   - Medicare and Medicare Advantage: one calendar year (42 CFR 424.44).
-//   - Texas Medicaid: 95 days (1 TAC 354.1003).
-//   - Commercial plans in Texas: 95 days, with or without a contract (Texas
-//     Insurance Code 843.337, 1301.102). Plans the state does not regulate may
-//     allow more, so a person can choose to file anyway.
-//   - Workers' compensation in Texas: 95 days (Labor Code 408.027).
-//   - Anything else: 95 days too, so a person looks before it is too late.
-func FileBy(kind string, service time.Time, firstAnswer *time.Time) time.Time {
-	if kind == Medicare || kind == Advantage {
-		return service.AddDate(1, 0, 0)
+//   - Medicare: one calendar year after the trip (42 CFR 424.44).
+//   - Texas Medicaid: 95 days after the trip, after the first payer's answer, or
+//     after the day Medicaid was added, but then no more than 365 days after the
+//     trip (1 TAC 354.1003).
+//   - Anyone else: what the agency's contract with the plan says, counted from the
+//     trip or from the first payer's answer.
+//   - No contract on file: a year for Medicare Advantage. 95 days for commercial
+//     plans in Texas (Insurance Code 843.337, 1301.102), workers' compensation in
+//     Texas (Labor Code 408.027) and everyone else, so a person looks in time. Some
+//     plans allow more, and a person can choose to file anyway.
+func FileBy(p *Payer, service time.Time, firstAnswer *time.Time) (last time.Time, why string) {
+	if p.Kind == Medicare {
+		return service.AddDate(1, 0, 0), "a year after the trip"
 	}
-	from := service
-	if firstAnswer != nil && kind != WorkersComp {
-		from = *firstAnswer
+	from, since := service, "the trip"
+	if firstAnswer != nil && p.Kind != WorkersComp {
+		from, since = *firstAnswer, "the first payer's answer"
 	}
-	return from.AddDate(0, 0, 95)
+	if d, ok := day(p.AddedDate); ok && p.Kind == TexasMedicaid && firstAnswer == nil && d.After(from) {
+		last, why = d.AddDate(0, 0, 95), "95 days after Medicaid was added"
+		if most := service.AddDate(0, 0, 365); last.After(most) {
+			last, why = most, "365 days after the trip"
+		}
+		return
+	}
+	if n := p.terms().FilingLimitDays; n != nil && *n > 0 {
+		return from.AddDate(0, 0, *n), fmt.Sprintf("%d days after %s, by the contract", *n, since)
+	}
+	if p.Kind == Advantage {
+		return service.AddDate(1, 0, 0), "a year after the trip"
+	}
+	return from.AddDate(0, 0, 95), "95 days after " + since
+}
+
+// appealDays is how long Medicare takes appeals after its answer (42 CFR 405.942).
+const appealDays = 120
+
+// actBy is the day after which waiting costs the claim, for a trip that is about
+// to wait for a person. Nil when nothing runs out, or when we do not know.
+func (t *Tx) actBy(tr *Trip, reason string) (*time.Time, error) {
+	all, err := t.claims(tr.ID)
+	if err != nil {
+		return nil, err
+	}
+	var answered *time.Time
+	for _, c := range all {
+		if reason == "denied" && c.ID == tr.State.ClaimID && c.Payer.Kind == Medicare && c.AnsweredOn != nil {
+			return ptr(c.AnsweredOn.AddDate(0, 0, appealDays)), nil
+		}
+		if c.Status == "paid" {
+			answered = c.AnsweredOn
+		}
+	}
+	filed := slices.ContainsFunc(all, func(c Claim) bool { return c.ID == tr.State.ClaimID && c.Status != "rejected" && c.SentOn != nil })
+	if p := tr.payer(); p != nil && !filed && tr.Stage != Finished && tr.Stage != Invoicing {
+		last, _ := FileBy(p, tr.ServiceDate, answered)
+		return &last, nil
+	}
+	return nil, nil
 }
 
 func (t *Tx) filing(tr *Trip) (Next, error) {
@@ -433,8 +481,8 @@ func (t *Tx) filing(tr *Trip) (Next, error) {
 			return stuck("already_billed", "Claim %s was already corrected by %s.", st.Replaces, c.ID), nil
 		}
 	}
-	if last := FileBy(p.Kind, tr.ServiceDate, answered); t.Today.After(last) && st.Replaces == "" && !tr.Chart.FileAnyway {
-		return stuck("too_late_to_file", "%s took claims for this trip until %s.", p.Name, last.Format(time.DateOnly)), nil
+	if last, why := FileBy(p, tr.ServiceDate, answered); t.Today.After(last) && st.Replaces == "" && !tr.Chart.FileAnyway {
+		return stuck("too_late_to_file", "%s took claims for this trip until %s, %s.", p.Name, last.Format(time.DateOnly), why), nil
 	}
 	payer, _ := json.Marshal(p)
 	lines, _ := json.Marshal(st.Lines)
@@ -718,7 +766,7 @@ func (t *Tx) appeal(tr *Trip) (Next, error) {
 	}
 	by := "Check the payer's letter for the last day to appeal."
 	if c.Payer.Kind == Medicare && c.AnsweredOn != nil {
-		by = "Medicare takes appeals until " + c.AnsweredOn.AddDate(0, 0, 120).Format(time.DateOnly) + "." // 42 CFR 405.942
+		by = "Medicare takes appeals until " + c.AnsweredOn.AddDate(0, 0, appealDays).Format(time.DateOnly) + "."
 	}
 	return stuck("denied", "%s denied %s: %s (%s). %s", c.Payer.Name, Dollars(c.Charge), c.DenialText, words(c.DenialReason), by), nil
 }

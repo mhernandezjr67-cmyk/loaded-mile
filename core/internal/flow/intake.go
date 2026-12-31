@@ -44,6 +44,7 @@ type WaitingFor struct {
 	Reason string `json:"reason"`
 	Detail string `json:"detail"`
 	Since  string `json:"since"`
+	ActBy  string `json:"act_by"` // the last day it still helps, or empty
 }
 
 type ClaimStatus struct {
@@ -62,7 +63,10 @@ func (t *Tx) status(tr *Trip) (*Status, error) {
 		return nil, err
 	}
 	if task != nil {
-		out.Waiting = &WaitingFor{task.Reason, task.Detail, task.Since.In(t.Now.Location()).Format(time.DateOnly)}
+		out.Waiting = &WaitingFor{Reason: task.Reason, Detail: task.Detail, Since: task.Since.In(t.Now.Location()).Format(time.DateOnly)}
+		if task.ActBy != nil {
+			out.Waiting.ActBy = task.ActBy.Format(time.DateOnly)
+		}
 	}
 	all, err := t.claims(tr.ID)
 	if err != nil {

@@ -198,6 +198,85 @@ func (s *slowPayer) PatientEvents(ctx context.Context, agency string) ([]json.Ra
 	return nil, nil
 }
 
+func TestContracts(t *testing.T) {
+	// What a contract says about planned trips decides, except for Medicare and
+	// Texas Medicaid.
+	w := setup(t, pretend.Faults{})
+	planned := func(id, kind string, contract obj) {
+		w.take(id, "", func(t obj) {
+			t["call"] = obj{"immediate_response": false, "repetitive": false}
+			t["patient"].(obj)["last_name"] = "Terms" + id
+			p := obj{"kind": kind, "name": "Plan", "member_id": "TEST-SLOWAUTH-" + id}
+			if contract != nil {
+				p["contract"] = contract
+			}
+			t["payers"] = []any{p}
+		})
+	}
+	from := "2026 contract"
+	planned("A", "commercial", nil)
+	planned("B", "commercial", obj{"source": from, "authorization_for_non_emergency": false})
+	planned("C", "commercial", obj{"source": "", "authorization_for_non_emergency": false})
+	planned("D", "texas_medicaid", obj{"source": from, "authorization_for_non_emergency": false})
+	planned("E", "medicare_advantage", obj{"source": from, "authorization_for_non_emergency": false, "pcs_for_non_emergency": false})
+	planned("F", "medicare_advantage", obj{"source": from, "authorization_for_non_emergency": false})
+	planned("G", "commercial", obj{"source": from, "authorization_for_non_emergency": false, "pcs_for_non_emergency": true})
+	planned("H", "workers_comp", obj{"source": from, "authorization_for_non_emergency": true})
+	w.idle()
+	for id, want := range map[string]string{"A": "authorization", "B": "awaiting_payment", "C": "authorization", "D": "authorization", "E": "awaiting_payment", "F": "qa", "G": "qa", "H": "authorization"} {
+		if got := w.see(id).Stage; got != want {
+			t.Errorf("%s is at %s, want %s", id, got, want)
+		}
+	}
+}
+
+func TestWhatRunsOutComesFirst(t *testing.T) {
+	w := setup(t, pretend.Faults{})
+	stuck := func(id, date, kind string) { // no reason for the ambulance, so each waits for a person
+		w.take(id, "", func(t obj) {
+			t["date_of_service"], t["necessity"] = date, obj{}
+			t["patient"].(obj)["last_name"] = "Wait" + id
+			t["payers"] = []any{obj{"kind": kind, "name": "Plan", "member_id": "TEST-PAID-" + id}}
+		})
+		w.idle()
+		w.now = w.now.Add(time.Minute)
+	}
+	stuck("OLD", "2026-12-01", "medicare")     // the oldest question, months left
+	stuck("LATE", "2026-09-01", "commercial")  // its day has passed
+	stuck("WEEKS", "2026-10-20", "commercial") // January 23
+	stuck("DAYS", "2026-10-01", "commercial")  // January 4
+	stuck("DENY", "2026-12-20", "medicare")
+	list, err := w.Queue(w.ctx, w.agency, "", "", 100)
+	w.ok(err)
+	var got []string
+	for _, k := range list {
+		got = append(got, k.TripID)
+	}
+	if s := strings.Join(got, " "); s != "DAYS WEEKS OLD LATE DENY" {
+		t.Error(s)
+	}
+	if by := w.see("DAYS").Waiting.ActBy; by != "2027-01-04" {
+		t.Error("last day", by)
+	}
+	b, err := w.Board(w.ctx, w.agency)
+	w.ok(err)
+	if b.Soon != 2 {
+		t.Errorf("the work page says %d run out", b.Soon)
+	}
+	// A denial from Medicare can be appealed for 120 days. Once a claim is with the
+	// payer, nothing of ours runs out.
+	w.take("NO", "TEST-DENY", func(t obj) { t["patient"].(obj)["last_name"] = "Denied" })
+	w.take("QUIET", "TEST-SILENT", func(t obj) { t["patient"].(obj)["last_name"] = "Quiet" })
+	w.idle()
+	w.days(50)
+	if by, on := w.see("NO").Waiting.ActBy, w.see("NO").Waiting.Since; by <= on || by > "2027-06-30" {
+		t.Errorf("appeal by %q, asked on %s", by, on)
+	}
+	if by := w.at("QUIET", "awaiting_payment/payer_silent").Waiting.ActBy; by != "" {
+		t.Errorf("a claim the payer has runs out on %s", by)
+	}
+}
+
 func TestSetSkills(t *testing.T) {
 	w := setup(t, pretend.Faults{})
 	care := func(t obj) { t["care"] = obj{"procedures": []any{obj{"name": "cpap"}}} }

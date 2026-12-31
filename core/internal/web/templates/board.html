@@ -1,6 +1,7 @@
 {{define "main"}}{{$p := .}}<h1>Work</h1>
 {{if .Board.Down}}<p class="note bad" role="alert">Not answering right now: {{range $i, $s := .Board.Down}}{{if $i}}, {{end}}{{$s}}{{end}}. Trips wait and go on by themselves when it is back.</p>{{end}}
 <p class="lead">{{if .Board.Need}}<a href="/a/{{.Place.ID}}/queue">{{.Board.Need}} waiting for a person</a>{{else}}Nothing is waiting for a person{{end}}. {{.Board.Moving}} moving by themselves. {{.Board.Done}} finished.</p>
+{{if .Board.Soon}}<p class="note bad"><a href="/a/{{.Place.ID}}/queue">{{.Board.Soon}} run out of time within 30 days</a>. They are at the top of the list.</p>{{end}}
 <div class="scroll"><table class="board"><tr><th scope="col">Stage</th><th scope="col">Waiting for a person</th><th scope="col">Oldest</th><th scope="col">Moving by itself</th></tr>
 {{range .Board.Stages}}{{if ne .Stage "finished"}}<tr><th scope="row">{{stage .Stage}}</th><td>{{if .Waiting}}<a href="/a/{{$p.Place.ID}}/queue?stage={{.Stage}}">{{.Waiting}}</a>{{else}}<span class="quiet">0</span>{{end}}</td><td class="time">{{day .Oldest}}</td><td>{{.Moving}}</td></tr>{{else if .Waiting}}<tr><th scope="row">Finished</th><td><a href="/a/{{$p.Place.ID}}/queue?stage=finished">{{.Waiting}}</a></td><td class="time">{{day .Oldest}}</td><td></td></tr>{{end}}{{end}}
 </table></div>{{end}}

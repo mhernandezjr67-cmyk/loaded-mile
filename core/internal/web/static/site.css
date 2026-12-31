@@ -19,6 +19,7 @@ a{color:var(--blue)}
 legend.skip{position:absolute}
 .quiet,.hint{color:var(--mute)}.quiet{font-size:1rem}.hint{margin:.25rem 0;font-size:1rem}
 .note,.hold{background:var(--wash);border-radius:10px;padding:.875rem 1rem;margin:1rem 0}
+.soon,.soon b{color:var(--bad)}
 .note.bad{background:var(--badwash);color:var(--bad);font-weight:600}.note.good{background:var(--goodwash);color:var(--good);font-weight:600}
 .hold h2{margin-top:0}.hold p:last-child{margin-bottom:0}
 .owe{border:2px solid var(--fill);border-radius:14px;padding:1rem;margin:1rem 0}

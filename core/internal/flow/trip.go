@@ -177,6 +177,25 @@ type Payer struct {
 	QMB            bool   `json:"qmb_only,omitempty"`
 	TexasRegulated *bool  `json:"texas_regulated_plan,omitempty"`
 	InNetwork      *bool  `json:"in_network,omitempty"`
+	AddedDate      string `json:"eligibility_added_date,omitempty"` // when Medicaid was given after the trip
+	Contract       *Terms `json:"contract,omitempty"`
+}
+
+// Terms is what the agency's contract with a plan says. It never overrules
+// Medicare or Texas Medicaid, whose terms are law.
+type Terms struct {
+	Source          string `json:"source"`
+	FilingLimitDays *int   `json:"filing_limit_days,omitempty"`
+	AuthNonEmerg    *bool  `json:"authorization_for_non_emergency,omitempty"`
+	PCSNonEmerg     *bool  `json:"pcs_for_non_emergency,omitempty"`
+}
+
+// terms gives the contract, if there is one that says where it comes from.
+func (p *Payer) terms() Terms {
+	if p.Contract == nil || strings.TrimSpace(p.Contract.Source) == "" || oneOf(p.Kind, Medicare, TexasMedicaid) {
+		return Terms{}
+	}
+	return *p.Contract
 }
 
 func (p Payer) key() string { return p.Kind + ":" + strings.ToUpper(strings.TrimSpace(p.MemberID)) }

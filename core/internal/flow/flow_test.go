@@ -796,14 +796,33 @@ func TestCorrectedClaim(t *testing.T) {
 func TestFileBy(t *testing.T) {
 	day := func(s string) time.Time { d, _ := time.Parse(time.DateOnly, s); return d }
 	trip, answer := day("2026-01-10"), day("2026-03-01")
-	for _, c := range []struct {
-		kind  string
+	limit := func(n int, from string) *Terms { return &Terms{Source: from, FilingLimitDays: &n} }
+	for name, c := range map[string]struct {
+		p     Payer
 		first *time.Time
 		want  string
-	}{{Medicare, nil, "2027-01-10"}, {Medicare, &answer, "2027-01-10"}, {TexasMedicaid, nil, "2026-04-15"}, {TexasMedicaid, &answer, "2026-06-04"},
-		{Commercial, nil, "2026-04-15"}, {WorkersComp, &answer, "2026-04-15"}} {
-		if got := FileBy(c.kind, trip, c.first).Format(time.DateOnly); got != c.want {
-			t.Errorf("%s: %s, want %s", c.kind, got, c.want)
+	}{
+		"Medicare":                            {Payer{Kind: Medicare}, nil, "2027-01-10"},
+		"Medicare, second":                    {Payer{Kind: Medicare}, &answer, "2027-01-10"},
+		"Medicare, whatever a contract says":  {Payer{Kind: Medicare, Contract: limit(30, "x")}, nil, "2027-01-10"},
+		"Medicaid":                            {Payer{Kind: TexasMedicaid}, nil, "2026-04-15"},
+		"Medicaid, second":                    {Payer{Kind: TexasMedicaid}, &answer, "2026-06-04"},
+		"Medicaid, whatever a contract says":  {Payer{Kind: TexasMedicaid, Contract: limit(365, "x")}, nil, "2026-04-15"},
+		"Medicaid given later":                {Payer{Kind: TexasMedicaid, AddedDate: "2026-05-01"}, nil, "2026-08-04"},
+		"Medicaid given very late":            {Payer{Kind: TexasMedicaid, AddedDate: "2026-12-01"}, nil, "2027-01-10"},
+		"Medicaid given before":               {Payer{Kind: TexasMedicaid, AddedDate: "2025-12-01"}, nil, "2026-04-15"},
+		"Advantage":                           {Payer{Kind: Advantage}, nil, "2027-01-10"},
+		"Advantage with a contract":           {Payer{Kind: Advantage, Contract: limit(180, "2026 contract")}, nil, "2026-07-09"},
+		"commercial":                          {Payer{Kind: Commercial}, nil, "2026-04-15"},
+		"commercial with a contract":          {Payer{Kind: Commercial, Contract: limit(180, "2026 contract")}, nil, "2026-07-09"},
+		"commercial, second, with a contract": {Payer{Kind: Commercial, Contract: limit(60, "2026 contract")}, &answer, "2026-04-30"},
+		"a contract that does not say whose":  {Payer{Kind: Commercial, Contract: limit(365, " ")}, nil, "2026-04-15"},
+		"a contract with no limit":            {Payer{Kind: Commercial, Contract: &Terms{Source: "2026 contract"}}, nil, "2026-04-15"},
+		"car insurance with a contract":       {Payer{Kind: Auto, Contract: limit(365, "setup")}, nil, "2027-01-10"},
+		"workers' comp counts from the trip":  {Payer{Kind: WorkersComp}, &answer, "2026-04-15"},
+	} {
+		if got, why := FileBy(&c.p, trip, c.first); got.Format(time.DateOnly) != c.want || why == "" {
+			t.Errorf("%s: %s, want %s", name, got.Format(time.DateOnly), c.want)
 		}
 	}
 }

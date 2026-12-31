@@ -19,13 +19,19 @@ type Task struct {
 	TakenBy, TakenName                string
 	Patient                           string
 	ServiceDate                       time.Time
+	ActBy                             *time.Time // after this day it is too late
+	Soon                              bool       // that day is within 30 days, and has not passed
 }
 
-const taskColumns = `k.task_id, k.trip_id, k.stage, k.reason, k.detail, k.opened_at, coalesce(k.taken_by,''), coalesce(u.name,''), t.patient_name, t.date_of_service
+// soonDays is how close to its last day a trip moves to the top of the list. Once
+// the day has passed it goes back to its place: what can still be saved comes first.
+const soonDays = 30
+
+const taskColumns = `k.task_id, k.trip_id, k.stage, k.reason, k.detail, k.opened_at, coalesce(k.taken_by,''), coalesce(u.name,''), t.patient_name, t.date_of_service, k.act_by, coalesce(k.act_by BETWEEN $2::date AND $3::date, false)
 	FROM tasks k JOIN trips t USING (agency_id, trip_id) LEFT JOIN users u ON u.user_id = k.taken_by WHERE k.agency_id=$1 AND k.closed_at IS NULL`
 
 func (t *Tx) openTask(trip string) (*Task, error) {
-	rows, err := t.Query(t.ctx, "SELECT "+taskColumns+" AND k.trip_id=$2", t.Agency.ID, trip)
+	rows, err := t.Query(t.ctx, "SELECT "+taskColumns+" AND k.trip_id=$4", t.Agency.ID, t.Today, t.Today.AddDate(0, 0, soonDays), trip)
 	if err != nil {
 		return nil, err
 	}
@@ -458,6 +464,7 @@ type Board struct {
 	Down         []string // services that are not answering
 	Moving, Need int
 	Done         int
+	Soon         int // waiting for a person, and out of time within 30 days
 }
 
 func (s *Service) Board(ctx context.Context, agencyID string) (b Board, err error) {
@@ -480,6 +487,9 @@ func (s *Service) Board(ctx context.Context, agencyID string) (b Board, err erro
 		if err := t.QueryRow(ctx, "SELECT count(*) FROM trips WHERE agency_id=$1 AND status='finished'", agencyID).Scan(&b.Done); err != nil {
 			return err
 		}
+		if err := t.QueryRow(ctx, "SELECT count(*) FROM tasks WHERE agency_id=$1 AND closed_at IS NULL AND act_by BETWEEN $2::date AND $3::date", agencyID, t.Today, t.Today.AddDate(0, 0, soonDays)).Scan(&b.Soon); err != nil {
+			return err
+		}
 		rows, err := t.Query(ctx, "SELECT name FROM services WHERE down_since IS NOT NULL ORDER BY name")
 		if err != nil {
 			return err
@@ -490,10 +500,11 @@ func (s *Service) Board(ctx context.Context, agencyID string) (b Board, err erro
 	return
 }
 
-// Queue lists waiting work, oldest first. stage and mine may be empty.
+// Queue lists waiting work: first what runs out of time within 30 days, then the
+// oldest. stage and mine may be empty.
 func (s *Service) Queue(ctx context.Context, agencyID, stage, mine string, limit int) (out []Task, err error) {
 	err = s.In(ctx, agencyID, func(t *Tx) error {
-		return collect(t, &out, "SELECT "+taskColumns+" AND ($2='' OR k.stage=$2) AND ($3='' OR k.taken_by=$3) ORDER BY k.opened_at, k.task_id LIMIT $4", agencyID, stage, mine, limit)
+		return collect(t, &out, "SELECT "+taskColumns+" AND ($4='' OR k.stage=$4) AND ($5='' OR k.taken_by=$5) ORDER BY CASE WHEN k.act_by BETWEEN $2::date AND $3::date THEN k.act_by END NULLS LAST, k.opened_at, k.task_id LIMIT $6", agencyID, t.Today, t.Today.AddDate(0, 0, soonDays), stage, mine, limit)
 	})
 	return
 }

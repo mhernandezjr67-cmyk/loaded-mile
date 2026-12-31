@@ -211,9 +211,14 @@ var certifiers = []string{"physician_assistant", "nurse_practitioner", "clinical
 // uncertified says what is wrong with the physician certification, or "" when
 // it is good or not needed (42 CFR 410.40).
 func (c *Chart) uncertified(today time.Time) string {
-	medicare := slices.ContainsFunc(c.Payers, func(p Payer) bool { return p.Kind == Medicare || p.Kind == Advantage })
+	wants := slices.ContainsFunc(c.Payers, func(p Payer) bool {
+		if by := p.terms().PCSNonEmerg; by != nil {
+			return *by
+		}
+		return p.Kind == Medicare || p.Kind == Advantage
+	})
 	repeating := isTrue(c.Call.Repetitive)
-	if !medicare || isTrue(c.Call.ImmediateResponse) || c.PCSOnFile || !repeating && c.Patient.DoctorCare != nil && !*c.Patient.DoctorCare {
+	if !wants || isTrue(c.Call.ImmediateResponse) || c.PCSOnFile || !repeating && c.Patient.DoctorCare != nil && !*c.Patient.DoctorCare {
 		return ""
 	}
 	p := c.PCS
