@@ -37,8 +37,9 @@ const look, work = "bills.look", "bills.work"
 
 // Server is everything the door needs.
 type Server struct {
-	Store *store.Store
-	Keys  *pass.File // the sign-in's public keys, or nil when this runs alone on one computer
+	Store    *store.Store
+	Keys     *pass.File // the sign-in's public keys, or nil when this runs alone on one computer
+	Programs string     // the key of other programs while the sign-in is on; empty lets none in
 }
 
 // Line is a case in a list.
@@ -317,12 +318,15 @@ func (s *Server) reach(r *http.Request, get func(ctx context.Context, agencies [
 }
 
 func (s *Server) may(r *http.Request, what, agency string) bool {
-	return s.Keys == nil || pass.From(r.Context()).Can(what, agency)
+	return s.Keys == nil || from(r) != "" || pass.From(r.Context()).Can(what, agency)
 }
 
 func (s *Server) name(r *http.Request) string {
 	if s.Keys == nil {
 		return "this computer"
+	}
+	if p := from(r); p != "" {
+		return p
 	}
 	p := pass.From(r.Context())
 	return cmp.Or(p.Name, p.UserID)
@@ -352,7 +356,14 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 	if s.Keys != nil {
-		return s.Keys.Guard([]string{"/healthz"}, tell)
+		people := s.Keys.Guard([]string{"/healthz"}, tell)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if q := s.program(r); q != nil {
+				tell.ServeHTTP(w, q)
+				return
+			}
+			people.ServeHTTP(w, r)
+		})
 	}
 	return tell
 }

@@ -15,7 +15,7 @@ go build -o audits .
 ./audits serve      # http://127.0.0.1:8340
 ```
 
-The tables are made at the start, in a schema named `audits`. Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it takes the signed pass from `access`: `bills.look` to read, `bills.work` to write, each for the agencies on the pass.
+The tables are made at the start, in a schema named `audits`. Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it takes the signed pass from `access`: `bills.look` to read, `bills.work` to write, each for the agencies on the pass. Other programs then get in with the key in `LM_AUDITS_KEY`, 24 letters or more, sent as the password.
 
 ## What it works out
 

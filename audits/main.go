@@ -81,7 +81,7 @@ func run(args []string) error {
 		return fake.Demo(ctx, s)
 	}
 	keys := pass.FromEnv("audits")
-	h := &http.Server{Addr: *listen, Handler: (&web.Server{Store: s, Keys: keys}).Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
+	h := &http.Server{Addr: *listen, Handler: (&web.Server{Store: s, Keys: keys, Programs: web.ProgramKey("LM_AUDITS_KEY")}).Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
 		c, done := context.WithTimeout(context.Background(), 20*time.Second)
