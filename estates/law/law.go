@@ -437,9 +437,11 @@ func (l *look) bankruptcy(b *Bankruptcy) {
 		case b.before(d.Day) && b.DischargedOn != "":
 			x.May, x.Why = "never", "The court ended this debt on "+b.DischargedOn+". Asking for it is against the law (11 U.S.C. 524)."
 		case b.before(d.Day):
-			x.May, x.Why = "no", "Case "+b.CaseNumber+" stops every letter, call and collector for this debt (11 U.S.C. 362). Insurance may still be billed."
+			x.May, x.Why = "no", "The bankruptcy"+prefix(" case ", b.CaseNumber)+" stops every letter, call and collector for this debt (11 U.S.C. 362). Insurance may still be billed."
 		case b.Chapter == 7 || b.DischargedOn != "" && d.Day > b.DischargedOn || b.DismissedOn != "":
 			x.May, x.Why = "yes", "The trip was after the filing, so the bankruptcy does not cover it."
+		case b.Chapter == 0:
+			x.May, x.Why = "ask", "The trip was after the filing. Whether the bankruptcy covers it depends on the chapter, and nobody has written that down yet."
 		default:
 			x.May, x.Why = "ask", fmt.Sprintf("The trip was after the filing, but in chapter %d the patient's later income belongs to the case. Ask a lawyer before anybody writes.", b.Chapter)
 		}
@@ -470,6 +472,9 @@ func (l *look) bankruptcy(b *Bankruptcy) {
 		l.note("No debt here is older than the bankruptcy, so there is nothing to file.")
 		l.task("close", Add(l.m.BeganOn, 14), false, "", "Close the matter: the bankruptcy covers none of these trips.")
 		return
+	}
+	if b.Chapter == 0 || b.CaseNumber == "" {
+		l.task("find_out", Add(cmp.Or(b.LearnedOn, l.m.BeganOn), 7), false, "", "Find out the chapter, the case number and the court, from the patient's lawyer, the court's notice or PACER. The last day for a claim hangs on them.")
 	}
 	if b.Listed == "no" {
 		l.note("We are not on the court's list. Do not collect all the same: a debt we heard of in time ends with the others (11 U.S.C. 523(a)(3)).")
@@ -523,8 +528,15 @@ func (l *look) watch(b *Bankruptcy) {
 		d = Add(d, first)
 	}
 	if l.today >= Add(d, -14) {
-		l.task("look_case", d, false, "", "Look up case %s: was the patient discharged, or the case dismissed or changed?", b.CaseNumber)
+		l.task("look_case", d, false, "", "Look up the case%s: was the patient discharged, or the case dismissed or changed?", prefix(" ", b.CaseNumber))
 	}
+}
+
+func prefix(p, s string) string {
+	if s == "" {
+		return ""
+	}
+	return p + s
 }
 
 func lastOfAll(d string) string {

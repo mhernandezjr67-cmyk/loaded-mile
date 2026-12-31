@@ -54,6 +54,13 @@ Notary Public, State of Texas: ______________________
 	return x
 }
 
+func chapter(n int) string {
+	if n == 0 {
+		return "[CHAPTER]"
+	}
+	return fmt.Sprint(n)
+}
+
 func class(bills []Bill, trip string) string {
 	for _, b := range bills {
 		if b.TripID == trip {
@@ -74,7 +81,7 @@ func ClaimCourt(m *Matter, s *Settings, debts []Debt) string {
 Debtor: %s
 Court: %s
 Case number: %s
-Chapter: %d
+Chapter: %s
 
 1  Current creditor: %s
 2  Acquired from somebody else: No
@@ -91,7 +98,7 @@ Chapter: %d
 Attached, without anything about health:
 %s
 Take birth dates, account numbers and medical details out of every page before filing.
-`, name(m), cmp.Or(b.Court, "[COURT]"), b.CaseNumber, b.Chapter, s.Name, s.Address, cmp.Or(s.Phone, "[PHONE]"), m.PatientID, Dollars(sum), b.FiledOn, l)
+`, name(m), cmp.Or(b.Court, "[COURT]"), cmp.Or(b.CaseNumber, "[NUMBER]"), chapter(b.Chapter), s.Name, s.Address, cmp.Or(s.Phone, "[PHONE]"), m.PatientID, Dollars(sum), b.FiledOn, l)
 }
 
 // WhoSpeaks is a letter to the last address to learn who handles an estate. It asks nobody

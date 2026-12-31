@@ -188,6 +188,11 @@ func TestBankruptcy(t *testing.T) {
 	if a = look(broke(none), "2026-08-25"); codes(a) != "look_case" {
 		t.Errorf("half a year later: %+v", a)
 	}
+	// Only the day is known: older debts rest, newer ones wait for a lawyer or the facts.
+	little := func(b *Bankruptcy) { b.Chapter, b.CaseNumber = 0, "" }
+	if a = look(broke(little), "2026-03-12"); a.Bills[0].May != "no" || a.Bills[1].May != "ask" || codes(a) != "find_out claim" {
+		t.Errorf("nobody knows the chapter: %+v", a)
+	}
 	// From 13 to 7: what came in between counts as old.
 	turned := func(b *Bankruptcy) { b.Chapter, b.ConvertedOn = 7, "2026-05-01" }
 	if a = look(broke(turned), "2026-05-02"); a.Bills[1].May != "no" || a.Owed != 60_000 {

@@ -78,7 +78,7 @@ A death:
  "debts": [{"trip_id": "BAY-26-00012", "claim_id": "CLM-1001", "day": "2026-03-09", "charge_cents": 150000, "balance_cents": 41250, "insurance": "done", "last_illness": ""}]}
 ```
 
-Only `died_on` and `state` are needed at first. `proof` is `certificate`, `hospital`, `family`, `obituary` or `other`. `found` is what the court has: empty, `none`, `open`, `small` (affidavit), `muniment` or `closed`. `balance_cents` is what the patient owes; `insurance` is `open` until every insurer has answered.
+For a death, only `died_on` and `state` are needed at first; for a bankruptcy, `filed_on`. `chapter` is 0 and `case_number` empty until somebody knows them. `proof` is `certificate`, `hospital`, `family`, `obituary` or `other`. `found` is what the court has: empty, `none`, `open`, `small` (affidavit), `muniment` or `closed`. `balance_cents` is what the patient owes; `insurance` is `open` until every insurer has answered.
 
 A bankruptcy:
 

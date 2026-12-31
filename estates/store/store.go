@@ -316,6 +316,14 @@ func (s *Store) Debts(ctx context.Context, agency, patient string, ds []law.Debt
 	return out, err
 }
 
+// sameCase tells bankruptcies apart by their number, and by the day while one has none.
+func sameCase(a, b *law.Bankruptcy) bool {
+	if a.CaseNumber == "" || b.CaseNumber == "" {
+		return a.FiledOn == b.FiledOn
+	}
+	return a.CaseNumber == b.CaseNumber
+}
+
 func key(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
 // Open writes down a death or a bankruptcy. The same one told twice, by two parts or
@@ -346,7 +354,7 @@ func (s *Store) Open(ctx context.Context, agency string, m *law.Matter, ds []law
 			if c.Answer.Stage == "closed" && slices.ContainsFunc(c.Events, func(l Line) bool { return l.Kind == "close" && l.Why == "mistake" && l.BackBy == "" }) {
 				continue
 			}
-			if m.Kind == "estate" || c.Bankruptcy.CaseNumber == m.Bankruptcy.CaseNumber {
+			if m.Kind == "estate" || sameCase(c.Bankruptcy, m.Bankruptcy) {
 				out = c
 			}
 		}

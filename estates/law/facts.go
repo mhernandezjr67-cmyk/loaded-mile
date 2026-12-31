@@ -65,7 +65,7 @@ type Estate struct {
 
 // Bankruptcy is what is known of a case.
 type Bankruptcy struct {
-	Chapter       int    `json:"chapter"` // 7, 11, 12, 13
+	Chapter       int    `json:"chapter"` // 7, 11, 12, 13, or 0 while nobody knows
 	Involuntary   bool   `json:"involuntary"`
 	FiledOn       string `json:"filed_on"`
 	LearnedOn     string `json:"learned_on"`
@@ -218,10 +218,10 @@ func (m *Matter) Check() error {
 		}
 	}
 	if b := m.Bankruptcy; b != nil {
-		if !slices.Contains([]int{7, 11, 12, 13}, b.Chapter) {
-			return refuse("chapter has to be 7, 11, 12 or 13")
+		if !slices.Contains([]int{0, 7, 11, 12, 13}, b.Chapter) {
+			return refuse("chapter has to be 7, 11, 12 or 13, or 0 while nobody knows")
 		}
-		if err := first(day("filed_on", b.FiledOn, true), day("learned_on", b.LearnedOn, false), text("case_number", &b.CaseNumber, 60, true), text("court", &b.Court, 200, false), one("assets", b.Assets, "", "none", "yes"), day("bar_on", b.BarOn, false), day("converted_on", b.ConvertedOn, false),
+		if err := first(day("filed_on", b.FiledOn, true), day("learned_on", b.LearnedOn, false), text("case_number", &b.CaseNumber, 60, false), text("court", &b.Court, 200, false), one("assets", b.Assets, "", "none", "yes"), day("bar_on", b.BarOn, false), day("converted_on", b.ConvertedOn, false),
 			one("listed", b.Listed, "", "yes", "no"), text("trustee", &b.Trustee, 200, false), text("lawyer", &b.Lawyer, 200, false), text("lawyer_address", &b.LawyerAddress, 300, false), day("discharged_on", b.DischargedOn, false), day("dismissed_on", b.DismissedOn, false)); err != nil {
 			return err
 		}
