@@ -79,7 +79,7 @@ const up = async url => { for (let i = 0; i < 150; i++) { try { if ((await fetch
 
   // The owner approves what the biller asked, and may close a trip.
   const o = await person('msalinas'); await enter(o, 'Patient bills'); await o.goto(pat + '/staff/BAY'); await o.click('button:has-text("Approve")'); await o.waitForURL('**?done'); ok(/Nothing is waiting/.test(await text(o)), 'the owner approves it');
-  await enter(o, 'Billing engine'); await o.goto(core + '/a/GUL/trip/WAIT-1'); await o.click('summary:has-text("Close without billing")'); await o.fill('form[action$=close] textarea', 'Made-up reason'); await o.click('form[action$=close] button'); await o.waitForURL('**?done');
+  await enter(o, 'Billing engine'); await o.goto(core + '/a/GUL/trip/WAIT-1'); await o.click('summary:has-text("Close without billing")'); await o.fill('form[action$=close] textarea', 'Made-up reason'); await o.click('form[action$=close] button'); await o.waitForURL('**?done*');
   ok(true, 'the owner closes a trip'); await o.goto(HUB + '/log'); const log = await text(o); ok(/K\. Pham/.test(log) && /Decided a bill question|Acted on the trip/.test(log), 'the gate wrote it all down');
 
   // Removed at the gate means out of both, at the next click.
