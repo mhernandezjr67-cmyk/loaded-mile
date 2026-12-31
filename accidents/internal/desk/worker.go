@@ -51,9 +51,9 @@ func (w *Worker) Run(ctx context.Context) {
 // Today decides every open accident of an agency that was not looked at today, each
 // patient in a transaction of its own, so one that fails does not stop the others.
 func (s *Service) Today(ctx context.Context, agency string) (done, failed int, err error) {
-	var patients []struct{ ID string }
+	var patients []struct{ ID, Trip string }
 	err = s.In(ctx, agency, func(t *Tx) (err error) {
-		patients, err = rowsOf[struct{ ID string }](t, "SELECT DISTINCT patient_id FROM trips WHERE agency_id=$1 AND state NOT IN ('none','done') AND decided_on < $2 ORDER BY 1", agency, t.Today)
+		patients, err = rowsOf[struct{ ID, Trip string }](t, "SELECT patient_id, min(trip_id) FROM trips WHERE agency_id=$1 AND state NOT IN ('none','done') AND decided_on < $2 GROUP BY 1 ORDER BY 1", agency, t.Today)
 		return
 	})
 	if err != nil {
@@ -70,7 +70,7 @@ func (s *Service) Today(ctx context.Context, agency string) (done, failed int, e
 		case ctx.Err() != nil:
 			return done, failed, ctx.Err()
 		case err != nil:
-			slog.Error("one patient", "agency", agency, "patient", p.ID, "error", err)
+			slog.Error("an accident could not be decided", "agency", agency, "trip", p.Trip, "error", err)
 			failed++
 		default:
 			done++
