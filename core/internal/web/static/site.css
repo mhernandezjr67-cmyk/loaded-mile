@@ -75,3 +75,4 @@ button.link{min-width:0}
 
 .key{font-family:ui-monospace,Consolas,monospace;font-size:1.125rem;background:var(--panel);color:var(--ink);border-radius:8px;padding:.75rem;overflow-wrap:anywhere;user-select:all}
 .note h2{margin-top:0}h3{font-size:1.125rem;margin:1.5rem 0 0}
+.qr{display:block;width:11rem;height:11rem;border-radius:8px;margin:.75rem 0}

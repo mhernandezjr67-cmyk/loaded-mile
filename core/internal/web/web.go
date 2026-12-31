@@ -21,6 +21,7 @@ import (
 
 	"loadedmile/core/internal/flow"
 	"loadedmile/core/internal/pass"
+	"loadedmile/core/internal/qr"
 )
 
 //go:embed templates/*.html static/*
@@ -95,8 +96,13 @@ func New(s *flow.Service) http.Handler {
 			}
 			return m
 		},
-		"otp": func(email, secret string) template.URL { // made only from our own secret
-			return template.URL("otpauth://totp/" + url.PathEscape("Ambulance billing:"+email) + "?secret=" + secret + "&issuer=" + url.PathEscape("Ambulance billing"))
+		"otp": otp,
+		"scan": func(email, secret string) template.HTML {
+			pic, err := qr.SVG(string(otp(email, secret)), "Square code for your authenticator app")
+			if err != nil { // a very long email address; the key can be typed
+				return ""
+			}
+			return pic
 		},
 		"spaced": func(s string) string { // easier to type
 			var b strings.Builder

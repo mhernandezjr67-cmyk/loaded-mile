@@ -263,5 +263,6 @@
 "err.enough_photos": "We have many photos for this bill already. Call us, please.",
 "err.ask_first": "Ask for help paying first. Then send the proof.",
 "err.photo_kind": "We could not open that file. Send a photo as JPEG or PNG.",
-"err.photo_big": "That photo is too large. Take it again, or send one at a time."
+"err.photo_big": "That photo is too large. Take it again, or send one at a time.",
+"letter.scan": "Scan this square with your phone's camera."
 }

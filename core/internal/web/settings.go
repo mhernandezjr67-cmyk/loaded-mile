@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"html/template"
 	"net/http"
 	"net/url"
 
@@ -12,6 +13,11 @@ var roleNames = [][2]string{{"biller", "Biller: does the work"}, {"reviewer", "R
 
 var zoneNames = [][2]string{{"America/Chicago", "Central"}, {"America/Denver", "Mountain"}, {"America/New_York", "Eastern"}, {"America/Los_Angeles", "Pacific"},
 	{"America/Phoenix", "Arizona"}, {"America/Anchorage", "Alaska"}, {"Pacific/Honolulu", "Hawaii"}, {"America/Puerto_Rico", "Puerto Rico"}}
+
+// otp is what an authenticator app takes. It is made only from our own secret.
+func otp(email, secret string) template.URL {
+	return template.URL("otpauth://totp/" + url.PathEscape("Ambulance billing:"+email) + "?secret=" + secret + "&issuer=" + url.PathEscape("Ambulance billing"))
+}
 
 // settings shows what a manager can change.
 func (w *server) settings(rw http.ResponseWriter, r *http.Request, p page, status int) {

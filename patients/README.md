@@ -91,6 +91,8 @@ Exactly the same messages went out before and after. To measure again, on the da
 
 When the last pause ends, statements start over from the first one.
 
+Every letter has a square code to scan. It opens the website on the patient's phone, in their language, with the code of the bill filled in. They still enter the date of birth.
+
 **A person decides** every write-off, refund and collections request. It must be an `approver`, and never the one who asked. The database checks both, and refuses a write-off or refund entry that has no matching approval.
 
 ## In the office

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -59,6 +60,11 @@ func changed(raw json.RawMessage) string {
 		out = append(out, "Before: "+say(m["before"]), "Now: "+say(after))
 	}
 	return strings.Join(out, ". ")
+}
+
+// otp is what an authenticator app takes. It is made only from our own secret.
+func otp(email, secret string) template.URL {
+	return template.URL("otpauth://totp/" + url.PathEscape("Patient billing:"+email) + "?secret=" + secret + "&issuer=" + url.PathEscape("Patient billing"))
 }
 
 func (w *Server) settingsRoutes(m *http.ServeMux) {

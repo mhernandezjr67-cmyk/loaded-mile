@@ -263,5 +263,6 @@
 "err.enough_photos": "Ya tenemos muchas fotos de esta factura. Llámenos, por favor.",
 "err.ask_first": "Primero pida ayuda para pagar. Luego envíe la prueba.",
 "err.photo_kind": "No pudimos abrir ese archivo. Envíe una foto en JPEG o PNG.",
-"err.photo_big": "Esa foto es demasiado grande. Tómela otra vez, o envíe una a la vez."
+"err.photo_big": "Esa foto es demasiado grande. Tómela otra vez, o envíe una a la vez.",
+"letter.scan": "Escanee este cuadro con la cámara de su teléfono."
 }

@@ -4,12 +4,14 @@ import (
 	"context"
 	"embed"
 	"html/template"
+	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"loadedmile/patients/internal/i18n"
+	"loadedmile/patients/internal/qr"
 )
 
 //go:embed letters.html
@@ -71,6 +73,10 @@ func (t *Tx) sendCount(a *Account, kind, key, page string, data map[string]any) 
 	type out struct{ channel, to, subject, body string }
 	var outs []out
 	if a.Address.Line1 != "" && kind != "reminder" && kind != "receipt" {
+		var err error
+		if d["Scan"], err = qr.SVG(link, i18n.T(lang, "letter.scan")); err != nil {
+			slog.Error("no code to scan on a letter", "trip", a.TripID, "error", err) // the address is printed too
+		}
 		var b strings.Builder
 		if err := letters.ExecuteTemplate(&b, "letter", d); err != nil {
 			return 0, err

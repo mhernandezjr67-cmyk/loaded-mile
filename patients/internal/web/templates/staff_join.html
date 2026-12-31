@@ -2,7 +2,7 @@
 <p>{{.Join.Agency}} invited {{.Join.Name}} ({{.Join.Email}}). You need a phone with an authenticator app. This link works once, for three days.</p>
 <form method="post"><input type="hidden" name="link" value="{{.Link}}">
 <h2>1. Add this key to the app</h2>
-<p>On the phone with the app, <a href="{{otp .Join.Email .Join.Secret}}">open it with this link</a>. On another device, choose “enter a setup key” in the app and type:</p>
+{{scan .Join.Email .Join.Secret}}<p>In the app, choose to add an account and scan this square. If this page is open on the phone with the app, <a href="{{otp .Join.Email .Join.Secret}}">open the app with this link</a> instead. Or choose “enter a setup key” and type:</p>
 <p class="key" id="secret">{{spaced .Join.Secret}}</p>
 <label for="code">Six-digit code the app shows now</label><input id="code" name="code" inputmode="numeric" required maxlength="6" autocomplete="one-time-code">
 <h2>2. Choose a password</h2>
