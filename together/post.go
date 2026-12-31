@@ -95,14 +95,13 @@ func (h *held) Write(b []byte) (int, error) { return h.body.Write(b) }
 // name, is counted, and can be switched off to see what happens without it.
 func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) {
 	var q parts.CoverageQuestion
-	var more struct {
-		parts.CoverageQuestion
-	}
-	if json.Unmarshal(raw, &q) == nil && q.TripID != "" {
+	more := map[string]any{} // everything app said, also what this program does not know yet
+	if json.Unmarshal(raw, &q) == nil && q.TripID != "" && json.Unmarshal(raw, &more) == nil {
 		f.mu.Lock()
 		if t := f.trip(q.TripID); t != nil && f.helping["ask_for_a_card"] && q.PayerName == "" && q.MemberID == "" && len(t.Covers) > 0 && !public(t.Covers[0].OA) && t.CardWay == "" {
 			if p := f.payer(t.Agency, t.Covers[0].OA); p != nil { // the crew wrote down no card, and nothing in the program makes anybody ask
 				q.PayerName, q.MemberID = p.Name, t.Covers[0].Number
+				more["payer_name"], more["member_id"] = q.PayerName, q.MemberID
 				f.Helps["ask_for_a_card"]++
 			}
 		}
@@ -111,13 +110,14 @@ func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) 
 				if p := f.payer(t.Agency, c.OA); p != nil && p.Kind == engine.MedicareSupp {
 					if !slices.ContainsFunc(q.OtherCards, func(x parts.Card) bool { return x.MemberID == c.Number }) {
 						q.OtherCards = append(q.OtherCards, parts.Card{PayerName: p.Name, MemberID: c.Number})
+						cards, _ := more["other_cards"].([]any)
+						more["other_cards"] = append(cards, map[string]string{"payer_name": p.Name, "member_id": c.Number})
 						f.Helps["second_card"]++
 					}
 				}
 			}
 		}
 		f.mu.Unlock()
-		more.CoverageQuestion = q
 		raw, _ = json.Marshal(more)
 		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
 	}

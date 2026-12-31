@@ -36,7 +36,7 @@ func (r *Run) startErrands(ctx context.Context, host string, port int) error {
 		}
 		bins[x[0]] = b
 	}
-	self, err := os.Executable()
+	self, err := r.self(ctx)
 	if err != nil {
 		return err
 	}

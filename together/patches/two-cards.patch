@@ -1,0 +1,221 @@
+diff --git a/app/join/cards_test.go b/app/join/cards_test.go
+new file mode 100644
+index 0000000..ccd0271
+--- /dev/null
++++ b/app/join/cards_test.go
+@@ -0,0 +1,35 @@
++package join
++
++import (
++	"testing"
++
++	"loadedmile/app/parts"
++)
++
++// A patient has Medicare and a supplement, and coverage asks for both cards, one
++// after the other. The second one read out must not push out the first.
++func TestTwoCardsReadOut(t *testing.T) {
++	tr := &Trip{t: &Tx{Agency: &parts.Agency{AgencyID: "BAY"}}, Stage: Preparing, Rec: Record{Chart: &parts.ChartDoc{}}}
++	read := func(payer, number, last string) {
++		if err := tr.takeCard("Bea", Reply{Action: "new_card", Fields: map[string]string{"payer_name": payer, "member_id": number, "last_name": last}}, nil); err != nil {
++			t.Fatal(err)
++		}
++	}
++	has := func(payer, number, last string, others ...string) {
++		t.Helper()
++		q := tr.question(&Facts{})
++		got := []string{}
++		for _, c := range q.OtherCards {
++			got = append(got, c.MemberID+c.LastName)
++		}
++		if q.PayerName != payer || q.MemberID != number || q.LastName != last || len(got) != len(others) || len(got) > 0 && got[0] != others[0] {
++			t.Errorf("asked with %q %q %q and %q", q.PayerName, q.MemberID, q.LastName, got)
++		}
++	}
++	read("Medicare Part B", "0N71E06XT76", "Sample")
++	has("Medicare Part B", "0N71E06XT76", "Sample")
++	read("Pelican Medicare Supplement", "T1", "Sample-Hale")
++	has("Medicare Part B", "0N71E06XT76", "Sample", "T1Sample-Hale")
++	read("Pelican Medicare Supplement", "T2", "") // read wrong the first time
++	has("Medicare Part B", "0N71E06XT76", "Sample", "T2")
++}
+diff --git a/app/join/intake.go b/app/join/intake.go
+index b9214dd..9805c0e 100644
+--- a/app/join/intake.go
++++ b/app/join/intake.go
+@@ -252,12 +252,16 @@ func (tr *Trip) question(f *Facts) parts.CoverageQuestion {
+ 	if b := tr.Rec.Booking; b != nil && b.PayerName != nil && b.MemberID != "" && clean(b.MemberID) != clean(q.MemberID) {
+ 		q.OtherCards = append(q.OtherCards, parts.Card{PayerName: *b.PayerName, MemberID: b.MemberID}) // whoever booked the ride read another card
+ 	}
+-	if c := tr.Rec.Card; c != nil {
+-		if q.MemberID != "" && c.Another {
+-			q.OtherCards = append(q.OtherCards, c.Card)
+-		} else {
+-			q.PayerName, q.MemberID = c.PayerName, c.MemberID
++	for i, c := range append(slices.Clone(tr.Rec.Cards), tr.Rec.Card) {
++		if c == nil {
++			continue
++		}
++		if q.MemberID != "" && (c.Another || i > 0) { // one insurance's card never takes the place of another's
++			q.OtherCards = append(q.OtherCards, parts.Card{PayerName: c.PayerName, MemberID: c.MemberID, LastName: c.LastName, FirstName: c.FirstName})
++			q.BirthDate = or(c.BirthDate, q.BirthDate)
++			continue
+ 		}
++		q.PayerName, q.MemberID = c.PayerName, c.MemberID
+ 		q.LastName, q.FirstName, q.BirthDate = or(c.LastName, q.LastName), or(c.FirstName, q.FirstName), or(c.BirthDate, q.BirthDate)
+ 	}
+ 	return q
+@@ -294,6 +298,10 @@ func (tr *Trip) takeCard(who string, r Reply, problems []parts.CoverProblem) err
+ 		if f["member_id"]+f["payer_name"]+f["last_name"]+f["first_name"]+f["birth_date"] == "" {
+ 			return no("need_card", "Give what the card says in \"fields\": payer_name and member_id, and the name or birth_date when the chart has them wrong.")
+ 		}
++		if old := tr.Rec.Card; old != nil {
++			tr.Rec.Cards = append(tr.Rec.Cards, old)
++		}
++		tr.Rec.Cards = slices.DeleteFunc(tr.Rec.Cards, func(c *newCard) bool { return c.PayerName == "" || strings.EqualFold(c.PayerName, f["payer_name"]) })
+ 		tr.Rec.Card = &newCard{Card: parts.Card{PayerName: f["payer_name"], MemberID: f["member_id"]}, Another: f["another"] == "yes", LastName: f["last_name"], FirstName: f["first_name"], BirthDate: f["birth_date"]}
+ 		return nil
+ 	}
+diff --git a/app/join/record.go b/app/join/record.go
+index 00d461e..e00e0d5 100644
+--- a/app/join/record.go
++++ b/app/join/record.go
+@@ -30,6 +30,7 @@ type Record struct {
+ 	Papers   []Paper         `json:"papers,omitempty"`
+ 	Coverage *parts.Coverage `json:"coverage,omitempty"`
+ 	Card     *newCard        `json:"card,omitempty"`    // the card as a person read it later
++	Cards    []*newCard      `json:"cards,omitempty"`   // cards of other insurances, read before that one
+ 	Rulings  []parts.Ruling  `json:"rulings,omitempty"` // for the coverage part, before it is asked again
+ 	Added    []parts.Cover   `json:"added,omitempty"`   // insurance the patient told us about later
+ 	Fixes    json.RawMessage `json:"fixes,omitempty"`   // a person's corrections, laid over the claims trip
+diff --git a/app/parts/outside.go b/app/parts/outside.go
+index c236e0d..3b02433 100644
+--- a/app/parts/outside.go
++++ b/app/parts/outside.go
+@@ -65,6 +65,8 @@ func CoverProblems(r *Refused) []CoverProblem {
+ type Card struct {
+ 	PayerName string `json:"payer_name"`
+ 	MemberID  string `json:"member_id"`
++	LastName  string `json:"last_name,omitempty"` // on this card, when payers have the patient under two names
++	FirstName string `json:"first_name,omitempty"`
+ }
+ 
+ type CoverageQuestion struct {
+diff --git a/coverage/README.md b/coverage/README.md
+index ca63380..31052fa 100644
+--- a/coverage/README.md
++++ b/coverage/README.md
+@@ -44,7 +44,7 @@ Shared rules: IDs are text (`agency_id`, `trip_id`). Dates are `YYYY-MM-DD`. The
+  "service_date": "2026-12-20", "payer_name": "Medicare", "member_id": "0EG4TE5MK73"}
+ ```
+ 
+-`payer_name` and `member_id` are what the card says, and may be empty. "Self pay", "none", "unknown" and the like count as empty. More cards go in `other_cards`, a list of `payer_name` and `member_id`. **Send every card.** Medicare does not say whether the patient has a Medicare supplement, so the second card is the only way to find one. `/v1/checks` always answers `200` with the whole result, finished or not.
++`payer_name` and `member_id` are what the card says, and may be empty. "Self pay", "none", "unknown" and the like count as empty. More cards go in `other_cards`, a list of `payer_name` and `member_id`, with `last_name` and `first_name` when that card has another name than the patient's above. **Send every card.** Medicare does not say whether the patient has a Medicare supplement, so the second card is the only way to find one. `/v1/checks` always answers `200` with the whole result, finished or not.
+ 
+ ## Out
+ 
+diff --git a/coverage/check/check.go b/coverage/check/check.go
+index a36fc36..174df36 100644
+--- a/coverage/check/check.go
++++ b/coverage/check/check.go
+@@ -279,9 +279,10 @@ func (r *run) one(ctx context.Context, k ask) {
+ 	lastCodes := ""
+ 	asked := map[string]bool{}
+ 	unknown := "" // it looked for the person and has nobody
+-	// The patient as another payer has them on file comes before the chart.
++	// The name on this payer's own card comes first, then the patient as another
++	// payer has them on file, then the chart.
+ people:
+-	for _, who := range append(slices.Clone(r.people), r.chart()) {
++	for _, who := range slices.Concat(r.onCards(p), r.people, []person{r.chart()}) {
+ 		for _, search := range p.Searches {
+ 			use, gap, gaps := map[string]string{}, "", 0
+ 			for _, f := range search {
+@@ -600,6 +601,16 @@ func (r *run) onCard(p *Payer) string {
+ 	return ""
+ }
+ 
++// onCards is the patient as the cards of this payer name them.
++func (r *run) onCards(p *Payer) (list []person) {
++	for _, c := range r.q.OtherCards {
++		if r.byName(c.PayerName) == p && c.LastName+c.FirstName != "" {
++			list = append(list, person{cmp.Or(c.LastName, r.q.LastName), cmp.Or(c.FirstName, r.q.FirstName), r.q.BirthDate})
++		}
++	}
++	return list
++}
++
+ func (r *run) isMBI(number string) bool {
+ 	if r.c.Config.Test && strings.HasPrefix(number, "0") { // made-up numbers start with 0, which no real one does
+ 		number = "1" + number[1:]
+@@ -615,7 +626,7 @@ var notKnown = []string{"NA", "UNKNOWN", "UNK", "NOTKNOWN"}
+ 
+ // cards are all cards the patient showed, the first one first.
+ func (r *run) cards() []Card {
+-	list := append([]Card{{r.q.PayerName, r.q.MemberID}}, r.q.OtherCards...)
++	list := append([]Card{{PayerName: r.q.PayerName, MemberID: r.q.MemberID}}, r.q.OtherCards...)
+ 	for i, c := range list {
+ 		if has(noCard, key(c.PayerName)) && r.byName(c.PayerName) == nil {
+ 			list[i].PayerName = ""
+@@ -666,7 +677,7 @@ func (r *run) finish() {
+ 
+ // asked says whether somebody has spoken about insurance: a card, or "self pay".
+ func (r *run) asked() bool {
+-	for _, c := range append([]Card{{r.q.PayerName, r.q.MemberID}}, r.q.OtherCards...) {
++	for _, c := range append([]Card{{PayerName: r.q.PayerName, MemberID: r.q.MemberID}}, r.q.OtherCards...) {
+ 		if k := key(c.PayerName); key(c.MemberID) != "" || k != "" && !has(notKnown, k) {
+ 			return true
+ 		}
+diff --git a/coverage/check/types.go b/coverage/check/types.go
+index bb25af7..c2274eb 100644
+--- a/coverage/check/types.go
++++ b/coverage/check/types.go
+@@ -80,10 +80,13 @@ type Question struct {
+ 	OtherCards  []Card `json:"other_cards,omitempty"` // such as a Medicare supplement
+ }
+ 
+-// Card is one more insurance card.
++// Card is one more insurance card. The name is what stands on it when that is not
++// the patient's name above: one payer may have the name from before a wedding.
+ type Card struct {
+ 	PayerName string `json:"payer_name"`
+ 	MemberID  string `json:"member_id"`
++	LastName  string `json:"last_name,omitempty"`
++	FirstName string `json:"first_name,omitempty"`
+ }
+ 
+ // Cover has the fields the app folder reads, and more after them.
+diff --git a/coverage/serve/serve_test.go b/coverage/serve/serve_test.go
+index 3fb2d6d..5ebe1e0 100644
+--- a/coverage/serve/serve_test.go
++++ b/coverage/serve/serve_test.go
+@@ -281,6 +281,29 @@ func TestSecondCard(t *testing.T) {
+ 	}
+ }
+ 
++// Medicare still has the name from before the wedding, and the supplement the new
++// one. Each card is asked with the name that stands on it.
++func TestNameOnTheCard(t *testing.T) {
++	r := start(t)
++	sup := r.c.Config.Payers[3]
++	sup.PayerID, sup.Name, sup.OtherNames, sup.Kind, sup.OfficeAllyID, sup.AskAs = "SUP", "Pelican Supplement", nil, "medicare_supplement", "T0099", "SUP01"
++	r.c.Config.Payers = append(r.c.Config.Payers, sup)
++	r.house.Policies = append(r.house.Policies, pretend.Policy{Payer: "SUP01", Last: "OAKES", First: "DALE", Birth: "1944-07-15", Sex: "M", Number: "PS55", From: "2026-01-01"})
++	q := ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK71")
++	q.OtherCards = []check.Card{{PayerName: "Pelican Supplement", MemberID: "PS55"}}
++	if got := short(r.check(q)); got != "MCR:0EG4TE5MK71|card_not_found" {
++		t.Error("without the name:", got)
++	}
++	q.OtherCards[0].LastName = "Oakes"
++	if got := short(r.check(q)); got != "MCR:0EG4TE5MK71,SUP:PS55|" {
++		t.Error(got)
++	}
++	q.LastName, q.PayerName, q.MemberID, q.OtherCards = "Oakes", "Pelican Supplement", "PS55", []check.Card{{PayerName: "Medicare", MemberID: "0EG4TE5MK71", LastName: "Pickering"}}
++	if got := short(r.check(q)); got != "SUP:PS55,MCR:0EG4TE5MK71|" {
++		t.Error(got)
++	}
++}
++
+ // A father's card in the son's hand: same name, same number, another man.
+ func TestFatherAndSon(t *testing.T) {
+ 	r := start(t)

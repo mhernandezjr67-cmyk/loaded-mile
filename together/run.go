@@ -334,6 +334,15 @@ func (r *Run) start(name string, env []string, args ...string) {
 	go p.keep()
 }
 
+// self is the program that runs the parts with no program of their own that fits
+// here (part-coverage and so on). With proposals it is built from the code that has them.
+func (r *Run) self(ctx context.Context) (string, error) {
+	if list, _ := filepath.Glob(filepath.Join(r.Repo, "together", "patches", "*.patch")); !r.Patched || len(list) == 0 {
+		return os.Executable()
+	}
+	return r.build(ctx, "parts", "together", ".")
+}
+
 // Start builds every part, connects them, and waits until all of them answer.
 func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	r = &Run{Plan: p, DSN: map[string]string{}, Parts: map[string]*part{}, Desk: map[string]int{}, Calls: map[string]int{}}
@@ -362,7 +371,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	self, err := os.Executable()
+	self, err := r.self(ctx)
 	if err != nil {
 		return r, err
 	}
@@ -852,9 +861,8 @@ func (r *Run) desk(agencies []string) (n int, err error) {
 	return n, nil
 }
 
-// hide keeps questions about coverage away from the people of app/world. They know
+// hide keeps the clerk's questions away from the people of app/world. They know
 // nothing of the real coverage part, and say "never signed up for Medicare" to all.
-// Those questions are the clerk's.
 func (r *Run) hide() error {
 	r.App = r.World.At.App
 	u, err := url.Parse(r.App)
@@ -883,8 +891,9 @@ func (r *Run) hide() error {
 		list = slices.DeleteFunc(list, func(x json.RawMessage) bool {
 			var k struct {
 				Code string `json:"code"`
+				Why  string `json:"why"`
 			}
-			return json.Unmarshal(x, &k) == nil && k.Code == "coverage_refused"
+			return json.Unmarshal(x, &k) == nil && (k.Code == "coverage_refused" || k.Code == "missing_facts" && strings.Contains(k.Why, "Part A"))
 		})
 		if all["work"], err = json.Marshal(list); err != nil {
 			return err
@@ -950,17 +959,27 @@ func (r *Run) clerk(agencies []string) (n int, err error) {
 
 // card is what the patient says on the telephone about one insurance.
 func (r *Run) card(t *world.Truth, p parts.CoverProblem) map[string]any {
-	for _, c := range t.Covers {
+	for i, c := range t.Covers {
 		x := r.Front.payer(t.Agency, c.OA)
 		if x == nil || x.PayerID != p.PayerID || c.Ended { // two payers that disagree are nobody's card, and an insurance that ended is none
 			continue
 		}
-		last := c.Name
-		if last == "" {
-			last = t.Person.Last
+		last, number := t.Person.Last, c.Number // what the payer has on file today; it hears of a new name or number later
+		var file parts.Coverage
+		if err := post(r.Front.world+"/eligibility", parts.CoverageQuestion{AgencyID: t.Agency, TripID: t.TripID, MemberID: t.Covers[0].Number}, &file); err != nil {
+			r.Say("nobody picked up the telephone: %v", err)
+		}
+		for _, f := range file.Covers {
+			if f.OfficeAllyID == c.OA {
+				last, number = f.LastName, f.MemberID
+			}
 		}
 		r.Desk["the patient read the card out, "+p.Code]++
-		return map[string]any{"action": "new_card", "words": "Called the patient and read the card together.", "fields": map[string]string{"payer_name": x.Name, "member_id": c.Number, "last_name": last}}
+		card := map[string]string{"payer_name": x.Name, "member_id": number, "last_name": last}
+		if i > 0 {
+			card["another"] = "yes"
+		}
+		return map[string]any{"action": "new_card", "words": "Called the patient and read the card together.", "fields": card}
 	}
 	r.Desk["the patient has no such insurance, "+p.PayerID+" "+p.Code]++
 	return map[string]any{"action": "no_such_insurance", "words": "The patient says there is no such insurance.", "fields": map[string]string{"problem_id": p.ProblemID}}
