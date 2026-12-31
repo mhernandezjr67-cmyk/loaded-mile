@@ -327,9 +327,15 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	mailroom, err := r.build(ctx, "mailroom", "mailroom", ".")
-	if err != nil {
-		return r, err
+	mailroom := ""
+	_, e1 := exec.LookPath("tesseract")
+	_, e2 := exec.LookPath("pdftoppm")
+	if e1 == nil && e2 == nil {
+		if mailroom, err = r.build(ctx, "mailroom", "mailroom", "."); err != nil {
+			return r, err
+		}
+	} else {
+		r.Say("Tesseract or Poppler is not on this computer, so papers skip the mailroom")
 	}
 	r.Papers = newMailDesk(mailroom, filepath.Join(r.Dir, "mailroom"), out.MailDir, r.World, p.Helping)
 	clients, err := r.build(ctx, "clients", "clients", "./cmd/clients")
@@ -348,7 +354,10 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	r.Papers.office = r.Office
 	// The two changes to what app is told: its outside is the real gateway, and its
 	// papers come out of the real mailroom.
-	out.Outside, out.MailDir = frontAt, r.Papers.out()
+	out.Outside = frontAt
+	if mailroom != "" {
+		out.MailDir = r.Papers.out()
+	}
 	if r.World.At, err = prove.Sites(at); err != nil {
 		return r, err
 	}

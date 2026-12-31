@@ -51,6 +51,19 @@ func run(ctx context.Context, args []string) error {
 	return fmt.Errorf("there is no command %q", args[0])
 }
 
+// helpers are the things a real part does not do yet (FOUND.md).
+const helpers = "second_card,authorization,signature_form"
+
+func helping(list string) map[string]bool {
+	out := map[string]bool{}
+	for _, h := range strings.Split(list, ",") {
+		if h != "" {
+			out[h] = true
+		}
+	}
+	return out
+}
+
 func proveIt(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("prove", flag.ContinueOnError)
 	p := Plan{Say: func(f string, a ...any) { fmt.Printf(f+"\n", a...) }}
@@ -62,7 +75,7 @@ func proveIt(ctx context.Context, args []string) error {
 	fs.Float64Var(&p.Chaos, "chaos", 0, "app's own chance of dying at each of its worst moments")
 	fs.DurationVar(&p.KillEvery, "kill-every", 0, "about how often one of the parts is killed; 0 for never")
 	fs.BoolVar(&p.Patched, "patched", false, "with our proposals for faults that wait for their owners")
-	help := fs.String("help-with", "second_card,authorization,signature_form", "facts the made-up world adds because no part can find them out yet")
+	help := fs.String("help-with", helpers, "facts the made-up world adds because no part can find them out yet")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -72,12 +85,12 @@ func proveIt(ctx context.Context, args []string) error {
 	if l, err := os.ReadDir(p.Dir); err == nil && len(l) > 0 {
 		return fmt.Errorf("%s is not empty", p.Dir)
 	}
-	p.Helping = map[string]bool{}
-	for _, h := range strings.Split(*help, ",") {
-		if h != "" {
-			p.Helping[h] = true
-		}
-	}
+	p.Helping = helping(*help)
+	return play(ctx, p)
+}
+
+// play runs a whole season and then looks at what every part wrote down.
+func play(ctx context.Context, p Plan) error {
 	r, err := Start(ctx, p)
 	if r != nil {
 		defer r.Close()

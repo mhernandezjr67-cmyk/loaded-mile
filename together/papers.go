@@ -63,6 +63,9 @@ type bookTrip struct {
 // day scans what came today and lets the mailroom read it. trips is app's list
 // of trips, because the mailroom only knows the trips somebody tells it.
 func (m *mailDesk) day(ctx context.Context, today string, trips func() ([]bookTrip, error)) error {
+	if m.bin == "" {
+		return nil
+	}
 	list, err := filepath.Glob(filepath.Join(m.from, "clear", "*.json"))
 	if err != nil {
 		return err
