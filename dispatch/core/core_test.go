@@ -389,6 +389,17 @@ func TestPastShifts(t *testing.T) {
 	if list, err = w.Shifts(w.ctx, "AGY-OTHER", "2027-01-01", "2027-03-01"); err != nil || len(list) != 0 {
 		t.Error(list, err)
 	}
+	w.sql(`UPDATE staff SET cert_expires='2027-05-01' WHERE staff_id='E1'`)
+	w.sql(`UPDATE staff SET active=false WHERE staff_id='E2'`)
+	staff, err := w.Staff(w.ctx, ag)
+	w.ok(err)
+	seen := map[string]Member{}
+	for _, m := range staff {
+		seen[m.StaffID] = m
+	}
+	if m := seen["E1"]; m.Cert != "EMT" || m.Until == nil || *m.Until != "2027-05-01" || seen["E2"].Name != "" || seen[dsp].Role != "dispatcher" {
+		t.Errorf("%+v", staff)
+	}
 	_, err = w.Shifts(w.ctx, ag, "2027-03-02", "2027-03-01")
 	w.refuse(err, "bad_range")
 }

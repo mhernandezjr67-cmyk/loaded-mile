@@ -238,6 +238,10 @@ func Handler(s *core.Service) http.Handler {
 		q := r.URL.Query()
 		return s.Billing(r.Context(), id, q.Get("from"), q.Get("to"))
 	})
+	on("GET "+a+"/staff", func(r *http.Request, id, _ string) (any, error) {
+		list, err := s.Staff(r.Context(), id)
+		return map[string]any{"agency_id": id, "staff": list}, err
+	})
 	on("GET "+a+"/shifts", func(r *http.Request, id, _ string) (any, error) {
 		q := r.URL.Query()
 		list, err := s.Shifts(r.Context(), id, q.Get("from"), q.Get("to"))

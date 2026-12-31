@@ -209,6 +209,24 @@ func (s *Service) SetAutopilot(ctx context.Context, agencyID, dispatcher string,
 	})
 }
 
+// Member is one of the staff, for planning.
+type Member struct {
+	StaffID string  `json:"staff_id" db:"staff_id"`
+	Name    string  `json:"name" db:"name"`
+	Role    string  `json:"role" db:"role"`
+	Cert    string  `json:"cert" db:"cert"`
+	Until   *string `json:"cert_expires" db:"cert_expires"`
+}
+
+// Staff lists everybody who works here now.
+func (s *Service) Staff(ctx context.Context, agencyID string) (list []Member, err error) {
+	err = s.run(ctx, agencyID, false, func(o *op) error {
+		list, err = collect[Member](o, `SELECT staff_id, name, role, cert, cert_expires::text AS cert_expires FROM staff WHERE agency_id=$1 AND active ORDER BY name, staff_id`, o.AgencyID)
+		return err
+	})
+	return
+}
+
 // ShiftSeen is a shift of any time, also a past one.
 type ShiftSeen struct {
 	ShiftID     string    `json:"shift_id" db:"shift_id"`
