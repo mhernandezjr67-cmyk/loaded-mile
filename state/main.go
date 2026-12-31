@@ -172,9 +172,11 @@ func serve(ctx context.Context, args []string) error {
 	if err := s.Meet(ctx); err != nil {
 		log.Print(err)
 	}
+	// Whatever ends the program, such as an address that is taken, ends the work too.
+	ctx, stop := context.WithCancel(ctx)
 	worked := make(chan struct{})
 	go func() { defer close(worked); s.Run(ctx, *every) }()
-	defer func() { <-worked }()
+	defer func() { stop(); <-worked }()
 	return listen(ctx, *addr, s.Handler(), "state reporting")
 }
 
