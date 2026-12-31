@@ -1,0 +1,14 @@
+{{define "title"}}{{t .L "payall.title"}}{{end}}
+{{define "main"}}{{$l := .L}}
+<h1>{{t .L "payall.title"}}</h1>
+{{if le .V.All 0}}<p>{{t .L "err.nothing_owed"}}</p>{{else}}
+<p>{{t .L "payall.lead"}}</p><p class="note">{{t .L "pay.note"}}</p>
+<table>{{if and (not .V.A.Paused) (gt .V.A.Balance 0)}}<tr><th scope="row">{{day .L .V.A.ServiceDate}}<br><span class="quiet">{{.V.A.TripID}}</span></th><td>{{money .V.A.Balance}}</td></tr>{{end}}
+{{range .V.Others}}{{if and (not .Paused) (gt .Cents 0)}}<tr><th scope="row">{{day $l .ServiceDate}}<br><span class="quiet">{{.TripID}}</span></th><td>{{money .Cents}}</td></tr>{{end}}{{end}}
+<tr class="sum"><th scope="row">{{t .L "cover.total"}}</th><td>{{money .V.All}}</td></tr></table>
+<form method="post"><input type="hidden" name="once" value="{{.Once}}"><input type="hidden" name="total" value="{{plain .V.All}}">
+<fieldset><legend>{{t .L "pay.card"}}</legend>
+<label class="pick"><input type="radio" name="card" value="test_ok" checked>{{t .L "pay.ok"}}</label>
+<label class="pick"><input type="radio" name="card" value="test_declined">{{t .L "pay.no"}}</label></fieldset>
+<button>{{t .L "payall.go" (money .V.All)}}</button></form>{{end}}
+{{end}}

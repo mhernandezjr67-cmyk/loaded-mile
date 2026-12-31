@@ -250,7 +250,7 @@ CREATE TABLE IF NOT EXISTS messages (
   channel text NOT NULL CHECK (channel IN ('mail','email','text')),
   language text NOT NULL, send_to text NOT NULL, subject text NOT NULL, body text NOT NULL,
   once_key text NOT NULL,            -- the same notice can never be made twice
-  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','test_sent','cancelled')),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','test_sent','cancelled','merged')), -- merged: another one told the person
   created_on date NOT NULL, created_at timestamptz NOT NULL, sent_at timestamptz,
   FOREIGN KEY (agency_id, trip_id) REFERENCES accounts,
   UNIQUE (agency_id, once_key)
@@ -276,6 +276,22 @@ CREATE TABLE IF NOT EXISTS audit_log (
   who text NOT NULL, action text NOT NULL, detail jsonb NOT NULL
 );
 CREATE INDEX IF NOT EXISTS audit_trip ON audit_log (agency_id, trip_id);
+
+-- One envelope for all the statements that go to one person on one day.
+CREATE TABLE IF NOT EXISTS envelopes (
+  envelope_id text PRIMARY KEY,
+  agency_id text NOT NULL REFERENCES agencies,
+  cover text NOT NULL,               -- its first page
+  bills int NOT NULL CHECK (bills > 1),
+  made_at timestamptz NOT NULL
+);
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS envelope_id text REFERENCES envelopes;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'messages'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%merged%') THEN
+    ALTER TABLE messages DROP CONSTRAINT IF EXISTS messages_status_check;
+    ALTER TABLE messages ADD CONSTRAINT messages_status_check CHECK (status IN ('queued','test_sent','cancelled','merged'));
+  END IF;
+END $$;
 
 -- Nobody edits the audit log or the ledger, not even the table owner.
 CREATE OR REPLACE FUNCTION refuse_change() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -326,7 +342,7 @@ CREATE TRIGGER approved BEFORE INSERT ON ledger FOR EACH ROW EXECUTE FUNCTION ne
 -- Each agency sees only its own rows.
 DO $$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['accounts','intake','ledger','pauses','requests','plans','installments',
-                           'approvals','messages','outbox','audit_log','photos'] LOOP
+                           'approvals','messages','outbox','audit_log','photos','envelopes'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS own_agency ON %I', t);

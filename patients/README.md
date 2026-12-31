@@ -66,12 +66,12 @@ One agency with 100,900 bills and 440,000 letters, on a small two-processor mach
 | A busy day: 9,042 statements and 7,512 notices, 34,587 messages in all | 143 s | 31 s |
 | Looking again, every minute, with nothing left to do | 13 s | 0.3 s |
 
-Exactly the same messages went out before and after. To measure again, on the database a crash test left behind: `DATABASE_URL=... go run ./speedtest -copies 750`, then with `-from` and a day when bills are due.
+Exactly the same messages went out before and after. Measured again on 2026-12-31, with one envelope for a person's bills and a square code on every letter: 14,558 statements, 32,630 messages in all, in 43 s. To measure again, on the database a crash test left behind: `DATABASE_URL=... go run ./speedtest -copies 750`, then with `-from` and a day when bills are due.
 
 ## How a bill moves
 
 1. A balance arrives. The rules decide: `bill`, `hold`, `do_not_bill` or `review`.
-2. A statement goes out that day, then every 30 days, four in all. It goes by mail, plus email and text if the patient agreed. A reminder goes by email and text a week before each due date.
+2. A statement goes out that day, or with the person's [next envelope](#many-trips-one-envelope), then every 30 days, four in all. It goes by mail, plus email and text if the patient agreed. A reminder goes by email and text a week before each due date.
 3. After the fourth is past due, and at least 120 days after the first, the worker asks a person whether to send the bill to collections. It never does so alone. If the approver says no, the statements start over a month later, and it asks again after that round. To stop for good, write the bill off.
 4. The patient can pay, add insurance, start a plan, ask for help, dispute it, or tell us about a bankruptcy or a death at any point.
 
@@ -102,9 +102,20 @@ Staff work at `/staff`. The list shows what waits, by kind. When a patient phone
 - **Find** the patient by name, phone number, trip, claim, or the code on the bill.
 - **Enter what the patient says:** insurance, a payment plan, a request for help, a dispute, or how to reach them. It does the same as on the website, and the log shows who typed it. Payments stay on the website, so nobody reads a card number over the phone.
 - **Mail the bill again,** once a day at most. A copy changes no dates and does not count as a statement.
-- **Change the address,** for all of that person's bills here. It stands until the sender has a new address too. On the website a patient can change it only for the bill they signed in to.
+- **Change the address,** for all of that person's bills here. It stands until the sender has a new address too. On the website a patient changes it for the bills they see there.
 - **Record a letter that came back.** It holds the person's bills to that address, because time should not run against someone who saw no bill.
 - **Write a note.** Notes are part of the audit log, so nobody can change them, and the patient does not see them.
+
+## Many trips, one envelope
+
+Someone on dialysis rides three times a week. Each ride keeps a bill of its own, with its own pauses and its own last statement, but they reach the person together:
+
+- **Statements for one person that go out on one day share an envelope.** Its first page lists every bill inside and adds them up. Somebody with 78 rides in half a year gets 7 envelopes, not 78 first letters and all that follow.
+- **A new bill waits for the person's next envelope,** 30 days at most (the days between statements), and only once. It does not wait when the trip is more than 240 days old, or when somebody billed the patient before.
+- **One email or text says it for all of them.** The others are marked `merged`.
+- **On the website the person sees all these bills,** opens any of them without signing in again, and can pay all at once. Then the whole total is taken or nothing. Bills on hold are left out. If the total has changed since the page was opened, nothing is taken.
+
+Bills belong together when the name, the date of birth, the mailing address, and the parent or estate are all the same. A name and birth date alone are not enough. When someone has died, the website shows no other bills.
 
 ## Photos from a phone
 

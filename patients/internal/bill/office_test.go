@@ -76,9 +76,10 @@ func TestReturnedMailAndNewAddress(t *testing.T) {
 	w.wants(w.SetAddress(w.ctx, w.agency, "T1", Address{"9 New Road", "", "Pecan", "Texas", "75001"}, true), "need_address")
 	w.wants(w.SetAddress(w.ctx, w.agency, "T1", Address{"9 New Road", "", "Pecan", "tx", "7500"}, true), "need_address")
 	w.wants(w.SetAddress(w.ctx, w.agency, "T1", Address{"9 New Road", "", "Pecan", "TE", "75001"}, true), "need_address")
-	// The patient, on the website, moves only the bill they signed in to.
+	// The patient, on the website, moves the bills they see there: those that went to
+	// the same address.
 	w.ok(w.SetAddress(w.ctx, w.agency, "T1", Address{" 9  New Road ", "", "Pecan", "tx", "75001"}, false))
-	if a, b := w.see("T1"), w.see("T2"); a.Address != newHome || a.Paused() || b.Address != old || !b.Paused() {
+	if a, b := w.see("T1"), w.see("T2"); a.Address != newHome || a.Paused() || b.Address != newHome || b.Paused() || w.see("T3").Address == newHome {
 		t.Fatalf("%+v %v, %+v %v", a.Address, a.Paused(), b.Address, b.Paused())
 	}
 	// Staff move them all.
@@ -86,8 +87,8 @@ func TestReturnedMailAndNewAddress(t *testing.T) {
 	if b := w.see("T2"); b.Address != newHome || b.Paused() || b.NextStatement == nil {
 		t.Fatalf("%+v", b)
 	}
-	if n := w.count(`SELECT count(*) FROM audit_log WHERE agency_id=$1 AND action='address.changed' AND who='` + w.biller.ID + `'`); n != 3 {
-		t.Errorf("the log names the staff member %d times, want 3", n) // T2, T3 and T5
+	if n := w.count(`SELECT count(*) FROM audit_log WHERE agency_id=$1 AND action='address.changed' AND who='` + w.biller.ID + `'`); n != 1 {
+		t.Errorf("the log names the staff member %d times, want 1", n) // T3; the patient moved the others
 	}
 
 	// The sender does not know yet, and sends the old address again.

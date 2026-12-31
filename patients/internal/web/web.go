@@ -88,7 +88,7 @@ func New(s *bill.Service) http.Handler {
 		"cents":  func(v any) string { f, _ := v.(float64); return bill.Dollars(int64(f)) },
 	}
 	for name, layout := range map[string]string{"signin": "layout", "bill": "layout", "pay": "layout", "insurance": "layout", "plan": "layout",
-		"help": "layout", "dispute": "layout", "tell": "layout", "contact": "layout", "address": "layout", "rights": "layout", "photo": "layout",
+		"help": "layout", "dispute": "layout", "tell": "layout", "contact": "layout", "address": "layout", "rights": "layout", "photo": "layout", "payall": "layout",
 		"staff_signin": "staff_layout", "staff_work": "staff_layout", "staff_find": "staff_layout", "staff_trip": "staff_layout",
 		"staff_settings": "staff_layout", "staff_message": "staff_layout", "staff_agency": "staff_layout", "staff_join": "staff_layout"} {
 		w.pages[name] = template.Must(template.New(layout+".html").Funcs(funcs).ParseFS(files, "templates/"+layout+".html", "templates/"+name+".html"))
@@ -102,10 +102,11 @@ func New(s *bill.Service) http.Handler {
 	m.HandleFunc("GET /bill", w.patient(w.show("bill")))
 	m.HandleFunc("GET /bill/letter/{id}", w.patient(w.letter))
 	for name, post := range map[string]patientFunc{"pay": w.pay, "insurance": w.insurance, "plan": w.plan, "help": w.help,
-		"dispute": w.dispute, "tell": w.tell, "contact": w.contact, "address": w.address} {
+		"dispute": w.dispute, "tell": w.tell, "contact": w.contact, "address": w.address, "payall": w.payAll} {
 		m.HandleFunc("GET /bill/"+name, w.patient(w.show(name)))
 		m.HandleFunc("POST /bill/"+name, w.patient(post))
 	}
+	m.HandleFunc("POST /bill/open", w.patient(w.open))
 	m.HandleFunc("GET /bill/photo", w.patient(func(rw http.ResponseWriter, r *http.Request, v visit) { w.photoPage(rw, r, v, 200, "") }))
 	m.HandleFunc("POST /bill/photo", w.patient(w.photo))
 	w.staffRoutes(m)
@@ -269,7 +270,7 @@ func (w *Server) show(name string) patientFunc {
 }
 
 var doneKeys = map[string]string{"insurance": "ins.done", "plan": "plan.done", "help": "help.done", "dispute": "dis.done",
-	"tell": "tell.done", "contact": "con.done", "address": "adr.done", "photo": "photo.done", "pay": "pay.done"}
+	"tell": "tell.done", "contact": "con.done", "address": "adr.done", "photo": "photo.done", "payall": "pay.done", "pay": "pay.done"}
 
 func (w *Server) showWith(rw http.ResponseWriter, r *http.Request, v visit, name string, status int, errKey string) {
 	view, err := w.S.View(r.Context(), v.agency, v.trip)
@@ -318,6 +319,26 @@ func (w *Server) pay(rw http.ResponseWriter, r *http.Request, v visit) {
 		c = -1
 	}
 	w.finish(rw, r, v, "pay", w.S.Pay(r.Context(), v.agency, v.trip, c, r.FormValue("card"), r.FormValue("once")))
+}
+
+func (w *Server) payAll(rw http.ResponseWriter, r *http.Request, v visit) {
+	c, ok := Cents(r.FormValue("total"))
+	if !ok {
+		c = -1
+	}
+	w.finish(rw, r, v, "payall", w.S.PayAll(r.Context(), v.agency, v.trip, c, r.FormValue("card"), r.FormValue("once")))
+}
+
+// open shows another bill of the same person.
+func (w *Server) open(rw http.ResponseWriter, r *http.Request, v visit) {
+	token, err := w.S.OpenOther(r.Context(), v.agency, v.trip, r.FormValue("trip"), cookie(r, "bill"))
+	if err == nil {
+		w.setCookie(rw, "bill", token, "/", 12*time.Hour)
+	} else if status, _ := problem(err); status != http.StatusNotFound {
+		w.fail(rw, r, err)
+		return
+	}
+	http.Redirect(rw, r, "/bill", http.StatusSeeOther)
 }
 
 func (w *Server) insurance(rw http.ResponseWriter, r *http.Request, v visit) {

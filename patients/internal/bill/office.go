@@ -2,6 +2,7 @@ package bill
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -140,8 +141,8 @@ func (t *Tx) withPerson(a *Account, f func(*Account) error) error {
 
 // SetAddress saves a new mailing address. A bill that waited for a good address
 // goes on. An estate keeps its own address. With everywhere it covers all the
-// person's bills at the agency. That is for staff only: a patient signs in to one
-// bill, and may not send the letters of another one somewhere else.
+// person's bills at the agency, also those at another address. That is for staff only: a
+// patient changes the bills that they see together on the website.
 func (s *Service) SetAddress(ctx context.Context, agencyID, trip string, addr Address, everywhere bool) error {
 	if err := addr.check(); err != nil {
 		return err
@@ -168,7 +169,23 @@ func (s *Service) SetAddress(ctx context.Context, agencyID, trip string, addr Ad
 			return t.addressIsGood(a)
 		}
 		if !everywhere {
-			return change(a)
+			mine, err := t.together(a)
+			if err != nil {
+				return err
+			}
+			if err := change(a); err != nil {
+				return err
+			}
+			for _, id := range mine {
+				o, err := t.Account(id)
+				if err != nil {
+					return err
+				}
+				if err := errors.Join(change(o), t.settle(o)); err != nil {
+					return err
+				}
+			}
+			return nil
 		}
 		return t.withPerson(a, change)
 	})

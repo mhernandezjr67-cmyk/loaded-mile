@@ -302,20 +302,12 @@ const (
 
 // Pay takes a test payment. The same onceKey never charges twice.
 func (s *Service) Pay(ctx context.Context, agencyID, trip string, cents int64, token, onceKey string) error {
-	if !idPattern.MatchString(onceKey) {
-		return bad("bad_id", "Go back and try again.")
-	}
-	if token != TestCardOK && token != TestCardDeclined {
-		return bad("test_only", "Only test payments are turned on.")
+	if err := goodPayment(token, onceKey); err != nil {
+		return err
 	}
 	return s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error {
-		key := "payment:" + trip + ":" + onceKey
-		var n int
-		if err := t.QueryRow(ctx, "SELECT count(*) FROM ledger WHERE agency_id=$1 AND once_key=$2", agencyID, key).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			return nil // a double tap or a reload
+		if done, err := t.paidWith(trip, onceKey); err != nil || done {
+			return err // a double tap or a reload
 		}
 		if err := payable(a); err != nil {
 			return err
@@ -324,34 +316,61 @@ func (s *Service) Pay(ctx context.Context, agencyID, trip string, cents int64, t
 			return bad("bad_amount", "Enter an amount up to what you owe.")
 		}
 		if token == TestCardDeclined {
-			return &Problem{402, "declined", "The card was declined. You were not charged."}
+			return errDeclined
 		}
-		if err := t.exec(`INSERT INTO ledger (agency_id, trip_id, kind, amount_cents, once_key, note, created_at) VALUES ($1,$2,'payment',$3,$4,'test payment',$5)`,
-			agencyID, trip, -cents, key, t.Now); err != nil {
-			return err
-		}
-		if a.Plan != nil { // oldest payment first
-			left := cents
-			for _, i := range a.Plan.Items {
-				if put := min(left, i.Left()); put > 0 {
-					if err := t.exec("UPDATE installments SET paid_cents = paid_cents + $3 WHERE plan_id=$1 AND number=$2", a.Plan.ID, i.Number, put); err != nil {
-						return err
-					}
-					left -= put
+		return t.post(a, cents, onceKey)
+	})
+}
+
+var errDeclined = &Problem{402, "declined", "The card was declined. You were not charged."}
+
+func goodPayment(token, onceKey string) error {
+	if !idPattern.MatchString(onceKey) {
+		return bad("bad_id", "Go back and try again.")
+	}
+	if token != TestCardOK && token != TestCardDeclined {
+		return bad("test_only", "Only test payments are turned on.")
+	}
+	return nil
+}
+
+func paymentKey(trip, onceKey string) string { return "payment:" + trip + ":" + onceKey }
+
+func (t *Tx) paidWith(trip, onceKey string) (done bool, err error) {
+	err = t.QueryRow(t.ctx, `SELECT EXISTS (SELECT 1 FROM ledger WHERE agency_id=$1 AND once_key=$2)
+		OR EXISTS (SELECT 1 FROM audit_log WHERE agency_id=$1 AND trip_id=$3 AND action='payment.others' AND detail->>'once'=$4)`,
+		t.Agency.ID, paymentKey(trip, onceKey), trip, onceKey).Scan(&done)
+	return
+}
+
+// post writes down a payment that went through.
+func (t *Tx) post(a *Account, cents int64, onceKey string) error {
+	key := paymentKey(a.TripID, onceKey)
+	if err := t.exec(`INSERT INTO ledger (agency_id, trip_id, kind, amount_cents, once_key, note, created_at) VALUES ($1,$2,'payment',$3,$4,'test payment',$5)`,
+		t.Agency.ID, a.TripID, -cents, key, t.Now); err != nil {
+		return err
+	}
+	if a.Plan != nil { // oldest payment first
+		left := cents
+		for _, i := range a.Plan.Items {
+			if put := min(left, i.Left()); put > 0 {
+				if err := t.exec("UPDATE installments SET paid_cents = paid_cents + $3 WHERE plan_id=$1 AND number=$2", a.Plan.ID, i.Number, put); err != nil {
+					return err
 				}
+				left -= put
 			}
 		}
-		if _, err := t.emit(a, "payment.posted", map[string]any{"amount_cents": cents, "test": true}); err != nil {
-			return err
-		}
-		if err := t.audit(trip, t.by(), "payment.posted", map[string]any{"amount_cents": cents}); err != nil {
-			return err
-		}
-		if err := t.refresh(a); err != nil {
-			return err
-		}
-		return t.send(a, "receipt", key, "receipt", map[string]any{"Paid": cents})
-	})
+	}
+	if _, err := t.emit(a, "payment.posted", map[string]any{"amount_cents": cents, "test": true}); err != nil {
+		return err
+	}
+	if err := t.audit(a.TripID, t.by(), "payment.posted", map[string]any{"amount_cents": cents}); err != nil {
+		return err
+	}
+	if err := t.refresh(a); err != nil {
+		return err
+	}
+	return t.send(a, "receipt", key, "receipt", map[string]any{"Paid": cents})
 }
 
 // SetContact saves how the patient wants to hear from us. Mail always stays on.

@@ -363,6 +363,7 @@ type History struct {
 		Outcome            *string
 	}
 	Messages []Message
+	Others   []OneOf
 	Photos   []struct {
 		ID, Request string
 		At          time.Time
@@ -391,6 +392,9 @@ func (s *Service) History(ctx context.Context, agencyID, trip string) (h History
 			return err
 		}
 		if err := collect(t, &h.Pauses, `SELECT reason, detail, opened_by, opened_on, closed_on, outcome FROM pauses WHERE agency_id=$1 AND trip_id=$2 ORDER BY opened_on, pause_id`, agencyID, trip); err != nil {
+			return err
+		}
+		if h.Others, err = t.others(h.Account); err != nil {
 			return err
 		}
 		if h.Messages, err = t.messages(trip); err != nil {

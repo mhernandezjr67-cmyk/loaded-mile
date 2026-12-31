@@ -7,14 +7,14 @@ h1{font-size:20pt;line-height:1.2;margin:1.5rem 0 .5rem}h2{font-size:14pt;margin
 .to{margin:2rem 0}.to div:first-child{font-weight:700}
 .owe{border:2px solid #0b48a0;border-radius:8px;padding:1rem;margin:1rem 0;display:flex;flex-wrap:wrap;gap:.5rem 2.5rem}
 .owe b{display:block;font-size:20pt;line-height:1.2}
-table{width:100%;border-collapse:collapse}td,th{padding:.35rem 0;border-bottom:1px solid #dddfe0;text-align:left;font-weight:400;vertical-align:top}
+table{break-inside:auto;width:100%;border-collapse:collapse}tr{break-inside:avoid}td,th{padding:.35rem 0;border-bottom:1px solid #dddfe0;text-align:left;font-weight:400;vertical-align:top}
 td:last-child{text-align:right;white-space:nowrap;padding-left:1rem}tr.sum th,tr.sum td{font-weight:700;border:0}
 li{margin:.3rem 0}.ask{background:#e8effa;border-radius:8px;padding:.75rem 1rem}.final{border-left:4px solid #b93a08;padding-left:1rem}.go{display:flex;gap:1.25rem;align-items:center;break-inside:avoid;margin:1.5rem 0}.go p{margin:0}.go svg{width:1.3in;height:1.3in;flex:none}.code{font-size:16pt;font-weight:700;letter-spacing:.06em}
 @media print{body{padding:0}@page{margin:.75in}}
 </style></head><body>
 <header><strong>{{.Agency.Name}}</strong><br>{{range lines .Agency.Address}}{{.}}<br>{{end}}{{.Agency.Phone}}</header>
 <div class="to"><div>{{.To}}</div>{{range lines .A.Address.String}}<div>{{.}}</div>{{end}}</div>
-<p>{{t .L "letter.date" (day .L .Today)}}<br>{{t .L "bill.for" .A.PatientName}}<br>{{t .L "bill.number" .A.TripID}}<br>{{t .L "bill.trip" (day .L .A.ServiceDate)}}</p>
+<p>{{t .L "letter.date" (day .L .Today)}}<br>{{t .L "bill.for" .A.PatientName}}{{if ne .Page "cover"}}<br>{{t .L "bill.number" .A.TripID}}<br>{{t .L "bill.trip" (day .L .A.ServiceDate)}}{{end}}</p>
 <h1>{{t .L (printf "letter.subject.%s" .Page)}}</h1>
 {{if eq .Page "statement"}}
 {{if .Final}}<p class="final">{{t .L "letter.final"}}</p>{{end}}
@@ -26,6 +26,11 @@ li{margin:.3rem 0}.ask{background:#e8effa;border-radius:8px;padding:.75rem 1rem}
 {{range .A.Math}}<tr{{if .Sum}} class="sum"{{end}}><th scope="row">{{t $l .Key}}</th><td>{{money .Cents}}</td></tr>{{end}}</table>
 <h2>{{t .L "letter.choices"}}</h2>
 <ul><li>{{t .L "letter.c1"}}</li><li>{{t .L "letter.c2"}}</li><li>{{t .L "letter.c3"}}</li><li>{{t .L "letter.c4"}}</li><li>{{t .L "letter.c5"}}</li></ul>
+{{else if eq .Page "cover"}}<p>{{t .L "cover.lead" (len .Bills)}}</p>
+<div class="owe"><div>{{t .L "cover.total"}}<b>{{money .Total}}</b></div></div>
+<table>{{$l := .L}}{{range .Bills}}<tr><th scope="row">{{t $l "bill.trip" (day $l .ServiceDate)}}<br>{{t $l "bill.number" .TripID}}{{with .DueOn}}<br>{{t $l "letter.due"}} {{day $l .}}{{end}}</th><td>{{money .Cents}}</td></tr>{{end}}
+<tr class="sum"><th scope="row">{{t .L "cover.total"}}</th><td>{{money .Total}}</td></tr></table>
+<p>{{t .L "cover.each"}}</p>
 {{else if eq .Page "plan_due"}}<p>{{t .L "letter.plan_due" .Number .Of (money .Left) (day .L .Due)}}</p>
 {{else if eq .Page "plan_late"}}<p>{{t .L "letter.plan_late" .Number .Of (money .Left) (day .L .Due)}}</p>
 {{else}}{{if eq .Page "helped"}}<p>{{t .L "letter.helped" (money .Off)}}</p>{{else}}<p>{{t .L "letter.answer"}}</p>{{end}}

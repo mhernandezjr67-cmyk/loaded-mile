@@ -36,8 +36,10 @@ type person struct {
 	code, birth  string
 	step         int
 	once         string
-	event        string // the refile event we answered
-	paid         int64  // what we know was taken
+	event        string    // the refile event we answered
+	paid         int64     // what we know was taken
+	group        []*person // the same patient's other trips and this one
+	each         []int64   // what a payment of all bills in doubt takes from each
 	ended        bool
 }
 
@@ -57,7 +59,48 @@ type town struct {
 	asker, decider bill.Staff
 	people         map[string]*person
 	order          []*person
+	count          map[string]int             // trips so far at each agency
+	last           map[string]map[string]seen // every account in this round
+	houses         map[string][]*person       // the last patient with many trips
 }
+
+// household is how many trips one patient has, for every third six at an agency.
+const household = 6
+
+var allAtOnce = &kind{"pays all their bills at once", 0, "paid", true, nil, func(t *town, p *person, _ seen) {
+	if p != p.group[0] {
+		return // the first one pays for all
+	}
+	if p.once == "" {
+		p.each = nil
+		for _, m := range p.group {
+			a, here := t.last[p.agency][m.trip]
+			if !here || a.sent == 0 || a.balance <= 0 || len(a.pauses) > 0 {
+				return
+			}
+			p.each = append(p.each, a.balance)
+		}
+		p.once = fmt.Sprintf("all-%d-%d", p.step, rand.IntN(1e9))
+	}
+	total := int64(0)
+	for _, c := range p.each {
+		total += c
+	}
+	v := url.Values{"total": {money(total)}, "card": {bill.TestCardOK}, "once": {p.once}}
+	done, sure := p.form("payall", v)
+	if done && rand.IntN(2) == 0 {
+		p.form("payall", v) // a double tap
+	}
+	if sure {
+		p.once = ""
+		if done {
+			for i, m := range p.group {
+				m.paid += p.each[i]
+			}
+			p.step++
+		}
+	}
+}}
 
 func money(c int64) string { return fmt.Sprintf("%d.%02d", c/100, c%100) }
 
@@ -314,6 +357,15 @@ func (t *town) add(agency string, i int) {
 			}
 		}
 	}
+	n := t.count[agency]
+	t.count[agency]++
+	many := n/household%3 == 0
+	if many && n/household%6 == 0 {
+		k = allAtOnce
+	}
+	for many && (strings.HasPrefix(k.name, "dies") || strings.HasPrefix(k.name, "goes bankrupt")) { // these stop the person's other bills too
+		k = kinds[rand.IntN(len(kinds))]
+	}
 	p := &person{agency: agency, trip: fmt.Sprintf("T-%05d", i), kind: k, birth: "1968-03-14", step: 0}
 	b := &p.first
 	b.MessageID, b.AgencyID, b.TripID, b.ClaimID = "first-"+p.trip, agency, p.trip, "C-"+p.trip
@@ -326,6 +378,18 @@ func (t *town) add(agency string, i int) {
 	b.Amounts.Charge = 60000 + int64(rand.IntN(90000))
 	b.Amounts.PatientResponsibility = b.Amounts.Charge
 	b.Lines = []bill.Line{{Code: "A0429", Description: "Basic life support, emergency", Quantity: "1", ChargeCents: b.Amounts.Charge}}
+	p.group = []*person{p}
+	if many {
+		b.Patient.LastName = fmt.Sprintf("Example%d", n/household)
+		b.Patient.Language, b.Patient.EmailConsent = []string{"en", "es"}[n/household%2], true
+		if n%household > 0 {
+			p.group = append(t.houses[agency], p)
+			for _, m := range p.group {
+				m.group = p.group
+			}
+		}
+		t.houses[agency] = p.group
+	}
 	if k.set != nil {
 		k.set(b)
 	}
@@ -384,6 +448,7 @@ func (t *town) round(ctx context.Context, agencies []string) (left int, err erro
 		if err != nil {
 			return 0, err
 		}
+		t.last[agency] = got
 		for _, p := range t.order {
 			if p.agency != agency || p.ended {
 				continue

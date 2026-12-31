@@ -161,6 +161,12 @@ function totp(secret, step) {
     await a.goto(SITE + '/staff/pecan-ems/settings'); const row = a.locator('.work li:has-text("nia@example.com")'); await row.locator('summary').click(); await row.locator('button:has-text("End their access here")').click(); await a.waitForURL('**saved=remove');
     await p.goto(SITE + '/staff/pecan-ems'); ok(/signin/.test(p.url()), 'and out at once');
 
+    // Three rides in one week: one envelope, one list, one payment.
+    p = await phone(); await signIn(p, 'PC-1008', 'es'); ok((await text(p)).includes('Con esta debe $247.20 en total') && (await p.$$('.others li')).length === 2, 'all the bills of one person'); await look(p, 'many-bills');
+    await p.locator('.others li:has-text("PC-1009") button').click(); await p.waitForURL('**/bill'); ok((await text(p)).includes('PC-1009'), 'another bill opens without signing in again');
+    await p.goto(SITE + '/bill/insurance'); await p.goto(SITE + '/bill/payall'); await look(p, 'pay-all'); await p.click('main button'); await p.waitForURL('**/bill?done=payall'); ok(!(await text(p)).includes('Usted debe') && (await p.$$('.others li:has-text("Nada que pagar")')).length === 2, 'all paid at once');
+    await b.goto(SITE + '/staff/pecan-ems/trip/PC-1007'); await b.click('text=its first page'); ok(/Este sobre tiene 3 facturas/.test(await text(b)) && /\$247\.20/.test(await text(b)), 'one envelope with a first page'); await b.setViewportSize({ width: 800, height: 1000 }); await b.screenshot({ path: path.join(shots, 'cover-es.png'), fullPage: true });
+
     // The answer from Medicaid comes back and ends the hold.
     const [st, trip] = await api('GET', '/v1/trips/PC-1001'); ok(st === 200 && trip.paused[0] === 'insurance_added', 'trip JSON');
     ok((await api('GET', '/v1/trips/PC-1001', null, 'nope'))[0] === 401, 'bad key refused');

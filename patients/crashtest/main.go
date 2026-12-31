@@ -149,7 +149,7 @@ func main() {
 		servs.start(i)
 	}
 
-	t := &town{s: s, asker: asker, decider: decider, people: map[string]*person{}}
+	t := &town{s: s, asker: asker, decider: decider, people: map[string]*person{}, count: map[string]int{}, last: map[string]map[string]seen{}, houses: map[string][]*person{}}
 	for i := range *patients {
 		t.add(agencies[i%len(agencies)], i)
 	}

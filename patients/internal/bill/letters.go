@@ -35,10 +35,11 @@ func ShowCode(c string) string {
 type Message struct {
 	ID, Kind, Channel, SendTo, Subject, Body, Status string
 	CreatedOn                                        time.Time
+	Envelope                                         string // when it went out with others
 }
 
 func (t *Tx) messages(trip string) (out []Message, err error) {
-	err = collect(t, &out, `SELECT message_id, kind, channel, send_to, subject, body, status, created_on FROM messages
+	err = collect(t, &out, `SELECT message_id, kind, channel, send_to, subject, body, status, created_on, coalesce(envelope_id,'') FROM messages
 		WHERE agency_id=$1 AND trip_id=$2 ORDER BY created_at DESC, message_id`, t.Agency.ID, trip)
 	return
 }
@@ -109,7 +110,8 @@ type PatientView struct {
 	A       *Account
 	Offers  []Offer
 	Letters []Message
-	Photos  int // that wait with an open request
+	Photos  int     // that wait with an open request
+	Others  []OneOf // the person's other bills
 	Today   time.Time
 }
 
@@ -127,6 +129,9 @@ func (s *Service) View(ctx context.Context, agencyID, trip string) (v PatientVie
 			return err
 		}
 		v = PatientView{Agency: t.Agency, A: a, Today: t.Today, Photos: v.Photos}
+		if v.Others, err = t.others(a); err != nil {
+			return err
+		}
 		for _, m := range all {
 			if m.Channel == "mail" && m.Status != "cancelled" {
 				v.Letters = append(v.Letters, m)
@@ -144,6 +149,9 @@ func (s *Service) View(ctx context.Context, agencyID, trip string) (v PatientVie
 func (s *Service) Letter(ctx context.Context, agencyID, trip, id string) (body string, err error) {
 	err = s.In(ctx, agencyID, func(t *Tx) error {
 		err := t.QueryRow(ctx, `SELECT body FROM messages WHERE agency_id=$1 AND trip_id=$2 AND message_id=$3 AND channel='mail'`, agencyID, trip, id).Scan(&body)
+		if err == pgx.ErrNoRows { // or the cover of an envelope that this bill was in
+			err = t.QueryRow(ctx, `SELECT cover FROM envelopes e WHERE envelope_id=$3 AND EXISTS (SELECT 1 FROM messages m WHERE m.agency_id=$1 AND m.trip_id=$2 AND m.envelope_id=e.envelope_id)`, agencyID, trip, id).Scan(&body)
+		}
 		if err == pgx.ErrNoRows {
 			return notFound("letter")
 		}
@@ -178,3 +186,21 @@ func (a *Account) Math() []MathLine {
 
 // Credit is what the patient paid beyond what is owed.
 func (a *Account) Credit() int64 { return a.refundable() }
+
+// All is what the person owes on every bill that can be paid now.
+func (v PatientView) All() (total int64) {
+	if payable(v.A) == nil {
+		total = v.A.Balance
+	}
+	for _, o := range v.Others {
+		if o.Cents > 0 && !o.Paused {
+			total += o.Cents
+		}
+	}
+	return
+}
+
+// MoreToPay says whether another bill can be paid too.
+func (v PatientView) MoreToPay() bool {
+	return v.All() > max(0, v.A.Balance) || v.A.Paused() && v.All() > 0
+}

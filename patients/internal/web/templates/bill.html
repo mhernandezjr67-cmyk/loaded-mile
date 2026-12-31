@@ -18,6 +18,9 @@
 {{else if not $a.Paused}}
 <section class="owe"><p class="mid">{{t .L "bill.zero"}}</p>{{if and (lt $a.Balance 0) (gt $a.Paid 0)}}<p>{{t .L "bill.credit" (money $a.Credit)}}</p>{{end}}</section>
 {{end}}
+{{if .V.Others}}<section><h2>{{t .L "others.title"}}</h2>{{if .V.MoreToPay}}<p>{{t .L "others.lead" (money .V.All)}}</p><p><a class="button second" href="/bill/payall">{{t .L "do.payall"}}</a></p>{{end}}
+<details{{if lt (len .V.Others) 4}} open{{end}}><summary>{{t .L "others.title"}}: {{len .V.Others}}</summary><ul class="others">{{range .V.Others}}<li><div>{{day $l .ServiceDate}}<br><span class="quiet">{{t $l "bill.number" .TripID}}</span></div><div>{{if .Paused}}{{t $l "others.hold"}}{{else if gt .Cents 0}}{{money .Cents}}{{else}}{{t $l "others.paid"}}{{end}}</div>
+<form method="post" action="/bill/open"><input type="hidden" name="trip" value="{{.TripID}}"><button class="link" aria-label="{{t $l "others.open"}}, {{day $l .ServiceDate}}">{{t $l "others.open"}}</button></form></li>{{end}}</ul></details></section>{{end}}
 <nav class="choices" aria-label="{{t .L "menu"}}">
 {{if not ($a.PausedFor "death")}}
 <a href="/bill/insurance"><b>{{t .L "do.insurance"}}</b><span>{{t .L "do.insurance.sub"}}</span></a>

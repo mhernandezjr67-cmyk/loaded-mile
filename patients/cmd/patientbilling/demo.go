@@ -29,6 +29,12 @@ func demo(ctx context.Context, s *bill.Service) error {
 		fmt.Printf("Staff login: %s, password %s, authenticator secret %s\n", p[0], demoPassword, secret)
 	}
 	day := func(back int) string { return s.Now().AddDate(0, 0, -back).Format(time.DateOnly) }
+	dialysis := func(on string) func(map[string]any) {
+		return func(b map[string]any) {
+			b["date_of_service"], b["emergency"] = on, false
+			b["patient"].(map[string]any)["address"].(map[string]any)["line1"] = "30 Example Street"
+		}
+	}
 	type trip struct {
 		id, first, last, birth, lang, cover, status string
 		charge, paid, share                         int64
@@ -41,6 +47,10 @@ func demo(ctx context.Context, s *bill.Service) error {
 		{"PC-1004", "Milo", "Specimen", "2016-05-09", "en", "commercial", "paid", 133_000, 80_000, 26_500, func(b map[string]any) { b["guardian_name"] = "Kit Specimen" }},
 		{"PC-1005", "Inez", "Muestra", "1957-01-30", "es", "medicaid", "paid", 118_000, 30_000, 0, nil},
 		{"PC-1006", "Hal", "Testcase", "1979-09-18", "en", "commercial", "pending", 155_400, 0, 0, nil},
+		// One person, three rides to dialysis in a week: one envelope.
+		{"PC-1007", "Lupe", "Ejemplar", "1951-06-08", "es", "medicare", "paid", 98_300, 32_960, 8_240, dialysis(day(33))},
+		{"PC-1008", "Lupe", "Ejemplar", "1951-06-08", "es", "medicare", "paid", 98_300, 32_960, 8_240, dialysis(day(31))},
+		{"PC-1009", "Lupe", "Ejemplar", "1951-06-08", "es", "medicare", "paid", 98_300, 32_960, 8_240, dialysis(day(29))},
 	} {
 		b := map[string]any{"message_id": fmt.Sprintf("demo-%d", i+1), "agency_id": "pecan-ems", "trip_id": t.id, "claim_id": "CL-" + t.id[3:],
 			"as_of": day(0), "date_of_service": day(40 + i*3), "service_state": "TX", "transport": "ground", "emergency": true,

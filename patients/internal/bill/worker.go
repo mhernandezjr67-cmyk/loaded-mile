@@ -134,6 +134,12 @@ func (t *Tx) statementDue(a *Account, c *Counts) error {
 	if a.Paused() || a.Plan != nil || a.Status != "open" || a.Balance <= 0 || a.NextStatement == nil || a.NextStatement.After(t.Today) {
 		return nil
 	}
+	if day, err := t.waitsFor(a); err != nil {
+		return err
+	} else if day != nil {
+		a.NextStatement = day
+		return t.audit(a.TripID, "system", "statement.waits", map[string]any{"until": day.Format(time.DateOnly)})
+	}
 	a.Sent++
 	due := t.Today.AddDate(0, 0, t.Agency.EveryDays)
 	today := t.Today
@@ -236,15 +242,5 @@ func (t *Tx) collectionsDue(a *Account, c *Counts) error {
 	_, err := t.ask(a, "collections", a.Balance,
 		fmt.Sprintf("%d statements sent since %s and no answer.", a.Sent, a.FirstStatement.Format(time.DateOnly)), "system", "", "")
 	c.CollectionsAsked++
-	return err
-}
-
-// deliver hands queued notices to the senders. Every sender is a test sender:
-// it marks the notice as sent and nothing leaves the machine.
-func (t *Tx) deliver(a *Account, c *Counts) error {
-	tag, err := t.Exec(t.ctx, `UPDATE messages SET status='test_sent', sent_at=$3
-		WHERE agency_id=$1 AND trip_id=$2 AND status='queued' AND (channel <> 'text' OR $4)`,
-		t.Agency.ID, a.TripID, t.Now, t.textHours())
-	c.Sent += int(tag.RowsAffected())
 	return err
 }
