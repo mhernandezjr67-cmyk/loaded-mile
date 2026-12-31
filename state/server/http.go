@@ -273,6 +273,10 @@ func (s *Server) Handler() http.Handler {
 // a name that only pretends to be this computer.
 func (s *Server) sameSite(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !plain(r) {
+			s.reply(w, r, nil, no(400, "bad_letters", "The address has letters that cannot be read."))
+			return
+		}
 		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" && strings.HasPrefix(r.URL.Path, "/api/") {
 			s.reply(w, r, nil, no(403, "other_site", "Another web page asked for this."))
 			return
@@ -299,13 +303,13 @@ func (s *Server) sameSite(next http.Handler) http.Handler {
 }
 
 func body(r ask, to any) error {
-	d := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 25<<20))
+	b, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 25<<20))
+	if err != nil {
+		return no(413, "too_big", "This is too large.")
+	}
+	d := json.NewDecoder(bytes.NewReader(clean(b)))
 	d.DisallowUnknownFields()
 	if err := d.Decode(to); err != nil {
-		var big *http.MaxBytesError
-		if errors.As(err, &big) {
-			return no(413, "too_big", "This is too large.")
-		}
 		return no(400, "bad_request", "The request could not be read: %v.", err)
 	}
 	return nil

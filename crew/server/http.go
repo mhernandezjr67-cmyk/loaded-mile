@@ -12,11 +12,13 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type asset struct {
@@ -221,13 +223,67 @@ func (s *Server) Handler() http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Permissions-Policy", "geolocation=(self), camera=(self), microphone=()")
 		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		if !plain(r) {
+			answer(w, r, func(http.ResponseWriter, *http.Request) (any, error) {
+				return nil, problem{400, "bad_letters", "The address has letters that cannot be read."}
+			})
+			return
+		}
 		m.ServeHTTP(w, r)
 	})
 }
 
+// clean takes out what PostgreSQL cannot keep: zero bytes and broken letters. They are
+// never part of a word. Refusing them would leave a phone sending the same entry for
+// ever, with everything after it waiting.
+func clean(b []byte) []byte {
+	if utf8.Valid(b) && !bytes.Contains(b, []byte(`\u0000`)) && !bytes.Contains(b, []byte(`\ud`)) && !bytes.Contains(b, []byte(`\uD`)) {
+		return b
+	}
+	var v any
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	if d.Decode(&v) != nil { // Go puts a mark in place of each broken letter
+		return b
+	}
+	var tidy func(any) any
+	tidy = func(v any) any {
+		switch v := v.(type) {
+		case string:
+			return strings.ReplaceAll(v, "\x00", "")
+		case []any:
+			for i := range v {
+				v[i] = tidy(v[i])
+			}
+			return v
+		case map[string]any:
+			m := make(map[string]any, len(v))
+			for k, x := range v {
+				m[strings.ReplaceAll(k, "\x00", "")] = tidy(x)
+			}
+			return m
+		}
+		return v
+	}
+	out, err := json.Marshal(tidy(v))
+	if err != nil {
+		return b
+	}
+	return out
+}
+
+// plain says whether an address holds only whole letters.
+func plain(r *http.Request) bool {
+	q, err := url.QueryUnescape(r.URL.RawQuery)
+	return err == nil && utf8.ValidString(r.URL.Path+q) && !strings.Contains(r.URL.Path+q, "\x00")
+}
+
 func decode[T any](r *http.Request) (T, error) {
 	var v T
-	err := json.NewDecoder(r.Body).Decode(&v)
+	b, err := io.ReadAll(r.Body)
+	if err == nil {
+		err = json.NewDecoder(bytes.NewReader(clean(b))).Decode(&v)
+	}
 	var big *http.MaxBytesError
 	if errors.As(err, &big) {
 		return v, problem{413, "too_big", "That is too much at once."}

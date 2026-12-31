@@ -164,6 +164,9 @@ func fetch(ctx context.Context, h *http.Client, method, address string, head map
 		}
 		return nil, &partError{res.StatusCode, words}
 	}
+	if method == "GET" && bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
+		b = clean(b)
+	}
 	return b, nil
 }
 

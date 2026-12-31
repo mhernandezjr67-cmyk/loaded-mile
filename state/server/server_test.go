@@ -788,3 +788,39 @@ func TestTwoStates(t *testing.T) {
 		t.Fatalf("the first has %d, the second %d", a, b)
 	}
 }
+
+func TestOddRequests(t *testing.T) {
+	w := newWorld(t)
+	rec := sampleRecord(t)
+	rec["dAgency"].(map[string]any)["dAgency.03"] = "Bay\x00line"
+	w.save(rec, 0)
+	if n := w.call("GET", "/record", nil, 200)["name"]; n != "Bayline" {
+		t.Errorf("name %q", n)
+	}
+	for _, x := range []struct {
+		method, path string
+		in           any
+		want         int
+	}{
+		{"GET", "/sends?subject=%00", nil, 400}, {"GET", "/sends/a%00b", nil, 400}, {"GET", "/sends/x", nil, 404}, {"GET", "/sends/999", nil, 404}, {"GET", "/sends?before=x", nil, 400},
+		{"GET", "/record/versions/9", nil, 404}, {"GET", "/record/versions/x", nil, 404},
+		{"PUT", "/record", []byte(`{"version":1}`), 400}, {"PUT", "/record", []byte(`{"version":1,"record":[]}`), 400}, {"PUT", "/record", []byte(`{"nothing":1}`), 400}, {"PUT", "/record", []byte(`words`), 400}, {"PUT", "/record", []byte{0xff}, 400},
+		{"POST", "/record/check", []byte(`{"record":null}`), 200}, {"POST", "/record/check", []byte(`{"record":{"x":1,"dAgency":[1,"a",null],"dContact":{"dContact.ContactInfoGroup":{"a":{}}},"dVehicle":"no"}}`), 200},
+		{"PUT", "/places/nothing", map[string]any{"state": "48", "url": "https://x.example/", "username": "a", "organization": "b", "schema_version": "3.5.1", "from_date": "2026-01-01", "days_allowed": 90}, 404},
+		{"PUT", "/places/" + w.place + "/empty-months/13-2026", map[string]any{"note": ""}, 400},
+		{"POST", "/setup", []byte("<DEMDataSet/>"), 400},
+	} {
+		w.call(x.method, x.path, x.in, x.want)
+	}
+	res, err := http.Get(w.web.URL + "/api/agencies/NOBODY/record")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 404 {
+		t.Errorf("an agency that is not here: %d", res.StatusCode)
+	}
+	if len(w.logs) > 0 {
+		t.Errorf("server errors: %v", w.logs)
+	}
+}

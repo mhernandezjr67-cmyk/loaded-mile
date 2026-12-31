@@ -647,3 +647,26 @@ func TestTheSharedSignIn(t *testing.T) {
 	code, _ = r.call("POST", "/api/v1/sync", a, map[string]any{})
 	r.want("removed there, out here within a minute", code, 401)
 }
+
+// A phone's keyboard or a broken memory chip can put a zero byte or half a letter in a
+// message. It must not hold up everything the phone sends after it.
+func TestBrokenLetters(t *testing.T) {
+	r := start(t)
+	a := r.signIn("C1-A")
+	at := r.s.Now().UTC().Format(time.RFC3339)
+	for i, text := range []string{`one\u0000two`, `half \ud83d a letter`, "raw \xff byte", `a real backslash \\u0000 stays`, `\u0000`} {
+		raw := fmt.Sprintf(`{"phone_id":"p\u0000h","actions":[{"action_id":"%s","n":%d,"kind":"message","at":"%s","body":{"text":"%s"}},{"action_id":"%s","n":%d,"kind":"message","at":"%s","body":{"text":"after %d"}}],"shift_id":"","positions":[]}`, newID(), 1000+2*i, at, text, newID(), 1001+2*i, at, i)
+		code, v := r.call("POST", "/api/v1/sync", a, []byte(raw))
+		if code != 200 || len(v["results"].([]any)) != 2 {
+			t.Fatalf("%q: %d %v", text, code, v)
+		}
+		r.want("the message after it", r.count(`crew.messages WHERE text=$1`, fmt.Sprint("after ", i)), 1)
+	}
+	r.want("the zero byte is left out", r.count(`crew.messages WHERE text='onetwo'`), 1)
+	r.want("a written backslash stays", r.count(`crew.messages WHERE text LIKE '%\\u0000 stays'`), 1)
+	for _, p := range []string{"/api/v1/hours?from=%00&to=2027-03-01", "/api/v1/trips/a%00b/times", "/api/v1/trips/%ff/times"} {
+		if code, _ := r.call("GET", p, r.signIn("D-A"), nil); code != 400 {
+			t.Errorf("%s: %d", p, code)
+		}
+	}
+}
