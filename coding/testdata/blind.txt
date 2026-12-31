@@ -1,0 +1,128 @@
+# The second set. Written after the rules, before running them on it, in many styles and with mistakes in spelling. See README for the first score, before anything was changed because of it.
+= b01 | emergency | | R06.02 | | R07.9 |
+M12 RESPONDED TO ABOVE ADDRESS FOR A 78YOF WITH C/O TROUBLE BREATHING SINCE LAST NIGHT. PT FOUND SITTING UPRIGHT ON EDGE OF BED ABLE TO SPEAK 3-4 WORD SENTENCES. LUNG SOUNDS DIMINISHED BILAT. SPO2 88 RA. PT PLACED ON 4LPM NC WITH IMPROVEMENT TO 95. PT DENIES CP. HX ASTHMA HTN. TRANSPORTED TO MEMORIAL ER WITHOUT CHANGE.
+= b02 | emergency | | M25.552/S79.912A | W19.XXXA | S72.002A,M25.551 |
+Crew arrived to find an 84 year old lady on the floor of her bathroom. She said she slipped getting out of the shower about an hour ago and has been unable to get up since. She complains of pain in her left hip, worse with movement. No shortening or rotation. She did not hit her head and did not lose consciousness. She has no neck or back pain. She was moved to the stretcher with a scoop.
+= b03 | scheduled | | N18.6 | Z99.2 | |
+Pt is a 66 y/o M being transported from Willow Creek SNF to DaVita for his regular HD treatment. Pt has ESRD and is dialyzed TTS. Pt is s/p bilat AKA and has poor trunk control, cannot sit unsupported, requires stretcher. Pt A/O x3. VSS. No complaints en route.
+= b04 | emergency | | R41.82 | | R50.9,I63.9 |
+AMS per NH staff. LKW 2100 last night. Pt normally A&Ox4, today only oriented to self. Skin warm dry. Neg stroke scale. BGL 131. Afebrile. Hx CVA 2019 w/o deficits, UTI last month.
+= b05 | emergency | | R10.9/R10.84 | R11.10 | R19.7,K92.0 |
+S: 34 y/o female c/o abd pain x 6 hrs, "feels like cramping all over my stomach." Vomited twice. Denies diarrhea or blood in vomit. LMP 2 wks ago.
+O: Pt supine on couch, guarding. Abd soft, tender all quads. VS as noted.
+A: Abd pain
+P: POC, monitor, transport to Mercy.
+= b06 | emergency | | R56.9 | | |
+Pt's mother states that pt had 2 seizures back to back, each approx 1 min, full body shaking. Pt has a hx of seizures since childhood and takes Dilantin. On arrival pt was sleepy but arousable. Pt's brother also has seizures.
+= b07 | emergency | | R07.9 | | R06.02,R11.0 |
+45 yom w/ CP. onset 20 mins ago while mowing lawn. describes as "elephant on my chest". no sob no nausea. pmhx: smoker, high chol. NTG x1 w relief of pain from 8 to 3.
+= b08 | emergency | | S01.81XA/S09.93XA/S09.90XA | W19.XXXA | |
+82 F fell forward onto pavement while walking her dog. 2 cm lac to forehead, bleeding controlled PTA by bystander. Pt denies LOC, neck pain, or dizziness prior to fall. Takes plavix.
+= b09 | scheduled | | Z74.01/G30.9/F03.90 | | |
+Non emergent transfer home from Baptist Hospital following admission for UTI. Pt is bedbound with advanced Alzheimers disease and is non verbal. Pt requires total assistance with all ADLs. Pt lifted to stretcher by 2 EMTs with draw sheet.
+= b10 | emergency | | R40.20/T40.601A | | | diagnosis
+Found 28 yo male unresponsive in car, resp 4/min, pinpoint pupils. Narcan 4mg IN given with return of spontaneous resps. Pt admits to using heroin. States he did not mean to overdose.
+= b11 | emergency | | R53.1 | | R07.9,R06.02 |
+Pt complains of weakness and just not feeling right for the past two days. She has not been eating. She denies any chest pain, shortness of breath, nausea, vomiting, diarrhea, fever or urinary problems. She has a history of congestive heart failure and diabetes.
+= b12 | emergency | | R53.1 | R47.81 | I63.9,G45.9 |
+C: L sided weakness
+H: 74 yo m woke up at 0600 w/ L arm and leg weakness and slurred speech. LKW 2200. Hx TIA, afib, HTN.
+A: A&Ox4, L arm drift, grips unequal. Poss CVA.
+R: O2 2L NC, IV 18g L AC, 12 lead afib rate 88. Stroke alert.
+T: Emergent to Regional.
+= b13 | emergency | | S42.301A/S49.91XA/M79.621 | | |
+17 y/o male fell off skateboard, obvious deformity to right humerus, PMS intact. Splinted in position found. Pain 9/10, fentanyl 50 mcg IN. No head injury.
+= b14 | scheduled | | L89.154/Z74.01 | Z74.01 | |
+Patient transported to wound care clinic for treatment of stage 4 decub to sacrum. Patient is bed confined due to MS and quadriplegia. He can't sit in a wheelchair due to the wound. Transferred by hoyer lift.
+= b15 | emergency | | R00.2 | | R07.9,R55 |
+PT STATES HIS HEART STARTED RACING WHILE WATCHING TV. HR 172 ON MONITOR. NO CHEST PAIN, NO SYNCOPE. VAGAL MANEUVERS ATTEMPTED WITHOUT CHANGE. ADENOSINE 6MG IVP CONVERTED TO NSR 88.
+= b16 | emergency | | I46.9 | | |
+Dispatched for unconscious person. U/A FD doing CPR on 58 y/o male, pulseless and apneic. Initial rhythm asystole. Epi x4, King airway placed, ROSC obtained at 1422. Wife states he had been complaining of indigestion this morning.
+= b17 | emergency | | M54.2 | V89.2XXA | S09.90XA |
+Pt was restrained passenger in vehicle that was rear ended at stoplight. Minor damage. Pt ambulatory on scene. Complains of neck pain and stiffness. Denies hitting head, denies LOC. No airbag deployment.
+= b18 | emergency | | R45.851 | | |
+Pt is a 19 y/o female who told her roommate she was having suicidal thoughts. No attempt made. Pt reports she stopped taking her medications for depression 2 wks ago. Transported voluntarily with PD following.
+= b19 | emergency | | T78.40XA | L50.9 | T78.2XXA,R06.02 |
+Pt ate shrimp at restaurant and broke out in hives to chest and arms with itching. No SOB, no throat tightness, no tongue swelling. Lungs clear. Benadryl 25mg PO taken PTA. Allergic reaction.
+= b20 | emergency | | E16.2/E11.649 | | |
+Low blood sugar call. 60 yo diabetic male found by wife sweaty and confused. BS 41. Oral glucose x1 tube, recheck 98. Pt back to baseline, wants to be seen.
+= b21 | transfer | | I21.4 | | |
+Pt transferred from Community ER to Heart Hospital cath lab, dx NSTEMI per ER physician. Heparin gtt infusing. Pt pain free on arrival. Pt on cardiac monitor, NSR w/ occ PVCs. RN report received.
+= b22 | transfer | | J18.9/J96.01 | | |
+Interfacility transport for ICU bed. Pt admitted with pneumonia and hypoxia, on 15L NRB, SpO2 92. Requires continuous O2 and monitoring by EMS.
+= b23 | emergency | | R55 | | |
+Bystanders report pt passed out while standing in line at bank. Caught by bystander, no fall. Out for about 30 seconds. Pt now alert, says he hasnt eaten today. ortho VS positive.
+= b24 | emergency | | R04.2 | | |
+Pt has been coughing up blood since this morning, about a tablespoon total. Hx lung CA. No chest pain.
+= b25 | emergency | | R31.9 | | |
+Pt c/o blood in his urine and burning with urination x 2 days. No fever. Has foley cath at baseline.
+= b26 | emergency | | S69.92XA/M25.532/S62.102A | | S69.91XA |
+Pt fell onto outstretched hand at work, left wrist swollen and deformed. +PMS. Ice and splint applied. Pt rates pain 7. Right arm fine.
+= b27 | emergency | | R42 | | |
+90 y/o f woke up with the room spinning. States any head movement makes it worse. Nauseated, no vomiting. Vertigo hx.
+= b28 | emergency | | F10.929 | | |
+PD called for male found lying on sidewalk. Pt smells strongly of ETOH, slurring words, admits to drinking a fifth of vodka. Pt intoxicated. No trauma noted. BGL 104.
+= b29 | emergency | | R50.9 | R05.9 | |
+3 yo with fever 103.4 and cough for 2 days. Mom gave Tylenol at 1400. Child alert, crying, consolable. No seizure. No rash.
+= b30 | emergency | | M54.50 | | |
+47yoM c/o severe low back pain radiating down R leg, states he bent over to tie his shoe and felt a pop. unable to stand up straight. Hx of bulging disc L4-5.
+= b31 | scheduled | | | | C34.90 | diagnosis
+Pt to cancer center for radiation. Pt is hospice eligible, on O2 at 3L. Weak, transported supine.
+= b32 | emergency | | R11.2 | | |
+Pt has had nausea & vomiting since eating chicken last evening. x8 episodes. Mucous membranes dry, poor skin turgor. Zofran 4 IV.
+= b33 | emergency | | S06.0X9A/S09.90XA | | |
+Football player took helmet to helmet hit. Coach says he was out for 10-15 sec. Now repeating questions, headache. Head injury. C-spine cleared per protocol.
+= b34 | emergency | | T31.0/T30.0/T22.20XA | | | diagnosis
+Pt spilled hot grease on left forearm, 2nd degree burns approx 4% BSA with blisters. Cool saline dressing.
+= b35 | emergency | | R33.9 | | |
+Pt unable to urinate x 14 hrs, lower abd distended and painful. Hx BPH.
+= b36 | emergency | | R45.6/R45.1 | | |
+NH pt with dementia became combative with staff, hitting and biting. Pt restrained with soft restraints x4 for safety of crew. Transported for psych eval.
+= b37 | scheduled | | Z99.11 | | |
+Pt is 45 yo F, C4 quad, ventilator dependent, transported from home to pulmonologist appt. Family member trained in vent care rode along. Suctioned x2 en route.
+= b38 | emergency | | O80/O47.9 | | | diagnosis
+G3P2 39 wks, contractions 3 min apart, water broke 1 hr ago. No crowning. Transported L lateral.
+= b39 | emergency | | R06.02 | | J45.901 |
+Pt sts he feels like he cant catch his breath. Denies hx of asthma or COPD. LS clear. RR 28. Anxious. Coached breathing.
+= b40 | emergency | | S81.812A | | |
+Pt tripped on steps and cut left lower leg on metal edge. 6 cm lac, venous bleeding, controlled w pressure dressing.
+= b41 | emergency | | R41.0 | | S09.90XA |
+Daughter states pt has been increasingly confused over past 24 hours. No falls or head injury. Foul smelling urine noted. T 100.9.
+= b42 | emergency | | K92.0 | | |
+Pt vomited up blood x3, bright red with clots. Hx cirrhosis, ETOH abuse. BP 84/40. IV x2, NS 500 bolus.
+= b43 | emergency | | M79.605/M79.662/M79.605 | | |
+Pt has left leg pain and swelling for 4 days, calf warm to touch. Recent long flight. Concern for DVT.
+= b44 | emergency | | R07.9 | | |
+Dispatched to clinic for abnormal EKG. MD states pt came in w chest discomfort since AM. MD EKG shows T wave inversion. ASA given by clinic. pt denies discomfort at this time.
+= b45 | scheduled | | Z74.01/I69.354/G81.94 | | |
+Pt discharged from hospital to Oak Manor. Pt had stroke 3 yrs ago with residual left hemiplegia, bed confined, contracted L arm. Max assist x2 for transfers.
+= b46 | emergency | | R06.03/T17.908A | | | diagnosis
+Pt choking on steak at restaurant. Heimlich performed by staff, object expelled prior to arrival. Pt now breathing normally, no complaints but wants to be checked.
+= b47 | emergency | | T67.5XXA/T67.01XA | | |
+Construction worker overheated on jobsite. Temp 101.8, cramping, dizzy, profuse sweating. Moved to AC, cold packs. Heat exhaustion.
+= b48 | emergency | | Y09/S09.93XA/S00.83XA | | |
+Pt states he was jumped by 2 males and punched in the face multiple times. Swelling to left cheek, nose bleeding. No LOC. PD report filed.
+= b49 | emergency | | R20.0 | | R53.1 |
+Pt reports numbness to the right side of her face for 1 hr. No weakness, no droop, speech clear, no headache. Hx migraines.
+= b50 | emergency | | I95.9 | | |
+RN reports pt hypotensive 78/42 after AM meds. Pt lethargic but answers questions. IV fluids started by facility.
+= b51 | emergency | | R06.02 | | |
+Pt presents w/ dyspnea on exertion worsening x1 wk, 3+ pitting edema bilat legs, sleeps in recliner. CHF pt out of lasix.
+= b52 | emergency | | M25.511/S49.91XA | | M25.512 |
+Fell off ladder approx 4 ft landing on R shoulder. C/O pain to R shoulder w limited ROM. No obvious deformity. Denies head strike.
+= b53 | emergency | | R68.84/R07.9 | | |
+52 f with jaw pain and left arm pain, sweating. Husband thinks she's having a heart attack. 12 lead: ST depression V4-V6.
+= b54 | scheduled | | | | | diagnosis
+PT TRANSPORTED FROM HOSPITAL TO HOME. PT ON STRETCHER X3 STRAPS. NO CHANGES. CARE TO FAMILY.
+= b55 | emergency | | K62.5 | | |
+Pt c/o bright red rectal bleeding when wiping x2 days. Hx hemorrhoids. VSS.
+= b56 | emergency | | R41.82/A41.9 | | |
+Septic pt per facility paperwork. Altered, hot to touch 103, HR 124, BP 92/50. Foley with cloudy urine.
+= b57 | emergency | | S51.812A | | |
+Skin tear to left forearm from bumping door, 4 in flap. On coumadin. Steri strips. laceration to left forearm.
+= b58 | emergency | | W34.00XA | | | diagnosis
+GSW to right thigh, entrance and exit noted, tourniquet applied at 2210. Pt alert, pale.
+= b59 | emergency | | R51.9 | | |
+Worst headache of my life per pt, sudden onset 30 min ago. Photophobia. Denies trauma or fever. No neuro deficits.
+= b60 | scheduled | | S72.001D/Z47.89/Z74.01 | | | diagnosis
+Pt POD 5 s/p R hip ORIF being transported to rehab. NWB RLE, hip precautions, cannot sit at 90 degrees.

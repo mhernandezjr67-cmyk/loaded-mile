@@ -1,0 +1,62 @@
+# Each case: a line "= id | service | impression code | main code (any of, with /) | also expected | must not appear | questions about"
+# then the narrative. Made up. These were used while the rules were being written.
+= t01 | emergency | | R07.9 | R06.02 | |
+M4 dispatched emergency to a private residence for a 67 y/o male with chest pain. U/A pt found sitting on couch, A&Ox4, skin pale and diaphoretic. Pt c/o substernal chest pressure 7/10 radiating to L arm x 45 min, with SOB. Denies N/V, dizziness, or syncope. Hx: HTN, DM2. 12 lead shows NSR. ASA 324 mg given PO.
+= t02 | emergency | R07.9 | R07.9 | R06.02 | R11.0,R11.2,R42 |
+CC: chest pain. HPI: 71 yo F with sudden onset left sided chest pain and shortness of breath while gardening. Denies nausea, vomiting or dizziness. PMH: CHF, COPD, atrial fibrillation. Meds: metoprolol, eliquis. Allergies: morphine.
+= t03 | emergency | | S79.912A | W19.XXXA | S72.002A,M25.552,R07.9 |
+Responded to nursing home for a fall. Staff states pt fell from standing in the bathroom. Pt alert, c/o left hip pain. Left leg shortened and externally rotated. No LOC. Denies chest pain, neck or back pain. Pelvis stable. Moved to stretcher with scoop. Suspected hip fracture.
+= t04 | emergency | | R41.82/R40.20 | | R56.9 |
+Called for unresponsive female. Found 80 y/o F in recliner, altered mental status, responds to painful stimuli only. Family states she was normal at 0800. BGL 112. No seizure activity noted. No signs of trauma.
+= t05 | emergency | | R56.9 | | |
+Pt had a witnessed grand mal seizure lasting 2 minutes per coworkers. Post-ictal on our arrival, GCS 13. Hx of epilepsy, noncompliant with Keppra. No incontinence. No oral trauma.
+= t06 | scheduled | N18.6 | N18.6 | Z99.2,Z74.01 | |
+Routine transport from Cedar Nursing Home to Riverbend Dialysis for scheduled hemodialysis. Pt is bed confined, unable to stand, walk, or sit in a chair due to contractures of bilateral lower extremities. Stage 4 sacral decubitus ulcer. Pt moved to stretcher via 2 person draw sheet. Vitals stable throughout. Pt has ESRD.
+= t07 | scheduled | | N18.6 | Z99.2,Z74.01,L89.154 | |
+Pt is a 71 y/o male bed bound, ESRD on dialysis MWF. Pt has a stage IV pressure ulcer to the sacrum and cannot sit in wheelchair. Transferred via sheet slide x2.
+= t08 | emergency | | R55 | | R07.9,R06.02 |
+Pt experienced a syncopal episode in church, witnessed by family. No injuries from fall, was lowered to pew. Pt denies chest pain or SOB. Now A&Ox4 and states feeling better.
+= t09 | emergency | | R53.1 | | R50.9,R05.9 |
+82 yo male c/o generalized weakness x 3 days. No fever, no cough. Decreased PO intake. Pt states he is too weak to get out of bed.
+= t10 | emergency | | E16.2/E11.649 | | |
+Dispatched for diabetic problem. Pt found diaphoretic and confused, BGL 34. Hypoglycemic. D10 250ml IV administered with BGL 142 post tx. Pt now A&Ox4.
+= t11 | emergency | | R06.03/J44.1 | | I50.9 |
+Found pt in tripod position in severe respiratory distress, SpO2 82% on RA, audible wheezing. Hx COPD, CHF. Pt placed on CPAP. Duoneb given. Pt states breathing improved enroute.
+= t12 | emergency | | R29.810 | R47.81 | I63.9 |
+Pt with sudden onset right sided facial droop and slurred speech, LKW 1430. Cincinnati stroke scale positive. Possible stroke. Stroke alert called to receiving.
+= t13 | emergency | | | | I63.9 | diagnosis
+Called for possible CVA. Pt being evaluated by family. Pt unable to answer.
+= t14 | scheduled | | S72.002A | | |
+Transfer from Mercy ER to St Luke's for higher level of care. Pt diagnosed with left hip fracture per x-ray after a fall at home yesterday. Pt on stretcher, pain 4/10. No SOB.
+= t15 | emergency | | R10.31 | R11.2 | |
+16 yo F with RLQ abdominal pain since last night, nausea and vomiting x4. Denies possibility of pregnancy. Abd tender to palpation RLQ with rebound.
+= t16 | emergency | | S61.411A | | |
+Pt cut his right hand with a kitchen knife. 3 cm laceration to right palm, bleeding controlled with direct pressure. No other injuries.
+= t17 | emergency | | V89.2XXA/M54.2 | | R40.20 |
+Restrained driver in 2 vehicle MVC, moderate front end damage. Pt c/o neck pain. No LOC, no airbag deployment. C-collar applied. Passenger was unresponsive and transported by Medic 7.
+= t18 | emergency | | R45.851 | | | 
+PD on scene. Pt states she wants to kill herself and has a plan. Hx of depression and bipolar. Pt calm and cooperative. No injuries.
+= t19 | emergency | | | | T40.601A | diagnosis
+Pt overdosed on unknown pills approx 1 hr ago per roommate. Empty bottles found. Pt drowsy.
+= t20 | emergency | | R04.0 | | |
+Nosebleed x 2 hours, on Eliquis. Bleeding uncontrolled with pressure. Denies trauma to the face.
+= t21 | emergency | | T78.2XXA | | |
+Pt stung by a bee 10 min PTA. Anaphylaxis with hives, wheezing and throat swelling. Epi 0.3 mg IM given, Benadryl 50 mg.
+= t22 | scheduled | | | | | diagnosis
+Pt picked up from residence and transported to clinic. Pt was pleasant. Transported without incident.
+= t23 | emergency | | M54.50 | | |
+Pt c/o lower back pain after lifting a box. Pain 9/10. Unable to stand without assistance. Denies numbness or tingling, denies loss of bowel or bladder control.
+= t24 | emergency | | K92.2 | | |
+Pt with GI bleed, black tarry stools x 3 days, BP 88/50, HR 118. Pale, cool, clammy.
+= t25 | emergency | | A41.9/R50.9 | R50.9 | |
+NH staff reports fever 102.4 and altered mental status since this morning. RN states pt was diagnosed with sepsis today by facility MD.
+= t26 | emergency | | R11.2 | | R10.9 |
+Pt states n/v/d since yesterday. No abdominal pain. Skin warm and dry.
+= t27 | emergency | | M25.561 | | M25.562 |
+Pt twisted knee playing soccer, now with right knee pain 6/10. No deformity or swelling. Left knee unremarkable.
+= t28 | emergency | | R42 | | R07.9,R55 |
+Pt reports feeling dizzy when standing. Negative for chest pain, syncope, or headache. Hx vertigo.
+= t29 | scheduled | | Z99.11/J96.90 | Z93.0 | |
+Transport from LTAC to hospital for PEG replacement. Pt is vent dependent with tracheostomy. RT on board managing vent. Hx of respiratory failure.
+= t30 | emergency | | S09.90XA | | |
+Pt tripped over curb and hit his head on sidewalk. Hematoma to forehead. No LOC. Pt on blood thinners.
