@@ -80,10 +80,13 @@ type Question struct {
 	OtherCards  []Card `json:"other_cards,omitempty"` // such as a Medicare supplement
 }
 
-// Card is one more insurance card.
+// Card is one more insurance card. The name is what stands on it when that is not
+// the patient's name above: one payer may have the name from before a wedding.
 type Card struct {
 	PayerName string `json:"payer_name"`
 	MemberID  string `json:"member_id"`
+	LastName  string `json:"last_name,omitempty"`
+	FirstName string `json:"first_name,omitempty"`
 }
 
 // Cover has the fields the app folder reads, and more after them.

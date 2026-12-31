@@ -281,6 +281,33 @@ func TestSecondCard(t *testing.T) {
 	}
 }
 
+// Medicare still has the name from before the wedding, and the supplement the new
+// one. Each card is asked with the name that stands on it.
+func TestNameOnTheCard(t *testing.T) {
+	r := start(t)
+	sup := r.c.Config.Payers[3]
+	sup.PayerID, sup.Name, sup.OtherNames, sup.Kind, sup.OfficeAllyID, sup.AskAs = "SUP", "Pelican Supplement", nil, "medicare_supplement", "T0099", "SUP01"
+	r.c.Config.Payers = append(r.c.Config.Payers, sup)
+	r.house.Policies = append(r.house.Policies, pretend.Policy{Payer: "SUP01", Last: "OAKES", First: "DALE", Birth: "1944-07-15", Sex: "M", Number: "PS55", From: "2026-01-01"})
+	q := ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK71")
+	q.OtherCards = []check.Card{{PayerName: "Pelican Supplement", MemberID: "PS55"}}
+	if got := short(r.check(q)); got != "MCR:0EG4TE5MK71|card_not_found" {
+		t.Error("without the name:", got)
+	}
+	q.OtherCards[0].LastName = "Oakes"
+	if got := short(r.check(q)); got != "MCR:0EG4TE5MK71,SUP:PS55|" {
+		t.Error(got)
+	}
+	q.OtherCards[0].FirstName = "Wanda" // the wife's card
+	if got := short(r.check(q)); got != "MCR:0EG4TE5MK71|card_not_found" {
+		t.Error("somebody else's card:", got)
+	}
+	q.LastName, q.PayerName, q.MemberID, q.OtherCards = "Oakes", "Pelican Supplement", "PS55", []check.Card{{PayerName: "Medicare", MemberID: "0EG4TE5MK71", LastName: "Pickering"}}
+	if got := short(r.check(q)); got != "SUP:PS55,MCR:0EG4TE5MK71|" {
+		t.Error(got)
+	}
+}
+
 // A father's card in the son's hand: same name, same number, another man.
 func TestFatherAndSon(t *testing.T) {
 	r := start(t)

@@ -330,7 +330,33 @@ func (d *Desk) forget(id string) {
 	}
 }
 
+// overlaps says whether two requests ask about the same rides. Two single rides
+// on one day between other addresses are not the same, such as a transfer from
+// one hospital to a second and from there to a third.
 func overlaps(a, b *Request) bool {
+	if !alike(a, b) {
+		return false
+	}
+	if a.Repetitive || b.Repetitive || a.RoundTrip || b.RoundTrip {
+		return true
+	}
+	return a.Origin.spot() == b.Origin.spot() && a.Destination.spot() == b.Destination.spot()
+}
+
+// spot is an address without what people spell in many ways: "2 Example Rd" and
+// "2 Example Road" are one.
+func (p Place) spot() string {
+	zip, _, _ := strings.Cut(p.Zip, "-")
+	word, _, _ := strings.Cut(x12.Clean(p.Street), " ")
+	if word == "" || word[0] < '0' || word[0] > '9' {
+		word = x12.Clean(p.Street)
+	}
+	return word + "|" + zip[:min(5, len(zip))]
+}
+
+// alike says whether a payer that sends back only letters, code and days could
+// mean either of two requests.
+func alike(a, b *Request) bool {
 	same := a.Origin.Letter == b.Origin.Letter && a.Destination.Letter == b.Destination.Letter
 	if a.RoundTrip || b.RoundTrip { // a round trip holds both ways
 		same = same || a.Origin.Letter == b.Destination.Letter && a.Destination.Letter == b.Origin.Letter

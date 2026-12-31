@@ -44,7 +44,7 @@ Shared rules: IDs are text (`agency_id`, `trip_id`). Dates are `YYYY-MM-DD`. The
  "service_date": "2026-12-20", "payer_name": "Medicare", "member_id": "0EG4TE5MK73"}
 ```
 
-`payer_name` and `member_id` are what the card says, and may be empty. "Self pay", "none", "unknown" and the like count as empty. More cards go in `other_cards`, a list of `payer_name` and `member_id`. **Send every card.** Medicare does not say whether the patient has a Medicare supplement, so the second card is the only way to find one. `/v1/checks` always answers `200` with the whole result, finished or not.
+`payer_name` and `member_id` are what the card says, and may be empty. "Self pay", "none", "unknown" and the like count as empty. More cards go in `other_cards`, a list of `payer_name` and `member_id`, with `last_name` and `first_name` when that card has another name than the patient's above. **Send every card.** Medicare does not say whether the patient has a Medicare supplement, so the second card is the only way to find one. `/v1/checks` always answers `200` with the whole result, finished or not.
 
 ## Out
 
@@ -170,7 +170,7 @@ Each way counts as one of `rides`. `reason` is the chart's own words. Leave out 
 | `never_arrived` | A person asked, and the payer has nothing. A new request may go |
 
 - **Nothing goes out without a signed physician certification** that says an ambulance was needed. For repeating rides it must be signed no more than 60 days before the first one. The condition codes sent are only those the records hold.
-- **Never two requests.** The request is saved before it is sent. The same `request_id` always gives the same answer. Another one for the same rides is refused, also for one half of a round trip. After `unsure` nothing is sent until a person has asked the payer.
+- **Never two requests.** The request is saved before it is sent. The same `request_id` always gives the same answer. Another one for the same rides is refused, also for one half of a round trip. Two single rides on one day between other addresses are two rides. After `unsure` nothing is sent until a person has asked the payer.
 - **An approval must cover all of it:** every ride, both ways, every day, the same level. Anything less goes to a person.
 
 `POST /v1/authorizations/decisions` takes what a person read in a letter or heard on the phone. `decision` is `approved`, `denied` or `never_arrived`. Only an approval needs the number and dates:
@@ -195,7 +195,7 @@ Each way counts as one of `rides`. `reason` is the chart's own words. Leave out 
 
 The answer is the result above, as it stands now, with three more fields: `looked_at` (when we asked), `looked_trace` (the name of the saved question and answer) and `looked` (what came of it, in words).
 
-- **Only a case that is surely this request changes anything.** The payer's own file number settles it. Without one, it must be the only case for the same person, the same first and last day and the same ride code, and carry no number of another request of ours. Anything else leaves the status alone, and `looked` says why.
+- **Only a case that is surely this request changes anything.** The payer's own file number settles it. Without one, it must be the only case for the same person, the same days of the rides and the same ride code (the plan may approve them for longer), and carry no number of another request of ours. Anything else leaves the status alone, and `looked` says why.
 - **An approval is held to the same rules** as one that came at once: a number, every day and every ride.
 - **"Nothing on file" does not free the rides for a new request.** The payer's system may be behind. A person calls and enters `never_arrived`.
 - Within an hour of the last question the answer on file comes back, and nothing is sent.

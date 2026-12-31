@@ -99,6 +99,11 @@ func TestAgainOnlyMine(t *testing.T) {
 		{"by days and rides", "", append([]string{event}, ok...), "approved", "said where"},
 		{"two for these days", "", append(append([]string{event}, ok...), "HL*6*3*EV*1", "HCR*A3**0V", days, "HL*7*6*SS*0", line1), "pending", "more than one"},
 		{"other days", "", []string{event, "HCR*A1*AU55", "DTP*AAH*RD8*20270105-20270226", "HL*5*4*SS*0", line1}, "pending", "shows nothing"},
+		{"approved for longer than asked", "", []string{event, "HCR*A1*AU55", days, "DTP*007*RD8*20270101-20270331", "HL*5*4*SS*0", line1}, "approved", "said where"},
+		{"the same, the other way round", "", []string{event, "HCR*A1*AU55", "DTP*007*RD8*20270101-20270331", days, "HL*5*4*SS*0", line1}, "approved", "said where"},
+		{"longer, and other rides' days", "", []string{event, "HCR*A1*AU55", "DTP*AAH*RD8*20270105-20270226", "DTP*007*RD8*20270101-20270331", "HL*5*4*SS*0", line1}, "pending", "shows nothing"},
+		{"longer, and no days of rides", "", []string{event, "HCR*A1*AU55", "DTP*007*RD8*20270101-20270331", "HL*5*4*SS*0", line1}, "pending", "shows nothing"},
+		{"good for fewer days than the rides", "", []string{event, "HCR*A1*AU55", days, "DTP*007*RD8*20270104-20270131", "HL*5*4*SS*0", line1}, "needs_person", "said where"},
 		{"other rides", "", []string{event, "HCR*A1*AU55", days, "HL*5*4*SS*0", "SV1*HC:A0426:RJ**UN*24"}, "pending", "shows nothing"},
 		{"no days", "", []string{event, "HCR*A1*AU55", "HL*5*4*SS*0", line1}, "pending", "shows nothing"},
 		{"no rides", "", []string{event, "HCR*A1*AU55", days}, "pending", "shows nothing"},
@@ -306,5 +311,43 @@ func TestAgainAfterNeverArrived(t *testing.T) {
 	r.house.Inquire = says(event, "HCR*A1*AU55", days, "HL*5*4*SS*0", line1)
 	if _, out := r.again("A2"); out.Status != "approved" {
 		t.Errorf("%+v", out)
+	}
+}
+
+// From one hospital to a second, and the same day on to a third (world/BUGS.md 91).
+func TestTwoTransfersOnOneDay(t *testing.T) {
+	r := start(t)
+	r.house.Approve = says("HCR*A4**0U")
+	at := func(street, zip string) auth.Place {
+		return auth.Place{Letter: "H", Name: "Hospital", Street: street, City: "Houston", State: "TX", Zip: zip}
+	}
+	ride := func(id string, from, to auth.Place) auth.Request {
+		q := rides(id)
+		q.TripID, q.To, q.Rides, q.RoundTrip, q.Repetitive, q.Origin, q.Destination = id, q.From, 1, false, false, from, to
+		return q
+	}
+	one, two, three := at("1 First Road", "77001"), at("2 Second Street", "77002"), at("3 Third Way", "77003")
+	if code, out := r.auth(ride("B1", one, two)); code != 200 {
+		t.Fatal(out.Why)
+	}
+	if code, out := r.auth(ride("B2", two, three)); code != 200 || out.Status != "pending" {
+		t.Error("the second transfer cannot be asked about:", out.Why)
+	}
+	for name, q := range map[string]auth.Request{"the same ride": ride("B3", one, two), "the same, spelled another way": ride("B4", at("1 FIRST RD", "77001-1234"), at("2 second st.", "77002"))} {
+		if code, _ := r.auth(q); code != 409 {
+			t.Errorf("%s was asked about twice", name)
+		}
+	}
+	// The plan names only letters, so nobody can tell which of the two it means.
+	r.house.Inquire = says(event, "HCR*A1*AU55", "DTP*AAH*D8*20270104", "HL*5*4*SS*0", "SV1*HC:A0428:HH**UN*1")
+	if _, out := r.again("B2"); out.Status != "pending" || !strings.Contains(out.Looked, "more than once") {
+		t.Errorf("%+v", out)
+	}
+	// Standing rides from a new address in the same weeks still count as the same.
+	a, b := rides("C1"), rides("C2")
+	b.Origin.Street, b.TripID = "9 New Home Lane", "T10"
+	r.auth(a)
+	if code, _ := r.auth(b); code != 409 {
+		t.Error("two requests for one series")
 	}
 }

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -182,7 +183,7 @@ func (d *Desk) mine(f *file, p *check.Payer, a *x12.AuthAnswer, trace string) (*
 		}
 		taken[o.res.Number], taken[o.res.PayerRef] = true, true
 		// One that never arrived cannot be what the payer is showing.
-		twin = twin || o.res.Status != "never_arrived" && overlaps(&o.req, r) && o.res.Number == "" && o.res.PayerRef == ""
+		twin = twin || o.res.Status != "never_arrived" && alike(&o.req, r) && o.res.Number == "" && o.res.PayerRef == ""
 	}
 	var hits []*x12.AuthCase
 	for _, c := range a.Cases {
@@ -211,8 +212,10 @@ func (d *Desk) mine(f *file, p *check.Payer, a *x12.AuthAnswer, trace string) (*
 func same(r *Request, c *x12.AuthCase) bool {
 	dated, coded := false, false
 	for _, x := range append([]*x12.Decision{c.Whole}, c.Lines...) {
-		if x.From != "" {
-			if x.From != r.From || x.To != r.To {
+		// A plan may approve more days than were asked for. The days of the rides say
+		// which request it is; without them only the same days will do.
+		if from, to := cmp.Or(x.RideFrom, x.From), cmp.Or(x.RideTo, x.To); from != "" {
+			if from != r.From || to != r.To {
 				return false
 			}
 			dated = true

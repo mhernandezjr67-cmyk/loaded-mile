@@ -148,7 +148,8 @@ type Decision struct {
 	Code                   string // the ride code, when it is about one
 	Modifiers              string
 	Rides                  string
-	From, To               string
+	From, To               string // the days it is good for, or else the days of the rides
+	RideFrom, RideTo       string // the days of the rides, when it names them
 	Ref                    string // the payer's file number (REF*NT)
 	Before                 string // an authorization number named beside the decision (REF*BB)
 	Messages               []string
@@ -261,6 +262,9 @@ func readAuth(raw []byte, version, purposes string) (*AuthAnswer, error) {
 					if t, err = day(to); err != nil {
 						return nil, err
 					}
+				}
+				if k := at(e, 1); k == "AAH" || k == "472" {
+					d.RideFrom, d.RideTo = f, t
 				}
 				switch {
 				case at(e, 1) == "036": // the day it runs out

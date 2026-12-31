@@ -279,9 +279,10 @@ func (r *run) one(ctx context.Context, k ask) {
 	lastCodes := ""
 	asked := map[string]bool{}
 	unknown := "" // it looked for the person and has nobody
-	// The patient as another payer has them on file comes before the chart.
+	// The name on this payer's own card comes first, then the patient as another
+	// payer has them on file, then the chart.
 people:
-	for _, who := range append(slices.Clone(r.people), r.chart()) {
+	for _, who := range slices.Concat(r.onCards(p), r.people, []person{r.chart()}) {
 		for _, search := range p.Searches {
 			use, gap, gaps := map[string]string{}, "", 0
 			for _, f := range search {
@@ -600,6 +601,19 @@ func (r *run) onCard(p *Payer) string {
 	return ""
 }
 
+// onCards is the patient as the cards of this payer name them. A card in another
+// first name is somebody else's, so it is asked about with the chart's name, and
+// the payer's answer then shows the difference.
+func (r *run) onCards(p *Payer) (list []person) {
+	for _, c := range r.q.OtherCards {
+		card, chart := key(c.FirstName), key(r.q.FirstName)
+		if r.byName(c.PayerName) == p && c.LastName+c.FirstName != "" && (card == "" || chart == "" || card[0] == chart[0]) {
+			list = append(list, person{cmp.Or(c.LastName, r.q.LastName), cmp.Or(c.FirstName, r.q.FirstName), r.q.BirthDate})
+		}
+	}
+	return list
+}
+
 func (r *run) isMBI(number string) bool {
 	if r.c.Config.Test && strings.HasPrefix(number, "0") { // made-up numbers start with 0, which no real one does
 		number = "1" + number[1:]
@@ -615,7 +629,7 @@ var notKnown = []string{"NA", "UNKNOWN", "UNK", "NOTKNOWN"}
 
 // cards are all cards the patient showed, the first one first.
 func (r *run) cards() []Card {
-	list := append([]Card{{r.q.PayerName, r.q.MemberID}}, r.q.OtherCards...)
+	list := append([]Card{{PayerName: r.q.PayerName, MemberID: r.q.MemberID}}, r.q.OtherCards...)
 	for i, c := range list {
 		if has(noCard, key(c.PayerName)) && r.byName(c.PayerName) == nil {
 			list[i].PayerName = ""
@@ -666,7 +680,7 @@ func (r *run) finish() {
 
 // asked says whether somebody has spoken about insurance: a card, or "self pay".
 func (r *run) asked() bool {
-	for _, c := range append([]Card{{r.q.PayerName, r.q.MemberID}}, r.q.OtherCards...) {
+	for _, c := range append([]Card{{PayerName: r.q.PayerName, MemberID: r.q.MemberID}}, r.q.OtherCards...) {
 		if k := key(c.PayerName); key(c.MemberID) != "" || k != "" && !has(notKnown, k) {
 			return true
 		}
