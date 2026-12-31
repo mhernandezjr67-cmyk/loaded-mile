@@ -260,7 +260,10 @@ func (t *Tx) once(id string, msg any, f func() (*Account, error)) (*Account, err
 	if err != nil {
 		return nil, err
 	}
-	return a, t.exec(`INSERT INTO messages (agency_id, message_id, sha256, answer) VALUES ($1,$2,$3,$4)`, t.A.AgencyID, id, sum(raw), map[string]string{"account_ref": a.Ref})
+	if err := t.exec(`INSERT INTO messages (agency_id, message_id, sha256, answer) VALUES ($1,$2,$3,$4)`, t.A.AgencyID, id, sum(raw), map[string]string{"account_ref": a.Ref}); err != nil {
+		return nil, err
+	}
+	return t.byRef(a.Ref) // as it stands now
 }
 
 // Work does what is due: files, news that waited too long, money at the bank.

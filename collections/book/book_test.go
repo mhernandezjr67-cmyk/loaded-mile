@@ -280,11 +280,14 @@ func TestNewsBeforeItGoes(t *testing.T) {
 	}
 	b.must(b.news("paid", "PAID", 50000, ""))
 	b.must(b.news("paid", "PART", 10000, ""))
+	if a, err := b.Tell(ctx, book.News{MessageID: "part-2", AgencyID: "AG1", TripID: "PART", Type: "paid", Date: "2026-06-01", Cents: 1}); err != nil || a.Owed != 39999 || a.Name != "Rosa Ejemplo" || a.Reasons == nil {
+		t.Fatalf("%+v %v", a, err)
+	}
 	b.must(b.news("recall", "BACK", 0, "dispute"))
 	b.must(b.news("adjusted", "MORE", 700, "found another charge"))
 	b.must(b.news("adjusted", "SMALL", -49000, "insurance paid"))
 	b.work()
-	if got := b.sent("NORTH"); len(got) != 1 || !strings.HasSuffix(got[0], "::40000:") {
+	if got := b.sent("NORTH"); len(got) != 1 || !strings.HasSuffix(got[0], "::39999:") {
 		t.Fatal(got)
 	}
 	b.count("held", 2)

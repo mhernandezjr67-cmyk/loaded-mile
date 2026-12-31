@@ -328,12 +328,12 @@ func (t *Tx) endDispute(a *Account, by, note string) error {
 }
 
 // Decide is what a person does with one account.
-func (b *Book) Decide(ctx context.Context, agency, ref, by, action, note, collector string) (out *Account, err error) {
+func (b *Book) Decide(ctx context.Context, agency, ref, by, action, note, collector string) (*Account, error) {
 	by, note = strings.TrimSpace(by), strings.TrimSpace(note)
 	if by == "" || note == "" || len(note) > 500 {
 		return nil, no(400, "missing", "Say who decides this and why, in up to 500 letters.")
 	}
-	err = b.do(ctx, agency, func(t *Tx) error {
+	err := b.do(ctx, agency, func(t *Tx) error {
 		a, err := t.byRef(ref)
 		if err != nil {
 			return err
@@ -341,7 +341,6 @@ func (b *Book) Decide(ctx context.Context, agency, ref, by, action, note, collec
 		if a == nil {
 			return no(404, "not_found", "There is no such account.")
 		}
-		out = a
 		waiting := a.Status == "held" || a.Status == "ready"
 		switch action {
 		case "allow":
@@ -408,7 +407,14 @@ func (b *Book) Decide(ctx context.Context, agency, ref, by, action, note, collec
 		}
 		return no(400, "bad_word", "action is allow, collector, recall, bill_is_right or bill_is_wrong.")
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	w, err := b.One(ctx, agency, ref) // as it stands now
+	if err != nil {
+		return nil, err
+	}
+	return w.Account, nil
 }
 
 const (
