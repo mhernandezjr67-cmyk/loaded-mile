@@ -52,7 +52,7 @@ func TestDenialByPhone(t *testing.T) {
 		t.Errorf("%s %+v %+v", r.FilingDeadline, c.OtherPayers, r.Notes)
 	}
 	x.Payers[0].PhoneDenial.SpokeWith = ""
-	if r := check(t, x); r.Claim != nil && r.Claim.Payer.Kind == TexasMedicaid {
+	if r := check(t, x); r.Claim != nil && r.Claim.Payer.Kind == TexasMedicaid || !noted(r, "does not count yet") {
 		t.Error("nobody said it")
 	}
 }

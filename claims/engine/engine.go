@@ -650,6 +650,9 @@ func (x *run) payerOrder() {
 		}
 	}
 	x.payer = &x.ordered[x.at]
+	if d := x.payer.PhoneDenial; d != nil && x.at+1 < len(x.ordered) && x.ordered[x.at+1].Kind == TexasMedicaid && x.payer.Kind != Medicare && x.payer.Kind != MedicareAdvantage {
+		x.note(rule, x.payer.Name+"'s no by phone does not count yet, so "+x.payer.Name+" is billed first. Texas Medicaid wants to know who said it, on which day (from the trip to today) and why.", "tx-file")
+	}
 	if x.texasPlan() && hasMedicare {
 		x.hold(rule, "The patient also has Medicare. Then Texas Medicaid itself pays the ambulance share, and not "+x.payer.Name+". Put texas_medicaid on the trip in place of the plan, and mark star_plus on it.", "tx-dual", "plan-dual")
 		x.payer = nil
