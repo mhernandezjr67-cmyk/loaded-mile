@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loaded Mile deployments</title>
+<style>
+/* The same livery as the Loaded Mile demo: white body, orange stripe, blue lettering. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#101317);--panel:light-dark(#f5f5f3,#181c21);--raise:light-dark(#fff,#1e2329);
+--ink:light-dark(#14181d,#eceef0);--mute:light-dark(#565e67,#a6aeb7);--line:light-dark(#dddfe0,#2d333a);--line2:light-dark(#8b9299,#69727c);
+--blue:light-dark(#0b48a0,#8bb8ff);--bluefill:light-dark(#0b48a0,#1d58b4);--bluewash:light-dark(#e8effa,#18273f);
+--orange:light-dark(#b93a08,#ff9a63);--orangefill:#e8590c;--orangewash:light-dark(#fdeee5,#37210f);
+--good:light-dark(#0b6b3a,#63cf90);--goodwash:light-dark(#e6f3eb,#14291d);
+--sans:"Atkinson Hyperlegible Next","Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;--mono:"Atkinson Hyperlegible Mono",ui-monospace,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--sans);display:grid;grid-template:auto 1fr/210px minmax(0,1fr)}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid #257de0;outline-offset:2px;border-radius:4px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:20px;padding:10px 20px;border-bottom:4px solid var(--orangefill);flex-wrap:wrap}
+header h1{font-size:20px;color:var(--blue)}
+header .note{color:var(--mute);font-size:14px}
+header label{margin-left:auto;font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
+input,select,textarea{border:1px solid var(--line2);background:var(--raise);border-radius:5px;padding:6px 8px}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:10px 0}
+nav button{display:grid;grid-template-columns:1fr auto;gap:8px;width:100%;text-align:left;border:0;background:none;padding:11px 18px}
+nav button[aria-current=true]{background:var(--raise);box-shadow:inset 4px 0 var(--orangefill);font-weight:700}
+nav .n{font-size:14px;font-weight:600;color:var(--orange)}nav .n.ok{color:var(--good)}
+main{padding:24px 28px 60px;max-width:1180px}
+main>*+*{margin-top:18px}
+h2{font-size:24px;line-height:1.2}h3{font-size:17px;margin-top:28px}
+.lead{max-width:68ch;color:var(--mute)}
+.mute{color:var(--mute);font-size:14px}
+.warn{background:var(--orangewash);border-radius:6px;padding:10px 14px}
+.ok-box{background:var(--goodwash);color:var(--good);border-radius:6px;padding:10px 14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right}td.n{font-family:var(--mono);font-size:14px;white-space:nowrap}
+tr.ask{background:var(--orangewash)}tr.ask td:first-child{box-shadow:inset 4px 0 var(--orangefill);padding-left:12px}
+.bad{color:var(--orange);font-weight:600}.good{color:var(--good)}
+.btn{border-radius:6px;padding:9px 16px;border:1px solid var(--line2);background:var(--raise)}
+.btn.main{background:var(--bluefill);border-color:var(--bluefill);color:#fff;font-weight:700}
+.btn.small{padding:4px 10px;font-size:14px}
+.go{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+details{border:1px solid var(--line);border-radius:8px;background:var(--raise)}
+details+details{margin-top:12px}
+summary{cursor:pointer;padding:12px 16px;display:flex;gap:14px;flex-wrap:wrap;align-items:baseline}
+summary b{flex:1 1 260px}summary::marker{content:""}
+details>div{padding:4px 16px 18px}
+details>div>*+*{margin-top:14px}
+code{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
+.pair{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.pair table{margin:8px 0 12px}.pair th{width:120px}
+.tick{display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap}
+#say{position:fixed;left:50%;bottom:20px;translate:-50% 0;background:var(--ink);color:var(--bg);border-radius:8px;padding:12px 18px;max-width:min(720px,90vw);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#say:empty{display:none}
+@media(max-width:820px){body{display:block}nav{display:flex;overflow-x:auto;border:0;border-bottom:1px solid var(--line);padding:0}nav button{white-space:nowrap;width:auto;flex:none}nav button[aria-current=true]{box-shadow:inset 0 -4px var(--orangefill)}main{padding:18px 16px 60px}header label{margin-left:0}}
+
+.q{border:1px solid var(--line);border-left:4px solid var(--orangefill);border-radius:8px;padding:14px 16px;display:grid;gap:12px}
+.q.calm{border-left-color:var(--line2)}
+.q .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.q label{display:grid;gap:3px;font-size:14px;color:var(--mute)}.q label.wide{flex:1 1 300px}
+.q input,.q select{color:var(--ink);font-size:16px}
+.tabs{display:flex;gap:18px 34px;flex-wrap:wrap}.tabs div b{display:block;font-size:26px;line-height:1.1}
+a.trip,button.link{border:0;background:none;padding:0;color:var(--blue);text-decoration:underline;text-align:left}
+td small{color:var(--mute);display:block;font-size:13px}
+.d{white-space:nowrap}
+.words{white-space:pre-wrap;max-width:75ch}
+
+nav .case{display:block;width:100%;border-bottom:1px solid var(--line)}
+nav .case b{display:block}nav .case span{display:block;font-size:14px;color:var(--mute);font-weight:400}
+nav .case .soon{color:var(--orange);font-weight:600}
+nav .go{padding:6px 18px 14px}
+.money{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 26px}
+.money b{display:block;font:600 21px/1.2 var(--mono)}.money span{font-size:14px;color:var(--mute)}
+.do{display:grid;gap:8px}.do li{padding-left:16px;position:relative}.do li:before{content:"";position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--orangefill)}
+.know li{color:var(--mute);font-size:15px}.know li+li{margin-top:6px}.know li{max-width:85ch}
+.due td:first-child{white-space:nowrap;font-family:var(--mono);font-size:14px}
+.due .missed td{color:var(--orange)}.due .done td,.due .passed td{color:var(--mute)}
+form{border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:14px;background:var(--panel)}
+form .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+form label{display:grid;gap:3px;font-size:14px;color:var(--mute)}form label.wide{flex:1 1 320px}form label.box{display:flex;gap:7px;align-items:center;color:var(--ink)}
+form input,form select,form textarea{color:var(--ink);font-size:16px}form textarea{width:100%;font:14px/1.5 var(--mono)}
+form td input,form td select{width:100%}
+.struck{text-decoration:line-through;color:var(--mute)}
+@media(max-width:820px){nav{display:block;max-height:46vh}nav .case{width:100%}}
+
+@media(max-width:820px){nav{display:flex}}
+
+.doc{white-space:pre-wrap;font:14px/1.5 var(--mono);background:var(--panel);border-radius:6px;padding:12px 14px;margin:0;overflow-wrap:anywhere}
+.when{white-space:nowrap}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px;align-items:start}
+fieldset{border:0;margin:0;padding:0;display:contents}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px 16px;align-items:end}
+.form label{font-size:14px;color:var(--mute)}.form label>input:not([type=checkbox]),.form label>select,.form label>textarea{display:block;width:100%;margin-top:3px;color:var(--ink);font-size:16px}
+.form .wide{grid-column:1/-1}
+.sum{display:flex;flex-wrap:wrap;gap:10px 34px}.sum div{display:grid}.sum b{font-size:22px;font-family:var(--mono);font-weight:600}.sum span{font-size:14px;color:var(--mute)}
+.grid td,.grid th{padding:4px 8px;white-space:nowrap;text-align:center}.grid td:first-child,.grid th:first-child{text-align:left;position:sticky;left:0;background:var(--bg)}
+.grid button{border:1px solid var(--line);border-radius:5px;background:var(--raise);min-width:58px;padding:4px 6px;font-size:14px}.grid button.bad{border-color:var(--orange)}.grid button.good{border-color:var(--good)}
+.row{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--panel)}.row+.row{margin-top:10px}
+ul.todo li{padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:14px}ul.todo b{flex:none;width:112px;font-weight:600}
+@media(max-width:820px){body{display:block}nav{display:flex;overflow-x:auto;border:0;border-bottom:1px solid var(--line);padding:0}nav button{white-space:nowrap;width:auto;flex:none}nav button[aria-current=true]{box-shadow:inset 0 -4px var(--orangefill)}main{padding:18px 16px 60px}header label{margin-left:0}ul.todo li{display:block}ul.todo b{display:block}}
+</style>
+</head>
+<body>
+<header><h1>Deployments</h1><span class="note">Made-up data only</span><label id="agencies"></label></header>
+<nav id="nav" aria-label="Pages"></nav>
+<main id="main"></main>
+<div id="say" role="status"></div>
+<script>
+'use strict';
+const $=(s,e=document)=>e.querySelector(s);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a)){if(n.startsWith('on'))e.addEventListener(n.slice(2),v);else if(v===true)e.setAttribute(n,'');else if(v!==false&&v!=null)e.setAttribute(n,v)}e.append(...k.flat().filter(x=>x!=null&&x!==false));return e};
+const say=t=>{$('#say').textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$('#say').textContent='',7000)};
+async function call(u,b,m){const r=await fetch(u,b===undefined&&!m?{}:{method:m||'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b??{})});const j=await r.json().catch(()=>({error:'The server has a problem.'}));if(!r.ok)throw new Error(j.error);return j}
+const money=c=>(c<0?'-':'')+'$'+(Math.abs(c)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const cents=s=>{const t=String(s).replace(/[$,\s]/g,'');if(t==='')return 0;const n=Number(t);if(!isFinite(n))throw new Error(`"${s}" is not an amount.`);return Math.round(n*100)};
+const day=d=>d?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
+const moment=m=>m?day(m)+', '+m.slice(11):'';
+const hm=n=>`${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`;
+const E=encodeURIComponent;
+let me,agency,board,at={page:'missions'},cur;
+const opened=new Set();
+const base=()=>'v1/agencies/'+E(agency),one=()=>base()+'/missions/'+E(cur.mission_id);
+const button=(t,f,c='btn')=>el('button',{type:'button',class:c,onclick:async e=>{const b=e.currentTarget;b.disabled=true;try{await f()}catch(x){say(x.message)}b.disabled=false}},t);
+const link=(t,h)=>el('a',{href:h,class:'btn small',download:true,style:'text-decoration:none;color:inherit;display:inline-block'},t);
+
+/* One form for everything. A field is [name, label, type, choices]. */
+function form(fields,x){
+  const in_={};
+  const f=el('div',{class:'form'},...fields.filter(Boolean).map(([n,t,k,c])=>{
+    let e,v=x[n];
+    if(k==='pick')e=el('select',{},...Object.entries(c).map(([a,b])=>el('option',{value:a},b))),e.value=v??'';
+    else if(k==='tick'){e=el('input',{type:'checkbox'});e.checked=!!v;in_[n]=()=>e.checked;return el('label',{class:'tick'},e,' '+t)}
+    else if(k==='text')e=el('textarea',{rows:2}),e.value=v??'';
+    else if(k==='file'){let id=v||'';const nm=el('span',{class:'mute'},id?(files()[id]||'There'):'None yet');e=el('input',{type:'file',onchange:async()=>{try{id=await upload(e.files[0]);nm.textContent=e.files[0].name}catch(x){say(x.message)}}});in_[n]=()=>id;return el('label',{},t,e,nm)}
+    else if(k==='people'){const s=new Set(v||[]);in_[n]=()=>[...s];return el('fieldset',{class:'wide',style:'border:1px solid var(--line);border-radius:8px;display:flex;flex-wrap:wrap;gap:4px 18px'},el('legend',{class:'mute'},t),...cur.mission.people.map(p=>{const b=el('input',{type:'checkbox',onchange:()=>b.checked?s.add(p.person_id):s.delete(p.person_id)});b.checked=s.has(p.person_id);return el('label',{class:'tick'},b,' '+p.name)}))}
+    else{e=el('input',{type:{day:'date',moment:'datetime-local',number:'number',time:'time'}[k]||'text',step:k==='number'?'any':null,inputmode:/money|part/.test(k||'')?'decimal':null});e.value=k==='money'?(v?(v/100).toFixed(2):''):k==='part'?(v?String(v/100):''):k==='tenth'?(v?String(v/10):''):k==='hours'?(v?String(v/60):''):(v||'')}
+    in_[n]=()=>k==='money'||k==='part'?cents(e.value):k==='tenth'?Math.round(Number(e.value||0)*10):k==='hours'?Math.round(Number(e.value||0)*60):k==='number'?Number(e.value||0):e.value;
+    return el('label',{class:k==='text'?'wide':null},t,e);
+  }));
+  f.get=()=>Object.fromEntries(Object.entries(in_).map(([n,g])=>[n,g()]));
+  return f;
+}
+const files=()=>cur&&cur.files||board&&board.files||{};
+async function upload(f){const u=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));const id=(await call(base()+'/files',{name:f.name,body:btoa(s)})).file_id;files()[id]=f.name;return id}
+
+const stages={planned:'Planned',away:'Away now',home:'Home, no packet yet',sent:'Packet sent',done:'Paid',off:'Called off'};
+async function start(){
+  me=await call('v1/me');me.agencies=me.agencies.map(a=>a.agency_id);
+  const sel=el('select',{'aria-label':'Agency',onchange:()=>go({page:'missions'},sel.value)},...me.agencies.map(a=>el('option',{value:a},a)));
+  $('#agencies').replaceChildren('Agency ',sel,me.any_agency?button('Another',()=>{const a=prompt('The ID of the agency');if(a){if(![...sel.options].some(o=>o.value===a))sel.append(el('option',{value:a},a));sel.value=a;return go({page:'missions'},a)}},'btn small'):'');
+  if(!me.agencies.length&&!me.any_agency)return $('#main').replaceChildren(el('p',{},'You have no agency here. Crews write their days on ',el('a',{href:'log'},'their own page'),'.'));
+  if(me.agencies.length)await go({page:'missions'},me.agencies[0]);
+  else $('#main').replaceChildren(el('p',{class:'lead'},'Choose an agency to begin.'));
+}
+async function go(to,a){try{if(a)agency=a;at=to;if(to.id){cur=await call(base()+'/missions/'+E(to.id))}else{cur=null;board=await call(base())}draw()}catch(e){say(e.message)}}
+const nav=()=>$('#nav').replaceChildren(...[['missions','Missions'],['settings','Pay and address']].map(([p,t])=>el('button',{type:'button','aria-current':at.page===p,onclick:()=>go({page:p})},t)));
+function draw(){nav();const y=scrollY;$('#main').replaceChildren(...{missions,settings,mission}[at.page]().flat().filter(Boolean));scrollTo(0,y)}
+const stay=x=>{cur=x;draw()};
+
+function missions(){
+  const l=board.missions;
+  return[el('h2',{},'Missions'),el('p',{class:'lead'},'Ambulances and crews the state sent to a disaster. Crews write their days on their phones. The packet to the state comes out of that.'),
+    el('div',{class:'go'},button('New mission',()=>{cur={mission:{units:[],people:[],office:{}},files:{}};edit('basics',true)},'btn main'),el('a',{href:'log',class:'btn',style:'text-decoration:none;color:inherit'},'The crews\u2019 page')),
+    !board.settings.policy_file||!board.settings.name?el('p',{class:'warn'},'The state wants the agency\u2019s address and written pay policy with every packet. Add them under Pay and address.'):null,
+    l.length?el('div',{class:'scroll'},el('table',{},el('thead',{},el('tr',{},...['Mission','Where it is','People','What comes next','Ready','Something missing','Asked for','Paid'].map((t,i)=>el('th',{class:i>3?'n':null},t)))),
+      el('tbody',{},...l.map(m=>el('tr',{class:m.next&&m.next.late?'ask':null},el('td',{},el('button',{type:'button',class:'btn small',onclick:()=>go({page:'mission',id:m.mission_id})},m.name),el('div',{class:'mute'},m.sma||'No assignment number')),el('td',{},stages[m.stage]),el('td',{},String(m.people)),el('td',{},m.next?m.next.what:'Nothing',m.next&&m.next.by?el('div',{class:m.next.late?'bad':'mute'},'By '+day(m.next.by)):null),...[m.ready_cents,m.waiting_cents,m.asked_cents,m.paid_cents].map(c=>el('td',{class:'n'},money(c)))))))):el('p',{class:'mute'},'No mission yet.')];
+}
+function settings(){
+  const f=form([['name','Name of the agency'],['address','Address'],['contact','Who answers questions about the packet (name, phone, email)','text'],['zone','Time zone','pick',{'America/Chicago':'Central','America/Denver':'Mountain'}],['over_after','Overtime begins after this many hours','number'],['period_days','in this many days (7, or up to 28 for a fire department)','number'],['period_first','First day of any work period','day'],['exempt_over','Salaried people are paid for hours beyond that too','tick'],
+    ['backfill','Backfill','pick',{half:'What overtime adds to the usual pay','whole':'The whole overtime hour, as the office confirmed'}],['policy_file','The written pay policy','file']],board.settings);
+  return[el('h2',{},'Pay and address'),el('p',{class:'lead'},'The state pays back what the agency pays on any other day, by its own written policy. Pay made up for a deployment is not paid back.'),f,
+    el('p',{class:'mute'},'Backfill is the shift that somebody else works at home for a person who is away. The guide speaks of labor costs above regular time, so this program claims half an hour\u2019s pay for each hour of overtime until the regional office says more.'),
+    el('div',{class:'go'},button('Save',async()=>{board.settings=await call(base()+'/settings',{...board.settings,...f.get()},'PUT');say('Saved.')},'btn main'))];
+}
+
+function mission(){
+  const m=cur.mission,v=cur.view,people=Object.fromEntries(m.people.map(p=>[p.person_id,p.name]));
+  const days=[...new Set(Object.values(cur.days).flat().map(d=>d.day))].sort();
+  const bad=v.lines.filter(l=>l.needs&&l.needs.length);
+  const reasons={};for(const l of bad)for(const n of l.needs){(reasons[n]??={n:0,c:0}).n++;reasons[n].c+=l.cents}
+  const list=(kind,title,items,text,fields,fresh,extra)=>el('details',{open:opened.has(kind),ontoggle:e=>e.target.open?opened.add(kind):opened.delete(kind)},el('summary',{},el('b',{},title),el('span',{class:'mute'},items.length?String(items.length):'None')),el('div',{},extra?el('p',{class:'mute'},extra):null,...[...items].sort((a,b)=>(a.day||a.from||'').localeCompare(b.day||b.from||'')).map(x=>{const id=kind==='home'?x.person_id+'/'+x.day:x[kind+'_id'];return el('div',{class:'row'},el('div',{class:'go'},el('span',{style:'flex:1'},text(x)),x.file?link('Open',base()+'/files/'+E(x.file)):null,button('Change',()=>item(kind,title,fields,x,id),'btn small'),button('Take out',async()=>{if(confirm('Take this out?'))stay(await call(one()+'/'+kind+'s/'+id.split('/').map(E).join('/'),undefined,'DELETE'))},'btn small')),lineFor(kind,id))}),button('Add',()=>item(kind,title,fields,fresh,''))));
+  const lineFor=(kind,id)=>{const l=v.lines.find(l=>l.key===({receipt:'receipt/',drive:'drives/',backfill:'backfill/'}[kind]||'?')+id);return l?el('div',{},el('span',{class:l.needs?'bad':'good'},money(l.cents)+(l.needs?'':' can be claimed')),...(l.needs||[]).map(n=>el('div',{class:'bad'},n)),...(l.notes||[]).map(n=>el('div',{class:'mute'},n))):null};
+  const who={'':'Choose',...people},units=Object.fromEntries([['','None'],...m.units.map(u=>[u.unit_id,u.unit_id])]);
+  return[
+    el('div',{class:'go'},button('All missions',()=>go({page:'missions'}),'btn small')),
+    el('h2',{},m.name),
+    el('p',{class:'lead'},[stages[v.stage],m.sma?'assignment '+m.sma:'no assignment number yet',m.place,v.called_on?day(v.called_on)+' to '+(v.home_on?day(v.home_on):'now'):null].filter(Boolean).join(', ')),
+    el('div',{class:'sum'},...[['Ready to claim',v.ready_cents],['Something is missing',v.waiting_cents],['Asked for',v.asked_cents],['Approved',v.approved_cents],['Paid',v.paid_cents]].map(([t,c])=>el('div',{},el('b',{},money(c)),el('span',{},t)))),
+    v.todo.length?[el('h3',{},'What comes next'),el('ul',{class:'todo'},...v.todo.map(t=>el('li',{},el('b',{class:t.late?'bad':null},t.by?(t.late?'Since ':'By ')+day(t.by):'Soon'),el('span',{},t.what))))]:null,
+    Object.keys(cur.rests).length?el('p',{class:'warn'},'Not enough rest after the mission before: '+Object.entries(cur.rests).map(([p,t])=>`${people[p]} (free from ${moment(t)})`).join(', ')+'.'):null,
+    el('h3',{},'Mission, vehicles and people'),
+    el('div',{class:'go'},button('Assignment',()=>edit('basics')),button('Vehicles ('+m.units.length+')',()=>edit('units')),button('People ('+m.people.length+')',()=>edit('people'))),
+    m.people.length?[el('h3',{},'Days'),el('p',{class:'mute'},'Hours on duty. Green: signed. Orange: not signed or changed since. Choose a day to read it.'),el('div',{class:'scroll'},el('table',{class:'grid'},el('thead',{},el('tr',{},el('th',{},'Person'),...days.map(d=>el('th',{},new Date(d+'T12:00').toLocaleDateString('en-US',{month:'numeric',day:'numeric'}))))),el('tbody',{},...m.people.map(p=>el('tr',{},el('td',{},p.name),...days.map(d=>{const t=(cur.days[p.person_id]||[]).find(x=>x.day===d);return el('td',{},t?el('button',{type:'button',class:t.signed?'good':'bad','aria-label':`${p.name}, ${day(d)}, ${hm(t.minutes)}, ${t.signed?'signed':'not signed'}`,onclick:()=>oneDay(p,t)},hm(t.minutes)):'')}))))))]:null,
+    el('h3',{},'Money spent and proof'),
+    list('receipt','Receipts',cur.receipts,x=>`${day(x.day)}: ${me.kinds[x.kind]}, ${x.vendor||'no vendor'}, ${money(x.cents)}${(x.people||[]).length?', '+x.people.map(q=>people[q]||q).join(' and '):''}${x.items?', '+x.items:''}`,
+      [['kind','For','pick',me.kinds],['vendor','Vendor'],['place','Town'],['day','Day, or arrival at a hotel','day'],['until','Day they left, or last day of a rental','day'],['cents','Amount','money'],['less_cents','Of that not paid by the state','money'],['items','What was bought, and what for','text'],['people','Who','people'],['file','The receipt','file'],['itemized','It lists what each thing cost','tick'],['paid','It shows that it was paid in full','tick'],['why','Reason, where one is needed','text'],
+       ['room','Hotel: room (or house)'],['night_cents','Hotel: a night without tax','money'],['group','Hotel: rooms for the group','tick'],['economy','Flight: economy class','tick'],['uniform','Laundry: uniforms','tick'],['unit_id','Fuel, repair: vehicle','pick',units],['agreement','Rental, contract: the agreement','file'],['by_response','Repair: the mission caused it','tick'],['insurer','Repair: insurance','pick',{'':'Not said',told:'The insurer was told',not_told:'Insured, but not told',none:'Not insured for this'}],['deductible','Repair: deductible','money']],{kind:'materials',people:[]},
+      'Photos from the crews come in by themselves. Read each one, and tick what it shows.'),
+    list('stub','Pay stubs',cur.stubs,x=>`${people[x.person_id]||x.person_id}: ${day(x.from)} to ${day(x.until)}`,[['person_id','Person','pick',who],['from','First day it covers','day'],['until','Last day','day'],['file','Pay stub with the timesheet','file']],{}),
+    list('home','Hours at home in the same weeks',cur.home,x=>`${people[x.person_id]||x.person_id}, ${day(x.day)}: ${hm(x.minutes)}`,[['person_id','Person','pick',who],['day','Day','day'],['minutes','Hours worked at home','hours']],{},'Overtime counts all hours of a work period. Without these, hours of the mission may be paid as regular time.'),
+    list('backfill','Backfill at home',cur.backfill,x=>`${day(x.day)}: ${x.name} for ${people[x.for]||'?'}, ${hm(x.minutes)}, of that ${hm(x.over_minutes)} overtime`,[['for','Whose shift','pick',who],['name','Who worked it'],['day','Day','day'],['minutes','Hours','hours'],['over_minutes','Of that overtime','hours'],['hourly_cents','Pay an hour','money'],['fringe_over','Benefits on overtime, percent','part'],['sheet','The supervisor signed the timesheet','tick'],['file','Pay stub and timesheet','file']],{}),
+    list('drive','Own cars',cur.drives,x=>`${day(x.day)}: ${people[x.person_id]||'?'}, ${x.from} to ${x.to}, ${x.miles/10} miles`,[['person_id','Person','pick',who],['day','Day','day'],['from','From (address)'],['to','To (address)'],['miles','Miles','tenth'],['map','Link to the map that shows the way']],{}),
+    el('h3',{},'What it comes to'),
+    el('div',{class:'scroll'},el('table',{},el('thead',{},el('tr',{},el('th',{},''),el('th',{class:'n'},'All'),el('th',{class:'n'},'Of that something missing'))),el('tbody',{},...me.tabs.filter(t=>v.tabs[t]!=null).map(t=>{const b=bad.filter(l=>l.tab===t).reduce((s,l)=>s+l.cents,0);return el('tr',{},el('td',{},me.tab_words[t]),el('td',{class:'n'},money(v.tabs[t])),el('td',{class:'n'+(b?' bad':'')},b?money(b):''))})))),
+    bad.length?el('details',{open:bad.length<30},el('summary',{},el('b',{},'What is missing'),el('span',{class:'bad'},bad.length+' lines')),el('div',{},el('table',{},el('tbody',{},...Object.entries(reasons).sort((a,b)=>b[1].c-a[1].c).slice(0,40).map(([t,x])=>el('tr',{},el('td',{},t),el('td',{class:'n'},x.n+(x.n===1?' line':' lines')),el('td',{class:'n'},money(x.c)))))))):null,
+    v.papers_missing.length&&v.stage!=='off'?el('div',{class:'warn'},'Still missing for the packet: ',el('ul',{},...v.papers_missing.map(p=>el('li',{},p)))):null,
+    el('h3',{},'Packets'),
+    ...v.parts.map(p=>{const on=el('input',{type:'date','aria-label':'Sent on',value:today()});return el('div',{class:'row'},el('p',{},{whole:'Everything',part:'A part',supplement:'A supplement'}[p.kind]+`, ${day(p.from)} to ${day(p.until)}: ${money(p.cents)}`),p.cents?el('div',{class:'go'},link('Look at the draft',one()+`/draft?from=${p.from}&until=${p.until}&kind=${p.kind}`),el('label',{class:'tick'},'Sent on ',on),button('It was sent to the office',async()=>{if(confirm('Keep this packet as it is now? Its lines do not change after that.'))stay(await call(one()+'/packets',{from:p.from,until:p.until,kind:p.kind,sent_on:on.value,cents:p.cents}))},'btn main')):el('p',{class:'mute'},'Nothing in these days is ready.'))}),
+    ...cur.packets.map((p,i)=>packet(p,v.stands[i])),
+    !v.parts.length&&!cur.packets.length?el('p',{class:'mute'},'A packet can be made when everybody is home.'):null,
+    el('details',{ontoggle:async e=>{if(!e.target.open)return;const l=(await call(one()+'/log')).log;$('ul',e.target).replaceChildren(...l.map(x=>el('li',{class:'mute'},`${new Date(x.at).toLocaleString('en-US')}, ${x.by}: ${{mission:'changed the mission',day:'wrote in a day',receipt:'receipt',drive:'own car',home:'hours at home',backfill:'backfill',stub:'pay stub',packet:'sent a packet',news:'news about a packet'}[x.what]||x.what}`)))}},el('summary',{},el('b',{},'Who did what')),el('div',{},el('ul',{}))),
+  ];
+}
+const today=()=>new Date().toLocaleDateString('sv-SE');
+function packet(p,s){
+  const next={with_state:[['returned','The state wants corrections'],['approved','The state approved it']],returned:[['sent_again','It was corrected and sent again'],['approved','The state approved it']],approved:[['paid','Money came']],paid:[]}[s.stage];
+  const w=el('select',{'aria-label':'What happened'},...next.map(([v,t])=>el('option',{value:v},t))),on=el('input',{type:'date','aria-label':'Day',value:today()}),c=el('input',{'aria-label':'Amount',placeholder:'Amount',size:10}),t=el('input',{'aria-label':'What they said',placeholder:'What they said',style:'flex:1 1 240px'});
+  return el('div',{class:'row'},el('p',{},el('b',{},`Packet ${p.number}`),`, ${day(p.from)} to ${day(p.until)}: ${money(p.cents)}, sent ${day(p.sent_on)}`),s.next?el('p',{class:s.stage==='returned'?'bad':'mute'},s.next+(s.by?', by '+day(s.by):'')):el('p',{class:'good'},'Paid'),
+    ...p.news.map(n=>el('p',{class:'mute'},`${day(n.on)}: ${{returned:'came back',sent_again:'sent again',approved:'approved '+money(n.cents),paid:'paid '+money(n.cents)}[n.what]}${n.text?'. '+n.text:''}`)),
+    el('div',{class:'go',style:'margin-top:8px'},link('The packet as it was sent',one()+`/packets/${p.number}/file`),s.stage==='returned'?link('Look at the corrected draft',one()+`/draft?from=${p.from}&until=${p.until}&kind=${p.kind}&again=${p.number}`):null),
+    next.length?el('div',{class:'go',style:'margin-top:8px'},w,on,c,t,button('Save',async()=>stay(await call(one()+`/packets/${p.number}/news`,{what:w.value,on:on.value,cents:cents(c.value),text:t.value})))):null);
+}
+function item(kind,title,fields,x,id){
+  const f=form(fields,x);
+  $('#main').replaceChildren(el('div',{class:'go'},button('Back',()=>draw(),'btn small')),el('h2',{},title),f,el('div',{class:'go'},button('Save',async()=>stay(await call(one()+'/'+kind+'s'+(id&&kind!=='home'?'/'+id.split('/').map(E).join('/'):''),{...x,...f.get()},id&&kind!=='home'?'PUT':'POST')),'btn main')));scrollTo(0,0);
+}
+function edit(what,fresh){
+  const m=structuredClone(cur.mission);let parts=[];
+  const f={basics:()=>[form([['name','Name, such as that of the storm'],['sma','Number of the State Mission Assignment'],['star','STAR number'],['place','Where'],['from','The assignment begins','moment'],['until','The assignment ends','moment'],['work','What was done there','text'],['sma_file','The assignment (form 213)','file'],['tasking_file','The mission tasking','file'],['meal_cents','Meals a day, if the place has its own rate','money'],['lodging_cents','Hotel a night, if the place has its own rate','money'],['room_block','The assignment allows rooms for the group','tick'],['patients','May patients be billed?','pick',{'':'Not asked yet',bill:'Yes',not:'No'}],['patients_told_by','Who said so, and when'],['called_off','Called off, because']],m),form([['name','Regional office the packet goes to'],['email','Its email']],m.office||{})],
+    units:()=>m.units.map(u=>form([['unit_id','Name, such as Medic 4'],['kind','Kind','pick',me.units],['make','Make'],['model','Model'],['year','Year','number'],['fema_code','FEMA code (other only)'],['rate_cents','Rate an hour (other only)','money'],['granted','Bought with state or federal money','tick']],u)),
+    people:()=>m.people.map(p=>form([['person_id','ID (as in the sign-in)'],['name','Name'],['role','Does what','pick',me.roles],['pay','Pay','pick',{hourly:'By the hour',salary:'Salary',volunteer:'Volunteer or unpaid',clinician:'Physician, NP or PA, flat rate'}],['hourly_cents','Pay an hour','money'],['salary_cents','Salary a year','money'],['fringe','Benefits, percent of the pay','part'],['fringe_over','Benefits on overtime, percent','part'],['from','Called out','moment'],['until','Home, vehicle ready again','moment']],p))};
+  const show=()=>{parts=f[what]();$('#main').replaceChildren(el('div',{class:'go'},button('Back',()=>fresh?go({page:'missions'}):draw(),'btn small')),el('h2',{},{basics:'Assignment',units:'Vehicles',people:'People'}[what]),
+    what==='people'?el('p',{class:'lead'},'The pay is what the agency pays on any other day. Benefits are the employer\u2019s taxes, insurance and pension, as a part of the pay.'):null,
+    ...parts.map((p,i)=>el('div',{class:what==='basics'?null:'row'},p,what!=='basics'?el('div',{class:'go',style:'margin-top:10px'},button('Take out',()=>{read();m[what].splice(i,1);show()},'btn small')):null)),
+    el('div',{class:'go'},what!=='basics'?button(what==='units'?'Add a vehicle':'Add a person',()=>{read();const last=m[what].at(-1);m[what].push(what==='units'?{kind:'micu'}:{role:'paramedic',pay:last?last.pay:'hourly',fringe:last?last.fringe:0,fringe_over:last?last.fringe_over:0,from:last?last.from:m.from,until:''});show()}):null,
+      button('Save',async()=>{read();if(fresh){const r=await call(base()+'/missions',m);await go({page:'mission',id:r.mission_id})}else stay(await call(one(),{version:cur.version,mission:m},'PUT'))},'btn main')))};
+  const read=()=>{if(what==='basics'){Object.assign(m,parts[0].get());m.office=parts[1].get()}else m[what]=parts.map((p,i)=>({...m[what][i],...p.get()}))};
+  show();scrollTo(0,0);
+}
+function oneDay(p,t){
+  const act=async d=>{cur=await call(one()+'/days/'+E(p.person_id),{did:[{op_id:Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>b.toString(16).padStart(2,'0')).join(''),...d}]});const n=(cur.days[p.person_id]||[]).find(x=>x.day===t.day);n?oneDay(p,n):draw()};
+  const a=form([['at','Time','time'],['text','What happened']],{}),s=form([['from','On duty from','moment'],['to','to','moment'],['unit_id','Vehicle','pick',Object.fromEntries([['','None'],...cur.mission.units.map(u=>[u.unit_id,u.unit_id])])]],{from:t.day+'T07:00',to:t.day+'T19:00'});
+  const spans=((cur.diaries[p.person_id]||{}).spans||[]).filter(x=>x.from.slice(0,10)<=t.day&&(!x.to||x.to.slice(0,10)>=t.day));
+  $('#main').replaceChildren(el('div',{class:'go'},button('Back',()=>draw(),'btn small'),link('Print as ICS 214',one()+`/days/${E(p.person_id)}/${t.day}`)),el('h2',{},p.name+', '+day(t.day)),
+    el('p',{class:t.signed?'good':'bad'},t.signed?`Signed by ${t.signed.by} on ${moment(t.signed.at)}`:t.changed_since?'Changed after it was signed. It has to be signed again.':'Not signed'),
+    t.outside?el('p',{class:'warn'},hm(t.outside)+' hours are outside of the mission and are not counted.'):null,
+    el('ul',{},...t.times.map(x=>el('li',{},'On duty '+x)),...t.checks.map(c=>el('li',{},c.unit_id+': '+(c.ok?'in order':c.note))),...t.acts.map(x=>el('li',{},x.at.slice(11)+' '+x.what,t.signed?null:button('Take out',()=>act({do:'drop',id:x.id}),'btn small'))),t.night?el('li',{},`Slept at ${t.night.hotel}, room ${t.night.room||'?'}`):null,t.meals_given?el('li',{},'All meals from the camp'):null),
+    el('h3',{},'Put a time right'),...spans.map(x=>el('div',{class:'go'},el('span',{},`${moment(x.from)} to ${x.to?moment(x.to):'now'}${x.unit_id?', '+x.unit_id:''}`),button('Take out',()=>act({do:'drop',id:x.id}),'btn small'))),s,el('div',{class:'go'},button('Add this time',()=>act({do:'fix',...s.get()}))),
+    t.signed?null:[el('h3',{},'Add a line'),a,el('div',{class:'go'},button('Add',()=>act({do:'note',at:t.day+'T'+a.get().at,text:a.get().text})))],
+    el('p',{class:'mute'},'Every change stays in the record with your name. A day that is changed has to be signed again by the person.'));
+  scrollTo(0,0);
+}
+start().catch(e=>say(e.message));
+</script>
+</body>
+</html>

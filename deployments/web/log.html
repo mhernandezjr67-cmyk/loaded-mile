@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My deployment</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#101317);--panel:light-dark(#f5f5f3,#181c21);--raise:light-dark(#fff,#1e2329);
+--ink:light-dark(#14181d,#eceef0);--mute:light-dark(#565e67,#a6aeb7);--line:light-dark(#dddfe0,#2d333a);--line2:light-dark(#8b9299,#69727c);
+--blue:light-dark(#0b48a0,#8bb8ff);--bluefill:light-dark(#0b48a0,#1d58b4);
+--orange:light-dark(#b93a08,#ff9a63);--orangefill:#e8590c;--orangewash:light-dark(#fdeee5,#37210f);
+--good:light-dark(#0b6b3a,#63cf90);--goodwash:light-dark(#e6f3eb,#14291d);
+--sans:"Atkinson Hyperlegible Next","Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 18px/1.45 var(--sans)}
+h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #257de0;outline-offset:2px;border-radius:4px}
+header{padding:12px 16px;border-bottom:4px solid var(--orangefill);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+h1{font-size:20px;color:var(--blue);flex:1}
+#net{font-size:15px;color:var(--mute)}#net.wait{color:var(--orange);font-weight:700}
+main{padding:16px;max-width:640px;margin:0 auto}
+main>*+*{margin-top:22px}
+h2{font-size:20px}
+.mute{color:var(--mute);font-size:16px}
+.big{display:block;width:100%;min-height:64px;border-radius:10px;border:0;background:var(--bluefill);color:#fff;font-weight:700;font-size:21px;cursor:pointer}
+.big.stop{background:var(--orangefill)}
+.btn{min-height:48px;border-radius:8px;border:1px solid var(--line2);background:var(--raise);padding:8px 16px;cursor:pointer}
+.go{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.on{background:var(--goodwash);border-radius:10px;padding:14px 16px;font-size:20px;font-weight:700;color:var(--good)}
+label{display:block;margin-top:10px;font-size:16px;color:var(--mute)}
+input,select,textarea{display:block;width:100%;min-height:48px;border:1px solid var(--line2);background:var(--raise);border-radius:8px;padding:8px 12px;color:var(--ink);font-size:18px}
+input[type=checkbox]{display:inline-block;width:24px;min-height:24px;height:24px;margin:0;vertical-align:middle}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+details{border:1px solid var(--line);border-radius:10px;background:var(--raise)}
+details+details{margin-top:10px}
+summary{padding:14px 16px;cursor:pointer;font-weight:700;min-height:52px}
+details>div{padding:0 16px 16px}
+details>div>*+*{margin-top:10px}
+.tag{font-weight:600;font-size:15px;float:right}.tag.bad{color:var(--orange)}.tag.ok{color:var(--good)}
+li{padding:8px 0;border-bottom:1px solid var(--line)}
+.warn{background:var(--orangewash);border-radius:8px;padding:10px 14px}
+#say{position:fixed;left:16px;right:16px;bottom:16px;background:var(--ink);color:var(--bg);border-radius:10px;padding:14px 18px;max-width:608px;margin:0 auto}
+#say:empty{display:none}
+</style>
+</head>
+<body>
+<header><h1>My deployment</h1><span id="net" role="status"></span></header>
+<main id="main"><p class="mute">Loading</p></main>
+<div id="say" role="status"></div>
+<script>
+'use strict';
+const $=(s,e=document)=>e.querySelector(s);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a)){if(n.startsWith('on'))e.addEventListener(n.slice(2),v);else if(v===true)e.setAttribute(n,'');else if(v!==false&&v!=null)e.setAttribute(n,v)}e.append(...k.flat().filter(x=>x!=null&&x!==false));return e};
+const say=t=>{$('#say').textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$('#say').textContent='',6000)};
+const who=new URLSearchParams(location.search).get('person')||'';
+const url=p=>p+(who?'?person='+encodeURIComponent(who):'');
+const id=()=>Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>b.toString(16).padStart(2,'0')).join('');
+
+/* What was tapped waits here until the server has it. */
+const db=new Promise((ok,no)=>{const r=indexedDB.open('deployments'+(who?'-'+who:''),1);r.onupgradeneeded=()=>{r.result.createObjectStore('q',{autoIncrement:true});r.result.createObjectStore('kv')};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const tx=async(s,m,f)=>{const d=await db;return new Promise((ok,no)=>{const t=d.transaction(s,m),r=f(t.objectStore(s));t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)})};
+let state=null,queue=[],busy=false,offline=false;
+const load=async()=>{const d=await db;queue=await new Promise((ok,no)=>{const l=[],r=d.transaction('q').objectStore('q').openCursor();r.onsuccess=()=>{const c=r.result;if(!c)return ok(l);l.push({key:c.key,...c.value});c.continue()};r.onerror=()=>no(r.error)})};
+const keep=()=>tx('kv','readwrite',s=>s.put(state,'state'));
+
+const pad=n=>String(n).padStart(2,'0');
+/* The agency's own time, also on a phone that is in another zone. */
+const local=()=>new Date().toLocaleString('sv-SE',{timeZone:state&&state.missions[0]&&state.missions[0].zone||undefined,dateStyle:'short',timeStyle:'short'}).replace(' ','T').slice(0,16);
+const nice=m=>{const[d,t]=m.split('T');const x=new Date(d+'T12:00');return x.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+(t?', '+t:'')};
+
+async function put(x){await tx('q','readwrite',s=>s.add(x));await load();draw();flush()}
+const did=(m,o)=>put({at:`v1/my/${encodeURIComponent(m.agency_id)}/${encodeURIComponent(m.mission_id)}/did`,did:{op_id:id(),...o}});
+
+async function send(p,body){
+  const r=await fetch(url(p),body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+  if(r.status===401||r.redirected&&!r.headers.get('Content-Type')?.includes('json'))throw Object.assign(new Error('Sign in again. What you wrote is kept on this phone.'),{sign:true});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok)throw Object.assign(new Error(j&&j.error||'The server has a problem'),{status:r.status});
+  return j;
+}
+const take=m=>{const i=state.missions.findIndex(x=>x.mission_id===m.mission_id&&x.agency_id===m.agency_id);if(i<0)state.missions.push(m);else state.missions[i]=m};
+async function flush(){
+  if(busy)return;busy=true;
+  try{
+    for(;;){
+      await load();
+      if(!queue.length)break;
+      const q=queue[0];
+      if(q.did){
+        const same=[];for(const x of queue){if(!x.did||x.at!==q.at||same.length>=50)break;same.push(x)}
+        const j=await send(q.at,{did:same.map(x=>x.did)});
+        take(j.mission);
+        const gone=same.slice(0,j.in+(j.refused?1:0));
+        if(j.refused)say(j.refused);
+        await tx('q','readwrite',s=>{for(const x of gone)s.delete(x.key)});
+      }else{
+        try{const j=await send(q.at,q.body);take(j.mission)}
+        catch(e){if(!(e.status>=400&&e.status<500))throw e;say(e.message)}
+        await tx('q','readwrite',s=>{s.delete(q.key)});
+      }
+    }
+    const j=await send('v1/my');state=j;offline=false;await keep();
+  }catch(e){offline=true;if(e.sign||e.status)say(e.message)}
+  busy=false;await load();draw();
+}
+addEventListener('online',flush);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()});
+setInterval(()=>{if(!document.hidden&&(queue.length||offline))flush()},20000);
+
+/* The page itself. Typed text stays when it is drawn again. */
+const typed={};
+const box=(name,a={},tag='input')=>{const e=el(tag,{name,...a,oninput:()=>typed[name]=e.value});if(typed[name]!=null)e.value=typed[name];return e};
+const clear=(...n)=>n.forEach(x=>delete typed[x]);
+const open=new Set();
+const part=(key,title,tag,...k)=>{const d=el('details',{open:open.has(key),ontoggle:()=>d.open?open.add(key):open.delete(key)},el('summary',{},title,tag?el('span',{class:'tag '+tag[0]},tag[1]):null),el('div',{},...k));return d};
+const field=(t,e)=>el('label',{},t,e);
+const button=(t,f,c='btn')=>el('button',{type:'button',class:c,onclick:f},t);
+
+function running(m){
+  let r=m.spans.find(s=>!s.to)||null;
+  for(const q of queue)if(q.did&&q.at.includes('/'+encodeURIComponent(m.mission_id)+'/')){if(q.did.do==='start')r={from:q.did.at,unit_id:q.did.unit_id};if(q.did.do==='stop')r=null}
+  return r;
+}
+function draw(){
+  const net=$('#net');
+  net.className=queue.length?'wait':'';
+  net.textContent=queue.length?`${queue.length} waiting for a signal`:offline?'No signal. You can go on':'';
+  if(document.activeElement&&$('#main').contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&draw.done===JSON.stringify([state,queue.length]))return;
+  draw.done=JSON.stringify([state,queue.length]);
+  const main=$('#main');
+  if(!state){main.replaceChildren(el('p',{class:'mute'},offline?'This phone has never opened this page with a signal. Try again with one.':'Loading'));return}
+  if(!state.missions.length){main.replaceChildren(el('p',{},state.alone&&!who?'Add ?person= and your ID to the address.':'You are on no deployment.'));return}
+  main.replaceChildren(...state.missions.filter((m,i)=>i===0||!m.until||m.days.some(d=>!d.signed)).flatMap(one));
+}
+function one(m){
+  const now=local(),today=now.slice(0,10),r=running(m),day=m.days.find(d=>d.day===today),away=!m.until;
+  const k=m.mission_id;
+  const out=[el('div',{},el('h2',{},m.name),el('p',{class:'mute'},m.place||''))];
+  if(away){
+    const unit=el('select',{name:k+'unit',onchange:()=>typed[k+'unit']=unit.value},el('option',{value:''},'No vehicle'),...m.units.map(u=>el('option',{value:u},u)));
+    unit.value=typed[k+'unit']??(m.units[0]||'');
+    if(r)out.push(el('div',{},el('p',{class:'on'},'On duty since '+nice(r.from)+(r.unit_id?', '+r.unit_id:'')),el('div',{class:'go'},button('Stop: off duty now',()=>did(m,{do:'stop',at:local()}),'big stop')),
+      m.units.length?part(k+'other','Another vehicle from now on',null,field('Vehicle',unit),button('Change',()=>{open.delete(k+'other');did(m,{do:'start',at:local(),unit_id:unit.value})})):null));
+    else out.push(el('div',{},m.units.length?field('Vehicle I drive or ride on',unit):null,el('div',{class:'go'},button('Start: on duty now',()=>did(m,{do:'start',at:local(),unit_id:m.units.length?unit.value:''}),'big'))));
+    const note=box(k+'note',{rows:2,placeholder:'What are you doing now?'},'textarea');
+    const add=t=>{if(!t.trim())return say('Write what happened.');clear(k+'note');did(m,{do:'note',at:local(),text:t})};
+    out.push(el('div',{},field('What happened',note),el('div',{class:'go'},button('Write it down',()=>add(note.value)),...['On standby','Moving to a new place','Patient taken over','Patient handed over'].map(t=>button(t,()=>add(t))))));
+    const here=queue.filter(q=>q.did&&q.did.do==='note'&&q.at.includes('/'+encodeURIComponent(k)+'/'));
+    if(here.length)out.push(el('div',{class:'warn'},'On this phone, waiting for a signal:',el('ul',{},...here.map(q=>el('li',{},q.did.at.slice(11)+' '+q.did.text)))));
+    const checks=m.units.map(u=>{
+      const c=day&&day.checks.find(c=>c.unit_id===u),bad=box(k+u+'bad',{placeholder:'What is wrong?'});
+      return part(k+'check'+u,'Look over '+u,c?['ok',c.ok?'Done':'Fault written down']:['bad','Not yet today'],el('p',{class:'mute'},'Lights, tires, oxygen, stretcher, monitor, drugs, papers.'),el('div',{class:'go'},button('All in order',()=>did(m,{do:'check',day:today,unit_id:u,ok:true}))),bad,button('Write down the fault',()=>{if(!bad.value.trim())return say('Write what is wrong.');const t=bad.value;clear(k+u+'bad');did(m,{do:'check',day:today,unit_id:u,ok:false,text:t})}));
+    });
+    const hotel=box(k+'hotel',{placeholder:'Name of the hotel or camp'}),room=box(k+'room',{placeholder:'Room'}),n=day&&day.night;
+    out.push(el('div',{},...checks,
+      part(k+'night','Tonight',n?['ok',(n.hotel+' '+n.room).trim()]:['bad','Not written down'],hotel,room,button('Save',()=>{const o={do:'sleep',day:today,text:hotel.value||n&&n.hotel||'',room:room.value||n&&n.room||''};clear(k+'hotel',k+'room');did(m,o)}),el('p',{class:'mute'},'The state pays a hotel only when the log names the room.')),
+      part(k+'food','Meals today',['ok',day&&day.meals_given?'All given':'My own'],el('p',{class:'mute'},'Did the camp give you all three meals?'),el('div',{class:'go'},button('Yes, all three',()=>did(m,{do:'meals',day:today,yes:true})),button('No',()=>did(m,{do:'meals',day:today,yes:false})))),
+      receipt(m)));
+  }else out.push(el('p',{class:'on'},'Home since '+nice(m.until)),receipt(m));
+  const days=away?m.days:m.days.filter(d=>!d.signed),rest=m.days.length-days.length;
+  if(!days.length)return[...out,el('p',{class:'mute'},'All your days are signed. Thank you.')];
+  out.push(el('div',{},el('h2',{},'My days'),el('p',{class:'mute'},'Read each day and sign it when it is over. The state pays nothing for a day that is not signed.'),...days.map(d=>oneDay(m,d,today)),rest?el('p',{class:'mute'},rest+' more days are signed.'):null));
+  return out;
+}
+function oneDay(m,d,today){
+  const k=m.mission_id+d.day,over=d.day<today||m.until&&m.until.slice(0,10)===d.day;
+  const tag=d.signed?['ok','Signed']:!over?['','Today']:['bad',d.changed_since?'Changed, sign again':'Not signed'];
+  const a=box(k+'a',{type:'datetime-local'}),b=box(k+'b',{type:'datetime-local'}),nt=box(k+'t',{type:'time'}),nx=box(k+'x',{placeholder:'What happened then'});
+  const spans=m.spans.filter(s=>s.from.slice(0,10)<=d.day&&(!s.to||s.to.slice(0,10)>=d.day));
+  let pick='';
+  return part(k,nice(d.day)+' · '+Math.floor(d.minutes/60)+' h '+pad(d.minutes%60),tag,
+    el('ul',{},...d.times.map(t=>el('li',{},'On duty '+t)),...d.checks.map(c=>el('li',{},c.unit_id+': '+(c.ok?'in order':c.note))),...d.acts.map(x=>el('li',{},x.at.slice(11)+' '+x.what,d.signed?null:el('button',{type:'button',class:'btn','aria-label':'Take out: '+x.what,style:'float:right;min-height:36px;padding:2px 10px',onclick:()=>did(m,{do:'drop',id:x.id})},'Take out'))),d.night?el('li',{},'Slept at '+d.night.hotel+', room '+(d.night.room||'?')):null,d.meals_given?el('li',{},'All meals from the camp'):null),
+    !d.acts.length?el('p',{class:'warn'},'The day has no entry yet. Write at least one line of what you did.'):null,
+    d.signed?button('Take the signature back',()=>did(m,{do:'unsign',day:d.day})):
+    [el('label',{},'A line I forgot',el('div',{class:'two'},nt,nx)),button('Add the line',()=>{if(!nt.value||!nx.value.trim())return say('Enter the time and what happened.');const o={do:'note',at:d.day+'T'+nt.value,text:nx.value};clear(k+'t',k+'x');did(m,o)}),
+     part(k+'fix','A time is wrong or missing',null,...spans.map(s=>el('div',{class:'go'},el('span',{},nice(s.from)+' to '+(s.to?nice(s.to):'now')),button('Change',()=>{pick=s.id;a.value=typed[k+'a']=s.from;b.value=typed[k+'b']=s.to||'';a.focus()}))),field('From',a),field('To',b),
+       button('Save the time',()=>{if(!a.value)return say('Enter when it began.');const s=m.spans.find(x=>x.id===pick);const o={do:'fix',id:pick,from:a.value,to:b.value,unit_id:s?s.unit_id:(m.units[0]||'')};clear(k+'a',k+'b');did(m,o)})),
+     over?button('This is right. Sign it',()=>queue.length||offline?say('Signing needs a signal, because you sign what the office has.'):did(m,{do:'sign',day:d.day,of:d.of}),'big'):null]);
+}
+function receipt(m){
+  const k=m.mission_id+'r',kinds={materials:'Things we needed',lodging:'Hotel',parking:'Parking',toll:'Toll',taxi:'Taxi',laundry:'Laundry',airfare:'Flight',...(m.rentals.length?{fuel:'Fuel for the rental'}:{})};
+  const kind=el('select',{onchange:()=>typed[k+'kind']=kind.value},...Object.entries(kinds).map(([v,t])=>el('option',{value:v},t)));kind.value=typed[k+'kind']||'materials';
+  const amount=box(k+'amount',{inputmode:'decimal',placeholder:'0.00'}),vendor=box(k+'vendor'),place=box(k+'place'),items=box(k+'items',{rows:2},'textarea'),day=box(k+'day',{type:'date'}),photo=el('input',{type:'file',accept:'image/*,application/pdf'});
+  if(!day.value)day.value=local().slice(0,10);
+  const list=m.receipts.map(r=>el('li',{},`${nice(r.day)}: ${r.vendor}, $${(r.cents/100).toFixed(2)}`));
+  return part(k,'Receipt',list.length?['ok',String(list.length)]:null,el('p',{class:'mute'},'The photo has to show the shop, the date, each thing and that it was paid. Tobacco, alcohol and things for washing yourself are not paid. Fuel for our own ambulance is in its rate.'),
+    field('For',kind),field('Amount in dollars',amount),field('Shop or hotel',vendor),field('Town',place),field('What, and what for',items),field('Day',day),field('Photo',photo),
+    button('Save the receipt',async()=>{
+      const cents=Math.round(parseFloat(amount.value.replace(/[$,\s]/g,''))*100);
+      if(!(cents>0))return say('Enter the amount.');
+      if(!vendor.value.trim()||!photo.files[0])return say('Add the shop and a photo.');
+      let p;try{p=await shrink(photo.files[0])}catch{return say('That photo can not be read.')}
+      const body={receipt_id:id(),photo:p,receipt:{kind:kind.value,vendor:vendor.value,place:place.value,items:items.value,day:day.value,cents}};
+      clear(k+'amount',k+'vendor',k+'items',k+'place',k+'day');open.delete(k);say('Saved.');
+      await put({at:`v1/my/${encodeURIComponent(m.agency_id)}/${encodeURIComponent(m.mission_id)}/receipts`,body});
+    },'big'),el('ul',{},...list));
+}
+/* A photo of a receipt is legible at 2000 pixels, and small enough for a weak signal. */
+async function shrink(f){
+  let blob=f,name=f.name;
+  if(f.type!=='application/pdf'){
+    const img=await createImageBitmap(f,{imageOrientation:'from-image'}),s=Math.min(1,2000/Math.max(img.width,img.height)),c=el('canvas',{width:Math.round(img.width*s),height:Math.round(img.height*s)});
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
+    blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.8));name=name.replace(/\.\w+$/,'')+'.jpg';
+  }
+  const u=new Uint8Array(await blob.arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));
+  return{name,body:btoa(s)};
+}
+(async()=>{
+  try{state=await tx('kv','readonly',s=>s.get('state'))||null}catch{}
+  await load();draw();flush();
+  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
