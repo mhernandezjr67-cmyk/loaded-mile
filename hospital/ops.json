@@ -1,10 +1,18 @@
 {
-  "ports": 2,
   "processes": [
     {
       "package": ".",
-      "args": ["serve", "-addr", "{addr}", "-hl7", "next"],
-      "localSetup": ["demo"],
+      "ports": 2,
+      "args": [
+        "serve",
+        "-addr",
+        "{addr}",
+        "-hl7",
+        "next"
+      ],
+      "localSetup": [
+        "demo"
+      ],
       "health": "/healthz"
     }
   ]
