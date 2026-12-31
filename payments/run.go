@@ -32,7 +32,7 @@ func copyState(s *State) *State {
 func Run(in *Input) (*Output, error) {
 	c := *in
 	if c.Policy == nil {
-		c.Policy = &Policy{UnderpaymentToleranceCents: 1, DepositWaitDays: 5}
+		c.Policy = &Policy{UnderpaymentToleranceCents: 1, DepositWaitDays: 5, DisputeWaitDays: 60}
 	}
 	if err := c.Validate(); err != nil {
 		return nil, err

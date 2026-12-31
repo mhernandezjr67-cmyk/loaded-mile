@@ -25,6 +25,9 @@ type Input struct {
 type Policy struct {
 	UnderpaymentToleranceCents int64 `json:"underpayment_tolerance_cents"` // per claim line
 	DepositWaitDays            int   `json:"deposit_wait_days"`
+	// DisputeWaitDays is how long the next payer's claim waits while a short
+	// payment is disputed, because the dispute may change what is left to bill.
+	DisputeWaitDays int `json:"dispute_wait_days,omitempty"`
 }
 
 type Agency struct {
@@ -59,6 +62,19 @@ type Contract struct {
 	CoinsuranceBps   int64            `json:"coinsurance_bps,omitempty"`
 	SequestrationBps int64            `json:"sequestration_bps,omitempty"`
 	DialysisCutBps   int64            `json:"dialysis_cut_bps,omitempty"`
+	Areas            []Area           `json:"areas,omitempty"` // prices that depend on the pickup ZIP code
+	// Authorization says whether the plan wants one for a trip that is not an
+	// emergency. Leave it out when nobody has checked.
+	Authorization *bool `json:"authorization_for_non_emergency,omitempty"`
+}
+
+// Area holds the prices of a fee schedule for some pickup ZIP codes. A code it
+// does not list keeps the contract's price.
+type Area struct {
+	Zips            []string         `json:"zips"` // five digits
+	RatesCents      map[string]int64 `json:"rates_cents,omitempty"`
+	FirstMilesTenth int64            `json:"first_miles_tenths,omitempty"` // Medicare pays more for the first 17 miles from a rural ZIP
+	FirstMileCents  int64            `json:"first_mile_cents,omitempty"`
 }
 
 type Patient struct {
@@ -94,7 +110,7 @@ type Trip struct {
 
 type Document struct {
 	DocumentID      string   `json:"document_id"`
-	Kind            string   `json:"kind"` // run_report, dispatch_record, physician_certification, signature, prior_authorization, filing_acceptance, eligibility, abn
+	Kind            string   `json:"kind"` // run_report, dispatch_record, physician_certification, signature, prior_authorization, authorization_not_needed, filing_acceptance, eligibility, abn
 	Date            string   `json:"date"`
 	PayerID         string   `json:"payer_id,omitempty"`
 	MemberID        string   `json:"member_id,omitempty"`
@@ -126,6 +142,9 @@ type Coverage struct {
 	MemberID      string `json:"member_id"`
 	Authorization string `json:"authorization,omitempty"`
 	SubmittedOn   string `json:"submitted_on,omitempty"`
+	// ClaimNumbers are the other numbers this payer was given for this claim. A
+	// second payer's claim usually goes out under a number of its own.
+	ClaimNumbers []string `json:"claim_numbers,omitempty"`
 }
 
 type ClaimLine struct {
@@ -205,6 +224,7 @@ type Posting struct {
 	LineID       string       `json:"line_id"`
 	PayerID      string       `json:"payer_id"`
 	PayerClaimNo string       `json:"payer_claim_number"`
+	ClaimRef     string       `json:"claim_ref,omitempty"` // the number the payer answered under, when it is not our claim_id
 	Trace        string       `json:"trace"`
 	FileName     string       `json:"file_name"`
 	Date         string       `json:"date"`
@@ -477,6 +497,8 @@ type NextPayerClaim struct {
 	Order            int          `json:"order"` // 2 second, 3 third
 	ChargeCents      int64        `json:"charge_cents"`
 	RemainingCents   int64        `json:"remaining_cents"`
+	Submission       string       `json:"submission"`                            // new_claim, or replacement when this payer answered on numbers that changed since
+	OriginalPayerNo  string       `json:"original_payer_claim_number,omitempty"` // replacement: the answer it replaces
 	PriorPayers      []PriorPayer `json:"prior_payers"`
 	SendBy           string       `json:"send_by,omitempty"`
 	PreparedOn       string       `json:"prepared_on"`

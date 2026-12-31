@@ -16,7 +16,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 ## Shared rules
 
-- IDs are text: `agency_id`, `trip_id`, `claim_id`. The 835 claim number (CLP01) is our `claim_id`.
+- IDs are text: `agency_id`, `trip_id`, `claim_id`. The 835 claim number (CLP01) is our `claim_id`, or one of the numbers in the coverage's `claim_numbers`.
 - Money is whole cents, in fields ending `_cents`. Miles and units are tenths, in fields ending `_tenths`: 12.3 miles is 123. Percentages are basis points, ending `_bps`: 20% is 2000.
 - Dates are `YYYY-MM-DD`.
 - An unknown input field is an error, so a misspelled protection cannot get a patient billed. Lists in the output are `[]` when empty, never `null`.
@@ -26,7 +26,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 | Field | What it is |
 |---|---|
 | `as_of` | The run date. Deadlines and ages count from it |
-| `policy` | Optional. `underpayment_tolerance_cents` for each line (1) and `deposit_wait_days` (5) |
+| `policy` | Optional. `underpayment_tolerance_cents` for each line (1), `deposit_wait_days` (5), and `dispute_wait_days` (60): how long the next payer's claim waits while a short payment is disputed. When you give a policy, a field you leave out is 0 |
 | `agencies`, `payers`, `patients`, `trips`, `claims`, `deposits`, `patient_payments`, `payment_files`, `approvers`, `decisions` | Lists, below |
 | `state` | The last output's `state`. Leave out on the first run |
 
@@ -34,15 +34,18 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **payers**: `payer_id`, `name`, `kind` (`medicare`, `medicare_advantage`, `medicaid`, `commercial`, `auto`, `supplement`, `workers_comp`), `remit_ids` (numbers in the 835 that name this payer), `pay_days` (usual days to pay), `appeal_days`, `filing_days`, `correction_days`, `takeback_dispute_days`, `accepts_replacement` (takes frequency code 7), `contracts`.
 
-**contracts**: `contract_id`, `agency_id` (empty for all), `from`, `to`, `method`, `rates_cents` (by code; A0425 is per mile), `percent_bps`, `coinsurance_bps`, `sequestration_bps`, `dialysis_cut_bps`. Methods: `fee_schedule`, `percent_of_charge`, `patient_share` (a supplement that pays the first payer's coinsurance and copay).
+**contracts**: `contract_id`, `agency_id` (empty for all), `from`, `to`, `method`, `rates_cents` (by code; A0425 is per mile), `percent_bps`, `coinsurance_bps`, `sequestration_bps`, `dialysis_cut_bps`. Methods: `fee_schedule`, `percent_of_charge`, `patient_share` (a supplement that pays the first payer's coinsurance and copay). Two more fields are optional:
+
+- `areas`: prices that depend on the pickup ZIP code. Each has `zips` (five digits), `rates_cents` (codes it does not list keep the contract's price), and `first_miles_tenths` with `first_mile_cents` for the higher price of the first miles. Medicare pays more for the first 17 miles from a rural ZIP code, so 170 there.
+- `authorization_for_non_emergency`: `true` when the plan wants an authorization before a planned trip, `false` when it does not. Leave it out when nobody has checked.
 
 **patients**: `patient_id`, `last_name`, `first_name`, `birth_date`, `guarantor_name`, `deceased`, `coverage_checked_on` (last look for Medicaid, QMB and other coverage), `protections` (`kind`, `from`, `to`; kinds `qmb`, `medicaid`, `workers_comp`, `bankruptcy`, `hardship`, `accident_claim`, `in_custody`, `membership`). Keep a protection on file after it ends: a closed bankruptcy still stops bills for older trips.
 
 **trips**: `trip_id`, `agency_id`, `patient_id`, `service_date`, `round_trip_id` (the same on both legs), `origin_type` and `destination_type` (one modifier letter each), `pickup_zip`, `loaded_miles_tenths`, `emergency`, `documents`.
 
-**documents**: `document_id`, `kind`, `date`, `payer_id`, `member_id`, `reference`, `from`, `to`, `level_code` (the level a run report supports), `primary` (eligibility: this payer was first), `no_coverage_found`, `signed`, `supports` and `contradicts` (denial causes), `facts` (the record's own words; appeals quote only these). Kinds: `run_report`, `dispatch_record`, `physician_certification`, `signature`, `prior_authorization`, `filing_acceptance`, `eligibility`, `abn`.
+**documents**: `document_id`, `kind`, `date`, `payer_id`, `member_id`, `reference`, `from`, `to`, `level_code` (the level a run report supports), `primary` (eligibility: this payer was first), `no_coverage_found`, `signed`, `supports` and `contradicts` (denial causes), `facts` (the record's own words; appeals quote only these). Kinds: `run_report`, `dispatch_record`, `physician_certification`, `signature`, `prior_authorization`, `authorization_not_needed` (what shows that this payer wanted none for this trip, such as a call reference or the plan's own page), `filing_acceptance`, `eligibility`, `abn`.
 
-**claims**: `claim_id`, `agency_id`, `patient_id`, `coverages` (in billing order: `payer_id`, `member_id`, `authorization`, `submitted_on`; empty means self-pay), `pickup_zip`, `lines` (`line_id`, `trip_id`, `code`, `modifiers`, `units_tenths`, `unit_charge_cents`, `charge_cents`), `frequency_code`, `original_payer_claim_number`.
+**claims**: `claim_id`, `agency_id`, `patient_id`, `coverages` (in billing order: `payer_id`, `member_id`, `authorization`, `submitted_on`, `claim_numbers`; empty means self-pay), `pickup_zip`, `lines` (`line_id`, `trip_id`, `code`, `modifiers`, `units_tenths`, `unit_charge_cents`, `charge_cents`), `frequency_code`, `original_payer_claim_number`. List in `claim_numbers` every number this payer was given for the claim that is not the `claim_id`. A second payer's claim usually has one of its own.
 
 **deposits**: `deposit_id`, `agency_id`, `date`, `amount_cents`, `trace`, `payer_id`. When one deposit holds several payments, such as a stack of checks, leave `trace` out and list them all in `traces`.
 
@@ -81,7 +84,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
     deposit_cents = posted_cents + held_cents - provider_adjustment_cents + file_off_by_cents + bank_off_by_cents
 
-**claims**: `claim_id`, `agency_id`, `charge_cents`, `payer_paid_cents`, `contractual_cents`, `patient_paid_cents`, `written_off_cents`, `open_payer_cents`, `open_denied_cents`, `open_patient_cents`, `payer_credit_cents`, `patient_credit_cents`, `next` (`wait_for_payer`, `work_denial`, `bill_next_payer`, `bill_patient`, `refund_review`, `person_review`, `done`). This always holds:
+**claims**: `claim_id`, `agency_id`, `charge_cents`, `payer_paid_cents`, `contractual_cents`, `patient_paid_cents`, `written_off_cents`, `open_payer_cents`, `open_denied_cents`, `open_patient_cents`, `payer_credit_cents`, `patient_credit_cents`, `next` (`wait_for_payer`, `work_denial`, `bill_next_payer`, `bill_patient`, `wait_for_deposit`, `refund_review`, `person_review`, `done`). This always holds:
 
     charge + payer_credit + patient_credit =
       payer_paid + contractual + patient_paid + written_off + open_payer + open_denied + open_patient
@@ -102,7 +105,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **missing_payments**: `kind` (`no_answer`, `line_not_answered`, `deposit_without_file`, `file_without_deposit`), `agency_id`, `claim_id`, `trip_id`, `payer_id`, `reference`, `amount_cents`, `days_old`, `why`.
 
-**next_payer_claims**: `next_payer_claim_id`, `agency_id`, `claim_id`, `payer_id`, `member_id`, `order`, `charge_cents`, `remaining_cents`, `prior_payers` (`payer_id`, `paid_cents`, `date`, `lines` with `line_id`, `paid_cents`, `adjustments`), `send_by`, `prepared_on`, `status`. After sending one, set that coverage's `submitted_on`.
+**next_payer_claims**: `next_payer_claim_id`, `agency_id`, `claim_id`, `payer_id`, `member_id`, `order`, `charge_cents`, `remaining_cents`, `submission` (`new_claim`, or `replacement` when this payer already answered and an earlier payer changed its answer since), `original_payer_claim_number`, `prior_payers` (`payer_id`, `paid_cents`, `date`, `lines` with `line_id`, `paid_cents`, `adjustments`), `send_by`, `prepared_on`, `status`. After sending one, set that coverage's `submitted_on`, and add its number to `claim_numbers` if it went out under a new one.
 
 **patient_statements**: `statement_id`, `agency_id`, `claim_id`, `patient_id`, `bill_to`, `amount_cents`, `lines` (`trip_id`, `line_id`, `amount_cents`, `reason`), `patient_paid_cents`, `prepared_on`, `status`.
 
@@ -114,15 +117,21 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **totals**: `deposit_cents`, `payment_cents`, `posted_cents`, `held_cents`, `provider_adjustment_cents`, `file_off_by_cents`, `patient_statement_cents`.
 
-**state**: `version`, `postings`, `payments`, `rejected_files`, `shown_approvals`, `actions`, `prepared`. Store it and pass it back unchanged. Postings are only ever added. Each has `posting_id`, `answer_id`, `reverses_answer_id`, `agency_id`, `trip_id`, `claim_id`, `line_id`, `payer_id`, `payer_claim_number`, `trace`, `file_name`, `date`, `claim_status`, `paid_code`, `charge_cents`, `paid_cents`, `adjustments` (`group`, `reason`, `amount_cents`), `remarks`, `split`.
+**state**: `version`, `postings`, `payments`, `rejected_files`, `shown_approvals`, `actions`, `prepared`. Store it and pass it back unchanged. Postings are only ever added. Each has `posting_id`, `answer_id`, `reverses_answer_id`, `agency_id`, `trip_id`, `claim_id`, `line_id`, `payer_id`, `payer_claim_number`, `claim_ref` (the number the payer answered under, when it is not the `claim_id`), `trace`, `file_name`, `date`, `claim_status`, `paid_code`, `charge_cents`, `paid_cents`, `adjustments` (`group`, `reason`, `amount_cents`), `remarks`, `split`.
 
 ## How it decides
 
 **Posting.** A line posts when it can be read, its own numbers add up, and it matches one of our lines for the right agency, payer, patient, date and charge. Anything else is held with a reason, and its neighbours still post. A payment with no readable amount, trace, payer or agency is rejected whole.
 
+**Finding the claim.** By `claim_id`. Then by a number in `claim_numbers`, a number this payer answered under before, or the payer's own number for a claim it has already answered; the name or the member number must agree too. Last, by member number, name, trip date and full charge together. When that fits several claims, the route tells the way there from the way back. If it still fits more than one, a person decides.
+
 **Round trips.** When a payer merges both legs, each leg gets its share by charge, and the odd cent goes to the larger remainder. The legs always add back to the payer's number.
 
 **Resent files.** One payment never pays a line twice. A better copy fills in what a damaged one missed. If two copies disagree, the first posting stands and a person is told.
+
+**Several payers.** When an earlier payer takes its answer back or changes it after a later payer has paid, the later payer's money still counts, but its word on who owes the rest does not. The later payer is billed again as a `replacement` with the new numbers, unless the earlier one passed them on itself. No refund to it is proposed until it has had its `pay_days` to answer. If it takes no replacement claims, a person is told (`later_payer_out_of_date`).
+
+**Denials** stay with the payer that made them until a person settles them or a later payer deals with the same money. They are never counted as a contract reduction. For a missing authorization, the engine looks for the authorization, then for proof that none was needed. Only when the contract says one was needed does it propose a write-off. When nothing says, a person finds out first.
 
 **A patient is billed only when** every payer has answered, no denial or held money is open, the money is confirmed at the bank, coverage was checked on or after the trip date, and a rule says the patient owes the amount:
 

@@ -30,7 +30,7 @@ func Decode(r io.Reader) (*Input, error) {
 
 var payerKinds = []string{"medicare", "medicare_advantage", "medicaid", "commercial", "auto", "supplement", "workers_comp"}
 var protectionKinds = []string{"qmb", "medicaid", "workers_comp", "bankruptcy", "hardship", "accident_claim", "in_custody", "membership"}
-var documentKinds = []string{"run_report", "dispatch_record", "physician_certification", "signature", "prior_authorization", "filing_acceptance", "eligibility", "abn"}
+var documentKinds = []string{"run_report", "dispatch_record", "physician_certification", "signature", "prior_authorization", "authorization_not_needed", "filing_acceptance", "eligibility", "abn"}
 var methods = []string{"fee_schedule", "percent_of_charge", "patient_share"}
 
 // Validate checks the reference data. Bad reference data stops the run, since
@@ -101,6 +101,22 @@ func (in *Input) Validate() error {
 			for k, r := range c.RatesCents {
 				cents("contract "+c.ContractID+" "+k, r)
 			}
+			zips := map[string]bool{}
+			for _, a := range c.Areas {
+				for _, z := range a.Zips {
+					one("contract "+c.ContractID+": zip", z, zips)
+					if len(z) != 5 {
+						bad("contract %s: zip %q is not five digits", c.ContractID, z)
+					}
+				}
+				for k, r := range a.RatesCents {
+					cents("contract "+c.ContractID+" "+k, r)
+				}
+				cents("contract "+c.ContractID+" first_mile_cents", a.FirstMileCents)
+				if a.FirstMilesTenth < 0 || a.FirstMilesTenth > 0 != (a.FirstMileCents > 0) {
+					bad("contract %s: first_miles_tenths and first_mile_cents go together", c.ContractID)
+				}
+			}
 		}
 	}
 	for _, p := range in.Patients {
@@ -138,6 +154,7 @@ func (in *Input) Validate() error {
 		}
 	}
 	seen = map[string]bool{}
+	numbers := map[string]string{} // numbers payers know a claim by
 	for i := range in.Claims {
 		c := &in.Claims[i]
 		one("claim_id", c.ClaimID, seen)
@@ -155,6 +172,12 @@ func (in *Input) Validate() error {
 				bad("claim %s: payer_id %q is not known", c.ClaimID, v.PayerID)
 			}
 			day("claim "+c.ClaimID, v.SubmittedOn, false)
+			for _, n := range v.ClaimNumbers {
+				if o, ok := numbers[n]; ok && o != c.ClaimID {
+					bad("claim number %q belongs to claims %s and %s", n, o, c.ClaimID)
+				}
+				numbers[n] = c.ClaimID
+			}
 		}
 		if len(c.Lines) == 0 {
 			bad("claim %s has no lines", c.ClaimID)
@@ -172,6 +195,13 @@ func (in *Input) Validate() error {
 			} else if t.AgencyID != c.AgencyID || t.PatientID != c.PatientID {
 				bad("claim %s line %s: trip %s is for another agency or patient", c.ClaimID, l.LineID, l.TripID)
 			}
+		}
+	}
+	for n, c := range numbers {
+		if strings.TrimSpace(n) == "" {
+			bad("claim %s: an empty claim number", c)
+		} else if claims[n] != nil && n != c {
+			bad("claim %s: claim number %q is another claim's claim_id", c, n)
 		}
 	}
 	seen = map[string]bool{}

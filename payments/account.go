@@ -22,6 +22,7 @@ func (a *answer) sum(kind string) (n int64) {
 type part struct { // an amount that is denied, or that the payer puts on the patient
 	adj    Adjustment
 	amount int64
+	cov    int // the coverage whose answer says so
 }
 
 // lineState obeys: charge + credit = paid + contractual + share + other + denied + none.
@@ -31,7 +32,8 @@ type lineState struct {
 	active      []*answer        // by coverage order; nil means no answer
 	dup         map[string]int64 // cash from a payer that had already paid
 	dupTraces   [][2]string      // payer and trace of that cash
-	last        int              // the last coverage that answered; -1 for none
+	last        int              // the last coverage whose answer still counts; -1 for none
+	top         int              // the last coverage that answered at all
 	paid        int64
 	contractual int64
 	share       []part // deductible, coinsurance, copay
@@ -40,6 +42,7 @@ type lineState struct {
 	none        int64 // no answer
 	credit      int64 // paid beyond what the line can owe, duplicates included
 	over        int64 // the part of credit that comes from two payers paying as primary
+	stale       int64 // paid by payers whose answer is out of date
 }
 
 func total(ps []part) (n int64) {
@@ -54,6 +57,141 @@ type claimState struct {
 	lines []*lineState
 	last  int
 	pays  int64 // all payer cash, before refunds
+	// cut is the first coverage whose answer is out of date, or the number of
+	// coverages. It has to be billed again with the new numbers.
+	cut      int
+	disputes map[int]string // short payments still argued about: coverage to the day it paid; set by underpaid
+	next     string         // what the claim waits for while a payer is left; set by nextPayer
+}
+
+// reply is one answer of one payer to a whole claim, taken back or not.
+type reply struct {
+	date, gone string // gone: the day the payer took it back
+	paid       int64
+	lines      map[string]*told
+}
+
+type told struct{ paid, share, denied, prior, contractual int64 }
+
+// standing picks the answer that counted just before a day: the first that paid,
+// or the latest.
+func standing(list []*reply, day string) (r *reply) {
+	for _, x := range list {
+		if day != "" && (x.date >= day || x.gone != "" && x.gone < day) || day == "" && x.gone != "" {
+			continue
+		}
+		if r == nil || r.paid <= 0 {
+			r = x
+		}
+	}
+	return
+}
+
+// outOfDate finds the first payer that answered before an earlier payer changed
+// its own answer. Its money stays counted. Its word on who owes the rest does
+// not, because it was given on numbers that no longer hold.
+func (e *engine) outOfDate(c *Claim) int {
+	n := len(c.Coverages)
+	if n < 2 {
+		return n
+	}
+	by, at := make([][]*reply, n), map[string]*reply{}
+	for _, k := range e.byClaim[c.ClaimID] {
+		p := &e.st.Postings[k]
+		if p.Reverses != "" {
+			if x := at[p.Reverses]; x != nil {
+				x.gone = p.Date
+			}
+			continue
+		}
+		x := at[p.AnswerID]
+		if x == nil {
+			i, _ := c.coverage(p.PayerID)
+			if i < 0 {
+				continue
+			}
+			x = &reply{date: p.Date, lines: map[string]*told{}}
+			at[p.AnswerID] = x
+			by[i] = append(by[i], x)
+		}
+		l := x.lines[p.LineID]
+		if l == nil {
+			l = &told{}
+			x.lines[p.LineID] = l
+		}
+		x.paid += p.PaidCents
+		l.paid += p.PaidCents
+		for _, a := range p.Adjustments {
+			switch kindOf(a) {
+			case "share":
+				l.share += a.AmountCents
+			case "denied":
+				l.denied += a.AmountCents
+			case "prior_payer":
+				l.prior += a.AmountCents
+			case "contractual":
+				l.contractual += a.AmountCents
+			}
+		}
+	}
+	for j := 1; j < n; j++ {
+		heard := "" // when this payer last spoke
+		var latest *reply
+		for _, x := range by[j] {
+			if x.gone == "" && x.date >= heard {
+				heard, latest = x.date, x
+			}
+		}
+		if latest == nil {
+			continue
+		}
+		for i := 0; i < j; i++ {
+			now, then := standing(by[i], ""), standing(by[i], heard)
+			if now == nil || then == nil || now == then || now.date < heard {
+				continue
+			}
+			if now.date == heard && i == j-1 && sums(latest.lines, func(t *told) int64 { return t.prior }) == sums(now.lines, func(t *told) int64 { return t.paid + t.contractual }) {
+				continue // both answered on one day, and this payer already knew
+			}
+			if e.changed(c, j, then, now) {
+				return j
+			}
+		}
+	}
+	return n
+}
+
+func sums(m map[string]*told, f func(*told) int64) (n int64) {
+	for _, t := range m {
+		n += f(t)
+	}
+	return
+}
+
+// paysShare reports whether a plan simply pays the patient's share. Others,
+// such as Medicaid, also look at what the payers before them paid.
+func (e *engine) paysShare(c *Claim, cov int) bool {
+	p := e.payer[c.Coverages[cov].PayerID]
+	k := e.contract(p, c.AgencyID, e.trip[c.Lines[0].TripID].ServiceDate)
+	return p.Kind == "supplement" || k != nil && k.Method == "patient_share"
+}
+
+// changed reports whether an earlier payer's new answer matters to a later one.
+func (e *engine) changed(c *Claim, later int, then, now *reply) bool {
+	shareOnly := e.paysShare(c, later)
+	for i := range c.Lines {
+		a, b := then.lines[c.Lines[i].LineID], now.lines[c.Lines[i].LineID]
+		if a == nil || b == nil {
+			if a != b {
+				return true
+			}
+			continue
+		}
+		if a.share != b.share || a.denied != b.denied || !shareOnly && a.paid != b.paid {
+			return true
+		}
+	}
+	return false
 }
 
 // lineAnswers gathers unreversed answers to a line, by payer, oldest first.
@@ -80,8 +218,8 @@ func (e *engine) lineAnswers(c *Claim, l *ClaimLine) map[string][]*answer {
 	return out
 }
 
-func (e *engine) line(c *Claim, l *ClaimLine) *lineState {
-	s := &lineState{c: c, l: l, active: make([]*answer, len(c.Coverages)), dup: map[string]int64{}, last: -1}
+func (e *engine) line(c *Claim, l *ClaimLine, cut int) *lineState {
+	s := &lineState{c: c, l: l, active: make([]*answer, len(c.Coverages)), dup: map[string]int64{}, last: -1, top: -1}
 	all := e.lineAnswers(c, l)
 	var first *answer
 	for i, v := range c.Coverages {
@@ -105,14 +243,24 @@ func (e *engine) line(c *Claim, l *ClaimLine) *lineState {
 				s.credit += a.paid
 			}
 		}
-		s.active[i], s.last = act, i
+		s.active[i], s.top = act, i
+		if i < cut {
+			s.last = i
+		} else {
+			s.stale += act.paid
+		}
 		s.paid += act.paid
 		if first == nil {
 			first = act
 		}
 	}
 	if s.last < 0 {
-		s.none = l.ChargeCents
+		s.none = max(0, l.ChargeCents-s.paid)
+		s.over = max(0, s.paid-l.ChargeCents)
+		s.credit += s.over
+		for _, n := range s.dup {
+			s.paid += n
+		}
 		return s
 	}
 	f := s.active[s.last]
@@ -126,27 +274,50 @@ func (e *engine) line(c *Claim, l *ClaimLine) *lineState {
 		s.credit += -left
 		left = 0
 	}
-	take := func(a Adjustment) part {
+	take := func(a Adjustment, cov int) part {
 		n := min(max(a.AmountCents, 0), left)
 		left -= n
-		return part{a, n}
+		return part{a, n, cov}
+	}
+	deny := func(a Adjustment, cov int) {
+		if p := take(a, cov); p.amount > 0 {
+			if v, _, _ := e.patientRule(s, a, false); v == owes {
+				s.owed = append(s.owed, p)
+			} else {
+				s.denied = append(s.denied, p)
+			}
+		}
 	}
 	for _, a := range f.adjs {
 		if kindOf(a) == "share" {
-			if p := take(a); p.amount > 0 {
+			if p := take(a, s.last); p.amount > 0 {
 				s.share = append(s.share, p)
+			}
+		}
+	}
+	// What an earlier payer denied stays denied, unless a later one dealt with it.
+	// A later payer that only looked at the patient's share did not.
+	for i, a := range s.active[:s.last] {
+		if a == nil {
+			continue
+		}
+		open := a.sum("denied")
+		for _, b := range s.active[i+1 : s.last+1] {
+			if b != nil {
+				open -= max(0, b.paid+b.sum("contractual")+b.sum("share")+b.sum("denied")-a.sum("share"))
+			}
+		}
+		for _, x := range a.adjs {
+			if kindOf(x) == "denied" && open > 0 && x.AmountCents > 0 {
+				x.AmountCents = min(x.AmountCents, open)
+				open -= x.AmountCents
+				deny(x, i)
 			}
 		}
 	}
 	for _, a := range f.adjs {
 		if kindOf(a) == "denied" {
-			if p := take(a); p.amount > 0 {
-				if v, _, _ := e.patientRule(s, a, false); v == owes {
-					s.owed = append(s.owed, p)
-				} else {
-					s.denied = append(s.denied, p)
-				}
-			}
+			deny(a, s.last)
 		}
 	}
 	s.contractual = l.ChargeCents + s.over - s.paid - total(s.share) - total(s.owed) - total(s.denied)
@@ -157,9 +328,9 @@ func (e *engine) line(c *Claim, l *ClaimLine) *lineState {
 }
 
 func (e *engine) state(c *Claim) *claimState {
-	s := &claimState{c: c, last: -1}
+	s := &claimState{c: c, last: -1, cut: e.outOfDate(c), disputes: map[int]string{}}
 	for i := range c.Lines {
-		l := e.line(c, &c.Lines[i])
+		l := e.line(c, &c.Lines[i], s.cut)
 		s.lines = append(s.lines, l)
 		s.last = max(s.last, l.last)
 		s.pays += l.paid

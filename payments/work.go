@@ -27,6 +27,7 @@ func (e *engine) lookups() {
 				e.held[h.ClaimID] = &heldSum{}
 			}
 			e.held[h.ClaimID].cents += h.AmountCents
+			e.held[h.ClaimID].back = e.held[h.ClaimID].back || h.AmountCents < 0
 		}
 	}
 	for i := range e.st.Actions {
@@ -80,15 +81,21 @@ func (e *engine) contract(p *Payer, agency, day string) *Contract {
 	return any
 }
 
-// trust reports whether the money behind an answer is confirmed.
-func (e *engine) trust(c *Claim, trace, payer string) bool {
+// unsure says why the money behind an answer is not confirmed: out_of_balance,
+// waiting_for_deposit, or nothing when it is.
+func (e *engine) unsure(c *Claim, trace, payer string) (why string) {
 	for _, i := range e.payments[payKey(c.AgencyID, payer, trace)] {
-		if s := e.st.Payments[i].Status; s == "out_of_balance" || s == "waiting_for_deposit" {
-			return false
+		switch s := e.st.Payments[i].Status; s {
+		case "out_of_balance":
+			return s
+		case "waiting_for_deposit":
+			why = s
 		}
 	}
-	return true
+	return
 }
+
+func (e *engine) trust(c *Claim, trace, payer string) bool { return e.unsure(c, trace, payer) == "" }
 
 // cashConfirmed reports whether the bank confirms every payment on a claim. No
 // refund is proposed for money that may never have arrived.
@@ -157,9 +164,9 @@ func (e *engine) claimWork(s *claimState) {
 		}
 	}
 	denials, denied := e.denials(s)
+	tooMuchShare := e.underpaid(s)
 	payersDone := e.nextPayer(s, denied > 0)
 	e.missing(s)
-	tooMuchShare := e.underpaid(s)
 
 	// The patient's side.
 	var legal, blocked, waiting int64
@@ -246,10 +253,15 @@ func (e *engine) claimWork(s *claimState) {
 	if tooMuchShare {
 		wait("share_too_high", "the payer put more on the patient than the plan allows")
 	}
+	onItsWay := false // the payer says it paid, and the bank has not seen the money yet
 	for _, l := range s.lines {
 		for i, a := range l.active {
-			if a != nil && !e.trust(c, a.trace, c.Coverages[i].PayerID) {
+			if a == nil {
+				continue
+			}
+			if why := e.unsure(c, a.trace, c.Coverages[i].PayerID); why != "" {
 				wait("payment_not_confirmed", "the payment behind this answer does not match the bank yet")
+				onItsWay = onItsWay || why == "waiting_for_deposit"
 			}
 		}
 	}
@@ -334,15 +346,26 @@ func (e *engine) claimWork(s *claimState) {
 	case acct.OpenPayerCents > 0:
 		acct.Next = "wait_for_payer"
 	case !payersDone:
-		acct.Next = "bill_next_payer"
+		acct.Next = s.next
 	case due > 0 && len(waits) == 0:
 		acct.Next = "bill_patient"
+	case onItsWay && acct.OpenPatientCents == due && onlyWait(waits, "payment_not_confirmed"):
+		acct.Next = "wait_for_deposit"
 	case acct.OpenPatientCents > 0:
 		acct.Next = "person_review"
 	default:
 		acct.Next = "done"
 	}
 	e.out.Claims = append(e.out.Claims, acct)
+}
+
+func onlyWait(waits [][2]string, rule string) bool {
+	for _, w := range waits {
+		if w[0] != rule {
+			return false
+		}
+	}
+	return true
 }
 
 // payerCredits reports cash a payer sent twice, or two payers both paying first.
@@ -355,7 +378,7 @@ func (e *engine) payerCredits(s *claimState, refunded int64) (left int64) {
 			why[p] = "this payer paid the same service twice"
 		}
 		if l.over > 0 {
-			p := s.c.Coverages[l.last].PayerID
+			p := s.c.Coverages[l.top].PayerID
 			by[p] += l.over
 			if why[p] == "" {
 				why[p] = "the payers together paid more than the allowed amount"
@@ -381,22 +404,87 @@ func (e *engine) payerCredits(s *claimState, refunded int64) (left int64) {
 			e.out.Credits[len(e.out.Credits)-1].Status = "waiting_for_deposit"
 			continue
 		}
+		// The payer may be about to take this back itself, or already has.
+		if h := e.held[s.c.ClaimID]; h != nil && h.back || e.askedAgain(s, p) {
+			e.out.Credits[len(e.out.Credits)-1].Status = "waiting_on_payer"
+			continue
+		}
 		e.propose(Proposal{Type: "refund", AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, AmountCents: n, Party: p, Subject: "payer_credit:" + s.c.ClaimID + ":" + p, Why: why[p]})
 	}
 	return left
 }
 
+// newest is the date of the latest standing answer among the first n payers.
+func (s *claimState) newest(n int) (day string) {
+	for _, l := range s.lines {
+		for _, a := range l.active[:n] {
+			if a != nil {
+				day = max(day, a.date)
+			}
+		}
+	}
+	return
+}
+
+// forwarded reports whether the payer before says it passed its answer on.
+func (s *claimState) forwarded(to int) bool {
+	for _, l := range s.lines {
+		if to > 0 && l.active[to-1] != nil {
+			if a := l.active[to-1].status; a == "19" || a == "20" || a == "21" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// toldOn is the day the payer whose answer is out of date got the new numbers,
+// from us or from the payer before it. Empty: it has not got them.
+func (s *claimState) toldOn() string {
+	day := s.newest(s.cut)
+	if on := s.c.Coverages[s.cut].SubmittedOn; on >= day {
+		return on
+	}
+	if s.forwarded(s.cut) {
+		return day
+	}
+	return ""
+}
+
+// askedAgain reports whether a payer still has to answer again, because an
+// earlier payer changed its answer. It gets its usual time to do that.
+func (e *engine) askedAgain(s *claimState, payer string) bool {
+	if s.cut >= len(s.c.Coverages) || s.c.Coverages[s.cut].PayerID != payer {
+		return false
+	}
+	on := s.toldOn()
+	return on == "" || daysBetween(on, e.in.AsOf) <= e.payer[payer].PayDays
+}
+
+// disputed reports whether a payer's short payment is still argued about and
+// there is time to wait for the outcome before the next payer is billed.
+func (e *engine) disputed(s *claimState, upTo int, sendBy string) bool {
+	for i := 0; i <= upTo; i++ {
+		if on := s.disputes[i]; on != "" && e.in.AsOf < addDays(on, e.in.Policy.DisputeWaitDays) && (sendBy == "" || e.in.AsOf < addDays(sendBy, -30)) {
+			return true
+		}
+	}
+	return false
+}
+
 // nextPayer prepares the claim to the second or third payer. It returns true
-// when no payer is left ahead of the patient.
+// when no payer is left ahead of the patient, and else sets s.next.
 func (e *engine) nextPayer(s *claimState, deniedOpen bool) bool {
 	c := s.c
+	s.next = "wait_for_payer"
 	if len(c.Coverages) == 0 {
 		return true
 	}
-	var remaining int64
+	var remaining, over int64
 	last := s.last
 	for _, l := range s.lines {
 		remaining += total(l.share) + total(l.owed)
+		over += l.over
 		if l.last < s.last {
 			last = min(last, l.last)
 		}
@@ -408,31 +496,65 @@ func (e *engine) nextPayer(s *claimState, deniedOpen bool) bool {
 		for i := 0; i < l.last; i++ {
 			if l.active[i] == nil {
 				e.flag(Exception{Code: "payers_out_of_order", AgencyID: c.AgencyID, ClaimID: c.ClaimID, Why: "a later payer answered before an earlier one"})
+				s.next = "person_review"
 				return false
 			}
 		}
 	}
-	if remaining == 0 {
-		return true
-	}
 	next := last + 1
-	if next >= len(c.Coverages) {
+	again := next == s.cut && next < len(c.Coverages) // it answered, and an earlier payer changed its answer since
+	if next >= len(c.Coverages) || remaining == 0 && !again {
 		return true
 	}
-	if _, held := e.heldOn(c.ClaimID); held || deniedOpen || last != s.last {
+	if refused := s.refused(next); remaining == 0 && over == 0 && (refused || e.paysShare(c, next)) {
+		if refused && !deniedOpen {
+			e.paidOnDead(s)
+		}
+		return true
+	}
+	if _, held := e.heldOn(c.ClaimID); held {
+		s.next = "person_review"
 		return false
 	}
-	crossed := false
-	for _, l := range s.lines {
-		a := l.active[last]
-		crossed = crossed || a.status == "19" || a.status == "20" || a.status == "21"
+	if deniedOpen || last != s.last {
+		return false
 	}
 	v := c.Coverages[next]
-	if crossed || v.SubmittedOn != "" {
+	p := e.payer[v.PayerID]
+	if again {
+		if s.toldOn() != "" {
+			return false // it has the new numbers and will answer again
+		}
+	} else if s.forwarded(next) || v.SubmittedOn != "" {
 		return false // already with the next payer
 	}
-	doc := NextPayerClaim{AgencyID: c.AgencyID, ClaimID: c.ClaimID, PayerID: v.PayerID, MemberID: v.MemberID, Order: next + 1, ChargeCents: c.charge(), RemainingCents: remaining, Status: "prepared"}
-	newest := ""
+	newest, sendBy := s.newest(next), ""
+	if p.FilingDays > 0 {
+		sendBy = addDays(newest, p.FilingDays)
+	}
+	doc := NextPayerClaim{AgencyID: c.AgencyID, ClaimID: c.ClaimID, PayerID: v.PayerID, MemberID: v.MemberID, Order: next + 1, ChargeCents: c.charge(), RemainingCents: remaining, Submission: "new_claim", Status: "prepared"}
+	if again {
+		if !p.AcceptsReplacement {
+			e.flag(Exception{Code: "later_payer_out_of_date", AgencyID: c.AgencyID, ClaimID: c.ClaimID, AmountCents: remaining - over, Why: fmt.Sprintf("an earlier payer changed its answer on %s, after %s had answered, and %s takes no replacement claim. Call it with the new numbers", newest, p.Name, p.Name)})
+			s.next = "person_review"
+			return false
+		}
+		doc.Submission, sendBy = "replacement", ""
+		doc.RemainingCents -= over
+		for _, l := range s.lines {
+			doc.RemainingCents += l.stale
+			if a := l.active[next]; a != nil {
+				doc.OriginalPayerNo = a.payerNo
+				if p.CorrectionDays > 0 {
+					sendBy = max(sendBy, addDays(a.date, p.CorrectionDays))
+				}
+			}
+		}
+	}
+	if e.disputed(s, last, sendBy) {
+		return false // what is left to bill may still change
+	}
+	doc.SendBy = sendBy
 	for i := 0; i <= last; i++ {
 		pp := PriorPayer{PayerID: c.Coverages[i].PayerID}
 		for _, l := range s.lines {
@@ -444,16 +566,44 @@ func (e *engine) nextPayer(s *claimState, deniedOpen bool) bool {
 			pp.Date = max(pp.Date, a.date)
 			pp.Lines = append(pp.Lines, PriorLine{l.l.LineID, a.paid, a.adjs})
 		}
-		newest = max(newest, pp.Date)
 		doc.PriorPayers = append(doc.PriorPayers, pp)
 	}
-	if n := e.payer[v.PayerID].FilingDays; n > 0 {
-		doc.SendBy = addDays(newest, n)
-	}
-	doc.NextPayerClaimID = id("nxt", c.ClaimID, v.PayerID, newest, fmt.Sprint(remaining))
+	doc.NextPayerClaimID = id("nxt", c.ClaimID, v.PayerID, newest, fmt.Sprint(doc.RemainingCents))
 	doc.PreparedOn = e.prepared(doc.NextPayerClaimID)
 	e.out.NextPayerClaims = append(e.out.NextPayerClaims, doc)
+	s.next = "bill_next_payer"
 	return false
+}
+
+// refused reports whether the payers before this one leave it nothing to answer:
+// they denied the claim and allowed no part of it.
+func (s *claimState) refused(cov int) bool {
+	denied := false
+	for _, l := range s.lines {
+		for _, a := range l.active[:cov] {
+			if a != nil {
+				if a.paid > 0 || a.sum("share") > 0 {
+					return false
+				}
+				denied = denied || a.sum("denied") > 0
+			}
+		}
+	}
+	return denied
+}
+
+// paidOnDead tells a person when an earlier payer refused the claim for good
+// after a later one had paid its part. The later payer paid as if the first had
+// covered the trip, so it may owe more, or want its money back.
+func (e *engine) paidOnDead(s *claimState) {
+	var paid int64
+	for _, l := range s.lines {
+		paid += l.stale
+	}
+	if paid > 0 {
+		p := e.payer[s.c.Coverages[s.cut].PayerID]
+		e.flag(Exception{Code: "later_payer_out_of_date", AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, AmountCents: paid, Why: fmt.Sprintf("%s paid %s after an earlier payer, which has since refused the claim. Tell %s, because it may owe more or want this back", p.Name, dollars(paid), p.Name)})
+	}
 }
 
 func (e *engine) missing(s *claimState) {
@@ -464,21 +614,18 @@ func (e *engine) missing(s *claimState) {
 	for i, v := range c.Coverages {
 		p := e.payer[v.PayerID]
 		var quiet, answered []*lineState
-		sent, crossed := v.SubmittedOn, false
 		for _, l := range s.lines {
-			if l.active[i] != nil {
+			if l.active[i] != nil && i != s.cut {
 				answered = append(answered, l)
 			} else {
 				quiet = append(quiet, l)
 			}
-			if i > 0 && l.active[i-1] != nil {
-				if a := l.active[i-1]; a.status == "19" || a.status == "20" || a.status == "21" {
-					crossed = true
-					if sent == "" {
-						sent = a.date
-					}
-				}
-			}
+		}
+		sent, crossed := v.SubmittedOn, s.forwarded(i)
+		if i == s.cut {
+			sent = s.toldOn()
+		} else if sent == "" && crossed {
+			sent = s.newest(i)
 		}
 		if len(quiet) == 0 {
 			continue
@@ -503,7 +650,7 @@ func (e *engine) missing(s *claimState) {
 			continue
 		}
 		why := fmt.Sprintf("%s has not answered in %d days; it usually takes %d", p.Name, age, p.PayDays)
-		if crossed && v.SubmittedOn == "" {
+		if crossed && (v.SubmittedOn == "" || i == s.cut && sent != v.SubmittedOn) {
 			why += ". The first payer says it forwarded this claim"
 		}
 		if r := e.trip[trip].RoundTripID; r != "" {
@@ -523,11 +670,14 @@ func (e *engine) underpaid(s *claimState) (tooMuch bool) {
 	c := s.c
 	for i, v := range c.Coverages {
 		p := e.payer[v.PayerID]
+		if i >= s.cut {
+			break // it paid on numbers that changed since, so it answers again before anybody argues
+		}
 		var expected, paid, tol int64
 		var kinds, trips []string
 		var ct *Contract
 		var excess int64
-		trace := ""
+		trace, date := "", ""
 		for _, l := range s.lines {
 			a := l.active[i]
 			t := e.trip[l.l.TripID]
@@ -588,7 +738,7 @@ func (e *engine) underpaid(s *claimState) (tooMuch bool) {
 					kinds = addOnce(kinds, "sequestration_too_high")
 				}
 			}
-			ct, trace = k, a.trace
+			ct, trace, date = k, a.trace, max(date, a.date)
 			expected += want
 			paid += a.paid
 			tol += e.in.Policy.UnderpaymentToleranceCents
@@ -613,8 +763,8 @@ func (e *engine) underpaid(s *claimState) (tooMuch bool) {
 		}
 		tooMuch = tooMuch || excess > 0 && u.Status != "accepted"
 		e.out.Underpayments = append(e.out.Underpayments, u)
-		if u.Status != "accepted" {
-			e.appealShort(s, i, u)
+		if u.Status != "accepted" && e.appealShort(s, i, u) {
+			s.disputes[i] = date
 		}
 	}
 	return
@@ -626,10 +776,19 @@ func (e *engine) allowed(k *Contract, s *claimState, l *lineState, t *Trip) (int
 		return percent(l.l.ChargeCents, k.PercentBps), true
 	case "fee_schedule":
 		rate, ok := k.RatesCents[l.l.Code]
+		var first, firstRate int64 // miles at a price of their own
+		if a := k.area(t.PickupZip); a != nil {
+			if r, own := a.RatesCents[l.l.Code]; own {
+				rate, ok = r, true
+			}
+			if l.l.Code == "A0425" {
+				first, firstRate = min(a.FirstMilesTenth, l.l.UnitsTenths), a.FirstMileCents
+			}
+		}
 		if !ok {
 			return 0, false
 		}
-		n := tenths(rate, l.l.UnitsTenths)
+		n := tenths(firstRate, first) + tenths(rate, l.l.UnitsTenths-first)
 		if k.DialysisCutBps > 0 && strings.ContainsAny(t.OriginType+t.DestinationType, "GJ") {
 			for _, o := range s.lines {
 				if o.l.TripID == t.TripID && o.l.Code == "A0428" {
@@ -641,6 +800,16 @@ func (e *engine) allowed(k *Contract, s *claimState, l *lineState, t *Trip) (int
 		return min(n, l.l.ChargeCents), true
 	}
 	return 0, false
+}
+
+// area finds the prices for a pickup ZIP code. Only its five digits count.
+func (k *Contract) area(zip string) *Area {
+	for i := range k.Areas {
+		if len(zip) >= 5 && has(k.Areas[i].Zips, zip[:5]) {
+			return &k.Areas[i]
+		}
+	}
+	return nil
 }
 
 func (e *engine) takebacks() {

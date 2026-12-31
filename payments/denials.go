@@ -20,12 +20,12 @@ func (e *engine) denials(s *claimState) (list []*denialWork, open int64) {
 	at := map[string]*denialWork{}
 	for _, l := range s.lines {
 		for _, p := range l.denied {
-			f := l.active[l.last]
+			f := l.active[p.cov]
 			why := cause(p.adj)
-			k := fmt.Sprint(l.last, why)
+			k := fmt.Sprint(p.cov, why)
 			d := at[k]
 			if d == nil {
-				d = &denialWork{cov: l.last, no: f.payerNo, Denial: Denial{AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, PayerID: s.c.Coverages[l.last].PayerID, Cause: why, Date: f.date}}
+				d = &denialWork{cov: p.cov, no: f.payerNo, Denial: Denial{AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, PayerID: s.c.Coverages[p.cov].PayerID, Cause: why, Date: f.date}}
 				d.DenialID = id("den", s.c.ClaimID, d.PayerID, why, f.id)
 				at[k] = d
 				list = append(list, d)
@@ -71,6 +71,33 @@ func (e *engine) docs(d *denialWork, kind string, ok func(*Trip, Document) bool)
 		all = all && found
 	}
 	return
+}
+
+// authorization says whether the plan wants an authorization for a planned trip:
+// "yes", "no", or nothing when no paper and no contract says. A "no" comes with
+// the proof.
+func (e *engine) authorization(d *denialWork) (needed string, proof []Evidence) {
+	for _, tid := range d.TripIDs {
+		t, paper := e.trip[tid], false
+		for _, x := range t.Documents {
+			if x.Kind == "authorization_not_needed" && x.PayerID == d.PayerID && within(t.ServiceDate, x.From, x.To) {
+				proof = append(proof, Evidence{x.DocumentID, tid, x.Kind, x.Date, append([]string{}, x.Facts...)})
+				paper = true
+			}
+		}
+		if paper {
+			continue
+		}
+		k := e.contract(e.payer[d.PayerID], d.AgencyID, t.ServiceDate)
+		if k == nil || k.Authorization == nil {
+			return "", nil
+		}
+		if *k.Authorization {
+			return "yes", nil
+		}
+		proof = append(proof, Evidence{k.ContractID, tid, "contract", k.From, []string{"the contract asks for no authorization for a trip that is not an emergency"}})
+	}
+	return "no", proof
 }
 
 func (e *engine) contradicted(d *denialWork) string {
@@ -140,11 +167,20 @@ func (e *engine) decide(s *claimState, d *denialWork) {
 			need("prior_authorization", "an authorization that covers the trip date", func(t *Trip, x Document) bool {
 				return x.PayerID == d.PayerID && x.Reference != "" && x.Reference == cur && within(t.ServiceDate, x.From, x.To)
 			})
-			if len(missing) > 0 {
-				set("write_off_review", "the trip needed authorization ahead of time and no record shows one")
-				return
-			}
 			argument = "The trip was authorized in advance, and the authorization number was on the claim."
+			if len(missing) > 0 {
+				needed, papers := e.authorization(d)
+				switch needed {
+				case "yes":
+					set("write_off_review", fmt.Sprintf("%s wants an authorization ahead of a planned trip, and no record shows one", p.Name))
+					return
+				case "":
+					set("person_review", fmt.Sprintf("no record shows an authorization, and nothing on file says whether %s wants one for this trip. Find out before giving up the money", p.Name))
+					return
+				}
+				ev, missing = append(ev, papers...), nil
+				argument = "This trip needed no authorization ahead of time, so the claim cannot be denied for the lack of one."
+			}
 		}
 	case "timely_filing":
 		need("filing_acceptance", "proof the payer accepted the claim in time", func(t *Trip, x Document) bool {
@@ -275,8 +311,9 @@ func (e *engine) appeal(s *claimState, a Appeal, payerNo, about, argument string
 
 func (a *Appeal) claim(e *engine) *Claim { return e.claim[a.ClaimID] }
 
-// appealShort drafts the dispute of an underpayment from the contract.
-func (e *engine) appealShort(s *claimState, cov int, u Underpayment) {
+// appealShort drafts the dispute of an underpayment from the contract. It
+// reports false when it is too late to dispute it.
+func (e *engine) appealShort(s *claimState, cov int, u Underpayment) bool {
 	p := e.payer[u.PayerID]
 	var date, no string
 	ev := []Evidence{{DocumentID: u.ContractID, Kind: "contract", Date: "", Facts: []string{fmt.Sprintf("the contract gives a payment of %s for these services", dollars(u.ExpectedPaidCents))}}}
@@ -313,10 +350,11 @@ func (e *engine) appealShort(s *claimState, cov int, u Underpayment) {
 		a.SendBy = addDays(date, p.AppealDays)
 		if a.SendBy < e.in.AsOf {
 			e.flag(Exception{Code: "underpayment_too_late", AgencyID: u.AgencyID, ClaimID: u.ClaimID, AmountCents: u.ShortCents, Why: "the last day to dispute this payment was " + a.SendBy})
-			return
+			return false
 		}
 	}
 	e.appeal(s, a, no, "your payment dated "+date, fmt.Sprintf("You paid %s. Contract %s gives %s, which leaves %s unpaid.", dollars(u.PaidCents), u.ContractID, dollars(u.ExpectedPaidCents), dollars(u.ShortCents)))
+	return true
 }
 
 // correct builds a corrected claim when a record on file shows what was wrong.

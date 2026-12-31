@@ -25,6 +25,11 @@ type engine struct {
 	byClaim  map[string][]int
 	reversed map[string]bool // answer ids taken back
 
+	// Other ways to know a claim, by agency, payer and number. More than one claim
+	// under a number means the number decides nothing.
+	numbers  map[string][]string // numbers given for a payer, and numbers it answered under
+	payerNos map[string][]string // the payer's own claim numbers
+
 	// Indexes, so a year of payments does not slow every new one down.
 	byTrace  map[string][]int     // postings, by payKey
 	payments map[string][]int     // places in st.Payments, by payKey
@@ -34,14 +39,17 @@ type engine struct {
 	actsOn   map[string][]*Action // by claim; set by work
 }
 
-type heldSum struct{ cents int64 }
+type heldSum struct {
+	cents int64
+	back  bool // some of it is a takeback nobody could place
+}
 
 func payKey(agency, payer, trace string) string { return agency + "|" + payer + "|" + trace }
 
 func newEngine(in *Input) *engine {
 	e := &engine{in: in, agency: map[string]*Agency{}, payer: map[string]*Payer{}, patient: map[string]*Patient{}, trip: map[string]*Trip{}, claim: map[string]*Claim{},
 		round: map[string][]*Claim{}, posted: map[string]int{}, answers: map[string][]int{}, byClaim: map[string][]int{}, reversed: map[string]bool{},
-		byTrace: map[string][]int{}, payments: map[string][]int{}, paidIn: map[string]int64{}}
+		byTrace: map[string][]int{}, payments: map[string][]int{}, paidIn: map[string]int64{}, numbers: map[string][]string{}, payerNos: map[string][]string{}}
 	for _, p := range in.PatientPayments {
 		e.paidIn[p.ClaimID] += p.AmountCents
 	}
@@ -60,6 +68,12 @@ func newEngine(in *Input) *engine {
 	for i := range in.Claims {
 		c := &in.Claims[i]
 		e.claim[c.ClaimID] = c
+		for _, v := range c.Coverages {
+			for _, n := range v.ClaimNumbers {
+				k := payKey(c.AgencyID, v.PayerID, n)
+				e.numbers[k] = addOnce(e.numbers[k], c.ClaimID)
+			}
+		}
 		done := map[string]bool{}
 		for _, l := range c.Lines {
 			if r := e.trip[l.TripID].RoundTripID; r != "" && !done[r] {
@@ -88,6 +102,29 @@ func (e *engine) index(i int, p Posting) {
 	if p.Reverses != "" {
 		e.reversed[p.Reverses] = true
 	}
+	if p.ClaimRef != "" {
+		k := payKey(p.AgencyID, p.PayerID, p.ClaimRef)
+		e.numbers[k] = addOnce(e.numbers[k], p.ClaimID)
+	}
+	// The first line of an answer is on the claim the payer named. Later lines may
+	// be the other leg of a round trip.
+	if len(p.PayerClaimNo) >= 6 && len(e.answers[p.AnswerID]) == 1 {
+		k := payKey(p.AgencyID, p.PayerID, p.PayerClaimNo)
+		e.payerNos[k] = addOnce(e.payerNos[k], p.ClaimID)
+	}
+}
+
+// known returns the one claim a payer knows by a number that is not our
+// claim_id: one we gave it, one it answered under before, or its own number for
+// a claim it has already answered.
+func (e *engine) known(agency, payer, number, payerNo string) *Claim {
+	if l := e.numbers[payKey(agency, payer, number)]; len(l) == 1 {
+		return e.claim[l[0]]
+	}
+	if l := e.payerNos[payKey(agency, payer, payerNo)]; len(l) == 1 && payerNo != "" {
+		return e.claim[l[0]]
+	}
+	return nil
 }
 
 func (e *engine) add(p Posting) {
@@ -348,6 +385,9 @@ func (e *engine) claimByReference(agency, payer, ref string) string {
 		if c := e.claim[part]; c != nil && c.AgencyID == agency {
 			return part
 		}
+		if c := e.known(agency, payer, part, part); c != nil {
+			return c.ClaimID
+		}
 	}
 	found := ""
 	for _, p := range e.st.Postings {
@@ -420,15 +460,39 @@ func (p *poster) find() (code, why string) {
 		p.claim = x
 		return "", ""
 	}
+	if done := e.answers[p.answer]; len(done) > 0 { // another copy of an answer we have
+		p.claim = e.claim[e.st.Postings[done[0]].ClaimID]
+		return "", ""
+	}
+	if x := e.known(p.rec.AgencyID, p.rec.PayerID, c.ID, c.PayerControl); x != nil {
+		_, v := x.coverage(p.rec.PayerID)
+		if v != nil && (c.MemberID != "" && alnum(c.MemberID) == alnum(v.MemberID) || c.Last != "" && letters(c.Last) == letters(e.patient[x.PatientID].LastName)) {
+			p.claim = x
+			return "", ""
+		}
+	}
 	// The payer lost our number. Accept only one claim that agrees on everything else.
+	charge := c.Charge
+	if c.Status == "22" { // a takeback repeats the claim with the signs changed
+		charge = -charge
+	}
 	var hits []*Claim
 	for i := range e.in.Claims {
 		x := &e.in.Claims[i]
 		_, v := x.coverage(p.rec.PayerID)
-		if x.AgencyID != p.rec.AgencyID || v == nil || c.MemberID == "" || alnum(c.MemberID) != alnum(v.MemberID) || x.charge() != c.Charge || c.Charge == 0 || letters(c.Last) != letters(e.patient[x.PatientID].LastName) || !p.sameDay(x, p.date()) {
+		if x.AgencyID != p.rec.AgencyID || v == nil || c.MemberID == "" || alnum(c.MemberID) != alnum(v.MemberID) || x.charge() != charge || charge == 0 || letters(c.Last) != letters(e.patient[x.PatientID].LastName) || !p.sameDay(x, p.date()) {
 			continue
 		}
 		hits = append(hits, x)
+	}
+	// Two trips on one day often cost the same. The route tells the way there from
+	// the way back, and a payer can only answer a claim it was sent.
+	for _, fits := range []func(*Claim) bool{p.sameRoute, p.wasSent} {
+		if len(hits) > 1 {
+			if some := keep(hits, fits); len(some) > 0 {
+				hits = some
+			}
+		}
 	}
 	switch len(hits) {
 	case 1:
@@ -438,6 +502,55 @@ func (p *poster) find() (code, why string) {
 		return "no_claim", fmt.Sprintf("no claim matches %q", c.ID)
 	}
 	return "several_claims", fmt.Sprintf("%d claims could match %q", len(hits), c.ID)
+}
+
+func keep(list []*Claim, ok func(*Claim) bool) (out []*Claim) {
+	for _, c := range list {
+		if ok(c) {
+			out = append(out, c)
+		}
+	}
+	return
+}
+
+// sameRoute reports whether every line the payer answered has a line on the
+// claim with the same code and the same origin and destination.
+func (p *poster) sameRoute(x *Claim) bool {
+	for _, l := range p.c.Lines {
+		code, mods := billed(l)
+		found := false
+		for _, o := range x.Lines {
+			found = found || o.Code == code && place(mods) != "" && place(mods) == place(o.Modifiers)
+		}
+		if !found {
+			return false
+		}
+	}
+	return len(p.c.Lines) > 0
+}
+
+// wasSent reports whether the payer has the claim: we sent it, or the payer
+// before said it passed the claim on.
+func (p *poster) wasSent(x *Claim) bool {
+	i, v := x.coverage(p.rec.PayerID)
+	if v.SubmittedOn != "" {
+		return true
+	}
+	for _, k := range p.e.byClaim[x.ClaimID] {
+		q := p.e.st.Postings[k]
+		if at, _ := x.coverage(q.PayerID); at == i-1 && (q.ClaimStatus == "19" || q.ClaimStatus == "20" || q.ClaimStatus == "21") {
+			return true
+		}
+	}
+	return false
+}
+
+// billed is the code and modifiers we billed, which the payer may have changed.
+func billed(l *edi835.Line) (string, []string) {
+	if l.OrigCode != "" {
+		return l.OrigCode, l.OrigMods
+	}
+	return l.Code, l.Mods
 }
 
 func (p *poster) date() string {
@@ -626,12 +739,6 @@ func (p *poster) matchLines(ts []target) [][]target {
 	lines := p.c.Lines
 	out := make([][]target, len(lines))
 	used := make([]bool, len(ts))
-	billed := func(l *edi835.Line) (string, []string) {
-		if l.OrigCode != "" {
-			return l.OrigCode, l.OrigMods
-		}
-		return l.Code, l.Mods
-	}
 	ours := func(l *edi835.Line, t target) bool {
 		code, mods := billed(l)
 		pl := place(mods)
@@ -741,6 +848,9 @@ func (p *poster) write(n int, code string, ts []target, adjs []Adjustment, remar
 			ChargeCents: charges[i], PaidCents: paid[i], Adjustments: perLine[i], Remarks: remarks, Split: len(ts) > 1}
 		if q.Adjustments == nil {
 			q.Adjustments = []Adjustment{}
+		}
+		if t.c == p.claim && p.c.ID != t.c.ClaimID {
+			q.ClaimRef = p.c.ID
 		}
 		list[i] = q
 		sum += q.PaidCents
