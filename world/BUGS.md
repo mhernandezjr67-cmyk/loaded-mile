@@ -152,6 +152,7 @@ By running other seeds and by using what the parts can do since the first list. 
 
 ## No fault found
 
+- **`facilities`**: asked who owes for 17,040 rides. It found all 5 that a nursing home owes for, named no facility wrongly, and left nothing to a person.
 - **`series`**: 9,104 standing rides of 50 dialysis patients. Every one judged right, with the right approval number, and all 37 patients whose doctor's statement was running out were listed.
 - **`patients`**: 10,002 balances, all billed right. None of 2,761 protected patients was billed.
 - **`dispatch`**: 487 calls, none missing, no wrong miles, every missing paper listed.
