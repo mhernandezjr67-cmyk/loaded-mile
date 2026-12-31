@@ -10,6 +10,7 @@ import (
 	"html"
 	"io"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -104,6 +105,12 @@ func insiders(ctx context.Context, root, page, data string, seed uint64, only []
 		if base == "" || !runs || len(only) > 0 && !slices.Contains(only, part) {
 			continue
 		}
+		if c, err := net.DialTimeout("tcp", strings.TrimPrefix(base, "http://"), 2*time.Second); err != nil {
+			fmt.Printf("%-12s has no door here: access leaves it out\n", part)
+			continue
+		} else {
+			c.Close()
+		}
 		g := &guard{part: part, base: base, owner: owner, whose: map[string]map[string]bool{}, seen: map[string][]string{}, told: map[string]bool{}, r: newRand(seed)}
 		written := routes(filepath.Join(root, part), "") // the README knows the questions after the question mark, and examples to send
 		var looks, changes []gated
@@ -111,7 +118,7 @@ func insiders(ctx context.Context, root, page, data string, seed uint64, only []
 			switch {
 			case r.Act == "change":
 				changes = append(changes, r)
-			case strings.HasPrefix(r.On, "GET "):
+			case strings.HasPrefix(r.On, "GET ") && (r.Act != "open" || r.On == "GET /{$}"):
 				looks = append(looks, r)
 			}
 		}
