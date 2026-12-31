@@ -29,6 +29,15 @@ type placeView struct {
 	Counts      map[string]int `json:"counts"`
 	AgencyKnown bool           `json:"agency_known"`
 	Months      []string       `json:"months_without_runs"`
+	Days        []day          `json:"days"`
+}
+
+// day counts one day's charts by where they are.
+type day struct {
+	Date  string `json:"date" db:"date"`
+	There int    `json:"there" db:"there"` // with the state
+	Going int    `json:"going" db:"going"` // on the way
+	Stuck int    `json:"stuck" db:"stuck"` // waiting for a person
 }
 
 // overview is the first screen: is everything getting there, and what needs a person.
@@ -62,6 +71,16 @@ func (s *Server) overview(q ask) (any, error) {
 			if v.Months, err = s.emptyMonths(ctx, p); err != nil {
 				return nil, err
 			}
+		}
+		rows, err = s.DB.Query(ctx, `SELECT c.service_date::text AS date, count(*) FILTER (WHERE x.there) AS there, count(*) FILTER (WHERE NOT x.there AND c.ready AND NOT x.stuck) AS going, count(*) FILTER (WHERE NOT x.there AND (NOT c.ready OR x.stuck)) AS stuck
+			FROM state.charts c LEFT JOIN LATERAL (SELECT COALESCE(bool_or(status IN ('accepted','already','partly')), false) AS there, COALESCE((array_agg(status ORDER BY version DESC))[1] IN ('refused','held','too_big','lost'), false) AS stuck
+				FROM state.sends WHERE place_id=$2 AND kind='chart' AND subject=c.trip_id) x ON true
+			WHERE c.agency_id=$1 AND c.service_date >= $3 AND c.service_date > $4::date - $5::int GROUP BY 1 ORDER BY 1`, id, p.PlaceID, p.From, today, max(p.Days, 30)+14)
+		if err != nil {
+			return nil, err
+		}
+		if v.Days, err = pgx.CollectRows(rows, pgx.RowToStructByName[day]); err != nil {
+			return nil, err
 		}
 		views = append(views, v)
 	}
@@ -124,6 +143,9 @@ func (s *Server) emptyMonths(ctx context.Context, p Place) ([]string, error) {
 	from, err := time.Parse(time.DateOnly, p.From)
 	if err != nil {
 		return nil, err
+	}
+	if from.Day() > 1 { // that month began before this program did
+		from = from.AddDate(0, 1, 0)
 	}
 	now := s.Now().Format("2006-01")
 	for m := time.Date(from.Year(), from.Month(), 1, 0, 0, 0, 0, time.UTC); m.Format("2006-01") < now && len(out) < 36; m = m.AddDate(0, 1, 0) {

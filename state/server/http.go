@@ -173,6 +173,15 @@ func (s *Server) Handler() http.Handler {
 	on("GET /api/dictionary", canSee, s.dictionary)
 	on("GET /api/cities", canSee, func(q ask) (any, error) {
 		v := q.URL.Query()
+		if codes := v.Get("codes"); codes != "" { // names for numbers already chosen
+			out := []nemsis.City{}
+			for _, c := range strings.Split(codes, ",") {
+				if x, ok := nemsis.D().Cities[c]; ok {
+					out = append(out, nemsis.City{Code: c, Name: x[0], State: nemsis.D().States[x[1]], Counties: x[2]})
+				}
+			}
+			return map[string]any{"cities": out}, nil
+		}
 		return map[string]any{"cities": nemsis.D().FindCities(v.Get("q"), v.Get("state"), 12)}, nil
 	})
 	on("GET "+a+"/overview", canSee, s.overview)
@@ -402,7 +411,7 @@ func (s *Server) dictionary(ask) (any, error) {
 	for g := range nemsis.Groups {
 		named[g] = nemsis.Named(g)
 	}
-	return map[string]any{"version": d.Version, "sections": nemsis.Sections(), "types": types, "groups": nemsis.Groups, "named": named, "lists": d.Lists, "states": d.States, "counties": d.Counties}, nil
+	return map[string]any{"version": d.Version, "sections": nemsis.Sections(), "types": types, "groups": nemsis.Groups, "named": named, "lists": d.Lists, "states": d.States, "counties": d.Counties, "names": d.Names}, nil
 }
 
 func (s *Server) recordFile(q ask) (any, error) {

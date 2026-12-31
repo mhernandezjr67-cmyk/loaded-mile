@@ -23,6 +23,9 @@ type Charting struct {
 	mu    sync.Mutex
 	token string
 	known []ChartAgency
+	fails int // sign-ins refused in a row
+	after time.Time
+	why   error
 }
 
 // ChartAgency is an agency as charting's own settings describe it.
@@ -57,7 +60,26 @@ func (c *Charting) Agencies(ctx context.Context) ([]ChartAgency, error) {
 	return c.known, nil
 }
 
+// signIn waits longer after each refusal, because charting locks out a guesser.
 func (c *Charting) signIn(ctx context.Context) error {
+	if c.PIN == "" {
+		return errors.New("charting: its billing sign-in's PIN is not set (CHARTING_PIN)")
+	}
+	if time.Now().Before(c.after) {
+		return c.why
+	}
+	err := c.tryIn(ctx)
+	var e *partError
+	if errors.As(err, &e) && e.status >= 400 && e.status < 500 {
+		c.fails++
+		c.after, c.why = time.Now().Add(min(time.Hour, time.Minute<<min(c.fails-1, 6))), err
+	} else if err == nil {
+		c.fails = 0
+	}
+	return err
+}
+
+func (c *Charting) tryIn(ctx context.Context) error {
 	b, err := fetch(ctx, c.HTTP, "POST", trimURL(c.URL)+"/api/v1/sign-in", nil, map[string]string{"user_id": c.UserID, "pin": c.PIN, "device_id": "state-reporting"})
 	if err != nil {
 		return fmt.Errorf("signing in to charting: %w", err)
