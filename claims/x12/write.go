@@ -25,6 +25,34 @@ type Sender struct {
 	ContactPhone string `json:"contact_phone"`
 }
 
+func (s Sender) checkID() error {
+	if len(s.ID) < 2 || len(s.ID) > 15 || strings.Trim(s.ID, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
+		return fmt.Errorf("the submitter ID must be 2 to 15 capital letters or digits")
+	}
+	return nil
+}
+
+// Check says what is wrong with the sender's part of the settings.
+func (s Sender) Check() error {
+	n := 0
+	for _, r := range s.ContactPhone {
+		if r >= '0' && r <= '9' {
+			n++
+		}
+	}
+	switch err := s.checkID(); {
+	case err != nil:
+		return err
+	case strings.TrimSpace(s.Name) == "":
+		return fmt.Errorf("the submitter's name is missing")
+	case strings.TrimSpace(s.ContactName) == "":
+		return fmt.Errorf("the name of a contact person is missing")
+	case n != 10:
+		return fmt.Errorf("the submitter's phone number must have ten digits")
+	}
+	return nil
+}
+
 // Envelope is what changes from file to file.
 type Envelope struct {
 	Sender  Sender
@@ -117,8 +145,8 @@ func Write(e Envelope, claims []*engine.Claim) (*Output, error) {
 		return nil, fmt.Errorf("control number %d is out of range", e.Control)
 	}
 	id := e.Sender.ID
-	if len(id) < 2 || len(id) > 15 || strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
-		return nil, fmt.Errorf("the submitter ID must be 2 to 15 capital letters or digits")
+	if err := e.Sender.checkID(); err != nil {
+		return nil, err
 	}
 	w := &writer{kind: Version}
 	if claims[0].Institutional != nil {

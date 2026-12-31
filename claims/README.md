@@ -31,6 +31,7 @@ Every command but `explain` prints JSON. Errors go to standard error, and the ex
 | Command | What it does | Input | Output |
 |---|---|---|---|
 | `check -in batch.json` | Checks trips | [Batch](#batch) | [Report](#report) |
+| `missing -in batch.json -settings s.json -office office.json` | Lists what is still missing before real claims can go: in the agency's record, in each payer's terms, in the connection and for paper. It sends flawless made-up rides through the same rules, on this computer only. `-settings` and `-office` may be left out | Batch, Settings, [Office](#office) | [Missing](#missing) |
 | `explain -in batch.json -trip ID` | Says in plain text what is billed, to whom, what stops the trip, what was put right and where each rule comes from. Without `-trip` it tells of every trip | Batch | Text |
 | `write -in batch.json -out DIR -settings s.json` | Writes a preview 837P. It always carries the test mark | Batch, [Settings](#settings) | [File made](#file-made) |
 | `send -in batch.json -settings s.json` | Checks, then sends what is ready | Batch, Settings | [Send result](#send-result) |
@@ -412,6 +413,21 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 | `allow_live` | yes/no | Without it, only this computer can be reached |
 
 ## Output
+
+### Missing
+
+```json
+{ "ready": false,
+  "missing": [ { "agency_id": "BAY", "office_ally_payer_id": "T0003", "payer_name": "Pretend Health", "stops": "planned rides", "what": "Whether Pretend Health wants a physician certification for non-emergency trips is not on file. Enter it from the plan's contract.", "trips_of_this_payer": 12, "sources": [] } ] }
+```
+
+| Field | Meaning |
+|---|---|
+| `ready` | Nothing stops every claim. Some plans' terms may still be open |
+| `missing` | The list, the worst first |
+| `stops` | `every claim`, `emergencies`, `planned rides`, `shared rides`, `calls without a ride`, `claims on paper`, or `nothing, but it is worth money` |
+| `what` | What is missing, in words |
+| `trips_of_this_payer` | How many trips in the batch name this payer |
 
 ### Report
 
@@ -1095,6 +1111,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `engine` | The rules, sources and claim builder. It never sends anything |
 | `x12` | The 837P writer and checker, and the reply readers |
 | `oa` | The SFTP connector |
+| `golive` | What is still missing before real claims can go |
 | `pretend` | The pretend clearinghouse |
 | `flow` | Sending, reading replies, correcting, and the state file |
 | `codes` | The official lists of diagnosis and ZIP codes, copied from the coding part |

@@ -191,3 +191,21 @@ func TestReadmeIsComplete(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingAndExplain(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "batch.json")
+	if err := os.WriteFile(name, sample.JSON(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run([]string{"missing", "-in", name}, nil, &out); err != nil || !strings.Contains(out.String(), `"ready": false`) || !strings.Contains(out.String(), "made-up test number") {
+		t.Errorf("%v %s", err, out.String())
+	}
+	out.Reset()
+	if err := run([]string{"explain", "-in", name, "-trip", "2001"}, nil, &out); err != nil || !strings.HasPrefix(out.String(), "Trip 2001 of BAY") || strings.Contains(out.String(), "2002") {
+		t.Errorf("%v %s", err, out.String())
+	}
+	if err := run([]string{"explain", "-in", name, "-trip", "none"}, nil, &out); err == nil {
+		t.Error("a trip that is not there was explained")
+	}
+}

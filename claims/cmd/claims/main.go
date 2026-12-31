@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"loadedmile/claims/desk"
 	"loadedmile/claims/engine"
 	"loadedmile/claims/flow"
+	"loadedmile/claims/golive"
 	"loadedmile/claims/oa"
 	"loadedmile/claims/paper"
 	"loadedmile/claims/pass"
@@ -31,6 +33,8 @@ import (
 const usage = `claims: check ambulance trips, write 837P files, send them and read the replies
 
   claims check   -in batch.json                         check trips, print the report
+  claims missing -in batch.json [-settings s.json] [-office office.json]
+                                                        list what is still missing before real claims can go
   claims explain -in batch.json [-trip ID]              say in plain text what is billed, what is not, and why
   claims write   -in batch.json -out DIR -settings s.json   write an 837P file, send nothing
   claims send    -in batch.json -settings s.json        check, then send what is ready
@@ -136,6 +140,28 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 		return show(b.Check())
+	case "missing":
+		b, err := batch()
+		if err != nil {
+			return err
+		}
+		needs := golive.Records(b)
+		if *settings != "" {
+			s, err := readSettings(*settings)
+			if err != nil {
+				return err
+			}
+			needs = append(needs, golive.Connection(s.Sender, s.Connector, s.StateFile)...)
+		}
+		if *office != "" {
+			o, err := readOffice(*office)
+			if err != nil {
+				return err
+			}
+			needs = append(needs, golive.Paper(b, o)...)
+		}
+		golive.Sort(needs)
+		return show(map[string]any{"ready": !slices.ContainsFunc(needs, func(n golive.Need) bool { return n.Stops == golive.Everything }), "missing": needs})
 	case "explain":
 		b, err := batch()
 		if err != nil {
