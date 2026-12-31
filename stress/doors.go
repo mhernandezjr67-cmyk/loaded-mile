@@ -299,6 +299,8 @@ func (d *door) send(ctx context.Context, a ask) (int, []byte) {
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
 	d.codes[res.StatusCode]++
 	switch {
+	case res.StatusCode == 500 && bytes.Contains(b, []byte("<soapenv:Fault>")):
+		// The SOAP standard asks for 500 when a request is refused.
 	case res.StatusCode >= 500 && res.StatusCode != 501 && res.StatusCode != 503 && res.StatusCode != 505:
 		if low := strings.ToLower(a.path + string(a.body)); strings.Contains(low, "%00") || strings.Contains(low, "%ff") || strings.Contains(low, `\u0000`) {
 			a.route = "every address"
@@ -408,17 +410,20 @@ func (d *door) attack(ctx context.Context, list []route, each int) {
 	d.lines(ctx)
 }
 
+// These work out an answer from what is sent and keep nothing, so there is nothing for a stranger to read or change.
+var keepsNothing = map[string]bool{"coding": true, "owed": true, "series": true}
+
 // strangers plays a web page on another site that is open in the same browser.
 // It can send a plain form or text without asking, and with a trick of names it
 // can read what a part on this computer shows to anybody.
 func (d *door) strangers(ctx context.Context, list []route) {
 	for _, r := range list {
-		if r.method == "GET" && d.open[r.path] > 300 && !strings.Contains(r.path, ".") && !strings.Contains(r.path, "signin") && !strings.Contains(r.path, "health") {
+		if r.method == "GET" && !keepsNothing[d.name] && d.open[r.path] > 300 && !strings.Contains(r.path, ".") && !strings.Contains(r.path, "signin") && !strings.Contains(r.path, "health") {
 			if code, b := d.send(ctx, ask{route: r.String(), method: "GET", path: d.fill(r.path), head: map[string]string{"Host": "evil.example"}, what: "under another site's name"}); code == 200 && len(b) > 300 && json.Valid(b) { // a page without data gives nothing away
 				d.note("another site can read it", ask{route: r.String(), method: "GET", path: r.path, what: "Host: evil.example"}, code, "it answers under any name, so a web page elsewhere that points its own name at 127.0.0.1 can read this")
 			}
 		}
-		if r.method != "POST" || strings.Contains(r.path, "sign") {
+		if r.method != "POST" || strings.Contains(r.path, "sign") || keepsNothing[d.name] {
 			continue
 		}
 		for _, b := range r.bodies[:min(1, len(r.bodies))] {
@@ -574,6 +579,8 @@ func (d *door) sign(ctx context.Context, body string) (string, error) {
 	return got.Token, nil
 }
 
+func newRand(seed uint64) *rand.Rand { return rand.New(rand.NewPCG(seed, 11)) }
+
 type standing struct {
 	Overall string `json:"overall"`
 	Parts   []struct {
@@ -618,8 +625,7 @@ func doors(ctx context.Context, root, page, out string, each int, seed uint64, o
 			continue // a pretend payer
 		}
 		before[p.Name] = p.Restarts
-		d := &door{name: p.Name, base: strings.TrimSuffix(p.Page, "/"), folder: folder, pid: p.Pid, entry: entries[p.Name], r: rand.New(rand.NewPCG(seed, 11)), seen: map[string][]string{}, faults: map[string]*Fault{}, open: map[string]int{}, deep: map[string]int{}, codes: map[int]int{},
-			c: &http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+		d := newDoor(p.Name, p.Page, folder, p.Pid, entries[p.Name], seed)
 		note := "no sign-in"
 		if err := d.enter(ctx); err != nil {
 			note = "COULD NOT SIGN IN: " + err.Error()

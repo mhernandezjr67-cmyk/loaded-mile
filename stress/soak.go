@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"math/rand/v2"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,10 +47,7 @@ func soak(ctx context.Context, root, page, data, out string, long, every time.Du
 		if two, ok := sides[p.Name]; ok {
 			e = two[0]
 		}
-		d := &door{name: p.Name, base: strings.TrimSuffix(p.Page, "/"), folder: folder, pid: p.Pid, entry: e, r: rand.New(rand.NewPCG(seed, 3)), seen: map[string][]string{}, faults: map[string]*Fault{}, open: map[string]int{}, deep: map[string]int{}, codes: map[int]int{}, c: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-		if a := e.ids["agency"]; a != "" {
-			d.seen["agency_id"], d.seen["agency"] = []string{a}, []string{a}
-		}
+		d := newDoor(p.Name, p.Page, folder, p.Pid, e, seed)
 		if err := d.enter(ctx); err != nil {
 			return fmt.Errorf("%s: %w", p.Name, err)
 		}

@@ -4,12 +4,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"math/rand/v2"
-	"net/http"
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 )
 
 // Two agencies that must never see each other. Each entry is one side.
@@ -56,9 +53,7 @@ func walls(ctx context.Context, root, page string, seed uint64, only []string) e
 		}
 		folder := filepath.Join(root, p.Name)
 		side := func(e entry) (*door, error) {
-			d := &door{name: p.Name, base: strings.TrimSuffix(p.Page, "/"), folder: folder, pid: p.Pid, entry: e, r: rand.New(rand.NewPCG(seed, 5)), seen: map[string][]string{}, faults: map[string]*Fault{}, open: map[string]int{}, deep: map[string]int{}, codes: map[int]int{},
-				c: &http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-			d.seen["agency_id"], d.seen["agency"] = []string{e.ids["agency"]}, []string{e.ids["agency"]}
+			d := newDoor(p.Name, p.Page, folder, p.Pid, e, seed)
 			return d, d.enter(ctx)
 		}
 		a, err := side(two[0])
@@ -70,29 +65,7 @@ func walls(ctx context.Context, root, page string, seed uint64, only []string) e
 			return fmt.Errorf("%s: %w", p.Name, err)
 		}
 		list := routes(folder, a.prefix)
-		work := func(d *door) {
-			for range 3 {
-				for _, r := range list {
-					if strings.Contains(r.path, "sign") {
-						continue
-					}
-					if r.method == "GET" {
-						if path, ok := d.real(r.path, 0); ok {
-							d.send(ctx, ask{route: r.String(), method: "GET", path: path, signed: true, what: "its own data"})
-						}
-						continue
-					}
-					for range 6 {
-						if len(r.bodies) > 0 {
-							if path, ok := d.real(r.path, d.r.IntN(50)); ok {
-								d.send(ctx, ask{route: r.String(), method: r.method, path: path, body: d.known(r.bodies[d.r.IntN(len(r.bodies))]), signed: true, what: "its own data"})
-							}
-						}
-					}
-				}
-			}
-		}
-		work(a)
+		a.work(ctx, list)
 		// Only names the other side never meets by itself count as a leak.
 		mine := map[string]bool{}
 		for k, l := range a.seen {
@@ -198,4 +171,28 @@ func (d *door) real(path string, n int) (string, bool) {
 		return l[n%len(l)]
 	})
 	return out, ok
+}
+
+// work does a part's ordinary work with the examples of its README, so there is something to look at.
+func (d *door) work(ctx context.Context, list []route) {
+	for range 3 {
+		for _, r := range list {
+			if strings.Contains(r.path, "sign") {
+				continue
+			}
+			if r.method == "GET" {
+				if path, ok := d.real(r.path, 0); ok {
+					d.send(ctx, ask{route: r.String(), method: "GET", path: path, signed: true, what: "its own data"})
+				}
+				continue
+			}
+			for range 6 {
+				if len(r.bodies) > 0 {
+					if path, ok := d.real(r.path, d.r.IntN(50)); ok {
+						d.send(ctx, ask{route: r.String(), method: r.method, path: path, body: d.known(r.bodies[d.r.IntN(len(r.bodies))]), signed: true, what: "its own data"})
+					}
+				}
+			}
+		}
+	}
 }
