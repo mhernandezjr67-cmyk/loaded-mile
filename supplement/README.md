@@ -96,10 +96,9 @@ Everything here is made up, so these numbers say nothing about real reports.
 
 `pull` fills the trips from the books that `app` and `patients` keep. It only reads, and all of it from one moment.
 
-    cd pull
-    DATABASE_URL=postgres://… go run . -agency BAY -year 2026 -setup /path/to/app/data/setup.json -agency-file agency.json -out ../book.json
+    DATABASE_URL=postgres://… go run ./cmd/pull -agency BAY -year 2026 -setup /path/to/app/data/setup.json -agency-file agency.json -out book.json
 
-`agency.json` holds what those books cannot know: whether the agency is eligible, its policies, staff, property, costs and the direct care share. `pull/agency.example.json` shows the form, which is the input below without trips.
+`agency.json` holds what those books cannot know: whether the agency is eligible, its policies, staff, property, costs and the direct care share. `cmd/pull/agency.example.json` shows the form, which is the input below without trips.
 
 - **Free care** is a write-off a named person approved after the patient asked for financial help. Other write-offs do not count, and collections count as bad debt.
 - **Help for insured patients is brought over and then left out,** because it is not uninsured care.
@@ -110,7 +109,7 @@ Everything here is made up, so these numbers say nothing about real reports.
 
 Checked on 1,456 billed trips of three agencies that went through the real joined program: billed, received and forgiven amounts matched separate SQL to the cent. The program had to be started with a one-word fix that `app` still needed that night (`together/FOUND.md` 13).
 
-Its tests need PostgreSQL: `TEST_DATABASE_URL=postgres://owner@localhost/supplement_test go test ./...` in `pull`. They drop the schemas `app` and `patients` there, so the name must end in `test`.
+Its tests need PostgreSQL: `TEST_DATABASE_URL=postgres://owner@localhost/supplement_test go test ./...`. They drop the schemas `app` and `patients` there, so the name must end in `test`.
 
 ## Input
 
