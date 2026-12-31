@@ -9,6 +9,10 @@ import (
 	"loadedmile/patients/internal/bill"
 )
 
+// What the gate's permissions mean here. Approving a write-off gives up money, so
+// it takes someone who may also read the log: a billing company owner.
+const mayLook, mayWork, mayLog = "bills.look", "bills.work", "log.look"
+
 type staffPage struct {
 	Title, Err, Done string
 	Who              bill.Staff
@@ -18,22 +22,28 @@ type staffPage struct {
 	H                *bill.History
 	Requests         []bill.WorkItem // what is waiting on this trip
 	Email            string
+	Gate             bool // signed in at the gate, which has its own way out
 }
 
+// CanWork is false for people who may only read.
+func (p staffPage) CanWork() bool { return p.Who.Role != "viewer" }
+
 func (w *Server) staffRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /staff/signin", func(rw http.ResponseWriter, r *http.Request) {
-		w.render(rw, 200, "staff_signin", staffPage{Title: "Staff sign in"})
-	})
-	m.HandleFunc("POST /staff/signin", func(rw http.ResponseWriter, r *http.Request) {
-		token, err := w.S.StaffSignIn(r.Context(), r.FormValue("email"), r.FormValue("password"), r.FormValue("code"))
-		if err != nil {
-			status, msg := staffProblem(err)
-			w.render(rw, status, "staff_signin", staffPage{Title: "Staff sign in", Err: msg, Email: r.FormValue("email")})
-			return
-		}
-		w.setCookie(rw, "staff", token, "/", 8*time.Hour)
-		http.Redirect(rw, r, "/staff", http.StatusSeeOther)
-	})
+	if w.gate == nil { // behind the gate there is one sign-in, and it is not here
+		m.HandleFunc("GET /staff/signin", func(rw http.ResponseWriter, r *http.Request) {
+			w.render(rw, 200, "staff_signin", staffPage{Title: "Staff sign in"})
+		})
+		m.HandleFunc("POST /staff/signin", func(rw http.ResponseWriter, r *http.Request) {
+			token, err := w.S.StaffSignIn(r.Context(), r.FormValue("email"), r.FormValue("password"), r.FormValue("code"))
+			if err != nil {
+				status, msg := staffProblem(err)
+				w.render(rw, status, "staff_signin", staffPage{Title: "Staff sign in", Err: msg, Email: r.FormValue("email")})
+				return
+			}
+			w.setCookie(rw, "staff", token, "/", 8*time.Hour)
+			http.Redirect(rw, r, "/staff", http.StatusSeeOther)
+		})
+	}
 	m.HandleFunc("GET /staff", w.staff(func(rw http.ResponseWriter, r *http.Request, p staffPage) {
 		http.Redirect(rw, r, "/staff/"+p.Agencies[0].ID, http.StatusSeeOther)
 	}))
@@ -47,7 +57,7 @@ func (w *Server) staffRoutes(m *http.ServeMux) {
 		}
 		writeLetter(rw, body)
 	}))
-	m.HandleFunc("POST /staff/{agency}/decide/{id}", w.staff(func(rw http.ResponseWriter, r *http.Request, p staffPage) {
+	m.HandleFunc("POST /staff/{agency}/decide/{id}", w.worker(func(rw http.ResponseWriter, r *http.Request, p staffPage) {
 		err := w.S.Decide(r.Context(), p.Agency.ID, r.PathValue("id"), p.Who, r.FormValue("answer") == "approve", r.FormValue("words"))
 		if err != nil {
 			status, msg := staffProblem(err)
@@ -57,7 +67,7 @@ func (w *Server) staffRoutes(m *http.ServeMux) {
 		}
 		http.Redirect(rw, r, "/staff/"+p.Agency.ID+"?done", http.StatusSeeOther)
 	}))
-	m.HandleFunc("POST /staff/{agency}/trip/{trip}/{action}", w.staff(w.act))
+	m.HandleFunc("POST /staff/{agency}/trip/{trip}/{action}", w.worker(w.act))
 }
 
 func staffProblem(err error) (int, string) {
@@ -72,6 +82,10 @@ func staffProblem(err error) (int, string) {
 // staff lets signed-in staff through, and only to agencies they work for.
 func (w *Server) staff(f func(http.ResponseWriter, *http.Request, staffPage)) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
+		if w.gate != nil {
+			w.fromGate(rw, r, f)
+			return
+		}
 		who, agencies, err := w.S.StaffSession(r.Context(), cookie(r, "staff"))
 		if err != nil || len(agencies) == 0 {
 			if err != nil && !errors.Is(err, bill.ErrSignIn) {
@@ -80,20 +94,76 @@ func (w *Server) staff(f func(http.ResponseWriter, *http.Request, staffPage)) ht
 			http.Redirect(rw, r, "/staff/signin", http.StatusSeeOther)
 			return
 		}
-		p := staffPage{Who: who, Agencies: agencies}
-		if id := r.PathValue("agency"); id != "" {
-			for _, a := range agencies {
-				if a.ID == id {
-					p.Agency, p.Who.Role = a, a.Role
-				}
-			}
-			if p.Agency.ID == "" {
-				http.NotFound(rw, r)
-				return
+		w.enter(rw, r, staffPage{Who: who, Agencies: agencies}, f)
+	}
+}
+
+// fromGate believes the signed pass and nothing else the browser sends.
+func (w *Server) fromGate(rw http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, staffPage)) {
+	p, err := w.gate.Who(r)
+	if err != nil {
+		writeJSON(rw, http.StatusUnauthorized, map[string]string{"code": "no_pass", "error": err.Error()})
+		return
+	}
+	who := bill.Staff{ID: "acc_" + p.UserID, Name: p.Name}
+	if who.Name == "" {
+		who.Name = p.UserID
+	}
+	all, err := w.S.Agencies(r.Context())
+	if err == nil {
+		err = w.S.Guest(r.Context(), who.ID, who.Name)
+	}
+	if err != nil {
+		status, msg := staffProblem(err)
+		http.Error(rw, msg, status)
+		return
+	}
+	in := staffPage{Who: who, Gate: true}
+	for _, a := range all {
+		if !p.Can(mayLook, a.ID) {
+			continue
+		}
+		a.Role = "viewer"
+		if p.Can(mayWork, a.ID) {
+			if a.Role = "biller"; p.Can(mayLog, a.ID) {
+				a.Role = "approver"
 			}
 		}
-		f(rw, r, p)
+		in.Agencies = append(in.Agencies, a)
 	}
+	if len(in.Agencies) == 0 {
+		http.NotFound(rw, r)
+		return
+	}
+	w.enter(rw, r, in, f)
+}
+
+// enter opens one agency, if it is one of the person's own.
+func (w *Server) enter(rw http.ResponseWriter, r *http.Request, p staffPage, f func(http.ResponseWriter, *http.Request, staffPage)) {
+	if id := r.PathValue("agency"); id != "" {
+		for _, a := range p.Agencies {
+			if a.ID == id {
+				p.Agency, p.Who.Role = a, a.Role
+			}
+		}
+		if p.Agency.ID == "" {
+			http.NotFound(rw, r)
+			return
+		}
+	}
+	f(rw, r, p)
+}
+
+// worker lets only people through who may change things.
+func (w *Server) worker(f func(http.ResponseWriter, *http.Request, staffPage)) http.HandlerFunc {
+	return w.staff(func(rw http.ResponseWriter, r *http.Request, p staffPage) {
+		if !p.CanWork() {
+			p.Err = "Your job lets you read this, not change it."
+			w.work(rw, r, p, http.StatusForbidden)
+			return
+		}
+		f(rw, r, p)
+	})
 }
 
 func (w *Server) work(rw http.ResponseWriter, r *http.Request, p staffPage, status int) {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"loadedmile/core/internal/flow"
+	"loadedmile/core/internal/pass"
 )
 
 //go:embed templates/*.html static/*
@@ -26,6 +27,7 @@ type server struct {
 	s      *flow.Service
 	secure bool
 	pages  map[string]*template.Template
+	gate   *pass.File // when set, only people the access folder signed in get to the pages
 }
 
 var kindNames = [][2]string{{flow.Medicare, "Medicare"}, {flow.Advantage, "Medicare Advantage"}, {flow.Supplement, "Medicare supplement"},
@@ -46,7 +48,7 @@ var StageNames = map[string]string{flow.Received: "Received", flow.QA: "QA", flo
 
 // New builds the handler for everything.
 func New(s *flow.Service) http.Handler {
-	w := &server{s: s, pages: map[string]*template.Template{}}
+	w := &server{s: s, pages: map[string]*template.Template{}, gate: pass.FromEnv("core")}
 	pick := func(pairs [][2]string) func() [][2]string { return func() [][2]string { return pairs } }
 	funcs := template.FuncMap{
 		"money": flow.Dollars, "stage": func(s string) string { return StageNames[s] }, "title": func(r string) string { return flow.Reasons[r].Title },
@@ -79,9 +81,11 @@ func New(s *flow.Service) http.Handler {
 	m.HandleFunc("GET /static/{file}", func(rw http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(rw, r, files, "static/"+r.PathValue("file"))
 	})
-	m.HandleFunc("GET /signin", func(rw http.ResponseWriter, r *http.Request) { w.render(rw, 200, "signin", page{Title: "Sign in"}) })
-	m.HandleFunc("POST /signin", w.signIn)
-	m.HandleFunc("POST /signout", w.signOut)
+	if w.gate == nil { // behind the gate there is one sign-in, and it is not here
+		m.HandleFunc("GET /signin", func(rw http.ResponseWriter, r *http.Request) { w.render(rw, 200, "signin", page{Title: "Sign in"}) })
+		m.HandleFunc("POST /signin", w.signIn)
+		m.HandleFunc("POST /signout", w.signOut)
+	}
 	m.HandleFunc("GET /{$}", w.user(func(rw http.ResponseWriter, r *http.Request, p page) {
 		http.Redirect(rw, r, "/a/"+p.Places[0].ID, http.StatusSeeOther)
 	}))
@@ -120,6 +124,8 @@ type page struct {
 	Stage, Mine            string
 	D                      *flow.Detail
 	CanWork                bool
+	MayLog                 bool // read the audit log
+	Gate                   bool // signed in at the gate, which has its own way out
 	F                      url.Values
 	Q                      string
 	Found                  []flow.Found
@@ -184,6 +190,10 @@ func (w *server) signOut(rw http.ResponseWriter, r *http.Request) {
 // user lets signed-in people through, and only to agencies they work for.
 func (w *server) user(f func(http.ResponseWriter, *http.Request, page)) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
+		if w.gate != nil {
+			w.fromGate(rw, r, f)
+			return
+		}
 		who, places, err := w.s.Session(r.Context(), token(r))
 		if err != nil || len(places) == 0 {
 			if err != nil && !errors.Is(err, flow.ErrSignIn) {
@@ -192,23 +202,73 @@ func (w *server) user(f func(http.ResponseWriter, *http.Request, page)) http.Han
 			http.Redirect(rw, r, "/signin", http.StatusSeeOther)
 			return
 		}
-		p := page{Who: who, Places: places}
-		if id := r.PathValue("agency"); id != "" {
-			for _, a := range places {
-				if a.ID == id {
-					p.Place, p.Who.Role = a, a.Role
-				}
-			}
-			if p.Place.ID == "" {
-				http.NotFound(rw, r)
-				return
-			}
-		}
-		if r.URL.Query().Has("done") {
-			p.Done = "Saved. The trip is moving again."
-		}
-		f(rw, r, p)
+		w.enter(rw, r, page{Who: who, Places: places}, f)
 	}
+}
+
+// What the gate's permissions mean here. Closing a trip without billing it gives up
+// money, so it takes someone who may also read the log: a billing company owner.
+const mayLook, mayWork, mayLog = "trips.look", "trips.work", "log.look"
+
+// fromGate believes the signed pass and nothing else the browser sends.
+func (w *server) fromGate(rw http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, page)) {
+	p, err := w.gate.Who(r)
+	if err != nil {
+		writeJSON(rw, http.StatusUnauthorized, map[string]string{"code": "no_pass", "error": err.Error()})
+		return
+	}
+	who := flow.User{ID: "acc_" + p.UserID, Name: p.Name}
+	if who.Name == "" {
+		who.Name = p.UserID
+	}
+	all, err := w.s.Agencies(r.Context())
+	if err == nil {
+		err = w.s.Guest(r.Context(), who.ID, who.Name)
+	}
+	if err != nil {
+		status, msg := problem(err)
+		http.Error(rw, msg, status)
+		return
+	}
+	in := page{Who: who, Gate: true}
+	for _, a := range all {
+		if !p.Can(mayLook, a.ID) {
+			continue
+		}
+		a.Role = "viewer"
+		if p.Can(mayWork, a.ID) {
+			if a.Role = "biller"; p.Can(mayLog, a.ID) {
+				a.Role = "manager"
+			}
+		}
+		in.Places = append(in.Places, a)
+	}
+	if len(in.Places) == 0 {
+		http.NotFound(rw, r)
+		return
+	}
+	in.MayLog = p.Can(mayLog, r.PathValue("agency"))
+	w.enter(rw, r, in, f)
+}
+
+// enter opens one agency, if it is one of the person's own.
+func (w *server) enter(rw http.ResponseWriter, r *http.Request, p page, f func(http.ResponseWriter, *http.Request, page)) {
+	if id := r.PathValue("agency"); id != "" {
+		for _, a := range p.Places {
+			if a.ID == id {
+				p.Place, p.Who.Role = a, a.Role
+			}
+		}
+		if p.Place.ID == "" {
+			http.NotFound(rw, r)
+			return
+		}
+		p.MayLog = p.MayLog || p.Who.Role == "manager"
+	}
+	if r.URL.Query().Has("done") {
+		p.Done = "Saved. The trip is moving again."
+	}
+	f(rw, r, p)
 }
 
 func (w *server) board(rw http.ResponseWriter, r *http.Request, p page) {
@@ -251,7 +311,7 @@ func (w *server) find(rw http.ResponseWriter, r *http.Request, p page) {
 }
 
 func (w *server) audit(rw http.ResponseWriter, r *http.Request, p page) {
-	if p.Who.Role != "manager" {
+	if !p.MayLog {
 		http.NotFound(rw, r)
 		return
 	}

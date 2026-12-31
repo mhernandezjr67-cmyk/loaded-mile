@@ -9,8 +9,8 @@
 <a href="{{$b}}/queue"{{if eq .Here "queue"}} aria-current="page"{{end}}>Waiting</a>
 <a href="{{$b}}/queue?mine"{{if eq .Here "mine"}} aria-current="page"{{end}}>My work</a>
 <a href="{{$b}}/find"{{if eq .Here "find"}} aria-current="page"{{end}}>Find</a>
-{{if eq .Who.Role "manager"}}<a href="{{$b}}/audit"{{if eq .Here "audit"}} aria-current="page"{{end}}>Audit log</a>{{end}}</nav>
-<form method="post" action="/signout"><span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span> <button class="link">Sign out</button></form>{{end}}</header>
+{{if .MayLog}}<a href="{{$b}}/audit"{{if eq .Here "audit"}} aria-current="page"{{end}}>Audit log</a>{{end}}</nav>
+{{if .Gate}}<span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span>{{else}}<form method="post" action="/signout"><span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span> <button class="link">Sign out</button></form>{{end}}{{end}}</header>
 <main id="main">{{if .Err}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}{{if .Done}}<p class="note good" role="status">{{.Done}}</p>{{end}}
 {{block "main" .}}{{end}}</main>
 {{if .Who.ID}}{{$cur := .Place.ID}}{{if gt (len .Places) 1}}<footer>Other agencies: {{range .Places}}{{if ne .ID $cur}}<a href="/a/{{.ID}}">{{.Name}}</a> {{end}}{{end}}</footer>{{end}}{{end}}

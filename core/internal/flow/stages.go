@@ -449,11 +449,17 @@ func (t *Tx) filing(tr *Trip) (Next, error) {
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'ready',$10)`, t.Agency.ID, id, tr.ID, p.key(), payer, freq, st.Replaces, lines, total(st.Lines), t.Today); err != nil {
 		return Next{}, err
 	}
-	st.ClaimID, st.Appeals, st.AppealReady, st.AppealWords, st.WaitUntil = id, 0, false, "", ""
+	st.ClaimID, st.Appeals, st.AppealReady, st.AppealWords, st.WaitUntil, st.LostSeen = id, 0, false, "", "", 0
 	return goTo(Transmission, "claim "+id+" for "+Dollars(total(st.Lines))+" to "+p.Name), nil
 }
 
 // ---- transmission ----
+
+// maxLost is how often the clearinghouse may lose one claim before a person is asked.
+const maxLost = 5
+
+// noLine marks a try that could not even connect.
+const noLine = "could not connect"
 
 func (t *Tx) transmission(tr *Trip) (Next, *Call, error) {
 	st := &tr.State
@@ -470,8 +476,8 @@ func (t *Tx) transmission(tr *Trip) (Next, *Call, error) {
 	var age float64
 	var lost int
 	if err := t.QueryRow(t.ctx, `SELECT coalesce((array_agg(send_id ORDER BY started_at DESC))[1],''), coalesce((array_agg(state ORDER BY started_at DESC))[1],''),
-		coalesce((array_agg(note ORDER BY started_at DESC))[1],''), coalesce(extract(epoch FROM clock_timestamp()-max(started_at)),0)::float8, count(*) FILTER (WHERE state='not_received')
-		FROM sends WHERE agency_id=$1 AND claim_id=$2 AND kind=$3 AND number=$4`, t.Agency.ID, c.ID, kind, number).Scan(&id, &state, &note, &age, &lost); err != nil {
+		coalesce((array_agg(note ORDER BY started_at DESC))[1],''), coalesce(extract(epoch FROM clock_timestamp()-max(started_at)),0)::float8, count(*) FILTER (WHERE state='not_received' AND note <> $5)
+		FROM sends WHERE agency_id=$1 AND claim_id=$2 AND kind=$3 AND number=$4`, t.Agency.ID, c.ID, kind, number, noLine).Scan(&id, &state, &note, &age, &lost); err != nil {
 		return Next{}, nil, err
 	}
 	switch state {
@@ -495,8 +501,11 @@ func (t *Tx) transmission(tr *Trip) (Next, *Call, error) {
 		}
 		return t.lookup(id)
 	}
-	if lost >= 5 {
-		return stuck("kept_failing", "The clearinghouse lost this %s %d times.", kind, lost), nil, nil
+	// Tries that never left this machine say nothing about the claim. Tries before a
+	// person said "try again" have been looked at already.
+	if lost-st.LostSeen >= maxLost {
+		st.LostSeen = lost
+		return stuck("kept_failing", "The clearinghouse lost this %s %d times.", kind, maxLost), nil, nil
 	}
 	// Save first, then send.
 	id = NewID("snd")
@@ -522,7 +531,7 @@ func (t *Tx) transmission(tr *Trip) (Next, *Call, error) {
 			case errors.As(err, &refused):
 				return t.sendEnded(id, SendAnswer{Status: "rejected", Reason: refused.Text})
 			case errors.As(err, &no):
-				return t.exec("UPDATE sends SET state='not_received', ended_at=clock_timestamp(), note='could not connect' WHERE agency_id=$1 AND send_id=$2 AND state='sending'", t.Agency.ID, id)
+				return t.exec("UPDATE sends SET state='not_received', ended_at=clock_timestamp(), note=$3 WHERE agency_id=$1 AND send_id=$2 AND state='sending'", t.Agency.ID, id, noLine)
 			}
 			return nil // unknown: the row stays "sending" and the next look asks
 		},

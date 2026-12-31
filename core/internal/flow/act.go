@@ -309,6 +309,7 @@ func (t *Tx) act(tr *Trip, k *Task, who User, action string, f Form) (Next, stri
 			return fail(err)
 		}
 		st.Appeals++
+		st.LostSeen = 0
 		st.AppealWords, st.AppealReady = w, true
 		return Next{Stage: Transmission}, w, nil
 

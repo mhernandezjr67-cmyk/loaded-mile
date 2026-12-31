@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -453,11 +454,71 @@ func TestManyWorkersOneTrip(t *testing.T) {
 		}
 	}()
 	w.Run(ctx, 12)
+	for i := range 30 { // one in five calls fails, so now and then a claim is lost five times and a person says "try again"
+		id := fmt.Sprint("A", i)
+		for range 5 {
+			if s := w.see(id); s.Waiting == nil || !strings.Contains(s.Waiting.Detail, "lost this claim") {
+				break
+			}
+			w.ok(w.act(id, w.biller, "retry", nil))
+			for deadline := time.Now().Add(20 * time.Second); w.see(id).Status == "moving" && time.Now().Before(deadline); {
+				if did, _ := w.Step(w.ctx, w.agency); !did {
+					time.Sleep(20 * time.Millisecond)
+				}
+			}
+		}
+	}
 	for i := range 30 {
 		w.at(fmt.Sprint("A", i), "finished/paid_by_patient")
 	}
 	if n := w.billed("claim"); n != 30 {
 		t.Fatalf("30 trips made %d claims", n)
+	}
+}
+
+func TestUpdatingTheTablesWhileWorking(t *testing.T) {
+	// "migrate" runs at every start, and an older copy may still be at work. It
+	// used to knot up with the workers, and PostgreSQL then stopped one of them.
+	w := setup(t, pretend.Faults{})
+	knots := func() int {
+		time.Sleep(1200 * time.Millisecond) // PostgreSQL writes its counts once a second
+		return w.count("SELECT deadlocks FROM pg_stat_database WHERE datname=current_database() AND $1<>''")
+	}
+	before := knots()
+	ctx, stop := context.WithTimeout(w.ctx, 4*time.Second)
+	defer stop()
+	var wg sync.WaitGroup
+	var taken, updates atomic.Int64
+	for n := range 10 {
+		wg.Go(func() {
+			for i := 0; ctx.Err() == nil; i++ {
+				id := fmt.Sprintf("W%d-%d", n, i)
+				raw, _ := json.Marshal(obj{"message_id": id, "trip": w.trip(id, "TEST-PAID", func(t obj) { t["patient"].(obj)["last_name"] = "Busy" + id })})
+				_, err := w.TakeTrip(ctx, w.agency, raw)
+				if err == nil {
+					taken.Add(1)
+					_, err = w.Step(ctx, w.agency)
+				}
+				if err != nil && ctx.Err() == nil {
+					t.Error("live work was stopped:", err)
+				}
+			}
+		})
+	}
+	for ctx.Err() == nil {
+		if err := Migrate(ctx, os.Getenv("TEST_DATABASE_URL")); err != nil && ctx.Err() == nil {
+			t.Error("the update was stopped:", err)
+		} else if err == nil {
+			updates.Add(1)
+		}
+	}
+	wg.Wait()
+	if n := knots() - before; n > 0 {
+		t.Errorf("PostgreSQL had to break %d knots", n)
+	}
+	t.Logf("%d trips taken during %d updates", taken.Load(), updates.Load())
+	if taken.Load() < 20 || updates.Load() == 0 {
+		t.Error("one kept the other from working")
 	}
 }
 
@@ -517,6 +578,98 @@ func TestOutageDoesNotBotherPeople(t *testing.T) {
 	}
 	if b, _ = w.Board(w.ctx, w.agency); slices.Contains(b.Down, "eligibility") || slices.Contains(b.Down, "clearinghouse") {
 		t.Fatal(b.Down) // patient billing may be down in another test
+	}
+}
+
+// noLine can reach everyone but the clearinghouse.
+type noLine struct {
+	Partners
+	dead Partners
+	off  atomic.Bool
+	lose atomic.Bool // or it can be reached, and every claim gets lost on the way
+}
+
+func (n *noLine) Send(ctx context.Context, a SendAsk) (SendAnswer, error) {
+	if n.off.Load() {
+		return n.dead.Send(ctx, a)
+	}
+	if n.lose.Load() {
+		return SendAnswer{}, errors.New("the line broke")
+	}
+	return n.Partners.Send(ctx, a)
+}
+
+func TestNoLineToTheClearinghouse(t *testing.T) {
+	w := setup(t, pretend.Faults{})
+	gone := httptest.NewServer(nil)
+	gone.Close()
+	dead, err := NewRemote(gone.URL, gone.URL, nil)
+	w.ok(err)
+	line := &noLine{Partners: w.Out, dead: dead}
+	line.off.Store(true)
+	w.Out = line
+	for i := range 4 {
+		w.take(fmt.Sprint("A", i), "TEST-PAID", nil)
+	}
+	for range 100 { // four days without a line
+		w.now = w.now.Add(time.Hour)
+		time.Sleep(55 * time.Millisecond)
+		for range 25 {
+			w.Step(w.ctx, w.agency)
+		}
+	}
+	if n := w.count("SELECT count(*) FROM tasks WHERE agency_id=$1"); n != 0 {
+		t.Errorf("no line to the clearinghouse made %d questions for people", n)
+	}
+	if n := w.count("SELECT count(*) FROM sends WHERE agency_id=$1"); n < 30 {
+		t.Errorf("only %d tries; the test proves nothing", n)
+	}
+	line.off.Store(false)
+	for range 4 {
+		time.Sleep(60 * time.Millisecond)
+		w.now = w.now.Add(2 * time.Hour)
+		w.idle()
+	}
+	for i := range 4 {
+		w.at(fmt.Sprint("A", i), "awaiting_payment")
+	}
+	if n := w.billed("claim"); n != 4 {
+		t.Errorf("4 trips made %d claims", n)
+	}
+}
+
+func TestTryAgainAfterLostClaims(t *testing.T) {
+	w := setup(t, pretend.Faults{})
+	line := &noLine{Partners: w.Out}
+	line.lose.Store(true)
+	w.Out = line
+	w.take("A", "TEST-PAID", nil)
+	lost := func() {
+		t.Helper()
+		for range 60 {
+			time.Sleep(30 * time.Millisecond)
+			w.now = w.now.Add(time.Hour)
+			w.idle()
+			if w.see("A").Waiting != nil {
+				break
+			}
+		}
+		if d := w.at("A", "transmission/kept_failing").Waiting.Detail; !strings.Contains(d, "lost this claim 5 times") {
+			t.Fatal(d)
+		}
+	}
+	lost()
+	w.ok(w.act("A", w.biller, "retry", nil))
+	lost() // five more tries, not none
+	if n := w.count("SELECT count(*) FROM sends WHERE agency_id=$1"); n != 10 {
+		t.Errorf("%d tries, want 10", n)
+	}
+	line.lose.Store(false)
+	w.ok(w.act("A", w.biller, "retry", nil))
+	w.idle()
+	w.at("A", "awaiting_payment")
+	if n := w.billed("claim"); n != 1 {
+		t.Errorf("the payer got %d claims", n)
 	}
 }
 

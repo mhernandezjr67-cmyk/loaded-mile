@@ -23,6 +23,7 @@ To use the real `patients` folder in place of the pretend one, set `PATIENTS_URL
 
     TEST_DATABASE_URL=postgres://owner:password@localhost/core_test go test -race ./...
     CORE_DB=... PATIENTS_DB=... node test/walkthrough.js
+    ACCESS_DB=... CORE_DB=... PATIENTS_DB=... node test/gate.js
 
     go build -o core ./cmd/core
     DATABASE_URL=... go run ./crashtest -core ./core -trips 10000 \
@@ -30,7 +31,8 @@ To use the real `patients` folder in place of the pretend one, set `PATIENTS_URL
 
 - The first runs every stage, every way a send can go wrong, and this README's own examples. Without `TEST_DATABASE_URL` the database tests are skipped.
 - The second clicks through the pages for each role, then passes a trip to the real `patients` folder and back. It needs Node with Playwright, `psql`, and two empty databases.
-- The third is the crash test. The database must be empty.
+- The third puts the real `access` in front of both, and signs in as a biller, an auditor and an owner.
+- The last is the crash test. The database must be empty.
 
 ### Crash test result, 2026-12-30
 
@@ -116,7 +118,9 @@ What this rests on: the clearinghouse must be able to say whether a send arrived
 
 ## How it recovers
 
-Each step is one database transaction, so a worker that dies leaves the trip exactly where it was. While a worker waits for an outside service it holds a two-minute lease; if it dies, the lease runs out and another worker takes the trip. Failures are tried again after 30 seconds, then longer each time up to an hour, and go to a person after 8 in a row. When a service is down for everyone, trips wait and nobody is bothered; the work page says what is down.
+`migrate` can run while the program works: it gives way to live work and tries again.
+
+Each step is one database transaction, so a worker that dies leaves the trip exactly where it was. While a worker waits for an outside service it holds a two-minute lease; if it dies, the lease runs out and another worker takes the trip. Failures are tried again after 30 seconds, then longer each time up to an hour, and go to a person after 8 in a row. When a service is down for everyone, trips wait and nobody is bothered; the work page says what is down. If the clearinghouse can be reached but loses the same claim five times, a person is asked; "try again" gives it five more tries.
 
 ## People
 
@@ -130,6 +134,19 @@ Everyone signs in with a password and a six-digit code from an authenticator app
 | `manager` | The same, plus close a trip without billing it, and read the audit log |
 
 Agencies are kept apart by the database itself: a query for one agency cannot see another's rows, even if the program has a mistake.
+
+### One sign-in for everything
+
+Set `LM_ACCESS_KEYS` to the path of `data/keys/public.txt` from the [`access`](../access/README.md) folder. Core's own sign-in is then off, and the pages believe only the signed pass that the gate puts on each request. It may be set before `access` has started for the first time; until the file is there, nothing opens. A changed key is picked up while running.
+
+| Permission at the gate | Here |
+| --- | --- |
+| `trips.look` | `viewer` |
+| `trips.look`, `trips.work` | `biller` |
+| Those and `log.look` (a billing company owner) | `manager` |
+| `log.look` | May also read the audit log |
+
+A person from the gate shows up in the log as `acc_` and their user ID, with their name. They have no password here. The JSON interface keeps its keys. Without `LM_ACCESS_KEYS` nothing changes.
 
 **The audit log** records every move, decision, sign-in and send. The program can only add to it, and the database refuses changes and deletions from the owner's login too. Someone with full control of the database could still remove that lock, so for real use also copy the log somewhere they do not control.
 

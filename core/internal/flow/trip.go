@@ -207,6 +207,7 @@ type State struct {
 	Replaces      string          `json:"replaces,omitempty"`        // the next claim corrects this one
 	Appeals       int             `json:"appeals,omitempty"`         // appeals written for this claim
 	AppealWords   string          `json:"appeal_words,omitempty"`    // the letter
+	LostSeen      int             `json:"lost_seen,omitempty"`       // tries the clearinghouse lost that a person was told about
 	AppealReady   bool            `json:"appeal_ready,omitempty"`    // waiting to go out
 	WaitUntil     string          `json:"wait_until,omitempty"`      // a person chose to wait for the payer
 	Balances      int             `json:"balances,omitempty"`        // balances made for patient billing

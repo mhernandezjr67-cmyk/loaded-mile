@@ -16,6 +16,18 @@ Needs Go 1.26 or newer and PostgreSQL 16 or newer.
 
 Patients use `http://localhost:8080`. Staff use `http://localhost:8080/staff`. Run `./patientbilling` alone to see every command and setting. The program does its work as the limited database role `patients_app`, which `migrate` creates.
 
+### One sign-in for everything
+
+Set `LM_ACCESS_KEYS` to the path of `data/keys/public.txt` from the [`access`](../access/README.md) folder. The staff sign-in is then off, and the staff pages believe only the signed pass that the gate puts on each request. Patients still open their own bills with the code from their letter. It may be set before `access` has started for the first time; until the file is there, nothing opens. A changed key is picked up while running.
+
+| Permission at the gate | Here |
+| --- | --- |
+| `bills.look` | Read everything, change nothing |
+| `bills.look`, `bills.work` | `biller` |
+| Those and `log.look` (a billing company owner) | `approver` |
+
+A person from the gate shows up in the log as `acc_` and their user ID, with their name. They have no password here. The JSON interface keeps its keys. Without `LM_ACCESS_KEYS` nothing changes.
+
 ## Test it
 
     TEST_DATABASE_URL=postgres://owner:password@localhost/patients_test go test -race ./...

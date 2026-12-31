@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	dice "math/rand/v2"
 	"strings"
 	"time"
 
@@ -69,8 +70,29 @@ func Migrate(ctx context.Context, dsn string) error {
 		return err
 	}
 	defer c.Close(ctx)
-	_, err = c.Exec(ctx, "BEGIN; SELECT pg_advisory_xact_lock(7203112);\n"+schema+"\nCOMMIT;")
-	return err
+	// The program may be at work in these tables. We hold some and wait for others,
+	// and so may it. PostgreSQL breaks such a knot after a second by stopping either
+	// side, so we let go much sooner than that and start over. Live work never loses.
+	// Nearly all work begins by reading its agency, so holding that table first makes
+	// new work wait its turn instead of tangling.
+	const first = `
+DO $$ BEGIN IF to_regclass('core.agencies') IS NOT NULL THEN LOCK TABLE core.agencies IN ACCESS EXCLUSIVE MODE; END IF; END $$;
+`
+	for try := 1; ; try++ {
+		_, err = c.Exec(ctx, "BEGIN; SET LOCAL lock_timeout = 0; SELECT pg_advisory_xact_lock(7203112); SET LOCAL lock_timeout = '250ms';"+first+schema+"\nCOMMIT;")
+		var pg *pgconn.PgError
+		if err == nil || try == 200 || !errors.As(err, &pg) || pg.Code != "55P03" && pg.Code != "40P01" {
+			return err
+		}
+		if _, err := c.Exec(ctx, "ROLLBACK"); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50*time.Millisecond + dice.N(150*time.Millisecond)):
+		}
+	}
 }
 
 // Open connects with the limited role, so agency separation and the locked

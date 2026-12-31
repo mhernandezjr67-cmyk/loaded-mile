@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -1040,5 +1041,54 @@ func TestDollars(t *testing.T) {
 		if got := Dollars(c); got != want {
 			t.Errorf("%d: %s, want %s", c, got, want)
 		}
+	}
+}
+
+// ---- Updating while working ----
+
+func TestUpdatingTheTablesWhileWorking(t *testing.T) {
+	// "migrate" runs at every start, and an older copy may still be at work. It
+	// used to knot up with live work, and PostgreSQL then stopped one of them.
+	w := setup(t)
+	knots := func() (n int) {
+		time.Sleep(1200 * time.Millisecond) // PostgreSQL writes its counts once a second
+		w.ok(w.DB.QueryRow(w.ctx, "SELECT deadlocks FROM pg_stat_database WHERE datname=current_database()").Scan(&n))
+		return
+	}
+	before := knots()
+	ctx, stop := context.WithTimeout(w.ctx, 4*time.Second)
+	defer stop()
+	like := w.balance("X", nil)
+	var wg sync.WaitGroup
+	var taken, updates atomic.Int64
+	for n := range 10 {
+		wg.Go(func() {
+			for i := 0; ctx.Err() == nil; i++ {
+				b := like
+				b.TripID, b.ClaimID, b.MessageID = fmt.Sprintf("W%d-%d", n, i), fmt.Sprintf("C%d-%d", n, i), fmt.Sprintf("w-%d-%d", n, i)
+				b.Patient.LastName = "Busy" + b.TripID
+				raw, _ := json.Marshal(b)
+				if _, err := w.TakeBalance(ctx, w.agency, raw); err == nil {
+					taken.Add(1)
+				} else if ctx.Err() == nil {
+					t.Error("live work was stopped:", err)
+				}
+			}
+		})
+	}
+	for ctx.Err() == nil {
+		if err := Migrate(ctx, os.Getenv("TEST_DATABASE_URL")); err == nil {
+			updates.Add(1)
+		} else if ctx.Err() == nil {
+			t.Error("the update was stopped:", err)
+		}
+	}
+	wg.Wait()
+	if n := knots() - before; n > 0 {
+		t.Errorf("PostgreSQL had to break %d knots", n)
+	}
+	t.Logf("%d bills taken during %d updates", taken.Load(), updates.Load())
+	if taken.Load() < 20 || updates.Load() == 0 {
+		t.Error("one kept the other from working")
 	}
 }

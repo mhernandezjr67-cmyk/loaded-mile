@@ -21,6 +21,7 @@ import (
 
 	"loadedmile/patients/internal/bill"
 	"loadedmile/patients/internal/i18n"
+	"loadedmile/patients/internal/pass"
 	"loadedmile/patients/internal/rules"
 )
 
@@ -32,11 +33,12 @@ type Server struct {
 	S      *bill.Service
 	Secure bool // cookies only over https
 	pages  map[string]*template.Template
+	gate   *pass.File // when set, only people the access folder signed in get to the staff pages
 }
 
 // New builds the handler for everything.
 func New(s *bill.Service) http.Handler {
-	w := &Server{S: s, Secure: strings.HasPrefix(s.SiteURL, "https://"), pages: map[string]*template.Template{}}
+	w := &Server{S: s, Secure: strings.HasPrefix(s.SiteURL, "https://"), pages: map[string]*template.Template{}, gate: pass.FromEnv("patients")}
 	funcs := template.FuncMap{
 		"t": i18n.T, "money": bill.Dollars, "day": i18n.Day, "code": bill.ShowCode, "law": func(k string) rules.Law { return rules.Laws[k] },
 		"iso":    func(t time.Time) string { return t.Format(time.DateOnly) },

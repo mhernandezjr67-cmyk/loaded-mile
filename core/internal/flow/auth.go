@@ -183,6 +183,20 @@ func (s *Service) Session(ctx context.Context, token string) (who User, agencies
 	return
 }
 
+// Guest makes room for a person who signed in at the gate, so work can carry
+// their name. They have no password here and can never sign in here.
+func (s *Service) Guest(ctx context.Context, id, name string) error {
+	_, err := s.DB.Exec(ctx, `INSERT INTO users (user_id, email, name, password_hash, totp_secret, disabled) VALUES ($1,$1,$2,'','',true)
+		ON CONFLICT (user_id) DO UPDATE SET name=$2 WHERE users.name<>$2`, id, name)
+	return err
+}
+
+// Agencies lists every agency by name.
+func (s *Service) Agencies(ctx context.Context) ([]Workplace, error) {
+	rows, _ := s.DB.Query(ctx, "SELECT agency_id, name, '' FROM agencies ORDER BY name")
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Workplace])
+}
+
 // AddKey makes a machine key for one agency. It is shown once and stored hashed.
 func (s *Service) AddKey(ctx context.Context, agencyID, label string) (string, error) {
 	key := "pk_test_" + newToken()
