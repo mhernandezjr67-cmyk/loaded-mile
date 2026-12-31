@@ -538,6 +538,7 @@ func (o *office) byHand(f *file, claimID string) {
 	} else {
 		o.sentNext(f)
 		f.numbers[f.t.Covers[f.stage].Payer.PayerID] = claimID
+		o.tellNumber(f, f.t.Covers[f.stage].Payer.PayerID)
 	}
 	if receipt != "" {
 		o.addPaper(f, payments.Document{Kind: "filing_acceptance", Date: o.day, PayerID: f.t.Covers[f.stage].Payer.PayerID, Reference: receipt})

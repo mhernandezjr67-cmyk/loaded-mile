@@ -1,5 +1,7 @@
 package world
 
+import "strings"
+
 // Official 2026 Medicare ground ambulance fees in whole cents, copied from the
 // CMS ambulance fee schedule public use file for calendar year 2026, for the
 // Texas localities the made-up agencies work in. The key is locality and area.
@@ -67,10 +69,21 @@ type Contract struct {
 	ID, From, To, Method                             string
 	Rates                                            map[string]int64
 	Percent, Coinsurance, Sequestration, DialysisCut int64
+
+	// Areas are Medicare's prices by pickup area, named as in PickupArea.
+	Areas map[string]Area
 }
 
-// Contracts lists them. A contract holds one price for a mile, so the higher
-// rural price of the first 17 miles does not fit in one.
+// Area is one pickup area's prices. The first miles from a rural one cost more.
+type Area struct {
+	Rates                 map[string]int64
+	FirstTenths, FirstFee int64
+}
+
+// PickupArea names the Medicare area where a trip began.
+func (t *Trip) PickupArea() string { return t.Origin.Town.key() }
+
+// Contracts lists them.
 func (w *World) Contracts(p *Payer, a *Agency) []Contract {
 	c := Contract{ID: p.PayerID + "-" + a.AgencyID, From: "2025-01-01", Method: p.Method, Percent: p.PercentBps, Coinsurance: p.Coinsurance}
 	switch {
@@ -88,6 +101,17 @@ func (w *World) Contracts(p *Payer, a *Agency) []Contract {
 			c.Rates[code] = pct(fee, p.RateBps)
 		}
 		if p.RateBps == 10000 {
+			c.Areas = map[string]Area{}
+			for key, fees := range medicareBase {
+				x := Area{Rates: map[string]int64{"A0425": urbanMile}}
+				if !strings.HasSuffix(key, " urban") {
+					x.Rates["A0425"], x.FirstTenths, x.FirstFee = ruralMile, 170, ruralFirst17
+				}
+				for code, fee := range fees {
+					x.Rates[code] = fee
+				}
+				c.Areas[key] = x
+			}
 			c.DialysisCut = dialysisCut
 		}
 		if p.Kind == "medicare" {

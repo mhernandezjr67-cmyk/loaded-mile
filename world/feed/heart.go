@@ -17,8 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"loadedmile/world"
 )
 
@@ -323,17 +321,9 @@ func heart(ctx context.Context, repo, work string, db *database, offices []*offi
 			return nil, fmt.Errorf("core set-price: %s", lastLines(out, 3))
 		}
 	}
-	// add-agency always writes the same two advanced skills and no command
-	// changes them, so the agency's real list goes in by hand.
-	als, _ := json.Marshal(o.w.GivenAgency(o.a)["als_procedures"])
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		return nil, err
-	}
-	_, err = pool.Exec(ctx, "UPDATE core.agencies SET als_procedures = $1 WHERE agency_id = $2", als, o.id)
-	pool.Close()
-	if err != nil {
-		return nil, fmt.Errorf("core's agency list has changed: %w", err)
+	skills := append([]string{"set-als", o.id}, o.w.GivenAgency(o.a)["als_procedures"].([]string)...)
+	if out, err := command(work, env, bin, skills...); err != nil {
+		return nil, fmt.Errorf("core set-als: %s", lastLines(out, 3))
 	}
 	out, err := command(work, env, bin, "add-key", o.id, "world")
 	if err != nil {

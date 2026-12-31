@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"loadedmile/claims/engine"
@@ -26,7 +27,14 @@ func (o *office) openPayments() {
 			x.FilingDays = 365
 		}
 		for _, c := range o.w.Contracts(p, o.a) {
-			x.Contracts = append(x.Contracts, payments.Contract{ContractID: c.ID, AgencyID: o.id, From: c.From, To: c.To, Method: c.Method, RatesCents: c.Rates, PercentBps: c.Percent, CoinsuranceBps: c.Coinsurance, SequestrationBps: c.Sequestration, DialysisCutBps: c.DialysisCut})
+			k := payments.Contract{ContractID: c.ID, AgencyID: o.id, From: c.From, To: c.To, Method: c.Method, RatesCents: c.Rates, PercentBps: c.Percent, CoinsuranceBps: c.Coinsurance, SequestrationBps: c.Sequestration, DialysisCutBps: c.DialysisCut}
+			for name, x := range c.Areas {
+				if k.Areas == nil {
+					k.Areas = map[string]payments.AreaRates{}
+				}
+				k.Areas[name] = payments.AreaRates{RatesCents: x.Rates, FirstMilesTenths: x.FirstTenths, FirstMileCents: x.FirstFee}
+			}
+			x.Contracts = append(x.Contracts, k)
 		}
 		in.Payers = append(in.Payers, x)
 	}
@@ -113,7 +121,7 @@ func (o *office) coverages(f *file) []payments.Coverage {
 
 func (o *office) moneyTrip(f *file) payments.Trip {
 	t := f.t
-	x := payments.Trip{TripID: t.TripID, AgencyID: o.id, PatientID: t.Patient.PatientID, ServiceDate: t.Date, RoundTripID: t.RoundTripID, OriginType: t.Origin.Letter(), DestinationType: t.Dest.Letter(), PickupZip: t.Origin.Town.Zip(), LoadedMilesTenth: t.Miles, Emergency: t.Kind == world.Emergency}
+	x := payments.Trip{TripID: t.TripID, AgencyID: o.id, PatientID: t.Patient.PatientID, ServiceDate: t.Date, RoundTripID: t.RoundTripID, OriginType: t.Origin.Letter(), DestinationType: t.Dest.Letter(), PickupZip: t.Origin.Town.Zip(), PickupArea: t.PickupArea(), LoadedMilesTenth: t.Miles, Emergency: t.Kind == world.Emergency}
 	n := 0
 	doc := func(d payments.Document) {
 		n++
@@ -130,6 +138,9 @@ func (o *office) moneyTrip(f *file) payments.Trip {
 		doc(payments.Document{Kind: "signature", Date: t.Date, Signed: true})
 		if t.Auth != nil {
 			doc(payments.Document{Kind: "prior_authorization", Date: t.Auth.From, PayerID: c.Payer.PayerID, Reference: t.Auth.Number, From: t.Auth.From, To: t.Auth.To})
+		}
+		if !c.Payer.AuthNeeded { // what the plan's own rules say
+			doc(payments.Document{Kind: "authorization_not_required", Date: t.Date, PayerID: c.Payer.PayerID, Reference: "plan rules", Facts: []string{c.Payer.Name + " does not ask for authorization for this service"}})
 		}
 	} else {
 		doc(payments.Document{Kind: "eligibility", Date: world.AddDays(t.Date, 1), NoCoverageFound: true})
@@ -410,6 +421,20 @@ func (o *office) nextPayer(n payments.NextPayerClaim) {
 	f.stage, f.state, f.since, f.in = n.Order-1, "waiting", o.day, nil
 }
 
+// tellNumber gives the payments software the number a later payer knows the
+// claim by.
+func (o *office) tellNumber(f *file, payer string) {
+	n, c := f.numbers[payer], o.claim(f.claimID)
+	if n == "" || c == nil || n == c.ClaimID {
+		return
+	}
+	for i := range c.Coverages {
+		if v := &c.Coverages[i]; v.PayerID == payer && !slices.Contains(v.ClaimRefs, n) {
+			v.ClaimRefs = append(v.ClaimRefs, n)
+		}
+	}
+}
+
 // sentNext notes that a later payer now has the claim.
 func (o *office) sentNext(f *file) {
 	p := f.t.Covers[f.stage].Payer.PayerID
@@ -419,6 +444,7 @@ func (o *office) sentNext(f *file) {
 	if f.lastClaim != nil && f.lastClaim.Payer.OfficeAllyID == o.w.Payer(p).ClearingID {
 		f.numbers[p] = f.lastClaim.ClaimID
 	}
+	o.tellNumber(f, p)
 	if c := o.claim(f.claimID); c != nil {
 		for i := range c.Coverages {
 			if c.Coverages[i].PayerID == p {
