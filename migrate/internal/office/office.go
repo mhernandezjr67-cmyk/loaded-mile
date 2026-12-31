@@ -56,6 +56,9 @@ type Accept struct {
 type Same struct {
 	PairID string `json:"pair_id"`
 	Answer string `json:"answer"` // same or different
+	// Right is the record_id of the record whose name and birth date stand on the insurance
+	// card, when the two are written differently.
+	Right  string `json:"right,omitempty"`
 	Person string `json:"person"`
 	Date   string `json:"date"`
 }
@@ -337,6 +340,18 @@ func (o *Office) Approve(a columns.Answer) (*columns.Mapping, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInput, err)
 	}
+	if m.Asking() {
+		// A column became a date column just now. Its dates may be readable both ways, and
+		// that is asked at once, not after the person has gone.
+		// Without the files at hand the layout waits for the next plan, which asks.
+		if f, err := read(o.In); o.In != "" && err == nil {
+			b.Plan(f.Tables)
+			m = b.Of(a.Layout)
+		} else {
+			b.Wait(a.Layout)
+			m = b.Of(a.Layout)
+		}
+	}
 	return m, books.WriteJSON(o.file("columns.json"), b)
 }
 
@@ -394,9 +409,9 @@ func (o *Office) build(f *Files, known map[string]string) (*load.Result, func(*t
 	if err != nil {
 		return nil, nil, err
 	}
-	said := map[string]string{}
+	said, right := map[string]string{}, map[string]string{}
 	for _, x := range d.Pairs {
-		said[x.PairID] = x.Answer
+		said[x.PairID], right[x.PairID] = x.Answer, x.Right
 	}
 	mapping := func(t *table.Table) *columns.Mapping {
 		if len(t.Columns) == 0 {
@@ -405,7 +420,8 @@ func (o *Office) build(f *Files, known map[string]string) (*load.Result, func(*t
 		return by[columns.LayoutOf(t)]
 	}
 	in := load.Input{Today: o.Today, Tables: f.Tables, Unread: f.Unread, Known: known, Mapping: mapping,
-		Same: func(a, b *load.Patient) string { return said[load.PairID(a, b)] }}
+		Same:  func(a, b *load.Patient) string { return said[load.PairID(a, b)] },
+		Right: func(a, b *load.Patient) string { return right[load.PairID(a, b)] }}
 	if len(s.Agencies) == 1 {
 		in.AgencyID = s.Agencies[0].AgencyID
 	}
@@ -632,7 +648,12 @@ func (o *Office) SamePerson(s Same) error {
 	}
 	found := false
 	for _, p := range ps {
-		found = found || p.ID == s.PairID
+		if p.ID == s.PairID {
+			found = true
+			if s.Right != "" && (s.Answer != "same" || s.Right != p.A.RecordID && s.Right != p.B.RecordID) {
+				return no("right has to be the record_id of one of the two, and only with the answer same")
+			}
+		}
 	}
 	if !found {
 		return no("there is no pair %q", s.PairID)
@@ -686,7 +707,7 @@ func (o *Office) Pairs() ([]load.Pair, error) {
 	for i := range ps {
 		for _, x := range d.Pairs {
 			if x.PairID == ps[i].ID {
-				ps[i].Answer = x.Answer
+				ps[i].Answer, ps[i].Right = x.Answer, x.Right
 			}
 		}
 	}

@@ -34,6 +34,7 @@ var ProblemKinds = []Kind{
 	{"patient_differs", true, "Claims that name another patient than their trip", "Find out who rode. The claim keeps the patient it names."},
 	{"maybe_paid_twice", true, "The same payment appears twice and has no number of its own", "Both are kept. Check the old system."},
 	{"possible_same_patient", false, "Two records may be the same person", "Say same or different. Until then they stay apart."},
+	{"spelling_not_settled", false, "One person, written in two ways, and nobody said which is right", "Look at the insurance card. An insurer refuses a claim with the wrong spelling or birth date."},
 	{"no_patient", false, "Trips or claims with no patient", "They are brought in. Fill in the patient by hand."},
 	{"name_differs", false, "The same patient number has two different names", "The patient list's name is kept."},
 	{"facts_differ", false, "Two rows for one record disagree on a detail", "The first is kept and the other is listed."},

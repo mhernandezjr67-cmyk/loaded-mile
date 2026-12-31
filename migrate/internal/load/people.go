@@ -1,6 +1,7 @@
 package load
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -15,10 +16,15 @@ type Pair struct {
 	Same   []string `json:"same"`   // what agrees
 	Differ []string `json:"differ"` // what does not
 	Answer string   `json:"answer"` // same, different, or "" while open
+	// Choose says that the two are written differently, so that "same" is only half an
+	// answer: one of the two spellings goes on the claims.
+	Choose bool   `json:"choose"`
+	Right  string `json:"right,omitempty"` // record_id of the one that is written right
 }
 
 // Brief is enough of a patient to compare.
 type Brief struct {
+	RecordID  string      `json:"record_id"`
 	OldNumber string      `json:"old_number"`
 	Name      string      `json:"name"`
 	BirthDate string      `json:"birth_date"`
@@ -36,6 +42,14 @@ func PairID(a, b *Patient) string {
 		x, y = y, x
 	}
 	return "pair-" + Hash(x+"\x00"+y)
+}
+
+// RecordID names one old patient record the same way every month.
+func RecordID(p *Patient) string { return "rec-" + Hash(p.key) }
+
+// written says whether two records are written alike where an insurer looks.
+func written(p, q *Patient) bool {
+	return value.Key(p.LastName) == value.Key(q.LastName) && value.Key(p.FirstName) == value.Key(q.FirstName) && (p.BirthDate == q.BirthDate || p.BirthDate == "" || q.BirthDate == "")
 }
 
 // Judge compares two records. It joins them only with the same full name, the
@@ -298,7 +312,7 @@ func (b *builder) people() {
 		if len(p.OldNumbers) > 0 {
 			no = p.OldNumbers[0]
 		}
-		return Brief{no, strings.TrimSpace(strings.Join([]string{p.LastName + ",", p.FirstName, p.MiddleName, p.Suffix}, " ")), p.BirthDate, p.Sex, p.Phone, p.Address, append([]Insurance{}, p.Insurance...), trips[p.key]}
+		return Brief{RecordID(p), no, strings.TrimSpace(strings.Join([]string{p.LastName + ",", p.FirstName, p.MiddleName, p.Suffix}, " ")), p.BirthDate, p.Sex, p.Phone, p.Address, append([]Insurance{}, p.Insurance...), trips[p.key]}
 	}
 	b.res.Pairs = []Pair{}
 	// Ten records that may all be one person need nine questions, not forty-five:
@@ -322,7 +336,11 @@ func (b *builder) people() {
 			linked[end(l.a)] = end(l.b)
 		}
 		_, _, same, differ := Judge(p, q)
-		b.res.Pairs = append(b.res.Pairs, Pair{ID: PairID(p, q), A: brief(p), B: brief(q), Same: list(same), Differ: list(differ), Answer: said[l]})
+		pair := Pair{ID: PairID(p, q), A: brief(p), B: brief(q), Same: list(same), Differ: list(differ), Answer: said[l], Choose: !written(p, q)}
+		if said[l] == "same" && b.in.Right != nil {
+			pair.Right = b.in.Right(p, q)
+		}
+		b.res.Pairs = append(b.res.Pairs, pair)
 		if said[l] == "" {
 			x, y := brief(p), brief(q)
 			b.add(Problem{Kind: "possible_same_patient", Record: x.OldNumber, Text: x.Name + " (" + x.OldNumber + ") and " + y.Name + " (" + y.OldNumber + ")"}, PairID(p, q))
@@ -340,12 +358,7 @@ func (b *builder) people() {
 			out = append(out, p)
 			continue
 		}
-		best := g[0]
-		for _, j := range g {
-			if trips[b.order[j].key] > trips[b.order[best].key] {
-				best = j
-			}
-		}
+		best := b.rightest(g, trips)
 		if best != i {
 			continue
 		}
@@ -360,6 +373,9 @@ func (b *builder) people() {
 				why = "A person said so."
 			} else if len(same) < 3 {
 				why = "Both are the same person as a third record."
+			}
+			if !written(p, q) && !b.right[p.key] {
+				b.add(Problem{Kind: "spelling_not_settled", Record: first(p.OldNumbers), Text: brief(p).Name + " " + p.BirthDate + " is kept, and " + brief(q).Name + " " + q.BirthDate + " is the same person in another record"}, PairID(p, q))
 			}
 			whole := *q
 			whole.Joined = nil
@@ -382,6 +398,71 @@ func (b *builder) people() {
 		out = append(out, p)
 	}
 	b.res.Patients = out
+}
+
+// rightest is the record of one person whose name and birth date are kept: the one a
+// person pointed to, or else the spelling most records share, then one other patients have
+// too, then one with an insurance number, then the one with the most trips.
+func (b *builder) rightest(g []int, trips map[string]int) int {
+	if b.right == nil {
+		b.right = map[string]bool{}
+	}
+	if b.in.Right != nil {
+		for x, i := range g {
+			for _, j := range g[x+1:] {
+				id := b.in.Right(b.order[i], b.order[j])
+				for _, k := range []int{i, j} {
+					if id != "" && RecordID(b.order[k]) == id {
+						b.right[b.order[k].key] = true
+						return k
+					}
+				}
+			}
+		}
+	}
+	if b.common == nil {
+		b.common = map[string]int{}
+		for _, p := range b.order {
+			b.common["l "+value.Key(p.LastName)]++
+			b.common["f "+value.Key(p.FirstName)]++
+		}
+	}
+	score := func(i int) (n [4]int) {
+		p := b.order[i]
+		for _, j := range g {
+			if written(p, b.order[j]) {
+				n[0]++
+			}
+		}
+		// A name nobody else in the old books has is more often a slip.
+		if n[1] = 1; b.common["l "+value.Key(p.LastName)] <= n[0] {
+			n[1]--
+		}
+		if b.common["f "+value.Key(p.FirstName)] > n[0] {
+			n[1]++
+		}
+		for _, x := range p.Insurance {
+			if x.MemberID != "" {
+				n[2] = 1
+			}
+		}
+		n[3] = trips[p.key]
+		return n
+	}
+	best := g[0]
+	for _, j := range g[1:] {
+		if x, y := score(j), score(best); slices.Compare(x[:], y[:]) > 0 {
+			best = j
+		}
+	}
+	return best
+}
+
+func first(s []string) string {
+	if len(s) == 0 {
+		return ""
+	}
+	return s[0]
 }
 
 func list(s []string) []string {

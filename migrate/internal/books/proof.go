@@ -89,7 +89,7 @@ type Sum struct {
 // the files, the right side from the books as read back from the disk. Nothing is
 // taken from the step in between except where rows without a record went.
 func Prove(tables []*table.Table, mapping func(*table.Table) *columns.Mapping, res *load.Result, d *Data, old *Totals) *Proof {
-	p := &Proof{Rows: res.Counts, OK: true, OldSystem: []OldLine{}}
+	p := &Proof{Rows: res.Counts, OK: true, OldSystem: []OldLine{}, Money: []MoneyLine{}, Checks: []CheckLine{}, Agencies: []Sum{}}
 	check := func(what string, ok bool, why string, a ...any) {
 		if ok {
 			why, a = "", nil

@@ -30,7 +30,7 @@ const help = `migrate moves billing records from an old system into Loaded Mile.
   migrate status   -work DIR                    what is still open
   migrate problems -work DIR [-kind KIND]       the list a person works through
   migrate accept   -work DIR -kind KIND -count N -amount CENTS -person NAME [-note TEXT]
-  migrate same     -work DIR -pair ID -answer same|different -person NAME
+  migrate same     -work DIR -pair ID -answer same|different [-right RECORD] -person NAME
   migrate live     -in DIR -work DIR -person NAME [-note TEXT]
   migrate undo     -work DIR -person NAME [-note TEXT]
   migrate compare  -in DIR -work DIR [-activity FILE]    old and new, side by side
@@ -82,6 +82,7 @@ func run(args []string) error {
 	person := f.String("person", "", "")
 	note := f.String("note", "", "")
 	pair := f.String("pair", "", "")
+	right := f.String("right", "", "")
 	activity := f.String("activity", "", "")
 	fresh := f.String("fresh", "", "")
 	addr := f.String("addr", "127.0.0.1:8793", "")
@@ -182,7 +183,7 @@ func run(args []string) error {
 		a := office.Accept{Kind: *kind, Count: *count, Amount: *amount, Person: *person, Date: *today, Note: *note}
 		return done(a, o.Accept(a))
 	case "same":
-		s := office.Same{PairID: *pair, Answer: *answer, Person: *person, Date: *today}
+		s := office.Same{PairID: *pair, Answer: *answer, Right: *right, Person: *person, Date: *today}
 		return done(s, o.SamePerson(s))
 	case "live":
 		n, err := o.GoLive(*person, *note)

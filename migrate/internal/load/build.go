@@ -52,6 +52,7 @@ type Input struct {
 	Known    map[string]string          // ids given out before
 	Unread   map[string]string          // files that could not be read, and why
 	Same     func(a, b *Patient) string // a person's answer: "same", "different" or ""
+	Right    func(a, b *Patient) string // RecordID of the one a person said is written right, or ""
 }
 
 // Result is everything that came out.
@@ -84,6 +85,8 @@ type builder struct {
 	ledger   bool              // the old system's own payment list is here
 	hasPaid  bool              // and it holds payments
 	hasCuts  bool              // and adjustments or write-offs
+	right    map[string]bool   // patient records a person said are written right
+	common   map[string]int    // how many patient records carry a last or first name
 	paySame  map[string]*Payment
 	pays     map[*Claim][]*Payment
 }

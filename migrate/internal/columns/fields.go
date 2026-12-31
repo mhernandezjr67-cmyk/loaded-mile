@@ -25,13 +25,13 @@ var Fields = []Field{
 	{"agency", "word", "Which agency", []string{"agency|agency name|agency no|company|company name|billing agency|service name|division|agency code|provider|provider name"}},
 
 	{"patient.no", "id", "Patient number", []string{"patient no|patient account no|account no|chart no|mrn|medical record no|client no|patient account|customer no", "@patients:no|record no|account"}},
-	{"patient.last_name", "name", "Last name", []string{"patient last name|last name|surname|family name|patient last"}},
-	{"patient.first_name", "name", "First name", []string{"patient first name|first name|given name|patient first"}},
+	{"patient.last_name", "name", "Last name", []string{"patient last name|last name|surname|family name|patient last|customer last name|customer last|client last name|client last"}},
+	{"patient.first_name", "name", "First name", []string{"patient first name|first name|given name|patient first|customer first name|customer first|client first name|client first"}},
 	{"patient.middle_name", "name", "Middle name", []string{"patient middle name|middle name|middle initial|middle|patient middle"}},
 	{"patient.suffix", "text", "Jr, Sr, III", []string{"suffix|name suffix|patient suffix|generation"}},
 	{"patient.full_name", "fullname", "Full name in one column", []string{"patient name|patient full name|full name|patient", "@patients:name", "@claims,trips,payments,balances:name|client name|customer name"}},
 	{"patient.birth_date", "date", "Birth date", []string{"birth date|patient birth date|birthday|born|patient birth"}},
-	{"patient.death_date", "date", "Date of death", []string{"death date|deceased date|date deceased|patient death date"}},
+	{"patient.death_date", "date", "Date of death", []string{"death date|deceased date|date deceased|patient death date", "?patients:expired|expired date|deceased"}},
 	{"patient.sex", "sex", "Sex", []string{"sex|gender|patient sex|patient gender|sex code|gender code"}},
 	{"patient.phone", "phone", "Phone", []string{"phone|patient phone|home phone|telephone|phone no|cell phone|mobile phone|primary phone|main phone|patient phone no|contact phone"}},
 	{"patient.email", "email", "Email", []string{"email|patient email|email address|email mail"}},
@@ -60,7 +60,7 @@ var Fields = []Field{
 	{"trip.date", "date", "Date of the trip", []string{"service date|trip date|date service|pickup date|incident date|transport date|service from date|response date|trip service date", "@trips:date|date time"}},
 	{"trip.pickup_time", "clock", "Pickup time", []string{"origin time|time origin|transport time|time left scene|depart scene time|left scene time"}},
 	{"trip.dropoff_time", "clock", "Arrival time", []string{"destination time|time destination|arrive destination time|at destination time|destination arrival time"}},
-	{"trip.status", "word", "How the trip ended", []string{"trip status|disposition|trip outcome|outcome|trip disposition|transport disposition|transport outcome", "@trips:status"}},
+	{"trip.status", "word", "How the trip ended", []string{"trip status|disposition|trip outcome|outcome|trip disposition|transport disposition|transport outcome", "@trips:status", "?trips:result|trip result|end|ending"}},
 	{"trip.level", "text", "Level of care", []string{"service level|level|care level|level service|trip level|level care|service type|trip type|unit level"}},
 	{"trip.miles", "miles", "Miles with the patient", []string{"miles|loaded miles|trip miles|transport miles|total miles|distance|patient miles|billable miles"}},
 	{"trip.reason", "text", "Reason for the trip", []string{"chief complaint|reason|trip reason|reason transport|nature call|complaint|medical necessity|call nature|nature trip"}},
@@ -101,14 +101,14 @@ var Fields = []Field{
 
 	{"payment.no", "id", "Payment or transaction number", []string{"payment no|transaction no|receipt no|posting no|ledger no|payment record no|entry no|payment transaction no", "@payments:no|record no"}},
 	{"payment.kind", "word", "Payment, adjustment, refund", []string{"transaction type|payment type|entry type|posting type|transaction kind|transaction category|transaction class|transaction code|activity type|ledger type", "@payments:type|kind|category|class|code|transaction|activity"}},
-	{"payment.from", "word", "Who paid", []string{"received origin|payment origin|payment source|payer source|paid by|source|payment from|received from|payment payer type|responsible party|paid by type"}},
-	{"payment.date", "date", "Date of the payment", []string{"payment date|post date|posted date|date posted|transaction date|deposit date|received date|check date|posting date|date paid|paid date|entry date|receipt date|date received", "@payments:date"}},
+	{"payment.from", "word", "Who paid", []string{"received origin|payment origin|payment source|payer source|paid by|source|payment from|received from|payment payer type|responsible party|paid by type|origin whom", "?payments:origin|who|whom"}},
+	{"payment.date", "date", "Date of the payment", []string{"payment date|post date|posted date|date posted|transaction date|deposit date|received date|check date|posting date|date paid|paid date|entry date|receipt date|date received", "@payments:date|posted|received"}},
 	{"payment.amount", "money", "Amount", []string{"payment amount|transaction amount|amount received|posted amount|payment|check amount applied|applied amount|amount applied|credit amount", "@payments:amount|paid|paid amount|amount paid|credit|total|receipt amount"}},
 	{"payment.adjusted", "money", "Adjustment in the same row", []string{"@payments:adjustment|adjustment amount|contractual|contractual adjustment|adjusted|allowance|adjusted amount"}},
 	{"payment.write_off", "money", "Write-off in the same row", []string{"@payments:write off|write off amount|bad debt|written off"}},
 	{"payment.check_no", "id", "Check or trace number", []string{"check no|check|eft no|trace no|check eft no|reference no|payment reference|check trace no|remit no|remittance no|deposit no|batch no|check reference no|reference"}},
 	{"payment.payer_name", "payer", "Name of who paid", []string{"@payments:payer|payer name|paid by name|payer company|received from name"}},
-	{"payment.reason", "text", "Reason or memo", []string{"adjustment reason|reason code|adjustment code|denial code|carc|remark code|transaction description|denial reason", "@payments:description|memo|comment|reason|note|remarks"}},
+	{"payment.reason", "text", "Reason or memo", []string{"adjustment reason|reason code|adjustment code|denial code|carc|remark code|transaction description|denial reason", "@payments:description|memo|comment|reason|note|remarks|remark"}},
 
 	{"balance.as_of", "date", "Balance as of", []string{"as date|balance date|aging date|report date|as"}},
 	{"balance.payer", "money", "Owed by insurance", []string{"@balances:payer balance|payer due|payer|payer ar|payer responsibility"}},
@@ -117,7 +117,7 @@ var Fields = []Field{
 
 	{"note.no", "id", "Note number", []string{"note no|comment no", "@notes:no|record no"}},
 	{"note.date", "date", "Date of the note", []string{"note date|comment date|date entered|created date|entry date|date created|activity date|entry date time|note date time|date time", "@notes:date|created|entered"}},
-	{"note.author", "text", "Who wrote it", []string{"author|entered by|created by|user|note author|written by|staff|user name|note by|employee|biller", "@notes:by|initials|name"}},
+	{"note.author", "text", "Who wrote it", []string{"author|entered by|created by|user|note author|written by|staff|user name|note by|employee|biller", "@notes:by|initials|name|who"}},
 	{"note.text", "text", "The note", []string{"note|notes|comment|comments|note text|memo|remarks|activity note|billing note|billing notes|account note|account notes|comment text|narrative", "@notes:text|description|detail|details|message|body"}},
 }
 
@@ -138,7 +138,7 @@ var same = map[string]string{
 	"pt": "patient", "pat": "patient", "pnt": "patient", "ptnt": "patient", "patients": "patient",
 	"dob": "birth date", "bday": "birth date", "birthdate": "birth date", "bdate": "birth date", "dod": "death date", "deathdate": "death date",
 	"dt": "date", "dte": "date", "dates": "date",
-	"num": "no", "nbr": "no", "nr": "no", "number": "no", "id": "no", "key": "no", "ident": "no", "identifier": "no", "ids": "no", "recid": "record no", "rec": "record", "nmbr": "no", "proc": "procedure", "fin": "financial", "contractuals": "contractual", "ext": "extended", "ldd": "loaded", "journal": "ledger", "cd": "code", "offs": "off", "rcpt": "receipt", "rcpts": "receipt", "receipts": "receipt", "notes": "note", "comments": "comment", "ptno": "patient no", "ptid": "patient no", "custno": "customer no",
+	"num": "no", "nbr": "no", "nr": "no", "number": "no", "id": "no", "key": "no", "ident": "no", "identifier": "no", "ids": "no", "recid": "record no", "rec": "record", "nmbr": "no", "proc": "procedure", "fin": "financial", "contractuals": "contractual", "ext": "extended", "ldd": "loaded", "journal": "ledger", "cd": "code", "offs": "off", "rcpt": "receipt", "rcpts": "receipt", "receipts": "receipt", "notes": "note", "comments": "comment", "ptno": "patient no", "ptid": "patient no", "custno": "customer no", "cust": "customer", "itm": "item",
 	"amt": "amount", "amnt": "amount", "ttl": "total", "tot": "total", "totals": "total",
 	"chg": "charge", "chrg": "charge", "charges": "charge", "chgs": "charge", "charged": "charge", "fee": "charge", "fees": "charge",
 	"pmt": "payment", "pymt": "payment", "paymt": "payment", "payments": "payment", "pmts": "payment", "pay": "payment", "remit": "remittance",
@@ -169,6 +169,25 @@ var strong = map[string]bool{"primary": true, "secondary": true, "tertiary": tru
 	"driver": true, "physician": true, "doctor": true, "vehicle": true, "unit": true, "odometer": true, "ssn": true, "patient": true, "payer": true, "facility": true, "check": true, "reason": true, "count": true, "days": true, "last": true, "first": true, "middle": true, "group": true,
 	"type": true, "code": true, "phone": true, "fax": true, "time": true, "date": true, "by": true, "name": true, "relationship": true, "holder": true, "old": true, "previous": true, "estimated": true, "expected": true, "allowed": true, "rate": true, "percent": true, "aging": true, "30": true, "60": true, "90": true, "120": true, "2": true, "3": true, "balance": true, "paid": true, "death": true, "birth": true, "npi": true, "status": true}
 
+// spelled puts letters with dots between them together again: D.O.B. is dob.
+func spelled(ws []string) []string {
+	var out []string
+	for i := 0; i < len(ws); {
+		j := i
+		for j < len(ws) && len(ws[j]) == 1 && ws[j][0] >= 'a' && ws[j][0] <= 'z' {
+			j++
+		}
+		if j-i >= 2 {
+			out = append(out, strings.Join(ws[i:j], ""))
+			i = j
+			continue
+		}
+		out = append(out, ws[i])
+		i++
+	}
+	return out
+}
+
 // Reduce turns a heading into our plain words: "PtLastNm" is "patient last name".
 func Reduce(h string) []string {
 	var b strings.Builder
@@ -196,7 +215,7 @@ func Reduce(h string) []string {
 		b.WriteRune(r)
 	}
 	var out []string
-	for _, w := range strings.Fields(strings.ToLower(b.String())) {
+	for _, w := range spelled(strings.Fields(strings.ToLower(b.String()))) {
 		if x, ok := same[w]; ok {
 			out = append(out, strings.Fields(x)...)
 		} else if !filler[w] {

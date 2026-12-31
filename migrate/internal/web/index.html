@@ -58,7 +58,8 @@ code{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
 .tick{display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap}
 #say{position:fixed;left:50%;bottom:20px;translate:-50% 0;background:var(--ink);color:var(--bg);border-radius:8px;padding:12px 18px;max-width:min(720px,90vw);box-shadow:0 6px 24px rgba(0,0,0,.25)}
 #say:empty{display:none}
-@media(max-width:820px){body{display:block}nav{display:flex;overflow-x:auto;border:0;border-bottom:1px solid var(--line);padding:0}nav button{white-space:nowrap;width:auto;flex:none}nav button[aria-current=true]{box-shadow:inset 0 -4px var(--orangefill)}main{padding:18px 16px 60px}header label{margin-left:0}}
+input,select{max-width:100%}
+@media(max-width:820px){table{display:block;overflow-x:auto}body{display:block}nav{display:flex;overflow-x:auto;border:0;border-bottom:1px solid var(--line);padding:0}nav button{white-space:nowrap;width:auto;flex:none}nav button[aria-current=true]{box-shadow:inset 0 -4px var(--orangefill)}main{padding:18px 16px 60px}header label{margin-left:0}}
 </style>
 </head>
 <body>
@@ -146,7 +147,7 @@ people(){
   fetchMore();return out},
 
 live(){
-  const out=[el('h2',{},'Go live')],ready=!S.open.length&&S.report&&!S.practice_is_live,note=el('input',{id:'note',size:40});
+  const out=[el('h2',{},'Go live')],ready=!S.open.length&&S.report&&!S.practice_is_live,note=el('input',{id:'note',size:40,style:'max-width:100%'});
   if(S.open.length)out.push(el('div',{className:'warn'},el('p',{},'Still open:'),el('ul',{},S.open.map(o=>el('li',{},`${o.text}${o.count>1?` (${num(o.count)})`:''}`)))));
   else out.push(el('p',{className:'ok-box'},S.practice_is_live?'The practiced version is live.':'Nothing is open.'));
   const b=el('button',{type:'button',className:'btn main',disabled:!ready,onclick:()=>run(b,'Going live',async()=>{const p=me();if(!confirm('Make the practiced version the live one? You can undo it.'))return'';const r=await call('/api/live',{person:p,note:note.value});return `Version ${r.live_version} is live.`})},'Go live with the practiced version');
@@ -188,9 +189,13 @@ function mapping(m,open){
     const s=pick[c.column]=el('select',{disabled:!wait||priv,ariaLabel:'Meaning of '+c.column},el('option',{value:''},priv?'Private, never stored':'Keep beside the record'),fields.map(f=>el('option',{value:f.name,selected:f.name===c.field},f.label)));
     const t=ask?el('input',{type:'checkbox',ariaLabel:c.column+' is right'}):null;if(t)tick[c.column]=t;s.onchange=()=>{if(t)t.checked=true;extra()};
     return el('tr',{className:ask?'ask':''},td(el('b',{},c.column)),td(el('code',{},c.samples.join('  ·  ')||'empty')),td(s),td(ask?[el('label',{className:'tick'},t,'This is right'),el('span',{className:'mute'},c.why)]:''))})));
+  const lacks=wait&&m.holds!=='nothing'?m.ask.filter(a=>a.startsWith('missing: ')).map(a=>a.slice(9)):[],none={};
   const more=el('div',{});box.append(more);
   function extra(){
     more.replaceChildren();
+    for(const l of lacks){const fs=S.fields.filter(f=>l.split(' or ').includes(f.label)).map(f=>f.name);if(Object.values(pick).some(s=>fs.includes(s.value)))continue;
+      const t=none[l]=none[l]||el('input',{type:'checkbox',ariaLabel:'This file does not hold: '+l});
+      more.append(el('div',{className:'warn'},el('p',{},el('b',{},`No column was found for: ${l}.`),m.not_recognized?.length?` Is it one of ${m.not_recognized.join(', ')}? Then choose its meaning above.`:''),m.holds==='trips'&&fs.includes('trip.status')?el('p',{},'Without it, calls that carried nobody look like trips to bill.'):'',el('label',{className:'tick'},t,'This file does not hold it')))}
     for(const c of m.columns){const f=S.fields.find(x=>x.name===pick[c.column].value);if(f?.type!=='date')continue;
       const q=m.ask.find(a=>a.startsWith('dates: '+c.column+' '));if(!q&&c.field===f.name)continue;
       const s=order[c.column]=order[c.column]||el('select',{ariaLabel:'Date order of '+c.column},el('option',{value:''},'Choose'),el('option',{value:'month_first'},'Month first, 3/4 is March 4'),el('option',{value:'day_first'},'Day first, 3/4 is April 3'));
@@ -205,8 +210,9 @@ function mapping(m,open){
       a.columns={};for(const c of m.columns){if(c.state==='private')continue;if(tick[c.column]&&!tick[c.column].checked)throw Error(`Please settle “${c.column}”: choose its meaning, or tick that it is right.`);a.columns[c.column]=pick[c.column].value}
       a.date_order={};for(const[c,s]of Object.entries(order))if(s.value)a.date_order[c]=s.value;
       a.words={};for(const[f,ws]of Object.entries(word)){a.words[f]={};for(const[w,s]of Object.entries(ws)){if(!s.value)throw Error(`Please say what “${w}” means.`);a.words[f][w]=s.value}}
-      if(m.holds==='payments')a.credits_negative=sign.checked}
-    await call('/api/approve',a);return 'Approved.'})},'Approve these columns');box.append(el('div',{className:'go'},b))}
+      if(m.holds==='payments')a.credits_negative=sign.checked;
+      a.without=[];for(const l of lacks){const fs=S.fields.filter(f=>l.split(' or ').includes(f.label)).map(f=>f.name);if(Object.values(pick).some(s=>fs.includes(s.value)))continue;if(!none[l]?.checked)throw Error(`Please find the column for “${l}”, or tick that this file does not hold it.`);a.without.push(l)}}
+    const r=await call('/api/approve',a);return r.status==='waiting'?'One more question about this file came up.':'Approved.'})},'Approve these columns');box.append(el('div',{className:'go'},b))}
   return d}
 
 function group(g,bare){
@@ -225,9 +231,10 @@ function pair(p){
   const ins=i=>i.map(x=>`${x.payer_name} ${x.member_id}`.trim()).join('; ')||'none',home=a=>[a.street,a.city,a.state,a.zip].filter(Boolean).join(', ')||'none';
   const rows=[['Name',p.a.name,p.b.name],['Born',p.a.birth_date||'not known',p.b.birth_date||'not known'],['Sex',p.a.sex,p.b.sex],['Home',home(p.a.address),home(p.b.address)],['Phone',p.a.phone||'none',p.b.phone||'none'],['Insurance',ins(p.a.insurance),ins(p.b.insurance)],['Trips',num(p.a.trips),num(p.b.trips)]];
   const box=el('div',{className:'pair',style:'margin-bottom:14px'});
-  const b=(t,a)=>el('button',{type:'button',className:'btn',onclick:async()=>{try{await call('/api/same',{pair_id:p.pair_id,answer:a,person:me(),date:S.today});box.remove();S=await call('/api/state');say('Saved. Practice again to use it.')}catch(e){say(e.message)}}},t);
+  const b=(t,a,r)=>el('button',{type:'button',className:'btn',onclick:async()=>{try{await call('/api/same',{pair_id:p.pair_id,answer:a,right:r||'',person:me(),date:S.today});box.remove();S=await call('/api/state');say('Saved. Practice again to use it.')}catch(e){say(e.message)}}},t);
   box.append(el('p',{},p.same.length?`Same ${p.same.join(', ')}. `:'',p.differ.length?el('span',{className:'bad'},`Different ${p.differ.join(', ')}.`):el('span',{className:'mute'},'No number proves it.')),
-    table([[''],[p.a.old_number||'First record'],[p.b.old_number||'Second record']],rows.map(([h,x,y])=>el('tr',{},el('th',{scope:'row'},h),td(x,x===y||h==='Trips'?'':'bad'),td(y,x===y||h==='Trips'?'':'bad')))),el('div',{className:'go'},b('Same person','same'),b('Different people','different')));
+    table([[''],[p.a.old_number||'First record'],[p.b.old_number||'Second record']],rows.map(([h,x,y])=>el('tr',{},el('th',{scope:'row'},h),td(x,x===y||h==='Trips'?'':'bad'),td(y,x===y||h==='Trips'?'':'bad')))),p.choose?el('p',{},'If it is one person, which one is written as on the insurance card? That name and birth date go on the claims.'):'',
+    el('div',{className:'go'},p.choose?[b('Same person, the first is right','same',p.a.record_id),b('Same person, the second is right','same',p.b.record_id)]:b('Same person','same'),b('Different people','different')));
   return box}
 load().then(()=>{if(S.mappings.length)step=S.report?'practice':'columns';draw()}).catch(e=>$('#main').replaceChildren(el('p',{className:'warn'},e.message)));
 </script>

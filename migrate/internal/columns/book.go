@@ -80,12 +80,12 @@ func (b *Book) Plan(ts []*table.Table) []*Mapping {
 			out = append(out, old)
 			continue
 		} else if old != nil && old.ApprovedBy != "" {
-			m.Holds, m.Holding, m.CreditsNegative = old.Holds, 1, old.CreditsNegative
+			m.Holds, m.Holding, m.CreditsNegative, m.Without = old.Holds, 1, old.CreditsNegative, old.Without
 			for i := range m.Columns {
 				if i < len(old.Columns) && old.Columns[i].Name == m.Columns[i].Name {
 					was := old.Columns[i]
 					c := &m.Columns[i]
-					c.Field, c.Order = was.Field, was.Order
+					c.Field, c.Order = was.Field, was.said()
 					if c.State != Private {
 						c.State, c.Sure, c.Why = Sure, 1, "Approved before by "+old.ApprovedBy+"."
 						if c.Field == "" {
@@ -109,7 +109,7 @@ func (b *Book) Plan(ts []*table.Table) []*Mapping {
 			for i := range m.Columns {
 				if was, ok := names[strings.ToLower(m.Columns[i].Name)]; ok && m.Columns[i].State != Private {
 					c := &m.Columns[i]
-					c.Field, c.Order, c.State, c.Sure, c.Why = was.Field, was.Order, Sure, 1, "Same heading as in a layout "+near.ApprovedBy+" approved."
+					c.Field, c.Order, c.State, c.Sure, c.Why = was.Field, was.said(), Sure, 1, "Same heading as in a layout "+near.ApprovedBy+" approved."
 					if c.Field == "" {
 						c.State = Unused
 					}
@@ -128,6 +128,40 @@ func (b *Book) Plan(ts []*table.Table) []*Mapping {
 		b.put(m)
 	}
 	return out
+}
+
+// said is the date order somebody or the dates themselves settled. A guess is not one, or
+// the question would go away because it was asked.
+func (c Column) said() value.Order {
+	if c.Open {
+		return ""
+	}
+	return c.Order
+}
+
+// Wait keeps an approved layout open because a column was given dates to hold, and nobody
+// has looked yet whether they can be read both ways.
+func (b *Book) Wait(layout string) {
+	m := b.Of(layout)
+	if m == nil {
+		return
+	}
+	for _, c := range m.Columns {
+		if f := byName[c.Field]; c.Open && f != nil && f.Type == "date" {
+			m.Status = Waiting
+			m.Ask = append(m.Ask, "dates: "+c.Name+" now holds dates; read the files again (plan) to see whether they can be read two ways")
+		}
+	}
+}
+
+// Asking says whether an approved layout has a question that came up with the answers.
+func (m *Mapping) Asking() bool {
+	for _, c := range m.Columns {
+		if f := byName[c.Field]; c.Open && f != nil && f.Type == "date" {
+			return true
+		}
+	}
+	return false
 }
 
 // Again redoes one waiting layout for the kind of table a person says it is.
@@ -190,6 +224,7 @@ type Answer struct {
 	DateOrder       map[string]value.Order       `json:"date_order,omitempty"` // column: month_first or day_first
 	Words           map[string]map[string]string `json:"words,omitempty"`      // field: word: meaning
 	CreditsNegative *bool                        `json:"credits_negative,omitempty"`
+	Without         []string                     `json:"without,omitempty"` // facts from the ask list this file does not hold, as they stand there after "missing: "
 }
 
 // Approve applies a person's answers. Nothing changes unless all of it is good.
@@ -242,6 +277,9 @@ func (b *Book) Approve(a Answer) (*Mapping, error) {
 		if c.State == Private && f != "" {
 			return fail("column %q looks private and can not be brought in", n)
 		}
+		if t := byName[f]; f != c.Field && t != nil && t.Type == "date" {
+			c.Order, c.Open = "", true // its dates have not been looked at as dates
+		}
 		c.Field, c.Sure, c.Why = f, 1, "Set by "+a.Person+"."
 		if c.State != Private && c.State != Blank {
 			c.State = Sure
@@ -271,7 +309,7 @@ func (b *Book) Approve(a Answer) (*Mapping, error) {
 		if !ok || o != value.MonthFirst && o != value.DayFirst {
 			return fail("date order for %q must be month_first or day_first", n)
 		}
-		m.Columns[i].Order = o
+		m.Columns[i].Order, m.Columns[i].Open = o, false
 	}
 	for f, w := range a.Words {
 		choices := Choices[f]
@@ -319,6 +357,17 @@ func (b *Book) Approve(a Answer) (*Mapping, error) {
 			if !ok {
 				open = append(open, q)
 			}
+		case "missing":
+			// Settled when a column was given that meaning, when the person said that the file
+			// does not have it, or when every column nobody knew was looked at one by one.
+			looked := true
+			for _, n := range m.NotKnown {
+				_, ok := a.Columns[n]
+				looked = looked && ok
+			}
+			if contains(Lacks(m.Holds, m.Columns), rest) && !contains(a.Without, rest) && !looked {
+				open = append(open, q+" (not recognized: "+strings.Join(m.NotKnown, ", ")+")")
+			}
 		case "sign":
 			if a.CreditsNegative == nil {
 				open = append(open, q)
@@ -338,6 +387,8 @@ func (b *Book) Approve(a Answer) (*Mapping, error) {
 		sort.Strings(open)
 		return fail("still open: %s", strings.Join(open, "; "))
 	}
+	m.Without = Lacks(m.Holds, m.Columns)
+	m.NotKnown = nil
 	m.Status, m.ApprovedBy, m.ApprovedOn, m.Ask = Approved, a.Person, a.Date, []string{}
 	b.put(&m)
 	return &m, nil

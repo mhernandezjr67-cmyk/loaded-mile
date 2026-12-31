@@ -23,13 +23,16 @@ const (
 
 // Column is one column and what we take it for.
 type Column struct {
-	Name    string      `json:"column"`
-	Field   string      `json:"field"` // "" when unused
-	State   string      `json:"state"`
-	Sure    float64     `json:"sureness"`
-	Why     string      `json:"why"`
-	Order   value.Order `json:"date_order,omitempty"`
-	Samples []string    `json:"samples"`
+	Name  string      `json:"column"`
+	Field string      `json:"field"` // "" when unused
+	State string      `json:"state"`
+	Sure  float64     `json:"sureness"`
+	Why   string      `json:"why"`
+	Order value.Order `json:"date_order,omitempty"`
+	// Open says that date_order is only a guess: the dates can be read both ways, and
+	// nobody has said which way is right.
+	Open    bool     `json:"date_order_open,omitempty"`
+	Samples []string `json:"samples"`
 }
 
 // Mapping is the whole answer for one layout. Files with the same headings share it.
@@ -49,6 +52,10 @@ type Mapping struct {
 	ApprovedBy      string   `json:"approved_by,omitempty"`
 	ApprovedOn      string   `json:"approved_on,omitempty"`
 	Ask             []string `json:"ask"` // what a person must settle before approving
+	// NotKnown are the columns nobody has given a meaning, to look through when a fact is missing.
+	NotKnown []string `json:"not_recognized,omitempty"`
+	// Without are the facts a person said this file does not hold.
+	Without []string `json:"without,omitempty"`
 
 	agencies []Agency
 }
@@ -362,14 +369,29 @@ var needs = map[string][]string{
 	"notes":     {"note.text", "claim.no|trip.no|patient.no"},
 }
 
+// matters lists what each kind can do without, at a price a person should know: a trip
+// without its ending may be a call that carried nobody, and then it would be billed.
+var matters = map[string][]string{
+	"patients":  {"patient.first_name|patient.full_name", "patient.birth_date"},
+	"insurance": {"insurance.payer_name", "insurance.member_id"},
+	"trips":     {"trip.status"},
+	"payments":  {"payment.date", "payment.kind", "payment.from|payment.payer_name"},
+	"notes":     {"note.date", "note.author"},
+}
+
 // Missing lists what a table of this kind still needs.
-func Missing(kind string, cols []Column) []string {
+func Missing(kind string, cols []Column) []string { return lacking(needs[kind], cols) }
+
+// Lacks lists what a table of this kind should have, and a person may say it has not.
+func Lacks(kind string, cols []Column) []string { return lacking(matters[kind], cols) }
+
+func lacking(list []string, cols []Column) []string {
 	have := map[string]bool{}
 	for _, c := range cols {
 		have[c.Field] = true
 	}
 	var out []string
-	for _, n := range needs[kind] {
+	for _, n := range list {
 		ok := false
 		var names []string
 		for _, f := range strings.Split(n, "|") {
@@ -641,6 +663,19 @@ func (m *Mapping) settle(ts []*table.Table, old *Mapping) {
 	for _, x := range Missing(m.Holds, m.Columns) {
 		ask = append(ask, "missing: "+x)
 	}
+	m.NotKnown = nil
+	for _, c := range m.Columns {
+		if c.Field == "" && c.State != Private && c.State != Blank {
+			m.NotKnown = append(m.NotKnown, c.Name)
+		}
+	}
+	if m.Status != Standard {
+		for _, x := range Lacks(m.Holds, m.Columns) {
+			if !contains(m.Without, x) {
+				ask = append(ask, "missing: "+x)
+			}
+		}
+	}
 	kind := -1
 	amount := -1
 	for i := range m.Columns {
@@ -670,10 +705,11 @@ func (m *Mapping) settle(ts []*table.Table, old *Mapping) {
 				}
 			}
 			o, sure, mixed := value.Order2(all)
-			c.Order = o
+			c.Order, c.Open = o, false
 			if m.Status == Standard {
 				break
 			}
+			c.Open = mixed || !sure
 			if mixed {
 				ask = append(ask, "dates: "+c.Name+" holds both month-first and day-first dates")
 			} else if !sure {

@@ -12,6 +12,9 @@ import (
 	"loadedmile/migrate/internal/table"
 )
 
+// right is what a person says about spellings, for the tests that need it.
+var right func(a, b *Patient) string
+
 // build runs small files, given as name and text, through the real readers and
 // the real guesses. The headings used here are all ones it is sure of.
 func build(t *testing.T, same func(a, b *Patient) string, files ...string) *Result {
@@ -39,7 +42,7 @@ func build(t *testing.T, same func(a, b *Patient) string, files ...string) *Resu
 			}
 		}
 	}
-	r := Build(Input{AgencyID: "BAY", Today: "2026-12-30", Tables: ts, Same: same, Mapping: func(x *table.Table) *columns.Mapping {
+	r := Build(Input{AgencyID: "BAY", Today: "2026-12-30", Tables: ts, Same: same, Right: right, Mapping: func(x *table.Table) *columns.Mapping {
 		if len(x.Columns) == 0 {
 			return nil
 		}
@@ -208,5 +211,28 @@ func TestChainIsNotJoined(t *testing.T) {
 	r = build(t, func(a, b *Patient) string { return "different" }, "patients.csv", f)
 	if len(r.Patients) != 3 {
 		t.Errorf("%d patients after a person said they are different", len(r.Patients))
+	}
+}
+
+// Two spellings of one person: a slip does not win because it rode more often
+// (world/BUGS.md 82).
+func TestWhichSpellingIsRight(t *testing.T) {
+	const patients = "Patient No,Last Name,First Name,DOB,Phone,Member ID,Insurance Company\n1,Qiuntero,Inez,3/14/1950,281-555-0101,,\n2,Quintero,Inez,3/14/1950,281-555-0101,0AB123456,Plan\n"
+	const trips = "Trip No,Patient No,Service Date,Trip Status\nT1,1,1/14/2026,Transported\nT2,1,2/14/2026,Transported\nT3,2,3/14/2026,Transported\n"
+	same := func(a, b *Patient) string { return "same" }
+	r := build(t, same, "patients.csv", patients, "trips.csv", trips)
+	if len(r.Patients) != 1 || len(r.Pairs) != 1 || !r.Pairs[0].Choose {
+		t.Fatalf("%d patients, pairs %+v", len(r.Patients), r.Pairs)
+	}
+	if r.Patients[0].LastName != "Quintero" || kinds(r)["spelling_not_settled"] != 1 {
+		t.Errorf("kept %q, problems %v", r.Patients[0].LastName, kinds(r))
+	}
+	for _, w := range []struct{ id, last string }{{r.Pairs[0].A.RecordID, "Qiuntero"}, {r.Pairs[0].B.RecordID, "Quintero"}} {
+		right = func(a, b *Patient) string { return w.id }
+		r := build(t, same, "patients.csv", patients, "trips.csv", trips)
+		right = nil
+		if len(r.Patients) != 1 || r.Patients[0].LastName != w.last || kinds(r)["spelling_not_settled"] != 0 || r.Pairs[0].Right != w.id {
+			t.Errorf("a person said %s: kept %+v, problems %v", w.last, r.Patients[0], kinds(r))
+		}
 	}
 }

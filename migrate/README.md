@@ -69,6 +69,8 @@ And answers to these: Does the claim number in the 837 match the one in the clai
 
 Records that may be one person but lack that are asked about. Nobody is joined through a third record if two of them contradict each other. A joined record is kept whole under `joined`.
 
+**Two spellings of one person.** When a person says that two differently written records are the same, `migrate same -right RECORD` says which one is written as on the insurance card (`record_id` in `pairs`, and `choose` says that it matters). Without that, the program keeps the spelling most of the records share, then a name other patients also have, then the record with an insurance number, then the one with the most trips. It lists the person under `spelling_not_settled`.
+
 **Private numbers.** Social Security numbers are used in memory to match people and are never written anywhere. Card, bank and license numbers are not read in at all.
 
 **Old numbers stay.** `trip_id` and `claim_id` are the old numbers wherever the shared rules allow, so a payment that arrives next month still finds its claim. The same record keeps its id at every later import, also after an undo.
@@ -136,6 +138,11 @@ Leave out what you do not have. Without the file, a named person has to accept t
 | `date_order` | `month_first` or `day_first`, when the dates do not settle it |
 | `words` | What each word in a type or status column means. The allowed answers are in `internal/columns/words.go` |
 | `credits_negative` | This ledger writes payments below zero |
+| `without` | Facts this file does not hold, written as in the `ask` list after `missing: `, such as `"How the trip ended"` |
+
+A sheet can lack a fact that matters: how a trip ended, the date and source of a payment, a first name, a birth date. Then `ask` holds `missing: How the trip ended`, and `not_recognized` names the columns nobody knew. Answer with the column that holds it (`columns`), or say that the file does not have it (`without`). Naming every column in `not_recognized`, also as empty, counts as having looked. Without the ending of a trip, calls that carried nobody look like trips to bill.
+
+A date column that can be read both ways stays open until `date_order` has an answer. This also holds for a column that became a date column with the answer itself. `approve` then gives the layout back as `waiting`.
 
 The fields are in `internal/columns/fields.go`, each with the headings that suggest it.
 
@@ -324,6 +331,7 @@ What went unnoticed was a changed digit, a blank, a swap or an extra value in a 
 - **Files other programs wrote:** a workbook saved by openpyxl and by LibreOffice, as `.xlsx` and `.xls`, reads the same in every cell. All 721 sample care reports of the NEMSIS project, versions 3.4 to 3.5.1, are read.
 - **Files other parts wrote:** 423 claims in an 837 from `claims` and 77 payment files from `world`, moved with nothing else. The charges and the bank deposits match a separate count to the cent, and a file sent twice was recognized.
 - **8,000 damaged workbooks** did not crash it.
+- **Six agencies' old books made by another session** (`world`, 5,000 trips, headings this program had not seen, and a person who answers only what is asked): at first it left out how trips ended, payment dates and birth dates, and told nobody. Now 57 of 62 columns are understood, the other 5 are asked about, and 25,035 of 25,035 records are right. The program has learned from those headings, so this is no longer a first look.
 - **The real parts took what it hands over:** `core` and `patients`, running on a real database, accepted every trip and balance. `claims` held a trip that the old system had already billed.
 
 ## Known limits
