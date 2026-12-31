@@ -209,7 +209,7 @@ func (w *World) Chart(t *Trip) []M {
 		sign("ffff04", "4512017", "4515033", p.Last, "Sample", arrive+3, "4513005", "signatures/ffff04/relationship", "4514041")
 	default:
 		enter("signatures/ffff01/signer", "4512015", "signatures/ffff01/status", "4515023", "signatures/ffff01/last_name", p.Last)
-		sign("ffff04", "4512001", "4515033", t.Crew[1].Last, t.Crew[1].First, arrive+3, "4513005", "signatures/ffff04/user_id", t.Crew[1].UserID)
+		sign("ffff04", "4512001", "4515033", t.Crew[1].Last, t.Crew[1].First, arrive+3, "4513005", "signatures/ffff04/user_id", t.Crew[1].UserID, "signatures/ffff04/others_able", "9923001")
 	}
 	if t.DiedBeforeLoading || t.DiedAfterLoading {
 		enter("signatures/ffff01/signer", "4512015", "signatures/ffff01/status", "4515003", "signatures/ffff01/last_name", p.Last)

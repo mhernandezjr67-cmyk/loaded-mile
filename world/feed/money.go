@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -342,12 +344,25 @@ func (o *office) work(out *payments.Output) {
 	}
 }
 
-// corrected sends a claim the payments software put right. The claims software
-// has no way to send a corrected or replacement claim, so a person types it.
+// corrected sends a claim the payments software put right. The record is put
+// right first, a person approves, and the claims software sends it.
 func (o *office) corrected(c payments.CorrectedClaim) {
 	f := o.byNo[c.ClaimID]
 	if f == nil {
 		return
+	}
+	o.touch(f.t.TripID, "approved_a_corrected_claim")
+	why, err := o.correct(f, &c)
+	if err != nil {
+		why = err.Error()
+	}
+	if why == "" {
+		return
+	}
+	k := "a corrected claim cannot be sent: " + plainReason(why)
+	o.why[k]++
+	if o.example[k] == "" {
+		o.example[k] = f.t.TripID
 	}
 	o.touch(f.t.TripID, "typed_a_corrected_claim")
 	place := -1
@@ -376,6 +391,53 @@ func (o *office) corrected(c payments.CorrectedClaim) {
 		x.Total += l.ChargeCents
 	}
 	o.h.ByHand(x)
+}
+
+// correct hands a corrected claim to the claims software. why says what stood in the way.
+func (o *office) correct(f *file, c *payments.CorrectedClaim) (why string, err error) {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return "", err
+	}
+	list, err := flow.ReadCorrections(bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	m, err := o.store(f)
+	if err != nil {
+		return "", err
+	}
+	if m.run.Store.Claims[c.ClaimID] == nil {
+		return "The claim went out by hand, or to a later payer.", nil
+	}
+	for _, x := range f.t.Flaws { // the person who approves it reads the record again
+		if x.Fix >= 0 {
+			f.settled[x.Kind] = true
+		}
+	}
+	f.in = nil
+	t, err := o.given(f)
+	if err != nil {
+		return "", err
+	}
+	res, err := m.run.Correct(&engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, Trips: []engine.Trip{*t}}, list, "Sample Approver")
+	if err != nil {
+		return "", err
+	}
+	if len(res.NotSent) > 0 {
+		return res.NotSent[0].Reason, nil
+	}
+	f.sentOn = o.day
+	if k := o.claim(c.ClaimID); k != nil {
+		cov := append([]payments.Coverage{}, c.Claim.Coverages...)
+		for i := range cov {
+			if cov[i].PayerID == c.PayerID {
+				cov[i].SubmittedOn = o.day
+			}
+		}
+		k.Coverages, k.Lines, k.PickupZip = cov, c.Claim.Lines, c.Claim.PickupZip
+	}
+	return "", nil
 }
 
 // nextPayer turns the payments software's next claim into a trip the claims

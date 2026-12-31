@@ -74,10 +74,16 @@ func (t *Trip) billed(texas bool) []Line {
 }
 
 func (t *Trip) billedMiles() int64 {
+	kind := ""
+	if len(t.Covers) > 0 {
+		kind = t.Covers[0].Payer.Kind
+	}
 	switch {
 	case t.DiedBeforeLoading:
 		return 0
-	case len(t.Covers) == 0 || t.Covers[0].Payer.Kind != "medicare":
+	case kind == "texas_medicaid" && t.emergency() && t.NearerMiles > 0:
+		return t.NearerMiles // as its handbook says of emergencies, 2.2.1
+	case kind != "medicare":
 		return t.Miles
 	}
 	n := t.Miles

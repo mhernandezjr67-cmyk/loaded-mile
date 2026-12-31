@@ -88,6 +88,7 @@ type file struct {
 	sentOn    string
 	firstSent string
 	lastClaim *engine.Claim
+	twins     []string          // other trips of the same day a person has confirmed
 	numbers   map[string]string // the claim number each later payer knows
 }
 
@@ -180,10 +181,32 @@ func (o *office) given(f *file) (*engine.Trip, error) {
 		if err := strict(o.w.Given(f.t, func(k string) bool { return f.settled[k] }, f.before), &t); err != nil {
 			return nil, fmt.Errorf("trip %s: %w", f.t.TripID, err)
 		}
+		if f.t.Kind == world.Transfer { // the sending hospital's order says what it could not do
+			t.ServiceLacked = strings.TrimPrefix(f.t.Problem.Words(), "a move for ")
+		}
+		for i := range t.Payers { // read once in each plan's contract: no ride, no payment
+			if c := t.Payers[i].Contract; c != nil {
+				c.PaysNoTransport = ptr(false)
+			}
+		}
+		if f.t.NearerMiles > 0 && (f.settled["nearer_hospital"] || f.asked["road miles"]) {
+			t.TransportReason = "preferred_physician" // the nearer one was passed by because the patient's own doctor works at the other
+			t.NearestFacility = &engine.NearerPlace{Name: "The nearer hospital", LoadedMiles: engine.Quantity(f.t.NearerMiles * 100), Basis: "both hospitals' road miles", AnsweredBy: clerk, AnsweredOn: engine.Date(o.day)}
+		}
+		if f.asked["signer"] {
+			t.Answers = append(t.Answers, engine.Answer{Question: "signer_is_not_crew", Basis: "the hospital's staff list", AnsweredBy: clerk, AnsweredOn: engine.Date(o.day)})
+		}
+		if len(f.twins) > 0 {
+			t.Answers = append(t.Answers, engine.Answer{Question: "separate_trips", TripIDs: f.twins, Basis: "a run report for each, with its own times", AnsweredBy: clerk, AnsweredOn: engine.Date(o.day)})
+		}
 		f.in = &t
 	}
 	return f.in, nil
 }
+
+const clerk = "Sample Clerk"
+
+func ptr[T any](v T) *T { return &v }
 
 func (o *office) settle(f *file, kind string) {
 	f.settled[kind], f.in = true, nil
@@ -387,7 +410,7 @@ func (o *office) check(f *file, c *engine.Claim) {
 // answers lists the holds each flaw can cause.
 var answers = map[string][]string{
 	"no_signature": {"signature", "claim_data"}, "no_pcs": {"pcs"}, "wrong_pcs_signer": {"pcs"}, "pcs_lapsed": {"pcs"}, "no_authorization": {"authorization"},
-	"two_details_wrong": {"patient_identity"}, "coverage_unknown": {"payer_order"}, "job_unknown": {"payer_order"}, "miles_disagree": {"mileage"}, "no_miles": {"mileage", "claim_data"},
+	"old_coverage": {"authorization"}, "two_details_wrong": {"patient_identity"}, "coverage_unknown": {"payer_order"}, "job_unknown": {"payer_order"}, "miles_disagree": {"mileage"}, "no_miles": {"mileage", "claim_data"},
 	"no_reason": {"medical_necessity", "claim_data"}, "not_needed": {"medical_necessity"}, "no_pickup_zip": {"claim_data"}, "dispatch_unknown": {"level_of_service"}, "crew_level_missing": {"level_of_service", "record"},
 	"stay_unknown": {"origin_destination"}, "facility_owes": {"origin_destination"}, "nearer_hospital": {"origin_destination"}, "entered_twice": {"duplicate"},
 }
@@ -411,6 +434,9 @@ func (o *office) held(f *file, r *engine.Result) {
 	}
 	f.why = r.Holds[0].Rule + ": " + r.Holds[0].Reason
 	for _, x := range t.Flaws {
+		if x.Kind == "no_authorization" && o.flaw(f, "old_coverage") != nil && !f.settled["old_coverage"] {
+			continue // the plan on the card says first that it does not cover the patient
+		}
 		if f.settled[x.Kind] || !slices.ContainsFunc(answers[x.Kind], func(rule string) bool { return rules[rule] != "" }) {
 			continue
 		}
@@ -424,8 +450,8 @@ func (o *office) held(f *file, r *engine.Result) {
 		kind := x.Kind
 		switch {
 		case kind == "nearer_hospital":
-			o.structural(f, r.ClaimID, rules["origin_destination"])
-			return
+			waiting = true // someone looks up the road miles to the nearer one
+			o.after(1, func() { o.settle(f, kind) })
 		case x.Fix >= 0:
 			waiting = true
 			o.after(max(x.Fix, 1), func() { o.settle(f, kind) })
@@ -460,6 +486,30 @@ func (o *office) held(f *file, r *engine.Result) {
 				o.shut(f, "entered twice")
 				return
 			}
+		}
+	}
+	if t.NearerMiles > 0 && !f.asked["road miles"] && strings.Contains(rules["origin_destination"], "nearer facility") {
+		o.touch(t.TripID, "asked_about_nearer_hospital")
+		o.after(1, func() { f.asked["road miles"], f.in = true, nil })
+		return
+	}
+	if strings.Contains(rules["pcs"], "same name") && !f.asked["signer"] {
+		o.touch(t.TripID, "asked_about_the_signer")
+		o.after(1, func() { f.asked["signer"], f.in = true, nil })
+		return
+	}
+	// Two real trips that look alike: someone reads both run reports.
+	if why := rules["duplicate"]; why != "" && len(f.twins) == 0 && !strings.Contains(why, "on one claim") {
+		list := []string{}
+		for _, g := range o.near(t) {
+			if g.t.CopyOf == nil {
+				list = append(list, g.t.TripID)
+			}
+		}
+		if len(list) > 0 {
+			o.touch(t.TripID, "asked_about_two_trips_on_one_day")
+			o.after(1, func() { f.twins, f.in = list, nil })
+			return
 		}
 	}
 	if rules["pcs"] != "" && strings.Contains(rules["pcs"], "Keep asking until") {
