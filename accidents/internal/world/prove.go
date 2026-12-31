@@ -217,16 +217,17 @@ func (w *town) bill(ctx context.Context, r *ride, kind, today string) {
 }
 
 func (w *town) decide(ctx context.Context, r *ride) error {
-	return w.s.In(ctx, w.agency.ID, func(t *desk.Tx) error {
-		var id string
-		if err := t.QueryRow(ctx, "SELECT offer_id FROM offers WHERE case_id=$1 AND approved_at IS NULL AND refused_at IS NULL", r.cid).Scan(&id); err != nil {
-			return fmt.Errorf("the offer for %s: %w", r.x.Trip.TripID, err)
-		}
-		if err := w.post(ctx, "u1", "/offers/"+id, url.Values{"do": {"approve"}}); err == nil {
-			w.fault(r.x, "one person wrote down and approved an offer")
-		}
-		return w.post(ctx, "u2", "/offers/"+id, url.Values{"do": {"approve"}}, "decided already")
-	})
+	var id string
+	// The question to the database ends before the program is asked: when it starts again it may need the tables for itself.
+	if err := w.s.In(ctx, w.agency.ID, func(t *desk.Tx) error {
+		return t.QueryRow(ctx, "SELECT offer_id FROM offers WHERE case_id=$1 AND approved_at IS NULL AND refused_at IS NULL", r.cid).Scan(&id)
+	}); err != nil {
+		return fmt.Errorf("the offer for %s: %w", r.x.Trip.TripID, err)
+	}
+	if err := w.post(ctx, "u1", "/offers/"+id, url.Values{"do": {"approve"}}); err == nil {
+		w.fault(r.x, "one person wrote down and approved an offer")
+	}
+	return w.post(ctx, "u2", "/offers/"+id, url.Values{"do": {"approve"}}, "decided already")
 }
 
 // reply is a payer's answer: money, or a refusal.

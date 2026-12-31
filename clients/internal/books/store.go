@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base32"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,14 +45,27 @@ var ErrNotFound = &Problem{404, "not_found", "There is nothing here by that name
 // ErrNotAllowed is for a person whose role does not reach this far.
 var ErrNotAllowed = &Problem{403, "not_allowed", "Your role does not allow that."}
 
-// Migrate builds or updates the tables.
+// Migrate builds or updates the tables. When they are as this version wants them it only looks:
+// building takes every table for itself for a moment, and a backup that is running would hold up the start.
 func Migrate(ctx context.Context, dsn string) error {
 	c, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		return err
 	}
 	defer c.Close(ctx) //nolint:errcheck // the statement below has its own answer
-	_, err = c.Exec(ctx, "BEGIN; SELECT pg_advisory_xact_lock(7203155);\n"+schema+"\nCOMMIT;")
+	h := sha256.Sum256([]byte(schema))
+	want, have := hex.EncodeToString(h[:]), ""
+	there := false
+	if err := c.QueryRow(ctx, "SELECT to_regclass('clients.built') IS NOT NULL AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname='clients_app' AND pg_has_role(current_user, oid, 'SET'))").Scan(&there); err != nil {
+		return err
+	}
+	if there {
+		if err := c.QueryRow(ctx, "SELECT hash FROM clients.built").Scan(&have); err == nil && have == want {
+			return nil
+		}
+	}
+	_, err = c.Exec(ctx, "BEGIN; SELECT pg_advisory_xact_lock(7203155);\n"+schema+"\nCREATE TABLE IF NOT EXISTS clients.built (one boolean PRIMARY KEY DEFAULT true CHECK (one), hash text NOT NULL);\n"+
+		"INSERT INTO clients.built (hash) VALUES ('"+want+"') ON CONFLICT (one) DO UPDATE SET hash=excluded.hash;\nCOMMIT;")
 	return err
 }
 

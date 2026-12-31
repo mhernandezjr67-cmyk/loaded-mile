@@ -1,0 +1,26 @@
+{
+  "agencies": {
+    "name": "Agencies",
+    "text": "Start a new agency in every part at once.",
+    "opens": "bills.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /static/site.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /new", "act": "look", "need": "people.manage", "say": "Opened the form for a new agency"},
+      {"on": "POST /new", "act": "change", "need": "people.manage", "say": "Wrote down a new agency"},
+      {"on": "GET /a/{agency}", "act": "look", "need": "bills.look", "say": "Opened an agency"},
+      {"on": "GET /a/{agency}/edit", "act": "look", "need": "people.manage", "say": "Opened an agency to change it"},
+      {"on": "POST /a/{agency}/edit", "act": "change", "need": "people.manage", "say": "Changed an agency"},
+      {"on": "POST /a/{agency}/decide", "act": "change", "need": "people.manage", "say": "Decided on a change to an agency"},
+      {"on": "POST /a/{agency}/steps/{step}", "act": "change", "need": "people.manage", "say": "Ticked a step for a new agency"},
+      {"on": "GET /a/{agency}/steps/{step}/file", "act": "look", "need": "bills.look", "say": "Downloaded an agency's setup file"},
+      {"on": "POST /a/{agency}/parts/{part}", "act": "change", "need": "people.manage", "say": "Had an agency written into a part again"},
+      {"on": "POST /a/{agency}/start", "act": "change", "need": "people.manage", "say": "Started billing for an agency"}
+    ],
+    "closed": {
+      "POST /person": "Only for trying it alone. The sign-in says who it is.",
+      "/v1/": "The other parts call these on this computer, with a key."
+    }
+  }
+}

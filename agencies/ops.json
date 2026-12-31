@@ -1,0 +1,23 @@
+{
+  "programKey": "LM_AGENCIES_KEY",
+  "usesKeysOf": ["clients", "facilities", "accidents"],
+  "processes": [
+    {
+      "package": "cmd/agencies",
+      "setup": ["migrate"],
+      "args": ["serve", "-addr", "{addr}"],
+      "health": "/healthz",
+      "env": {
+        "APP_SETUP": "{data:app}/setup.json",
+        "COVERAGE_SETUP": "{data:coverage}/setup.json",
+        "GATEWAY_SETUP": "{data:gateway}/setup.json",
+        "PACKETS_SETUP": "{data:packets}/setup.json",
+        "COLLECTIONS_SETUP": "{data:collections}/setup.json",
+        "DRUGS_SETUP": "{data:drugs}/setup.json",
+        "CLIENTS_URL": "{url:clients}",
+        "FACILITIES_URL": "{url:facilities}",
+        "ACCIDENTS_URL": "{url:accidents}"
+      }
+    }
+  ]
+}

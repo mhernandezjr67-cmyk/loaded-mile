@@ -1,0 +1,6 @@
+{{define "main"}}{{$p := .}}<div class="head"><h1>{{many (len .D) "agency" "agencies"}}</h1>{{if .Can "*" "work"}}<a class="button" href="/new">Add an agency</a>{{end}}</div>
+{{if .D}}<table class="stack"><thead><tr><th>Agency</th><th>Short name</th><th>Where it stands</th><th>Other parts</th></tr></thead><tbody>
+{{range .D}}<tr><td class="top"><a href="/a/{{.ID}}">{{.Name}}</a></td><td data-l="Short name">{{.ID}}</td>
+<td data-l="Where it stands"><span>{{if .Draft}}<span class="tag bad">Version {{.Draft}} waits for approval</span> {{end}}{{if .Started}}<span class="tag good">Billing since {{day .Started}}</span>{{else if .Version}}<span class="tag wait">{{many .Left "step" "steps"}} left</span>{{else if not .Draft}}<span class="tag">Dropped</span>{{end}}</span></td>
+<td data-l="Other parts">{{if .Broken}}<span class="tag bad">{{many .Broken "part needs" "parts need"}} a look</span>{{else if .Differ}}<span class="tag bad">{{many .Differ "part says" "parts say"}} something else</span>{{else if .Version}}All the same{{else}}Not yet{{end}}</td></tr>{{end}}</tbody></table>
+{{else}}<p>There are no agencies yet.</p>{{end}}{{end}}

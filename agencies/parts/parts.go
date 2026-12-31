@@ -221,6 +221,10 @@ func (t *Target) swap(old, now []byte) (bool, error) {
 		return false, err
 	}
 	tmp := t.File + ".new-" + stamp
+	halves, _ := filepath.Glob(t.File + ".new-*")
+	for _, h := range halves {
+		os.Remove(h) //nolint:errcheck // left behind when the program was stopped in the middle
+	}
 	if err := save(tmp, now, info.Mode().Perm()); err != nil {
 		return false, err
 	}

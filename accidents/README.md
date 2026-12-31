@@ -39,7 +39,7 @@ Without `LM_ACCESS_KEYS` or `-demo`, the pages stay shut and only the JSON inter
 
 ### Results on December 31, 2026
 
-- **Largest proof:** 8 agencies and 12 months of accidents, played for two and a half years: 3,264 trips, 14,959 decisions, 6,929 letters. 8,533 messages, of which 2,099 were repeats or old. The program was killed 210 times. Every bill went to the right payer in the right order, 1,632 liens were filed and 1,536 ended, and every cent matched. Two of the 34 stories were added after this run and passed in smaller ones.
+- **Largest proof:** 8 agencies and 12 months of accidents, played for two and a half years: 3,456 trips in all 34 stories, 16,057 decisions, 7,394 letters. 8,880 messages, of which 2,189 were repeats or old. The program was killed 207 times. Every bill went to the right payer in the right order, 1,632 liens were filed and 1,536 ended, and every cent matched.
 - **The rules alone:** 65 cases written by hand, and 1.45 million combinations of facts that must never bill an injured worker or a Medicaid patient, never ask two payers for the same money, and never wait without an end.
 - **Any order:** 60 random sets of trips, sent once together and once in pieces and mixed up, gave the same result.
 - **Found this way and fixed:** a Medicare patient got a first bill after its last legal day; a new lien was drafted right after Medicare was chosen; a question that came up late was never asked in a letter.
