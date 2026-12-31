@@ -229,6 +229,9 @@ func (s *Server) Decide(ctx context.Context, p *Person, id int64, yes bool, note
 	case "sick":
 		word = "still on the shift"
 		tell = "Dispatch has not taken you off the shift. Please call them."
+		if u := v.unit(i.ShiftID); yes && (u == nil || !u.EndAt.After(s.Now())) {
+			return problem{409, "shift_over", "That shift is already over, so there is nobody to take off it."}
+		}
 		if yes {
 			word, tell = "taken off the shift", "You are off the shift. Get well soon."
 			do = func() error {
@@ -241,7 +244,7 @@ func (s *Server) Decide(ctx context.Context, p *Person, id int64, yes bool, note
 			word, tell = "approved", "You have the open shift you asked for."
 			do = func() error {
 				u := v.unit(i.ShiftID)
-				if u == nil || !u.open() {
+				if u == nil || !u.open() || !u.EndAt.After(s.Now()) {
 					return problem{409, "not_open", "That shift is no longer open."}
 				}
 				return s.Dispatch.call(ctx, "POST", at(p.AgencyID, "/shifts/"+i.ShiftID+"/crew"), p.StaffID, map[string]any{"off_staff_id": "", "on_staff_id": i.StaffID, "reason": "Asked for the open shift"}, nil)

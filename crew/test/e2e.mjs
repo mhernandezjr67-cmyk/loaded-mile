@@ -26,7 +26,8 @@ async function phone(dark = false, size = { width: 390, height: 844 }) {
   const c = await b.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: dark ? "dark" : "light", geolocation: { latitude: 31.45, longitude: -98.2 }, permissions: ["geolocation"] });
   const p = await c.newPage();
   p.on("pageerror", (e) => errors.push(e.message));
-  p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); });
+  // WebKit complains about the style sheet Playwright itself adds for a screenshot.
+  p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|net::ERR|Refused to apply a stylesheet because its hash/.test(m.text())) errors.push(m.text()); });
   await p.goto(URL_);
   return { c, p };
 }
