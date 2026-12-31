@@ -1173,8 +1173,10 @@ func (tr *Trip) finish(out *payments.Output) error {
 			return err
 		}
 	}
-	if out != nil && slices.ContainsFunc(out.State.Payments, func(p *payments.PaymentRecord) bool { return p.Status == "waiting_for_deposit" && p.PaymentCents != 0 }) {
-		tr.wake(t.Now.AddDate(0, 0, daysForDeposit+1)) // the money itself is still on its way
+	if out != nil && slices.ContainsFunc(out.State.Payments, func(p *payments.PaymentRecord) bool {
+		return (p.Status == "waiting_for_deposit" || p.Status == "out_of_balance") && p.PaymentCents != 0
+	}) {
+		tr.wake(t.Now.AddDate(0, 0, daysForDeposit+1)) // the money itself is still on its way, or the bank has yet to put its amount right
 		return nil
 	}
 	var open, live int
