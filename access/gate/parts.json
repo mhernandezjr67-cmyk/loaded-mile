@@ -191,7 +191,7 @@
       {"on": "GET /letters", "act": "look", "need": "mail.look", "agency": "pass", "shows": ["letters[]"], "say": "Letters list"},
       {"on": "GET /letters/{id}", "act": "look", "need": "mail.look", "agency": "pass", "record": ".", "say": "Opened a letter"},
       {"on": "GET /letters/{id}/document", "act": "look", "need": "mail.look", "agency": "pass", "say": "Opened a printed letter"},
-      {"on": "GET /bank/files", "act": "look", "need": "bills.look", "agency": "all", "say": "Bank files list"},
+      {"on": "GET /bank/files", "act": "look", "need": "bills.look", "agency": "pass", "say": "Bank files list"},
       {"on": "POST /bank/files", "act": "change", "need": "bills.work", "agency": "all", "say": "Added a bank file"},
       {"on": "POST /letters/{id}/resolve", "act": "change", "need": "mail.work", "agency": "pass", "write_name": "by", "say": "Settled a letter"},
       {"on": "POST /questions/{id}/close", "act": "change", "need": "mail.work|bills.work", "agency": "pass", "write_name": "by", "say": "Settled a question"}

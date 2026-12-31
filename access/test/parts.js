@@ -69,6 +69,12 @@ const up = async (name, u) => { for (let i = 0; i < 300; i++) { try { if ((await
     const ask = list[name].routes.find(r => r.act === 'look' && r.on.startsWith('GET ')).on.slice(4).replace(/\{[^}]*\}/g, 'BAY').replace('{$}', ''), r = await fetch(`http://127.0.0.1:${port[name]}${ask}?agency_id=BAY`);
     ok(name + ' answers nobody who goes around the gate', r.status === 401 || r.status === 403, r.status + ' ' + ask);
   }
+  /* The same for a biller of two agencies. gateway's made-up agencies are others, so it asks with no agency and is refused. A page may ask for more than their job includes only if it copes with a no. */
+  const q = await (await browser.newContext()).newPage(); let no = [];
+  q.on('pageerror', e => no.push(String(e))); q.on('response', r => { if ((r.status() === 403 || r.status() >= 500) && !/agency_id=$/.test(r.url())) no.push(`${r.status()} ${r.request().method()} ${r.url()}`); });
+  const code2 = (await (await fetch(hub + '/letters')).text()).match(/kpham@sample\.example<\/span><\/td><td>[^<]*<\/td><td class="mono">(\d{6})</)[1];
+  await q.goto(hub + '/'); await q.getByLabel('Email').fill('kpham@sample.example'); await q.getByLabel('Password').fill(password); await q.getByLabel(/^Code from/).fill(code2); await q.keyboard.press('Enter'); await q.waitForSelector('.cards');
+  for (const [part, at] of await q.evaluate(() => [...document.querySelectorAll('a.card')].map(a => [a.dataset.part, a.href]))) { no = []; await q.goto(at); await q.waitForTimeout(900); ok(`${part} opens for a biller of two agencies, and is refused nothing`, !no.length, no); }
   await browser.close(); for (const r of running) r.kill('SIGKILL');
   for (const n of ['access', ...names]) try { sql(`DROP DATABASE IF EXISTS gate_${n}_test WITH (FORCE)`); } catch { /* left for the next run */ }
   console.log(`\n${count - bad} of ${count} passed`); process.exit(bad ? 1 : 0);
