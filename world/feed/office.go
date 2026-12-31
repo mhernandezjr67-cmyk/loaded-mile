@@ -18,6 +18,7 @@ import (
 	"loadedmile/claims/oa"
 	"loadedmile/claims/paper"
 	"loadedmile/claims/x12"
+	"loadedmile/coding"
 	"loadedmile/coverage/status"
 	"loadedmile/demo/payments"
 	"loadedmile/world"
@@ -200,6 +201,15 @@ func (o *office) given(f *file) (*engine.Trip, error) {
 		}
 		if f.t.NearerMiles > 0 && (f.settled["nearer_hospital"] || f.asked["road miles"]) {
 			t.NearestFacility = &engine.NearerPlace{Name: "The nearer hospital", LoadedMiles: engine.Quantity(f.t.NearerMiles * 100), Basis: "both hospitals' road miles", AnsweredBy: clerk, AnsweredOn: engine.Date(o.day)}
+		}
+		for i, d := range t.Diagnoses { // the crew's short code becomes the full one
+			side, written := f.t.Side()
+			if !written {
+				side = ""
+			}
+			if full, _, _ := coding.Exact(d, f.t.Date, coding.Details{Side: side}); full != "" {
+				t.Diagnoses[i] = full
+			}
 		}
 		if f.asked["emergency code"] { // read in the chart
 			t.EmergencyCode = f.t.EmergencyCode()

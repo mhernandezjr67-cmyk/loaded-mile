@@ -6,6 +6,7 @@ require (
 	github.com/jackc/pgx/v5 v5.14.1
 	loadedmile/charting v0.0.0-00010101000000-000000000000
 	loadedmile/claims v0.0.0
+	loadedmile/coding v0.0.0-00010101000000-000000000000
 	loadedmile/compliance v0.0.0-00010101000000-000000000000
 	loadedmile/coverage v0.0.0-00010101000000-000000000000
 	loadedmile/demo v0.0.0
@@ -38,6 +39,7 @@ require (
 replace (
 	loadedmile/charting => ../../charting
 	loadedmile/claims => ../../claims
+	loadedmile/coding => ../../coding
 	loadedmile/compliance => ../../compliance
 	loadedmile/coverage => ../../coverage
 	loadedmile/demo => ../../

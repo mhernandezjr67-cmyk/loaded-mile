@@ -106,3 +106,19 @@ func TestNobodyIsInTwoPlaces(t *testing.T) {
 		t.Fatalf("%d trips have a crew that is somewhere else", clash)
 	}
 }
+
+func TestDiagnosesAreFullCodes(t *testing.T) {
+	w := Make(5, 4000)
+	seen := map[string]bool{}
+	for _, x := range w.Trips {
+		if heading(x.Diagnosis()) {
+			t.Fatalf("%s: a claim would carry the heading %s", x.TripID, x.Diagnosis())
+		}
+		seen[x.Diagnosis()] = true
+	}
+	for _, code := range []string{"T07.XXXA", "J96.90", "S79.911A", "S79.912A"} {
+		if !seen[code] {
+			t.Errorf("no trip has %s", code)
+		}
+	}
+}

@@ -193,6 +193,11 @@ func (h *House) Send(name, body string) {
 			h.Log["claims_refused_by_clearinghouse"]++
 			continue
 		}
+		if badCode(c) {
+			house = append(house, status{c, "A7:255", true, ""})
+			h.Log["claims_refused_for_a_diagnosis_heading"]++
+			continue
+		}
 		house = append(house, status{c, "A1:19:PR", false, ""})
 		s := h.take(p, c)
 		if s.verdict != "" {
@@ -833,7 +838,7 @@ func (h *House) Truth(t *Trip, place int, claim string, prior []Paid) *Filed {
 	c := t.Covers[place]
 	who := t.holderOf(place)
 	f := &Filed{ClaimID: claim, ClearingID: c.Payer.ClearingID, Member: strings.ReplaceAll(c.Member, "-", ""), Last: strings.ToUpper(who.Last), First: strings.ToUpper(who.First), Birth: who.Birth, Sex: who.Sex,
-		PatientLast: strings.ToUpper(t.Patient.Last), PatientFirst: strings.ToUpper(t.Patient.First), NPI: h.a.NPI, Day: t.Date, PickupZip: t.Origin.Town.zip + t.Origin.Zip4, Frequency: "1", Diagnoses: []string{strings.ReplaceAll(t.Problem.dx, ".", "")}, Prior: prior}
+		PatientLast: strings.ToUpper(t.Patient.Last), PatientFirst: strings.ToUpper(t.Patient.First), NPI: h.a.NPI, Day: t.Date, PickupZip: t.Origin.Town.zip + t.Origin.Zip4, Frequency: "1", Diagnoses: []string{undotted(t.Diagnosis())}, Prior: prior}
 	if x := strings.ReplaceAll(t.EmergencyCode(), ".", ""); x != "" && x != f.Diagnoses[0] && c.Payer.Kind == "texas_medicaid" {
 		f.Diagnoses = append(f.Diagnoses, x)
 	}

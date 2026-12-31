@@ -199,7 +199,7 @@ func (w *World) Chart(t *Trip) []M {
 			enter("mileage/trip_meter", tenth(n))
 		}
 	}
-	enter("narrative/text", "Sent for "+pr.words+". "+pr.why+".")
+	enter("narrative/text", "Sent for "+pr.words+". "+t.why()+".")
 	switch {
 	case t.Has("no_signature") || t.DiedBeforeLoading || t.DiedAfterLoading:
 	case t.Sign == "patient":

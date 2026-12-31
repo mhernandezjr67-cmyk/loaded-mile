@@ -48,7 +48,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 
 | | |
 | --- | --- |
-| Clearinghouse | Loses claim files. Refuses claims with a bad member number, and some by mistake |
+| Clearinghouse | Loses claim files. Refuses claims with a bad member number, claims whose diagnosis is only a heading in the code book (crews pick from NEMSIS's short list), and some by mistake |
 | Payers | Answer late, lose claims, deny by mistake, pay short, pay a lower level, pay twice, take money back wrongly |
 | Payment files | Lost, cut off, sent twice, or late |
 | Bank | Deposits that come days after the file |
@@ -63,7 +63,7 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 
 | Part | Input | Held against the key |
 | --- | --- | --- |
-| `claims`, `payments` | Trips; then replies, payment files, deposits and people's answers, for 18 months. Silent claims are asked about through `coverage` first (276 out, 277 back), and a person calls only when it says so | Money, mistakes, deadlines, people |
+| `claims`, `payments` | Trips, with the crew's short diagnosis codes made full by `coding`; then replies, payment files, deposits and people's answers, for 18 months. Silent claims are asked about through `coverage` first (276 out, 277 back), and a person calls only when it says so | Money, mistakes, deadlines, people |
 | `learning` | The finished year: trips, claims, denials, payments | Lost money found; denials predicted |
 | `charting` | Every chart, entry by entry | Planted gaps asked about; facts kept |
 | `rulebook` | Every Medicare and Texas Medicaid trip | Level, price, filing deadline |
