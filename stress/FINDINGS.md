@@ -19,7 +19,10 @@ For the owner of each part. Nothing outside `stress/` was changed. Cross a line 
 9. **`intake`: `GET /v1/agencies/{id}/summary` takes 0.9 seconds** with 40,000 reports, because it reads all trips, and `/files` sends every file there ever was (894 KB).
 
 10. **With the shared sign-in on, two parts still answer anyone on the computer.** `ops` can now start everything behind `access` (`LM_SIGNIN=on`, and always on a server). `migrate` then still shows `/api/state`, `/api/problems` and `/api/pairs`, which hold the old system's patients. `coverage` still answers `POST /eligibility` and `POST /v1/checks`, which hold a person's insurance. `migrate` could take the pass like the others. `coverage` is only asked by programs, so a key like `LM_DISPATCH_KEY` fits. To see it: `go run . doors -closed`.
-11. **`access`: ten parts have no door in the gate**, so with the sign-in on nobody can open them, although all of them already check the pass: `audits`, `collections`, `facilities`, `intake`, `quality`, `reports`, `rounds`, `state`, and later `packets` and `series`. They need entries in `gate/parts.json`. Everything that is in the gate works: four made-up people signed in and opened every page they may, 43 in all, without one error.
+11. (Fixed in 3ac08cd and cec261c, checked again.) **`access`: ten parts have no door in the gate**, so with the sign-in on nobody can open them, although all of them already check the pass: `audits`, `collections`, `facilities`, `intake`, `quality`, `reports`, `rounds`, `state`, and later `packets` and `series`. They need entries in `gate/parts.json`. Everything that is in the gate works: four made-up people signed in and opened every page they may, 43 in all, without one error.
+
+12. **`core`: before the first agency is added, its first page says only "404 page not found"** to somebody who came through the sign-in. Say that there is no agency yet, and how to add one.
+13. **`fleet`: its page stays at "Opening…" behind the gate**, because `/app.js` and `/icon.svg` get a 404 there. The files the page asks for and those in `access/gate/parts.json` differ. Every other part, 25 of them, opened behind the gate with real HTTPS names.
 
 ## Small
 
@@ -34,6 +37,6 @@ For the owner of each part. Nothing outside `stress/` was changed. Cross a line 
 - **The same request 16 times at once** gave no server error anywhere, and the same message always got the same answer.
 - **Years of old work** (100,000 rows in the largest table) made no page of `core`, `patients`, `clients`, `crew`, `charting` or `workspace` slow that programs or crews use. The pages of `core` for people were not measured, because they need a person's one-time code.
 - **Behind one sign-in**, 19 of the 21 parts that hold data turned every stranger away at every address.
-- **Odd names stay names.** 5,900 names, notes and addresses were changed to words that try to run as code on a page. 150 pages of `access`, `core`, `patients`, `clients`, `dispatch`, `crew`, `intake` and `state` showed them as plain words, and none ran. `workspace` and `charting` keep their work in files and were not reached this way.
+- **Odd names stay names.** 5,900 names, notes and addresses were changed to words that try to run as code on a page. 143 pages of `access`, `core`, `patients`, `clients`, `dispatch`, `crew`, `intake` and `state` showed them as plain words, and none ran. `workspace` and `charting` keep their work in files and were not reached this way.
 - **600 callers who never finish** did not slow any part down, and each part cut them off.
 - **No part crashed** during the attack on its addresses.
