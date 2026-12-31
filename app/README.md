@@ -164,9 +164,13 @@ The work screen has no sign-in, because the `workspace` part has none. So answer
 - `no_such_insurance`, with `problem_id` when there is more than one, and how you know in `words`. The program hands it to `coverage` as a ruling (`POST /v1/rulings`) and asks again.
 - `done` leaves it. Before the claim is made it is asked again the next day. Later the program goes on with the insurance it knew.
 
+`insurance_unknown` comes before a first bill to a patient, when no insurance is known and the crew did not write that the patient pays alone. Answer `new_card` with the card from the hospital's face sheet or the patient, or `done` when there is none. It is asked once.
+
 `mail_claim` is a claim that the payer takes only on paper, such as one that Medicare did not pass on to Texas Medicaid. `GET /v1/agencies/{agency_id}/claims/{claim_id}/paper` gives the filled form (`pdf_base64`) and `by_hand`, what a person must still sign, write or attach. Answer `mailed` when it is in the mail. Then the program waits for the payer as usual. `give_up` works as for any claim. The setup needs `paper_address` on the payer (`name`, `street`, `city`, `state`, `zip`), and on the agency `paper_claims` (`phone`, `signature_on_file`, and `name_on_form` when its name is longer than the box).
 
 `missing_facts` asks for the full diagnosis code when the chart has only a heading of the code book, such as `S79.91` for a hip injury, which no payer takes. Most short codes are made full without a question, by the book's own rule or by the one side the crew named. `app/parts/exact.go` holds the list, made from the `coding` part. It also asks for one of Texas Medicaid's emergency codes (`emergency_condition_code`) when neither a diagnosis nor a symptom on the chart is one.
+
+A patient who died in the crew's care is billed too. A chart with an outcome of "dead at the scene" after the crew had reached the patient, and no ride, goes out as `died_before_loading`: the basic rate for Medicare, with the modifier the claims rules give. Texas Medicaid wants the day and time of death on it, so `missing_facts` asks for `patient.death_time`. A patient who died on the way or at the hospital door is an ordinary ride. A call where the crew found nobody, or did nothing, is not billed.
 
 `all_taken_back` also covers money a payer kept back from a later check because of this trip, without a reversal. Extra money it had paid by mistake and kept back is simply settled, and no refund is asked for.
 
@@ -197,6 +201,8 @@ The work screen has no sign-in, because the `workspace` part has none. So answer
 
 A refund that `payments` proposes opens an overpayment at compliance the same day. Approving it closes that with the person's name. Rejecting it takes a reason, which compliance keeps. When the payer takes the money back itself, `refund_gone` asks a person to confirm that nothing is left to return.
 
+`GET /v1/idle` and `GET /v1/test/letters` are for the tests. With the shared sign-in on (`LM_ACCESS_KEYS` set) they are not there.
+
 Errors are `{"code", "message"}` with 400, 401, 403, 404, 409, or 503 for "try again, nothing was changed".
 
 ### The setup
@@ -208,6 +214,10 @@ Errors are `{"code", "message"}` with 400, 401, 403, 404, 409, or 503 for "try a
 | `percent_bps` | A share of the charge. 6000 is 60% |
 | `rates_cents` | A price for each code, and for each mile under `A0425` |
 | `medicare_share_bps` | A share of Medicare's own price for the trip, worked out by the rulebook with its rural miles. 10000 is the same price, 12500 a quarter more |
+
+A health plan that runs Texas Medicaid or CHIP for the state is an `other_medicaid` payer with `texas_medicaid_plan` set to true. The state sets its terms, and `claims` knows them: 95 days to file, no approval for an emergency, the plan's approval for a planned ride, and the mark `ET`. For a patient who also has Medicare, Texas Medicaid itself pays the share.
+
+An approval that `dispatch` keeps for a series of rides (`auth_number`, `auth_from`, `auth_to` in its billing list) goes on the claim when the coverage check shows none. `dispatch` learns which plans want one from `authorization_for_non_emergency`, and warns its people when a planned ride has none.
 
 Medicare and Texas Medicaid need none. `filing_days`, `authorization_for_non_emergency` and `pcs_for_non_emergency` go to `claims` and `core` alike when the payer has a `contract_id`.
 

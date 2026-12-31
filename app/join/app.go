@@ -89,6 +89,7 @@ type App struct {
 	house       *http.Server
 	users       sync.Map
 	nudged      sync.Map // when core last heard late answers, by agency
+	told        sync.Map // when core last heard one claim's answer again
 	failing     sync.Map // trips that fail, and how often in a row
 	lastLetters time.Time
 	lastList    time.Time // when the mailroom last got our trips, and what was in the list

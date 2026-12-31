@@ -49,13 +49,18 @@ type BillCheckIn struct {
 	AsOf  Date          `json:"as_of,omitempty"`
 	Trips []Trip        `json:"trips"`
 	Bills []PatientBill `json:"bills"`
+
+	notUsed []string
 }
+
+func (b *BillCheckIn) skip(names []string) { b.notUsed = names }
 
 type BillCheckOut struct {
 	AsOf    Date         `json:"as_of"`
 	Counts  CheckCounts  `json:"counts"`
 	Results []BillResult `json:"results"`
 	Sources []Source     `json:"sources"`
+	NotUsed []string     `json:"not_used,omitempty"`
 }
 
 type BillResult struct {
@@ -95,7 +100,7 @@ func init() {
 func (b *Book) BillCheck(in BillCheckIn) (BillCheckOut, error) {
 	return do(b, func() (BillCheckOut, error) {
 		asOf := b.day(in.AsOf)
-		out := BillCheckOut{AsOf: asOf, Results: []BillResult{}}
+		out := BillCheckOut{AsOf: asOf, Results: []BillResult{}, NotUsed: in.notUsed}
 		trips := map[claimKey]Trip{}
 		for _, t := range in.Trips {
 			trips[claimKey{t.AgencyID, t.TripID}] = t

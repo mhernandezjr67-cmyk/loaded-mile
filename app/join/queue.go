@@ -44,7 +44,7 @@ type Reply struct {
 }
 
 var patientActions = map[string][]string{"insurance": {"answer"}, "help": {"answer", "write_off"}, "dispute": {"answer", "write_off"}, "needs_review": {"review"},
-	"bankruptcy": {"write_off"}, "death": {"write_off"}, "payer_pending": {}, "approval:write_off": {"approve", "reject"}, "approval:refund": {"approve", "reject"}, "approval:collections": {"approve", "reject"}}
+	"bankruptcy": {"write_off", "case_dismissed"}, "death": {"bill_estate", "write_off"}, "bad_address": {"new_address"}, "payer_pending": {}, "approval:write_off": {"approve", "reject"}, "approval:refund": {"approve", "reject"}, "approval:collections": {"approve", "reject"}}
 
 // WorkList gathers what waits for a person at one agency, oldest first.
 func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, error) {
@@ -249,7 +249,18 @@ func (a *App) answerPatients(ctx context.Context, agency, kind, id string, who *
 		err = a.Patients.Decide(ctx, agency, id, sid, who.Name, r.Action == "approve", r.Words)
 	case r.Action == "answer":
 		err = a.Patients.Answer(ctx, agency, trip, sid, who.Name, kind, r.Words)
+	case r.Action == "bill_estate" && kind == "death":
+		err = a.Patients.BillEstate(ctx, agency, trip, sid, who.Name, strings.TrimSpace(r.Fields["name"]), mailTo(r.Fields))
+	case r.Action == "case_dismissed" && kind == "bankruptcy":
+		err = a.Patients.Dismissed(ctx, agency, trip, sid, who.Name, r.Words)
+	case r.Action == "new_address" && kind == "bad_address":
+		err = a.Patients.SetAddress(ctx, agency, trip, mailTo(r.Fields))
 	case r.Action == "write_off":
+		if kind == "death" || kind == "bankruptcy" { // all of it or nothing: part of such a bill cannot be collected
+			if cents, err = a.Patients.Balance(ctx, agency, trip); err != nil {
+				return err
+			}
+		}
 		err = a.Patients.AskWriteOff(ctx, agency, trip, sid, who.Name, kind, cents, r.Words)
 	case r.Action == "review" && kind == "needs_review":
 		err = a.Patients.Review(ctx, agency, trip, sid, who.Name, cents, r.Fields["guardian"], r.Words)
@@ -263,6 +274,12 @@ func (a *App) answerPatients(ctx context.Context, agency, kind, id string, who *
 		return &parts.Refused{Status: status, Code: code, Text: text}
 	}
 	return err
+}
+
+// mailTo is an address as a person writes it into the fields of an answer.
+func mailTo(f map[string]string) patients.Address {
+	at := func(k string) string { return strings.TrimSpace(f[k]) }
+	return patients.Address{Line1: at("street"), Line2: at("street_2"), City: at("city"), State: strings.ToUpper(at("state")), Zip: at("zip")}
 }
 
 func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Person, r Reply) error {
@@ -360,7 +377,7 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			}
 			tr.Rec.Decide = append(tr.Rec.Decide, payments.Decision{ApprovalID: body.ApprovalID, Decision: r.Action, Person: who.Name, Date: t.Today, AmountCents: cents, Note: r.Words})
 			tr.Rec.Money = true
-		case "attending_physician_signed", "allowed_staff_signed", "patient_signature_form":
+		case "attending_physician_signed", "allowed_staff_signed", "patient_signature_form", "someone_signed_for_patient":
 			if err := tr.confirmPaper(body.DocID, r.Action, r.Fields, who.Name); err != nil {
 				return err
 			}
@@ -389,6 +406,9 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 		case "done":
 			if code == "coverage_refused" && tr.Stage != Preparing { // go on with what we knew before
 				tr.Rec.AskCover = false
+			}
+			if code == "insurance_unknown" { // somebody asked, and there is none
+				tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "insurance"), true
 			}
 		case "new_card", "no_such_insurance":
 			if err := tr.takeCard(who.Name, r, body.Problems); err != nil {
@@ -560,6 +580,9 @@ func (tr *Trip) layFix(who string, r Reply) error {
 	if err != nil {
 		return no("bad_fix", "%s", err)
 	}
+	if p, q := &was.Patient, &is.Patient; personKey(p) != personKey(q) || p.Sex != q.Sex {
+		tr.newPerson()
+	}
 	words := strings.TrimSpace(r.Words)
 	if words == "" {
 		words = "Corrected from the record, no reason given"
@@ -575,6 +598,23 @@ func (tr *Trip) layFix(who string, r Reply) error {
 	}
 	slices.SortStableFunc(tr.Rec.Late, func(a, b parts.Late) int { return strings.Compare(a.Date+a.Field, b.Date+b.Field) })
 	return nil
+}
+
+// newPerson asks again who covers the patient, because the name, birth date or sex
+// was wrong. Until the answer comes, the name on the old one must not count: the
+// claims rules take the payer's spelling over ours, and would undo the correction.
+func (tr *Trip) newPerson() {
+	if tr.Stage == Preparing {
+		tr.Rec.Coverage, tr.Rec.Changed = nil, true
+		return
+	}
+	tr.Rec.AskCover = true
+	if c := tr.Rec.Coverage; c != nil {
+		for i := range c.Covers {
+			x := &c.Covers[i]
+			x.LastName, x.FirstName, x.BirthDate, x.Sex = "", "", "", ""
+		}
+	}
 }
 
 // fixForCore takes a correction to a claim that core made and the claims rules

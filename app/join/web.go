@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -103,8 +104,15 @@ func (a *App) Site() http.Handler {
 		}
 		answerJSON(w, 200, map[string]any{"ok": true, "mode": "test", "clock": a.Clock.Now().Format(time.RFC3339)})
 	})
+	// Behind the shared sign-in real people use the program, and nobody without a
+	// pass may see what only the tests need.
+	test := func(at string, f http.HandlerFunc) {
+		if os.Getenv("LM_ACCESS_KEYS") == "" {
+			m.HandleFunc(at, f)
+		}
+	}
 	// Tests move the clock and wait here until all work for that moment is done.
-	m.HandleFunc("GET /v1/idle", func(w http.ResponseWriter, r *http.Request) {
+	test("GET /v1/idle", func(w http.ResponseWriter, r *http.Request) {
 		var at time.Time
 		if err := a.DB.QueryRow(r.Context(), "SELECT clock FROM idle").Scan(&at); err != nil && !noRows(err) {
 			fail(w, r, err)
@@ -113,7 +121,7 @@ func (a *App) Site() http.Handler {
 		answerJSON(w, 200, map[string]any{"clock": at.UTC().Format(time.RFC3339Nano)})
 	})
 	// Made-up letters, so a pretend patient can open their mail. There is no live mode.
-	m.HandleFunc("GET /v1/test/letters", func(w http.ResponseWriter, r *http.Request) {
+	test("GET /v1/test/letters", func(w http.ResponseWriter, r *http.Request) {
 		after, err := time.Parse(time.RFC3339Nano, r.URL.Query().Get("after"))
 		if err != nil {
 			after = time.Time{}

@@ -232,3 +232,34 @@ func TestBlankCrewLevel(t *testing.T) {
 		t.Errorf("a certificate that had ended counts as %s", got)
 	}
 }
+
+// A death before loading is billed, a death on the way is an ordinary ride, and
+// a call where the crew found nobody or did nothing is neither.
+func TestDeaths(t *testing.T) {
+	for _, x := range []struct {
+		name, outcome, acuity, contact string
+		want                           string
+		died                           engine.Date
+		rode                           bool
+	}{
+		{"dead at the scene", "4230013", "4219009", "4227001", engine.DiedBeforeLoading, "2026-03-02", true},
+		{"dead on the way", "4230001", "4219007", "4227001", engine.DiedAfterLoading, "2026-03-02", true},
+		{"an ordinary ride", "4230001", "4219003", "4227001", engine.Transported, "", true},
+		{"nobody was found", "4230013", "4219009", "4227003", "", "", false},
+		{"a refusal", "4230009", "4219003", "4227001", "", "", false},
+	} {
+		d := plain()
+		set(set(set(d, "transport/outcome", code(x.outcome)), "transport/final_acuity", code(x.acuity)), "transport/contact", code(x.contact))
+		c := read(t, d)
+		if Rode(c.Trip.Outcome) != x.rode || x.want != "" && c.Trip.Outcome != x.want || c.Trip.Patient.DeathDate != x.died && x.rode {
+			t.Errorf("%s: outcome %q, death %q", x.name, c.Trip.Outcome, c.Trip.Patient.DeathDate)
+		}
+	}
+	// Nobody is carried, so the tablet asks for no count, and Texas pays the miles there.
+	d := plain()
+	set(set(set(d, "transport/outcome", code("4230013")), "transport/final_acuity", code("4219009")), "transport/contact", code("4227001"))
+	d["mileage"] = m{"odo_start": 40100.3, "odo_scene": 40104.5}
+	if c := read(t, d); c.Trip.PatientsOnBoard != 1 || c.Trip.Mileage.ToPickup == nil || c.Trip.Mileage.ToPickup.String() != "4.2" {
+		t.Errorf("%d on board, %v miles to the pickup", c.Trip.PatientsOnBoard, c.Trip.Mileage.ToPickup)
+	}
+}

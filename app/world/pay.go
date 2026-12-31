@@ -224,6 +224,9 @@ func (w *World) deny(t *Truth, c claim, group, code string) {
 
 // decide is the first payer's decision on a claim.
 func (w *World) decide(t *Truth, c claim) {
+	if c.OA == oaStar && t.Emergency && !strings.Contains(c.Lines[0].Mods, "ET") {
+		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: a Texas Medicaid plan got an emergency without the mark ET, and denies it as a planned ride", t.TripID))
+	}
 	before := t.decided[c.OA]
 	if before == 0 {
 		switch t.Payer {
@@ -245,7 +248,7 @@ func (w *World) decide(t *Truth, c claim) {
 			w.deny(t, c, "CO", "252")
 			return
 		case "not_covered":
-			if c.OA == oaMedicaid { // its patients never owe for this
+			if c.OA == oaMedicaid || c.OA == oaStar { // its patients never owe for this
 				w.deny(t, c, "CO", "204")
 			} else {
 				w.deny(t, c, "PR", "204")
@@ -379,7 +382,7 @@ func (w *World) price(t *Truth, c claim, off int64) answer {
 		a.status = "19" // processed as first payer and passed on
 	}
 	allowed := make([]int64, len(c.Lines))
-	pct := map[string]int64{oaCommercial: 6000, oaUnion: 7000}[c.OA]
+	pct := map[string]int64{oaCommercial: 6000, oaUnion: 7000, oaStar: 5500}[c.OA]
 	fees := map[string]int64{}
 	if pct == 0 {
 		fees = w.fees(t, c)
@@ -460,10 +463,15 @@ func (w *World) fees(t *Truth, c claim) map[string]int64 {
 			miles, _ = rulebook.ParseMiles(fmt.Sprintf("%d.%d", n/10, n%10))
 		}
 	}
+	if t.Died { // the basic rate, whatever the crew did
+		one := rulebook.Miles(0)
+		one, _ = rulebook.ParseMiles("1.0")
+		miles = max(miles, one)
+	}
 	doses, none := 0, []string{}
 	letter := func(k string) string { return parts.PlaceLetter(k) }
 	ans := w.book.Ask(rulebook.Request{Question: "claim", Payer: payer, AgencyID: t.Agency, TripID: t.TripID, TripDate: rulebook.Date(t.Day), Trip: rulebook.Trip{Vehicle: "ground", EmergencyResponse: ptr(t.Emergency), EmergencyCondition: ptr(t.Emergency),
-		ALSIntervention: ptr(t.ALS), ALSAssessment: ptr(false), IVMedicationDoses: &doses, ALS2Procedures: &none, SpecialtyCare: ptr(false), Origin: letter(t.From.Kind), Destination: letter(t.To.Kind), NearestAppropriate: ptr(true), LoadedMiles: &miles, ESRD: ptr(t.Dx == "N18.6"),
+		ALSIntervention: ptr(t.ALS && !t.Died), ALSAssessment: ptr(false), IVMedicationDoses: &doses, ALS2Procedures: &none, SpecialtyCare: ptr(false), Origin: letter(t.From.Kind), Destination: letter(t.To.Kind), NearestAppropriate: ptr(true), LoadedMiles: &miles, ESRD: ptr(t.Dx == "N18.6"),
 		PatientsHome: ptr(true), SNFPartAStay: ptr(false), HospitalInpatient: ptr(false), PatientsOnBoard: 1, PickupZip: t.From.Address.Zip, ChargesCents: charges, CMSDataPenalty: ptr(false), InstitutionBased: ptr(false), Repetitive: ptr(t.Kind == "dialysis"), Signature: &rulebook.Signature{Signer: "patient"}}})
 	out := map[string]int64{}
 	if p := ans.Parts["price"]; p != nil {
@@ -474,6 +482,9 @@ func (w *World) fees(t *Truth, c claim) map[string]int64 {
 				out[l.HCPCS] = l.FeeScheduleCents
 			}
 		}
+	}
+	if t.Died && !slices.ContainsFunc(c.Lines, func(l svc) bool { return l.Code == "A0425" }) {
+		delete(out, "A0425")
 	}
 	if len(out) != len(c.Lines) {
 		w.Problems = append(w.Problems, fmt.Sprintf("the made-up payer has no price for trip %s: %v", t.TripID, ans.Why))
@@ -760,15 +771,15 @@ func (w *World) letter(r *http.Request) (any, error) {
 		if t == nil {
 			return nil, fmt.Errorf("no trip %s", l.ClaimNumber)
 		}
-		kind := map[string]string{"signature": "other", "physician_certification": "pcs"}[l.Text]
+		kind := map[string]string{"signature": "signature_form", "physician_certification": "pcs"}[l.Text]
 		asked := 0
 		for _, x := range w.Letters {
 			if x.Kind == l.Kind && x.ClaimNumber == l.ClaimNumber && x.Text == l.Text {
 				asked++
 			}
 		}
-		if kind == "other" && (t.Paper != "signature_very_late" || asked > 1) {
-			w.later(3+w.r.IntN(3), func() { w.paper(t, "other") })
+		if kind == "signature_form" && (t.Paper != "signature_very_late" || asked > 1) {
+			w.later(3+w.r.IntN(3), func() { w.paper(t, kind) })
 		}
 	case "appeal", "question":
 		ref, ok := w.byClaim[l.ClaimNumber]

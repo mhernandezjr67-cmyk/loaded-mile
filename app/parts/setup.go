@@ -75,6 +75,7 @@ type Payer struct {
 	DisputeDays        int      `json:"takeback_dispute_days"`
 	AcceptsReplacement bool     `json:"accepts_replacement"`
 	InNetwork          *bool    `json:"in_network,omitempty"`
+	TexasPlan          *bool    `json:"texas_medicaid_plan,omitempty"` // other_medicaid: a health plan that runs Texas Medicaid or CHIP. The state sets its terms
 	AuthNonEmergency   *bool    `json:"authorization_for_non_emergency,omitempty"`
 	PCSNonEmergency    *bool    `json:"pcs_for_non_emergency,omitempty"`
 	ContractID         string   `json:"contract_id,omitempty"`

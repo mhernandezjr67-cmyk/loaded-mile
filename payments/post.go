@@ -36,6 +36,7 @@ type engine struct {
 	paidIn   map[string]int64     // patient payments, by claim
 	held     map[string]*heldSum  // held money, by claim; set by work
 	acts     map[string][]*Action // by subject and type; set by work
+	unread   []unread             // money in the bank whose payment file never came; set by bank
 	actsOn   map[string][]*Action // by claim; set by work
 
 	// By claim and payer; set by work.

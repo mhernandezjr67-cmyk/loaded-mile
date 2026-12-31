@@ -41,6 +41,7 @@ Other Go programs can use `loadedmile/compliance/engine` directly. Each action i
 - Miles and units are plain numbers with up to three decimals.
 - A yes/no field may be left out. **Left out means nobody recorded it**, which is not the same as `false`.
 - A field name the program does not know is an error, so a typing mistake cannot pass for a missing record.
+- The records shared with the claims engine are the exception: agency, trip, claim and history. That program learns new fields, and one of them must not stop a day's work here. Such a field is skipped, and `not_used` in the answer of `check`, `send`, `history_load` and `bill_check` names it, like `trips.destination.npi`. Look there after a change to your own program: a misspelled field is on the list too. `send` cannot notice a change in a field it does not read.
 - `as_of` is the day to count from. It is today when left out. The log also keeps the real clock time.
 - `by` and `passphrase` prove that a person did something. An action that needs them says so below.
 - Records of one agency are never used on another's.

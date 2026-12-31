@@ -40,6 +40,9 @@ type Booking struct {
 	Status       string     `json:"status"`
 	CompletedAt  *time.Time `json:"completed_at"`
 	CancelReason string     `json:"cancel_reason"`
+	AuthNumber   *string    `json:"auth_number"` // the plan's own number for an approval that covers this ride
+	AuthFrom     *string    `json:"auth_from"`
+	AuthTo       *string    `json:"auth_to"`
 	Gaps         []struct {
 		Code string `json:"code"`
 	} `json:"billing_gaps"`
@@ -109,8 +112,13 @@ type Paper struct {
 	} `json:"facts"`
 	Signature *struct {
 		Present  string `json:"present"`
+		How      string `json:"how"` // ink, electronic, or person when somebody said so
 		SignedOn string `json:"signed_on"`
+		Who      string `json:"who"` // on a signature form: patient, representative or crew
 	} `json:"signature"`
+	Reviewed *struct {
+		By string `json:"by"`
+	} `json:"reviewed"`
 }
 
 // Fact is one value the mailroom read, as text.

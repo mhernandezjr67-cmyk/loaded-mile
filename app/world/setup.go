@@ -40,6 +40,7 @@ const (
 	oaCommercial = "T0004"
 	oaUnion      = "T0005"
 	oaSupplement = "T0006"
+	oaStar       = "T0007" // a health plan that runs Texas Medicaid for its members
 )
 
 const crewsEach = 5
@@ -79,6 +80,8 @@ func Setup() *parts.Setup {
 				InNetwork: yes, AuthNonEmergency: no, PCSNonEmergency: no, ContractID: "UNI-2026", PercentBps: 7000, FilingCode: "CI"},
 			{PayerID: "SUP", Name: "Pelican Medicare Supplement", Kind: engine.MedicareSupp, OfficeAllyID: oaSupplement, RemitIDs: []string{"R0006"}, PayDays: 30, AppealDays: 180, FilingDays: 365, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
 				InNetwork: yes, AuthNonEmergency: no, PCSNonEmergency: no, ContractID: "SUP-2026", FilingCode: "CI"},
+			{PayerID: "STR", Name: "Coastal Star Plan", Kind: engine.OtherMedicaid, OfficeAllyID: oaStar, RemitIDs: []string{"R0007"}, PayDays: 30, AppealDays: 120, FilingDays: 95, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 120,
+				TexasPlan: yes, PercentBps: 5500},
 		}
 		for i := range 2 * crewsEach { // a paramedic and an EMT on every ambulance
 			level, no := "paramedic", "P"

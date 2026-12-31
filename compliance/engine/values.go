@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -95,18 +97,92 @@ func dollars(cents int64) string {
 }
 
 // Read decodes one JSON value. A field name it does not know is an error, so a
-// typing mistake can never pass for a missing record.
+// typing mistake can never pass for a missing record. The records shared with the
+// claims engine are the exception: that program learns new fields, and one of them
+// must not stop a day's work here. Such a name is skipped, and the answer lists it.
 func Read(r io.Reader, into any) error {
-	d := json.NewDecoder(r)
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return fmt.Errorf("the input could not be read: %w", err)
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if err := d.Decode(into); err != nil {
 		if errors.Is(err, io.EOF) {
 			return errors.New("the input is empty")
 		}
-		return fmt.Errorf("the input could not be read: %w", err)
+		s, ok := into.(skipper)
+		if !ok || !strings.HasPrefix(err.Error(), "json: unknown field") {
+			return fmt.Errorf("the input could not be read: %w", err)
+		}
+		skipped := map[string]bool{}
+		if err := strange(raw, reflect.TypeOf(into).Elem(), "", false, skipped); err != nil {
+			return fmt.Errorf("the input could not be read: %w", err)
+		}
+		v := reflect.ValueOf(into).Elem()
+		v.Set(reflect.Zero(v.Type()))
+		d = json.NewDecoder(bytes.NewReader(raw))
+		if err := d.Decode(into); err != nil {
+			return fmt.Errorf("the input could not be read: %w", err)
+		}
+		s.skip(slices.Sorted(maps.Keys(skipped)))
 	}
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
 		return errors.New("the input has more than one JSON value")
+	}
+	return nil
+}
+
+// skipper is an input that holds records shared with the claims engine.
+type skipper interface{ skip(names []string) }
+
+var shared = []reflect.Type{reflect.TypeFor[Agency](), reflect.TypeFor[Trip](), reflect.TypeFor[Claim](), reflect.TypeFor[PriorClaim]()}
+
+// strange walks the JSON beside the type it is read into. It gathers the names
+// nobody here knows inside a shared record, and refuses one anywhere else.
+func strange(raw []byte, ty reflect.Type, path string, inShared bool, skipped map[string]bool) error {
+	for ty.Kind() == reflect.Pointer {
+		ty = ty.Elem()
+	}
+	if reflect.PointerTo(ty).Implements(reflect.TypeFor[json.Unmarshaler]()) {
+		return nil
+	}
+	switch ty.Kind() {
+	case reflect.Slice:
+		var list []json.RawMessage
+		if json.Unmarshal(raw, &list) != nil {
+			return nil // the wrong kind of value: the decoder itself says so better
+		}
+		for _, x := range list {
+			if err := strange(x, ty.Elem(), path, inShared, skipped); err != nil {
+				return err
+			}
+		}
+	case reflect.Struct:
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(raw, &fields) != nil {
+			return nil
+		}
+		inShared = inShared || slices.Contains(shared, ty)
+		known := map[string]reflect.Type{}
+		for i := range ty.NumField() {
+			name, _, _ := strings.Cut(ty.Field(i).Tag.Get("json"), ",")
+			known[strings.ToLower(name)] = ty.Field(i).Type
+		}
+		for name, x := range fields {
+			at := strings.TrimPrefix(path+"."+name, ".")
+			next, ok := known[strings.ToLower(name)]
+			if !ok && !inShared {
+				return fmt.Errorf("json: unknown field %q", name)
+			}
+			if !ok {
+				skipped[at] = true
+				continue
+			}
+			if err := strange(x, next, at, inShared, skipped); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

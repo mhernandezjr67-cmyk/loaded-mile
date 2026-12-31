@@ -352,6 +352,11 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return "biller", &reply{Action: "write_off", Words: "Forgiving half under the agency's help policy.", Fields: map[string]string{"cents": fmt.Sprint((owed + 1) / 2)}}, nil
 	case "patients dispute":
 		return say("biller", "answer", "We checked the bill against the chart. The amount is right.")
+	case "patients death":
+		if t.N%2 == 0 {
+			return "biller", &reply{Action: "bill_estate", Words: "Her son handles the estate.", Fields: map[string]string{"name": "Lee " + t.Person.Last, "street": "77 Example Way", "city": "Houston", "state": "tx", "zip": "77002"}}, nil
+		}
+		return say("biller", "write_off", "Nobody handles an estate, and nothing was left.")
 	case "patients insurance":
 		if asked < 60 {
 			return "", nil, nil // the claim is being worked
@@ -385,6 +390,11 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 			return "", nil, err
 		}
 		return say("biller", "mailed", "Signed it, added Medicare's notice, and mailed it.")
+	case "books insurance_unknown":
+		if len(t.Covers) == 0 {
+			return say("biller", "done", "The patient has no insurance.")
+		}
+		return "biller", &reply{Action: "new_card", Words: "The hospital's face sheet has it.", Fields: map[string]string{"payer_name": w.payerName(t), "member_id": t.Covers[0].Number}}, nil
 	case "books coverage_refused":
 		if t.CardWay == "no_number" {
 			_, r, err := say("biller", "new_card", "Called the patient and read the card together.")
@@ -411,6 +421,9 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 	case "books paper_to_confirm":
 		if t.Paper == "pcs_late" {
 			return say("biller", "attending_physician_signed", "Read the page. Dr. Oyelaran signed it and it says other transport was unsafe.")
+		}
+		if t.N%2 == 0 {
+			return say("biller", "someone_signed_for_patient", "Read the page. Her daughter signed it.")
 		}
 		return say("biller", "patient_signature_form", "Read the page. It is our signature form.")
 	case "books all_taken_back":
@@ -458,6 +471,15 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 	return "", nil, nil
 }
 
+func (w *World) payerName(t *Truth) string {
+	for _, x := range w.agency(t.Agency).Payers {
+		if x.OfficeAllyID == t.Covers[0].OA {
+			return x.Name
+		}
+	}
+	return ""
+}
+
 // fixClaim corrects what the chart left out, from what the crew says when asked.
 func (w *World) fixClaim(t *Truth, k work, asked int) (string, *reply, error) {
 	if asked > 4 {
@@ -470,6 +492,12 @@ func (w *World) fixClaim(t *Truth, k work, asked int) (string, *reply, error) {
 	fix := map[string]any{}
 	if strings.Contains(k.Why, "only a heading in the code book") {
 		fix["diagnoses"] = []string{"S79.912A"} // the crew remembers that it was the left one
+	}
+	if strings.Contains(k.Why, "miles_to_pickup") {
+		fix["mileage"] = map[string]any{"miles_to_pickup": json.Number("4.2")}
+	}
+	if strings.Contains(k.Why, "death_time") {
+		fix["patient"] = map[string]any{"death_date": t.Day, "death_time": "14:05"}
 	}
 	if strings.Contains(k.Why, "emergency condition code") {
 		fix["emergency_condition_code"] = "R07.9"

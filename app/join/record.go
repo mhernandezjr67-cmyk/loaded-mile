@@ -30,6 +30,7 @@ type Record struct {
 	Papers   []Paper         `json:"papers,omitempty"`
 	Coverage *parts.Coverage `json:"coverage,omitempty"`
 	Card     *newCard        `json:"card,omitempty"`    // the card as a person read it later
+	Cards    []*newCard      `json:"cards,omitempty"`   // cards of other insurances, read before that one
 	Rulings  []parts.Ruling  `json:"rulings,omitempty"` // for the coverage part, before it is asked again
 	Added    []parts.Cover   `json:"added,omitempty"`   // insurance the patient told us about later
 	Fixes    json.RawMessage `json:"fixes,omitempty"`   // a person's corrections, laid over the claims trip
@@ -189,14 +190,16 @@ func yes(b *bool) bool { return b != nil && *b }
 // Facts is the claims trip and what else billing needs, worked out from a record.
 type Facts struct {
 	engine.Trip
-	Phone   string
-	Words   string
-	Image   string
-	Review  []string
-	Inexact string // why the main diagnosis cannot go on a claim yet
-	NoRide  string
-	Unknown []string     // payers that are not on the agency's list
-	Late    []parts.Late // changes made after the crew finished the chart
+	Phone     string
+	Words     string
+	Image     string
+	Review    []string
+	PaysAlone bool   // the crew wrote that the patient has no insurance
+	Card      string // the insurance the chart names
+	Inexact   string // why the main diagnosis cannot go on a claim yet
+	NoRide    string
+	Unknown   []string     // payers that are not on the agency's list
+	Late      []parts.Late // changes made after the crew finished the chart
 }
 
 // facts joins chart, booking, papers and coverage, then lays a person's fixes over them.
@@ -209,7 +212,7 @@ func (tr *Trip) facts() (*Facts, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Image: c.Image, Review: c.Review, Inexact: c.Inexact, NoRide: c.NoRide, Late: append(c.Changes, r.Late...)}
+	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Image: c.Image, Review: c.Review, Inexact: c.Inexact, PaysAlone: c.Method == "self_pay" && c.PayerName == "", Card: c.PayerName, NoRide: c.NoRide, Late: append(c.Changes, r.Late...)}
 	t := &f.Trip
 	if b := r.Booking; b != nil {
 		if t.Necessity.Reason == "" {
@@ -236,6 +239,9 @@ func (tr *Trip) facts() (*Facts, error) {
 			}
 		case "signature":
 			t.Signature = &engine.Signature{Kind: "patient", SignerName: p.Facts["signer_name"], SignedDate: on, AuthorizesBilling: ptr(true), AssignsBenefits: ptr(a.FormAssigns), ReleasesInformation: ptr(a.FormReleases)}
+			if rel := p.Facts["relationship"]; rel != "" {
+				t.Signature.Kind, t.Signature.Relationship, t.Signature.WhyPatientCouldNot = "representative", rel, p.Facts["why"]
+			}
 		}
 	}
 	day := string(t.DateOfService)
@@ -246,7 +252,7 @@ func (tr *Trip) facts() (*Facts, error) {
 			continue
 		}
 		x := engine.Payer{Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: cv.MemberID, Active: ptr(true), FilingCode: p.FilingCode, GroupPlan: cv.GroupPlan,
-			QMBOnly: cv.QMBOnly, TexasRegulated: cv.TexasPlan, CoversThisInjury: cv.CoversInjury,
+			QMBOnly: cv.QMBOnly, TexasPlan: p.TexasPlan, TexasRegulated: cv.TexasPlan, CoversThisInjury: cv.CoversInjury,
 			Eligibility: &engine.Eligibility{CheckedDate: engine.Date(r.Coverage.CheckedOn), MemberID: cv.MemberID, LastName: cv.LastName, FirstName: cv.FirstName, BirthDate: engine.Date(cv.BirthDate), Sex: cv.Sex}}
 		if s := cv.Insured; s != nil && s.LastName != "" {
 			x.Subscriber = &s.Subscriber // the claims rules hold the payer's answer against the policy holder
@@ -273,6 +279,8 @@ func (tr *Trip) facts() (*Facts, error) {
 		}
 		t.Payers = append(t.Payers, x)
 	}
+	approvedInDispatch(t, r.Booking)
+
 	if s := r.Separate; s != nil && len(s.Trips) > 0 {
 		t.Answers = append(t.Answers, engine.Answer{Question: engine.SeparateTrips, TripIDs: s.Trips, Basis: s.Words, AnsweredBy: s.By, AnsweredOn: engine.Date(s.On)})
 	}
@@ -300,6 +308,30 @@ func (tr *Trip) facts() (*Facts, error) {
 	tr.ServiceDate = day
 	tr.Person = personKey(&t.Patient)
 	return f, nil
+}
+
+// approvedInDispatch takes over the approval that dispatch keeps for a whole
+// series of rides, when the coverage check shows none.
+func approvedInDispatch(t *engine.Trip, b *parts.Booking) {
+	if b == nil || str(b.AuthNumber) == "" || b.PayerName == nil {
+		return
+	}
+	for _, x := range t.Payers {
+		kind := map[string]string{engine.Medicare: "medicare_rsnat", engine.TexasMedicaid: "texas_medicaid"}[x.Kind]
+		if kind == "" {
+			kind = "plan"
+		}
+		if x.Name == *b.PayerName && !slices.ContainsFunc(t.Authorizations, func(z engine.Authorization) bool { return z.Kind == kind }) {
+			t.Authorizations = append(t.Authorizations, engine.Authorization{Kind: kind, Number: *b.AuthNumber, Decision: "approved", ValidFrom: engine.Date(str(b.AuthFrom)), ValidTo: engine.Date(str(b.AuthTo))})
+		}
+	}
+}
+
+func str(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // merge lays patch over base. A null removes a value.

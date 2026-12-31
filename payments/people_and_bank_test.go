@@ -3,6 +3,7 @@ package payments_test
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,4 +139,89 @@ func bigBook(t testing.TB, copies int) *payments.Input {
 		}
 	}
 	return out
+}
+
+// One deposit held three checks and the file of one never came. The bank line
+// names that check, so a person can ask for it.
+func TestTheCheckWithoutAFileIsNamed(t *testing.T) {
+	in, _ := scene(t, "patient-share", "second-payer")
+	o := run(t, in)
+	a, b := o.Payments[0], o.Payments[1]
+	in.Deposits = []payments.Deposit{{DepositID: "BOX1", AgencyID: a.AgencyID, Date: a.Date, AmountCents: a.PaymentCents + b.PaymentCents + 36863, Traces: []string{a.Trace, "LOST7", b.Trace}}}
+	in.AsOf = later(t, a.Date, 30)
+	o = run(t, in)
+	why := ""
+	for _, x := range o.Exceptions {
+		if x.Code == "bank_does_not_match" {
+			why += x.Why
+		}
+	}
+	if !strings.Contains(why, "$368.63 more") || !strings.Contains(why, "LOST7") {
+		t.Errorf("the lost check is not named: %q", why)
+	}
+	lost := 0
+	for _, x := range o.Missing {
+		if x.Kind == "deposit_without_file" {
+			lost++
+			if x.Reference != "LOST7" || x.AmountCents != 36863 || x.AgencyID != a.AgencyID {
+				t.Errorf("%+v", x)
+			}
+		}
+	}
+	if lost != 1 {
+		t.Errorf("%d missing files listed, want 1", lost)
+	}
+}
+
+// An appeal that is out is not given up because the last day to send one passed,
+// and not at all while money of that payer lies in the bank without its file.
+func TestAnAppealThatIsOutIsNotGivenUp(t *testing.T) {
+	in, c := scene(t, "necessity-appeal")
+	o := run(t, in)
+	letter := approval(o, c[0], "appeal")
+	if letter == nil {
+		t.Fatal("the sample changed: this needs an appeal")
+	}
+	sent := in.AsOf
+	o = next(t, in, o, payments.Decision{ApprovalID: letter.ApprovalID, Decision: "approve", Person: "D. Biller", Date: sent, AmountCents: letter.AmountCents})
+	in.State, in.Decisions = o.State, nil
+	in.Policy = &payments.Policy{UnderpaymentToleranceCents: 1, DepositWaitDays: 5, DisputeWaitDays: 60}
+	d := o.Denials[0]
+	for i := range in.Payers {
+		if in.Payers[i].PayerID == d.PayerID { // the last day was the day it went
+			for in.Payers[i].AppealDays = 1; later(t, d.Date, in.Payers[i].AppealDays) < sent; in.Payers[i].AppealDays++ {
+			}
+		}
+	}
+	for _, x := range []struct {
+		days       int
+		bank       int64
+		want, says string
+	}{
+		{30, 0, "appeal", ""},
+		{61, 0, "write_off_review", "no answer in 61 days"},
+		{61, 64772, "person_review", "$647.72"},
+	} {
+		in.AsOf, in.Deposits = later(t, sent, x.days), nil
+		if x.bank > 0 {
+			in.Deposits = []payments.Deposit{{DepositID: "WON", AgencyID: d.AgencyID, PayerID: d.PayerID, Date: later(t, sent, 40), AmountCents: x.bank, Trace: "NOFILE"}}
+		}
+		o := run(t, in)
+		got := o.Denials[0]
+		if got.Action != x.want || !strings.Contains(got.Why, x.says) {
+			t.Errorf("after %d days with %d in the bank: %s, %q", x.days, x.bank, got.Action, got.Why)
+		}
+		if off := approval(o, c[0], "write_off"); (off != nil) != (x.want == "write_off_review") {
+			t.Errorf("after %d days with %d in the bank: write-off %v", x.days, x.bank, off)
+		}
+	}
+}
+
+func later(t testing.TB, day string, n int) string {
+	t.Helper()
+	d, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.AddDate(0, 0, n).Format(time.DateOnly)
 }

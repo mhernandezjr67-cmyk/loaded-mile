@@ -49,13 +49,19 @@ type CheckIn struct {
 	// NeverLeft are claims that passed the last gate and then stayed here after all,
 	// because the file for them was never made. They may be checked again.
 	NeverLeft []Stayed `json:"never_left,omitempty"`
+
+	notUsed []string // names in the shared records that nobody here knows
 }
+
+func (c *CheckIn) skip(names []string) { c.notUsed = names }
 
 type CheckOut struct {
 	AsOf    Date          `json:"as_of"`
 	Counts  CheckCounts   `json:"counts"`
 	Results []ClaimResult `json:"results"`
 	Sources []Source      `json:"sources"`
+	// NotUsed names what came in the shared records and was not read here.
+	NotUsed []string `json:"not_used,omitempty"`
 }
 
 type CheckCounts struct {
@@ -406,7 +412,7 @@ func (b *Book) Check(in CheckIn) (CheckOut, error) {
 				Why string `json:"why"`
 			}{asOf, r.Why})
 		}
-		out := CheckOut{AsOf: asOf, Results: []ClaimResult{}}
+		out := CheckOut{AsOf: asOf, Results: []ClaimResult{}, NotUsed: in.notUsed}
 		batch, before := map[string][]*ClaimState{}, map[*ClaimState]bool{}
 		states := make([]*ClaimState, len(items))
 		inBatch := map[claimKey]bool{}
@@ -517,11 +523,16 @@ func (b *Book) Release(in ReleaseIn) (ReleaseOut, error) {
 type SendIn struct {
 	AsOf   Date    `json:"as_of,omitempty"`
 	Claims []Claim `json:"claims"`
+
+	notUsed []string
 }
+
+func (s *SendIn) skip(names []string) { s.notUsed = names }
 
 type SendOut struct {
 	AsOf    Date         `json:"as_of"`
 	Results []SendResult `json:"results"`
+	NotUsed []string     `json:"not_used,omitempty"`
 }
 
 type SendResult struct {
@@ -540,7 +551,7 @@ func (b *Book) Send(in SendIn) (SendOut, error) {
 		if len(in.Claims) == 0 {
 			return SendOut{}, errors.New("no claims were given")
 		}
-		out := SendOut{AsOf: b.day(in.AsOf), Results: []SendResult{}}
+		out := SendOut{AsOf: b.day(in.AsOf), Results: []SendResult{}, NotUsed: in.notUsed}
 		for _, c := range in.Claims {
 			r := SendResult{AgencyID: c.AgencyID, TripID: c.TripID, ClaimID: c.ClaimID, Why: []string{}}
 			var err error
@@ -628,7 +639,8 @@ func (b *Book) Finish(in FinishIn) (FinishOut, error) {
 }
 
 type HistoryOut struct {
-	Loaded int `json:"loaded"`
+	Loaded  int      `json:"loaded"`
+	NotUsed []string `json:"not_used,omitempty"`
 }
 
 // HistoryLoad files claims sent before this program was in use. They are not
@@ -656,7 +668,7 @@ func (b *Book) HistoryLoad(in CheckIn) (HistoryOut, error) {
 			c.File, c.Loaded = files[i], true
 			b.write(software, "old_claim_loaded", ids{agency: c.AgencyID, trip: c.TripID, claim: c.ClaimID}, c)
 		}
-		return HistoryOut{len(items)}, nil
+		return HistoryOut{len(items), in.notUsed}, nil
 	})
 }
 

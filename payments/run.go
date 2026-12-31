@@ -71,6 +71,10 @@ func (e *engine) bank() {
 		groups[k] = append(groups[k], r)
 		r.DepositID, r.MoreDeposits, r.DepositCents, r.BankOffByCents, r.MatchedBy, r.Status = "", nil, 0, 0, "", ""
 	}
+	known := map[string]bool{} // checks we have a file for, by agency and trace
+	for _, r := range e.st.Payments {
+		known[r.AgencyID+"|"+r.Trace] = true
+	}
 	used := map[string]bool{}
 	sum := func(k string) (n int64) {
 		for _, r := range groups[k] {
@@ -149,6 +153,15 @@ func (e *engine) bank() {
 		}
 		if len(ks) > 0 {
 			match(ks, d, "trace")
+			var lost []string
+			for _, n := range d.Traces {
+				if !known[d.AgencyID+"|"+n] {
+					lost = addOnce(lost, n)
+				}
+			}
+			if gap := groups[ks[0]][0].BankOffByCents; gap > 0 && len(lost) > 0 {
+				e.unread = append(e.unread, unread{d.AgencyID, groups[ks[0]][0].PayerID, d.DepositID, d.Date, strings.Join(lost, ", "), gap, len(lost)})
+			}
 		}
 	}
 	rivals := map[string]int{} // payments still open, by agency and amount
@@ -173,6 +186,15 @@ func (e *engine) bank() {
 			match([]string{k}, hit[0], "amount_and_date")
 		}
 	}
+	for i := range e.in.Deposits {
+		if d := &e.in.Deposits[i]; !used[d.DepositID] && d.AmountCents > 0 {
+			ref := d.Trace + strings.Join(d.Traces, ", ")
+			if ref == "" {
+				ref = d.DepositID
+			}
+			e.unread = append(e.unread, unread{d.AgencyID, d.PayerID, "", d.Date, ref, d.AmountCents, 0})
+		}
+	}
 	for _, r := range e.st.Payments {
 		k := strings.Join([]string{r.AgencyID, r.PayerID, r.Trace}, "|")
 		switch {
@@ -188,6 +210,14 @@ func (e *engine) bank() {
 			r.Status = "balanced"
 		}
 	}
+}
+
+// unread is money in the bank whose payment file never came. When the check
+// shares its deposit with others, deposit names it and checks counts the lost ones.
+type unread struct {
+	agency, payer, deposit, date, reference string
+	cents                                   int64
+	checks                                  int
 }
 
 // together adds up bank lines that carry one trace number. A bank corrects a
@@ -251,10 +281,24 @@ func (e *engine) report() {
 			if r.BankOffByCents < 0 {
 				x.Why = fmt.Sprintf("the bank received %s less than the payer's files say", dollars(-r.BankOffByCents))
 			}
+			for _, u := range e.unread {
+				if u.deposit != "" && u.deposit == r.DepositID && u.agency == r.AgencyID {
+					x.Why += fmt.Sprintf("; the deposit also holds check %s, and no payment file for it has come", u.reference)
+				}
+			}
 			e.flag(x)
 		}
 		if age := daysBetween(r.Date, e.in.AsOf); r.Status == "waiting_for_deposit" && age > e.in.Policy.DepositWaitDays {
 			e.out.Missing = append(e.out.Missing, MissingPayment{Kind: "file_without_deposit", AgencyID: r.AgencyID, PayerID: r.PayerID, Reference: r.Trace, AmountCents: r.PaymentCents, DaysOld: age, Why: "the payer sent a payment file and the bank shows no deposit"})
+		}
+	}
+	for _, u := range e.unread {
+		if age := daysBetween(u.date, e.in.AsOf); u.deposit != "" && age > e.in.Policy.DepositWaitDays {
+			why := "the bank received this check together with others, and its payment file never came; ask the payer for it"
+			if u.checks > 1 {
+				why = "the bank received these checks together with others, and their payment files never came; ask the payer for them"
+			}
+			e.out.Missing = append(e.out.Missing, MissingPayment{Kind: "deposit_without_file", AgencyID: u.agency, PayerID: u.payer, Reference: u.reference, AmountCents: u.cents, DaysOld: age, Why: why})
 		}
 	}
 	for _, d := range e.in.Deposits {

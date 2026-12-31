@@ -119,6 +119,38 @@ func (b *Service) AskWriteOff(ctx context.Context, agency, trip, staffID, name, 
 	return b.s.AskWriteOff(ctx, agency, trip, bill.Staff{ID: staffID, Name: name, Role: "biller"}, kind, cents, words)
 }
 
+// Balance is what the patient, or the estate, owes on one trip now.
+func (b *Service) Balance(ctx context.Context, agency, trip string) (cents int64, err error) {
+	err = b.s.In(ctx, agency, func(t *bill.Tx) error {
+		a, err := t.Account(trip)
+		if err == nil {
+			cents = a.Balance
+		}
+		return err
+	})
+	return
+}
+
+// Address is where a bill goes by mail.
+type Address struct{ Line1, Line2, City, State, Zip string }
+
+// BillEstate sends the bill of a patient who died to the person who handles the
+// estate. Family is never billed.
+func (b *Service) BillEstate(ctx context.Context, agency, trip, staffID, name, rep string, to Address) error {
+	return b.s.BillEstate(ctx, agency, trip, bill.Staff{ID: staffID, Name: name, Role: "biller"}, rep, bill.Address(to))
+}
+
+// Dismissed says that the court closed a bankruptcy case without a discharge.
+func (b *Service) Dismissed(ctx context.Context, agency, trip, staffID, name, words string) error {
+	return b.s.Dismissed(ctx, agency, trip, bill.Staff{ID: staffID, Name: name, Role: "biller"}, words)
+}
+
+// SetAddress saves where a patient lives now, for all of the person's bills. A
+// bill whose letter came back goes on.
+func (b *Service) SetAddress(ctx context.Context, agency, trip string, to Address) error {
+	return b.s.SetAddress(ctx, agency, trip, bill.Address(to), true)
+}
+
 func (b *Service) Decide(ctx context.Context, agency, approvalID, staffID, name string, approve bool, words string) error {
 	return b.s.Decide(ctx, agency, approvalID, bill.Staff{ID: staffID, Name: name, Role: "approver"}, approve, words)
 }

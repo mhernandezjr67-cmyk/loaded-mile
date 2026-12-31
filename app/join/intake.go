@@ -165,13 +165,39 @@ func (t *Tx) takePaper(p parts.Paper) error {
 	}
 	// The mailroom reads names, dates and whether someone signed. It cannot say
 	// who the signer is, or what a form it has no name for stands for. Billing
-	// rests on both, so a person who has looked at the page says it.
+	// rests on both, so a person who has looked at the page says it. Somebody in
+	// the mailroom who did look, and said who signed, need not be asked again.
 	signed := p.Signature != nil && p.Signature.Present == "yes"
+	if action := formAction(&p); action != "" && p.Signature.How == "person" && p.Reviewed != nil && p.Reviewed.By != "" {
+		if err := tr.confirmPaper(p.DocID, action, nil, p.Reviewed.By); err == nil {
+			tr.wake(t.Now)
+			return tr.save()
+		} else if _, ok := parts.IsRefused(err); !ok {
+			return err
+		}
+	}
 	q := ask{Code: "paper_to_read", Subject: "paper:" + p.DocID, Why: "A " + strings.ReplaceAll(p.Kind, "_", " ") + " came in the mail for this trip.", Body: map[string]any{"doc_id": p.DocID}}
 	switch {
 	case p.Kind == "pcs" && signed:
 		q.Code, q.Actions = "paper_to_confirm", []string{"attending_physician_signed", "allowed_staff_signed", "not_usable"}
 		q.Why = "A physician certification came, signed by " + signerName(p.Fact("signer_name")) + ". Who is that, and does the page say other transport was unsafe?"
+	case p.Kind == "signature_form" && signed:
+		q.Code, q.Actions = "paper_to_confirm", []string{"patient_signature_form", "someone_signed_for_patient", "not_usable"}
+		q.Why = "A signature form came. "
+		switch p.Signature.Who {
+		case "patient":
+			q.Why += "It looks as if the patient signed it. Is that so?"
+		case "representative":
+			q.Why += "It looks as if " + or(signerName(p.Fact("signer_name")), "somebody") + " signed for the patient"
+			if rel := p.Fact("signer_relationship"); rel != "" {
+				q.Why += " (" + rel + ")"
+			}
+			q.Why += ". Who is that, and why could the patient not sign?"
+		case "crew":
+			q.Why += "It looks as if only the crew signed it. That is not enough by itself. Did the patient or somebody for them sign?"
+		default:
+			q.Why += "Who signed it?"
+		}
 	case p.Kind == "other" && signed:
 		q.Code, q.Actions = "paper_to_confirm", []string{"patient_signature_form", "not_usable"}
 		q.Why = "A signed paper came that the mailroom has no name for. Is it the patient's signature form?"
@@ -180,6 +206,17 @@ func (t *Tx) takePaper(p parts.Paper) error {
 }
 
 var staffWhoMaySign = []string{"physician_assistant", "nurse_practitioner", "clinical_nurse_specialist", "registered_nurse", "licensed_practical_nurse", "social_worker", "case_manager", "discharge_planner"}
+
+// The people 42 CFR 424.36(b) lets sign for a patient who cannot, in the claims rules' words.
+var relationsWhoMaySign = []string{"legal_guardian", "benefits_payee", "arranges_care", "care_agency"}
+
+// formAction is what a signature form says about its signer, as a person would answer it.
+func formAction(p *parts.Paper) string {
+	if p.Kind != "signature_form" || p.Signature == nil || p.Signature.Present != "yes" {
+		return ""
+	}
+	return map[string]string{"patient": "patient_signature_form", "representative": "someone_signed_for_patient"}[p.Signature.Who]
+}
 
 // confirmPaper takes a paper into the trip in the words of the person who read it.
 func (tr *Trip) confirmPaper(docID, action string, fields map[string]string, who string) error {
@@ -205,9 +242,21 @@ func (tr *Trip) confirmPaper(docID, action string, fields map[string]string, who
 		}
 	case "patient_signature_form":
 		k.Kind = "signature"
-		if k.Facts["signer_name"] == "" {
+		if k.Facts["signer_name"] == "" || p.Kind == "signature_form" {
 			k.Facts["signer_name"] = signerName(p.Fact("patient_name"))
 		}
+	case "someone_signed_for_patient":
+		k.Kind = "signature"
+		said := or(strings.TrimSpace(fields["relationship"]), p.Fact("signer_relationship"))
+		rel := said
+		if !slices.Contains(relationsWhoMaySign, rel) {
+			rel = parts.Relation(said)
+		}
+		why, name := or(strings.TrimSpace(fields["why"]), p.Fact("why_patient_could_not_sign")), or(strings.TrimSpace(fields["signer_name"]), k.Facts["signer_name"])
+		if rel == "" || why == "" || name == "" {
+			return no("need_signer", "Say in \"fields\" who signed (\"signer_name\"), what they are to the patient (\"relationship\": %s, or a word like daughter), and why the patient could not sign (\"why\").", strings.Join(relationsWhoMaySign, ", "))
+		}
+		k.Facts["signer_name"], k.Facts["relationship"], k.Facts["why"] = name, rel, why
 	}
 	tr.Rec.Papers, tr.Rec.Changed = append(tr.Rec.Papers, k), true
 	return nil
@@ -252,11 +301,16 @@ func (tr *Trip) question(f *Facts) parts.CoverageQuestion {
 	if b := tr.Rec.Booking; b != nil && b.PayerName != nil && b.MemberID != "" && clean(b.MemberID) != clean(q.MemberID) {
 		q.OtherCards = append(q.OtherCards, parts.Card{PayerName: *b.PayerName, MemberID: b.MemberID}) // whoever booked the ride read another card
 	}
-	if c := tr.Rec.Card; c != nil {
-		if q.MemberID != "" && c.Another {
+	for i, c := range append(slices.Clone(tr.Rec.Cards), tr.Rec.Card) {
+		if c == nil {
+			continue
+		}
+		switch {
+		case c.PayerName+c.MemberID == "": // the card was right and the name was not
+		case q.MemberID != "" && (c.Another || i > 0 && c.PayerName != ""): // one insurance's card never takes the place of another's
 			q.OtherCards = append(q.OtherCards, c.Card)
-		} else {
-			q.PayerName, q.MemberID = c.PayerName, c.MemberID
+		default:
+			q.PayerName, q.MemberID = or(c.PayerName, q.PayerName), c.MemberID
 		}
 		q.LastName, q.FirstName, q.BirthDate = or(c.LastName, q.LastName), or(c.FirstName, q.FirstName), or(c.BirthDate, q.BirthDate)
 	}
@@ -281,7 +335,7 @@ func (tr *Trip) takeCard(who string, r Reply, problems []parts.CoverProblem) err
 		f[k] = strings.TrimSpace(v)
 	}
 	if tr.Stage == Preparing {
-		tr.Rec.Coverage = nil
+		tr.Rec.Coverage, tr.Rec.Changed = nil, true // the trip may have been looked at already
 	} else {
 		tr.Rec.AskCover = true
 	}
@@ -294,6 +348,10 @@ func (tr *Trip) takeCard(who string, r Reply, problems []parts.CoverProblem) err
 		if f["member_id"]+f["payer_name"]+f["last_name"]+f["first_name"]+f["birth_date"] == "" {
 			return no("need_card", "Give what the card says in \"fields\": payer_name and member_id, and the name or birth_date when the chart has them wrong.")
 		}
+		if old := tr.Rec.Card; old != nil {
+			tr.Rec.Cards = append(tr.Rec.Cards, old)
+		}
+		tr.Rec.Cards = slices.DeleteFunc(tr.Rec.Cards, func(c *newCard) bool { return c.PayerName == "" || strings.EqualFold(c.PayerName, f["payer_name"]) })
 		tr.Rec.Card = &newCard{Card: parts.Card{PayerName: f["payer_name"], MemberID: f["member_id"]}, Another: f["another"] == "yes", LastName: f["last_name"], FirstName: f["first_name"], BirthDate: f["birth_date"]}
 		return nil
 	}
@@ -324,7 +382,7 @@ func (a *App) coverQuestion(ctx context.Context, agency, trip string) (q *parts.
 		if err != nil {
 			return err
 		}
-		if f.Outcome == engine.Transported && f.Patient.LastName != "" && f.Patient.BirthDate != "" {
+		if parts.Rode(f.Outcome) && f.Patient.LastName != "" && f.Patient.BirthDate != "" {
 			x := tr.question(f)
 			q = &x
 		}
@@ -352,7 +410,7 @@ func (tr *Trip) prepare() error {
 	for _, id := range f.Unknown {
 		need = append(need, ask{Code: "unknown_payer", Subject: id, Why: "Payer " + id + " covers the patient but is not on the agency's payer list.", Actions: []string{"close"}})
 	}
-	if f.Outcome != engine.Transported {
+	if !parts.Rode(f.Outcome) {
 		if t.Agency.BillsNoTransport && f.NoRide != "" {
 			need = append(need, ask{Code: "no_transport", Subject: "outcome", Why: "Nobody was carried, and this agency bills some of those: " + f.NoRide + ".", Actions: []string{"close"}})
 		}
@@ -363,6 +421,13 @@ func (tr *Trip) prepare() error {
 		}
 		if twins {
 			fix = []string{"separate_trips", "fix", "close"}
+		}
+		if len(f.Payers) == 0 && why == "" && !f.PaysAlone && !slices.Contains(r.Asked, "insurance") {
+			named := "The chart names no insurance, and a search found none."
+			if f.Card != "" {
+				named = "The chart names " + f.Card + ", and the search found no insurance in force that day."
+			}
+			need = append(need, ask{Code: "insurance_unknown", Subject: "insurance", Why: named + " Before the patient gets a bill for all of it, ask the hospital for its face sheet, or ask the patient. Give the card you find, or answer done if there is none.", Actions: []string{"new_card", "done"}})
 		}
 		if why != "" {
 			need = append(need, ask{Code: "missing_facts", Subject: "facts", Why: why, Actions: fix})
@@ -386,7 +451,7 @@ func (tr *Trip) prepare() error {
 	}
 	r.Given++
 	r.GivenSum, r.CoreKnows = mark, tr.Person
-	if f.Outcome == engine.Transported {
+	if parts.Rode(f.Outcome) {
 		if r.GivenKey, err = tr.coreKey(f); err != nil {
 			return err
 		}
@@ -501,7 +566,7 @@ func (tr *Trip) forCore(f *Facts) ([]byte, error) {
 	if err := json.Unmarshal(mustJSON(f.Trip), &m); err != nil {
 		return nil, err
 	}
-	if f.Outcome != engine.Transported {
+	if !parts.Rode(f.Outcome) {
 		return json.Marshal(m)
 	}
 	patient := m["patient"].(map[string]any)
@@ -641,7 +706,9 @@ func (a *App) pullCore(ctx context.Context, agency string) (did int, err error) 
 }
 
 // nudge gives core the answers it stopped waiting for: once core has asked a
-// person about a silent payer, it no longer looks for the answer itself.
+// person about a silent payer, it no longer looks for the answer itself. Only the
+// claim core waits for counts: when the second payer is the silent one, the first
+// payer's answer is old news, and telling it again and again would never end.
 func (a *App) nudge(ctx context.Context, agency string) (did int, err error) {
 	tasks, err := a.Core.Tasks(ctx, agency, 100000)
 	if err != nil {
@@ -652,8 +719,10 @@ func (a *App) nudge(ctx context.Context, agency string) (did int, err error) {
 			continue
 		}
 		var raw []byte
+		filing := ""
 		if err := a.In(ctx, agency, func(t *Tx) error {
-			_, err := t.one("SELECT answer FROM filings WHERE agency_id=$1 AND trip_id=$2 AND status IN ('accepted','crossed_over','answered') ORDER BY cover DESC, attempt DESC LIMIT 1", []any{agency, k.TripID}, &raw)
+			_, err := t.one(`SELECT filing_id, CASE WHEN status IN ('accepted','crossed_over','answered') THEN answer END FROM filings
+				WHERE agency_id=$1 AND trip_id=$2 AND status NOT IN ('replaced','given_up') ORDER BY cover DESC, attempt DESC LIMIT 1`, []any{agency, k.TripID}, &filing, &raw)
 			return err
 		}); err != nil {
 			return did, err
@@ -661,9 +730,14 @@ func (a *App) nudge(ctx context.Context, agency string) (did int, err error) {
 		if len(raw) == 0 {
 			continue
 		}
+		key := agency + "|" + filing
+		if at, ok := a.told.Load(key); ok && a.Clock.Now().Sub(at.(time.Time)) < 24*time.Hour {
+			continue // core has it and still asks, so a person has to look
+		}
 		if err := a.Core.Tell(ctx, agency, raw); err != nil {
 			return did, fmt.Errorf("core: %w", err)
 		}
+		a.told.Store(key, a.Clock.Now())
 		did++
 	}
 	return did, nil

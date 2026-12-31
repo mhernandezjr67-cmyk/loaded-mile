@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -177,7 +178,7 @@ const password = "made-up-password"
 
 // Start opens the clearinghouse and the web address for coverage, bank and mail.
 func (w *World) Start() (err error) {
-	for _, oa := range []string{oaMedicare, oaMedicaid, oaAdvantage, oaCommercial, oaUnion, oaSupplement} { // so no payer is unknown for lack of members
+	for _, oa := range []string{oaMedicare, oaMedicaid, oaAdvantage, oaCommercial, oaUnion, oaSupplement, oaStar} { // so no payer is unknown for lack of members
 		w.house.Members = append(w.house.Members, pretend.Member{PayerID: oa, MemberID: "NOBODY" + oa, LastName: "Nobody", FirstName: "No", BirthDate: "1900-01-01", Sex: "U"})
 	}
 	if w.clearing, err = pretend.Start(filepath.Join(w.Dir, "clearinghouse"), "loadedmile", password, w.house); err != nil {
@@ -646,6 +647,13 @@ func (w *World) chart(t *Truth) []chart.Event {
 		v = append(v, "transport/contact", "4227001", "transport/evaluation", "4228003", "transport/crew_outcome", "4229013", "transport/outcome", "4230009")
 		return s.set(v...).set("signatures/ffff01/signer", "4512015", "signatures/ffff01/status", "4515031", "signatures/ffff01/last_name", p.Last, "signatures/ffff01/first_name", p.First, "signatures/ffff01/time", when(16), "signatures/ffff01/reasons", []string{"4513009", "4513021"}, "signatures/ffff01/strokes", scrawl(t.N)).close()
 	}
+	if t.Died { // the crew tried, and nobody could be loaded
+		v = append(v, "transport/contact", "4227001", "transport/evaluation", "4228001", "transport/crew_outcome", "4229001", "transport/outcome", "4230013", "transport/final_acuity", "4219009", "mileage/odo_scene", 40104.5)
+		if t.N%2 == 0 { // the other crews forgot the reading at the start
+			v = append(v, "mileage/odo_start", 40100.3)
+		}
+		return s.set(v...).close()
+	}
 	reasons := []string{"4220001"}
 	v = append(v, "transport/contact", "4227001", "transport/evaluation", "4228001", "transport/crew_outcome", "4229001", "transport/outcome", "4230001",
 		"transport/destination_type", types[t.To.Kind][1], "transport/destination_name", t.To.Name, "transport/destination_address", t.To.Address.Street, "transport/destination_city", "Houston", "transport/destination_state", "TX", "transport/destination_zip", t.To.Address.Zip, "transport/destination_county", "48201", "transport/destination_reason", reasons,
@@ -683,8 +691,21 @@ func (w *World) paper(t *Truth, kind string) {
 		signed = t.Day
 		facts = append(facts, map[string]any{"name": "signer_name", "value": "Oyelaran, Lola"}, map[string]any{"name": "signature_date", "value": signed})
 	}
+	sign := map[string]any{"present": "yes", "how": "ink", "signed_on": signed}
+	var seen any
+	if kind == "signature_form" {
+		sign["who"] = "patient"
+		if t.N%2 == 0 { // a daughter signed, and says so on the form
+			sign["who"] = "representative"
+			facts = append(facts, map[string]any{"name": "signer_name", "value": t.Person.Last + ", Ann"}, map[string]any{"name": "signer_relationship", "value": "Daughter"},
+				map[string]any{"name": "why_patient_could_not_sign", "value": "Too weak to hold a pen"})
+		}
+		if t.N%3 == 0 { // the ink was faint, and somebody in the mailroom looked
+			sign["how"], seen = "person", map[string]any{"by": "Pat Reader", "at": w.now.Format(time.RFC3339), "changes": []any{}}
+		}
+	}
 	d := map[string]any{"schema": "loadedmile.mailroom.document/1", "doc_id": "d-" + h + "-1", "status": "clear", "kind": kind, "source": map[string]any{"channel": "fax", "received_on": w.today()},
-		"match": map[string]any{"status": "trip", "agency_id": t.Agency, "trip_id": t.TripID}, "facts": facts, "signature": map[string]any{"present": "yes", "how": "ink", "signed_on": signed}}
+		"match": map[string]any{"status": "trip", "agency_id": t.Agency, "trip_id": t.TripID}, "facts": facts, "signature": sign, "reviewed": seen}
 	raw, _ := json.Marshal(d)
 	path := filepath.Join(w.Dir, "mail", "clear", "d-"+h+"-1.json")
 	if err := os.WriteFile(path+".tmp", raw, 0o600); err == nil {
@@ -717,6 +738,9 @@ func (w *World) eligibility(r *http.Request) (any, error) {
 		}
 		return out, nil
 	}
+	if len(t.Covers) == 0 {
+		return out, nil
+	}
 	id := "prb-" + t.TripID
 	switch {
 	case t.CardWay == "no_number" && q.MemberID != t.Covers[0].Number:
@@ -724,11 +748,18 @@ func (w *World) eligibility(r *http.Request) (any, error) {
 	case t.CardWay == "never_had" && !w.ruled[id]:
 		return nil, &cardTrouble{parts.CoverProblem{ProblemID: id, Code: "unclear", Why: "The patient is over 65 and Medicare does not know them. Ask whether they ever signed up"}}
 	}
+	if first := t.first(); !t.Said && q.MemberID != t.Covers[0].Number && slices.Contains([]string{oaCommercial, oaUnion, oaAdvantage}, first) {
+		return out, nil // nobody can look up a plan without its card
+	}
 	for _, p := range t.Covers {
 		if p.Ended && t.decided[p.OA] > 0 {
 			continue
 		}
-		out.Covers = append(out.Covers, w.cover(t, p))
+		c := w.cover(t, p)
+		if p.Name != "" && q.LastName == p.Name { // asked with the right name, the payer knows it
+			c.LastName = p.Name
+		}
+		out.Covers = append(out.Covers, c)
 	}
 	return out, nil
 }

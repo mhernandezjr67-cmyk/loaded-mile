@@ -192,6 +192,7 @@ type chartDoc struct {
 		PickupState string   `json:"pickup_state"`
 		DestType    *coded   `json:"destination_type"`
 		DestName    string   `json:"destination_name"`
+		FinalAcuity *coded   `json:"final_acuity"`
 		DestAddr    string   `json:"destination_address"`
 		DestZip     string   `json:"destination_zip"`
 		DestCity    string   `json:"destination_city"`
@@ -211,6 +212,7 @@ type chartDoc struct {
 		CareLevel   *coded   `json:"care_level"`
 	} `json:"transport"`
 	Mileage struct {
+		Start       *float64 `json:"odo_start"`
 		Scene       *float64 `json:"odo_scene"`
 		Destination *float64 `json:"odo_destination"`
 		TripMeter   *float64 `json:"trip_meter"`
@@ -325,6 +327,27 @@ var relations = map[string]string{"4514019": "legal_guardian", "4514039": "arran
 	"4514045": "arranges_care", "4514003": "arranges_care", "4514001": "arranges_care", "4514049": "arranges_care", // sister, brother, aunt, uncle
 	"4514015": "arranges_care", "4514017": "arranges_care", "4514041": "arranges_care"} // grandfather, grandmother, other relative
 
+// Relation turns what a form says about its signer into the claims rules' word.
+// The same people count as on the crew's tablet: a guardian, someone with power of
+// attorney, or a relative. A friend, a neighbor or a nurse is for a person to judge.
+func Relation(said string) string {
+	s := strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(said, "-", " ")), " "))
+	switch {
+	case strings.Contains(s, "guardian") || strings.Contains(s, "conservator"):
+		return "legal_guardian"
+	case s == "poa" || strings.Contains(s, "power of attorney"):
+		return "arranges_care"
+	}
+	for _, w := range strings.Fields(s) {
+		for _, kin := range []string{"daughter", "son", "mother", "father", "parent", "child", "wife", "husband", "spouse", "partner", "brother", "sister", "sibling", "aunt", "uncle", "niece", "nephew", "cousin"} {
+			if w == kin || w == "grand"+kin || w == "step"+kin {
+				return "arranges_care"
+			}
+		}
+	}
+	return ""
+}
+
 // couldNot holds the reasons on the patient's own signature line that mean the
 // patient was not able to sign. Medicare lets others sign only for that (42 CFR
 // 424.36(b)). A refusal, a broken tablet or a language barrier is not one.
@@ -422,9 +445,16 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 	t.PickupTime, t.DropoffTime = clockTime(d.Times.LeftScene), clockTime(d.Times.AtDestination)
 	t.Vehicle = "ground"
 	tr := &d.Transport
+	carried, dead := tr.Outcome.is("4230001", "4230003"), tr.FinalAcuity.is("4219007", "4219009")
 	switch {
-	case tr.Outcome.is("4230001", "4230003"):
+	case carried && dead:
+		t.Outcome = engine.DiedAfterLoading
+	case carried:
 		t.Outcome = engine.Transported
+	case tr.FinalAcuity.is("4219009") && !tr.Contact.is("4227003", "4227005", "4227007", "4227009"):
+		// The crew fought for this patient and nobody could be loaded. That call is
+		// billed, at the basic rate, and it is not the same as a call with nobody.
+		t.Outcome = engine.DiedBeforeLoading
 	case tr.Outcome.is("4230009"):
 		t.Outcome, out.NoRide = engine.NoTransport, "the patient refused transport"
 	case tr.Contact.is("4227003", "4227005", "4227007", "4227009"):
@@ -434,7 +464,11 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 	}
 	p := &d.Patient
 	home := engine.Address{Street: p.Address, City: p.City, State: p.State, Zip: p.Zip}
-	t.Patient = engine.Patient{LastName: p.Last, FirstName: p.First, MiddleName: p.Middle, BirthDate: engine.Date(p.Birth), Address: home}
+	died := engine.Date("")
+	if dead {
+		died = engine.Date(d.ServiceDate)
+	}
+	t.Patient = engine.Patient{DeathDate: died, LastName: p.Last, FirstName: p.First, MiddleName: p.Middle, BirthDate: engine.Date(p.Birth), Address: home}
 	switch {
 	case p.Sex.is("9919001"):
 		t.Patient.Sex = "F"
@@ -448,6 +482,8 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 	}
 	if tr.Patients != nil {
 		t.PatientsOnBoard = int(*tr.Patients)
+	} else if t.Outcome == engine.DiedBeforeLoading {
+		t.PatientsOnBoard = 1 // nobody was carried, so the tablet does not ask; the chart is about this one
 	}
 	if s := d.Trip.ServiceType; s != nil {
 		out.Emergency = s.is("2205001", "2205003", "2205009")
@@ -565,6 +601,10 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 		t.Patient.UnderPhysicianCare = ptr(true)
 	}
 	t.Mileage = engine.Mileage{OdometerAtPickup: quantity(d.Mileage.Scene), OdometerAtDestination: quantity(d.Mileage.Destination), Charted: quantity(d.LoadedMiles)}
+	if a, b := d.Mileage.Start, d.Mileage.Scene; t.Outcome == engine.DiedBeforeLoading && a != nil && b != nil && *b > *a {
+		to := math.Round((*b-*a)*10) / 10 // Texas Medicaid pays the miles to the pickup when the patient died there
+		t.Mileage.ToPickup = quantity(&to)
+	}
 	n := &t.Necessity
 	why, unable := []string{}, false
 	for _, v := range d.Vitals {

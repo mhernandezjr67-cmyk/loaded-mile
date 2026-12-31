@@ -55,6 +55,7 @@ type Truth struct {
 	Payer, Patient  string // what the payer and the patient will do
 	Second          string // what a second payer will do
 	DepositTrouble  string
+	Died            bool    // after the crew came and before anybody could be loaded
 	ChartLate       int     // days until the crew hands in the chart
 	CardWay         string  // what stops the first coverage check
 	Said            bool    // the crew wrote the insurance down
@@ -128,6 +129,9 @@ func policy(r *rand.Rand, oa string) Policy {
 	}
 	n := r.IntN(100000000)
 	if oa == oaMedicaid { // nine digits, and the first is 1 to 7
+		if n%3 == 0 { // the same kind of number, and a health plan that takes the claim
+			oa = oaStar
+		}
 		return Policy{OA: oa, Number: fmt.Sprintf("%d%08d", 1+n%7, n)}
 	}
 	return Policy{OA: oa, Number: fmt.Sprintf("T%s%08d", oa[4:], n)}
@@ -141,7 +145,9 @@ func covers(r *rand.Rand) (list []Policy, old bool) {
 	case x < 43:
 		return []Policy{policy(r, oaMedicare), policy(r, oaSupplement)}, true
 	case x < 50:
-		return []Policy{policy(r, oaMedicare), policy(r, oaMedicaid)}, true
+		second := policy(r, oaMedicaid)
+		second.OA = oaMedicaid
+		return []Policy{policy(r, oaMedicare), second}, true
 	case x < 61:
 		return []Policy{policy(r, oaAdvantage)}, true
 	case x < 71:
@@ -249,7 +255,7 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 			}
 		}
 		if len(t.Covers) > 1 {
-			t.Second = weighted(r, []choice{{"itself", 650}, {"silent", 5}, {"deny", 10}})
+			t.Second = weighted(r, []choice{{"itself", 650}, {"silent", 25}, {"deny", 10}})
 		}
 		if t.Kind != "refusal" && t.Paper == "" { // these follow the trip's number, so they change nothing else that is drawn
 			relatives := []string{"4514051", "4514021", "4514005", "4514047", "4514045", "4514003", "4514027", "4514017", "4514041", "4514019"}
@@ -278,7 +284,8 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 		date := day.Format(time.DateOnly)
 		made := 0
 		// Standing rides: three round trips a week for each dialysis patient.
-		if len(riders) < 3+d/9 {
+		// In a small season they would crowd out every other kind of trip.
+		if len(riders) < min(3+d/9, 1+perDay/4) {
 			g := &w.Set.Agencies[r.IntN(len(w.Set.Agencies))]
 			c := []Policy{policy(r, pick(r, []string{oaMedicare, oaMedicaid, oaUnion, oaMedicaid}))}
 			who := w.person(r, 50000+len(riders), c[0].OA == oaMedicare)
@@ -315,7 +322,7 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 			who := w.person(r, len(w.Trips), old)
 			t := &Truth{Agency: g.AgencyID, Day: date, Person: who, Covers: c, Miles: 21 + r.IntN(240), Said: r.IntN(12) > 0}
 			home := parts.Place{Kind: "residence", Name: "Residence", Address: engine.Address{Street: who.Street, City: "Houston", State: "TX", Zip: who.Zip}}
-			medicaidOnly := len(c) > 0 && c[0].OA == oaMedicaid
+			medicaidOnly := len(c) > 0 && (c[0].OA == oaMedicaid || c[0].OA == oaStar)
 			if medicaidOnly {
 				t.Miles = t.Miles/10*10 + 10 // Texas Medicaid pays whole miles only
 			}
@@ -332,6 +339,9 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 				if k := len(w.Trips) % 11; t.Kind == "emergency" && k < 3 { // what crews really choose, and no payer takes
 					t.Dx = []string{"S79.91", "J96.9", "T07"}[k]
 					t.Side = []string{"left", "right", ""}[len(w.Trips)/11%3]
+				}
+				if len(w.Trips)%12 == 7 && len(c) == 1 && (c[0].OA == oaMedicare || c[0].OA == oaMedicaid) {
+					t.Died, t.Dx, t.Side = true, "I46.9", ""
 				}
 			default:
 				t.Kind, t.From, t.To, t.SNF = "discharge", place(g, "hospital"), place(g, "skilled_nursing"), false

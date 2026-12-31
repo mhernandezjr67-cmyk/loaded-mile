@@ -234,8 +234,20 @@ func (e *engine) decide(s *claimState, d *denialWork) {
 		return
 	}
 	if d.RespondBy != "" && d.RespondBy < e.in.AsOf {
-		set("write_off_review", "the last day to appeal was "+d.RespondBy)
-		return
+		x := e.appealAction(d.DenialID)
+		if x == nil || x.Status != "approved" {
+			set("write_off_review", "the last day to appeal was "+d.RespondBy)
+			return
+		}
+		// The appeal is out. Its answer may be on the way, or its money in the bank.
+		if u := e.unreadSince(d.AgencyID, d.PayerID, x.DecidedOn); u != nil {
+			set("person_review", fmt.Sprintf("an appeal was approved on %s, and %s from this payer is in the bank with no payment file (%s); get that file before giving anything up", x.DecidedOn, dollars(u.cents), u.reference))
+			return
+		}
+		if days := e.in.Policy.DisputeWaitDays; e.in.AsOf >= addDays(x.DecidedOn, days) {
+			set("write_off_review", fmt.Sprintf("the appeal approved on %s has had no answer in %d days, and the last day to appeal was %s; call %s first", x.DecidedOn, daysBetween(x.DecidedOn, e.in.AsOf), d.RespondBy, p.Name))
+			return
+		}
 	}
 	a := Appeal{AgencyID: d.AgencyID, ClaimID: d.ClaimID, PayerID: d.PayerID, Subject: d.DenialID, Cause: d.Cause, AmountCents: d.AmountCents, Evidence: ev, MissingEvidence: missing, SendBy: d.RespondBy}
 	if len(missing) > 0 {
@@ -244,6 +256,17 @@ func (e *engine) decide(s *claimState, d *denialWork) {
 		set("appeal", argument)
 	}
 	e.appeal(s, a, d.no, fmt.Sprintf("your denial dated %s (%s)", d.Date, strings.Join(append(append([]string{}, d.Codes...), d.Remarks...), ", ")), argument)
+}
+
+// unreadSince finds money of a payer that reached the bank after a day, and that
+// no payment file explains.
+func (e *engine) unreadSince(agency, payer, day string) *unread {
+	for i := range e.unread {
+		if u := &e.unread[i]; u.agency == agency && u.payer == payer && u.date >= day {
+			return u
+		}
+	}
+	return nil
 }
 
 func (e *engine) appealAction(subject string) *Action { return e.action(subject, "appeal") }

@@ -113,7 +113,11 @@ func SeedDispatch(ctx context.Context, s *dispatch.Service, set *Setup, from tim
 				if kind == "" {
 					kind = "commercial"
 				}
-				do("INSERT INTO payers VALUES ($1,$2,$3,$4,'never')", "PAY-"+id+"-"+p.PayerID, id, p.Name, kind)
+				rule := "never" // dispatch then warns when a planned ride has no approval on file
+				if p.AuthNonEmergency != nil && *p.AuthNonEmergency {
+					rule = "non_emergency"
+				}
+				do("INSERT INTO payers VALUES ($1,$2,$3,$4,$5)", "PAY-"+id+"-"+p.PayerID, id, p.Name, kind, rule)
 			}
 			do("INSERT INTO payers VALUES ($1,$2,'Self pay','self_pay','never')", "PAY-"+id+"-SELF", id)
 			return err

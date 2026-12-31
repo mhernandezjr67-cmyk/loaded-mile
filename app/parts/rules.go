@@ -70,7 +70,7 @@ func RulebookPayer(kind string) string {
 }
 
 func (r *Rulebook) Look(a *Agency, t *engine.Trip, c *engine.Claim) (*Opinion, error) {
-	if p := a.PayerByOA(c.Payer.OfficeAllyID); p != nil && p.MedicareBps > 0 && t.Outcome == engine.Transported {
+	if p := a.PayerByOA(c.Payer.OfficeAllyID); p != nil && p.MedicareBps > 0 && (t.Outcome == engine.Transported || t.Outcome == engine.DiedAfterLoading) {
 		// The plan has rules of its own. Only the price is Medicare's.
 		o, err := r.look(a, t, c, engine.Medicare)
 		if err != nil {
@@ -86,7 +86,7 @@ func (r *Rulebook) Look(a *Agency, t *engine.Trip, c *engine.Claim) (*Opinion, e
 		return out, nil
 	}
 	payer := RulebookPayer(c.Payer.Kind)
-	if payer == "" || t.Outcome != engine.Transported {
+	if payer == "" || t.Outcome != engine.Transported && t.Outcome != engine.DiedAfterLoading {
 		return &Opinion{Status: "not_covered"}, nil
 	}
 	return r.look(a, t, c, payer)
