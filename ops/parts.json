@@ -18,9 +18,6 @@
       {"package": "cmd/core", "setup": ["migrate"], "args": ["serve"], "env": {"HOUSE_URL": "{url:core-pretend-payers}", "PATIENTS_URL": ""}, "health": "/v1/health"}
     ]
   },
-  "coverage": {
-    "processes": [{"package": "cmd/coverage", "health": "/healthz"}]
-  },
   "gateway": {
     "processes": [{"package": ".", "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
   },
