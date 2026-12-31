@@ -147,17 +147,36 @@ type staleKey struct{}
 type promptConn struct {
 	net.Conn
 	stale time.Time
+	begun bool // something has left; only the transport's one writer touches this
 }
 
-var errStale = errors.New("too late to send")
+// errStale means that nothing has left. errCutOff means that a part has, and the
+// clearinghouse may have all it needs: a freeze between the last byte of a claim
+// and the end mark once billed a trip twice. Then we do not know, and must ask.
+var (
+	errStale  = errors.New("too late to send")
+	errCutOff = errors.New("stopped in the middle of sending")
+)
 
-func (c promptConn) Write(b []byte) (int, error) {
+func (c *promptConn) Write(b []byte) (int, error) {
 	// Round(0) compares wall clocks, which keep going while a machine sleeps.
-	if now := time.Now(); now.After(c.stale) || now.Round(0).After(c.stale.Round(0)) {
+	if now := sendClock(); now.After(c.stale) || now.Round(0).After(c.stale.Round(0)) {
+		if c.begun {
+			return 0, errCutOff
+		}
 		return 0, errStale
 	}
-	return c.Conn.Write(b)
+	c.begun = true
+	n, err := c.Conn.Write(b)
+	afterWrite()
+	return n, err
 }
+
+// Tests only: a freeze between two writes.
+var (
+	sendClock  = time.Now
+	afterWrite = func() {}
+)
 
 func promptClient() *http.Client {
 	var d net.Dialer
@@ -167,7 +186,7 @@ func promptClient() *http.Client {
 			return nil, err
 		}
 		stale, _ := ctx.Value(staleKey{}).(time.Time)
-		return promptConn{c, stale}, nil
+		return &promptConn{Conn: c, stale: stale}, nil
 	}}}
 }
 
@@ -191,18 +210,20 @@ func NewRemote(house, patients string, keys map[string]string) (*Remote, error) 
 
 func (r *Remote) call(ctx context.Context, method, addr, key string, in, out any) error {
 	var body io.Reader
+	size := int64(0)
 	if in != nil {
 		j, err := json.Marshal(in)
 		if err != nil {
 			return NotSent{err}
 		}
 		// A plain reader, so Go never sends the request a second time by itself.
-		body = io.MultiReader(bytes.NewReader(j))
+		body, size = io.MultiReader(bytes.NewReader(j)), int64(len(j))
 	}
 	req, err := http.NewRequestWithContext(ctx, method, addr, body)
 	if err != nil {
 		return NotSent{err}
 	}
+	req.ContentLength = size // known, so it leaves in one piece, with no end mark to follow
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}

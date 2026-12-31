@@ -59,9 +59,10 @@ Run again the same evening after the coding rules below were added, with `-freez
 
 Run twice more on 2026-12-31. After the speed work below, which changed how the worker picks its next trip: 556 freezes, 320 kills, 19 database crashes, 8,805 claims expected and accepted, 0 billed twice. Then with 144 patients who send in another insurance card while a claim is still out, some of whom take it back: 497 freezes, 284 kills, 18 database crashes, 8,916 claims expected and accepted, 0 billed twice, and every one of the 144 handled. Then with 206 claims that Medicare passes on to a supplement by itself: 519 freezes, 296 kills, 18 database crashes, 8,929 claims expected and accepted, 0 billed twice, and none of the 206 sent again.
 
-This test found two real faults, both fixed, each now with its own small test:
+This test found three real faults, all fixed, each now with its own small test:
 
 - **A trip billed twice.** An earlier 10,000-trip run passed and the next one billed one trip twice. A worker had frozen in the instant between saving "sending" and sending, and its time limit had not started yet. With that fix undone, the many-freezes run bills a trip twice again and fails.
+- **A trip billed twice, again.** After several clean runs of 10,000 trips, one more run billed one trip twice. A claim left in three pieces, the last only an end mark. A worker froze after the second piece. The clearinghouse had the whole claim and took it. The worker woke too late to send the end mark, wrote down "nothing was sent", and the claim went out again. Now a send that stops after any part has left counts as unknown, and core asks before it does anything else. A claim also leaves in one piece.
 - **A payer blamed for our outage.** Days when a payer could not be reached counted toward the 14-day wait for an authorization, so trips went to a person too early.
 
 One clean run is not proof. Run it with `-freezers 20` after any change to the worker.
@@ -78,6 +79,7 @@ Ten agencies with 1,060,000 trips, on a small two-processor machine. One agency 
 | Trip page / audit log, for everyone or one person | 1 ms / under 1 ms |
 | Taking 800 new trips, 8 at a time | 0.9 s |
 | All 800 worked through and their claims sent, 4 at a time | about 7 s |
+| 300 new trips at one agency, next to 1,000 quiet agencies | 1.9 s (was 48 s) |
 | The worker's next trip, with 60,000 stuck behind a service that is down | 0.6 ms (was 109 ms) |
 
 To measure again, on the database a crash test left behind: `DATABASE_URL=... go run ./speedtest -copies 15 -others 9`.
@@ -143,7 +145,7 @@ Medicare takes appeals for [120 days after its notice arrives](https://www.ecfr.
 1. **One claim.** The database allows one original claim per trip per payer, and one replacement per claim. A claim cannot be changed after it is made.
 2. **Written down first.** Before anything is sent, a row saying "sending" is saved. While that row is open or accepted, the database refuses another.
 3. **Ask, never guess.** If the answer is lost or the worker dies, the next worker asks the clearinghouse whether that send arrived. It sends again only when the clearinghouse says no **and** says it has finished everything received up to well past our time limit.
-4. **No late sends.** Each send has a time limit, and the clock starts before "sending" is saved. A worker that freezes and wakes up checks the clock at the moment it writes to the line, and does not send if its time is over.
+4. **No late sends.** Each send has a time limit, and the clock starts before "sending" is saved. A worker that freezes and wakes up checks the clock at the moment it writes to the line, and does not send if its time is over. If a part had already left, that is an unclear send, and rule 3 applies.
 5. **One ride, one trip.** A second trip for the same patient, day and pickup goes to a person.
 
 What this rests on: the clearinghouse must be able to say whether a send arrived and how far it has caught up. The pretend one can. **Before connecting a real one, confirm that it can too.** If it cannot, an unclear send must go to a person. Also ask it to refuse a second claim with the same claim number: a worker that froze between looking at the clock and writing to the line, a few millionths of a second, could still send late, and only the receiver can close that gap.

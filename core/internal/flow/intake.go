@@ -130,6 +130,7 @@ func (t *Tx) once(messageID string, raw []byte, f func() (any, error)) (json.Raw
 // later rule needs may be missing: QA finds them. Only what is needed to know
 // which trip this is must be right.
 func (s *Service) TakeTrip(ctx context.Context, agencyID string, raw []byte) (out json.RawMessage, err error) {
+	defer s.rest.end(agencyID) // there is work now
 	var in struct {
 		MessageID string          `json:"message_id"`
 		Trip      json.RawMessage `json:"trip"`
@@ -301,6 +302,7 @@ func sameJSON(a, b json.RawMessage) bool {
 // TakeAnswer accepts a payer's decision that someone else read, such as the
 // payments folder.
 func (s *Service) TakeAnswer(ctx context.Context, agencyID string, raw []byte) (out json.RawMessage, err error) {
+	defer s.rest.end(agencyID) // there is work now
 	var a ClaimAnswer
 	if err := Strict(raw, &a); err != nil {
 		return nil, err

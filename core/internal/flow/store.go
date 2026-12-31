@@ -50,6 +50,7 @@ type Service struct {
 	Out  Partners         // outside services
 	Tune Tune
 	down breaker
+	rest rests
 }
 
 // Tune holds the real-time limits that crash safety rests on.

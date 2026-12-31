@@ -16,3 +16,15 @@ func (s *Service) ForgetOutages() {
 	s.down.until = map[string]time.Time{}
 	s.down.mu.Unlock()
 }
+
+// FreezeAfterWrite makes it look as if a sending worker froze right after n
+// pieces of a request had left. When a real one wakes, its next write and its time
+// limit race each other; here the write comes first. The result must be put back.
+func FreezeAfterWrite(n int, d time.Duration) (undo func()) {
+	afterWrite = func() {
+		if n--; n == 0 {
+			sendClock = func() time.Time { return time.Now().Add(d) }
+		}
+	}
+	return func() { afterWrite, sendClock = func() {}, time.Now }
+}

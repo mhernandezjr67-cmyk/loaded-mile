@@ -108,12 +108,18 @@ func (s *Service) pass(ctx context.Context, turn *int) (did int, err error) {
 	for range ids {
 		id := ids[*turn%len(ids)]
 		*turn++
+		if s.rest.resting(id) {
+			continue
+		}
 		worked, err := s.Step(ctx, id)
 		if err != nil {
 			return did, err
 		}
 		if worked {
 			did++
+			s.rest.end(id)
+		} else {
+			s.rest.begin(id)
 		}
 	}
 	return did, nil

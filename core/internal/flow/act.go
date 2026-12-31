@@ -125,6 +125,7 @@ func ParseCents(s string) (int64, bool) {
 // Act carries out what a person decided about a waiting trip, and puts the
 // trip back to work.
 func (s *Service) Act(ctx context.Context, agencyID, trip string, who User, action string, f Form) error {
+	defer s.rest.end(agencyID)
 	return s.In(ctx, agencyID, func(t *Tx) error {
 		tr, err := t.Trip(trip)
 		if err != nil {
