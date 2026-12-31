@@ -197,7 +197,7 @@ func (p *payers) policies(q string) ([]pretend.Policy, error) {
 // parent is whose policy it is, when the patient is a child on it.
 func (p *payers) parent(number string) *world.Person {
 	for _, t := range p.w.Trips {
-		if t.Holder != nil && len(t.Covers) > 0 && clean(t.Covers[0].Number) == clean(number) {
+		if t.Holder != nil && len(t.Covers) > 0 && (clean(t.Covers[0].Number) == clean(number) || t.Covers[0].Old != "" && clean(t.Covers[0].Old) == clean(number)) {
 			return t.Holder
 		}
 	}

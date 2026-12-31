@@ -1,0 +1,59 @@
+diff --git a/app/join/loop.go b/app/join/loop.go
+index 747ebe6..9e225e1 100644
+--- a/app/join/loop.go
++++ b/app/join/loop.go
+@@ -359,7 +359,7 @@ func (tr *Trip) work() (*parts.CoverageQuestion, bool, error) {
+ 		return nil, false, err
+ 	}
+ 	for _, f := range refused {
+-		mark := fmt.Sprintf("refused:%s:%d", f.ID, len(f.Rec.Attempts))
++		mark := refusalMark(f)
+ 		if !slices.Contains(tr.Rec.Rechecked, mark) { // the payer refused the claim, so ask again what it has on file
+ 			tr.Rec.Rechecked = append(tr.Rec.Rechecked, mark)
+ 			x, err := tr.facts()
+@@ -388,6 +388,18 @@ func (tr *Trip) work() (*parts.CoverageQuestion, bool, error) {
+ 	return nil, true, tr.save()
+ }
+ 
++// refusalMark is different for every refusal of a claim. The count of attempts is
++// not enough: a claim sent again after a refusal starts a new record, with one.
++func refusalMark(f *filing) string {
++	n, file := 0, ""
++	if f.Rec != nil {
++		if n = len(f.Rec.Attempts); n > 0 {
++			file = f.Rec.Attempts[n-1].FileName
++		}
++	}
++	return fmt.Sprintf("refused:%s:%d:%s", f.ID, n, file)
++}
++
+ // silent looks for claims a payer took long ago and never answered.
+ func (tr *Trip) silent() error {
+ 	t := tr.t
+diff --git a/app/join/refusal_test.go b/app/join/refusal_test.go
+new file mode 100644
+index 0000000..13431c4
+--- /dev/null
++++ b/app/join/refusal_test.go
+@@ -0,0 +1,21 @@
++package join
++
++import (
++	"testing"
++
++	"loadedmile/claims/flow"
++)
++
++// The payer's own list was a day behind when we asked it after the first refusal.
++// After the second one it has to be asked again, or the same wrong number goes out
++// until somebody gives up.
++func TestEveryRefusalAsksThePayer(t *testing.T) {
++	seen := map[string]bool{}
++	for _, file := range []string{"837_1", "837_2", "837_3"} { // each a new record with one attempt
++		f := &filing{ID: "LM1", Rec: &flow.Record{Attempts: []*flow.Attempt{{FileName: file}}}}
++		if seen[refusalMark(f)] || refusalMark(f) != refusalMark(f) {
++			t.Errorf("the refusal of %s looks like an earlier one", file)
++		}
++		seen[refusalMark(f)] = true
++	}
++}
