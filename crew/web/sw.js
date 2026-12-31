@@ -16,7 +16,8 @@ self.addEventListener("install", (e) => {
 
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    // The PDFs that go with the protocols stay when the app gets a new version.
+    for (const k of await caches.keys()) if (k !== VERSION && k !== "crew-book") await caches.delete(k);
     await self.clients.claim();
   })());
 });

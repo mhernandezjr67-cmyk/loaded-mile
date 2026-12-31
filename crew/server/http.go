@@ -156,6 +156,16 @@ func (s *Server) Handler() http.Handler {
 		_, err = s.DB.Exec(r.Context(), `INSERT INTO crew.photos VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, id, p.AgencyID, p.StaffID, s.Now(), b)
 		return ok(err)
 	})
+	who("crew", "GET /api/v1/book", func(p *Person, _ http.ResponseWriter, r *http.Request) (any, error) { return s.myBook(r.Context(), p) })
+	who("crew", "GET /api/v1/book/files/{version_id}", func(p *Person, w http.ResponseWriter, r *http.Request) (any, error) {
+		b, err := s.pageFile(r.Context(), p, r.PathValue("version_id"))
+		if err != nil {
+			return nil, err
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Write(b)
+		return nil, nil
+	})
 	who("dispatcher", "GET /api/v1/photos/{photo_id}", func(p *Person, w http.ResponseWriter, r *http.Request) (any, error) {
 		var b []byte
 		if s.DB.QueryRow(r.Context(), `SELECT jpeg FROM crew.photos WHERE photo_id::text=$1 AND agency_id=$2`, r.PathValue("photo_id"), p.AgencyID).Scan(&b) != nil {

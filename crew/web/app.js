@@ -1,10 +1,11 @@
 import { Phone, STEP_NAMES, miles, uuid } from "./phone.js";
 import { open } from "./db.js";
 import { esc, $, morph, toast, sheet } from "./ui.js";
+import { above, find, levelOf, parse } from "./book.js";
 import { siren, quiet, ping, canSound, wake, buzz } from "./sound.js";
 
 const COVER_AFTER = 120000, PIN_AFTER = 30 * 60000;
-let P, tab = "trip", look = null, covered = false, needPin = false, touched = performance.now(), hiddenAt = 0, silent = new Set(), seenMessages = null, watch = null, gps = "", check = null, showSOS = true, storageProblem = "", turn;
+let P, tab = "trip", look = null, leaf = null, words = "", kept = new Set(), keptFor = "", wrong = "", covered = false, needPin = false, touched = performance.now(), hiddenAt = 0, silent = new Set(), seenMessages = null, watch = null, gps = "", check = null, showSOS = true, storageProblem = "", turn;
 
 const zone = () => P.day?.agency.timezone;
 const fmt = (iso, o) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: zone(), ...o }).format(new Date(iso)); } catch { return ""; } };
@@ -12,6 +13,7 @@ const time = (iso) => (iso ? fmt(iso, { hour: "2-digit", minute: "2-digit", hour
 const day = (iso) => fmt(iso, { weekday: "short", month: "short", day: "numeric" });
 const icon = {
   trip: '<path d="M12 21s7-7.5 7-12a7 7 0 1 0-14 0c0 4.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>', trips: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  book: '<path d="M5 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H5zM19 4h-4a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h4z"/>',
   messages: '<path d="M4 5h16v11H9l-5 4z"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', go: '<path d="M3 11l18-8-8 18-2-8z"/>', chart: '<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/>',
 };
 const LEVELS = { WC: "Wheelchair van", BLS: "Basic life support", ALS: "Advanced life support", CCT: "Critical care" }, level = (x) => LEVELS[x] || x;
@@ -38,7 +40,7 @@ function top(v) {
 function bottom(v) {
   const unread = (P.day?.messages || []).filter((m) => m.from_name && !m.read_at && m.message_id > (P.readTo || 0)).length;
   const b = (k, name, n = 0) => `<button data-do="tab" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ""}>${svg(k)}<span>${name}</span>${n ? `<b class="n">${n}</b>` : ""}</button>`;
-  return `<nav>${b("trip", "Now")}${b("trips", "Trips", v.trips.filter((t) => t.place === 1).length)}${b("messages", "Messages", unread)}${b("more", "More")}</nav>`;
+  return `<nav>${b("trip", "Now")}${b("trips", "Trips", v.trips.filter((t) => t.place === 1).length)}${P.book?.pages.length ? b("book", "Protocols", P.pages().filter((p) => p.due).length) : ""}${b("messages", "Messages", unread)}${b("more", "More")}</nav>`;
 }
 
 const stop = (label, s, main, t) => `<div class="stop ${main ? "next" : ""}"><small>${label}</small><strong>${esc(s.name || "Not shown yet")}</strong>
@@ -99,6 +101,50 @@ function tripsTab(v) {
   return `<h1>Trips</h1><ul class="rows">${v.trips.map((t) => `<li><button data-do="look" data-trip="${t.trip_id}" class="${t.place === 6 ? "old" : ""}"><time>${time(t.pickup_at)}</time><span><strong>${t.hidden ? (t.place === 6 ? "Trip done" : "Details come later") : esc(t.pickup.name)}</strong>${t.hidden ? "" : `<small>to ${esc(t.dropoff.name)}</small>`}</span><em class="${t.emergency && t.place < 6 ? "red" : ""}">${t.emergency && t.place < 2 ? "Emergency" : word(t)}</em></button></li>`).join("")}</ul>`;
 }
 
+// ---------- protocols ----------
+
+const strong = (w) => esc(w).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+const dayOf = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+// A step for a higher level than the reader's is paler.
+function pageText(text) {
+  const me = levelOf(P.person.cert), up = (i) => (above(i.level, me) ? ' class="up"' : ""), say = (i) => `${i.level ? `<b class="lv">${i.level === "paramedic" ? "Paramedic" : i.level.toUpperCase()}</b> ` : ""}${strong(i.words)}`;
+  return `<div class="read">${parse(text).map((b) => ({
+    head: () => `<h${b.deep}>${strong(b.words)}</h${b.deep}>`, warn: () => `<div class="careful">${b.items.map((i) => `<p>${strong(i.words)}</p>`).join("")}</div>`,
+    list: () => `<ul>${b.items.map((i) => `<li${up(i)}>${say(i)}</li>`).join("")}</ul>`, steps: () => `<ol>${b.items.map((i) => `<li${up(i)}>${say(i)}</li>`).join("")}</ol>`,
+    table: () => `<div class="roll"><table>${b.items.map((r, n) => `<tr>${r.map((c) => (n ? `<td>${strong(c)}</td>` : `<th>${strong(c)}</th>`)).join("")}</tr>`).join("")}</table></div>`, text: () => b.items.map((i) => `<p${up(i)}>${say(i)}</p>`).join(""),
+  })[b.kind]()).join("")}</div>`;
+}
+function bookTab() {
+  const all = P.pages(), p = all.find((x) => x.doc_id === leaf);
+  if (p) return pageView(p);
+  const due = all.filter((x) => x.due).sort((a, b) => a.due.localeCompare(b.due)), hits = find(all, words);
+  const line = (x, note = "") => `<li data-k="${note ? "due" : "p"}${esc(x.doc_id)}"><button data-do="page" data-id="${esc(x.doc_id)}"><span class="num">${esc(x.section)}</span><span><strong>${esc(x.title)}</strong>${note ? `<small>${note}</small>` : ""}</span></button></li>`;
+  return `<h1>Protocols</h1>${P.mayType() ? `<input type="search" data-find aria-label="Find a page by any word in it" placeholder="Find by any word" value="${esc(words)}">` : '<p class="note">Typing is off while you are moving. <button class="link" data-do="not_driving">I am not driving</button></p>'}
+    ${due.length && !words ? `<h2>For you to read</h2><ul class="rows pages">${due.map((x) => line(x, `By ${dayOf(x.due)}${x.ask.change ? `. New: ${esc(x.ask.change)}` : ""}`)).join("")}</ul><h2>All pages</h2>` : ""}
+    <ul class="rows pages">${hits.map((x) => line(x)).join("")}</ul>${hits.length ? "" : '<p class="empty">No page has all of these words.</p>'}`;
+}
+function pageView(p) {
+  const v = p.shown, a = p.ask;
+  const file = v.file ? `<button class="plain wide" data-do="file" data-id="${esc(v.version_id)}" data-name="${esc(v.file)}">${esc(v.file)}${kept.has(v.version_id) ? "" : ", needs a signal"}</button>` : "";
+  return `<button class="link" data-do="book_back">All pages</button><h1>${esc(p.title)}</h1><p class="mute small">${p.section ? `Page ${esc(p.section)}. ` : ""}Version ${v.number}, signed by ${esc(v.signed_name)}.</p>
+    ${!p.version ? `<p class="note">It does not count yet. It begins on ${dayOf(v.from_date)}.</p>` : p.next ? `<p class="note"><strong>This changes on ${dayOf(p.next.from_date)}.</strong> ${esc(p.next.change)}</p>` : p.due && v.change ? `<p class="note"><strong>New:</strong> ${esc(v.change)}</p>` : ""}
+    ${pageText(v.text)}${file}
+    ${p.due ? `${a !== v ? `<h2>From ${dayOf(a.from_date)} on</h2>${pageText(a.text)}` : ""}<form class="form page-read" data-form="read_page" data-k="r${esc(a.version_id)}" data-id="${esc(p.doc_id)}" data-version="${esc(a.version_id)}">${a.questions.map((q, i) => `<fieldset><legend>${esc(q.ask)}</legend><div class="pick down">${q.options.map((o, k) => `<label><input type="radio" name="q${i}" value="${k}" required><span>${esc(o)}</span></label>`).join("")}</div></fieldset>`).join("")}<p class="err" role="alert">${esc(wrong)}</p><button class="main big wide">I have read and understood it</button></form>` : p.read_at && p.read_by ? '<p class="mute">You have read this.</p>' : ""}`;
+}
+// The PDFs are kept on the phone too, apart from everything else because they are large.
+async function keepFiles() {
+  if (!globalThis.caches || !P.book || !P.token) return;
+  try {
+    const c = await caches.open("crew-book"), want = new Set(P.book.pages.flatMap((p) => [p.version, p.next]).filter((v) => v?.file).map((v) => v.version_id)), have = new Set();
+    for (const r of await c.keys()) { const id = decodeURIComponent(new URL(r.url).pathname.split("/").pop()); if (want.has(id)) have.add(id); else await c.delete(r); }
+    kept = have;
+    for (const id of want) if (!have.has(id)) {
+      const r = await fetch(`/api/v1/book/files/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${P.token}` } });
+      if (r.ok) { await c.put(`/crew-book/${encodeURIComponent(id)}`, r); kept.add(id); }
+    }
+  } catch { /* no signal, or no room: the next try is with the next book or the next start */ }
+}
+
 function messagesTab() {
   if (covered && needPin) return `<button class="cover" data-do="uncover"><strong>Messages are hidden</strong><span>Enter your PIN to show them</span></button>`;
   const list = [...P.day?.messages || [], ...P.waiting("message").map((m) => ({ message_id: `w${m.id}`, from_name: "", at: m.at, text: m.text, waiting: true }))];
@@ -154,9 +200,9 @@ function render() {
     return;
   }
   const v = P.view(), over = overlays(v), e = P.emergency();
-  const page = check ? checkPage(v) : { trip: nowTab, trips: tripsTab, messages: messagesTab, more: moreTab }[tab](v);
+  const page = check ? checkPage(v) : { trip: nowTab, trips: tripsTab, book: bookTab, messages: messagesTab, more: moreTab }[tab](v);
   morph($("#app"), `${top(v)}${storageProblem ? `<p class="bar red">${esc(storageProblem)}</p>` : ""}${e && !showSOS ? `<button class="bar ${e.state === "answered" ? "good" : "red"}" data-do="show_sos">${e.state === "answered" ? "Emergency answered" : "Emergency not answered yet"}. Touch to open.</button>` : ""}
-    <main id="page" data-k="${check ? "check" : tab}${look || ""}">${page}</main>${check ? "" : tab === "messages" ? writeBar() : bigButton(v)}${check ? "" : bottom(v)}${over ? `<div data-k="over">${over}</div>` : ""}`);
+    <main id="page" data-k="${check ? "check" : tab}${look || ""}${tab === "book" && leaf ? leaf : ""}">${page}</main>${check ? "" : tab === "messages" ? writeBar() : tab === "book" ? "" : bigButton(v)}${check ? "" : bottom(v)}${over ? `<div data-k="over">${over}</div>` : ""}`);
   const loud = P.day?.partner_emergency && !silent.has(P.day.partner_emergency.emergency_id) || v.trips.some((t) => t.must_answer);
   if (loud) siren(); else quiet();
   locate(v);
@@ -265,7 +311,15 @@ async function uncover() {
 }
 
 const acts = {
-  tab: (b) => { tab = b.dataset.tab; look = null; render(); $("#page").scrollTop = tab === "messages" ? 1e9 : 0; },
+  tab: (b) => { tab = b.dataset.tab; look = null; leaf = null; words = ""; wrong = ""; render(); $("#page").scrollTop = tab === "messages" ? 1e9 : 0; },
+  page: (b) => { leaf = b.dataset.id; wrong = ""; render(); $("#page").scrollTop = 0; }, book_back: () => { leaf = null; wrong = ""; render(); },
+  file: async (b) => {
+    const r = await globalThis.caches?.open("crew-book").then((c) => c.match(`/crew-book/${encodeURIComponent(b.dataset.id)}`)).catch(() => null) || await fetch(`/api/v1/book/files/${encodeURIComponent(b.dataset.id)}`, { headers: { Authorization: `Bearer ${P.token}` } }).catch(() => null);
+    if (!r?.ok) return toast("This file is not on the phone yet, and there is no signal.");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await r.blob()); a.download = b.dataset.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  },
   look: (b) => { look = b.dataset.trip; render(); }, back: () => { look = null; render(); },
   step: (b) => doStep(b.dataset.trip, b.dataset.step),
   undo: async () => { await P.undo(); render(); soon(); },
@@ -299,7 +353,8 @@ const acts = {
   sign_out: async () => {
     if (P.view().shift?.on && !(await ask("Sign out while clocked in?", "You stay clocked in, but this phone stops telling you about trips.", "Sign out"))) return;
     if (!(await P.signOut())) return toast("Some entries have not been sent yet. Sign out when you have a signal.");
-    tab = "trip"; check = null; quiet(); render();
+    globalThis.caches?.delete("crew-book").catch(() => {}); kept = new Set(); keptFor = "";
+    tab = "trip"; leaf = null; check = null; quiet(); render();
   },
 };
 
@@ -351,13 +406,20 @@ document.addEventListener("submit", async (e) => {
     f.text.value = "";
     render();
     $("#page").scrollTop = 1e9;
+  } else if (kind === "read_page") {
+    const p = P.pages().find((x) => x.doc_id === f.dataset.id), a = p?.ask;
+    if (a?.version_id !== f.dataset.version) return render(); // another version came meanwhile
+    const answers = a.questions.map((_, i) => Number(new FormData(f).get(`q${i}`)));
+    wrong = answers.some((x, i) => x !== a.questions[i].right) ? "One answer is not right. Look at the page again." : "";
+    if (wrong) return render();
+    try { await P.readPage(p.doc_id, a.version_id, answers); toast("Kept, with your name and the time."); soon(); } catch (x) { storageProblem = `Not saved: ${x.message}`; render(); }
   } else {
     const b = $("button", f);
     b.disabled = true;
     try { await P.signIn(f.staff.value.trim().toUpperCase(), f.pin.value); covered = needPin = false; tab = "trip"; navigator.storage?.persist?.(); render(); soon(); } catch (x) { const el = $(".err", f); if (el) el.textContent = x.status || !(x instanceof TypeError) ? x.message : "No signal. The first sign-in needs one."; } finally { b.disabled = false; }
   }
 });
-document.addEventListener("input", (e) => { if (e.target.dataset.note && check) check.note[e.target.dataset.note] = e.target.value; });
+document.addEventListener("input", (e) => { if (e.target.matches("[data-find]")) { words = e.target.value; render(); } if (e.target.dataset.note && check) check.note[e.target.dataset.note] = e.target.value; });
 document.addEventListener("change", async (e) => { if (e.target.matches("#page [data-photo]") && e.target.files[0] && check) { try { check.photos.push(await shrink(e.target.files[0])); } catch { toast("That photo could not be read."); } render(); } });
 
 addEventListener("pointerdown", () => { touched = performance.now(); }, true);
@@ -402,7 +464,7 @@ async function send(method, path, body, token, signal) {
 
 (async () => {
   try {
-    P = new Phone({ store: await open(), send, changed: () => P.person && render() });
+    P = new Phone({ store: await open(), send, changed: () => { if (!P.person) return; render(); if (P.book && keptFor !== P.book.tag) { keptFor = P.book.tag; keepFiles(); } } });
     await P.open();
   } catch (e) { $("#app").innerHTML = `<p class="starting">This phone cannot save anything, so the app cannot be used. ${esc(e.message)}</p>`; return; }
   if (P.person) covered = needPin = true;

@@ -59,6 +59,7 @@ func run() error {
 	addr := flag.String("addr", env("ADDR", "127.0.0.1:8095"), "address to listen on")
 	dispatch := flag.String("dispatch", env("DISPATCH_URL", "http://127.0.0.1:8090"), "address of the dispatch part")
 	charting := flag.String("charting", env("CHARTING_URL", ""), "address of the charting part, for opening a trip's chart")
+	protocols := flag.String("protocols", env("PROTOCOLS_URL", ""), "address of the protocols part, whose book the phones carry; its key goes in LM_PROTOCOLS_KEY")
 	every := flag.Duration("every", 4*time.Second, "how often to ask dispatch for news")
 	cert := flag.String("tls-cert", "", "HTTPS certificate; phones need HTTPS for location, camera and working with no signal")
 	key := flag.String("tls-key", "", "HTTPS private key")
@@ -81,6 +82,9 @@ func run() error {
 		return err
 	}
 	s.ChartURL, s.Sample = strings.TrimRight(*charting, "/"), *sample
+	if *protocols != "" {
+		s.Protocols = &server.Protocols{URL: strings.TrimRight(*protocols, "/"), Key: os.Getenv("LM_PROTOCOLS_KEY"), HTTP: &http.Client{}}
+	}
 	if *access != "" {
 		key := os.Getenv("LM_ACCESS_KEY")
 		if key == "" {

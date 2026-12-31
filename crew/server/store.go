@@ -36,7 +36,8 @@ type Server struct {
 	Sample     bool   // made-up people: everyone's PIN is SamplePIN
 	ProgramKey string // lets another program read the vehicle log
 	Kick       chan struct{}
-	Access     *Access // the shared sign-in part, if there is one
+	Access     *Access    // the shared sign-in part, if there is one
+	Protocols  *Protocols // the medical director's book, if there is one
 
 	mu    sync.Mutex
 	view  map[string]*view // agency_id -> what dispatch last said
@@ -45,6 +46,7 @@ type Server struct {
 	tick  sync.Mutex
 
 	allowed map[string]allowed
+	books   map[string]bookSeen // agency_id -> the newest book
 }
 
 const SamplePIN = "246810"
@@ -69,7 +71,7 @@ func New(ctx context.Context, db *pgxpool.Pool, d *Dispatch) (*Server, error) {
 	if d.HTTP == nil {
 		d.HTTP = &http.Client{}
 	}
-	s := &Server{DB: db, Dispatch: d, Now: time.Now, view: map[string]*view{}, tries: map[string][]time.Time{}, allowed: map[string]allowed{}, Kick: make(chan struct{}, 1)}
+	s := &Server{DB: db, Dispatch: d, Now: time.Now, view: map[string]*view{}, tries: map[string][]time.Time{}, allowed: map[string]allowed{}, books: map[string]bookSeen{}, Kick: make(chan struct{}, 1)}
 	rows, err := db.Query(ctx, `SELECT agency_id, what, body, at FROM crew.seen`)
 	if err != nil {
 		return nil, err
@@ -215,7 +217,7 @@ func (s *Server) Tick(ctx context.Context) error {
 		if fresh == nil {
 			errs = append(errs, s.relay(ctx, id))
 		}
-		errs = append(errs, s.watch(ctx, id))
+		errs = append(errs, s.watch(ctx, id), s.relayReads(ctx, id), s.refreshBook(ctx, id))
 	}
 	return errors.Join(append(errs, fresh, s.tellAccess(ctx))...)
 }

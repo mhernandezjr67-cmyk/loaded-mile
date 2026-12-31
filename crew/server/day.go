@@ -26,6 +26,7 @@ type Day struct {
 	Notices     []Notice     `json:"notices"`
 	CheckItems  any          `json:"check_items"`
 	ChartURL    string       `json:"chart_url"`
+	Book        string       `json:"book"` // the tag of the newest book of protocols; empty while nobody knows
 	AnswerAfter int          `json:"answer_within_seconds"`
 }
 
@@ -178,7 +179,7 @@ func (s *Server) messages(ctx context.Context, agency, staff string) ([]Message,
 // Day puts one crew member's picture together.
 func (s *Server) Day(ctx context.Context, p *Person) (*Day, error) {
 	v, now := s.look(p.AgencyID), s.Now()
-	d := &Day{Me: p, Agency: v.Agency, DispatchOK: v.OK, Trips: []DayTrip{}, Next: []OtherShift{}, Open: []OtherShift{}, Notices: []Notice{}, CheckItems: CheckItems, ChartURL: s.ChartURL, AnswerAfter: int(AnswerWithin.Seconds())}
+	d := &Day{Me: p, Agency: v.Agency, DispatchOK: v.OK, Trips: []DayTrip{}, Next: []OtherShift{}, Open: []OtherShift{}, Notices: []Notice{}, CheckItems: CheckItems, ChartURL: s.ChartURL, Book: s.bookTag(p.AgencyID), AnswerAfter: int(AnswerWithin.Seconds())}
 	type clock struct{ in, out *time.Time }
 	clocks := map[string]clock{}
 	rows, err := s.DB.Query(ctx, `SELECT shift_id, in_at, out_at FROM crew.clock WHERE staff_id=$1 AND in_at>$2`, p.StaffID, now.Add(-3*24*time.Hour))

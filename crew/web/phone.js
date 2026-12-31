@@ -42,7 +42,7 @@ export class Phone {
     Object.assign(this, { store, send, now, mono, id, changed });
     this.boot = id();
     this.queue = []; this.photos = []; this.trail = []; this.stuck = [];
-    this.day = null; this.person = null; this.token = null; this.offset = null; this.synced = null; this.n = 0;
+    this.day = null; this.book = null; this.person = null; this.token = null; this.offset = null; this.synced = null; this.n = 0;
     this.online = null; this.busy = false; this.lastFix = null; this.slowSince = null; this.moving = false; this.passengerUntil = 0;
   }
 
@@ -54,7 +54,7 @@ export class Phone {
     this.photos = s.photos;
     this.trail = s.trail.flat();
     this.n = Math.max(s.meta.n || 0, ...this.queue.map((q) => q.n));
-    for (const k of ["day", "person", "token", "offset", "stuck", "day_at", "pin"]) if (s.meta[k] !== undefined) this[k] = s.meta[k];
+    for (const k of ["day", "person", "token", "offset", "stuck", "day_at", "pin", "book"]) if (s.meta[k] !== undefined) this[k] = s.meta[k];
     this.stuck ||= [];
     // Patient details do not stay on a phone that has been away from the server for most of a day.
     if (this.day && this.realNow() - this.day_at > 16 * 3600e3) this.day.trips = this.day.trips.map((t) => ({ ...t, hidden: true, patient_name: "", reason: "", needs: "", pickup: { name: "" }, dropoff: { name: "" } }));
@@ -180,6 +180,46 @@ export class Phone {
     return null;
   }
 
+  // ---------- the book of protocols ----------
+
+  // pages gives the book as it counts today, by the agency's own calendar. The phone may have
+  // had no signal for days, so a version that was still to come may count by now.
+  pages() {
+    if (!this.book) return [];
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: this.day?.agency?.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(this.realNow());
+    return this.book.pages.flatMap((p) => {
+      let shown = p.version, next = p.next;
+      const asked = next?.must_read ? next : shown;
+      if (next && next.from_date <= today) { shown = next; next = null; }
+      if ((p.last_day && p.last_day < today) || !(shown || next)) return [];
+      const ask = next?.must_read ? next : shown || next;
+      return [{ ...p, version: shown, next, shown: shown || next, ask, due: ask === asked && !p.read_at ? p.read_by : "" }];
+    });
+  }
+
+  async readPage(doc_id, version_id, answers) {
+    await this.record("read_page", { version_id, answers });
+    this.book = { ...this.book, pages: this.book.pages.map((p) => (p.doc_id === doc_id ? { ...p, read_at: new Date(this.realNow()).toISOString() } : p)) };
+    await this.store.commit([{ t: "meta", k: "book", v: this.book }]);
+    this.changed();
+  }
+
+  // fetchBook gets the book when the server says there is another one. That never holds up
+  // anything else, and is tried again a minute later.
+  async fetchBook(signal) {
+    const m = this.mono();
+    if (!this.day?.book || this.day.book === this.book?.tag || (this.bookTried && m - this.bookTried < 60000)) return;
+    this.bookTried = m;
+    try {
+      const b = await this.send("GET", "/api/v1/book", undefined, this.token, signal);
+      const waiting = new Set(this.waiting("read_page").map((x) => x.version_id));
+      for (const p of b.pages) if (!p.read_at && [p.version, p.next].some((v) => waiting.has(v?.version_id))) p.read_at = new Date(this.realNow()).toISOString();
+      this.book = b;
+      await this.store.commit([{ t: "meta", k: "book", v: b }]);
+      this.bookTried = 0;
+    } catch { /* the old one stays */ }
+  }
+
   // ---------- where the vehicle is ----------
 
   // fix takes a position from the phone. Only time on the clock is kept.
@@ -217,10 +257,10 @@ export class Phone {
     if (this.queue.length && this.person && this.person.staff_id !== r.user.staff_id) throw new Error(`Entries by ${this.person.name} are still on this phone. ${this.person.name} must sign in once with a signal to send them.`);
     const same = this.person?.staff_id === r.user.staff_id;
     this.person = r.user; this.token = r.token;
-    if (!same) { this.day = null; this.trail = []; }
+    if (!same) { this.day = null; this.book = null; this.trail = []; }
     const salt = crypto.getRandomValues(new Uint8Array(16));
     this.pin = { salt, hash: await pinHash(pin, salt) };
-    await this.store.commit([{ t: "meta", k: "person", v: this.person }, { t: "meta", k: "token", v: this.token }, { t: "meta", k: "pin", v: this.pin }, ...(same ? [] : [{ t: "meta", k: "day" }, { t: "trail", k: 0 }])]);
+    await this.store.commit([{ t: "meta", k: "person", v: this.person }, { t: "meta", k: "token", v: this.token }, { t: "meta", k: "pin", v: this.pin }, ...(same ? [] : [{ t: "meta", k: "day" }, { t: "meta", k: "book" }, { t: "trail", k: 0 }])]);
     await this.learnTime(r.server_time, sent);
   }
 
@@ -237,8 +277,8 @@ export class Phone {
   async signOut() {
     if (this.queue.length || this.photos.length) return false;
     try { await this.send("POST", "/api/v1/sign-out", {}, this.token); } catch { /* the session ends by itself */ }
-    Object.assign(this, { person: null, token: null, day: null, pin: null, stuck: [], trail: [] });
-    await this.store.commit([...["person", "token", "day", "day_at", "pin", "stuck"].map((k) => ({ t: "meta", k })), { t: "trail", k: 0 }]);
+    Object.assign(this, { person: null, token: null, day: null, book: null, pin: null, stuck: [], trail: [] });
+    await this.store.commit([...["person", "token", "day", "day_at", "pin", "stuck", "book"].map((k) => ({ t: "meta", k })), { t: "trail", k: 0 }]);
     return true;
   }
 
@@ -287,6 +327,7 @@ export class Phone {
         this.photos = this.photos.filter((x) => x !== p);
         await this.store.commit([{ t: "photos", k: p.photo_id }]);
       }
+      await this.fetchBook(stop.signal);
       this.online = true;
       this.needSignIn = false;
       return true;

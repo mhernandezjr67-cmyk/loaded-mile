@@ -24,6 +24,8 @@ Needs Go 1.26 or later and PostgreSQL 16 or later. Start `dispatch` with its sam
 | `-dispatch`, or `DISPATCH_URL` | Address of `dispatch`, `http://127.0.0.1:8090` |
 | `LM_DISPATCH_KEY` | The same long random text `dispatch` has, once `dispatch` stands behind the shared sign-in |
 | `-charting`, or `CHARTING_URL` | Address of `charting`. Without it, no chart button |
+| `-protocols`, or `PROTOCOLS_URL` | Address of [`protocols`](../protocols). Without it, no book on the phones |
+| `LM_PROTOCOLS_KEY` | The same long random text `protocols` has |
 | `-every` | How often to ask dispatch for news, `4s` |
 | `-tls-cert`, `-tls-key` | HTTPS. **Real phones need it**: without HTTPS a browser gives no location, no camera and no offline copy |
 | `-access`, `LM_ACCESS_KEY` | The shared sign-in part and the key from `access service-key crew` |
@@ -38,6 +40,7 @@ Needs Go 1.26 or later and PostgreSQL 16 or later. Start `dispatch` with its sam
 - **A press can be taken back for 6 seconds.** It is saved on the phone at once, so a dead battery does not lose it.
 - **Odometer** at Patient loaded and At drop-off, with big number keys. A reading that goes backwards or jumps is questioned. "It really says this" sends it, and the desk sees the doubt.
 - **The chart** for the trip is one touch away from the moment Driving is pressed.
+- **Protocols:** the medical director's book, on the phone with its PDFs, so it opens with no signal. Any word finds a page. Steps for a higher level than the reader's are paler. What somebody still has to read stands on top, and their confirmation goes back to `protocols` with the time they gave it. A version that begins next week changes on that day by itself, also on a phone that has been without a signal since.
 - **Emergency** is held for 2 seconds. It goes out before anything else and is tried every 2 seconds. After a minute with no answer, or with no signal, the phone says to call 911 or use the radio.
 - **An emergency trip** fills the screen of every phone on the unit, with a siren, until someone touches Got it.
 - Clock in and out, a 15-point vehicle check with photos, breakdowns, sick calls, open shifts, and messages.
@@ -54,6 +57,7 @@ What a dispatcher sees on the desk: emergencies with a siren until someone takes
 - **Location only while clocked in.** The phone stops looking when the person clocks out, the server throws away anything outside the shift, and positions are deleted after 7 days.
 - **Patient details** are never in a text or a notification. They are covered after 2 minutes without a touch, need the PIN after a restart or 30 minutes away, show from one hour before the shift, and leave the phone when the trip is clear. Directions carry only a position, never a name.
 - **Who saw what:** each person who was shown a trip's patient details is written down before the answer goes out, and passed to `access`.
+- **When `protocols` is away**, phones keep the book they have, and this server keeps the confirmations.
 - **When `dispatch` is away**, phones keep the last trips and this server keeps the steps until it is back.
 
 ## Inputs and outputs
@@ -117,7 +121,7 @@ The only call a phone needs. It may send the same entries any number of times.
     "messages": [{"message_id": 7, "staff_id": "CRW-CEDAR-01", "from_name": "Indigo Placeholt", "at": "2027-03-01T09:01:00-06:00", "text": "Use the east entrance", "read_at": null}],
     "emergency": null, "partner_emergency": null,
     "notices": [], "check_items": [{"key": "tires", "label": "Tires and wheels", "must": true}],
-    "chart_url": "https://charting.example", "answer_within_seconds": 60
+    "chart_url": "https://charting.example", "book": "9f2c41d07a5e33b1", "answer_within_seconds": 60
   }
 }
 ```
@@ -136,10 +140,21 @@ The only call a phone needs. It may send the same entries any number of times.
 | `read` | `up_to`: the last `message_id` seen |
 | `emergency` | `shift_id`, `trip_id`, `lat`, `lon`. Its `action_id` becomes the `emergency_id` |
 | `emergency_over` | `emergency_id` |
+| `read_page` | `version_id`, `answers`: a page of the protocols was read. `answers` are the numbers of the answers chosen, from 0 |
 
 ### PUT /api/v1/photos/{photo_id} (crew)
 
 The body is a JPEG, up to 8 MB. The phone makes it smaller first, which also drops the place and time hidden in the file. Answers `{"ok": true}`. A dispatcher of the same agency reads it with `GET`.
+
+### GET /api/v1/book (crew)
+
+A phone asks for it when `book` in its day is not the `tag` it has. `tag` changes with every new version and every day. `version` counts now; `next` is signed and counts from a later day. `read_by` is empty when this person need not read it.
+
+```json
+{"tag": "9f2c41d07a5e33b1", "day": "2027-03-01", "pages": [{"doc_id": "DOC-1", "kind": "protocol", "section": "3.1", "title": "Chest pain", "levels": ["emt"], "last_day": "", "version": {"version_id": "VER-1", "number": 2, "text": "1. Rest.", "questions": [{"ask": "Oxygen for everybody?", "options": ["Yes", "Only when the level is low"], "right": 1}], "from_date": "2027-02-20", "change": "Less oxygen", "must_read": true, "signed_name": "Dr. Robin Fakewell", "file": ""}, "next": null, "read_at": null, "read_by": "2027-03-14"}]}
+```
+
+404 `no_book` without a `protocols` part, 503 `book_away` while it does not answer. `GET /api/v1/book/files/{version_id}` gives the PDF of a version.
 
 ### GET /api/v1/desk (dispatcher)
 
@@ -206,9 +221,25 @@ The body is a JPEG, up to 8 MB. The phone makes it smaller first, which also dro
     cd sim && go build -o sim . && DATABASE_URL=<empty database> node phones.mjs 30 1 report.json
     cd test && SIM=../sim/sim DATABASE_URL=<empty database> node e2e.mjs
 
-- **Go tests:** 22, on a real PostgreSQL.
-- **30 days:** `sim/` runs the real dispatch part and this server on a made-up clock. Every crew member has a phone running the real `web/phone.js`. RESULTS_HERE
-- **Every screen in a browser:** 108 checks at 390 by 844 and 320 by 568, light and dark, in Chromium. The same test runs in WebKit, Safari's engine, without the restart with no signal.
+- **Go tests:** 24, on a real PostgreSQL.
+- **30 days:** `sim/` runs the real dispatch part and this server on a made-up clock. Every crew member has a phone running the real `web/phone.js`. The simulator takes people through their shifts, takes signals away, empties batteries, changes clocks by hand and switches dispatch off. After the last day every press is compared with what this server and dispatch have.
+
+  | | |
+  |---|---|
+  | Days, phones, presses | 25, 66, 9,943 |
+  | Trips finished by crews | 2,050 |
+  | Requests, and those lost on the way | 161,923 and 243,430 |
+  | Answers lost on the way back | 10,601 |
+  | Dead batteries, and those with unsent entries | 494 and 20 |
+  | Clocks changed by hand | 91 |
+  | Steps that dispatch took, and refused | 6,006 and 177. All of the refused were on trips that had been cancelled or given to another unit, and a dispatcher was told of each |
+  | Presses lost, doubled or out of order | 0 |
+  | Largest error in a time | 1 second |
+
+  The simulator counted 2 server errors. Both were its own made-up dispatcher, who pressed "ready" on a return trip that was cancelled in the same minute; dispatch said no, as it should.
+
+  **No run reached 30 days in one piece.** The first was ended by a real fault, now fixed: a dispatcher was signed out after 30 days, also while they were working. The second was stopped by a time limit after day 28 with nothing lost in 2,260 trips. The table is the third. An earlier run of 7 days lost nothing either.
+- **Every screen in a browser:** 128 checks at 390 by 844 and 320 by 568, light and dark, in Chromium. The same test runs in WebKit, Safari's engine, without the restart with no signal.
 
 **Not tested:** a real iPhone or Android phone, a real dead battery, a real drive, and real people.
 

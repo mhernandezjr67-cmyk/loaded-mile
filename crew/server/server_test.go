@@ -774,3 +774,111 @@ func TestTheTimeLogForAnotherProgram(t *testing.T) {
 	r.s.Sample = true // made-up people only
 	ask(now, now.Add(time.Hour), 200)
 }
+
+func TestTheBookOfProtocols(t *testing.T) {
+	r := start(t)
+	r.want("no book, no word of it", func() any { _, d := r.sync(r.signIn("C1-A")); return d["book"] }(), "")
+	var mu sync.Mutex
+	number, away, reads, said := "1", false, []string{}, `{"code":"wrong_answer","error":"One answer is not right."}`
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		_, key, _ := q.BasicAuth()
+		switch {
+		case away:
+			w.WriteHeader(502)
+		case key != "k":
+			w.WriteHeader(401)
+		case q.URL.Query().Get("agency_id") != "AGY-A":
+			w.WriteHeader(404)
+			w.Write([]byte(`{"code":"no_agency","error":"There is no such agency here."}`))
+		case q.URL.Path == "/api/v1/file":
+			w.Write([]byte("%PDF"))
+		case q.Method == "POST":
+			var in struct {
+				Staff   string `json:"staff_id"`
+				Version string `json:"version_id"`
+				Answers []int
+				At      time.Time `json:"read_at"`
+			}
+			json.NewDecoder(q.Body).Decode(&in)
+			if len(in.Answers) == 0 {
+				w.WriteHeader(400)
+				w.Write([]byte(said))
+				return
+			}
+			reads = append(reads, in.Staff+" "+in.Version+" "+in.At.UTC().Format("15:04"))
+			w.Write([]byte(`{"ok":true}`))
+		default:
+			fmt.Fprintf(w, `{"day":"2027-03-01","documents":[{"doc_id":"D1","title":"Stroke","levels":[],"version":{"version_id":"V%s","number":1,"text":"x","must_read":true},"next":null,"read_by":"2027-03-15"}]}`, number)
+		}
+	}))
+	defer web.Close()
+	r.s.Protocols = &Protocols{URL: web.URL, Key: "wrong", HTTP: http.DefaultClient}
+	if r.tick() == nil {
+		t.Error("a wrong key went unseen")
+	}
+	r.s.Protocols.Key = "k"
+	r.pass(2 * time.Minute)
+	c1 := r.signIn("C1-A")
+	_, day := r.sync(c1)
+	tag := day["book"]
+	code, b := r.call("GET", "/api/v1/book", c1, nil)
+	if tag == "" || code != 200 || b["tag"] != tag {
+		t.Fatal(tag, code, b)
+	}
+	if _, d := r.sync(r.signIn("C1-B")); d["book"] != "" {
+		t.Error("another agency's book")
+	}
+	page := func() map[string]any {
+		_, b := r.call("GET", "/api/v1/book", c1, nil)
+		return b["pages"].([]any)[0].(map[string]any)
+	}
+	// Read while protocols is away: it waits here, is shown as read, and goes out later.
+	mu.Lock()
+	away = true
+	mu.Unlock()
+	a := r.act("read_page", map[string]any{"version_id": "V1", "answers": []int{1}})
+	st, day := r.sync(c1, a)
+	r.want("taken", st, "taken")
+	r.want("the tag stays while protocols is away", day["book"], tag)
+	r.tick()
+	if code, _ := r.call("GET", "/api/v1/book", c1, nil); code != 503 {
+		t.Error("the book came from nowhere", code)
+	}
+	mu.Lock()
+	away = false
+	mu.Unlock()
+	if page()["read_at"] == nil {
+		t.Error("what waits here does not count as read")
+	}
+	r.pass(2 * time.Minute)
+	st, _ = r.sync(c1, a) // the answer was lost, so the phone sends it again
+	r.want("sent twice", st, "already")
+	r.pass(2 * time.Minute)
+	r.want("protocols has it once", reads, "[C1-A V1 15:02]")
+	// Protocols says no: the phone shows the page as unread again, and it can be read once more.
+	c2 := r.signIn("C2-A")
+	r.sync(c2, r.act("read_page", map[string]any{"version_id": "V1"}))
+	r.tick()
+	r.want("refused", r.count("crew.reads WHERE state='refused' AND detail='One answer is not right'"), 1)
+	r.sync(c2, r.act("read_page", map[string]any{"version_id": "V1", "answers": []int{1}}))
+	r.tick()
+	r.want("and read again", len(reads), 2)
+	st, _ = r.sync(c1, r.act("read_page", map[string]any{"version_id": ""}))
+	r.want("a page without a name", st, "refused")
+	// A new version is a new tag.
+	mu.Lock()
+	number = "2"
+	mu.Unlock()
+	r.pass(2 * time.Minute)
+	if _, d := r.sync(c1); d["book"] == tag || d["book"] == "" {
+		t.Error("the phone is not told about the new version")
+	}
+	if code, _ := r.call("GET", "/api/v1/book/files/V1", c1, nil); code != 200 {
+		t.Error("no file", code)
+	}
+	if code, _ := r.call("GET", "/api/v1/book", r.signIn("D-A"), nil); code != 403 {
+		t.Error("the phone's book on the desk", code)
+	}
+}

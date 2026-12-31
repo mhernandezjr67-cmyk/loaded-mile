@@ -282,6 +282,22 @@ func (s *Server) apply(ctx context.Context, tx pgx.Tx, v *view, p *Person, a *Ac
 		}
 		_, err = tx.Exec(ctx, `UPDATE crew.messages SET read_at=$3 WHERE staff_id=$1 AND from_desk<>'' AND message_id<=$2 AND read_at IS NULL`, p.StaffID, b.UpTo, a.At)
 		return "", err
+	case "read_page":
+		b, err := read[struct {
+			VersionID string `json:"version_id"`
+			Answers   []int  `json:"answers"`
+		}](a.Body)
+		if err != nil {
+			return "", err
+		}
+		if b.VersionID == "" || len(b.VersionID) > 60 || len(b.Answers) > 20 {
+			return "", no("the page is not named")
+		}
+		if b.Answers == nil {
+			b.Answers = []int{}
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO crew.reads (action_id, agency_id, staff_id, version_id, answers, at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (staff_id, version_id) DO UPDATE SET action_id=excluded.action_id, answers=excluded.answers, at=excluded.at, state='taken', detail='' WHERE crew.reads.state='refused'`, a.ActionID, p.AgencyID, p.StaffID, b.VersionID, b.Answers, a.At)
+		return "", err
 	case "emergency":
 		b, err := read[emergencyBody](a.Body)
 		if err != nil {

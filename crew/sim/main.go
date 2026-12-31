@@ -101,6 +101,9 @@ func main() {
 	c, err := server.New(ctx, db, &server.Dispatch{URL: "http://" + dl.Addr().String()})
 	must(err)
 	c.Now, c.Sample, c.ChartURL = now, true, "https://charting.example"
+	if u := os.Getenv("PROTOCOLS_URL"); u != "" {
+		c.Protocols = &server.Protocols{URL: u, HTTP: http.DefaultClient}
+	}
 	must(c.Files(os.DirFS(*web).(fs.FS)))
 	h := &host{d: d, c: c, db: db, r: rand.New(rand.NewPCG(*seed, 9)), errs: []string{}, first: map[string]time.Time{}, ready: map[string]time.Time{}, fixed: map[string]repair{}, counts: map[string]int{}, book: !*real}
 	h.step(ctx, 0)

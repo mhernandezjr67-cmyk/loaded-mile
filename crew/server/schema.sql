@@ -67,3 +67,7 @@ CREATE TABLE IF NOT EXISTS crew.outbox (
 CREATE TABLE IF NOT EXISTS crew.looks (
   agency_id text NOT NULL, staff_id text NOT NULL, trip_id text NOT NULL, day date NOT NULL, at timestamptz NOT NULL, told_at timestamptz, PRIMARY KEY (agency_id, staff_id, trip_id, day));
 CREATE INDEX IF NOT EXISTS looks_new ON crew.looks (at) WHERE told_at IS NULL;
+-- Pages of the protocols that somebody read, until the protocols part has them.
+CREATE TABLE IF NOT EXISTS crew.reads (
+  action_id uuid PRIMARY KEY, agency_id text NOT NULL, staff_id text NOT NULL, version_id text NOT NULL, answers jsonb NOT NULL, at timestamptz NOT NULL,
+  state text NOT NULL DEFAULT 'taken' CHECK (state IN ('taken','sent','refused')), detail text NOT NULL DEFAULT '', UNIQUE (staff_id, version_id));

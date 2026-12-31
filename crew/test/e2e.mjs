@@ -5,11 +5,25 @@
 //   BROWSER=webkit node e2e.mjs
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 const pw = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright");
 
 const kind = process.env.BROWSER || "chromium", OUT = new URL("./out/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
+// A stand-in for the protocols part, with the answers that its README shows.
+const page = (n, title, text, more = {}) => ({ doc_id: `DOC-${n}`, kind: "protocol", section: `3.${n}`, title, levels: [], last_day: "", version: { version_id: `VER-${n}`, number: 2, text, questions: [], from_date: "2027-02-20", change: "It is shorter.", must_read: true, signed_name: "Dr. Robin Fakewell", file: "" }, next: null, read_at: null, read_by: "", ...more });
+const BOOK = { day: "2027-03-01", documents: [page(1, "Chest pain", "## Steps\n1. Rest.\n2. EMT: Oxygen only when the level is low.\n3. Paramedic: An ECG within 10 minutes.\n> Low blood pressure? Call medical control.\n| What | How many |\n| Oxygen | 2 |", { read_by: "2027-03-14" }), page(2, "Stroke", "- Face, arms, speech.\n- <b>Call</b> ahead."), page(10, "Allergic reaction", "Take away the cause.")] };
+BOOK.documents[0].version.questions = [{ ask: "Oxygen for everybody?", options: ["Yes", "Only when the level is low"], right: 1 }];
+BOOK.documents[1].version.file = "stroke scale.pdf";
+const READS = [];
+const part = createServer(async (q, r) => {
+  const u = new URL(q.url, "http://x");
+  if (q.method === "POST") { let b = ""; for await (const c of q) b += c; READS.push(JSON.parse(b)); BOOK.documents[0].read_at = "2027-03-01T10:00:00-06:00"; r.end('{"ok":true}'); } else if (u.pathname === "/api/v1/file") r.end("%PDF-1.4 made up");
+  else if (u.searchParams.get("agency_id") !== "AGY-CEDAR") { r.statusCode = 404; r.end('{"code":"no_agency","error":"There is no such agency here."}'); } else r.end(JSON.stringify(BOOK));
+});
+await new Promise((ok) => part.listen(0, "127.0.0.1", ok));
+process.env.PROTOCOLS_URL = `http://127.0.0.1:${part.address().port}`;
 const host = spawn(process.env.SIM || new URL("../sim/sim", import.meta.url).pathname, ["-real", "-start", "2027-03-01T09:00:00-06:00", "-web", new URL("../web", import.meta.url).pathname], { stdio: ["ignore", "pipe", "inherit"] });
 process.on("exit", () => host.kill());
 const URL_ = await new Promise((ok, no) => { host.stdout.on("data", (b) => { const m = /READY (\S+)/.exec(b); if (m) ok(m[1]); }); host.on("exit", () => no(new Error("the host stopped"))); });
@@ -283,6 +297,45 @@ await a.p.click('[data-tab="more"]');
 await a.p.click('[data-do="sign_out"]');
 await until("signed out", () => a.p.locator("[name=staff]").isVisible());
 ok(await a.p.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open("loaded-mile-crew"); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const q = d.transaction("meta").objectStore("meta").getAllKeys(); q.onsuccess = () => r(q.result.sort().join()); }); }) === "n,offset,phone_id", "signing out leaves nothing about anyone on the phone");
+
+// ---------- the book of protocols ----------
+const m = await phone(false);
+await signIn(m.p, B);
+await until("the book is on the phone", () => m.p.locator('nav [data-tab="book"]').isVisible());
+await until("with what is still to read", async () => (await m.p.locator('nav [data-tab="book"] .n').innerText()) === "1");
+await m.p.click('[data-tab="book"]');
+await shot(m.p, "protocols");
+await until("the PDF is kept on the phone", () => m.p.evaluate(async () => (await (await caches.open("crew-book")).keys()).length === 1));
+await m.c.setOffline(true); // from here on without a signal
+await m.p.fill("[data-find]", "ahead");
+await until("a page is found by a word in it", async () => await m.p.locator("#page .pages li").count() === 1);
+await m.p.click("#page .pages button");
+ok(await m.p.locator(".read b:not(.lv)").count() === 0 && /<b>Call<\/b> ahead/.test(await m.p.locator(".read").innerText()), "words are only words");
+const [pdf] = await Promise.all([m.p.waitForEvent("download"), m.p.click('[data-do="file"]')]);
+ok(pdf.suggestedFilename() === "stroke scale.pdf", "its PDF opens without a signal");
+await m.p.click('[data-do="book_back"]');
+ok(await m.p.inputValue('[data-find]') === 'ahead', 'the search is still there'); await m.p.fill('[data-find]', '');
+await m.p.click('#page .pages button:has-text("Chest pain")');
+await shot(m.p, "protocol");
+ok(await m.p.locator(".read .up").count() === ((await sql(`SELECT cert FROM shift_crew WHERE staff_id='${B}' LIMIT 1`).catch(() => [{}]))[0]?.cert === "PARAMEDIC" ? 0 : 1), "a step for paramedics is paler for an EMT");
+await m.p.click('.page-read label:has-text("Yes")'); await m.p.click(".page-read button.main");
+await until("a wrong answer sends them back to the page", () => m.p.locator(".page-read .err", { hasText: "not right" }).isVisible());
+await m.p.click('.page-read label:has-text("Only when")'); await m.p.click(".page-read button.main");
+await until("then it is read", () => m.p.getByText("You have read this.").isVisible());
+await m.p.waitForTimeout(1500);
+ok(READS.length === 0, "nothing went out without a signal");
+await m.p.reload().catch(() => {}); await m.p.waitForTimeout(500);
+await m.c.setOffline(false);
+await until("with a signal the protocols part hears of it", () => READS.length === 1, 30000);
+ok(READS[0]?.staff_id === B && READS[0].version_id === "VER-1" && READS[0].answers[0] === 1, "who, which version, which answers");
+BOOK.documents[1].next = { ...BOOK.documents[1].version, version_id: "VER-9", number: 3, text: "- Face, arms, speech, eyes.", change: "Look at the eyes too.", from_date: "2027-03-20", file: "" }; BOOK.documents[1].read_by = "2027-03-25";
+await m.p.goto(URL_); await until("a new version arrives by itself", async () => (await m.p.locator('nav [data-tab="book"] .n').innerText({ timeout: 500 })) === "1", 90000);
+await m.p.click('[data-tab="book"]'); await m.p.click('#page .pages button:has-text("Stroke")');
+await shot(m.p, "protocol-changes");
+ok(/This changes on Mar 20/.test(await m.p.locator("#page").innerText()) && /speech, eyes/.test(await m.p.locator("#page").innerText()), "what changes, and when");
+await m.p.click('[data-tab="more"]'); await m.p.click('[data-do="sign_out"]'); await m.p.click("dialog [data-yes]", { timeout: 3000 }).catch(() => {}); await until("signed out", () => m.p.locator("[name=staff]").isVisible());
+ok(!(await m.p.evaluate(() => caches.has("crew-book"))), "the PDFs leave with the person");
+await m.c.close();
 
 // ---------- a small old phone ----------
 const s = await phone(false, { width: 320, height: 568 });
