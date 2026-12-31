@@ -15,7 +15,7 @@ Needs [Go](https://go.dev/dl/) 1.26 or newer and PostgreSQL 14 or newer.
 
 It copies the code, builds every part, makes a private PostgreSQL in `ops/.run`, starts the parts and opens a status page at http://127.0.0.1:7070. Press Ctrl+C to stop. To install PostgreSQL on Windows: `winget install PostgreSQL.PostgreSQL.17`. It does not have to be running, because this program uses its own copy of the server.
 
-The first start puts made-up work in the parts that bring their own, such as `core`, `clients` and `facilities`. Where a part makes up people too, `up` says in which file their passwords are.
+The first start puts made-up work in the parts that bring their own, such as `core`, `clients` and `facilities`. Where a part makes up people too, `up` says in which file their passwords are. To watch a whole business at work instead, with trips, payers and patients: `cd together`, then `go run . show`.
 
 If there are no parts yet, two small sample parts start instead.
 
