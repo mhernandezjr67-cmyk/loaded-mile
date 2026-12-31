@@ -871,7 +871,7 @@ func (x *run) duplicates() {
 			if h.AgencyID != x.t.AgencyID {
 				continue // another agency bills its own trips
 			}
-			x.hold(rule, "Trip "+h.TripID+" carried the same patient that day and was already billed. Texas Medicaid wants every trip of one day on one claim.", "tx-one-claim")
+			x.hold(rule, "Trip "+h.TripID+" carried the same patient that day and was already billed on claim "+h.ClaimID+". Texas Medicaid wants every trip of one day on one claim. Once it has decided that claim, send it again with both trips (add-trips).", "tx-one-claim")
 			return
 		}
 		if h.HCPCS == x.code && (h.RouteModifier == route || h.RouteModifier == "") {

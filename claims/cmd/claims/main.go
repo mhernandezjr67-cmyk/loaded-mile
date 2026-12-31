@@ -45,6 +45,8 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
   claims print   -align -office office.json -out DIR    a test sheet, to line the printer up
   claims mailed  -settings s.json -file DIR/ID.json -approved-by NAME
                                                         write down that a printed claim was mailed
+  claims add-trips -in batch.json -settings s.json -claim ID -payer-number NO -approved-by NAME [-send-by DATE]
+                                                        send a Texas Medicaid claim again with trips of that day found later
   claims desk    -in batch.json -answers answers.jsonl [-addr 127.0.0.1:8795]
                                                         open the screen that asks people what holds up claims
   claims status  -settings s.json                       list where every claim stands
@@ -54,8 +56,8 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
   claims sample                                         print the made-up batch
   claims rules                                          list every source and everything unverified
 
-Add -answers answers.jsonl to check, write, send, poll, release, correct or
-print, and the answers people gave on the screen count.
+Add -answers answers.jsonl to check, write, send, poll, release, correct,
+add-trips or print, and the answers people gave on the screen count.
 
 Use -in - to read from standard input.`
 
@@ -85,6 +87,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	claim, dir := fs.String("claim", "", ""), fs.String("dir", "", "")
 	corrected, approvedBy := fs.String("corrected", "", ""), fs.String("approved-by", "", "")
 	answers, addr := fs.String("answers", "", ""), fs.String("addr", "127.0.0.1:8795", "")
+	number, sendBy := fs.String("payer-number", "", ""), fs.String("send-by", "", "")
 	office, align := fs.String("office", "", ""), fs.Bool("align", false, "")
 	notReceived, port := fs.Bool("not-received", false, ""), fs.Int("port", 2222, "")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
@@ -163,7 +166,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 		return show(o)
-	case "send", "poll", "release", "correct", "status", "print", "mailed":
+	case "send", "poll", "release", "correct", "status", "print", "mailed", "add-trips":
 		var forms *paper.Office
 		if args[0] == "print" {
 			var err error
@@ -244,6 +247,17 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			res, err = r.Send(b)
 		case "poll":
 			res, err = r.Poll(b)
+		case "add-trips":
+			var by engine.Date
+			if *sendBy != "" {
+				if err := by.UnmarshalJSON([]byte(`"` + *sendBy + `"`)); err != nil {
+					return fmt.Errorf("-send-by: %w", err)
+				}
+			}
+			var cr *flow.CorrectResult
+			if cr, err = r.AddTrips(b, *claim, *number, by, *approvedBy); cr != nil {
+				res = cr
+			}
 		case "correct":
 			var cr *flow.CorrectResult
 			if cr, err = r.Correct(b, fixes, *approvedBy); cr != nil {

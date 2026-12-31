@@ -1,0 +1,140 @@
+package flow
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"loadedmile/claims/engine"
+	"loadedmile/claims/pretend"
+	"loadedmile/claims/sample"
+)
+
+// Bug 54: the second ride of a day turns up after the first was billed.
+func TestLateRideJoinsTheClaim(t *testing.T) {
+	for name, first := range map[string]string{"the later ride was found late": "2005", "the earlier ride was found late": "2005R"} {
+		w := start(t)
+		w.send(only(twoRides(), first))
+		w.poll(only(twoRides(), first))
+		w.want(first, PayerTook, "", 1)
+		id := w.rec(first).ClaimID
+		b := twoRides()
+		if r := w.send(b); len(r.Files) != 0 {
+			t.Fatalf("%s: went alone", name)
+		}
+		for _, c := range []struct{ id, number, by, want string }{
+			{id, "", "Pat", "payer's own number"}, {id, "ICN 5", " ", "approved it"}, {"LMX", "ICN 5", "Pat", "not in the state file"},
+		} {
+			if _, err := w.AddTrips(b, c.id, c.number, "", c.by); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("%s: want %q, got %v", name, c.want, err)
+			}
+		}
+		if _, err := w.AddTrips(only(twoRides(), first), id, "ICN 5", "", "Pat"); err == nil || !strings.Contains(err.Error(), "no other trip") {
+			t.Errorf("%s: %v", name, err)
+		}
+		bad := twoRides()
+		bad.Trips[1].Necessity.Reason, bad.Trips[0].Necessity.Reason = "", ""
+		if _, err := w.AddTrips(bad, id, "ICN 5", "", "Pat"); err == nil || !strings.Contains(err.Error(), "is held") {
+			t.Errorf("%s: %v", name, err)
+		}
+		w.want(first, PayerTook, "", 1)
+
+		w.house.Decided = map[string]string{id: "ICN 5"}
+		res, err := w.AddTrips(b, id, "ICN 5", "", "Pat Example")
+		if err != nil || len(res.Files) != 1 || len(res.Sent) != 1 || res.Sent[0].SentAs != id {
+			t.Fatalf("%s: %v %+v", name, err, res)
+		}
+		body := string(res.Files[0].Body)
+		for _, s := range []string{"CLM*" + id + "*", ":B:7*", "~REF*F8*ICN 5~", "LX*4~"} {
+			if !strings.Contains(body, s) {
+				t.Errorf("%s: no %s in %s", name, s, body)
+			}
+		}
+		w.poll(b)
+		w.want(first, PayerTook, "", 2)
+		if rec := w.rec(first); !slices.Equal(rec.TripIDs, []string{"2005", "2005R"}) || len(w.Store.Claims) != 1 {
+			t.Errorf("%s: %+v", name, rec)
+		}
+		for _, again := range []*engine.Batch{twoRides(), only(twoRides(), "2005"), only(twoRides(), "2005R")} {
+			if r := w.send(again); len(r.Files) != 0 {
+				t.Errorf("%s: went again", name)
+			}
+		}
+		if _, err := w.AddTrips(b, id, "ICN 6", "", "Pat"); err == nil {
+			t.Errorf("%s: added twice", name)
+		}
+	}
+}
+
+func TestLateRideRefusedAndCorrected(t *testing.T) {
+	w := start(t)
+	w.send(only(twoRides(), "2005R"))
+	w.poll(only(twoRides(), "2005R"))
+	id := w.rec("2005R").ClaimID
+	w.house.Decided = map[string]string{id: "ICN 5"}
+	w.house.Refuse[id] = &pretend.Refusal{By: "clearinghouse", Status: "A7:500:PW", Times: 1}
+	if _, err := w.AddTrips(twoRides(), id, "ICN 5", "", "Pat"); err != nil {
+		t.Fatal(err)
+	}
+	b := twoRides()
+	b.Trips[0].Origin.Address.Zip = "77034"
+	r := w.poll(b)
+	if len(r.Resent) != 1 || !strings.Contains(string(r.Resent[0].Body), ":B:7*") || !strings.Contains(string(r.Resent[0].Body), "CLM*"+id+"*") {
+		t.Fatalf("%+v %+v", r, w.rec("2005R"))
+	}
+}
+
+func TestNoLateRideForOthers(t *testing.T) {
+	w := start(t)
+	w.send(only(sample.Batch(), "2001"))
+	if _, err := w.AddTrips(sample.Batch(), w.rec("2001").ClaimID, "ICN", "", "Pat"); err == nil || !strings.Contains(err.Error(), "Only Texas Medicaid") {
+		t.Error(err)
+	}
+	w.send(only(twoRides(), "2005"))
+	plan := engine.ClaimPayer{Kind: engine.MedicareAdvantage, Adjudication: &engine.Adjudication{}}
+	c := w.rec("2005").last().Claim
+	c.OtherPayers = []engine.ClaimPayer{plan}
+	if _, err := w.AddTrips(twoRides(), w.rec("2005").ClaimID, "ICN", "", "Pat"); err == nil || !strings.Contains(err.Error(), "only on paper") {
+		t.Error(err)
+	}
+	x := Correction{ID: "cor9", AgencyID: "BAY", ClaimID: c.ClaimID, Submission: "replacement", Changes: []Correctness{{"member_id", "1", "2"}}}
+	x.Claim.OriginalNumber = "ICN"
+	if r, _ := w.Correct(twoRides(), []Correction{x}, "Pat"); len(r.NotSent) != 1 || !strings.Contains(r.NotSent[0].Reason, "only on paper") {
+		t.Errorf("%+v", r)
+	}
+	if _, err := w.AddTrips(twoRides(), c.ClaimID, "ICN", "2026-01-01", "Pat"); err == nil {
+		t.Error("past its last day")
+	}
+}
+
+// Bug 53: the plan on file had ended, and payments found the right one.
+func TestClaimToTheRightPayer(t *testing.T) {
+	w, batch, id := denied(t)
+	fixed := Correction{ID: "cor5", AgencyID: "BAY", ClaimID: id, Submission: "new_claim", SendBy: "2027-02-28", Changes: []Correctness{{"first_payer", "TESTMER", "MCR"}}}
+	fixed.Claim.Coverages = []Cover{{"MCR", "0K41-RT7-WE29"}}
+	right := only(sample.Batch(), "2001")
+	fixed.Claim.Coverages[0].MemberID = right.Trips[0].Payers[0].MemberID
+	refuse := func(want string, b *engine.Batch, change func(*Correction)) {
+		t.Helper()
+		c := fixed
+		c.Claim.Coverages = slices.Clone(fixed.Claim.Coverages)
+		change(&c)
+		if r, err := w.Correct(b, []Correction{c}, "Pat"); err != nil || len(r.Files) != 0 || len(r.NotSent) != 1 || !strings.Contains(r.NotSent[0].Reason, want) {
+			t.Errorf("want %q: %v %+v", want, err, r)
+		}
+	}
+	same := func(*Correction) {}
+	refuse("still gives", batch(), same)
+	refuse("not a replacement", right, func(c *Correction) { c.Submission = "replacement" })
+	refuse("different member numbers", right, func(c *Correction) { c.Claim.Coverages[0].MemberID = "1" })
+	refuse("different member numbers", right, func(c *Correction) { c.Claim.Coverages = nil })
+	r, err := w.Correct(right, []Correction{fixed}, "Pat Example")
+	if err != nil || len(r.Files) != 1 || len(r.Sent) != 1 || r.Sent[0].ClaimID != id || r.Sent[0].SentAs == id || r.Sent[0].CorrectedClaimID != "cor5" {
+		t.Fatalf("%v %+v", err, r)
+	}
+	now := w.Store.Claims[r.Sent[0].SentAs]
+	if now == nil || now.Status != Sent || now.last().Claim.Payer.Kind != engine.Medicare || now.last().ApprovedBy != "Pat Example" || w.Store.Claims[id].Status != PayerTook {
+		t.Errorf("%+v", now)
+	}
+	refuse("already sent", right, same)
+}

@@ -37,6 +37,7 @@ Every command prints JSON. Errors go to standard error, and the exit code is 1.
 | `release -in batch.json -settings s.json -claim ID` | Sends a stopped claim again after a person fixed it. Add `-not-received` when Office Ally says the file never came | Batch, Settings | Send result |
 | `release -in batch.json -settings s.json -file NAME -not-received` | Sends every claim of a file again after Office Ally said the file never came. It refuses if any reply shows that it did arrive, or if the file is less than a day old | Batch, Settings | [File sent again](#file-sent-again) |
 | `correct -in batch.json -settings s.json -corrected c.json -approved-by NAME` | Sends claims that `payments` corrected after a denial | Batch, Settings, [Corrected claims](#corrected-claims) | [Correct result](#correct-result) |
+| `add-trips -in batch.json -settings s.json -claim ID -payer-number NO -approved-by NAME` | Sends a Texas Medicaid claim again with the trips of that day that were found later. `-send-by` gives the payer's last day | Batch, Settings | [Correct result](#correct-result) |
 | `print -in batch.json -settings s.json -office office.json -claim ID,ID -out DIR` | Fills in the paper form for these claims. `-align` prints a test sheet instead. See [Claims on paper](#claims-on-paper) | Batch, Settings, [Office](#office) | [Printed](#printed) |
 | `mailed -settings s.json -file DIR/ID.json -approved-by NAME` | Writes down that a printed claim was mailed, so it is not sent again | Settings, a printed claim | [Summary](#poll-result) |
 | `desk -in batch.json -answers answers.jsonl` | Opens the questions screen until stopped. `-addr` changes the address, which must be on this computer. Batch file changes are picked up by themselves | Batch, [Answer file](#answer-file) | A web page and its [addresses](#its-addresses) |
@@ -45,7 +46,7 @@ Every command prints JSON. Errors go to standard error, and the exit code is 1.
 | `pretend -dir DIR` | Runs the pretend clearinghouse until stopped. Its password comes from `CLAIMS_PRETEND_PASSWORD` | none | Connector settings |
 | `demo`, `sample`, `rules` | The demo, the sample batch, and the lists of sources and unverified items | none | JSON |
 
-Use `-in -` to read the batch from standard input. `check`, `write`, `send`, `poll`, `release`, `correct` and `print` take `-answers answers.jsonl`, also while the screen is open.
+Use `-in -` to read the batch from standard input. `check`, `write`, `send`, `poll`, `release`, `correct`, `add-trips` and `print` take `-answers answers.jsonl`, also while the screen is open.
 
 ## Shared rules
 
@@ -355,7 +356,8 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 |---|---|---|
 | `corrected_claim_id` | text | Each one is sent once, ever |
 | `submission` | text | `replacement` (frequency 7, needs the payer's own number) or `new_claim` (frequency 1). Medicare takes no replacements |
-| `changes` | list | `field` is `member_id`, `authorization`, `pickup_zip`, `modifiers`, `miles_tenths` or `level_code`. A change of payer goes through `send` |
+| `changes` | list | `field` is `member_id`, `authorization`, `pickup_zip`, `modifiers`, `miles_tenths`, `level_code` or `first_payer`. With `first_payer` the trip goes to another payer on a claim of its own, and the old claim stays as it was decided |
+| `coverages` | list | In `claim`, only read with `first_payer`: the new first payer's `payer_id` and `member_id`. The member number has to match today's trip record |
 | `send_by` | date | The payer's last day. It takes the place of the filing deadline |
 
 **The trip record must be put right first.** The batch has to show each corrected value already, so every rule checks the claim that really goes. If anything else on the claim changed too, it does not go.
@@ -495,7 +497,12 @@ A send result, plus `kept`: the claims of that file that did not go again, each 
 
 ### Correct result
 
-A send result, plus `not_sent`: a list of `corrected_claim_id`, `claim_id` and `reason`.
+A send result, plus:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `sent` | list | `corrected_claim_id`, `claim_id`, and `sent_as`: the claim it went out on. **When the payer changed, `sent_as` is a new number.** Give it to `payments` as one of the coverage's `claim_numbers`, or it cannot match the money |
+| `not_sent` | list | `corrected_claim_id`, `claim_id` and `reason` |
 
 ### Reply
 
@@ -704,7 +711,7 @@ Medicare and the others that pay for rides alone are passed over. When another p
    - nothing else on the claim changed;
    - the same version was not refused before, and the claim has been sent fewer than three times.
 5. A corrected claim keeps its `claim_id` and goes as an original (frequency 1), since a refused claim never entered the payer's system. A refused replacement goes again as a replacement.
-6. A claim the payer **decided** is a different matter. `correct` sends it again only for a named person, once for each correction.
+6. A claim the payer **decided** is a different matter. `correct` and `add-trips` send it again only for a named person, once for each correction. When a Medicare Advantage plan answered first, Texas Medicaid takes a second version only on paper, so neither sends it.
 7. A file nobody answers can be sent again with `release -file`, after Office Ally says it never came. If the first copy turns up later and the payer accepts both, the claim stops for a person.
 
 | Code | May change only |
@@ -764,7 +771,7 @@ These could not be confirmed from an official page. The engine takes the careful
 
 ## Still open
 
-- **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent goes to a person. A correction of miles or level on such a claim is still done by hand.
+- **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent waits until Texas Medicaid has decided that claim. Then a person sends both with `add-trips`. A correction of miles or level on such a claim is still done by hand.
 - **A death before loading, Texas Medicaid.** The handbook covers it and asks for the time of death and the miles to the pickup point. The record has neither, so it goes to a person.
 - **The questions screen stands by itself.** `app` does not show it or use its answers yet, and the sign-in part does not list its addresses. `desk.Routes()` lists them, and `(*desk.Answers).Apply` puts the answers on a batch.
 

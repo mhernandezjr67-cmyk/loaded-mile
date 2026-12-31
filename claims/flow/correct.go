@@ -303,6 +303,9 @@ func (r *Runner) fresh(b *engine.Batch, rec *Record) *engine.Result {
 		stopped.Holds = append(stopped.Holds, engine.Hold{Rule: "duplicate", Reason: "The trips on this claim were " + strings.Join(ids, " and ") + ", and today's records would put different ones on it.", Sources: engine.Src("tx-one-claim")})
 		return &stopped
 	}
+	if c := res.Claim; c != nil && len(c.Trips) > 0 && c.ClaimID != rec.ClaimID && c.Payer.Kind == last.Claim.Payer.Kind && c.Payer.OfficeAllyID == last.Claim.Payer.OfficeAllyID {
+		c.ClaimID = rec.ClaimID // a trip that was added later may be the first of the day
+	}
 	if res.Claim != nil && res.Claim.ClaimID == rec.ClaimID { // a refused replacement is still a replacement
 		res.Claim.Frequency, res.Claim.OriginalNumber = last.Claim.Frequency, last.Claim.OriginalNumber
 	}

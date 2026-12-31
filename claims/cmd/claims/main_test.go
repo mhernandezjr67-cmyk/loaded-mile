@@ -78,6 +78,11 @@ func TestCommands(t *testing.T) {
 	if s.Counts[flow.PayerTook] != 2 || s.Counts[flow.NeedsPerson] != 2 {
 		t.Errorf("%+v", s.Counts)
 	}
+	for _, a := range [][]string{{"-send-by", "soon"}, {"-send-by", "2027-01-01"}} { // no such claim, and no such day
+		if err := run(append([]string{"add-trips", "-in", "-", "-settings", settings, "-claim", "LMX", "-payer-number", "1", "-approved-by", "Pat"}, a...), bytes.NewReader(sample.JSON()), &bytes.Buffer{}); err == nil {
+			t.Error("added trips to a claim that is not there")
+		}
+	}
 	for _, n := range made {
 		call(t, &x12.Reply{}, "read", "-file", filepath.Join(dir, "house", "outbound", n))
 	}

@@ -115,6 +115,7 @@ type outgoing struct {
 	why     string
 
 	correction, approvedBy string
+	was                    string // the claim it takes over from, when the payer changed
 }
 
 func (r *Runner) dispatch(all []outgoing, res *SendResult) error {

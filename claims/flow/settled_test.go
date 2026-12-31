@@ -188,7 +188,7 @@ func TestCorrectsADecidedClaim(t *testing.T) {
 	refuse("unknown claim", "not in the state file", right, func(c *Correction) { c.ClaimID = "LMX" })
 	refuse("other agency", "different agency", right, func(c *Correction) { c.AgencyID = "ZZZ" })
 	refuse("odd submission", "is not new_claim or replacement", right, func(c *Correction) { c.Submission = "void" })
-	refuse("payer change", "cannot be sent from here", right, func(c *Correction) { c.Changes[0].Field = "first_payer" })
+	refuse("payer change", "a new claim, not a replacement", right, func(c *Correction) { c.Changes[0].Field = "first_payer" })
 	more := batch()
 	more.AsOf, more.Trips[0].Payers[0].MemberID, more.Trips[0].Patient.FirstName = right.AsOf, "0RP99999999", "Someone"
 	refuse("something else changed", "which the correction does not name", more, same)

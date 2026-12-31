@@ -23,7 +23,8 @@ type Correction struct {
 	Changes    []Correctness `json:"changes"`
 	SendBy     engine.Date   `json:"send_by"`
 	Claim      struct {
-		OriginalNumber string `json:"original_payer_claim_number"`
+		OriginalNumber string  `json:"original_payer_claim_number"`
+		Coverages      []Cover `json:"coverages"`
 	} `json:"claim"`
 }
 
@@ -32,6 +33,12 @@ type Correctness struct {
 	Field string `json:"field"`
 	From  string `json:"from"`
 	To    string `json:"to"`
+}
+
+// Cover is one policy on the corrected claim, first payer first.
+type Cover struct {
+	PayerID  string `json:"payer_id"`
+	MemberID string `json:"member_id"`
 }
 
 // ReadCorrections takes one corrected claim, a list of them, or the whole
@@ -68,7 +75,16 @@ func ReadCorrections(r io.Reader) ([]Correction, error) {
 // CorrectResult is what Correct reports.
 type CorrectResult struct {
 	SendResult
+	Sent    []SentAs  `json:"sent"`
 	NotSent []NotSent `json:"not_sent"`
+}
+
+// SentAs names the claim a correction went out on. It is another claim when the
+// payer changed, and whoever books payments has to know its number.
+type SentAs struct {
+	CorrectedClaimID string `json:"corrected_claim_id"`
+	ClaimID          string `json:"claim_id"`
+	SentAs           string `json:"sent_as"`
 }
 
 // NotSent is a correction that did not go, and why.
@@ -85,7 +101,7 @@ func (r *Runner) Correct(b *engine.Batch, list []Correction, approvedBy string) 
 	if strings.TrimSpace(approvedBy) == "" {
 		return nil, fmt.Errorf("a corrected claim needs the name of the person who approved it")
 	}
-	res := &CorrectResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}}, []NotSent{}}
+	res := &CorrectResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}}, []SentAs{}, []NotSent{}}
 	out, taken := []outgoing{}, map[string]bool{}
 	for _, c := range list {
 		o, now, why := r.corrected(b, &c)
@@ -104,7 +120,46 @@ func (r *Runner) Correct(b *engine.Batch, list []Correction, approvedBy string) 
 		r.Store.note(r.now(), c.ClaimID, "correction "+c.ID+" approved by "+o.approvedBy)
 		out = append(out, *o)
 	}
-	return res, r.dispatch(out, &res.SendResult)
+	err := r.dispatch(out, &res.SendResult)
+	r.report(out, res)
+	return res, err
+}
+
+// report says which corrections left, and on which claim.
+func (r *Runner) report(out []outgoing, res *CorrectResult) {
+	for _, o := range out {
+		rec := r.Store.Claims[o.claim.ClaimID]
+		if rec == nil || rec.last().Correction != o.correction || rec.last().SentAt == "never" {
+			continue // the upload failed, or it could not be written. The claim says so itself
+		}
+		first := o.was
+		if first == "" {
+			first = o.claim.ClaimID
+		}
+		res.Sent = append(res.Sent, SentAs{o.correction, first, o.claim.ClaimID})
+	}
+}
+
+// otherPayer sends the trip to the payer that should have been billed first. That
+// is a new claim with a number of its own. The old one stays as the old payer
+// decided it.
+func (r *Runner) otherPayer(b *engine.Batch, c *Correction, rec *Record) (*outgoing, *engine.Result, string) {
+	if c.Submission != "new_claim" {
+		return nil, nil, "A claim to another payer is a new claim, not a replacement."
+	}
+	now := r.fresh(b, rec)
+	switch {
+	case now == nil:
+		return nil, nil, "The trip is not in today's records."
+	case now.Claim == nil:
+		return nil, now, "Today's records hold the trip: " + now.Holds[0].Reason
+	case now.Claim.ClaimID == rec.ClaimID:
+		return nil, now, "The correction names another first payer, but today's trip record still gives " + now.Claim.Payer.Name + ". Put the record right first."
+	case len(c.Claim.Coverages) == 0 || !strings.EqualFold(engine.MemberKey(c.Claim.Coverages[0].MemberID), engine.MemberKey(now.Claim.Payer.MemberID)):
+		return nil, now, "The correction and today's trip record give different member numbers for the new first payer. Put the record right first."
+	}
+	why := "sent to " + now.Claim.Payer.Name + ", which should have been billed before " + rec.last().Claim.Payer.Name
+	return &outgoing{claim: now.Claim, changes: []Change{{"payer.name", rec.last().Claim.Payer.Name, now.Claim.Payer.Name}}, why: why, correction: c.ID, was: rec.ClaimID}, now, ""
 }
 
 // What each corrected fact may change on the claim.
@@ -144,6 +199,15 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 			}
 		}
 	}
+	batch := *b
+	if c.SendBy != "" {
+		batch.Refile = map[string]engine.Date{rec.TripID: c.SendBy}
+	}
+	for _, ch := range c.Changes {
+		if ch.Field == "first_payer" {
+			return r.otherPayer(&batch, c, rec)
+		}
+	}
 	frequency, number := "", ""
 	switch c.Submission {
 	case "new_claim":
@@ -155,6 +219,9 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 		if last.Claim.Payer.Kind == engine.Medicare {
 			return nil, nil, "Medicare refuses replacement claims. Ask it to reopen the claim, or send a new one if it was never processed."
 		}
+		if onlyOnce(last.Claim) {
+			return nil, nil, paperOnly
+		}
 	default:
 		return nil, nil, "The submission \"" + c.Submission + "\" is not new_claim or replacement."
 	}
@@ -162,10 +229,6 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 		return nil, nil, "It names no change."
 	}
 
-	batch := *b
-	if c.SendBy != "" {
-		batch.Refile = map[string]engine.Date{rec.TripID: c.SendBy}
-	}
 	now := r.fresh(&batch, rec)
 	switch {
 	case now == nil:
