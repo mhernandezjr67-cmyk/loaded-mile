@@ -32,6 +32,7 @@ const (
 
 type run struct {
 	b *Batch
+	h *history
 	t *Trip
 	a *Agency
 	r *Result
@@ -59,6 +60,47 @@ type run struct {
 	noClaim bool // a person said Medicare is not billed for this trip
 }
 
+// history finds a patient's earlier claims without reading them all for every trip.
+type history struct {
+	list     []PriorClaim
+	byMember map[string][]int
+	byClaim  map[string][]int
+}
+
+func (b *Batch) history() *history {
+	h := &history{b.History, map[string][]int{}, map[string][]int{}}
+	for i := range h.list {
+		c := &h.list[i]
+		key := MemberKey(c.MemberID)
+		h.byMember[key] = append(h.byMember[key], i)
+		h.byClaim[c.ClaimID] = append(h.byClaim[c.ClaimID], i)
+	}
+	return h
+}
+
+// earlier gives the claims under this payer's member number, and any with this
+// trip's own claim number, in the order of the list.
+func (x *run) earlier() []*PriorClaim {
+	member, claim := x.h.byMember[MemberKey(x.payer.MemberID)], x.h.byClaim[x.r.ClaimID]
+	out := make([]*PriorClaim, 0, len(member)+len(claim))
+	for len(member) > 0 || len(claim) > 0 {
+		i := -1
+		if len(claim) == 0 || len(member) > 0 && member[0] <= claim[0] {
+			i = member[0]
+		} else {
+			i = claim[0]
+		}
+		if len(member) > 0 && member[0] == i {
+			member = member[1:]
+		}
+		if len(claim) > 0 && claim[0] == i {
+			claim = claim[1:]
+		}
+		out = append(out, &x.h.list[i])
+	}
+	return out
+}
+
 // Check runs every rule on every trip. It does not change the batch.
 func (b *Batch) Check() *Report {
 	rep := &Report{AsOf: b.AsOf, Results: []Result{}}
@@ -66,10 +108,11 @@ func (b *Batch) Check() *Report {
 	for i := range b.Agencies {
 		agency[b.Agencies[i].AgencyID] = &b.Agencies[i]
 	}
+	past := b.history()
 	for i := range b.Trips {
 		t := b.Trips[i] // a copy, so the caller's records stay as they were
 		t.Payers = append([]Payer(nil), t.Payers...)
-		rep.Results = append(rep.Results, *checkTrip(b, &t, agency[t.AgencyID]))
+		rep.Results = append(rep.Results, *checkTrip(b, past, &t, agency[t.AgencyID]))
 	}
 	holdTwins(b, rep)
 	for _, r := range rep.Results {
@@ -85,8 +128,8 @@ func (b *Batch) Check() *Report {
 	return rep
 }
 
-func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
-	x := &run{b: b, t: t, a: a, r: &Result{AgencyID: t.AgencyID, TripID: t.TripID, Checks: []Check{}, Fixes: []Fix{}, Holds: []Hold{}, Notes: []Note{}}}
+func checkTrip(b *Batch, h *history, t *Trip, a *Agency) *Result {
+	x := &run{b: b, h: h, t: t, a: a, r: &Result{AgencyID: t.AgencyID, TripID: t.TripID, Checks: []Check{}, Fixes: []Fix{}, Holds: []Hold{}, Notes: []Note{}}}
 	if a := t.answered(CopyOf, "", b.AsOf); a != nil && len(a.TripIDs) == 1 && a.TripIDs[0] != t.TripID {
 		why := a.AnsweredBy + " found on " + string(a.AnsweredOn) + " that this is a second entry of trip " + a.TripIDs[0] + " (" + a.Basis + "). It is billed only there."
 		x.r.Status = NotBillable

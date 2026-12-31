@@ -419,7 +419,7 @@ func (x *run) tooManyTrips(rule string) {
 		return
 	}
 	billed := map[string]bool{}
-	for _, h := range x.b.History {
+	for _, h := range x.earlier() {
 		if h.Status != "rejected" && h.HCPCS == x.code && h.DateOfService == x.t.DateOfService && MemberKey(h.MemberID) == MemberKey(x.payer.MemberID) && (h.AgencyID != x.t.AgencyID || h.TripID != x.t.TripID) {
 			billed[h.AgencyID+"|"+h.TripID] = true
 		}
@@ -584,7 +584,7 @@ func (x *run) isRepetitive() {
 		return
 	}
 	days := []int{0}
-	for _, h := range x.b.History {
+	for _, h := range x.earlier() {
 		if MemberKey(h.MemberID) == MemberKey(x.payer.MemberID) && (h.HCPCS == "A0428" || h.HCPCS == "A0426") && !(h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
 			if ago := Days(h.DateOfService, x.t.DateOfService); ago >= 0 {
 				days = append(days, ago)
@@ -1062,7 +1062,7 @@ func (x *run) duplicates() {
 	}
 	x.tooManyTrips(rule)
 	if x.texas() {
-		for _, h := range x.b.History { // on the claim of another trip of that day
+		for _, h := range x.earlier() { // on the claim of another trip of that day
 			if h.Status != "rejected" && h.ClaimID != x.r.ClaimID && h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID && MemberKey(h.MemberID) == MemberKey(x.payer.MemberID) {
 				x.hold(rule, "This trip was already sent on claim "+h.ClaimID+", which holds the trips of that day, and is marked "+h.Status+".", "duplicates")
 				return
@@ -1070,7 +1070,7 @@ func (x *run) duplicates() {
 		}
 		x.r.texasDay = x.texasKey(*x.payer)
 	}
-	for _, h := range x.b.History {
+	for _, h := range x.earlier() {
 		if h.Status == "rejected" {
 			continue // it never entered the payer's system
 		}
