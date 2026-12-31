@@ -23,7 +23,7 @@ function ask(title, text, fields, submit) {
     e.preventDefault();
     if (!by()) { err.textContent = 'Enter your name at the top of the page first.'; return; }
     try { await submit(Object.fromEntries(Object.entries(box).map(([k, x]) => [k, x.value.trim()]))); $('dialog').close(); shown = ''; load(); } catch (x) { err.textContent = x.message; }
-  } }, h('h2', {}, title), text && h('p', {}, text), fields.map(f => { box[f.name] = f.options ? h('select', {}, f.options.map(o => h('option', { value: o[0] }, o[1]))) : h('textarea', { required: true, rows: 3 }); return h('label', {}, f.label, box[f.name]); }),
+  } }, h('h2', { id: 'dialog-title' }, title), text && h('p', {}, text), fields.map(f => { box[f.name] = f.options ? h('select', {}, f.options.map(o => h('option', { value: o[0] }, o[1]))) : h('textarea', { required: true, rows: 3 }); return h('label', {}, f.label, box[f.name]); }),
   err, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => $('dialog').close() }, 'Close'), h('button', { class: 'go' }, 'Save')));
   $('dialog').replaceChildren(form); if (!$('dialog').open) $('dialog').showModal();
 }
@@ -44,7 +44,7 @@ async function open(ref) {
   try {
     const x = await api(`/v1/accounts/${encodeURIComponent(ref)}?agency_id=${enc()}`), q = x.request;
     const rows = [['State', states[x.status] + (x.outcome ? ', ' + words(x.outcome) : '')], ['Collection agency', x.collector_id], ['Who owes it', `${x.name} (${q.bill_to})`], ['Trip', day(q.date_of_service)], ['Owed when asked', usd(q.amounts.owed_cents)], ['Approved', `${q.approved_by}, ${day(q.approved_on)}`], ['Statements', q.statements.map(day).join('; ')], ['Allowed by', x.allowed_by], ['With them since', day(x.placed_on)], ['They said they have it', day(x.accepted_on)], ['Taken back', x.stopped_on && `${day(x.stopped_on)}: ${words(x.stop_reason)}`], ['Closed', day(x.closed_on)], ['Dispute', x.disputed_on && `${day(x.disputed_on)}: ${x.dispute}`]];
-    $('dialog').replaceChildren(h('div', {}, h('h2', {}, 'Trip ' + x.trip_id, ' ', h('span', { class: 'meta' }, x.account_ref)), h('dl', {}, rows.filter(r => r[1]).map(r => [h('dt', {}, r[0]), h('dd', {}, r[1])])),
+    $('dialog').replaceChildren(h('div', {}, h('h2', { id: 'dialog-title' }, 'Trip ' + x.trip_id, ' ', h('span', { class: 'meta' }, x.account_ref)), h('dl', {}, rows.filter(r => r[1]).map(r => [h('dt', {}, r[0]), h('dd', {}, r[1])])),
       x.reasons.length > 0 && [h('h3', {}, 'Why it may not go'), h('ul', {}, x.reasons.map(r => h('li', { class: 'q' }, r.text, r.law && h('div', { class: 'meta' }, r.law))))],
       x.entries.length > 0 && [h('h3', {}, 'Money'), h('table', {}, h('tbody', {}, x.entries.map(e => h('tr', {}, h('td', {}, day(e.date)), h('td', {}, words(e.kind)), h('td', { class: 'n' }, usd(e.amount_cents)))), h('tr', {}, h('td', {}), h('td', {}, 'With them'), h('td', { class: 'n' }, usd(x.with_them_cents)))))],
       h('h3', {}, 'What happened'), h('ol', {}, x.steps.map(s => h('li', {}, `${day(s.at)}, ${s.by}: ${words(s.what)}`, s.words && h('span', { class: 'meta' }, ' ' + s.words)))),
@@ -53,7 +53,7 @@ async function open(ref) {
   } catch (e) { $('state').className = 'bad'; $('state').textContent = e.message; }
 }
 
-const table = (head, rows, none) => rows.length ? h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, head.map(x => h('th', { class: x[0] === '#' && 'n' }, x.replace('#', ''))))), h('tbody', {}, rows))) : h('p', { class: 'none' }, none);
+const table = (head, rows, none) => rows.length ? h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, head.map(x => h('th', { class: x[0] === '#' && 'n' }, x.replace('#', ''))))), h('tbody', {}, rows))) : h('p', { class: 'none' }, none);
 const n = x => h('td', { class: 'n' }, x), t = (...x) => h('td', {}, ...x);
 
 function question(q, late) {
