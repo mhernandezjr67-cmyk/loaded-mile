@@ -22,7 +22,7 @@ import (
 // Wait says how to ask a part how much waits for a person. The first page shows the number.
 type Wait struct {
 	Get   string   `json:"get"`   // with {agency_id} in it, it is asked once for each agency
-	Count []string `json:"count"` // where the numbers are: "work[]" is how long a list is, "total.items" is a number
+	Count []string `json:"count"` // where the numbers are: "work[]" is how long a list is, "work[] without closed" leaves out some, "total.items" is a number
 }
 
 const agencyMark = "{agency_id}"
@@ -197,6 +197,7 @@ func (g *Gate) fetch(ctx context.Context, who *door.Who, to, agency string) (bod
 
 // number reads one count out of an answer.
 func number(v any, at string) (int, error) {
+	at, lack, _ := strings.Cut(at, " without ")
 	at, list := strings.CutSuffix(at, "[]")
 	for name := range strings.SplitSeq(at, ".") {
 		m, _ := v.(map[string]any)
@@ -213,7 +214,20 @@ func number(v any, at string) (int, error) {
 		if !ok {
 			return 0, fmt.Errorf("%w: %s is no list", errNoCount, at)
 		}
-		return len(l), nil
+		if lack == "" {
+			return len(l), nil
+		}
+		n := 0
+		for _, x := range l {
+			m, ok := x.(map[string]any)
+			if !ok {
+				return 0, fmt.Errorf("%w: %s holds something odd", errNoCount, at)
+			}
+			if v := m[lack]; v == nil || v == "" || v == false {
+				n++
+			}
+		}
+		return n, nil
 	}
 	x, ok := v.(json.Number)
 	n, err := strconv.Atoi(x.String())

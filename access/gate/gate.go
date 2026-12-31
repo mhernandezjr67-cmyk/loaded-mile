@@ -34,6 +34,7 @@ var partsJSON []byte
 // Part is one other program and everything it may be asked.
 type Part struct {
 	ID         string            `json:"-"`
+	Place      int               `json:"place"` // its port: the first after the sign-in is 1
 	Name       string            `json:"name"`
 	Text       string            `json:"text"`
 	Group      string            `json:"group"`      // where it stands on the first page
@@ -70,9 +71,11 @@ type Keep struct {
 var Groups = []string{"Every day", "Trips", "Money", "Agencies", "Letters, audits and privacy", "This program"}
 
 // Parts reads the list and checks that it makes sense.
-func Parts() (map[string]*Part, error) {
-	out := map[string]*Part{}
-	d := json.NewDecoder(bytes.NewReader(partsJSON))
+func Parts() (map[string]*Part, error) { return understand(partsJSON) }
+
+func understand(text []byte) (map[string]*Part, error) {
+	out, places := map[string]*Part{}, map[int]string{}
+	d := json.NewDecoder(bytes.NewReader(text))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&out); err != nil {
 		return nil, err
@@ -84,7 +87,14 @@ func Parts() (map[string]*Part, error) {
 		}
 	}
 	for id, p := range out {
+		if p == nil {
+			return nil, fmt.Errorf("%s is empty", id)
+		}
 		p.ID = id
+		if was, twice := places[p.Place]; twice || p.Place < 1 || p.Place > len(out) {
+			return nil, fmt.Errorf("%s has place %d in the row of %d parts, and so has %q", id, p.Place, len(out), was)
+		}
+		places[p.Place] = id
 		if !slices.Contains(Groups, p.Group) {
 			return nil, fmt.Errorf("%s: there is no group %q", id, p.Group)
 		}
@@ -93,13 +103,14 @@ func Parts() (map[string]*Part, error) {
 		}
 		for _, r := range p.Routes {
 			inAddress := strings.Contains(r.On, "{agency_id}") || strings.Contains(r.On, "{agency}")
+			if r.Act != "open" && r.Agency == "" && !inAddress {
+				r.Agency = "all" // nothing says which agency, so it takes a person who works for all of them
+			}
 			switch {
 			case r.Act != "open" && r.Act != "look" && r.Act != "change":
 				return nil, fmt.Errorf("%s %s: act is %q", id, r.On, r.Act)
 			case r.Act != "open" && (r.Need == "" || r.Say == ""):
 				return nil, fmt.Errorf("%s %s: it needs a permission and words for the log", id, r.On)
-			case r.Act != "open" && r.Agency == "" && !inAddress:
-				return nil, fmt.Errorf("%s %s: nothing says which agency", id, r.On)
 			case r.Agency != "" && r.Agency != "all" && r.Agency != "pass":
 				return nil, fmt.Errorf("%s %s: agency is %q", id, r.On, r.Agency)
 			case r.Act == "open" && inAddress:

@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"encoding/json"
 	"net/url"
 	"testing"
 )
@@ -27,6 +28,15 @@ func TestLinksBetweenParts(t *testing.T) {
 	} {
 		if got := string(d.in([]byte(in))); got != out {
 			t.Errorf("%s\n gives %s\n  want %s", in, got, out)
+		}
+	}
+}
+
+func TestNumber(t *testing.T) {
+	for at, want := range map[string]int{"list[]": 5, "list[] without closed": 3, "none[]": 0, "a.b": 7, "list": -1, "a": -1, "a.c": -1, "a.b.c": -1, "odd[] without closed": -1, "word[]": -1} {
+		n, err := number(map[string]any{"list": []any{map[string]any{"closed": ""}, map[string]any{}, map[string]any{"closed": false}, map[string]any{"closed": "2026-12-31"}, map[string]any{"closed": true}}, "none": nil, "odd": []any{1}, "word": "x", "a": map[string]any{"b": json.Number("7")}}, at)
+		if want < 0 && err == nil || want >= 0 && (err != nil || n != want) {
+			t.Errorf("%s gives %d, %v", at, n, err)
 		}
 	}
 }

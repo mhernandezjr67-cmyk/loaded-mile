@@ -1,12 +1,34 @@
 package gate
 
 import (
+	"encoding/json"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// same says whether a part's own gate.json is what we have, apart from its place and a group we chose.
+func same(p *Part, own json.RawMessage) bool {
+	var x Part
+	if json.Unmarshal(own, &x) != nil {
+		return false
+	}
+	x.ID, x.Place = p.ID, p.Place
+	if x.Group == "" {
+		x.Group = p.Group
+	}
+	for _, r := range x.Routes {
+		if r.Act != "open" && r.Agency == "" && !strings.Contains(r.On, "{agency_id}") && !strings.Contains(r.On, "{agency}") {
+			r.Agency = "all"
+		}
+	}
+	return reflect.DeepEqual(&x, p)
+}
 
 // Every address a part has must be on the list, as a route or as one that stays shut.
 // When someone adds an address to a part, this fails until a person decides.
@@ -22,6 +44,27 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 		"audits": {"../../audits/web/web.go"}, "collections": {"../../collections/book/web.go"}, "packets": {"../../packets/desk/web.go"}, "reports": {"../../reports/site/site.go"}, "rounds": {"../../rounds/site.go"},
 		"intake": {"../../intake/web/web.go"}, "facilities": {"../../facilities/internal/web/web.go"}, "quality": {"../../quality/server/http.go"}, "state": {"../../state/server/http.go"}, "privacy": {"../../privacy/web/web.go"}, "migrate": {"../../migrate/internal/web/web.go"},
 		"members": {"../../members/web/web.go"}, "enroll": {"../../enroll/desk/web.go"}, "series": {"../../series/desk/web.go"}, "drugs": {"../../drugs/book/web.go"}, "fleet": {"../../fleet/server/http.go"},
+		"approvals": {"../../approvals/site.go"}, "salestax": {"../../salestax/web/web.go"}, "hospital": {"../../hospital/web/web.go"}, "response": {"../../response/book/web.go"},
+	}
+	// A part with a gate.json of its own is read whole.
+	own, err := Own("../..")
+	if err != nil {
+		t.Error(err)
+	}
+	for id := range own {
+		if all[id] == nil || !same(all[id], own[id]) {
+			t.Errorf("%s/gate.json says something else than gate/parts.json. Run `go run . take-doors` in access and commit what it changes", id)
+			continue
+		}
+		filepath.WalkDir("../../"+id, func(p string, d fs.DirEntry, _ error) error {
+			if d != nil && d.IsDir() && (d.Name() == "pass" || d.Name() == "door" || d.Name() == "test") {
+				return filepath.SkipDir
+			}
+			if strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") {
+				sources[id] = append(sources[id], p)
+			}
+			return nil
+		})
 	}
 	// The first argument of m.HandleFunc(...) or on(...), which may be put together from pieces.
 	call := regexp.MustCompile(`(?:\bHandleFunc|\bHandle|\bon|\bagency|\bfile|\breading|\bpdf|\ball)\(((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*),`)
@@ -29,7 +72,7 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 	constant := regexp.MustCompile(`(?m)^\s*(?:const )?(\w+)\s+= ((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*)$`)
 	piece := regexp.MustCompile(`"([^"]*)"|(\w+)`)
 	name := regexp.MustCompile(`\{[^}]*\}`)
-	same := func(s string) string { return name.ReplaceAllString(strings.ReplaceAll(s, "/{$}", "/"), "{}") }
+	plain := func(s string) string { return name.ReplaceAllString(strings.ReplaceAll(s, "/{$}", "/"), "{}") }
 	for id := range all {
 		if len(sources[id]) == 0 {
 			t.Errorf("%s is on the list, and this test does not know where its routes are", id)
@@ -89,13 +132,13 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 				if !hasMethod {
 					path = route
 				}
-				listed := slices.ContainsFunc(all[id].Routes, func(r *Route) bool { return same(r.On) == same(route) })
+				listed := slices.ContainsFunc(all[id].Routes, func(r *Route) bool { return plain(r.On) == plain(route) })
 				for shut := range all[id].Closed {
 					_, p, ok := strings.Cut(shut, " ")
 					if !ok {
 						p = shut
 					}
-					if same(shut) == same(route) || !ok && (same(p) == same(path) || strings.HasSuffix(p, "/") && strings.HasPrefix(path, p)) {
+					if plain(shut) == plain(route) || !ok && (plain(p) == plain(path) || strings.HasSuffix(p, "/") && strings.HasPrefix(path, p)) {
 						listed = true
 					}
 				}

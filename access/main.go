@@ -8,11 +8,13 @@
 //	access check-log   read the whole log again and compare it with the seals
 //	access letters     the newest letters. Nothing is really sent
 //	access health      ask a running copy how it is
+//	access take-doors  only in the source code: put the gate.json of every part into gate/parts.json
 //
 // There is no live mode. No letter leaves this computer.
 package main
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -43,13 +45,10 @@ import (
 //go:embed web
 var web embed.FS
 
-// order gives each part its port: the first after the sign-in, the second after it, and so on.
-var order = []string{"workspace", "dispatch", "mailroom", "core", "patients", "app", "ops", "gateway", "clients", "claims", "audits", "collections", "packets", "reports", "rounds", "intake", "facilities", "quality", "state", "privacy", "migrate", "members", "enroll", "series", "drugs", "fleet"}
-
 // inRow is how many ports the ops folder keeps free for us, as ops.json asks. A part after
 // those gets its fixed port only when -site promises people an address for it, and any
 // free port if not. readme_test.go holds the two against each other.
-const inRow = 30
+const inRow = 60
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -58,7 +57,7 @@ func main() {
 	if len(args) == 0 {
 		args = []string{"serve"}
 	}
-	f := map[string]func(context.Context, []string) error{"serve": serve, "migrate": migrate, "first-owner": firstOwner, "service-key": serviceKey, "check-log": checkLog, "letters": letters, "health": health}[args[0]]
+	f := map[string]func(context.Context, []string) error{"serve": serve, "migrate": migrate, "first-owner": firstOwner, "service-key": serviceKey, "check-log": checkLog, "letters": letters, "health": health, "take-doors": takeDoors}[args[0]]
 	if f == nil {
 		fmt.Fprintln(os.Stderr, "Use one of: serve, migrate, first-owner, service-key, check-log, letters, health. Add -h for the choices of each.")
 		os.Exit(2)
@@ -122,9 +121,9 @@ func (p pairs) Set(s string) error {
 }
 
 // where finds the parts: what was typed, then the settings the ops folder gives.
-func where(typed pairs, getenv func(string) string) map[string]string {
+func where(row []string, typed pairs, getenv func(string) string) map[string]string {
 	out := map[string]string{}
-	for _, id := range order {
+	for _, id := range row {
 		if v := getenv(strings.ToUpper(id) + "_URL"); v != "" {
 			out[id] = strings.TrimSuffix(v, "/")
 		}
@@ -143,6 +142,17 @@ func where(typed pairs, getenv func(string) string) map[string]string {
 		out[id] = v
 	}
 	return out
+}
+
+// takeDoors reads what the other folders of the source code say about their doors.
+func takeDoors(_ context.Context, args []string) error {
+	root := ".."
+	if len(args) > 0 {
+		root = args[0]
+	}
+	changed, err := gate.TakeIn(".", root, inRow)
+	fmt.Println("Taken in:", cmp.Or(strings.Join(changed, ", "), "nothing new"))
+	return err
 }
 
 func serve(ctx context.Context, args []string) error {
@@ -176,7 +186,8 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	to := where(parts, os.Getenv)
+	row := gate.Row(all)
+	to := where(row, parts, os.Getenv)
 	for _, m := range []map[string]string{to, sites} {
 		for id := range m {
 			if all[id] == nil && id != "hub" {
@@ -261,7 +272,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	add(nil)
 	doors := gate.Doors{} // filled before anyone is let in
-	for i, id := range order {
+	for i, id := range row {
 		if to[id] == "" {
 			continue
 		}

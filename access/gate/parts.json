@@ -1,9 +1,6 @@
 {
   "workspace": {
-    "group": "Every day", "name": "Work screen",
-    "text": "The biller's inbox, trips and questions.",
-    "opens": "trips.look",
-    "names": "X-User-Id",
+    "place": 1, "group": "Every day", "name": "Work screen", "text": "The biller's inbox, trips and questions.", "opens": "trips.look", "names": "X-User-Id",
     "waits": [{"get": "/api/inbox?owner=me", "count": ["total.items"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
@@ -29,10 +26,7 @@
     }
   },
   "dispatch": {
-    "group": "Every day", "name": "Dispatch",
-    "text": "The trip board, bookings, crews and vehicles.",
-    "opens": "dispatch.look",
-    "names": "X-User-Id",
+    "place": 2, "group": "Every day", "name": "Dispatch", "text": "The trip board, bookings, crews and vehicles.", "opens": "dispatch.look", "names": "X-User-Id",
     "routes": [
       {"on": "GET /healthz", "act": "open"},
       {"on": "GET /{$}", "act": "open"},
@@ -76,9 +70,7 @@
     }
   },
   "mailroom": {
-    "group": "Every day", "name": "Mailroom",
-    "text": "Incoming mail and faxes. Each person sees the papers of their own agencies.",
-    "opens": "mail.look",
+    "place": 3, "group": "Every day", "name": "Mailroom", "text": "Incoming mail and faxes. Each person sees the papers of their own agencies.", "opens": "mail.look",
     "waits": [{"get": "/api/documents?status=review", "count": ["documents[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
@@ -93,9 +85,7 @@
     ]
   },
   "core": {
-    "group": "Trips", "name": "Billing engine",
-    "text": "Every trip by stage.",
-    "opens": "trips.look",
+    "place": 4, "group": "Trips", "name": "Billing engine", "text": "Every trip by stage.", "opens": "trips.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /signin", "act": "open"},
@@ -115,10 +105,7 @@
     }
   },
   "patients": {
-    "group": "Money", "name": "Patient bills",
-    "text": "Patient balances and questions.",
-    "opens": "bills.look",
-    "home": "/staff",
+    "place": 5, "group": "Money", "name": "Patient bills", "text": "Patient balances and questions.", "opens": "bills.look", "home": "/staff",
     "routes": [
       {"on": "GET /static/{file}", "act": "open"},
       {"on": "GET /staff", "act": "open"},
@@ -133,19 +120,15 @@
       {"on": "POST /staff/{agency}/trip/{trip}/{action}", "act": "change", "need": "bills.work", "say": "Acted on the bill"}
     ],
     "closed": {
-      "/{$}": "Patients open their own bills at the patients' own address, not here.",
-      "/rights": "The patients' own site.",
       "/bill": "The patients' own site.",
       "/bill/": "The patients' own site.",
-      "/v1/": "The other parts call these on this computer, with a key."
+      "/rights": "The patients' own site.",
+      "/v1/": "The other parts call these on this computer, with a key.",
+      "/{$}": "Patients open their own bills at the patients' own address, not here."
     }
   },
   "app": {
-    "group": "Agencies", "name": "Agency totals",
-    "text": "Where every agency stands.",
-    "opens": "trips.look",
-    "everywhere": true,
-    "keys": true,
+    "place": 6, "group": "Agencies", "name": "Agency totals", "text": "Where every agency stands.", "opens": "trips.look", "everywhere": true, "keys": true,
     "routes": [
       {"on": "GET /{$}", "act": "look", "need": "trips.look", "agency": "all", "say": "Totals of every agency"},
       {"on": "GET /healthz", "act": "open"},
@@ -162,10 +145,7 @@
     }
   },
   "ops": {
-    "group": "This program", "name": "Running parts",
-    "text": "Whether every part is up, and the last backup.",
-    "opens": "system.look",
-    "everywhere": true,
+    "place": 7, "group": "This program", "name": "Running parts", "text": "Whether every part is up, and the last backup.", "opens": "system.look", "everywhere": true,
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /status.json", "act": "open"}
@@ -176,10 +156,9 @@
     }
   },
   "gateway": {
-    "group": "Letters, audits and privacy", "name": "Outside connections",
-    "text": "Bank files, letters and faxes, and what they need from a person.",
-    "opens": "mail.look",
-    "knows": "/agencies", "waits": [{"get": "/questions?agency_id={agency_id}", "count": ["questions[]"]}, {"get": "/questions", "count": ["questions[]"]}],
+    "place": 8, "group": "Letters, audits and privacy", "name": "Outside connections", "text": "Bank files, letters and faxes, and what they need from a person.", "opens": "mail.look",
+    "knows": "/agencies",
+    "waits": [{"get": "/questions?agency_id={agency_id}", "count": ["questions[]"]}, {"get": "/questions", "count": ["questions[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -197,15 +176,13 @@
       {"on": "POST /questions/{id}/close", "act": "change", "need": "mail.work|bills.work", "agency": "pass", "write_name": "by", "say": "Settled a question"}
     ],
     "closed": {
-      "POST /eligibility": "Only the other parts ask this, on this computer.",
       "GET /bank/deposits": "Only the billing program reads these, on this computer.",
+      "POST /eligibility": "Only the other parts ask this, on this computer.",
       "POST /letters": "Only the billing program writes letters, on this computer."
     }
   },
   "clients": {
-    "group": "Agencies", "name": "Agency clients",
-    "text": "Statements, contracts and invoices for each agency.",
-    "opens": "bills.look",
+    "place": 9, "group": "Agencies", "name": "Agency clients", "text": "Statements, contracts and invoices for each agency.", "opens": "bills.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /static/site.css", "act": "open"},
@@ -240,9 +217,7 @@
     }
   },
   "claims": {
-    "group": "Every day", "name": "Held claims",
-    "text": "What each held claim needs from a person, and what the answer frees.",
-    "opens": "trips.look",
+    "place": 10, "group": "Every day", "name": "Held claims", "text": "What each held claim needs from a person, and what the answer frees.", "opens": "trips.look",
     "waits": [{"get": "/api/questions", "count": ["total"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
@@ -260,9 +235,7 @@
     ]
   },
   "audits": {
-    "group": "Letters, audits and privacy", "name": "Audits",
-    "text": "Government and plan audits, their due days and appeals.",
-    "opens": "bills.look",
+    "place": 11, "group": "Letters, audits and privacy", "name": "Audits", "text": "Government and plan audits, their due days and appeals.", "opens": "bills.look",
     "waits": [{"get": "/v1/due", "count": ["due[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
@@ -282,10 +255,9 @@
     ]
   },
   "collections": {
-    "group": "Money", "name": "Collections",
-    "text": "Patient debts placed with a collection agency, and what comes back.",
-    "opens": "bills.look",
-    "knows": "/v1/agencies", "waits": [{"get": "/v1/questions?agency_id={agency_id}", "count": ["questions[]"]}],
+    "place": 12, "group": "Money", "name": "Collections", "text": "Patient debts placed with a collection agency, and what comes back.", "opens": "bills.look",
+    "knows": "/v1/agencies",
+    "waits": [{"get": "/v1/questions?agency_id={agency_id}", "count": ["questions[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -304,17 +276,16 @@
       {"on": "POST /v1/files", "act": "change", "need": "bills.work", "agency": "pass", "say": "Added a collections file"}
     ],
     "closed": {
-      "POST /v1/placements": "Only the billing side sends these, on this computer.",
-      "POST /v1/news": "Only the billing side sends these, on this computer.",
       "GET /v1/events": "Only the billing side reads these, on this computer.",
-      "POST /v1/events/{id}/ack": "Only the billing side does this, on this computer."
+      "POST /v1/events/{id}/ack": "Only the billing side does this, on this computer.",
+      "POST /v1/news": "Only the billing side sends these, on this computer.",
+      "POST /v1/placements": "Only the billing side sends these, on this computer."
     }
   },
   "packets": {
-    "group": "Letters, audits and privacy", "name": "Records",
-    "text": "The papers behind each letter, and records sent out.",
-    "opens": "mail.look",
-    "knows": "/agencies", "waits": [{"get": "/packets?agency_id={agency_id}&status=waiting", "count": ["packets[]"]}, {"get": "/requests?agency_id={agency_id}", "count": ["requests[]"]}],
+    "place": 13, "group": "Letters, audits and privacy", "name": "Records", "text": "The papers behind each letter, and records sent out.", "opens": "mail.look",
+    "knows": "/agencies",
+    "waits": [{"get": "/packets?agency_id={agency_id}&status=waiting", "count": ["packets[]"]}, {"get": "/requests?agency_id={agency_id}", "count": ["requests[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -349,9 +320,7 @@
     }
   },
   "reports": {
-    "group": "Money", "name": "Reports",
-    "text": "Days until paid, denials, and money by age, each down to its trips.",
-    "opens": "bills.look",
+    "place": 14, "group": "Money", "name": "Reports", "text": "Days until paid, denials, and money by age, each down to its trips.", "opens": "bills.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -366,9 +335,7 @@
     ]
   },
   "rounds": {
-    "group": "Every day", "name": "Daily rounds",
-    "text": "What the program found on its own that needs a person.",
-    "opens": "bills.look",
+    "place": 15, "group": "Every day", "name": "Daily rounds", "text": "What the program found on its own that needs a person.", "opens": "bills.look",
     "waits": [{"get": "/v1/findings", "count": ["findings[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "look", "need": "bills.look", "agency": "pass", "say": "Findings page"},
@@ -379,9 +346,7 @@
     ]
   },
   "intake": {
-    "group": "Trips", "name": "Intake",
-    "text": "Trips from agencies that chart in other software.",
-    "opens": "trips.look",
+    "place": 16, "group": "Trips", "name": "Intake", "text": "Trips from agencies that chart in other software.", "opens": "trips.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /healthz", "act": "open"},
@@ -406,15 +371,13 @@
       {"on": "POST /v1/programs/{username}/stop", "act": "change", "need": "trips.work", "agency": "all", "say": "Stopped a program that sends reports"}
     ],
     "closed": {
+      "/api/v1/": "Other programs read here with a sign-in of their own.",
       "GET /v1/agencies/{agency_id}/feed": "Only the billing side reads this, on this computer.",
-      "POST /nemsis": "Charting programs send here with a password of their own, at an address of its own.",
-      "/api/v1/": "Other programs read here with a sign-in of their own."
+      "POST /nemsis": "Charting programs send here with a password of their own, at an address of its own."
     }
   },
   "facilities": {
-    "group": "Money", "name": "Facility bills",
-    "text": "Bills to hospitals, nursing homes and hospices.",
-    "opens": "bills.look",
+    "place": 17, "group": "Money", "name": "Facility bills", "text": "Bills to hospitals, nursing homes and hospices.", "opens": "bills.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /static/site.css", "act": "open"},
@@ -439,15 +402,14 @@
       {"on": "GET /a/{agency}/log", "act": "look", "need": "bills.look", "say": "The facility bills' own log"}
     ],
     "closed": {
-      "POST /person": "Only for trying it alone. The sign-in says who it is.",
-      "/v1/": "The other parts call these on this computer, with a key."
+      "/v1/": "The other parts call these on this computer, with a key.",
+      "POST /person": "Only for trying it alone. The sign-in says who it is."
     }
   },
   "quality": {
-    "group": "Trips", "name": "Quality review",
-    "text": "Charts reviewed by the medical director's team.",
-    "opens": "trips.look",
-    "knows": "/api/me", "waits": [{"get": "/api/agencies/{agency_id}/reviews?status=waiting", "count": ["counts.waiting"]}],
+    "place": 18, "group": "Trips", "name": "Quality review", "text": "Charts reviewed by the medical director's team.", "opens": "trips.look",
+    "knows": "/api/me",
+    "waits": [{"get": "/api/agencies/{agency_id}/reviews?status=waiting", "count": ["counts.waiting"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -486,10 +448,9 @@
     }
   },
   "state": {
-    "group": "Agencies", "name": "State reporting",
-    "text": "The agency's record and its runs, sent to the state.",
-    "opens": "trips.look",
-    "knows": "/api/agencies", "waits": [{"get": "/api/agencies/{agency_id}/missing", "count": ["runs[]"]}],
+    "place": 19, "group": "Agencies", "name": "State reporting", "text": "The agency's record and its runs, sent to the state.", "opens": "trips.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/missing", "count": ["runs[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -524,8 +485,9 @@
     ]
   },
   "privacy": {
-    "group": "Letters, audits and privacy", "name": "Privacy", "text": "Patients' requests, who got which record, how long papers are kept, and breaches.", "opens": "mail.look",
-    "knows": "/v1/me", "waits": [{"get": "/v1/agencies/{agency_id}/work", "count": ["work[]"]}],
+    "place": 20, "group": "Letters, audits and privacy", "name": "Privacy", "text": "Patients' requests, who got which record, how long papers are kept, and breaches.", "opens": "mail.look",
+    "knows": "/v1/me",
+    "waits": [{"get": "/v1/agencies/{agency_id}/work", "count": ["work[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /app.js", "act": "open"},
@@ -565,7 +527,7 @@
     ]
   },
   "migrate": {
-    "group": "This program", "name": "Import", "text": "An old billing system taken over, checked and undone if need be.", "opens": "trips.work", "everywhere": true,
+    "place": 21, "group": "This program", "name": "Import", "text": "An old billing system taken over, checked and undone if need be.", "opens": "trips.work", "everywhere": true,
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /healthz", "act": "open"},
@@ -587,7 +549,7 @@
     ]
   },
   "members": {
-    "group": "Money", "name": "Memberships", "text": "Ambulance membership programs: households, fees and what a membership pays.", "opens": "bills.look",
+    "place": 22, "group": "Money", "name": "Memberships", "text": "Ambulance membership programs: households, fees and what a membership pays.", "opens": "bills.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /healthz", "act": "open"},
@@ -606,7 +568,7 @@
     ]
   },
   "enroll": {
-    "group": "Agencies", "name": "Enrollments", "text": "Which payers each agency may bill, its licenses, and when they run out.", "opens": "bills.look",
+    "place": 23, "group": "Agencies", "name": "Enrollments", "text": "Which payers each agency may bill, its licenses, and when they run out.", "opens": "bills.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /style.css", "act": "open"},
@@ -616,10 +578,12 @@
       {"on": "GET /agencies/{agency_id}/check", "act": "look", "need": "bills.look|bills.work", "say": "Asked whether a trip may be billed"},
       {"on": "POST /agencies/{agency_id}/{kind}", "act": "change", "need": "bills.work", "say": "Changed an agency's enrollments"}
     ],
-    "closed": {"/v1/": "Only for programs, with their key."}
+    "closed": {
+      "/v1/": "Only for programs, with their key."
+    }
   },
   "series": {
-    "group": "Trips", "name": "Repeating rides", "text": "Patients who ride again and again, and Medicare's approval ahead of time.", "opens": "bills.look",
+    "place": 24, "group": "Trips", "name": "Repeating rides", "text": "Patients who ride again and again, and Medicare's approval ahead of time.", "opens": "bills.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /style.css", "act": "open"},
@@ -630,11 +594,14 @@
       {"on": "GET /patients/{agency_id}/{patient_id}/request", "act": "look", "need": "bills.look|bills.work", "say": "Opened a draft request for approval"},
       {"on": "POST /patients/{agency_id}/{patient_id}/{kind}", "act": "change", "need": "bills.work", "say": "Wrote down something about repeating rides"}
     ],
-    "closed": {"/v1/": "Only for programs, with their key."}
+    "closed": {
+      "/v1/": "Only for programs, with their key."
+    }
   },
   "drugs": {
-    "group": "Agencies", "name": "Controlled drugs", "text": "Every vial from the day it came to the day it was used or destroyed.", "opens": "trips.look",
-    "knows": "/v1/agencies", "waits": [{"get": "/v1/questions?agency_id={agency_id}", "count": ["questions[]"]}],
+    "place": 25, "group": "Agencies", "name": "Controlled drugs", "text": "Every vial from the day it came to the day it was used or destroyed.", "opens": "trips.look",
+    "knows": "/v1/agencies",
+    "waits": [{"get": "/v1/questions?agency_id={agency_id}", "count": ["questions[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -655,8 +622,9 @@
     ]
   },
   "fleet": {
-    "group": "Agencies", "name": "Vehicles and supplies", "text": "Service, faults and papers of every vehicle, and supplies by lot.", "opens": "dispatch.look",
-    "knows": "/api/agencies", "waits": [{"get": "/api/agencies/{agency_id}/today", "count": ["faults[]", "services[]", "papers[]"]}],
+    "place": 26, "group": "Agencies", "name": "Vehicles and supplies", "text": "Service, faults and papers of every vehicle, and supplies by lot.", "opens": "dispatch.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/today", "count": ["faults[]", "services[]", "papers[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -706,5 +674,131 @@
       {"on": "POST /api/agencies/{agency_id}/usual", "act": "change", "need": "dispatch.work|people.manage", "say": "Loaded the usual services"},
       {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "What happened with vehicles"}
     ]
+  },
+  "approvals": {
+    "place": 27, "group": "Every day", "name": "Approvals", "text": "Asks private plans to approve planned rides before they are driven.", "opens": "bills.look",
+    "waits": [{"get": "/v1/work", "count": ["series[] without closed"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/work", "act": "look", "need": "bills.look", "agency": "pass", "say": "Rides that need a plan's approval"},
+      {"on": "POST /{$}", "act": "change", "need": "bills.work", "agency": "pass", "say": "Sent the plan's approvals form"},
+      {"on": "GET /series/{id}", "act": "look", "need": "bills.look", "agency": "pass", "say": "Opened planned rides that need approval"},
+      {"on": "POST /series/{id}", "act": "change", "need": "bills.work", "agency": "pass", "say": "Changed or asked for an approval"},
+      {"on": "GET /requests/{id}", "act": "look", "need": "bills.look", "agency": "pass", "say": "Opened a request to a plan"},
+      {"on": "POST /requests/{id}", "act": "change", "need": "bills.work", "agency": "pass", "say": "Wrote down a plan's answer"}
+    ],
+    "closed": {
+      "/v1/look": "Only for programs, with their key.",
+      "/v1/requests/": "Only for programs, with their key.",
+      "/v1/series/": "Only for programs, with their key."
+    }
+  },
+  "accidents": {
+    "place": 28, "group": "Money", "name": "Accidents", "text": "Who pays after a crash, a fall or an injury at work, and our liens.", "opens": "bills.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /static/site.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /a/{agency}/{$}", "act": "look", "need": "bills.look", "say": "Accidents to do"},
+      {"on": "GET /a/{agency}/cases", "act": "look", "need": "bills.look", "say": "Accidents list"},
+      {"on": "GET /a/{agency}/cases/{id}", "act": "look", "need": "bills.look", "say": "Opened an accident"},
+      {"on": "POST /a/{agency}/cases/{id}/offers", "act": "change", "need": "bills.work", "say": "Wrote down an offer"},
+      {"on": "POST /a/{agency}/offers/{id}", "act": "change", "need": "bills.work", "say": "Decided on an offer"},
+      {"on": "GET /a/{agency}/trips/{trip_id}", "act": "look", "need": "bills.look", "say": "Opened a trip's accident"},
+      {"on": "POST /a/{agency}/trips/{trip_id}", "act": "change", "need": "bills.work", "say": "Answered a question about an accident"},
+      {"on": "GET /a/{agency}/liens/{id}", "act": "look", "need": "bills.look", "say": "Opened lien papers"},
+      {"on": "POST /a/{agency}/liens/{id}", "act": "change", "need": "bills.work", "say": "Acted on a lien"},
+      {"on": "GET /a/{agency}/log", "act": "look", "need": "bills.look", "say": "The accidents' own log"}
+    ],
+    "closed": {
+      "/v1/": "The other parts call these on this computer, with a key.",
+      "POST /person": "Only for trying it alone. The sign-in says who it is."
+    }
+  },
+  "salestax": {
+    "place": 29, "group": "Agencies", "name": "Sales tax", "text": "Texas sales tax on our fees: what is taxed, who is exempt, and the return.", "opens": "bills.look", "everywhere": true,
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "GET /v1/works", "act": "look", "need": "bills.look", "agency": "all", "say": "Sales tax work"},
+      {"on": "GET /v1/company", "act": "look", "need": "bills.look", "agency": "all", "say": "Sales tax settings"},
+      {"on": "PUT /v1/company", "act": "change", "need": "bills.work", "agency": "all", "say": "Changed the sales tax settings"},
+      {"on": "GET /v1/customers", "act": "look", "need": "bills.look", "agency": "all", "say": "Who pays sales tax"},
+      {"on": "PUT /v1/customers/{agency_id}", "act": "change", "need": "bills.work", "agency": "all", "say": "Changed how an agency is taxed"},
+      {"on": "POST /v1/try", "act": "look", "need": "bills.look", "agency": "all", "say": "Tried the tax on an invoice"},
+      {"on": "GET /v1/invoices", "act": "look", "need": "bills.look", "agency": "all", "say": "Taxed invoices list"},
+      {"on": "POST /v1/invoices", "act": "change", "need": "bills.work", "agency": "all", "say": "Added an invoice for sales tax"},
+      {"on": "GET /v1/invoices/{invoice_id}", "act": "look", "need": "bills.look", "agency": "all", "say": "Opened a taxed invoice"},
+      {"on": "POST /v1/invoices/{invoice_id}/payments", "act": "change", "need": "bills.work", "agency": "all", "say": "Entered a payment for sales tax"},
+      {"on": "GET /v1/returns", "act": "look", "need": "bills.look", "agency": "all", "say": "Sales tax returns list"},
+      {"on": "GET /v1/returns/{period}", "act": "look", "need": "bills.look", "agency": "all", "say": "Opened a sales tax return"},
+      {"on": "POST /v1/returns/{period}/filed", "act": "change", "need": "bills.work", "agency": "all", "say": "Marked a sales tax return as filed"}
+    ]
+  },
+  "hospital": {
+    "place": 30, "group": "Trips", "name": "Hospital news", "text": "What hospitals tell about our patients: insurance, admission and outcome.", "opens": "trips.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "GET /v1/hospitals", "act": "look", "need": "trips.look", "agency": "all", "say": "Connected hospitals"},
+      {"on": "PUT /v1/hospitals/{hospital_id}", "act": "change", "need": "trips.work", "agency": "all", "say": "Changed a hospital's connection"},
+      {"on": "POST /v1/shape", "act": "change", "need": "trips.work", "agency": "all", "say": "Looked at a hospital's message without keeping it"},
+      {"on": "GET /v1/news", "act": "look", "need": "trips.look", "agency": "all", "say": "News from hospitals"},
+      {"on": "GET /v1/agencies/{agency_id}/news", "act": "look", "need": "trips.look", "say": "News from hospitals about our patients"},
+      {"on": "GET /v1/agencies/{agency_id}/trips", "act": "look", "need": "trips.look", "say": "Trips and what hospitals said"},
+      {"on": "GET /v1/agencies/{agency_id}/trips/{trip_id}", "act": "look", "need": "trips.look", "say": "Opened what a hospital said about a trip"},
+      {"on": "POST /v1/agencies/{agency_id}/trips/{trip_id}/decide", "act": "change", "need": "trips.work", "say": "Decided whether a hospital's news is about a trip"}
+    ],
+    "closed": {
+      "GET /.well-known/jwks.json": "Hospitals read this at an address of its own.",
+      "POST /v1/messages": "Only for programs, with their key.",
+      "POST /v1/trips": "Only for programs, with their key."
+    }
+  },
+  "response": {
+    "place": 31, "group": "Agencies", "name": "Response times", "text": "How fast ambulances came, against what the city's contract asks.", "opens": "dispatch.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /app.js", "act": "open"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/contracts", "act": "look", "need": "dispatch.look|dispatch.work", "agency": "pass", "say": "Contracts on response times"},
+      {"on": "GET /v1/period", "act": "look", "need": "dispatch.look|dispatch.work", "agency": "pass", "say": "Response times of a month"},
+      {"on": "GET /v1/calls", "act": "look", "need": "dispatch.look|dispatch.work", "agency": "pass", "say": "Calls and their response times"},
+      {"on": "GET /v1/calls/{id}", "act": "look", "need": "dispatch.look|dispatch.work", "agency": "pass", "say": "Opened a call"},
+      {"on": "POST /v1/calls", "act": "change", "need": "dispatch.work", "agency": "pass", "say": "Loaded calls"},
+      {"on": "POST /v1/corrections", "act": "change", "need": "dispatch.work", "agency": "pass", "say": "Corrected a time"},
+      {"on": "POST /v1/exemptions", "act": "change", "need": "dispatch.work", "agency": "pass", "say": "Asked for an exemption"},
+      {"on": "POST /v1/exemptions/{id}/answer", "act": "change", "need": "dispatch.work", "agency": "pass", "say": "Wrote down the answer to an exemption"},
+      {"on": "POST /v1/reports", "act": "change", "need": "dispatch.work", "agency": "pass", "say": "Made the report for the city"},
+      {"on": "POST /v1/reports/{id}/sent", "act": "change", "need": "dispatch.work", "agency": "pass", "say": "Marked a report as sent"},
+      {"on": "GET /v1/reports/{id}/{kind}", "act": "look", "need": "dispatch.look|dispatch.work", "agency": "pass", "say": "Opened a report for the city"}
+    ]
+  },
+  "agencies": {
+    "place": 32, "group": "Agencies", "name": "Agencies", "text": "Start a new agency in every part at once.", "opens": "bills.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /static/site.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /new", "act": "look", "need": "people.manage", "say": "Opened the form for a new agency"},
+      {"on": "POST /new", "act": "change", "need": "people.manage", "say": "Wrote down a new agency"},
+      {"on": "GET /a/{agency}", "act": "look", "need": "bills.look", "say": "Opened an agency"},
+      {"on": "GET /a/{agency}/edit", "act": "look", "need": "people.manage", "say": "Opened an agency to change it"},
+      {"on": "POST /a/{agency}/edit", "act": "change", "need": "people.manage", "say": "Changed an agency"},
+      {"on": "POST /a/{agency}/decide", "act": "change", "need": "people.manage", "say": "Decided on a change to an agency"},
+      {"on": "POST /a/{agency}/steps/{step}", "act": "change", "need": "people.manage", "say": "Ticked a step for a new agency"},
+      {"on": "GET /a/{agency}/steps/{step}/file", "act": "look", "need": "bills.look", "say": "Downloaded an agency's setup file"},
+      {"on": "POST /a/{agency}/parts/{part}", "act": "change", "need": "people.manage", "say": "Had an agency written into a part again"},
+      {"on": "POST /a/{agency}/start", "act": "change", "need": "people.manage", "say": "Started billing for an agency"}
+    ],
+    "closed": {
+      "/v1/": "The other parts call these on this computer, with a key.",
+      "POST /person": "Only for trying it alone. The sign-in says who it is."
+    }
   }
 }

@@ -24,6 +24,12 @@ const parts = {
   series: ['./cmd/series', [], ['serve', '-addr', '{a}', '-data', '{d}']],
   drugs: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}']],
   fleet: ['.', [], ['serve', '-addr', '{a}', '-sample']],
+  approvals: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}', '-config', '{root}/approvals/approvals.example.json']],
+  agencies: ['./cmd/agencies', [['migrate'], ['demo']], ['serve', '-addr', '{a}']],
+  accidents: ['./cmd/accidents', [['migrate'], ['demo']], ['serve', '-addr', '{a}']],
+  salestax: ['.', [['demo']], ['serve', '-addr', '{a}']],
+  hospital: ['.', [['demo']], ['serve', '-addr', '{a}']],
+  response: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}']],
   state: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}', '-sample']],
 };
 let bad = 0, count = 0; const running = [];
@@ -44,7 +50,7 @@ const up = async (name, u) => { for (let i = 0; i < 300; i++) { try { if ((await
   start('access', args, { DATABASE_URL: db('access') }); if (!await up('access', hub + '/healthz')) process.exit(1);
   for (const name of names) {
     const [pkg, first, serve] = parts[name], folder = path.join(tmp, name); fs.mkdirSync(folder);
-    const env = { ...keys, DATABASE_URL: db(name), DATA_DIR: folder }, fill = a => a.replace('{a}', '127.0.0.1:' + port[name]).replace('{d}', folder);
+    const env = { ...keys, DATABASE_URL: db(name), DATA_DIR: folder }, fill = a => a.replace('{a}', '127.0.0.1:' + port[name]).replace('{d}', folder).replace('{root}', root);
     try { build(name, name, pkg); } catch (e) { ok(name + ' builds', false, String(e.stderr)); port[name] = 0; continue; }
     for (const f of first) { const r = spawnSync(path.join(tmp, name + '.bin'), f, { cwd: folder, env: { ...process.env, ...env }, encoding: 'utf8' }); if (r.status) console.log(`${name} ${f}: ${r.stderr.slice(-400)}`); }
     start(name, serve.map(fill), env);
