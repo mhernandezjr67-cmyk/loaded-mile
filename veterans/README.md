@@ -15,7 +15,7 @@ go build -o veterans .
 ./veterans serve      # http://127.0.0.1:8380
 ```
 
-The tables are made at the start, in a schema named `veterans`. Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it takes the signed pass from `access`: `bills.look` to read, `bills.work` to write.
+The tables are made at the start, in a schema named `veterans`. Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it takes the signed pass from `access`: `bills.look` to read, `bills.work` to write. Other programs then get in with the key in `LM_VETERANS_KEY`, 24 letters or more, sent as the password.
 
 ## VA's five ways to pay
 
