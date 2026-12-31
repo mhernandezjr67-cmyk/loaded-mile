@@ -57,7 +57,8 @@ type ride struct {
 	p                                              payer
 	own                                            payer // before the story changes it
 	second                                         *payer
-	named                                          bool // the claim names the second insurer
+	own2                                           *payer // what the patient has, on every ride
+	named                                          bool   // the claim names the second insurer
 	noMiles                                        bool
 	turn                                           int
 	lines                                          []edi.Line
@@ -278,12 +279,22 @@ func (o *out) one(i int, day time.Time) *ride {
 	if r.IntN(8) == 0 {
 		x.sent = day.AddDate(0, 0, 31+r.IntN(20))
 	}
-	if x.p.kind == "medicare" && r.IntN(3) > 0 {
-		x.second, x.named = &suppl, true
+	if y := r.IntN(3) > 0; o.again == nil && x.p.kind == "medicare" && y || o.again != nil && o.again.own2 != nil {
+		x.second, x.own2, x.named = &suppl, &suppl, true
 	}
 	x.fill()
 	o.now = x
 	return x
+}
+
+// has gives the patient this second insurer or none. One who has another is somebody else then,
+// as nobody has a second insurer on one ride and none on the next.
+func (x *ride) has(p *payer) {
+	if x.own2 != p {
+		x.last += "x"
+		x.member += "0"
+	}
+	x.second, x.own2 = p, p
 }
 
 func (x *ride) fill() {
@@ -362,7 +373,7 @@ func (o *out) ride(i int, day time.Time) {
 		o0()
 		first("paid at once")
 	case n < 56: // all of it went to the deductible
-		x.second = nil
+		x.has(nil)
 		o0()
 		o.answer(x, x.p, back, x.no, "1", o.allow(x, x.p), 100, "1", "", "", false)
 		paid("deductible")
@@ -379,7 +390,7 @@ func (o *out) ride(i int, day time.Time) {
 		o0()
 		first("paid at once")
 	case n < 73: // refused, corrected under the same or a new number, paid
-		x.second = nil
+		x.has(nil)
 		o0()
 		o.answer(x, x.p, back, x.no, "4", no(x, why.why), 0, "", why.remark, "", false)
 		again, num := at(back, 9), x.no
@@ -401,7 +412,12 @@ func (o *out) ride(i int, day time.Time) {
 		truth("never answered", "silent", worth)
 	case n < 84:
 		x.p = medicare
-		x.second, x.named = &suppl, r.IntN(2) == 0
+		if x.named = r.IntN(2) == 0; x.named {
+			x.has(&suppl)
+			x.own = medicare
+		} else {
+			x.has(nil)
+		}
 		o0()
 		share(at(x.sent, x.p.days), x.no, "")
 		var left int64
@@ -414,7 +430,7 @@ func (o *out) ride(i int, day time.Time) {
 			paid("only the patient owes the rest")
 		}
 	case n < 87: // the miles were refused, the ride paid
-		x.second = nil
+		x.has(nil)
 		o0()
 		l := o.allow(x, x.p)
 		l[1] = said{why: "CO*16"}
@@ -425,7 +441,8 @@ func (o *out) ride(i int, day time.Time) {
 		}
 		truth("miles refused", "partly", c)
 	case n < 90:
-		x.p, x.second = medicare, nil
+		x.p = medicare
+		x.has(nil)
 		x.fill()
 		o0()
 		l := o.allow(x, x.p)
@@ -438,7 +455,8 @@ func (o *out) ride(i int, day time.Time) {
 		o.answer(x, x.p, at(x.sent, 15), x.no, "1", l, 20, "2", "", "", false)
 		truth("paid below the price", "underpaid", part(under))
 	case n < 93:
-		x.noMiles, x.second = true, nil
+		x.noMiles = true
+		x.has(nil)
 		x.p = medicare
 		full := x.price[1]
 		x.fill()
@@ -446,13 +464,13 @@ func (o *out) ride(i int, day time.Time) {
 		share(back, x.no, "")
 		truth("miles never billed", "no_miles", part(full))
 	case n < 95:
-		x.second = nil
+		x.has(nil)
 		o0()
 		share(back, x.no, "")
 		got := o.answer(x, x.p, at(back, 25), x.no, "1", o.allow(x, x.p), map[string]int64{"medicare": 20, "commercial": 15}[x.p.kind], "2", "", "", false)
 		truth("paid twice", "twice", got)
 	case n < 97: // taken back and paid again with another amount, which is no double payment
-		x.second = nil
+		x.has(nil)
 		o0()
 		pct := map[string]int64{"medicare": 20, "commercial": 15}[x.p.kind]
 		share(back, x.no, "")
@@ -462,7 +480,7 @@ func (o *out) ride(i int, day time.Time) {
 		o.answer(x, x.p, later, x.no, "1", l, pct, "2", "", "", false)
 		paid("corrected by the payer")
 	case n < 98: // taken back for good
-		x.second = nil
+		x.has(nil)
 		o0()
 		pct := map[string]int64{"medicare": 20, "commercial": 15}[x.p.kind]
 		share(back, x.no, "")
@@ -471,7 +489,8 @@ func (o *out) ride(i int, day time.Time) {
 		o.answer(x, x.p, later, x.no, "4", no(x, "CO*50"), 0, "", "", "", false)
 		truth("taken back", "denied", worth)
 	default:
-		x.p, x.second = quiet, nil
+		x.p = quiet
+		x.has(nil)
 		o0()
 		truth("answered on paper", "unseen", 0)
 	}
@@ -479,7 +498,8 @@ func (o *out) ride(i int, day time.Time) {
 
 func (o *out) young(i int, day time.Time) {
 	x := o.one(i, day)
-	x.sent, x.second = day.AddDate(0, 0, 1), nil
+	x.sent = day.AddDate(0, 0, 1)
+	x.has(nil)
 	o.send(x, x.sent, x.no, "1", x.p, "P")
 	o.y.Truth[x.no] = Truth{"too new", "waiting", 0}
 }

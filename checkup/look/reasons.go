@@ -79,6 +79,15 @@ func plus(day string, years, days int) string {
 	return n.AddDate(0, 0, days).Format(time.DateOnly)
 }
 
+// medicaidAfter is the last day to send Texas Medicaid a claim another insurer has answered.
+func medicaidAfter(ride, answer string) string {
+	a, b := plus(answer, 0, medicaidDays), plus(ride, 0, medicaidOuter)
+	if b != "" && b < a {
+		return b
+	}
+	return a
+}
+
 func between(a, b string) int {
 	x, err1 := time.Parse(time.DateOnly, a)
 	y, err2 := time.Parse(time.DateOnly, b)
@@ -95,5 +104,6 @@ const (
 	medicareYears  = 1   // to send a claim: 42 CFR 424.44(a)
 	medicareAppeal = 125 // 120 days, and 5 for the mail: 42 CFR 405.942(a)
 	medicaidDays   = 95  // to send a claim, from the ride or from the other insurer's answer: TMPPM 6.1.4
+	medicaidOuter  = 365 // from the ride, whoever answered before: 1 TAC 354.1003
 	medicaidAppeal = 120 // from the notice: TMPPM 7.1
 )

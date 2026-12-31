@@ -251,3 +251,49 @@ func TestSameDay(t *testing.T) {
 		t.Errorf("a corrected claim became %d rides", n)
 	}
 }
+
+// An insurer that paid second for another ride is only expected again for the same person, and
+// not when it is the one that has just paid first (world/BUGS.md 99).
+func TestSecondInsurer(t *testing.T) {
+	f := &edi.Files{}
+	ride := func(no, day, birth, first, second string) {
+		c := func(payer string, order int, sent string) *edi.Claim {
+			return &edi.Claim{No: no, Sent: sent, Order: order, Payer: payer, Kind: "commercial", Last: "SAMPLE", First: "ADA", Birth: birth, Day: day, Lines: []edi.Line{{Code: "A0429", Mods: []string{"RH"}, Units: 1000, Charge: 50000}}}
+		}
+		a := func(payer, on string, status string, paid, share int64) *edi.Answer {
+			cut := []edi.Cut{{Group: "PR", Code: "2", Cents: share}}
+			return &edi.Answer{No: no, On: on, Payer: payer, Kind: "commercial", Status: status, Charge: 50000, Paid: paid, Share: share, Last: "SAMPLE", First: "ADA", Day: day,
+				Lines: []edi.Paid{{Line: edi.Line{Code: "A0429", Mods: []string{"RH"}, Units: 1000, Charge: 50000}, Paid: paid, Allowed: paid + share, Cuts: cut}}}
+		}
+		f.Claims = append(f.Claims, c(first, 1, plusDays(day, 5)))
+		f.Answers = append(f.Answers, a(first, plusDays(day, 20), "1", 40000, 10000))
+		if second != "" {
+			f.Claims = append(f.Claims, c(second, 2, plusDays(day, 25)))
+			f.Answers = append(f.Answers, a(second, plusDays(day, 40), "2", 10000, 0))
+		}
+	}
+	for i := range 6 { // so that the names in claims and in payment files are known to be the same
+		ride(fmt.Sprint("a", i), plusDays("2026-01-01", i), "1949-01-01", "CAR INSURER", "HEALTH PLAN")
+		ride(fmt.Sprint("b", i), plusDays("2026-01-11", i), "1930-05-05", "HEALTH PLAN", "")
+	}
+	ride("same person", "2026-02-01", "1949-01-01", "OTHER PLAN", "")
+	ride("the plan itself", "2026-02-03", "1949-01-01", "HEALTH PLAN", "")
+	ride("namesake", "2026-02-05", "1954-01-01", "OTHER PLAN", "")
+	ride("much later", "2026-06-01", "1977-07-07", "OTHER PLAN", "") // the files go on for a while
+	got := ""
+	for _, r := range look.Look(f, "2026-08-01") {
+		for _, x := range r.Found {
+			if x.Kind == "second" {
+				got += x.No + " → " + x.Payer + "; "
+			}
+		}
+	}
+	if got != "same person → HEALTH PLAN; " {
+		t.Errorf("%q", got)
+	}
+}
+
+func plusDays(day string, n int) string {
+	d, _ := time.Parse(time.DateOnly, day)
+	return d.AddDate(0, 0, n).Format(time.DateOnly)
+}

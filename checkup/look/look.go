@@ -78,6 +78,15 @@ func person(last, first string) string {
 	return letters(last) + "/" + f
 }
 
+// who is one patient. Two people can have the same name, so the birth date belongs to it.
+type who struct{ name, birth string }
+
+// after is an insurer that paid after another one.
+type after struct {
+	edi.Other
+	first string
+}
+
 // way is where from and to, by the two letters every ambulance line carries.
 func way(mods []string) string {
 	for _, m := range mods {
@@ -342,14 +351,15 @@ func yes(a *edi.Answer) bool {
 }
 
 type looker struct {
-	today string
-	end   string            // the day of the newest answer
-	names map[string]string // payer on a claim -> payer on the answers
-	last  map[string]string // payer on the answers -> its newest day
-	wait  map[string]int    // payer on the answers -> days within which nearly all answers come
-	kind  map[string]string // payer on the answers -> kind
-	usual map[string][]int64
-	other map[string]edi.Other // patient -> a second insurer that paid for another ride
+	today  string
+	end    string            // the day of the newest answer
+	names  map[string]string // payer on a claim -> payer on the answers
+	last   map[string]string // payer on the answers -> its newest day
+	wait   map[string]int    // payer on the answers -> days within which nearly all answers come
+	kind   map[string]string // payer on the answers -> kind
+	usual  map[string][]int64
+	births map[string][]string // the birth dates the claims give for a name
+	other  map[who][]after     // patient -> a second insurer that paid for another ride
 }
 
 // payerOf is who an answer or a claim is about, by the name on the answers.
@@ -422,7 +432,7 @@ func medicarePrice(c *edi.Claim) ([]int64, bool) {
 // Look judges every ride. today decides what can still be done.
 func Look(f *edi.Files, today string) []*Ride {
 	rides := Rides(f)
-	k := &looker{today: today, names: map[string]string{}, last: map[string]string{}, wait: map[string]int{}, kind: map[string]string{}, usual: map[string][]int64{}, other: map[string]edi.Other{}}
+	k := &looker{today: today, names: map[string]string{}, last: map[string]string{}, wait: map[string]int{}, kind: map[string]string{}, usual: map[string][]int64{}, other: map[who][]after{}, births: map[string][]string{}}
 	k.learn(rides)
 	for _, r := range rides {
 		k.judge(r)
@@ -499,8 +509,18 @@ func (k *looker) learn(rides []*Ride) {
 			}
 		}
 		for _, c := range r.Claims {
-			if c.Order == 2 && len(r.Answers) > 0 && r.Answers[len(r.Answers)-1].Paid > 0 {
-				k.other[person(c.Last, c.First)] = edi.Other{Payer: c.Payer, Kind: c.Kind, Member: c.Member}
+			if n := person(c.Last, c.First); c.Birth != "" && !slices.Contains(k.births[n], c.Birth) {
+				k.births[n] = append(k.births[n], c.Birth)
+			}
+		}
+		if len(r.Claims) == 0 {
+			continue
+		}
+		n := who{person(r.Claims[0].Last, r.Claims[0].First), r.Claims[0].Birth}
+		for _, a := range r.Answers[min(1, len(r.Answers)):] {
+			if a.Paid > 0 && a.Payer != r.Answers[0].Payer && a.Kind != "auto" && a.Kind != "work" && k.kind[a.Payer] != "auto" && k.kind[a.Payer] != "work" {
+				o := edi.Other{Payer: a.Payer, Kind: a.Kind, Member: a.Member}
+				k.other[n] = append([]after{{o, r.Answers[0].Payer}}, k.other[n]...) // the newest first
 			}
 		}
 	}
@@ -729,6 +749,27 @@ func (k *looker) unpaid(r *Ride, last *edi.Answer, value func(payer, kind string
 	return "denied"
 }
 
+// also is the insurer that paid second for another ride of the same person: best one that paid
+// after this same first insurer. After an accident the health plan pays second, and on every
+// other ride first, so the first insurer itself is not meant. Nobody has Medicare and a
+// Medicare plan at once.
+func (k *looker) also(n who, first *edi.Answer) edi.Other {
+	if n.birth == "" {
+		return edi.Other{}
+	}
+	fits := func(o after) bool {
+		return o.Payer != first.Payer && !(strings.HasPrefix(o.Kind, "medicare") && strings.HasPrefix(first.Kind, "medicare"))
+	}
+	for _, same := range []bool{true, false} {
+		for _, o := range k.other[n] {
+			if fits(o) && (o.first == first.Payer || !same) {
+				return o.Other
+			}
+		}
+	}
+	return edi.Other{}
+}
+
 // second looks for a second insurer that never got the claim.
 func (k *looker) second(r *Ride, first *edi.Answer, add func(Found)) {
 	owed, _ := left(first)
@@ -750,7 +791,7 @@ func (k *looker) second(r *Ride, first *edi.Answer, add func(Found)) {
 			case plus(c.Sent, 0, k.wait[p]) <= k.last[p]:
 				x := Found{Kind: "silent", No: c.No, Payer: p, Cents: owed, Valued: true, Repair: true, Do: "Ask the second insurer whether it has the claim, and send it again if not"}
 				if k.kind[p] == "medicaid" {
-					x.Until = plus(first.On, 0, medicaidDays)
+					x.Until = medicaidAfter(r.Day, first.On)
 				}
 				add(x)
 			default:
@@ -763,7 +804,13 @@ func (k *looker) second(r *Ride, first *edi.Answer, add func(Found)) {
 		}
 	}
 	if next.Payer == "" {
-		next = k.other[person(first.Last, first.First)]
+		n := who{name: person(first.Last, first.First)}
+		if len(r.Claims) > 0 {
+			n.birth = r.Claims[0].Birth
+		} else if b := k.births[n.name]; len(b) == 1 { // the payment files give no birth date
+			n.birth = b[0]
+		}
+		next = k.also(n, first)
 	}
 	if next.Payer == "" {
 		if first.Kind == "medicare" {
@@ -776,7 +823,7 @@ func (k *looker) second(r *Ride, first *edi.Answer, add func(Found)) {
 	}
 	x := Found{Kind: "second", No: first.No, Payer: next.Payer, Cents: owed, Valued: true, Repair: true, Do: "Bill " + next.Payer + " with the first insurer's answer"}
 	if next.Kind == "medicaid" {
-		x.Until = plus(first.On, 0, medicaidDays)
+		x.Until = medicaidAfter(r.Day, first.On)
 		x.Do += ". Medicaid often pays less than the whole share"
 	}
 	add(x)

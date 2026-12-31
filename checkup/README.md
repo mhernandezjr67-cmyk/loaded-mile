@@ -40,7 +40,7 @@ Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it ta
 | | To send a claim | To appeal |
 |---|---|---|
 | Medicare | One year after the ride (42 CFR 424.44) | 120 days after the notice, and 5 for the mail (42 CFR 405.942). A claim that Medicare did not judge at all (remark MA130) is sent new |
-| Texas Medicaid | 95 days after the ride, or after the other insurer's answer | 120 days after the notice |
+| Texas Medicaid | 95 days after the ride, or after the other insurer's answer, and never more than 365 days after the ride | 120 days after the notice |
 
 These were taken over from `rulebook`, which keeps the sources. For everybody else the report says "see contract".
 
@@ -77,7 +77,7 @@ Everything but `GET` needs the header `X-Checkup: yes`. Errors are `{"code":"…
 
 - **Six made-up years** with 17 kinds of stories planted, 1,500 rides each, in files written in five manners: different separators, line breaks after 80 letters, with and without the allowed amount. Every ride was judged as planted, and every amount that can be known was right to within two cents.
 - **Estimates:** for 6,000 rides, what refused claims of one insurer were worth came within 3 percent of the truth, all together. A single one can be further off, as nobody knows its miles from a middle value.
-- **A careless office's year, made by another chat** (`world`, `Careless`): 12 agency-years with 31,000 rides, in the layout of an old program, with files cut off, two emergencies of one patient on one day, and no word on what kind of insurer each is. What became of every ride is known there. Of the rides that are in the files and old enough to judge, $1,601,000 had been lost. The report said $1,487,000. Most of the rest are second insurers that none of the files name. It found all 21 rides that were paid twice, to the cent, and 3 more where the second payment had gone back by letter, which no file shows.
+- **A careless office's year, made by another chat** (`world`, `Careless`): 12 agency-years with 31,000 rides, in the layout of an old program, with files cut off, two emergencies of one patient on one day, and no word on what kind of insurer each is. What became of every ride is known there. Of the rides that are in the files and old enough to judge, $1,605,000 had been lost. The report said $1,456,000 (91 percent). Most of the rest are second insurers that none of the files name. All 421 second insurers it named were the right ones, but for 3 rides that had already got too much. It found all 21 rides that were paid twice, to the cent, and 3 more where the second payment had gone back by letter, which no file shows.
 - **Files of another program:** the whole exchange of a season of `app prove`, 269 claim files and 373 payment files, with 1,345 files of other kinds between them. No Medicare payment was below the price list here. It found 12 refusals that were left there and 4 rides that were paid twice, which the season had thrown in.
 - **The same files twice,** once more in copies, changed no number.
 - **Payment files alone** gave no wrong finding, and the report says what it could not see.
@@ -89,6 +89,6 @@ Everything but `GET` needs the header `X-Checkup: yes`. Errors are `{"code":"…
 - **A ride that was never billed is not in these files.** For that the list of runs is needed, which `intake` and `clients` compare.
 - **What patients paid and payments on paper are not there either.** A missing file looks like missing money. The report warns when an insurer has a month without any.
 - **What Medicare left** on rides without a second insurer is shown by itself. Most often there is one, and nobody asked.
-- **`second` needs the second insurer on the claim,** or a payment from it for another ride of the same patient.
+- **`second` needs the second insurer on the claim,** or a payment from it for another ride of the same patient, with the same birth date. A car insurer or an employer's insurer is never taken over from another ride.
 - **Only ambulance claims on the professional form (837P).** Hospital claims (837I) are refused with a message.
 - **Medicare's price is known for Texas only.** Elsewhere its rides are valued like those of the others.
