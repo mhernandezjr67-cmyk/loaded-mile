@@ -268,6 +268,7 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			File       string `json:"file"`
 			Trace      string `json:"trace"`
 			DocID      string `json:"doc_id"`
+			PayerID    string `json:"payer_id"`
 			Payer      string `json:"office_ally_payer_id"`
 		}
 		if err := json.Unmarshal(raw, &body); err != nil {
@@ -311,6 +312,20 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 		case "attending_physician_signed", "allowed_staff_signed", "patient_signature_form":
 			if err := tr.confirmPaper(body.DocID, r.Action, r.Fields, who.Name); err != nil {
 				return err
+			}
+		case "appeal_it", "accept_it":
+			need := map[string]string{"appeal_it": "appeal", "accept_it": "write_off"}[r.Action]
+			if !who.Can(need) {
+				return &parts.Refused{Status: 403, Code: "not_approver", Text: "You may not decide this."}
+			}
+			tr.Rec.TakenBack, tr.Rec.Money = append(tr.Rec.TakenBack, body.PayerID), true
+			if r.Action == "appeal_it" {
+				if len(strings.Fields(r.Words)) < 5 {
+					return no("need_words", "Write the letter's reason in \"words\". It goes to the payer.")
+				}
+				if err := tr.mailAppeal(body.PayerID, "ask-"+id, r.Words, cents); err != nil {
+					return err
+				}
 			}
 		case "accept":
 			tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "chart accepted"), true

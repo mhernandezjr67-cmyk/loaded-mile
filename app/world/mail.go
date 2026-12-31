@@ -367,6 +367,11 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 			return say("biller", "attending_physician_signed", "Read the page. Dr. Oyelaran signed it and it says other transport was unsafe.")
 		}
 		return say("biller", "patient_signature_form", "Read the page. It is our signature form.")
+	case "books all_taken_back":
+		if t.N%4 > 0 {
+			return say("biller", "appeal_it", "The chart shows the patient could not stand or walk. Please pay the claim again.")
+		}
+		return say("approver", "accept_it", "We checked the chart. The payer is right.")
 	case "books balance_left":
 		if k.AmountCents > 0 {
 			return say("approver", "write_off", "The payer will not pay and the patient may not be billed.")

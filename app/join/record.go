@@ -52,14 +52,15 @@ type Record struct {
 	Released   []string          `json:"released,omitempty"`  // what a person let go
 	LetGoBy    string            `json:"let_go_by,omitempty"`
 	LetGoWords string            `json:"let_go_words,omitempty"`
-	Waiting    string            `json:"waiting,omitempty"`   // a corrected claim that waits for compliance's question
-	Letters    []string          `json:"letters,omitempty"`   // appeals sent
-	LetterOn   string            `json:"letter_on,omitempty"` // when the last one left
-	Terms      int               `json:"terms,omitempty"`     // how often the terms were posted
-	Disputed   map[string]string `json:"disputed,omitempty"`  // short payments we wrote to the payer about, and when
-	Bill       json.RawMessage   `json:"bill,omitempty"`      // the last balance patient billing got
-	Bills      int               `json:"bills,omitempty"`     // how many of them came from these books and not from core
-	BillEnd    string            `json:"bill_end,omitempty"`  // what patient billing made of the last one of ours
+	Waiting    string            `json:"waiting,omitempty"`    // a corrected claim that waits for compliance's question
+	Letters    []string          `json:"letters,omitempty"`    // appeals sent
+	TakenBack  []string          `json:"taken_back,omitempty"` // payers that took all back, and a person has decided
+	LetterOn   string            `json:"letter_on,omitempty"`  // when the last one left
+	Terms      int               `json:"terms,omitempty"`      // how often the terms were posted
+	Disputed   map[string]string `json:"disputed,omitempty"`   // short payments we wrote to the payer about, and when
+	Bill       json.RawMessage   `json:"bill,omitempty"`       // the last balance patient billing got
+	Bills      int               `json:"bills,omitempty"`      // how many of them came from these books and not from core
+	BillEnd    string            `json:"bill_end,omitempty"`   // what patient billing made of the last one of ours
 	HandOff    int64             `json:"hand_off_cents,omitempty"`
 	SelfPay    bool              `json:"self_pay,omitempty"`
 

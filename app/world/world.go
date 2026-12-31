@@ -45,6 +45,7 @@ type World struct {
 	Surprises map[string]int // questions the office did not expect
 	Handled   map[string]int // questions people answered, by kind
 	Letters   map[string]parts.Letter
+	LostFiles int
 	LetGo     int // takebacks a payer dropped for want of other claims
 
 	mu       sync.Mutex
@@ -691,6 +692,14 @@ func (w *World) clear() error {
 		if err := os.Link(filepath.Join(in, e.Name()), to); err == nil {
 			copies[e.Name()] = to
 		}
+		if w.r.IntN(100) == 0 { // the clearinghouse loses a file: nobody ever answers about it
+			if err := lose(filepath.Join(in, e.Name())); err != nil {
+				return err
+			}
+			delete(copies, e.Name())
+			w.LostFiles++
+			continue
+		}
 		// The pretend clearinghouse of the claims part knows only first-time claims.
 		// We have read the mark of a replacement ourselves; it gets the file without.
 		if raw, err := os.ReadFile(to); err == nil && bytes.Contains(raw, []byte(":B:7*")) {
@@ -769,4 +778,12 @@ func (t *Truth) hour() int {
 		return t.Slot + 1
 	}
 	return t.Slot
+}
+
+// lose puts something unreadable in a file's place without touching our copy.
+func lose(path string) error {
+	if err := os.WriteFile(path+".gone", []byte("lost"), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".gone", path)
 }

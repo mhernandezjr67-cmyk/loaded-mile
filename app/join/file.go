@@ -428,14 +428,18 @@ func (t *Tx) unsure() error {
 		return err
 	}
 	for _, n := range names {
-		if t.a.RepeatsRefused {
+		var tries int
+		if _, err := t.one("SELECT tries FROM files WHERE agency_id=$1 AND name=$2", []any{t.Agency.AgencyID, n}, &tries); err != nil {
+			return err
+		}
+		if t.a.RepeatsRefused && tries < 5 {
 			if err := t.exec("UPDATE files SET status='ready', changed_at=$3, note='no reply for a day; the same file goes again under the same number' WHERE agency_id=$1 AND name=$2", t.Agency.AgencyID, n, t.Now); err != nil {
 				return err
 			}
 			continue
 		}
 		if err := joinErr(t.exec("UPDATE files SET status='stuck', changed_at=$3 WHERE agency_id=$1 AND name=$2", t.Agency.AgencyID, n, t.Now),
-			t.ask("", ask{Code: "file_unsure", Subject: "file:" + n, Why: "The upload of " + n + " ended without an answer. Ask the clearinghouse whether it has the file.", Actions: []string{"it_arrived", "it_did_not"}, Body: map[string]string{"file": n}})); err != nil {
+			t.ask("", ask{Code: "file_unsure", Subject: "file:" + n, Why: "The upload of " + n + " got no answer. Ask the clearinghouse whether it has the file.", Actions: []string{"it_arrived", "it_did_not"}, Body: map[string]string{"file": n}})); err != nil {
 			return err
 		}
 	}

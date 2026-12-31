@@ -92,7 +92,7 @@ At the end the audit reads the tables with plain SQL and compares them, trip by 
 **Never bill twice.**
 
 1. The database allows one open claim for each trip and payer.
-2. A claim file has a number and is saved whole before it leaves. After an unclear upload the program first looks for replies. Then it sends the same file with the same number, which the clearinghouse refuses if it had the first. The pretend one does this. **Confirm that a real one does.** If not, set `RepeatsRefused` to false and a person is asked instead.
+2. A claim file has a number and is saved whole before it leaves. After an unclear upload, or three days without any reply, the program sends the same file with the same number, which the clearinghouse refuses if it had the first. After five tries a person is asked. The pretend one does this. **Confirm that a real one does.** If not, set `RepeatsRefused` to false and a person is asked instead.
 3. A second claim to a payer needs an answer to the first, and compliance has a person confirm it.
 
 **Never post twice.** A payment line is known by payer, trace number and line. Every entry in the books names the one event behind it, and the database refuses a second. Entries cannot be changed, and each set must add up to zero.
@@ -162,6 +162,7 @@ Nothing outside `app` was changed. The app translates all of these.
 | "The patient owes all" (PR-27, PR-31) | `payments` lists it as the patient's share | `core` needs a denial to look for other coverage | Told to core as a denial |
 | Second payer | `core` always bills it | The first payer may already have passed the claim on | Core is told yes, and nothing more is sent |
 | Late change by a payer | `payments` works it out at any time | `core` is finished after the bill | The app sends `patients` the new balance itself |
+| Money taken back whole | `payments` may call it a contract reduction when a second payer has paid | `core` is done with the trip | The app sees it in the postings and asks a person: appeal it or accept it |
 | `status` of a bill | `patients`: `collections` | `core` does not know the word and would ask forever | Told as `closed` |
 | Events | `patients` hands each one out once | Both `core` and the books need them | The app takes them and keeps a copy for core |
 | Write-offs and refunds | Asked in `core`, `payments` and `patients` | Each has its own list and its own people | One list, one set of people. `payments` insists on a named approver, whom core's message leaves out, so the name comes from core's log |
@@ -172,6 +173,14 @@ Nothing outside `app` was changed. The app translates all of these.
 | Tables | `dispatch`: no schema name. `charting`: SQLite | Others: PostgreSQL with a schema | A schema of its own, and a file in the data folder. The `ops` backup covers both |
 | Address | `charting`, `dispatch` and `core` all want port 8090 | | The app gives each its own |
 | Errors | `dispatch`: nested under `error`. `core`: `error` | Others: `code` | Read either way |
+
+## Faults in the parts
+
+`world/BUGS.md` lists faults found in the other folders. They were not fixed here. What they mean for this program:
+
+- **Worked around:** numbers of claims and takebacks by a second payer (1, 4), a full takeback that nobody hears of (3), lost claim files (17), corrected claims nobody could send (21), and the missing step from chart to claim (30).
+- **Caught, and sent to a person:** where `core` picks a lower level or more miles than the `claims` rules allow (7, 8). The two must agree or the claim waits.
+- **Still there:** a planned trip denied for a missing authorization that the payer does not ask for is proposed as a write-off (5), and rural miles look overpaid (14). A person sees both.
 
 ## What is not real yet
 

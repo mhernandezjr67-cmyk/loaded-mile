@@ -140,7 +140,7 @@ var queueOf = map[string]string{
 	"payer_order": "coverage", "coverage_refused": "coverage", "insurance": "coverage", "authorization_denied": "coverage", "authorization_slow": "coverage",
 	"missing_facts": "details", "check_level": "coding", "miles_disagree": "coding", "possible_duplicate": "coding", "check_outcome": "coding", "no_price": "coding", "chart_changed": "coding",
 	"claim_rejected": "sentback", "claim_stopped": "sentback", "compliance_question": "sentback", "service_refused": "sentback", "kept_failing": "sentback", "too_late_to_file": "sentback", "already_billed": "sentback",
-	"denied": "denials", "approve_appeal": "denials", "help": "patients", "dispute": "patients", "needs_review": "patients", "bankruptcy": "patients", "death": "patients",
+	"denied": "denials", "approve_appeal": "denials", "all_taken_back": "denials", "help": "patients", "dispute": "patients", "needs_review": "patients", "bankruptcy": "patients", "death": "patients",
 	"approval:write_off": "patients", "approval:refund": "patients", "approval:collections": "patients", "payer_silent": "quiet", "no_receipt": "quiet",
 }
 
@@ -167,7 +167,7 @@ func capital(s string) string {
 var titles = map[string]string{"approval:collections": "Send this bill to collections?", "approval:write_off": "Forgive part of this bill?", "approval:refund": "Pay the patient back?", "approve_refund": "Pay this back to the payer?",
 	"approve_write_off": "Write this off?", "approve_appeal": "Send this appeal?", "help": "The patient asks for help paying", "dispute": "The patient says the bill is wrong", "insurance": "The patient found insurance",
 	"claim_stopped": "The claim cannot go", "claim_rejected": "The claim cannot go", "compliance_question": "Send this corrected claim?", "paper_to_confirm": "Who signed this paper?", "paper_to_read": "A paper came", "missing_paper": "A paper never came",
-	"payer_silent": "The payer has not answered", "no_receipt": "Nobody says the claim arrived", "denied": "The claim was denied", "no_chart": "The chart never came", "balance_left": "Money is left over"}
+	"payer_silent": "The payer has not answered", "no_receipt": "Nobody says the claim arrived", "denied": "The claim was denied", "no_chart": "The chart never came", "all_taken_back": "The payer took its money back", "balance_left": "Money is left over"}
 
 func titleOf(code string) string {
 	if t := titles[code]; t != "" {

@@ -165,6 +165,7 @@ type answer struct {
 	paid   int64
 	lines  []answerLine
 	share  int64
+	denied bool
 }
 
 type answerLine struct {
@@ -249,6 +250,17 @@ func (w *World) decide(t *Truth, c claim) {
 		icn := fmt.Sprintf("%s9%09d", c.OA[4:], w.icn)
 		w.later(55, func() { w.reverse(t, c, high, icn, first) })
 		return
+	case before == 0 && t.Payer == "taken_back":
+		w.say(t, c, first)
+		icn := fmt.Sprintf("%s9%09d", c.OA[4:], w.icn)
+		w.later(9, func() {
+			no := answer{}
+			for _, l := range c.Lines {
+				no.lines = append(no.lines, answerLine{s: l, adj: []adj{{"CO", "50", l.Cents}}})
+			}
+			no.denied = true
+			w.reverse(t, c, first, icn, no)
+		})
 	case before == 0 && t.Payer == "twice":
 		w.say(t, c, first)
 		w.later(20, func() { w.say(t, c, first) })
@@ -281,6 +293,9 @@ func (w *World) reverse(t *Truth, c claim, old answer, icn string, now answer) {
 	}
 	w.say(t, c, back)
 	now.status = "1"
+	if now.denied {
+		now.status = "4"
+	}
 	w.say(t, c, now)
 }
 

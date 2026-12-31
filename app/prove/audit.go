@@ -140,6 +140,9 @@ func Audit(ctx context.Context, dsn, dir string) (*Report, error) {
 			}
 		}
 	}
+	if w.LostFiles > 0 {
+		r.Ways["clearinghouse: lost a claim file"] = w.LostFiles
+	}
 	for _, f := range []func(context.Context) error{a.trips, a.money, a.claims, a.compliance, a.parts, a.people, a.apart} {
 		if err := f(ctx); err != nil {
 			return nil, err

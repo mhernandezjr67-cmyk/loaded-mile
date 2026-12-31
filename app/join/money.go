@@ -965,6 +965,29 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 
 // approvals puts what the payments part wants a named person to approve in the
 // queue. A denial is left to core while core holds it, so nobody is asked twice.
+// takenBack finds payers that paid and later took all of it back. Payments may
+// then call the loss a contract reduction, and core is long done with the trip,
+// so without this question nobody would hear of it.
+func (tr *Trip) takenBack() ([]ask, error) {
+	out := []ask{}
+	for _, id := range tr.Rec.Order {
+		if slices.Contains(tr.Rec.TakenBack, id) {
+			continue
+		}
+		var gone int64
+		if err := tr.t.QueryRow(tr.t.ctx, `SELECT CASE WHEN sum(paid_cents)=0 THEN coalesce(sum(paid_cents) FILTER (WHERE paid_cents>0),0) ELSE 0 END::bigint
+			FROM postings WHERE agency_id=$1 AND trip_id=$2 AND payer_id=$3`, tr.t.Agency.AgencyID, tr.ID, id).Scan(&gone); err != nil {
+			return nil, err
+		}
+		if gone > 0 {
+			p := tr.t.Agency.Payer(id)
+			out = append(out, ask{Code: "all_taken_back", Subject: id, Cents: gone, Why: p.Name + " paid " + Dollars(gone) + " and took all of it back. Its codes are in the trip's payments.",
+				Actions: []string{"appeal_it", "accept_it"}, Body: map[string]any{"payer_id": id}})
+		}
+	}
+	return out, nil
+}
+
 func (tr *Trip) approvals(out *payments.Output) error {
 	need := []ask{}
 	denials := map[string]payments.Denial{}
@@ -984,6 +1007,11 @@ func (tr *Trip) approvals(out *payments.Output) error {
 		q := ask{Code: "approve_" + p.Type, Subject: p.ApprovalID, Why: p.Why, Cents: p.AmountCents, Actions: []string{"approve", "reject"}, Body: map[string]any{"approval_id": p.ApprovalID, "party": p.Party, "about": p.Subject}}
 		need = append(need, q)
 	}
+	back, err := tr.takenBack()
+	if err != nil {
+		return err
+	}
+	need = append(need, back...)
 	for _, x := range out.Appeals { // an approved letter about a short payment goes out here; core sends the others
 		if x.Status != "approved_to_send" || slices.Contains(tr.Rec.Letters, x.ApprovalID) || denials[x.Subject].DenialID != "" {
 			continue
@@ -1151,6 +1179,10 @@ func (tr *Trip) finish(out *payments.Output) error {
 	}
 	if owed != 0 && r.BillEnd == "open" { // patient billing has our new amount and is working it
 		tr.wake(t.Now.AddDate(0, 0, 30))
+		return nil
+	}
+	if owed > 0 && r.LetterOn != "" && t.Today < addDays(r.LetterOn, daysForAppeal) { // a payer may still answer our letter
+		tr.wake(at(addDays(r.LetterOn, daysForAppeal)).Add(18 * time.Hour))
 		return nil
 	}
 	if owed != 0 && open == 0 && live == 0 && out != nil {
