@@ -1,0 +1,14 @@
+{
+  "test": true,
+  "app_setup": "../app/data/setup.json",
+  "look_back_days": 400,
+  "enroll": {"url": "http://127.0.0.1:8980", "every": "1h"},
+  "coding": {"url": "http://127.0.0.1:8096", "every": "1h"},
+  "series": {"url": "http://127.0.0.1:8990", "every": "1h", "dispatch_url": "http://127.0.0.1:8203", "dispatch_user": "billing"},
+  "owed": {"url": "http://127.0.0.1:8985", "every": "6h", "plans": {"UNI": {"plan_kind": "texas_ppo", "network": "out", "agencies": {"BAY": "in"}}}},
+  "facilities": {"url": "http://127.0.0.1:8130", "every": "1h"},
+  "commands": [
+    {"name": "agencies_pages", "run": ["../clients/clients", "pull", "-setup", "../app/data/setup.json"], "every": "1h"},
+    {"name": "reports_check", "run": ["../reports/reports", "check"], "every": "24h", "when_it_says_no": "The reports and the books no longer agree.", "do": "Do not trust the reports until somebody has found out why. The program has booked something in a new way."}
+  ]
+}

@@ -355,7 +355,7 @@ func (f *front) settleCoverage(coverage, today string, did map[string]int) (n in
 			f.mu.Lock()
 			told := f.cards[trip]
 			f.mu.Unlock()
-			if real != nil && trip != "" && told.number != real.MemberID {
+			if real != nil && trip != "" && (told.number != real.MemberID || !strings.EqualFold(told.last, real.LastName)) {
 				f.mu.Lock()
 				f.cards[trip] = card{"Medicare Part B", real.MemberID, real.LastName}
 				f.mu.Unlock()
