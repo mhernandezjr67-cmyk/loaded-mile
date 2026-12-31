@@ -348,6 +348,11 @@ func (t *Tx) claim(tr *Trip, id string) (*Claim, error) {
 
 // tenths reads miles in tenths, rounding any part of a tenth up.
 func tenths(n json.Number) (int64, bool) {
+	t, ok := thousandths(n)
+	return upToTenth(t), ok
+}
+
+func thousandths(n json.Number) (int64, bool) {
 	if n == "" {
 		return 0, false
 	}
@@ -355,26 +360,27 @@ func tenths(n json.Number) (int64, bool) {
 	if err != nil || f < 0 || f > 1e7 {
 		return 0, false
 	}
-	return int64(math.Ceil(math.Round(f*1000) / 100)), true
+	return int64(math.Round(f * 1000)), true
 }
 
-// miles gives the loaded miles in tenths: what the crew charted, or the
-// odometer. ok is false when there are none or the two disagree.
+func upToTenth(thousandths int64) int64 { return (thousandths + 99) / 100 }
+
+// miles gives the loaded miles in tenths: what the odometer shows, or what the
+// crew charted. n is 0 when there are none or the two disagree.
 func (c *Chart) miles() (n int64, why string) {
 	charted, haveC := tenths(c.Mileage.Charted)
-	a, haveA := tenths(c.Mileage.Pickup)
-	b, haveB := tenths(c.Mileage.Dropoff)
-	if haveC && charted > 0 {
-		if haveA && haveB && !c.MilesOK {
-			// More than a mile and more than 15% apart is not rounding.
-			if d := charted - (b - a); max(d, -d) > 10 && max(d, -d)*100 > charted*15 {
-				return 0, "The crew charted " + miles(charted) + " miles but the odometer shows " + miles(b-a) + "."
-			}
-		}
+	a, haveA := thousandths(c.Mileage.Pickup)
+	b, haveB := thousandths(c.Mileage.Dropoff)
+	haveC = haveC && charted > 0
+	switch {
+	case haveC && (c.MilesOK || !haveA || !haveB):
 		return charted, ""
-	}
-	if haveA && haveB && b > a {
-		return b - a, ""
+	case haveA && haveB && b <= a:
+		return 0, "The odometer at the destination is not higher than at pickup. Ask the crew."
+	case haveA && haveB && haveC && charted != upToTenth(b-a):
+		return 0, "The crew charted " + miles(charted) + " miles but the odometer shows " + miles(upToTenth(b-a)) + ". Ask them which is right."
+	case haveA && haveB:
+		return upToTenth(b - a), ""
 	}
 	return 0, "There are no miles on the chart."
 }

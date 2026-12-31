@@ -354,6 +354,19 @@ func (t *Tx) coding(tr *Trip) (Next, error) {
 	if n == 0 {
 		return stuck("missing_facts", "%s", why), nil
 	}
+	// Medicare takes whole miles from 100 up. The next payer's claim must show
+	// the same miles as the one Medicare answered.
+	whole := tr.payer() != nil && tr.payer().Kind == Medicare
+	if !whole {
+		all, err := t.claims(tr.ID)
+		if err != nil {
+			return Next{}, err
+		}
+		whole = slices.ContainsFunc(all, func(k Claim) bool { return k.Payer.Kind == Medicare && k.Status == "paid" })
+	}
+	if whole && n >= 1000 {
+		n = (n + 9) / 10 * 10
+	}
 	base, perMile := t.Agency.Prices[level], t.Agency.Prices["A0425"]
 	if base <= 0 || perMile <= 0 {
 		return stuck("no_price", "The agency has no price for %s or A0425.", level), nil

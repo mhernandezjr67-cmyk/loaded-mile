@@ -53,6 +53,8 @@ To use the real `patients` folder in place of the pretend one, set `PATIENTS_URL
 
 In both, every trip ended where it should, for the reason it should.
 
+Run again the same evening after the coding rules below were added, with `-freezers 20`: 513 freezes, 285 kills, 19 database crashes, 11 outages, 8,805 claims expected and accepted, 0 billed twice, 8,821 trips finished with no person and 1,179 sent to one. The totals differ because the made-up trips now include level 2 care, a nearer hospital, crew signatures and good and bad certifications.
+
 This test found two real faults, both fixed, each now with its own small test:
 
 - **A trip billed twice.** An earlier 10,000-trip run passed and the next one billed one trip twice. A worker had frozen in the instant between saving "sending" and sending, and its time limit had not started yet. With that fix undone, the many-freezes run bills a trip twice again and fails.
@@ -85,6 +87,7 @@ These follow the [`claims`](../claims/README.md) folder, which names the officia
 - **ALS level 2 (A0433):** one of the listed procedures, such as intubation or a manual shock, done by a paramedic or advanced EMT on this crew. Or three full IV doses given by one. If the chart shows the procedure but not who did it, or a dose but not that it was full, a person chooses.
 - **ALS level 1:** a procedure on the agency's ALS list, or an ALS assessment that the reported problem called for. "IV access" and `iv_access` are the same name.
 - **The agency's lists:** `set-skills AGENCY_ID als NAME...` and `set-skills AGENCY_ID bls NAME...`. Each State decides which skills are reserved for ALS staff, so `add-agency` puts in only two examples. **Fill in both lists.** While the `bls` list is empty, a procedure on neither list counts as basic, which can bill too little. Once it is filled in, such a procedure goes to a person.
+- **Miles:** when the crew's miles and the odometer differ by even a tenth, a person is asked. Parts of a tenth go up. Medicare takes whole miles from 100 up, and the next payer's claim then shows the same miles.
 - **Miles for Medicare:** Medicare pays only as far as the nearest place able to give the care. If `nearest_appropriate` is `false` or missing, a person enters the miles that count.
 - **Physician certification,** for planned Medicare and Medicare Advantage trips: who signed, who they work for, and when are all checked. A repeating trip needs the attending physician's own signature from the 60 days before. Whether every Advantage plan wants the same is not confirmed; we use the stricter reading.
 - **Signature:** a crew member may sign for a patient who cannot, when the file also shows why, that nobody else could, and the hospital's proof. Nobody has to sign for a patient who has died.

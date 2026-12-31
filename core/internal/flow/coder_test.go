@@ -183,6 +183,30 @@ func TestCrewSignature(t *testing.T) {
 	}
 }
 
+func TestMiles(t *testing.T) {
+	for name, x := range map[string]struct {
+		m    obj
+		want int64
+		why  string
+	}{
+		"charted":                    {obj{"charted_miles": 9.4}, 94, ""},
+		"odometer":                   {obj{"odometer_at_pickup": 48210.2, "odometer_at_destination": 48219.6}, 94, ""},
+		"both agree":                 {obj{"charted_miles": 9.4, "odometer_at_pickup": 48210.2, "odometer_at_destination": 48219.6}, 94, ""},
+		"a little apart":             {obj{"charted_miles": 20.1, "odometer_at_pickup": 100, "odometer_at_destination": 118}, 0, "odometer shows 18.0"},
+		"part of a tenth goes up":    {obj{"charted_miles": 9.41}, 95, ""},
+		"parts of a tenth, odometer": {obj{"odometer_at_pickup": 10.05, "odometer_at_destination": 20.0}, 100, ""},
+		"backwards":                  {obj{"charted_miles": 5, "odometer_at_pickup": 200, "odometer_at_destination": 100}, 0, "not higher"},
+		"one reading":                {obj{"charted_miles": 5, "odometer_at_pickup": 200}, 50, ""},
+		"a person settled it":        {obj{"charted_miles": 5, "odometer_at_pickup": 200, "odometer_at_destination": 100, "ok": true}, 50, ""},
+		"none":                       {obj{}, 0, "no miles"},
+	} {
+		c := chartOf(t, obj{"mileage": x.m, "core_miles_ok": x.m["ok"] == true})
+		if n, why := c.miles(); n != x.want || (why == "") != (x.why == "") || !strings.Contains(why, x.why) {
+			t.Errorf("%s: %d %q", name, n, why)
+		}
+	}
+}
+
 func TestAuthorizationNames(t *testing.T) {
 	for _, x := range []struct {
 		auth, payer string

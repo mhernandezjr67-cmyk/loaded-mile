@@ -41,6 +41,31 @@ func TestNearerHospital(t *testing.T) {
 	}
 }
 
+func TestWholeMilesForMedicare(t *testing.T) {
+	w := setup(t, pretend.Faults{})
+	long := func(m float64, payers ...any) func(obj) {
+		return func(t obj) { t["mileage"], t["payers"] = obj{"charted_miles": m}, payers }
+	}
+	medicare := obj{"kind": "medicare", "name": "Medicare Part B", "member_id": "TEST-PAID"}
+	supp := obj{"kind": "medicare_supplement", "name": "Supplement", "member_id": "TEST-SUPP"}
+	plan := obj{"kind": "commercial", "name": "Plan", "member_id": "TEST-PAID"}
+	w.take("A", "", long(100.1, medicare, supp))
+	w.take("B", "", long(99.9, medicare))
+	w.take("C", "", long(100.1, plan))
+	w.days(25)
+	for id, want := range map[string]int64{"A": 115000 + 101*2200, "B": 115000 + 219780, "C": 115000 + 220220} {
+		s := w.see(id)
+		if id == "A" && len(s.Claims) != 2 {
+			t.Fatalf("%+v", s)
+		}
+		for _, c := range s.Claims {
+			if c.ChargeCents != want {
+				t.Errorf("%s, %s: %d, want %d", id, c.Payer, c.ChargeCents, want)
+			}
+		}
+	}
+}
+
 func TestMilesQuestionIsNotTheDistanceQuestion(t *testing.T) {
 	// Settling what the odometer says does not settle how far Medicare pays.
 	w := setup(t, pretend.Faults{})
