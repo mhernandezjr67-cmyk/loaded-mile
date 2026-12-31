@@ -1,0 +1,2 @@
+{{define "main"}}<h1>Trip {{.D}}</h1><p class="say">The chart shows no accident, so the trip is billed like any other.</p>
+{{if .Can "work"}}<details><summary>It was an accident after all</summary><form method="post" class="act"><input type="hidden" name="field" value="happened"><input type="hidden" name="value" value="yes"><label>How you know<input name="why" minlength="5" maxlength="500" required placeholder="Who told you, and when"></label><button>Look for who pays</button></form></details>{{end}}{{end}}

@@ -1,0 +1,26 @@
+{
+  "accidents": {
+    "name": "Accidents",
+    "text": "Who pays after a crash, a fall or an injury at work, and our liens.",
+    "opens": "bills.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /static/site.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /a/{agency}/{$}", "act": "look", "need": "bills.look", "say": "Accidents to do"},
+      {"on": "GET /a/{agency}/cases", "act": "look", "need": "bills.look", "say": "Accidents list"},
+      {"on": "GET /a/{agency}/cases/{id}", "act": "look", "need": "bills.look", "say": "Opened an accident"},
+      {"on": "POST /a/{agency}/cases/{id}/offers", "act": "change", "need": "bills.work", "say": "Wrote down an offer"},
+      {"on": "POST /a/{agency}/offers/{id}", "act": "change", "need": "bills.work", "say": "Decided on an offer"},
+      {"on": "GET /a/{agency}/trips/{trip_id}", "act": "look", "need": "bills.look", "say": "Opened a trip's accident"},
+      {"on": "POST /a/{agency}/trips/{trip_id}", "act": "change", "need": "bills.work", "say": "Answered a question about an accident"},
+      {"on": "GET /a/{agency}/liens/{id}", "act": "look", "need": "bills.look", "say": "Opened lien papers"},
+      {"on": "POST /a/{agency}/liens/{id}", "act": "change", "need": "bills.work", "say": "Acted on a lien"},
+      {"on": "GET /a/{agency}/log", "act": "look", "need": "bills.look", "say": "The accidents' own log"}
+    ],
+    "closed": {
+      "POST /person": "Only for trying it alone. The sign-in says who it is.",
+      "/v1/": "The other parts call these on this computer, with a key."
+    }
+  }
+}
