@@ -1,0 +1,37 @@
+{
+  "calls": {
+    "group": "Every day",
+    "name": "Phone desk",
+    "text": "Who is calling, what may be said, and which insurers to phone.",
+    "opens": "bills.look",
+    "knows": "/v1/me",
+    "waits": [{"get": "/v1/agencies/{agency_id}/waiting", "count": ["due[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /app.js", "act": "open"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Phone desk opened"},
+      {"on": "GET /v1/today", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Phone desk: today"},
+      {"on": "GET /v1/agencies/{agency_id}/waiting", "act": "look", "need": "bills.look|bills.work", "say": "Phone desk: what waits"},
+      {"on": "GET /v1/agencies/{agency_id}/answers", "act": "look", "need": "bills.look|bills.work", "say": "What insurers said by phone"},
+      {"on": "GET /v1/calls", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "List of phone calls"},
+      {"on": "POST /v1/calls", "act": "change", "need": "bills.work", "agency": "pass", "say": "Started a phone call"},
+      {"on": "GET /v1/calls/{id}", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Opened a phone call"},
+      {"on": "POST /v1/calls/{id}/find", "act": "look", "need": "bills.work", "agency": "pass", "say": "Looked for a patient on the phone"},
+      {"on": "POST /v1/calls/{id}/check", "act": "change", "need": "bills.work", "agency": "pass", "say": "Checked who is on the phone"},
+      {"on": "GET /v1/calls/{id}/told", "act": "look", "need": "bills.work", "agency": "pass", "say": "Told a caller about a patient"},
+      {"on": "POST /v1/calls/{id}/end", "act": "change", "need": "bills.work", "agency": "pass", "say": "Ended a phone call"},
+      {"on": "POST /v1/calls/{id}/notes", "act": "change", "need": "bills.work", "agency": "pass", "say": "Added a note to a phone call"},
+      {"on": "POST /v1/calls/{id}/answers", "act": "change", "need": "bills.work", "agency": "pass", "say": "Wrote down what an insurer said"},
+      {"on": "POST /v1/calls/{id}/finish", "act": "change", "need": "bills.work", "agency": "pass", "say": "Ended a call to an insurer"},
+      {"on": "POST /v1/promises/{id}", "act": "change", "need": "bills.work", "agency": "pass", "say": "Moved or ended a promise to call back"},
+      {"on": "GET /v1/insurers", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Insurers to phone"},
+      {"on": "GET /v1/insurers/{key}", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Claims to phone an insurer about"},
+      {"on": "POST /v1/insurers/{key}", "act": "change", "need": "bills.work", "agency": "pass", "say": "Changed how to reach an insurer"},
+      {"on": "POST /v1/insurers/{key}/calls", "act": "change", "need": "bills.work", "agency": "pass", "say": "Started a call to an insurer"},
+      {"on": "POST /v1/answers/{seq}/done", "act": "change", "need": "bills.work", "agency": "pass", "say": "Did the work after a call to an insurer"},
+      {"on": "GET /v1/numbers", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Phone desk: numbers"}
+    ]
+  }
+}

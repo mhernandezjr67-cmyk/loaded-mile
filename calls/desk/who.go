@@ -43,7 +43,7 @@ type Kind struct {
 // Kinds are all callers. The rules are from general knowledge of 45 CFR part 164; the README says so.
 var Kinds = []Kind{
 	{ID: "patient", Name: "The patient", Level: All, Tell: "Say that you could not match the answers, and that this protects patients. Offer to mail a copy of the bill to the address we have, or to call back at the phone number we have.", Rule: "45 CFR 164.514(h): check who somebody is before saying anything."},
-	{ID: "parent", Name: "A child's parent", Level: All, Needs: "minor", Asks: "They are the child's parent or legal guardian, and said so", Tell: "The patient is grown up now, or our books do not know the birth date. Speak with the patient, or treat the caller as family.", Rule: "45 CFR 164.502(g)(3): a parent usually acts for a child."},
+	{ID: "parent", Name: "A child's parent", Level: All, Needs: "minor", Tell: "The patient is grown up now, or our books do not know the birth date. Speak with the patient, or treat the caller as family.", Rule: "45 CFR 164.502(g)(3): a parent usually acts for a child."},
 	{ID: "holder", Name: "Holds legal papers", Level: All, Needs: "paper", Asks: "We have the paper, such as a power of attorney. Where does it lie?", Tell: "Ask them to send the paper first, and say where to. Until it is here, nothing may be said.", Rule: "45 CFR 164.502(g)(2): a person with legal authority is treated like the patient."},
 	{ID: "family", Name: "Family or a friend", Level: Money, Needs: "yes", Asks: "The patient said yes to this. When and how?", Tell: "Ask to speak with the patient for a moment. They only have to say yes. Without that you may still write down what the caller tells you, such as an insurance card.", Rule: "45 CFR 164.510(b): only what this person needs for helping, and only when the patient does not object."},
 	{ID: "estate", Name: "Settles the estate", Level: Money, Needs: "paper", Asks: "We have the court paper that names them. Where does it lie?", Tell: "Ask them to send the court paper first. Say that nobody in the family has to pay from their own money because of this call.", Rule: "45 CFR 164.502(g)(4): the one who settles an estate acts for the patient who died."},
@@ -128,7 +128,7 @@ func Decide(kind string, passed bool, proof string, p *books.Person, today strin
 	case k.Needs == "minor" && !child(p.Born, today):
 		m.Needs = "minor"
 		return m
-	case k.Needs != "" && proof == "":
+	case (k.Needs == "paper" || k.Needs == "yes") && proof == "":
 		m.Needs, m.Asks = k.Needs, k.Asks
 		return m
 	case k.ID == "patient" && p.Died:

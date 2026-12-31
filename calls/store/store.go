@@ -180,7 +180,7 @@ func (s *Store) Find(ctx context.Context, scope []string, q Query) (hits []Hit, 
 	w := desk.Words(q.Name)
 	born := desk.Date(q.Born, s.Today())
 	if strings.TrimSpace(q.Born) != "" && born == "" {
-		return nil, false, no(400, "born", "Write the birth date like 4/9/1951.")
+		return nil, false, no(400, "born", "Write the birth date like 7/4/1962.")
 	}
 	phone := books.Digits(q.Phone)
 	number := plain(q.Number)
@@ -189,7 +189,7 @@ func (s *Store) Find(ctx context.Context, scope []string, q Query) (hits []Hit, 
 		add("numbers @> ARRAY[$%d::text]", number)
 	case len(phone) == 10:
 		add("phones @> ARRAY[$%d::text]", phone)
-	case born != "" && len(w) > 0:
+	case born != "" && len(w) >= 2:
 		add("born = $%d", born)
 	case len(w) >= 2:
 		add("words && $%d::text[]", w)
@@ -213,7 +213,7 @@ func (s *Store) Find(ctx context.Context, scope []string, q Query) (hits []Hit, 
 		h.Name = first + " " + last
 		if len(w) > 0 {
 			f := desk.Fact{What: "name", Good: desk.SameName(q.Name, last, first)}
-			if !f.Good && len(number) <= 5 && len(phone) != 10 {
+			if !f.Good && len(number) <= 5 && len(phone) != 10 && !(born != "" && desk.Kin(q.Name, last)) {
 				continue // found by a day or by one word, and it is somebody else
 			}
 			h.Facts = append(h.Facts, f)

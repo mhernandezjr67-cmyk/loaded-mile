@@ -24,7 +24,7 @@ var Facts = []struct {
 	Hint string `json:"hint"`
 }{
 	{"name", "What is the patient's full name?", "First and last name"},
-	{"born", "What is the birth date?", "Such as 4/9/1951"},
+	{"born", "What is the birth date?", "Such as 7/4/1962"},
 	{"street", "What is the address?", "House number and street"},
 	{"zip", "What is the ZIP code?", "Five digits"},
 	{"phone", "Which phone number do we have for you?", "All ten digits, or the last four"},
@@ -89,6 +89,17 @@ func SameName(said, last, first string) bool {
 		have = slices.Delete(have, i, i+1)
 	}
 	return true
+}
+
+// Kin says whether one word of a name is the last name. It finds Beatrice Galindo when the caller says Beatriz Galindo.
+func Kin(said, last string) bool {
+	have := Words(said)
+	for _, w := range Words(last) {
+		if len(w) > 2 && slices.ContainsFunc(have, func(x string) bool { return near(x, w) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // Date reads a day as people say it: 4/9/1951, 4-9-51, 1951-04-09, 04091951, April 9 1951. Two digits of a year mean the last hundred years.

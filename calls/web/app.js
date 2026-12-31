@@ -102,7 +102,7 @@ async function callPage(id) {
   const title = `${c.we_called ? 'We call' : 'Calling'}: ${c.caller.name || k.name}`;
 
   /* step 1: whom is it about */
-  const inputs = Object.fromEntries([['name', "The patient's name", 'As the caller says it', { autocomplete: 'off' }], ['born', 'Birth date', 'Such as 4/9/1951', { autocomplete: 'off', inputmode: 'numeric' }], ['phone', 'Phone number', 'If they give one', { autocomplete: 'off', inputmode: 'tel' }], ['number', 'Number on the letter', 'Trip, claim or bill code', { autocomplete: 'off' }]].map(([n, label, hint, more]) => [n, [h('input', { name: n, maxlength: 200, ...more }), label, hint]]));
+  const inputs = Object.fromEntries([['name', "The patient's name", 'As the caller says it', { autocomplete: 'off' }], ['born', 'Birth date', 'Such as 7/4/1962', { autocomplete: 'off', inputmode: 'numeric' }], ['phone', 'Phone number', 'If they give one', { autocomplete: 'off', inputmode: 'tel' }], ['number', 'Number on the letter', 'Trip, claim or bill code', { autocomplete: 'off' }]].map(([n, label, hint, more]) => [n, [h('input', { name: n, maxlength: 200, ...more }), label, hint]]));
   const hits = h('div', { class: 'stack', 'aria-live': 'polite' });
   const find = h('form', { class: 'box', onsubmit: async e => {
     e.preventDefault(); put(hits, h('p', { class: 'mute' }, 'Looking.'));
@@ -184,7 +184,7 @@ function ride(t, r, open) {
     r.say.length > 0 && h('ul', { class: 'say', lang: t.language }, r.say.map(s => h('li', {}, s))),
     t.may.level !== 'claim' && m.charged_cents > 0 && h('div', { class: 'sum' }, sum.map(([n, c]) => h('div', {}, h('span', {}, n), h('span', { class: 'num' }, cash(c)))), r.rest_cents > 0 && h('div', {}, h('span', {}, 'Still with the insurance'), h('span', { class: 'num' }, cash(-r.rest_cents))), h('div', {}, h('span', {}, r.state === 'wait' ? 'Not settled yet' : 'Left to pay'), h('span', { class: 'num' }, cash(m.open_cents - r.rest_cents)))),
     r.lines && h('ul', { class: 'mute' }, r.lines.map(l => h('li', {}, `${l.what}: ${cash(l.cents)}`))),
-    r.claims && table('Claims', ['Insurer', 'Claim', 'Sent', 'Accepted', 'Answer'], r.claims.map(c => [c.payer, groups(c.number), day(c.sent_on), day(c.accepted_on), c.result ? `${c.result === 'paid' ? 'Paid' : c.result === 'denied' ? 'Denied' : c.result}, ${day(c.answered_on)}` : 'Waiting'])),
+    r.claims && table('Claims of the ride of ' + day(r.service_date), ['Insurer', 'Claim', 'Sent', 'Accepted', 'Answer'], r.claims.map(c => [c.payer, groups(c.number), day(c.sent_on), day(c.accepted_on), c.result ? `${c.result === 'paid' ? 'Paid' : c.result === 'denied' ? 'Denied' : c.result}, ${day(c.answered_on)}` : 'Waiting'])),
     r.has_code && t.may.level !== 'claim' && h('p', {}, 'They can pay, set up parts, give an insurance or ask for help on the website, with the code on the letter. Never take a card number by phone.'),
     h('p', { class: 'row' }, r.has_code && out('patients', `/staff/${q(agencyID)}/trip/${q(r.trip_id)}`, 'Open the bill to change something'), out('workspace', `/#/trip/${q(agencyID)}/${q(r.trip_id)}`, 'Open the trip'))));
 }
