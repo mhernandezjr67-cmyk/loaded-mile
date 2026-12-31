@@ -361,6 +361,17 @@ func (f *Form) accident(p *page, c *engine.Claim) {
 		f.day(p, "14", c.Accident.Date, false)
 		p.put("14 qualifier", "431")
 	}
+	// Medicare wants box 15 empty, and Texas Medicaid's list does not have 15 or 18.
+	if c.Payer.Kind == engine.Medicare || c.Payer.Kind == engine.TexasMedicaid {
+		return
+	}
+	if c.Accident != nil {
+		f.day(p, "15", c.Accident.Date, false)
+		p.put("15 qualifier", "439")
+	}
+	if c.AdmittedOn != "" {
+		f.day(p, "18", c.AdmittedOn, false)
+	}
 }
 
 func (f *Form) middle(p *page, c *engine.Claim, medicare bool) {

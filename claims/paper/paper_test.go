@@ -403,3 +403,14 @@ func TestEmergencyMark(t *testing.T) {
 		want(t, b, "24.1 C", x.want, "24.2 C", x.want, "24.3 C", "")
 	}
 }
+
+func TestAccidentAndStay(t *testing.T) {
+	c, _ := ready(t)
+	c.Accident, c.AdmittedOn = &engine.Accident{Kind: "other", Date: "2026-12-20"}, "2026-12-21"
+	c.Payer.Kind = engine.Commercial
+	_, b := fill(t, c)
+	want(t, b, "10c YES", "X", "14 day", "20", "14 qualifier", "431", "15 month", "12", "15 day", "20", "15 year", "26", "15 qualifier", "439", "18 month", "12", "18 day", "21", "18 year", "26")
+	c.Payer.Kind = engine.Medicare
+	_, b = fill(t, c)
+	want(t, b, "14 day", "20", "15 day", "", "15 qualifier", "", "18 day", "")
+}
