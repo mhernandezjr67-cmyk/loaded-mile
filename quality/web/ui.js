@@ -65,5 +65,3 @@ export function toast(text, action, run) {
   $("#toasts").append(t);
   if (!action) setTimeout(() => t.remove(), 5000);
 }
-
-// sheet opens the one dialog and returns what was chosen, or undefined.

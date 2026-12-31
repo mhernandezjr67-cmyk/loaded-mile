@@ -57,6 +57,8 @@ export function sheet(html, setup) {
   const d = $("#dialog");
   if (d.open) d.close();
   d.innerHTML = html;
+  const h = $("h2", d); // its heading is its name
+  if (h) { h.id ||= "dialog-name"; d.setAttribute("aria-labelledby", h.id); } else d.removeAttribute("aria-labelledby");
   d.showModal();
   return new Promise((ok) => {
     const done = (v) => { d.onclose = null; if (d.open) d.close(); d.replaceChildren(); ok(v); };
