@@ -123,6 +123,7 @@ var sources = map[string]Source{
 	"tx-comments":             {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.2.3 (claim filing errors)", URL: urlTMHP6},
 	"tx-one-number":           {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.4.2.6", URL: urlTMHP6},
 	"tx-newborn":              {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.2.3.1 and 6.4.2.7", URL: urlTMHP6},
+	"external-cause":          {Title: "ICD-10-CM Official Guidelines for Coding and Reporting, FY 2027", Section: "I.C.20.a.6", URL: "https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2027/ICD-10-CM-October-1-2026-FY27-Guidelines.pdf"},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},

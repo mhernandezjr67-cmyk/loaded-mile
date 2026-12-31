@@ -1,6 +1,9 @@
 package engine
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestTheHospitalsNPI(t *testing.T) {
 	x := medicaid(emergency())
@@ -67,5 +70,20 @@ func TestTexasMedicaidNumbers(t *testing.T) {
 	}
 	if r := check(t, base, func(b *Batch) { b.Agencies[0].Taxonomy = "341600000X" }); noted(r, "taxonomy") {
 		t.Error("it is on file")
+	}
+}
+
+func TestExternalCauseIsNeverFirst(t *testing.T) {
+	x := emergency()
+	x.Diagnoses = []string{"W19.XXXA", "Y92.009", "S79.911A"}
+	r := check(t, x)
+	if c := ready(t, r); strings.Join(c.Diagnoses, " ") != "S79911A W19XXXA Y92009" || fixed(r, "diagnoses") == nil {
+		t.Errorf("%v %+v", c.Diagnoses, r.Fixes)
+	}
+	x.Diagnoses = []string{"V43.52XA"}
+	stops(t, check(t, x), "claim_data", "how it happened")
+	x.Diagnoses = []string{"S79.911A", "W19.XXXA"}
+	if r := check(t, x); fixed(r, "diagnoses") != nil {
+		t.Error("nothing to fix")
 	}
 }

@@ -925,6 +925,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `diagnosis` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (diagnosis code) |
 | `duplicates` | [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf) | 120.2 B and 120.3 |
 | `edits` | [CMS Transmittal 1947, 837P 005010X222A1 edits](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r1947otn.pdf) | the edit for this field |
+| `external-cause` | [ICD-10-CM Official Guidelines for Coding and Reporting, FY 2027](https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2027/ICD-10-CM-October-1-2026-FY27-Guidelines.pdf) | I.C.20.a.6 |
 | `form` | [NUCC, 1500 Claim Form Reference Instruction Manual, version 12.0, July 2024](https://www.nucc.org/images/stories/PDF/1500_claim_form_instruction_manual_2024_07-v12.pdf) | Items 1 to 33 |
 | `form-medicare` | [Medicare Claims Processing Manual, chapter 26](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26pdf.pdf) | 10.2 to 10.4 and 30 |
 | `form-pickup-zip` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 |

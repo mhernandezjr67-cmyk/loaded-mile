@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1269,6 +1270,15 @@ func (x *run) claim() *Claim {
 		}
 		c.Diagnoses = append(c.Diagnoses, clean)
 	}
+	if len(c.Diagnoses) > 0 && externalCause(c.Diagnoses[0]) {
+		if i := slices.IndexFunc(c.Diagnoses, func(d string) bool { return !externalCause(d) }); i > 0 {
+			x.fix(rule, "diagnoses", c.Diagnoses[0], c.Diagnoses[i], "The code for how it happened may not come first, so the injury does.", "external-cause")
+			first := c.Diagnoses[i]
+			c.Diagnoses = append([]string{first}, slices.Delete(slices.Clone(c.Diagnoses), i, i+1)...)
+		} else {
+			x.hold(rule, "The only diagnosis, "+c.Diagnoses[0]+", says how it happened and not what was wrong with the patient. Add the injury or the symptom.", "external-cause")
+		}
+	}
 	if len(c.Diagnoses) == 0 {
 		x.hold(rule, "The trip has no diagnosis code. An electronic ambulance claim is refused without one.", "diagnosis")
 	} else if len(c.Diagnoses) > 12 {
@@ -1447,6 +1457,9 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	}
 	return cp
 }
+
+// externalCause says whether a code tells how an injury came about (V00 to Y99).
+func externalCause(d string) bool { return d != "" && d[0] >= 'V' && d[0] <= 'Y' }
 
 // mostCents is the highest price that can be real, for one service or one mile.
 const mostCents = 100_000_00
