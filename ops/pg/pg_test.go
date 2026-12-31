@@ -41,6 +41,9 @@ func TestReader(t *testing.T) {
 	if open, most, err := s.Crowd(ctx); err != nil || open < 1 || most != Connections {
 		t.Errorf("%d of %d connections, %v", open, most, err)
 	}
+	if err := s.Exec(ctx, "postgres", `do $$ begin if lower('NUÑEZ É Ł') <> 'nuñez é ł' or upper('josé') <> 'JOSÉ' then raise 'capitals'; end if; end $$`); err != nil {
+		t.Errorf("names with accents cannot be found: %v", err)
+	}
 	link := map[string]string{}
 	for _, db := range []string{"books", "other"} {
 		if link[db], err = s.Ensure(ctx, db, "abcd1234"); err != nil {

@@ -41,6 +41,7 @@ func testParts(ctx context.Context, repo string, race bool, names []string) (err
 	if err := run.CopyTree(repo, src, ""); err != nil {
 		return err
 	}
+	remember(ctx, src)
 	found, err := parts.Detect(src, set)
 	if err != nil {
 		return err
@@ -81,6 +82,17 @@ func testParts(ctx context.Context, repo string, race bool, names []string) (err
 	return nil
 }
 
+// remember makes the copy a Git repository of its own, because some tests ask
+// Git for the code. Without Git those tests say so themselves.
+func remember(ctx context.Context, src string) {
+	for _, a := range [][]string{{"init", "-q"}, {"add", "-A"}, {"commit", "-q", "--no-verify", "-m", "the code under test"}} {
+		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", src, "-c", "user.name=ops", "-c", "user.email=ops@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"}, a...)...)
+		if cmd.Run() != nil {
+			return
+		}
+	}
+}
+
 func testOne(ctx context.Context, srv *pg.Server, src string, p parts.Part, race bool) error {
 	dir := filepath.Join(src, p.Name)
 	if err := run.Steps(ctx, dir, p.Build); err != nil {
@@ -88,6 +100,10 @@ func testOne(ctx context.Context, srv *pg.Server, src string, p parts.Part, race
 	}
 	addr, err := srv.Ensure(ctx, p.Database+"_test", strings.Repeat("7e", 24))
 	if err != nil {
+		return err
+	}
+	// Some tests make databases of their own, which a login on a real server may not.
+	if err := srv.Exec(ctx, "postgres", `alter role "`+p.Database+`_test" createdb`); err != nil {
 		return err
 	}
 	test := []string{"test", "-count=1", "-p=1", "-timeout=20m"} // one package at a time, because they share the database

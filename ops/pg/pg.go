@@ -166,7 +166,16 @@ func (s *Server) Start(ctx context.Context) error {
 				return err
 			}
 		}
-		if out, err := s.run(ctx, "initdb", "-D", s.data(), "-U", Admin, "--pwfile", pw, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C", "--data-checksums"); err != nil {
+		var out string
+		for _, letters := range alphabets(version(s.Bin)) {
+			if out, err = s.run(ctx, "initdb", append([]string{"-D", s.data(), "-U", Admin, "--pwfile", pw, "-A", "scram-sha-256", "-E", "UTF8", "--data-checksums"}, letters...)...); err == nil {
+				break
+			}
+			if e := os.RemoveAll(s.data()); e != nil { // it leaves nothing behind when it fails, but make sure
+				return e
+			}
+		}
+		if err != nil {
 			return fmt.Errorf("could not create the database files: %w: %s", err, out)
 		}
 		// Error text can quote the row that failed, so the server logs only its own health.
@@ -202,6 +211,25 @@ log_parameter_max_length_on_error = 0
 		return fmt.Errorf("PostgreSQL did not start: %w: %s", err, out)
 	}
 	return s.Ping(ctx)
+}
+
+// alphabets lists ways to make a database that sorts the same on every computer
+// and knows that É is the capital of é, best first. With the plain "C" setting it
+// would not, and somebody who types "nuñez" would not find NUÑEZ.
+func alphabets(version int) [][]string {
+	var ways [][]string
+	if version >= 17 {
+		ways = append(ways, []string{"--locale-provider=builtin", "--builtin-locale=C.UTF-8", "--locale=C"})
+	}
+	switch runtime.GOOS {
+	case "windows":
+		ways = append(ways, []string{"--lc-collate=C", "--lc-ctype=English_United States.1252", "--lc-messages=C", "--lc-monetary=C", "--lc-numeric=C", "--lc-time=C"})
+	case "darwin":
+		ways = append(ways, []string{"--locale=C", "--lc-ctype=UTF-8"}, []string{"--locale=C", "--lc-ctype=en_US.UTF-8"})
+	default:
+		ways = append(ways, []string{"--locale=C.UTF-8"}, []string{"--locale=C", "--lc-ctype=en_US.UTF-8"})
+	}
+	return append(ways, []string{"--locale=C"})
 }
 
 // Connections is how many our own server takes at once.
