@@ -75,6 +75,13 @@ type Question struct {
 	ServiceDate string `json:"service_date"`
 	PayerName   string `json:"payer_name"`
 	MemberID    string `json:"member_id"`
+	OtherCards  []Card `json:"other_cards,omitempty"` // such as a Medicare supplement
+}
+
+// Card is one more insurance card.
+type Card struct {
+	PayerName string `json:"payer_name"`
+	MemberID  string `json:"member_id"`
 }
 
 // Cover has the fields the app folder reads, and more after them.
@@ -284,6 +291,8 @@ func (q *Question) Check() error {
 		return errors.New("birth_date must be written YYYY-MM-DD")
 	case q.BirthDate > q.ServiceDate:
 		return errors.New("birth_date is after the service date")
+	case len(q.OtherCards) > 9:
+		return errors.New("other_cards holds more than 9 cards")
 	}
 	return nil
 }

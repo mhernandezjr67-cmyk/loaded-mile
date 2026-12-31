@@ -228,6 +228,59 @@ func TestCorrectedFactsReachTheOthers(t *testing.T) {
 	}
 }
 
+// "Self pay" is not the name of an insurance (together/FOUND.md 8).
+func TestNoCard(t *testing.T) {
+	r := start(t)
+	for _, name := range []string{"Self pay", "SELF-PAY", "none", "N/A", "Unknown", "uninsured", " "} {
+		if got := short(r.check(ask("Kettle", "Jude", "1990-09-09", name, ""))); got != "MCD:502000002|" {
+			t.Errorf("%q: %s", name, got)
+		}
+	}
+	if got := short(r.check(ask("Kettle", "Jude", "1990-09-09", "Self pay", "77"))); got != "MCD:502000002|unknown_payer" {
+		t.Errorf("a number without a payer still means something: %s", got)
+	}
+}
+
+// Medicare does not name a supplement; the second card does (together/FOUND.md 10).
+func TestSecondCard(t *testing.T) {
+	r := start(t)
+	sup := r.c.Config.Payers[3]
+	sup.PayerID, sup.Name, sup.OtherNames, sup.Kind, sup.OfficeAllyID, sup.AskAs = "SUP", "Pelican Supplement", nil, "medicare_supplement", "T0099", "SUP01"
+	r.c.Config.Payers = append(r.c.Config.Payers, sup)
+	r.house.Policies = append(r.house.Policies, pretend.Policy{Payer: "SUP01", Last: "PICKERING", First: "DALE", Birth: "1944-07-15", Sex: "M", Number: "PS55", From: "2026-01-01"})
+	q := ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK71")
+	if got := short(r.check(q)); got != "MCR:0EG4TE5MK71|" {
+		t.Error(got)
+	}
+	q.OtherCards = []check.Card{{PayerName: "Pelican Supplement", MemberID: "PS55"}}
+	if got := short(r.check(q)); got != "MCR:0EG4TE5MK71,SUP:PS55|" {
+		t.Error(got)
+	}
+	// The other way round, with a number each.
+	q.PayerName, q.MemberID, q.OtherCards = "Pelican Supplement", "PS55", []check.Card{{PayerName: "Medicare", MemberID: "0EG4-TE5-MK71"}}
+	if got := short(r.check(q)); got != "SUP:PS55,MCR:0EG4TE5MK71|" {
+		t.Error(got)
+	}
+	// A second card nobody knows is a question, and the first one still counts.
+	q = ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK71")
+	q.OtherCards = []check.Card{{PayerName: "Acme Mutual", MemberID: "9"}}
+	if got := short(r.check(q)); got != "MCR:0EG4TE5MK71|unknown_payer" {
+		t.Error(got)
+	}
+	// The plan Medicare names is asked with the number of its own card.
+	q = ask("Ravenel", "Otis", "1939-11-20", "Medicare", "0EG4TE5MK73")
+	q.OtherCards = []check.Card{{PayerName: "Gulfstar", MemberID: "GA7781"}}
+	if got := short(r.check(q)); got != "ADV:GA7781|" {
+		t.Error(got)
+	}
+	if heard := strings.Join(r.house.Heard(), ""); !strings.Contains(heard, "MI*GA7781") || strings.Contains(heard, "MI*0EG4TE5MK73~N3") {
+		t.Error("the plan was not asked with its own number")
+	}
+	if code, _ := r.post("/v1/checks", map[string]any{"agency_id": "BAY", "trip_id": "T1", "last_name": "Pickering", "first_name": "Dale", "birth_date": "1944-07-15", "service_date": "2026-12-20", "payer_name": "Medicare", "member_id": "0EG4TE5MK71", "sex": "", "other_cards": []map[string]string{{"payer_name": "Pelican Supplement", "member_id": "PS55"}}}); code != 200 {
+		t.Errorf("over HTTP: %d", code)
+	}
+}
+
 // A father's card in the son's hand: same name, same number, another man.
 func TestFatherAndSon(t *testing.T) {
 	r := start(t)

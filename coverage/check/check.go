@@ -54,9 +54,9 @@ var mbi = regexp.MustCompile(`^[1-9][AC-HJKMNP-RT-Y][AC-HJKMNP-RT-Y0-9][0-9][AC-
 type ask struct {
 	p       *Payer
 	because string
-	number  bool // the number on the card is this payer's
-	card    bool // the patient showed its card
-	expect  bool // another payer says this one covers the patient
+	number  string // the member number, when a card gives this payer's
+	card    bool   // the patient showed its card
+	expect  bool   // another payer says this one covers the patient
 }
 
 type run struct {
@@ -152,27 +152,34 @@ func (r *run) byName(name string) *Payer {
 
 // plan65 decides whom to ask at the start.
 func (r *run) plan65() {
-	number := key(r.q.MemberID)
-	isMBI := mbi.MatchString(number)
-	if r.c.Config.Test && strings.HasPrefix(number, "0") { // made-up numbers start with 0, which no real one does
-		isMBI = mbi.MatchString("1" + number[1:])
-	}
-	card := r.byName(r.q.PayerName)
-	if card != nil {
-		r.add(ask{p: card, card: true, because: "the card names it", number: number != "" && (!isMBI || card.Kind == "medicare")})
-	} else if key(r.q.PayerName) != "" || number != "" && !isMBI {
-		what := "the insurance on the card is not in the setup"
-		if r.q.PayerName != "" {
-			what = fmt.Sprintf("%q, the insurance on the card, is not in the setup", r.q.PayerName)
+	medicare := "" // a Medicare number, on whichever card
+	for _, c := range r.cards() {
+		name, number := c.PayerName, key(c.MemberID)
+		isMBI := r.isMBI(number)
+		if isMBI && medicare == "" {
+			medicare = number
 		}
-		r.problem("unknown_payer", "", key(r.q.PayerName)+number, what, false)
+		card := r.byName(name)
+		if card != nil {
+			x := ask{p: card, card: true, because: "the card names it"}
+			if !isMBI || card.Kind == "medicare" {
+				x.number = number
+			}
+			r.add(x)
+		} else if key(name) != "" || number != "" && !isMBI {
+			what := "the insurance on the card is not in the setup"
+			if name != "" {
+				what = fmt.Sprintf("%q, the insurance on the card, is not in the setup", name)
+			}
+			r.problem("unknown_payer", "", key(name)+number, what, false)
+		}
 	}
 	senior := r.q.BirthDate == "" || r.q.ServiceDate >= medicareStart(r.q.BirthDate)
 	for i := range r.c.Config.Payers {
 		p := &r.c.Config.Payers[i]
 		switch {
-		case p.Kind == "medicare" && isMBI:
-			r.add(ask{p: p, because: "the member number is a Medicare number", number: true})
+		case p.Kind == "medicare" && medicare != "":
+			r.add(ask{p: p, because: "the member number is a Medicare number", number: medicare})
 		case p.Ask == "always":
 			r.add(ask{p: p, because: "every patient is checked with it"})
 		case p.Ask == "from_65" && senior:
@@ -232,13 +239,10 @@ func (r *run) again(ctx context.Context, last int) {
 	}
 }
 
-func (r *run) fact(name string, number bool, who person) string {
+func (r *run) fact(name, number string, who person) string {
 	switch name {
 	case "member_id":
-		if number {
-			return key(r.q.MemberID)
-		}
-		return ""
+		return number
 	case "last_name":
 		return who.last
 	case "first_name":
@@ -439,13 +443,13 @@ func (r *run) hear(k ask, res *Asked, a *x12.Answer, byNumber bool, me person) {
 	for _, x := range []struct {
 		off  bool
 		name string
-	}{{lastOff, "last_name"}, {firstOff, "first_name"}, {birthOff, "birth_date"}, {byNumber && who.MemberID != "" && key(who.MemberID) != key(r.q.MemberID), "member_id"}, {who.Sex != "" && r.q.Sex != "" && who.Sex != r.q.Sex, "sex"}} {
+	}{{lastOff, "last_name"}, {firstOff, "first_name"}, {birthOff, "birth_date"}, {byNumber && who.MemberID != "" && key(who.MemberID) != k.number, "member_id"}, {who.Sex != "" && r.q.Sex != "" && who.Sex != r.q.Sex, "sex"}} {
 		if x.off {
 			c.Corrected = append(c.Corrected, x.name)
 		}
 	}
 	if byNumber {
-		fill(&c.MemberID, key(r.q.MemberID))
+		fill(&c.MemberID, k.number)
 	}
 	fill(&c.LastName, r.q.LastName)
 	fill(&c.FirstName, r.q.FirstName)
@@ -547,12 +551,12 @@ func (r *run) follow(from *Payer, c *Cover, o other) {
 		}
 		for i := range r.c.Config.Payers {
 			if p := &r.c.Config.Payers[i]; o.number != "" && has(p.Contracts, o.number) {
-				r.add(ask{p: p, because: because, expect: true, number: r.cardIs(p)})
+				r.add(ask{p: p, because: because, expect: true, number: r.onCard(p)})
 				return
 			}
 		}
 		if p := r.byName(o.name); p != nil && p.Kind == "medicare_advantage" {
-			r.add(ask{p: p, because: because, expect: true, number: r.cardIs(p)})
+			r.add(ask{p: p, because: because, expect: true, number: r.onCard(p)})
 			return
 		}
 		r.problem("unknown_payer", "", "ma"+o.number+key(o.name), because+", which is not in the setup", false)
@@ -578,15 +582,42 @@ func (r *run) follow(from *Payer, c *Cover, o other) {
 	}
 	if p := r.byName(o.name); p != nil {
 		if p != from {
-			r.add(ask{p: p, because: because, expect: true, number: r.cardIs(p)})
+			r.add(ask{p: p, because: because, expect: true, number: r.onCard(p)})
 		}
 		return
 	}
 	r.problem("unknown_payer", "", o.kind+o.number+key(o.name), because+"; that insurance is not in the setup", false)
 }
 
-func (r *run) cardIs(p *Payer) bool {
-	return r.byName(r.q.PayerName) == p && key(r.q.MemberID) != ""
+// onCard is the member number of the card that names this payer.
+func (r *run) onCard(p *Payer) string {
+	for _, c := range r.cards() {
+		if r.byName(c.PayerName) == p && key(c.MemberID) != "" {
+			return key(c.MemberID)
+		}
+	}
+	return ""
+}
+
+func (r *run) isMBI(number string) bool {
+	if r.c.Config.Test && strings.HasPrefix(number, "0") { // made-up numbers start with 0, which no real one does
+		number = "1" + number[1:]
+	}
+	return mbi.MatchString(number)
+}
+
+// What crews and dispatchers write when there is no card. It names no insurance.
+var noCard = []string{"SELFPAY", "SELF", "PRIVATEPAY", "CASH", "NONE", "NA", "NOINSURANCE", "NOTINSURED", "UNINSURED", "UNKNOWN", "UNK", "NOTKNOWN"}
+
+// cards are all cards the patient showed, the first one first.
+func (r *run) cards() []Card {
+	list := append([]Card{{r.q.PayerName, r.q.MemberID}}, r.q.OtherCards...)
+	for i, c := range list {
+		if has(noCard, key(c.PayerName)) && r.byName(c.PayerName) == nil {
+			list[i].PayerName = ""
+		}
+	}
+	return list
 }
 
 func (r *run) finish() {

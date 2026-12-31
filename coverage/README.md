@@ -44,7 +44,7 @@ Shared rules: IDs are text (`agency_id`, `trip_id`). Dates are `YYYY-MM-DD`. The
  "service_date": "2026-12-20", "payer_name": "Medicare", "member_id": "0EG4TE5MK73"}
 ```
 
-`payer_name` and `member_id` are what the card says, and may be empty. `/v1/checks` always answers `200` with the whole result, finished or not.
+`payer_name` and `member_id` are what the card says, and may be empty. "Self pay", "none", "unknown" and the like count as empty. More cards go in `other_cards`, a list of `payer_name` and `member_id`. **Send every card.** Medicare does not say whether the patient has a Medicare supplement, so the second card is the only way to find one. `/v1/checks` always answers `200` with the whole result, finished or not.
 
 ## Out
 
