@@ -11,7 +11,7 @@ Needs Go 1.26 or newer, the joined program's PostgreSQL database, and the parts 
     export APP_DATABASE_URL=postgres://…
     go run . once  -config rounds.example.json          # every errand once, prints the list as JSON
     go run . once  -config rounds.example.json owed     # only this one
-    go run . serve -config rounds.example.json          # by the clock; the list is at http://127.0.0.1:8995
+    go run . serve -config rounds.example.json          # by the clock; the list is at http://127.0.0.1:8996
 
 | Setting | Meaning |
 | --- | --- |

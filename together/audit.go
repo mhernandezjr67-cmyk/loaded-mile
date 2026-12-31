@@ -41,7 +41,13 @@ func (r *Run) audit(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.Parts["app"].halt()
+	debts, err := r.collectionsAgree(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range []string{"rounds", "collections", "app"} { // the books are copied below, and that wants everybody out
+		r.Parts[n].halt()
+	}
 	if r.Papers.bin != "" { // app's list of trips went to the real mailroom; its own check looks beside the world
 		raw, err := os.ReadFile(r.Papers.book())
 		if err != nil {
@@ -82,7 +88,7 @@ func (r *Run) audit(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, x := range append(list, errands) {
+	for _, x := range append(list, errands, debts) {
 		line(x.name, x.wrong, x.good)
 	}
 	insured := []string{}

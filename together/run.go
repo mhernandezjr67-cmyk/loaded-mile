@@ -25,6 +25,7 @@ import (
 	"loadedmile/app/parts"
 	"loadedmile/app/prove"
 	"loadedmile/app/world"
+	"loadedmile/collections/pretend"
 	gp "loadedmile/gateway/pretend"
 	"loadedmile/ops/pg"
 	"loadedmile/ops/proc"
@@ -126,26 +127,29 @@ func (p *part) halt() {
 // Run is one season with every part as its own program.
 type Run struct {
 	Plan
-	World     *world.World
-	DB        *pg.Server
-	DSN       map[string]string // by part
-	Parts     map[string]*part
-	Payers    *payers
-	Papers    *mailDesk
-	Office    *office
-	Work      string // app's work screen
-	Rounds    string
-	LastMonth string // the last one closed
-	Front     *front
-	Carrier   *carrier
-	Gateway   string
-	Coverage  string
-	Clock     string
-	SimDays   int
-	Took      time.Duration
-	Bank      bankBook
-	Calls     map[string]int // to one patient
-	Desk      map[string]int // what people settled in the other parts
+	World       *world.World
+	DB          *pg.Server
+	DSN         map[string]string // by part
+	Parts       map[string]*part
+	Payers      *payers
+	Papers      *mailDesk
+	Office      *office
+	Work        string // app's work screen
+	Rounds      string
+	Collections string
+	Collectors  map[string]*pretend.Collector
+	tookFile    map[string]bool
+	LastMonth   string // the last one closed
+	Front       *front
+	Carrier     *carrier
+	Gateway     string
+	Coverage    string
+	Clock       string
+	SimDays     int
+	Took        time.Duration
+	Bank        bankBook
+	Calls       map[string]int // to one patient
+	Desk        map[string]int // what people settled in the other parts
 
 	now   atomic.Int64
 	serve []*http.Server
@@ -375,7 +379,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	for _, n := range []string{"app", "gateway", "clients"} {
+	for _, n := range []string{"app", "gateway", "clients", "collections"} {
 		if r.DSN[n], err = r.DB.Ensure(ctx, "together_"+n, secret); err != nil {
 			return r, err
 		}
@@ -399,7 +403,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	at, err := ports(13) // five for app, one each for gateway, coverage, clients, enroll, coding, owed, series and rounds
+	at, err := ports(14) // five for app, one each for gateway, coverage, clients, enroll, coding, owed, series, rounds and collections
 	if err != nil {
 		return r, err
 	}
@@ -471,6 +475,15 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err := r.settle(ctx, prove.First); err != nil {
 		return r, err
 	}
+	at = fmt.Sprintf("%s:%d", host, n+13)
+	r.Collections = "http://" + at
+	if err := write(filepath.Join(r.Dir, "collections", "setup.json"), r.collectorsSetup()); err != nil {
+		return r, err
+	}
+	r.start("collections", []string{"DATABASE_URL=" + r.DSN["collections"], "PATIENTS_DATABASE_URL=" + r.DSN["app"]}, self, "part-collections", "-addr", at, "-data", filepath.Join(r.Dir, "collections"), "-clock", r.Clock)
+	if err := r.healthy(ctx, "collections", r.Collections+"/healthz"); err != nil {
+		return r, err
+	}
 	return r, r.startErrands(ctx, host, n+8)
 }
 
@@ -532,7 +545,7 @@ func (r *Run) Rough(ctx context.Context) {
 		return
 	}
 	d := rand.New(rand.NewPCG(r.Seed, 31))
-	names := []string{"app", "gateway", "coverage", "clients", "enroll", "coding", "owed", "series", "rounds"}
+	names := []string{"app", "gateway", "coverage", "clients", "enroll", "coding", "owed", "series", "rounds", "collections"}
 	go func() {
 		for {
 			select {
@@ -594,6 +607,9 @@ func (r *Run) Season(ctx context.Context) error {
 		}
 		if err := r.settle(ctx, day.Add(23*time.Hour)); err != nil {
 			return err
+		}
+		if _, err := r.collectors(day.Format(time.DateOnly)); err != nil {
+			return fmt.Errorf("%s: the collector: %w", day.Format(time.DateOnly), err)
 		}
 		if n%7 == 6 {
 			if err := again(ctx, func() error { return r.Office.pull(ctx) }); err != nil {

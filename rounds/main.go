@@ -29,7 +29,7 @@ import (
 	"loadedmile/rounds/door"
 )
 
-const usage = `rounds serve [-addr 127.0.0.1:8995] [-data data] [-config rounds.json]   go round by the clock, and show the list
+const usage = `rounds serve [-addr 127.0.0.1:8996] [-data data] [-config rounds.json]   go round by the clock, and show the list
 rounds once  [-data data] [-config rounds.json] [errand ...]             run errands now, and print the list
 `
 
@@ -288,7 +288,7 @@ func run(ctx context.Context, args []string) error {
 	if def == "" {
 		def = "data"
 	}
-	addr, data, config := f.String("addr", "127.0.0.1:8995", "where the list is shown; this computer only"), f.String("data", def, "where the list is kept"), f.String("config", "", "which parts to ask")
+	addr, data, config := f.String("addr", "127.0.0.1:8996", "where the list is shown; this computer only"), f.String("data", def, "where the list is kept"), f.String("config", "", "which parts to ask")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -327,7 +327,7 @@ func run(ctx context.Context, args []string) error {
 	case "serve":
 		host, _, err := net.SplitHostPort(*addr)
 		if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
-			return fmt.Errorf("the address must be on this computer, such as 127.0.0.1:8995, not %q", *addr)
+			return fmt.Errorf("the address must be on this computer, such as 127.0.0.1:8996, not %q", *addr)
 		}
 		w, err := open(*config, *data)
 		if err != nil {

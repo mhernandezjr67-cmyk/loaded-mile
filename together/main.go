@@ -49,6 +49,8 @@ func run(ctx context.Context, args []string) error {
 		return partCoverage(ctx, args[1:])
 	case "part-series":
 		return partSeries(ctx, args[1:])
+	case "part-collections":
+		return partCollections(ctx, args[1:])
 	case "part-gateway":
 		return partGateway(ctx, args[1:])
 	}

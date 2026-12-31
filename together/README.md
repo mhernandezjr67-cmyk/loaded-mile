@@ -37,6 +37,7 @@ Needs Go 1.26 or newer, Git and PostgreSQL 16 or newer. With Tesseract and Poppl
 | `mailroom` | Reads scanned pictures of the signed forms: crooked, grey and specked, with no text in them |
 | `clients` | Asks the agencies for papers, takes them in on its own pages, reads `app`'s books and closes each month |
 
+| `collections` | Follows the patients' accounts inside `app` and puts out files for a made-up collection agency, which reads them and says it has them |
 | `rounds` | Goes round `enroll`, `coding`, `owed` and `series` by the clock, all four running as programs too. One agency is shut out of Medicare for six days, so there is something to find |
 | `reports`, `ledger` | Read the finished books |
 
@@ -52,6 +53,7 @@ Everything `app prove` checks, and between the parts:
 - The agencies' monthly statements add up to `app`'s books, to the cent, and each month begins where the last one ended.
 - `reports` works out its numbers a second way on these books, and `ledger` closes every month and ends where the books end, account by account.
 - `rounds` names exactly the trips Medicare will not pay for, worked out a second way from the books.
+- Every debt an approver sent to collections is with `collections`, for the amount in the books.
 - Every letter reached its reader, once.
 - The mailroom tied no paper to a wrong trip.
 - No patient with insurance was billed before the insurance was.
@@ -84,6 +86,7 @@ A clerk also asks plans to approve rides, because no part does it yet (FOUND 9),
 ## Limits
 
 - Tried on Linux only. It uses nothing that Windows lacks and compiles for it, and nobody has run it there.
+- The made-up collection agency brings nothing in, because `app` cannot book that yet (`collections/README.md`, "What is not connected yet").
 - One computer, three agencies, made-up payers that follow the published forms. No real payer, bank or fax service has answered any of this.
 - `access`, `facilities`, `crew`, `packets` and the newest folders are not connected here yet. The made-up season has no trip that a facility owes.
 - The sign-in at `app`'s own pages is a stand-in.
