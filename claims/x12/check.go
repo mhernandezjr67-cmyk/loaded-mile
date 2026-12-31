@@ -270,7 +270,7 @@ var (
 	reTwo       = regexp.MustCompile(`^\d{2}$`)
 	reRevenue   = regexp.MustCompile(`^054[023568]$`)
 	reDays      = regexp.MustCompile(`^\d{8}-\d{8}$`)
-	reHCPCS     = regexp.MustCompile(`^A0\d{3}$`)
+	reHCPCS     = regexp.MustCompile(`^(A0\d{3}|Q3014)$`)
 )
 
 func cents(s string) int64 {

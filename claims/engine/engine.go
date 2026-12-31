@@ -359,6 +359,7 @@ func (x *run) mayPayNoTransport() (open []*Payer) {
 	for i := range x.t.Payers {
 		p := &x.t.Payers[i]
 		switch {
+		case no(p.Active), no(p.CoversThisInjury): // not a payer of this call
 		case p.Kind == Medicare || p.Kind == MedicareSupp || p.Kind == TexasMedicaid || p.Kind == VA:
 		case p.Kind == Tricare && (x.t.Outcome == DiedBeforeCall || !x.t.Care.given()):
 		case p.Contract != nil && no(p.Contract.sourced().PaysNoTransport):

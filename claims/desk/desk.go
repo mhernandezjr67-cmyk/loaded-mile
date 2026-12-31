@@ -323,8 +323,6 @@ type Reason struct {
 	Ours   bool   `json:"a_question_here"`
 }
 
-var filingCode = regexp.MustCompile(`^[A-Z0-9]{2}$`)
-
 // check makes an answer from what came, or says what is wrong with it.
 func (d *Desk) check(may May, who Who, g Given) (*Answer, error) {
 	q := d.open[g.QuestionID]
@@ -390,8 +388,8 @@ func (d *Desk) check(may May, who Who, g Given) (*Answer, error) {
 		}
 		a.Value.Days = g.Value.Days
 	case engine.AskFilingCode:
-		if a.Value.Text = strings.ToUpper(text); !filingCode.MatchString(a.Value.Text) {
-			return nil, bad("The filing code is two letters or digits.")
+		if a.Value.Text = strings.ToUpper(text); !engine.FilingCode(a.Value.Text) {
+			return nil, bad("That is no claim filing code. Examples: CI for a commercial insurer, BL for Blue Cross, 16 for a Medicare Advantage HMO.")
 		}
 	case engine.SeparateTrips:
 		if g.Value.Keep != "" && !slices.Contains(q.AskedOf, g.Value.Keep) {

@@ -1421,6 +1421,9 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	if cp.FilingCode == "" {
 		cp.FilingCode = map[string]string{Medicare: "MB", TexasMedicaid: "MC", OtherMedicaid: "MC", WorkersComp: "WC", Commercial: "CI", VA: "VA", Tricare: "CH"}[p.Kind]
 	}
+	if cp.FilingCode != "" && !FilingCode(cp.FilingCode) {
+		x.ask(Ask{What: AskFilingCode, PayerID: p.OfficeAllyID, PayerName: p.Name}, rule, "\""+cp.FilingCode+"\" is no claim filing code. Correct it for "+p.Name+".", "edits", "U14")
+	}
 	if cp.FilingCode == "" {
 		x.ask(Ask{What: AskFilingCode, PayerID: p.OfficeAllyID, PayerName: p.Name}, rule, "The claim filing code for "+p.Name+" is not on file. The clearinghouse or plan can supply it.", "edits", "U14")
 	} else if p.Kind == Medicare && x.inst != nil && i == x.at {
@@ -1457,6 +1460,11 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	}
 	return cp
 }
+
+var filingCodes = strings.Fields("11 12 13 14 15 16 17 AM BL CH CI DS FI HM LM MA MB MC OF TV VA WC ZZ")
+
+// FilingCode says whether a claim file may carry this claim filing code.
+func FilingCode(s string) bool { return has(filingCodes, s) }
 
 // externalCause says whether a code tells how an injury came about (V00 to Y99).
 func externalCause(d string) bool { return d != "" && d[0] >= 'V' && d[0] <= 'Y' }
@@ -1529,6 +1537,10 @@ func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
 	const rule = "claim_data"
 	if len(p.Adjudication.Lines) != len(lines) || p.Adjudication.Date == "" || p.Adjudication.Date.After(x.b.AsOf) {
 		x.hold(rule, p.Name+"'s answer does not cover the same lines as this claim, or has no usable date.", "edits")
+		return
+	}
+	if d := p.Adjudication.Dates; len(d) > 0 && (len(d) != len(lines) || slices.ContainsFunc(d, func(d Date) bool { return d == "" || d.After(x.b.AsOf) })) {
+		x.hold(rule, p.Name+"'s answer has dates for its lines (line_dates), and they do not fit the lines.", "edits")
 		return
 	}
 	for i, l := range p.Adjudication.Lines {

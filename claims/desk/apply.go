@@ -84,7 +84,7 @@ func onTrip(t *engine.Trip, x *Answer) {
 
 func onPlan(p *engine.Payer, x *Answer) {
 	if x.What == engine.AskFilingCode {
-		if p.FilingCode == "" {
+		if !engine.FilingCode(p.FilingCode) {
 			p.FilingCode = x.Value.Text
 		}
 		return

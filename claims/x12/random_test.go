@@ -1,0 +1,252 @@
+package x12_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"loadedmile/claims/engine"
+	"loadedmile/claims/paper"
+	"loadedmile/claims/sample"
+	"loadedmile/claims/x12"
+)
+
+// words are values the record's own fields use, so that a random one often fits.
+var words = strings.Fields(`patient representative crew residence hospital scene physician_office urgent_care skilled_nursing dialysis_center transfer_point
+	medicare medicare_advantage medicare_supplement texas_medicaid other_medicaid commercial auto_no_fault liability workers_comp va tricare
+	transported no_transport died_before_loading died_after_loading refused_after_care stable_after_care attending_physician registered_nurse treating_facility
+	physician approved denied plan texas_medicaid medicare_rsnat gm none pickup_twice professional institutional iv_push oxygen auto work other TX LA M F U 18 01 19
+	nearest_facility specialized_care R07.9 S79.911A W19.XXXA A0382 A0398 A0422 A0424 A0420 bill_for_denial no_medicare_claim medicare_denial_is_final separate_trips
+	PR CO OA 1 2 45 50 96 123456789 0K41RT7WE29 page_4 2026-12-01`)
+
+func randomDate(r *rand.Rand) engine.Date { return engine.Date("2026-12-21").Add(r.IntN(420) - 390) }
+
+// insure gives a trip one of many kinds of coverage, complete as it stands.
+func insure(r *rand.Rand, t *engine.Trip) {
+	on, days := true, 200
+	yes := &on
+	terms := func() *engine.Contract {
+		no := false
+		return &engine.Contract{Source: "page 4", FilingLimitDays: &days, AuthForNonEmergency: &no, PCSForNonEmergency: &no, PaysNoTransport: yes, LettersNoTransport: "none", SharedRide: "gm", SeparateLines: []string{"A0422"}}
+	}
+	all := map[string]engine.Payer{
+		"plan":     {Kind: engine.OtherMedicaid, TexasPlan: yes, Name: "Gulf Star Health", OfficeAllyID: "T0011", MemberID: "512345678"},
+		"state":    {Kind: engine.TexasMedicaid, Name: "Texas Medicaid", OfficeAllyID: "T0002", MemberID: "512345678"},
+		"outside":  {Kind: engine.MedicareAdvantage, NoContract: yes, Name: "Mesquite Advantage", OfficeAllyID: "T0012", MemberID: "0MA5172048", FilingCode: "16"},
+		"comp":     {Kind: engine.WorkersComp, TexasRegulated: yes, CoversThisInjury: yes, Name: "Lone Star Sample Mutual", OfficeAllyID: "T0013", MemberID: "000001234", ClaimNumber: "WC-1", Employer: &engine.Employer{Name: "Pretend Pipe", Address: t.Patient.Address}},
+		"auto":     {Kind: engine.AutoNoFault, CoversThisInjury: yes, Name: "Pretend Auto", OfficeAllyID: "T0014", MemberID: "POL77", FilingCode: "AM", ClaimNumber: "AU-5", Contract: terms()},
+		"job":      {Kind: engine.Commercial, Name: "Pretend Health", OfficeAllyID: "T0003", MemberID: "0RP5172", GroupNumber: "G1", Contract: terms(), Phone: "5555550144", Address: &engine.Address{Street: "1 Pretend Way", City: "Exampleton", State: "TX", Zip: "750010002"}},
+		"veterans": {Kind: engine.VA, Name: "Veterans Affairs", OfficeAllyID: "T0015", MemberID: "0012345678V123456"},
+		"tricare":  {Kind: engine.Tricare, Name: "TRICARE", OfficeAllyID: "T0016", MemberID: "000001234"},
+		"":         t.Payers[0],
+	}
+	lists := []string{"", "", "state", "plan", "outside", "comp", "auto", "job", "veterans", "tricare", "job state", "auto state", " state", "job plan", "auto "}
+	list := lists[r.IntN(len(lists))]
+	t.Payers = nil
+	for _, name := range strings.Split(list, " ") {
+		p := all[name]
+		p.Active = yes
+		t.Payers = append(t.Payers, p)
+	}
+	if strings.Contains(list, "comp") || strings.Contains(list, "auto") {
+		t.Accident = &engine.Accident{Kind: map[bool]string{true: "work", false: "auto"}[strings.Contains(list, "comp")], Date: t.DateOfService, State: "TX"}
+	}
+	if len(t.Payers) == 1 {
+		return
+	}
+	switch first := &t.Payers[0]; r.IntN(4) {
+	case 0:
+		first.PhoneDenial = &engine.PhoneDenial{On: t.DateOfService, SpokeWith: "Marla Dent", Reason: "policy ended"}
+	case 1:
+		first.BilledOn = t.DateOfService.Add(-120)
+	case 2: // it has answered, line by line
+		b := sample.Batch()
+		alone := *t
+		alone.Payers = t.Payers[:1]
+		b.Trips = []engine.Trip{alone}
+		if c := b.Check().Results[0].Claim; c != nil {
+			first.Adjudication = &engine.Adjudication{Date: b.AsOf}
+			for _, l := range c.Lines {
+				a := engine.AdjudicatedLine{HCPCS: l.HCPCS, PaidCents: l.ChargeCents / 2}
+				a.Adjustments = []engine.Adjustment{{Group: "PR", Reason: "2", AmountCents: l.ChargeCents - a.PaidCents}}
+				first.Adjudication.Lines = append(first.Adjudication.Lines, a)
+			}
+		}
+	}
+}
+
+// scramble changes n leaves of a value to something of the same type.
+func scramble(r *rand.Rand, v reflect.Value, chance float64) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		if v.IsNil() {
+			if r.Float64() < chance {
+				v.Set(reflect.New(v.Type().Elem()))
+				scramble(r, v.Elem(), 0.7)
+			}
+			return
+		}
+		if r.Float64() < chance/3 {
+			v.SetZero()
+			return
+		}
+		scramble(r, v.Elem(), chance)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if v.Type().Field(i).IsExported() {
+				scramble(r, v.Field(i), chance)
+			}
+		}
+	case reflect.Slice:
+		if r.Float64() < chance && v.Len() < 4 {
+			e := reflect.New(v.Type().Elem()).Elem()
+			scramble(r, e, 0.7)
+			v.Set(reflect.Append(v, e))
+		}
+		for i := range v.Len() {
+			scramble(r, v.Index(i), chance)
+		}
+	case reflect.Map: // prices
+	default:
+		if r.Float64() >= chance {
+			return
+		}
+		switch {
+		case v.Type() == reflect.TypeFor[engine.Date]():
+			v.Set(reflect.ValueOf(randomDate(r)))
+		case v.Kind() == reflect.String:
+			v.SetString(words[r.IntN(len(words))])
+		case v.Kind() == reflect.Bool:
+			v.SetBool(r.IntN(3) > 0)
+		case v.CanInt():
+			v.SetInt([]int64{0, 1, 2, 3, 30, 75, 1000, 9300, 115000}[r.IntN(9)])
+		}
+	}
+}
+
+// Whatever a record says, the engine does not fall over, a held trip says why, and
+// a claim it calls ready can be written, adds up and passes our own reader.
+func TestRandomRecords(t *testing.T) {
+	rounds := 30000
+	if testing.Short() {
+		rounds = 3000
+	}
+	raw, _ := json.Marshal(sample.Batch())
+	ready, kinds := 0, map[string]int{}
+	for i := range rounds {
+		r := rand.New(rand.NewPCG(uint64(i), 7))
+		b := &engine.Batch{}
+		if err := json.Unmarshal(raw, b); err != nil {
+			t.Fatal(err)
+		}
+		trip := b.Trips[r.IntN(len(b.Trips))]
+		for code, cents := range map[string]int64{"A0382": 4500, "A0398": 9000, "A0422": 6000, "A0424": 12000, "A0420": 5000, "A0998": 35000} {
+			b.Agencies[0].PricesCents[code] = cents
+		}
+		insure(r, &trip)
+		chance := []float64{0.004, 0.01, 0.03, 0.1}[i%4]
+		scramble(r, reflect.ValueOf(&b.Agencies[0]).Elem(), chance/4)
+		scramble(r, reflect.ValueOf(&trip).Elem(), chance)
+		trip.AgencyID = b.Agencies[0].AgencyID
+		b.Trips, b.OnPaper, b.JoinTexasDays, b.WantEmergencyCodes = []engine.Trip{trip}, r.IntN(4) == 0, r.IntN(2) == 0, r.IntN(2) == 0
+		b.TestData = true
+		for range max(0, r.IntN(6)-3) { // the ride home, and perhaps one more
+			back := trip
+			back.TripID, back.PickupTime, back.DropoffTime = fmt.Sprintf("%s-%d", trip.TripID, len(b.Trips)), "13:05", "13:40"
+			back.Origin, back.Destination = trip.Destination, trip.Origin
+			back.TransportReason = "nearest_facility"
+			back.Payers = slices.Clone(trip.Payers)
+			scramble(r, reflect.ValueOf(&back).Elem(), chance/4)
+			back.AgencyID = trip.AgencyID
+			b.Trips = append(b.Trips, back)
+		}
+		if r.IntN(12) == 0 {
+			yes, a := true, &b.Agencies[0]
+			a.InstitutionBased, a.Institution = &yes, &engine.Institution{Name: "St. Brendan Medical Center", NPI: a.NPI, TaxID: "00-7654321", Address: a.Address, BillType: "13", Arrangement: "own", VisitUrgent: "1", VisitPlanned: "3", PointOfOrigin: "1", PatientStatus: "01"}
+			for k := range b.Trips {
+				b.Trips[k].Attending = &engine.Attending{LastName: "Reyes", FirstName: "Ana", NPI: a.NPI}
+			}
+		}
+		var rep *engine.Report
+		record := func() string { out, _ := json.Marshal(b); return string(out) }
+		func() {
+			defer func() {
+				if e := recover(); e != nil {
+					t.Fatalf("round %d: %v\n%s", i, e, record())
+				}
+			}()
+			rep = b.Check()
+			for _, x := range rep.Results {
+				if x.Claim != nil {
+					paper.Fill(x.Claim, &paper.Office{}, b.AsOf)
+				}
+			}
+		}()
+		fail := func(why string, more ...any) {
+			t.Errorf("round %d: %s\n%s", i, fmt.Sprintf(why, more...), record())
+		}
+		for _, x := range rep.Results {
+			switch x.Status {
+			case engine.Held:
+				if len(x.Holds) == 0 || x.Claim != nil {
+					fail("held without a reason, or with a claim: %+v", x.Holds)
+				}
+			case engine.NotBillable:
+				if len(x.Notes) == 0 || x.Claim != nil {
+					fail("closed without a reason, or with a claim")
+				}
+			case engine.Ready:
+				c := x.Claim
+				if c == nil {
+					if x.BilledWith == "" || !b.JoinTexasDays {
+						fail("ready without a claim")
+					}
+					continue
+				}
+				ready++
+				kinds[c.Payer.Kind]++
+				if c.Institutional != nil {
+					kinds["837I"]++
+				}
+				if len(c.Trips) > 1 {
+					kinds["whole day"]++
+				}
+				sum := int64(0)
+				for _, l := range c.Lines {
+					sum += l.ChargeCents
+					if len(l.Modifiers) > 4 || l.Units <= 0 || l.ChargeCents < 0 {
+						fail("line %+v", l)
+					}
+				}
+				if sum != c.TotalCents || sum <= 0 {
+					fail("lines %d, total %d", sum, c.TotalCents)
+				}
+				body, err := x12.Write(envelope(), []*engine.Claim{c})
+				if err != nil {
+					if !b.OnPaper { // the paper's longer note may not go in a file
+						fail("ready and cannot be written: %v", err)
+					}
+					continue
+				}
+				f, err := x12.Parse(body.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if bad := x12.CheckSet(f, f.Transactions()[0]); len(bad) > 0 {
+					fail("ready and would be refused: %+v", bad)
+				}
+			}
+		}
+		if t.Failed() && i > 0 {
+			return
+		}
+	}
+	if ready < rounds/50 || len(kinds) < 11 || kinds["837I"] == 0 || kinds["whole day"] == 0 {
+		t.Errorf("only %d of %d were ready: %v", ready, rounds, kinds)
+	}
+	t.Logf("%d of %d ready: %v", ready, rounds, kinds)
+}
