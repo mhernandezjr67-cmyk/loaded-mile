@@ -305,6 +305,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `covers_this_injury` | yes/no | Auto, liability and workers' compensation |
 | `qmb_only` | yes/no | Texas Medicaid pays only Medicare cost sharing |
 | `star_plus` | yes/no | The Texas Medicaid patient is in STAR+PLUS, so its own authorization is asked for even after Medicare paid |
+| `texas_medicaid_plan` | yes/no | On `other_medicaid`: a health plan runs this patient's [Texas Medicaid or CHIP](#texas-medicaid-run-by-a-health-plan) |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
 | `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `medicare_denial_first` is `true` when the plan pays for a call without a transport only after Medicare has refused it. `claim_form` is `professional` or `institutional`, for ambulances a hospital owns. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
@@ -681,7 +682,7 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 | `signature` | Patient, representative, or the crew's statement with all of its proof. |
 | `authorization` | Medicare's repeating trips, Texas Medicaid's non-emergency trips, and the plan's own terms. |
 | `duplicate` | Stops a claim already sent, and two trips that look like one. With `join_texas_days`, puts a Texas Medicaid day on one claim: the trips wait for each other until 14 days before the filing deadline, and go to a person if they disagree on the patient, policy or signature. |
-| `filing_deadline` | Medicare one calendar year, Texas Medicaid 95 days, Texas plans 95 days, TRICARE one year, VA by [the kind of trip](#veterans-affairs-and-tricare), or the plan's contract. |
+| `filing_deadline` | Medicare one calendar year, Texas Medicaid and the plans that run it 95 days, Texas plans 95 days, TRICARE one year, VA by [the kind of trip](#veterans-affairs-and-tricare), or the plan's contract. |
 | `claim_data` | Everything else the 837P needs, including an earlier payer's payment that must add up. |
 
 ## Veterans Affairs and TRICARE
@@ -714,6 +715,18 @@ Medicare wants the hospital's own claim for these trips: the 837I, with the hosp
 - **Still done by a person:** claims to a second payer, work accidents, care without a transport, and the paper form (UB-04).
 
 If the same hospital also treated the patient that day, its billing office may have to put the trip on the claim for the visit. The engine says so on every such claim and cannot check it.
+
+## Texas Medicaid run by a health plan
+
+Most people on Texas Medicaid have a health plan (STAR, STAR+PLUS, STAR Kids, STAR Health, CHIP), and the plan gets the claim. Use `other_medicaid` with `texas_medicaid_plan`. The state sets the terms, so nobody has to type in a contract:
+
+- **95 days to file**, from the trip, from an earlier insurer's answer, or from the day Medicaid was added.
+- **No authorization for an emergency.** The state forbids plans to ask for one. A hospital transfer counts as an emergency when the first hospital lacked the care: fill in `service_first_hospital_lacked`.
+- **A planned trip needs the plan's approval**, asked for by the physician or the facility. No separate certification is needed.
+- ET for an emergency, and GM with the other patients' names, as for Texas Medicaid.
+- **A patient who also has Medicare** is different. Texas Medicaid itself then pays the ambulance share, and the engine asks for `texas_medicaid` in place of the plan.
+
+A term in the plan's `contract` goes before these.
 
 ## Trips Medicare never covers
 
@@ -809,6 +822,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U31 | How to attach a Medicare Advantage plan's explanation of benefits to a Texas Medicaid claim through Office Ally. Texas Medicaid's guide asks for an electronic attachment (275). | Sends the claim without it and says so. |
 | U32 | Office Ally's payer IDs for hospital claims, which can differ from those for ambulance claims. | Uses the payer ID on the trip. Check it against the institutional column of Office Ally's payer list. |
 | U33 | The hospital claim beyond Medicare's ambulance chapter: the national code book (NUBC) is sold and was not read. That covers visit type, point of origin and patient status, accidents, and a hospital that is the second payer's biller. | Takes the codes from the hospital's own billing office. Holds work accidents, claims after another payer and care without a transport. |
+| U34 | Whether every health plan that runs Texas Medicaid wants the same ambulance modifiers and authorizations as Texas Medicaid itself. The state binds them all to its filing times and to paying emergencies without authorization. The policy on planned trips is one plan's, and the list of modifiers is another's. | Bills them all like Texas Medicaid: ET for an emergency, GM and the other patients' names, and an authorization for a planned trip. The plan's contract can say otherwise about the authorization, the certification and the days to file. |
 
 ## Still open
 
@@ -870,6 +884,11 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `pcs-who` | [42 CFR 410.40, Coverage of ambulance services](https://www.ecfr.gov/current/title-42/section-410.40) | (a) |
 | `pickup-zip` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (origin) |
 | `places` | [42 CFR 410.40, Coverage of ambulance services](https://www.ecfr.gov/current/title-42/section-410.40) | (f) |
+| `plan-authorization` | [Superior HealthPlan Clinical Policy TX.CP.MP.507, Non-emergency ambulance (STAR, STAR+PLUS, STAR Health, STAR Kids, CHIP)](https://www.ambetterhealth.com/content/dam/centene/Superior/Provider/clinical-policies/TX.CP.MP.507.pdf) | Description and Policy A |
+| `plan-claims` | [Texas Uniform Managed Care Manual, Chapter 2.0, Uniform Managed Care Claims Manual](https://www.hhs.texas.gov/sites/default/files/documents/laws-regulations/handbooks/umcm/2-0.pdf) | XII |
+| `plan-dual` | [Superior HealthPlan policy TX.UM.10.07, Handling authorizations for transportation](https://Ambetter.SuperiorHealthPlan.com/content/dam/centene/Superior/policies/clinical-policies/Handling_Authorizations_for_Transportation_%20TX.UM.10.07%20-%20508.pdf) | C |
+| `plan-emergency` | [1 TAC 353.4, Managed care organization requirements concerning out-of-network providers](https://law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-353-4) | (c)(2)(C) and (D) |
+| `plan-modifiers` | [Community Health Choice, Provider Claims and Billing Guidelines, January 2026](https://provider.communityhealthchoice.org/wp-content/uploads/sites/2/2026/02/Provider-Claims-Billing-Guidelines-Jan-2026.pdf) | Services modifiers |
 | `rsnat` | [CMS MLN6805343, Repetitive Scheduled Non-Emergent Ambulance Transport Prior Authorization Model, January 2026](https://www.cms.gov/files/document/mln6805343-repetitive-scheduled-non-emergent-ambulance-transport-prior-authorization-model.pdf) | all |
 | `signature` | [42 CFR 424.36, Signature requirements](https://www.ecfr.gov/current/title-42/section-424.36) | (a) and (b) |
 | `signature-crew` | [42 CFR 424.36, Signature requirements](https://www.ecfr.gov/current/title-42/section-424.36) | (b)(6) |

@@ -313,6 +313,7 @@ type Payer struct {
 	CoversThisInjury *bool         `json:"covers_this_injury,omitempty"`
 	QMBOnly          *bool         `json:"qmb_only,omitempty"`
 	StarPlus         *bool         `json:"star_plus,omitempty"`
+	TexasPlan        *bool         `json:"texas_medicaid_plan,omitempty"` // other_medicaid: a health plan runs this Texas Medicaid or CHIP
 	AddedDate        Date          `json:"eligibility_added_date,omitempty"`
 	TexasRegulated   *bool         `json:"texas_regulated_plan,omitempty"`
 	Contract         *Contract     `json:"contract,omitempty"`

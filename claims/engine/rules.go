@@ -266,28 +266,31 @@ func (x *run) modifiers() {
 	if t.PatientsOnBoard > 1 && x.inst != nil && x.medicare() {
 		x.note(rule, "More than one patient was on board. A hospital says that with value code 32, and not with GM.", "institutional-codes")
 	} else if t.PatientsOnBoard > 1 {
-		if !x.medicare() && !x.texas() {
+		if !x.medicare() && !x.texas() && !x.texasPlan() {
 			x.hold(rule, "More than one patient was on board. How this payer wants that billed was not confirmed.", x.planSource())
 			return
 		}
 		x.mods = append(x.mods, "GM")
 		why += " GM says more than one patient was on board."
-		if x.texas() {
+		if x.texas() || x.texasPlan() {
 			ids = append(ids, "tx-handbook")
 			if why := x.sharedWith(); why != "" {
 				x.hold(rule, why, "tx-shared")
 				return
 			}
-			x.note(rule, "The claim note names the other patients on board. Confirm with TMHP that it reads the note for that.", "tx-shared", "tx-file", "U17")
+			x.note(rule, "The claim note names the other patients on board. Confirm with "+map[bool]string{true: "TMHP", false: x.payer.Name}[x.texas()]+" that it reads the note for that.", "tx-shared", "tx-file", "U17")
 		} else {
 			ids = append(ids, "multiple-patients")
 			x.note(rule, "Send the Medicare contractor a list of everyone on board, with each Medicare number.", "multiple-patients")
 		}
 	}
-	if x.texas() && x.emerg {
+	if (x.texas() || x.texasPlan()) && x.emerg {
 		x.mods = append(x.mods, "ET")
 		why += " ET marks an emergency for Texas Medicaid."
 		ids = append(ids, "tx-handbook")
+		if !x.texas() {
+			ids = append(ids, "plan-modifiers", "U34")
+		}
 	}
 	if dr := t.Draft; dr != nil && len(dr.Modifiers) > 0 && !same(dr.Modifiers, x.mods) {
 		known := map[string]bool{"QL": true, "GM": true, "ET": true, "QM": true, "QN": true, "GY": x.denial}
@@ -584,6 +587,10 @@ func (x *run) certification() {
 			return
 		}
 		c := x.contract()
+		if x.texasPlan() && (c == nil || c.PCSForNonEmergency == nil) {
+			x.notNeeded(rule, "A plan that runs Texas Medicaid approves the trip beforehand, and its approval takes the place of a certification.")
+			return
+		}
 		if c == nil || c.PCSForNonEmergency == nil {
 			x.askPlan(AskPCS, rule, "Whether "+x.payer.Name+" wants a physician certification for non-emergency trips is not on file. Enter it from the plan's contract.", x.planSource())
 			return
@@ -890,6 +897,8 @@ func (x *run) authorization() {
 		x.pass(rule, "Texas Medicaid approved the trip. Number "+a.Number+" goes on the claim.")
 	case x.kind() == VA:
 		x.authorizationVA(rule)
+	case x.texasPlan():
+		x.authorizationPlan(rule)
 	default:
 		if x.emerg {
 			x.notNeeded(rule, "This was an emergency. Authorization is checked only for non-emergency trips.")
@@ -1084,6 +1093,14 @@ func (x *run) deadline() {
 		last, limit, src = yearAfter(t.DateOfService), "one year after the trip", "tricare-deadline"
 	case p.Kind == VA && (x.contract() == nil || x.contract().FilingLimitDays == nil):
 		last, limit, src = x.deadlineVA()
+	case x.texasPlan() && (x.contract() == nil || x.contract().FilingLimitDays == nil):
+		if x.at == 0 && p.AddedDate != "" && p.AddedDate.After(start) {
+			start, startWord = p.AddedDate, "the day Medicaid was added"
+		}
+		last, limit, src = start.Add(95), "95 days after "+startWord, "plan-claims"
+		if last.After(t.DateOfService.Add(365)) {
+			last, limit = t.DateOfService.Add(365), "365 days after the trip"
+		}
 	default:
 		c := x.contract()
 		switch {

@@ -221,13 +221,23 @@ func (x *run) kind() string {
 }
 func (x *run) medicare() bool { return x.kind() == Medicare }
 func (x *run) texas() bool    { return x.kind() == TexasMedicaid }
+
+// texasPlan is a health plan that runs a patient's Texas Medicaid or CHIP. The
+// state sets most of its claim terms.
+func (x *run) texasPlan() bool { return x.kind() == OtherMedicaid && yes(x.payer.TexasPlan) }
+
 func (x *run) contract() *Contract {
 	if x.payer == nil {
 		return nil
 	}
 	return x.payer.Contract.sourced()
 }
-func (x *run) planSource() string { return x.planSourceOf(x.kind()) }
+func (x *run) planSource() string {
+	if x.texasPlan() {
+		return "U34"
+	}
+	return x.planSourceOf(x.kind())
+}
 func (x *run) planSourceOf(kind string) string {
 	if kind == MedicareAdvantage {
 		return "U02"
@@ -517,6 +527,11 @@ func (x *run) payerOrder() {
 		}
 	}
 	x.payer = &x.ordered[x.at]
+	if x.texasPlan() && hasMedicare {
+		x.hold(rule, "The patient also has Medicare. Then Texas Medicaid itself pays the ambulance share, and not "+x.payer.Name+". Put texas_medicaid on the trip in place of the plan, and mark star_plus on it.", "tx-dual", "plan-dual")
+		x.payer = nil
+		return
+	}
 
 	names := func(l []Payer) (s []string) {
 		for _, p := range l {
