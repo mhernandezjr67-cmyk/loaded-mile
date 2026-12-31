@@ -234,7 +234,8 @@ for (let n = 0; now < stop; n++) {
   if (now > away.until && chance(0.00012)) { away.until = now + between(3, 45) * 60000; count("dispatch_switched_off"); }
   const r = await timed("programs", () => post("/sim/step", { seconds: STEP, away: now < away.until, book: now < end }));
   if (Date.parse(r.now) !== now) bad("the clocks of the test do not agree");
-  host_errors = r.errors; Object.assign(counts, r.counts);
+  for (const e of (r.errors || []).slice(host_errors.length)) console.log(`${r.now}: the programs reported: ${e}`);
+  host_errors = r.errors || []; Object.assign(counts, r.counts);
   if (n % 5 === 0) shifts = await sql(`SELECT h.shift_id, h.agency_id, h.vehicle_id, h.start_at, h.end_at, (SELECT json_agg(staff_id ORDER BY staff_id) FROM shift_crew c WHERE c.shift_id=h.shift_id AND active) AS crew FROM shifts h WHERE status='ready' AND start_at < to_timestamp(${now / 1000}) + interval '15 minutes' AND end_at > to_timestamp(${now / 1000}) - interval '6 hours' ORDER BY shift_id`);
   const on = new Set(shifts.flatMap((s) => s.crew || []));
   for (const h of phones.values()) await h.life(on.has(h.staff));
