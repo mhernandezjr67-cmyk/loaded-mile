@@ -8,6 +8,10 @@ type Batch struct {
 	Agencies []Agency     `json:"agencies"`
 	Trips    []Trip       `json:"trips"`
 	History  []PriorClaim `json:"history,omitempty"`
+
+	// Refile gives a trip a different last day to file, by trip_id. A payer that
+	// denied a claim sets its own day for the corrected one.
+	Refile map[string]Date `json:"-"`
 }
 
 type Address struct {
@@ -48,7 +52,9 @@ type Trip struct {
 	Origin             Place           `json:"origin"`
 	Destination        Place           `json:"destination"`
 	NearestAppropriate *bool           `json:"nearest_appropriate"`
+	NearestFacility    *NearerPlace    `json:"nearest_facility,omitempty"`
 	TransportReason    string          `json:"transport_reason,omitempty"`
+	ServiceLacked      string          `json:"service_first_hospital_lacked,omitempty"`
 	Mileage            Mileage         `json:"mileage"`
 	Necessity          Necessity       `json:"necessity"`
 	SNFStay            *SNFStay        `json:"snf_stay,omitempty"`
@@ -62,7 +68,33 @@ type Trip struct {
 	RepetitiveBefore   *int            `json:"repetitive_one_way_trips_before,omitempty"`
 	Payers             []Payer         `json:"payers"`
 	PayerOrderProof    string          `json:"payer_order_proof,omitempty"`
+	Answers            []Answer        `json:"answers,omitempty"`
 	Draft              *Draft          `json:"draft,omitempty"`
+}
+
+// Questions a named person can settle, so the same hold does not come back.
+const (
+	SeparateTrips   = "separate_trips"     // these really were different trips
+	SignerIsNotCrew = "signer_is_not_crew" // the certification's signer only shares a name with the crew
+)
+
+// Answer is what a person found out, and what it rests on.
+type Answer struct {
+	Question   string   `json:"question"`
+	TripIDs    []string `json:"trip_ids,omitempty"`
+	Basis      string   `json:"basis"`
+	AnsweredBy string   `json:"answered_by"`
+	AnsweredOn Date     `json:"answered_on"`
+}
+
+// NearerPlace is the closest facility that could have given the care, when the
+// ambulance went farther.
+type NearerPlace struct {
+	Name        string   `json:"name"`
+	LoadedMiles Quantity `json:"loaded_miles"`
+	Basis       string   `json:"basis"`
+	AnsweredBy  string   `json:"answered_by"`
+	AnsweredOn  Date     `json:"answered_on"`
 }
 
 type Patient struct {
@@ -222,6 +254,7 @@ type Payer struct {
 	GroupPlan        *GroupPlan    `json:"group_plan,omitempty"`
 	CoversThisInjury *bool         `json:"covers_this_injury,omitempty"`
 	QMBOnly          *bool         `json:"qmb_only,omitempty"`
+	StarPlus         *bool         `json:"star_plus,omitempty"`
 	AddedDate        Date          `json:"eligibility_added_date,omitempty"`
 	TexasRegulated   *bool         `json:"texas_regulated_plan,omitempty"`
 	Contract         *Contract     `json:"contract,omitempty"`
@@ -257,6 +290,8 @@ type Contract struct {
 	FilingLimitDays     *int   `json:"filing_limit_days,omitempty"`
 	AuthForNonEmergency *bool  `json:"authorization_for_non_emergency,omitempty"`
 	PCSForNonEmergency  *bool  `json:"pcs_for_non_emergency,omitempty"`
+	PCSRepeatDays       *int   `json:"pcs_days_for_repeating_trips,omitempty"`
+	PaysNoTransport     *bool  `json:"pays_without_transport,omitempty"`
 }
 
 type Adjudication struct {
@@ -376,6 +411,9 @@ type Claim struct {
 	Diagnoses      []string     `json:"diagnoses"`
 	Authorization  string       `json:"authorization,omitempty"`
 	PCSNote        string       `json:"pcs_note,omitempty"`
+	Note           string       `json:"claim_note,omitempty"`
+	Frequency      string       `json:"frequency_code,omitempty"`              // empty means 1, an original
+	OriginalNumber string       `json:"original_payer_claim_number,omitempty"` // the payer's number for the claim a 7 replaces
 	AssignmentCode string       `json:"assignment_code"`
 	AssignsBenefit bool         `json:"assigns_benefits"`
 	ReleaseCode    string       `json:"release_code"`

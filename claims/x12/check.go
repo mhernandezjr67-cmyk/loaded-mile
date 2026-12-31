@@ -114,7 +114,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			size(i, 1, 38)
 			match(i, 2, reMoney)
 			total = cents(s.At(2))
-			if f.Part(s.At(5), 1) != "41" || f.Part(s.At(5), 2) != "B" || f.Part(s.At(5), 3) != "1" {
+			if f.Part(s.At(5), 1) != "41" || f.Part(s.At(5), 2) != "B" || !strings.Contains("17", f.Part(s.At(5), 3)) || f.Part(s.At(5), 3) == "" {
 				bad(i, 5, "7")
 			}
 			oneOf(i, 6, "N Y")

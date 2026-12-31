@@ -39,6 +39,7 @@ type House struct {
 	Refuse   map[string]*Refusal // by claim_id
 	NoX12    bool                // answer with text reports only, as Office Ally does by default
 	SilentOn map[string]bool     // claims it never answers about
+	Decided  map[string]string   // claims the payer has decided, by claim_id, with its own number. They may come again corrected
 
 	nextFile int
 	nextCtl  int
@@ -48,7 +49,7 @@ type House struct {
 
 type claim struct {
 	id, batch, set, payer, member, last, first, birth, sex, total, tax, npi, code, diag, dos, patient string
-	pickupZip                                                                                         string
+	pickupZip, frequency, original                                                                    string
 	errs                                                                                              []x12.FieldError
 	verdict, payerVerdict                                                                             string // a status such as A7:500:PW, or "" when fine
 }
@@ -143,8 +144,11 @@ func read(f *x12.File, t x12.Transaction) *claim {
 			if s.At(1) == "EI" {
 				c.tax = s.At(2)
 			}
+			if s.At(1) == "F8" {
+				c.original = s.At(2)
+			}
 		case "CLM":
-			c.id, c.total = s.At(1), s.At(2)
+			c.id, c.total, c.frequency = s.At(1), s.At(2), f.Part(s.At(5), 3)
 		case "HI":
 			c.diag = f.Part(s.At(1), 2)
 		case "SV1":
@@ -170,7 +174,12 @@ func (h *House) judge(c *claim) {
 			return
 		}
 	}
-	if h.accepted[c.id] {
+	number, decided := h.Decided[c.id]
+	if c.frequency == "7" && (!decided || c.original != number) {
+		c.verdict = "A7:464" // it does not know the claim being replaced
+		return
+	}
+	if h.accepted[c.id] && !decided {
 		c.verdict = "A3:54"
 		return
 	}

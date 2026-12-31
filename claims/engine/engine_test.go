@@ -279,7 +279,7 @@ func TestHolds(t *testing.T) {
 		{"repeating, got it after", "pcs", "before the trip", dialysis(), func(t *Trip) { t.PCS.ObtainedDate = "2026-12-02" }},
 		{"repeating, 61 days", "pcs", "61 days before", dialysis(), func(t *Trip) { t.PCS.SignedDate = "2026-10-01" }},
 		{"repeating, none", "pcs", "none is on file", dialysis(), func(t *Trip) { t.PCS = nil }},
-		{"crew signed", "pcs", "works for the ambulance company", discharge(), func(t *Trip) { nurse(t); t.PCS.SignerName = "T. Lindqvist" }},
+		{"crew signed", "pcs", "a crew member on this trip has the same name", discharge(), func(t *Trip) { nurse(t); t.PCS.SignerName = "T. Lindqvist" }},
 		{"company signed", "pcs", "works for the ambulance company", discharge(), func(t *Trip) { nurse(t); t.PCS.SignerEmployer = "ambulance_company" }},
 		{"aide signed", "pcs", "not on the list", discharge(), func(t *Trip) { nurse(t); t.PCS.SignerRole = "nurse_aide" }},
 		{"outside nurse", "pcs", "must work for", discharge(), func(t *Trip) { nurse(t); t.PCS.SignerEmployer = "insurer" }},

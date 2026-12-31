@@ -382,3 +382,42 @@ func TestAgainstCMSList(t *testing.T) {
 		}
 	}
 }
+
+// The note the engine really makes for a Texas Medicaid transfer must fit a claim file.
+func TestTransferNoteAsTheEngineWritesIt(t *testing.T) {
+	b := sample.Batch()
+	yes, no := true, false
+	for _, trip := range b.Trips {
+		if trip.TripID != "2005" {
+			continue
+		}
+		trip.Origin.Kind, trip.Destination.Kind, trip.ServiceLacked = "hospital", "hospital", "cardiac catheterization"
+		trip.Call = engine.Call{EmergencyLine: &no, Scheduled: &yes, Repetitive: &no}
+		trip.Authorizations = []engine.Authorization{{Kind: "texas_medicaid", Number: "TESTPAN1", Decision: "approved", ValidFrom: "2026-01-01", ValidTo: "2027-12-31", RequestedBy: "facility"}}
+		b.Trips = []engine.Trip{trip}
+		r := b.Check().Results[0]
+		if r.Claim == nil {
+			t.Fatalf("%+v", r.Holds)
+		}
+		contains(t, write(t, r.Claim), "NTE*ADD*FIRST HOSPITAL LACKED CARDIAC CATHETERIZATION")
+		return
+	}
+	t.Fatal("no trip 2005")
+}
+
+func TestReplacementsAndNotes(t *testing.T) {
+	c := *claims(t)[0]
+	c.Payer.Kind, c.Payer.FilingCode, c.Authorization = engine.Commercial, "CI", "A1"
+	c.Frequency, c.OriginalNumber = "7", "ICN 7"
+	contains(t, write(t, &c), "REF*G1*A1~REF*F8*ICN 7")
+	for name, spoil := range map[string]func(*engine.Claim){
+		"no payer number": func(c *engine.Claim) { c.OriginalNumber = "" }, "frequency 8": func(c *engine.Claim) { c.Frequency = "8" },
+		"medicare": func(c *engine.Claim) { c.Payer.Kind = engine.Medicare }, "two notes": func(c *engine.Claim) { c.Note, c.PCSNote = "A", "B" },
+	} {
+		x := c
+		spoil(&x)
+		if _, err := x12.Write(envelope(), []*engine.Claim{&x}); err == nil {
+			t.Errorf("%s was written", name)
+		}
+	}
+}

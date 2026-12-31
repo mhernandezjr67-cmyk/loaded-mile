@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"loadedmile/claims/engine"
 	"loadedmile/claims/x12"
@@ -71,8 +72,8 @@ func (r *Runner) corrections(b *engine.Batch) []outgoing {
 
 func (r *Runner) correct(b *engine.Batch, rec *Record) (*outgoing, string) {
 	last := rec.last()
-	if len(rec.Attempts) >= MaxAttempts {
-		return nil, fmt.Sprintf("It has been sent %d times, which is the limit without a person.", len(rec.Attempts))
+	if n := len(rec.round()); n >= MaxAttempts {
+		return nil, fmt.Sprintf("It has been sent %d times, which is the limit without a person.", n)
 	}
 	codes, reused := []string{}, false
 	for _, a := range last.Answers {
@@ -99,7 +100,7 @@ func (r *Runner) correct(b *engine.Batch, rec *Record) (*outgoing, string) {
 	// The same number was used before, so the file was never opened. The claim
 	// itself is fine and goes again in a new file.
 	if reused && len(codes) == 0 {
-		return &outgoing{claim: last.Claim, why: "the file number had been used before, so the same claim goes in a new file"}, ""
+		return &outgoing{claim: last.Claim, why: "the file number had been used before, so the same claim goes in a new file", correction: last.Correction, approvedBy: last.ApprovedBy}, ""
 	}
 	if len(codes) == 0 {
 		return nil, "The reply gives no standard code, so nothing can be corrected safely."
@@ -150,28 +151,36 @@ func (r *Runner) correct(b *engine.Batch, rec *Record) (*outgoing, string) {
 			return nil, "The corrected claim is the same as one that was already refused."
 		}
 	}
-	return &outgoing{claim: now.Claim, changes: changes, why: strings.Join(names, "; ")}, ""
+	return &outgoing{claim: now.Claim, changes: changes, why: strings.Join(names, "; "), correction: last.Correction, approvedBy: last.ApprovedBy}, ""
 }
+
+const neverCame = "the clearinghouse said the file never came"
 
 // Release sends a stopped claim again because a person says so. The person has
 // fixed the records or, with notReceived, has heard from Office Ally that the
-// file never came. The engine still checks the trip.
+// file never came. That second kind also takes a claim still marked sent, once
+// it has been silent for a day. The engine still checks the trip.
 func (r *Runner) Release(b *engine.Batch, claimID string, notReceived bool) (*SendResult, error) {
 	rec := r.Store.Claims[claimID]
 	if rec == nil {
 		return nil, fmt.Errorf("claim %s is not in the state file", claimID)
 	}
-	if rec.Status != NeedsPerson {
+	last := rec.last()
+	if rec.Status != NeedsPerson && !(notReceived && rec.Status == Sent) {
 		return nil, fmt.Errorf("claim %s is marked %s, so it is not waiting for a person", claimID, rec.Status)
 	}
-	last := rec.last()
+	if notReceived && len(last.Answers) == 0 && last.SentAt != "never" {
+		if err := r.lost(last.FileName, rec.Status == Sent); err != nil {
+			return nil, err
+		}
+	}
 	refused := last.SentAt == "never"
 	if len(last.Answers) > 0 {
 		status, _, _ := judge(last)
 		refused = status == WasRejected
 		notReceived = false // it was answered, so it did arrive
 	}
-	for _, a := range rec.Attempts {
+	for _, a := range rec.round() {
 		for _, n := range a.Answers {
 			if n.Status == x12.Accepted && n.From == x12.FromPayer {
 				return nil, fmt.Errorf("the payer accepted claim %s at some point, so sending it again could bill twice", claimID)
@@ -192,8 +201,83 @@ func (r *Runner) Release(b *engine.Batch, claimID string, notReceived bool) (*Se
 	if now.Claim.ClaimID != claimID {
 		return res, fmt.Errorf("the records now bill a different payer, so this is a new claim. Use send")
 	}
-	r.Store.note(r.now(), claimID, "released by a person")
-	return res, r.dispatch([]outgoing{{now.Claim, Compare(last.Claim, now.Claim), "released by a person"}}, res)
+	why := "released by a person"
+	if !refused {
+		why = neverCame
+	}
+	r.Store.note(r.now(), claimID, why)
+	return res, r.dispatch([]outgoing{{claim: now.Claim, changes: Compare(last.Claim, now.Claim), why: why, correction: last.Correction, approvedBy: last.ApprovedBy}}, res)
+}
+
+// lost checks what we know ourselves before believing that a file never came.
+func (r *Runner) lost(name string, silent bool) error {
+	s := r.Store.Files[name]
+	if s == nil {
+		return fmt.Errorf("file %s is not in the state file", name)
+	}
+	if s.FileID != "" {
+		return fmt.Errorf("Office Ally gave file %s its own number, %s, so it did arrive", name, s.FileID)
+	}
+	for _, a := range r.sent().byFile[name] {
+		if len(a.Answers) > 0 {
+			return fmt.Errorf("a reply came for claim %s in file %s, so the file did arrive", a.Claim.ClaimID, name)
+		}
+		if at, err := time.Parse(time.RFC3339, a.SentAt); silent && err == nil && r.now().Sub(at) < OverdueAfter {
+			return fmt.Errorf("file %s went out less than a day ago. Replies can take that long", name)
+		}
+	}
+	return nil
+}
+
+// FileResult is what ReleaseFile reports.
+type FileResult struct {
+	SendResult
+	Kept []Waiting `json:"kept"` // claims that did not go again, and why
+}
+
+// ReleaseFile sends every claim of a file again after Office Ally said the file
+// never came. A claim whose trip no longer passes waits for a person.
+func (r *Runner) ReleaseFile(b *engine.Batch, name string) (*FileResult, error) {
+	res := &FileResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}}, []Waiting{}}
+	if err := r.lost(name, true); err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	for _, a := range r.sent().byFile[name] {
+		if rec := r.Store.Claims[a.Claim.ClaimID]; rec != nil && rec.last() == a && (rec.Status == Sent || rec.Status == NeedsPerson) {
+			ids = append(ids, rec.ClaimID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("no claim is still waiting on file %s. They were sent again already", name)
+	}
+	sort.Strings(ids)
+	again := []outgoing{}
+	for _, id := range ids {
+		rec := r.Store.Claims[id]
+		last, now := rec.last(), r.fresh(b, rec)
+		why := ""
+		switch {
+		case now == nil:
+			why = "The file with this claim never came, and the trip is not in today's records."
+		case now.Claim == nil:
+			why = "The file with this claim never came, and the trip is now held: " + now.Holds[0].Reason
+		case now.Claim.ClaimID != id:
+			why = "The file with this claim never came, and the records now bill a different payer."
+		}
+		if now != nil {
+			res.Report.Results = append(res.Report.Results, *now)
+		}
+		if why != "" {
+			rec.stop(why, "office-ally")
+			res.Kept = append(res.Kept, Waiting{rec.AgencyID, rec.TripID, id, rec.Reason, rec.Sources})
+			r.Store.note(r.now(), id, "stopped for a person: "+why)
+			continue
+		}
+		r.Store.note(r.now(), id, neverCame)
+		again = append(again, outgoing{claim: now.Claim, changes: Compare(last.Claim, now.Claim), why: neverCame, correction: last.Correction, approvedBy: last.ApprovedBy})
+	}
+	return res, r.dispatch(again, &res.SendResult)
 }
 
 // fresh checks the one trip again with today's records.
@@ -202,6 +286,10 @@ func (r *Runner) fresh(b *engine.Batch, rec *Record) *engine.Result {
 		return nil
 	}
 	c := *b
+	last := rec.last()
+	if last.Correction != "" && last.Claim.FilingDeadline != "" { // the payer's own day still holds
+		c.Refile = map[string]engine.Date{rec.TripID: last.Claim.FilingDeadline}
+	}
 	c.Trips = nil
 	for _, t := range b.Trips {
 		if t.AgencyID == rec.AgencyID && t.TripID == rec.TripID {
@@ -212,7 +300,11 @@ func (r *Runner) fresh(b *engine.Batch, rec *Record) *engine.Result {
 		return nil
 	}
 	c.History = slices.DeleteFunc(slices.Clone(b.History), func(h engine.PriorClaim) bool { return h.ClaimID == rec.ClaimID })
-	return &r.check(&c, rec.ClaimID).Results[0]
+	res := &r.check(&c, rec.ClaimID).Results[0]
+	if res.Claim != nil && res.Claim.ClaimID == rec.ClaimID { // a refused replacement is still a replacement
+		res.Claim.Frequency, res.Claim.OriginalNumber = last.Claim.Frequency, last.Claim.OriginalNumber
+	}
+	return res
 }
 
 func where(es []x12.FieldError) string {

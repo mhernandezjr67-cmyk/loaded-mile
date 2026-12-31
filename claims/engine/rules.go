@@ -42,7 +42,19 @@ func (x *run) places() {
 			x.note(rule, "Only the letters were checked. This payer's list of covered places was not confirmed.", x.planSource())
 		}
 		if x.texas() && x.route == "HH" && !x.emerg {
-			x.hold(rule, "For a non-emergency hospital transfer, Texas Medicaid wants to know which service the first hospital lacked. Where the electronic claim carries that was not confirmed.", "tx-handbook", "U17")
+			lacked := strings.Join(strings.Fields(t.ServiceLacked), " ")
+			switch {
+			case lacked == "":
+				x.hold(rule, "For a non-emergency hospital transfer, Texas Medicaid wants to know which service the first hospital lacked. Add it to the trip.", "tx-handbook")
+				return
+			case len(transferNote+lacked) > 80:
+				x.hold(rule, fmt.Sprintf("The service the first hospital lacked must fit in %d characters on the claim.", 80-len(transferNote)), "edits")
+				return
+			}
+			x.extra = transferNote + lacked
+			x.note(rule, "The claim note says which service the first hospital lacked. Confirm with TMHP that it reads that note.", "note-field", "U17")
+		}
+		if x.texas() && x.emerg && no(t.NearestAppropriate) && !x.nearer(rule, "Texas Medicaid", "tx-nearest") {
 			return
 		}
 		x.pass(rule, x.route+": "+words+".")
@@ -102,11 +114,32 @@ func (x *run) places() {
 		return
 	}
 	if no(t.NearestAppropriate) {
-		x.hold(rule, "A nearer facility could have given the care. Medicare pays the miles only to that one, so a person must decide how to bill the rest.", "nearest", "U05")
+		if !x.nearer(rule, "Medicare", "nearest") {
+			return
+		}
+		x.partA(o, d, rule)
+		x.pass(rule, x.route+": "+words+". The miles stop at the nearer place able to give the care.")
 		return
 	}
 	x.partA(o, d, rule)
 	x.pass(rule, x.route+": "+words+", the nearest place able to give the care.")
+}
+
+const transferNote = "FIRST HOSPITAL LACKED "
+
+// nearer says whether a person has named the facility the miles must stop at.
+func (x *run) nearer(rule, who, src string) bool {
+	n := x.t.NearestFacility
+	switch {
+	case n == nil:
+		x.hold(rule, "A nearer facility could have given the care. "+who+" pays the miles only to that one. Add its name and its loaded miles to the trip.", src)
+	case blank(n.Name) || n.LoadedMiles <= 0 || !signed(n.AnsweredBy, n.Basis, n.AnsweredOn, x.b.AsOf):
+		x.hold(rule, "The nearer facility needs its name, its loaded miles, what they are based on, and who answered and when.", src)
+	default:
+		x.near = true
+		return true
+	}
+	return false
 }
 
 // partA holds trips that a hospital or nursing facility has to pay for.
@@ -241,10 +274,26 @@ func (x *run) mileage() {
 			return
 		}
 	}
+	// A payer that comes after Medicare gets the same lines Medicare got, or its
+	// claim would not add up.
+	asMedicare := x.medicare() || x.before(Medicare)
+	if near := t.NearestFacility; x.near || (x.before(Medicare) && no(t.NearestAppropriate) && near != nil && near.LoadedMiles > 0 && signed(near.AnsweredBy, near.Basis, near.AnsweredOn, x.b.AsOf)) {
+		if near.LoadedMiles >= miles {
+			x.hold(rule, fmt.Sprintf("The nearer facility is entered as %s miles away, but the trip was %s miles. One of them is wrong.", near.LoadedMiles, miles), "loaded-mileage")
+			return
+		}
+		x.note(rule, fmt.Sprintf("%s was nearer, says %s (%s). The %s miles past it are not on this claim. Whether the patient may be charged for them is for a person to decide.", near.Name, near.AnsweredBy, near.Basis, miles-near.LoadedMiles), "U05")
+		how += ", and only the " + near.LoadedMiles.String() + " to " + near.Name + " count"
+		miles = near.LoadedMiles
+	}
 	id := "mileage"
-	if x.medicare() {
+	if asMedicare {
 		x.miles = MedicareMiles(miles)
-		how += ", billed as " + x.miles.String() + "."
+		how += ", billed as " + x.miles.String()
+		if !x.medicare() {
+			how += ", the same as Medicare was billed"
+		}
+		how += "."
 	} else {
 		if miles%100 != 0 {
 			x.hold(rule, how+". No confirmed rule says how this payer wants part of a tenth rounded.", "U09")
@@ -291,12 +340,12 @@ func (x *run) nonEmergency() bool { return x.code == "A0428" || x.code == "A0426
 // isRepetitive uses the crew's word, and the trip history can prove it on its own:
 // three round trips in 10 days, or a round trip in each of three weeks.
 func (x *run) isRepetitive() {
-	if !x.nonEmergency() || x.neverLoaded() || !x.medicare() {
+	if !x.nonEmergency() || x.neverLoaded() || !(x.medicare() || x.planWantsRepeatPCS()) {
 		return
 	}
 	days := []int{0}
 	for _, h := range x.b.History {
-		if memberKey(h.MemberID) == memberKey(x.payer.MemberID) && (h.HCPCS == "A0428" || h.HCPCS == "A0426") && !(h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
+		if MemberKey(h.MemberID) == MemberKey(x.payer.MemberID) && (h.HCPCS == "A0428" || h.HCPCS == "A0426") && !(h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
 			if ago := Days(h.DateOfService, x.t.DateOfService); ago >= 0 {
 				days = append(days, ago)
 			}
@@ -318,8 +367,32 @@ func (x *run) isRepetitive() {
 		if no(x.t.Call.Repetitive) {
 			before = "false"
 		}
-		x.fix("authorization", "call.repetitive", before, "true", "The trip history shows a repeating schedule, so the repetitive trip rules apply.", "rsnat")
+		rule, src := "authorization", "rsnat"
+		if !x.medicare() {
+			rule, src = "pcs", "ma-coverage"
+		}
+		x.fix(rule, "call.repetitive", before, "true", "The trip history shows a repeating schedule, so the repetitive trip rules apply.", src)
 	}
+}
+
+// planWantsRepeatPCS says whether a plan's certification for repeating trips can
+// run out. Medicare Advantage plans follow Medicare's coverage conditions, and
+// any plan's contract may name its own number of days.
+func (x *run) planWantsRepeatPCS() bool {
+	c := x.contract()
+	return c != nil && yes(c.PCSForNonEmergency) && (x.kind() == MedicareAdvantage || c.PCSRepeatDays != nil)
+}
+
+// repeatPCS is how many days a certification for repeating trips is good for,
+// and where that comes from.
+func (x *run) repeatPCS() (int, []string) {
+	if x.medicare() {
+		return 60, []string{"pcs-repetitive"}
+	}
+	if c := x.contract(); c != nil && c.PCSRepeatDays != nil && *c.PCSRepeatDays > 0 {
+		return *c.PCSRepeatDays, []string{x.planSource()}
+	}
+	return 60, []string{"pcs-repetitive", "ma-coverage", "U02"}
 }
 
 var certifierRoles = []string{"physician_assistant", "nurse_practitioner", "clinical_nurse_specialist", "registered_nurse", "licensed_practical_nurse", "social_worker", "case_manager", "discharge_planner"}
@@ -370,9 +443,14 @@ func (x *run) certification() {
 	}
 	attending := p.SignerRole == "attending_physician"
 	who := "The attending physician"
+	days, repeatSrc := x.repeatPCS()
+	if x.planWantsRepeatPCS() && !x.repet && unknown(t.Call.Repetitive) && Days(p.SignedDate, t.DateOfService) > days {
+		x.hold(rule, fmt.Sprintf("The certification was signed %d days before the trip, and the record does not say whether this was a repeating trip. If it was, the limit is %d.", Days(p.SignedDate, t.DateOfService), days), repeatSrc...)
+		return
+	}
 	if x.repet {
 		if !attending {
-			x.hold(rule, "Repeating trips need the attending physician's own signature. This one is signed by "+p.SignerName+", "+strings.ReplaceAll(p.SignerRole, "_", " ")+".", "pcs-repetitive", "pcs-who")
+			x.hold(rule, "Repeating trips need the attending physician's own signature. This one is signed by "+p.SignerName+", "+strings.ReplaceAll(p.SignerRole, "_", " ")+".", append(repeatSrc, "pcs-who")...)
 			return
 		}
 		got := p.ObtainedDate
@@ -380,22 +458,25 @@ func (x *run) certification() {
 			got = p.SignedDate
 		}
 		if got.After(t.DateOfService) || p.SignedDate.After(t.DateOfService) {
-			x.hold(rule, "For repeating trips the certification must be in hand before the trip. This one came after.", "pcs-repetitive")
+			x.hold(rule, "For repeating trips the certification must be in hand before the trip. This one came after.", repeatSrc...)
 			return
 		}
-		if age := Days(p.SignedDate, t.DateOfService); age > 60 {
-			x.hold(rule, fmt.Sprintf("The certification was signed %d days before the trip. The limit is 60.", age), "pcs-repetitive")
+		if age := Days(p.SignedDate, t.DateOfService); age > days {
+			x.hold(rule, fmt.Sprintf("The certification was signed %d days before the trip. The limit is %d.", age, days), repeatSrc...)
 			return
 		}
 		x.pcs = "PCS ON FILE " + p.SignedDate.Compact()
-		x.pass(rule, "The attending physician signed on "+string(p.SignedDate)+", within 60 days before the trip.")
+		x.pass(rule, fmt.Sprintf("The attending physician signed on %s, within %d days before the trip.", p.SignedDate, days))
 		return
 	}
 	if !attending {
 		role := strings.ReplaceAll(p.SignerRole, "_", " ")
 		switch {
-		case p.SignerEmployer == "ambulance_company" || x.crewLevel(p.SignerName) != "":
+		case p.SignerEmployer == "ambulance_company":
 			x.hold(rule, p.SignerName+" works for the ambulance company and may not sign the certification.", "pcs-who")
+			return
+		case x.crewLevel(p.SignerName) != "" && t.answered(SignerIsNotCrew, "", x.b.AsOf) == nil:
+			x.hold(rule, p.SignerName+" signed the certification, and a crew member on this trip has the same name. The crew may not sign it. If they are two people, record who confirmed that.", "pcs-who")
 			return
 		case !has(certifierRoles, p.SignerRole):
 			x.hold(rule, "A "+role+" is not on the list of people who may sign the certification.", "pcs-who")
@@ -634,6 +715,11 @@ func (x *run) authorization() {
 			x.notNeeded(rule, "The patient has only Qualified Medicare Beneficiary coverage, which needs no Medicaid authorization.")
 			return
 		}
+		if first := x.medicarePaid(); first != "" && !yes(x.payer.StarPlus) {
+			x.notNeeded(rule, first+" covered the trip, so Texas Medicaid is asked only for the deductible and coinsurance.")
+			x.note(rule, "Texas Medicaid's handbook asks for its own authorization in case Medicare denies the trip. "+first+" did not. Mark star_plus on the coverage when the patient is in STAR+PLUS, which has its own rule.", "tx-dual", "U25")
+			return
+		}
 		a, bad := find("texas_medicaid")
 		if a == nil {
 			if bad == "" {
@@ -671,6 +757,29 @@ func (x *run) authorization() {
 	}
 }
 
+// medicarePaid names the Medicare payer that already covered every line, by
+// paying it or by leaving it to a deductible, coinsurance or copay.
+func (x *run) medicarePaid() string {
+	for i := 0; i < x.at; i++ {
+		p := x.ordered[i]
+		if (p.Kind != Medicare && p.Kind != MedicareAdvantage) || p.Adjudication == nil || len(p.Adjudication.Lines) == 0 {
+			continue
+		}
+		all := true
+		for _, l := range p.Adjudication.Lines {
+			covered := l.PaidCents > 0
+			for _, a := range l.Adjustments {
+				covered = covered || (a.Group == "PR" && has([]string{"1", "2", "3"}, a.Reason) && a.AmountCents > 0)
+			}
+			all = all && covered
+		}
+		if all {
+			return p.Name
+		}
+	}
+	return ""
+}
+
 func (x *run) duplicates() {
 	const rule = "duplicate"
 	if x.payer == nil || x.code == "" {
@@ -688,7 +797,7 @@ func (x *run) duplicates() {
 			x.hold(rule, "Claim "+h.ClaimID+" for this trip and payer was already sent and is marked "+h.Status+".", "duplicates")
 			return
 		}
-		if memberKey(h.MemberID) != memberKey(x.payer.MemberID) || h.DateOfService != x.t.DateOfService || (h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
+		if MemberKey(h.MemberID) != MemberKey(x.payer.MemberID) || h.DateOfService != x.t.DateOfService || (h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
 			continue
 		}
 		if x.texas() {
@@ -696,6 +805,10 @@ func (x *run) duplicates() {
 			return
 		}
 		if h.HCPCS == x.code && (h.RouteModifier == route || h.RouteModifier == "") {
+			if a := x.t.answered(SeparateTrips, h.TripID, x.b.AsOf); a != nil {
+				x.note(rule, twoTrips(h.TripID, a), "duplicates")
+				continue
+			}
 			x.hold(rule, "Trip "+h.TripID+" on the same day has the same patient, service and route. Medicare denies exact copies, so confirm there were two trips.", "duplicates")
 			return
 		}
@@ -703,9 +816,26 @@ func (x *run) duplicates() {
 	x.pass(rule, "No other claim matches this patient, day, service and route.")
 }
 
+func twoTrips(other string, a *Answer) string {
+	return a.AnsweredBy + " confirmed on " + string(a.AnsweredOn) + " that this and trip " + other + " were two trips (" + a.Basis + "). The payer may still take the second for a copy, so keep both run reports ready."
+}
+
 // holdTwins catches two trips in the same batch that look like one.
-func holdTwins(rep *Report) {
-	first := map[string]int{}
+func holdTwins(b *Batch, rep *Report) {
+	first := map[string][]int{}
+	// Either trip's record may carry the answer.
+	apart := func(i, j int) bool {
+		for _, p := range [][2]int{{i, j}, {j, i}} {
+			if a := b.Trips[p[0]].answered(SeparateTrips, b.Trips[p[1]].TripID, b.AsOf); a != nil {
+				for _, k := range p {
+					other := rep.Results[i+j-k].TripID
+					rep.Results[k].Notes = append(rep.Results[k].Notes, Note{"duplicate", twoTrips(other, a), Src("duplicates")})
+				}
+				return true
+			}
+		}
+		return false
+	}
 	mark := func(i, j int) {
 		r := &rep.Results[i]
 		why, src := "Trip "+rep.Results[j].TripID+" in this batch has the same patient, day, service and route. Confirm there were two trips.", "duplicates"
@@ -729,14 +859,17 @@ func holdTwins(rep *Report) {
 		if c.Payer.Kind == TexasMedicaid {
 			k = c.Payer.MemberID + "|" + string(c.DateOfService)
 		}
-		if j, ok := first[k]; ok {
+		for _, j := range first[k] {
+			if c.Payer.Kind != TexasMedicaid && apart(i, j) {
+				continue
+			}
 			mark(i, j)
 			if rep.Results[j].Status == Ready {
 				mark(j, i)
 			}
-			continue
+			break
 		}
-		first[k] = i
+		first[k] = append(first[k], i)
 	}
 }
 
@@ -788,6 +921,9 @@ func (x *run) deadline() {
 			return
 		}
 	}
+	if d, ok := x.b.Refile[t.TripID]; ok {
+		last, limit = d, "the payer's last day for a corrected claim"
+	}
 	x.r.FilingDeadline = last
 	left := Days(x.b.AsOf, last)
 	if left < 0 {
@@ -813,7 +949,7 @@ func (x *run) claim() *Claim {
 	c := &Claim{ClaimID: x.r.ClaimID, AgencyID: t.AgencyID, TripID: t.TripID, TestData: x.b.TestData, DateOfService: t.DateOfService, FilingDeadline: x.r.FilingDeadline,
 		Agency:      ClaimAgency{a.Name, a.NPI, strings.ReplaceAll(a.TaxID, "-", ""), a.Taxonomy, a.Address},
 		Patient:     ClaimPerson{t.Patient.LastName, t.Patient.FirstName, t.Patient.MiddleName, t.Patient.BirthDate, t.Patient.DeathDate, t.Patient.Sex, t.Patient.Address},
-		OtherPayers: []ClaimPayer{}, Authorization: x.auth, PCSNote: x.pcs, Accident: t.Accident}
+		OtherPayers: []ClaimPayer{}, Authorization: x.auth, PCSNote: x.pcs, Note: x.extra, Accident: t.Accident}
 
 	// Addresses
 	address := func(what string, ad Address, src string) {
@@ -925,6 +1061,9 @@ func (x *run) claim() *Claim {
 	amb := Ambulance{Origin: t.Origin, Destination: t.Destination, Miles: x.miles, WeightLb: t.Patient.WeightLb, PatientsOnBoard: t.PatientsOnBoard, Transported: !x.neverLoaded(), ConditionCodes: []string{}}
 	if amb.Transported {
 		amb.TransportCode = reasonCode[t.TransportReason]
+		if x.near && t.TransportReason == "nearest_facility" {
+			x.hold(rule, "The reason for this destination says it was the nearest facility, but the record also says a nearer one could have given the care.", "nearest")
+		}
 		if amb.TransportCode == "" {
 			if yes(t.NearestAppropriate) && blank(t.TransportReason) && t.Destination.Kind != "residence" && t.Destination.Kind != "custodial_facility" {
 				amb.TransportCode = "A"
@@ -951,7 +1090,7 @@ func (x *run) claim() *Claim {
 func (x *run) claimPayer(i int) ClaimPayer {
 	const rule = "claim_data"
 	p, pt := x.ordered[i], x.t.Patient
-	cp := ClaimPayer{Position: []string{"P", "S", "T"}[i], Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: memberKey(p.MemberID), GroupNumber: p.GroupNumber,
+	cp := ClaimPayer{Position: []string{"P", "S", "T"}[i], Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: MemberKey(p.MemberID), GroupNumber: p.GroupNumber,
 		Relationship: "18", Subscriber: ClaimPerson{pt.LastName, pt.FirstName, pt.MiddleName, pt.BirthDate, pt.DeathDate, pt.Sex, pt.Address}, Adjudication: p.Adjudication}
 	if s := p.Subscriber; s != nil && s.Relationship != "18" {
 		cp.Relationship = s.Relationship

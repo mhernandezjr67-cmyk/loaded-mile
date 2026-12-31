@@ -26,6 +26,29 @@ type Runner struct {
 	Sender x12.Sender
 	Test   bool
 	Now    func() time.Time
+
+	index *sendings
+}
+
+// sendings finds attempts by what replies call them, so that reading a reply
+// does not look through every claim ever sent.
+type sendings struct {
+	byFile, byBatch map[string][]*Attempt
+}
+
+func (r *Runner) sent() *sendings {
+	if r.index == nil {
+		r.index = &sendings{map[string][]*Attempt{}, map[string][]*Attempt{}}
+		for _, rec := range r.Store.Claims {
+			for _, a := range rec.Attempts {
+				r.index.byFile[a.FileName] = append(r.index.byFile[a.FileName], a)
+				if a.BatchRef != "" {
+					r.index.byBatch[a.BatchRef] = append(r.index.byBatch[a.BatchRef], a)
+				}
+			}
+		}
+	}
+	return r.index
 }
 
 // MaxAttempts is how many times one claim may ever be sent without a person.
@@ -40,9 +63,23 @@ func (r *Runner) now() time.Time {
 
 // check runs the engine with what we already sent added to the history.
 func (r *Runner) check(b *engine.Batch, except string) *engine.Report {
+	var matters func(*Record, *engine.Claim) bool
+	if len(b.Trips) == 1 { // the usual case when correcting: no need to list every claim
+		t, members := &b.Trips[0], map[string]bool{}
+		for _, p := range t.Payers {
+			members[engine.MemberKey(p.MemberID)] = true
+			if p.Eligibility != nil {
+				members[engine.MemberKey(p.Eligibility.MemberID)] = true
+			}
+		}
+		// The trip's own claims always count. Its member number may have changed since.
+		matters = func(rec *Record, c *engine.Claim) bool {
+			return members[engine.MemberKey(c.Payer.MemberID)] || (rec.AgencyID == t.AgencyID && rec.TripID == t.TripID)
+		}
+	}
 	c := *b
 	c.History = append([]engine.PriorClaim(nil), b.History...)
-	for _, h := range r.Store.History() {
+	for _, h := range r.Store.history(matters) {
 		if h.ClaimID != except {
 			c.History = append(c.History, h)
 		}
@@ -75,9 +112,12 @@ type outgoing struct {
 	claim   *engine.Claim
 	changes []Change
 	why     string
+
+	correction, approvedBy string
 }
 
 func (r *Runner) dispatch(all []outgoing, res *SendResult) error {
+	r.index = nil
 	sort.SliceStable(all, func(i, j int) bool { return all[i].claim.ClaimID < all[j].claim.ClaimID })
 	good := all[:0:0]
 	for _, o := range all {
@@ -128,7 +168,7 @@ func (r *Runner) sendFile(batch []outgoing, res *SendResult) error {
 	r.Store.Files[out.Name] = sheet
 	for i, o := range batch {
 		rec := r.record(o.claim)
-		rec.Attempts = append(rec.Attempts, &Attempt{FileName: out.Name, SetControl: out.Claims[i].SetControl, BatchRef: out.Claims[i].BatchRef, SentAt: at, Changes: o.changes, Why: o.why, Answers: []Answer{}, Claim: o.claim})
+		rec.Attempts = append(rec.Attempts, &Attempt{FileName: out.Name, SetControl: out.Claims[i].SetControl, BatchRef: out.Claims[i].BatchRef, SentAt: at, Changes: o.changes, Why: o.why, Correction: o.correction, ApprovedBy: o.approvedBy, Answers: []Answer{}, Claim: o.claim})
 		rec.Status, rec.Reason, rec.Sources = Sending, "", nil
 		sheet.ClaimIDs = append(sheet.ClaimIDs, o.claim.ClaimID)
 	}
@@ -146,9 +186,16 @@ func (r *Runner) sendFile(batch []outgoing, res *SendResult) error {
 			rec.stop("The connection failed during the upload, so this claim may or may not have arrived. Ask Office Ally whether it has file "+out.Name+".", "office-ally")
 			r.Store.note(r.now(), id, "upload of "+out.Name+" ended without an answer")
 		default:
+			undone := rec.last()
 			rec.Attempts = rec.Attempts[:len(rec.Attempts)-1]
 			if len(rec.Attempts) == 0 {
 				delete(r.Store.Claims, id) // nothing arrived, so the next Send starts fresh
+			} else if status, _, _ := judge(rec.last()); undone.Correction != "" || undone.Why == neverCame {
+				// The claim stands where it stood. A person asks again.
+				if len(rec.last().Answers) == 0 {
+					status = Sent
+				}
+				rec.Status, rec.Reason, rec.Sources = status, "", nil
 			} else {
 				rec.Status, rec.Reason = WasRejected, "The corrected claim could not be uploaded. The next poll tries again."
 			}
@@ -175,7 +222,13 @@ type PollResult struct {
 // Poll reads every new reply, then corrects and resends what it safely can. The
 // batch holds today's records; a newer eligibility answer in it is what makes a
 // correction provable.
+//
+// The state is saved once after all the replies are read, not after each one.
+// Replies stay in the mailbox, so a run that dies before the save reads the same
+// files again and ends in the same place. dispatch always saves, and does so
+// before the first byte of a correction leaves.
 func (r *Runner) Poll(b *engine.Batch) (*PollResult, error) {
+	r.index = nil
 	res := &PollResult{Replies: []*x12.Reply{}, Problems: []string{}, Resent: []*x12.Output{}}
 	files, err := r.Box.List()
 	if err != nil {
@@ -204,9 +257,6 @@ func (r *Runner) Poll(b *engine.Batch) (*PollResult, error) {
 		r.apply(rep, res)
 		r.Store.Replies[f.Name] = "read as " + rep.Kind
 		res.Replies = append(res.Replies, rep)
-		if err := r.Store.Save(); err != nil {
-			return res, err
-		}
 	}
 	r.settle()
 	sent := &SendResult{}
@@ -255,26 +305,33 @@ func (r *Runner) apply(rep *x12.Reply, res *PollResult) {
 
 // find works out which sending a reply is about. It never guesses between two.
 func (r *Runner) find(rep *x12.Reply, o x12.Outcome) []*Attempt {
-	each := func(match func(*Sheet, *Attempt) bool) (out []*Attempt) {
-		for _, rec := range r.Store.Claims {
-			for _, a := range rec.Attempts {
-				if s := r.Store.Files[a.FileName]; s != nil && match(s, a) {
+	trim := func(s string) string { return strings.TrimLeft(s, "0") }
+	each := func(ours func(*Sheet) bool, match func(*Attempt) bool) (out []*Attempt) {
+		for name, s := range r.Store.Files {
+			if s == nil || !ours(s) {
+				continue
+			}
+			for _, a := range r.sent().byFile[name] {
+				if match(a) {
 					out = append(out, a)
 				}
 			}
 		}
 		return
 	}
-	trim := func(s string) string { return strings.TrimLeft(s, "0") }
 	switch {
 	case o.InterchangeControl != "":
-		return each(func(s *Sheet, _ *Attempt) bool { return s.Control == o.InterchangeControl })
+		return each(func(s *Sheet) bool { return s.Control == o.InterchangeControl }, func(*Attempt) bool { return true })
 	case o.GroupControl != "":
-		return each(func(s *Sheet, a *Attempt) bool {
-			return trim(s.Control) == trim(o.GroupControl) && (o.SetControl == "" || a.SetControl == o.SetControl)
-		})
+		return each(func(s *Sheet) bool { return trim(s.Control) == trim(o.GroupControl) }, func(a *Attempt) bool { return o.SetControl == "" || a.SetControl == o.SetControl })
 	case o.ClaimID == "":
-		return each(func(_ *Sheet, a *Attempt) bool { return o.BatchRef != "" && a.BatchRef == o.BatchRef })
+		out := []*Attempt{}
+		for _, a := range r.sent().byBatch[o.BatchRef] {
+			if o.BatchRef != "" && r.Store.Files[a.FileName] != nil {
+				out = append(out, a)
+			}
+		}
+		return out
 	}
 	rec := r.Store.Claims[o.ClaimID]
 	if rec == nil {
@@ -310,7 +367,8 @@ func (r *Runner) settle() {
 			continue
 		}
 		before := rec.Status
-		for _, old := range rec.Attempts[:len(rec.Attempts)-1] {
+		now := rec.round()
+		for _, old := range now[:len(now)-1] {
 			for _, a := range old.Answers {
 				if a.Status == x12.Accepted && (a.From == x12.FromPayer) {
 					rec.stop("The payer accepted an earlier sending of this claim after we corrected and sent it again. Check that it is not paid twice.", "duplicates")

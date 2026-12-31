@@ -45,7 +45,9 @@ type run struct {
 	miles Quantity
 	auth  string
 	pcs   string
+	extra string // the claim note
 	repet bool
+	near  bool // only the miles to a nearer facility are billed
 }
 
 // Check runs every rule on every trip. It does not change the batch.
@@ -60,7 +62,7 @@ func (b *Batch) Check() *Report {
 		t.Payers = append([]Payer(nil), t.Payers...)
 		rep.Results = append(rep.Results, *checkTrip(b, &t, agency[t.AgencyID]))
 	}
-	holdTwins(rep)
+	holdTwins(b, rep)
 	for _, r := range rep.Results {
 		switch r.Status {
 		case Ready:
@@ -186,12 +188,40 @@ func (x *run) contract() *Contract {
 	}
 	return x.payer.Contract
 }
-func (x *run) planSource() string {
-	if x.kind() == MedicareAdvantage {
+func (x *run) planSource() string { return x.planSourceOf(x.kind()) }
+func (x *run) planSourceOf(kind string) string {
+	if kind == MedicareAdvantage {
 		return "U02"
 	}
 	return "U03"
 }
+
+// answered finds a person's answer. One without a name, a day or a reason is
+// not an answer.
+func (t *Trip) answered(question, tripID string, asOf Date) *Answer {
+	for i := range t.Answers {
+		a := &t.Answers[i]
+		if a.Question == question && (tripID == "" || has(a.TripIDs, tripID)) && signed(a.AnsweredBy, a.Basis, a.AnsweredOn, asOf) {
+			return a
+		}
+	}
+	return nil
+}
+
+func signed(by, basis string, on, asOf Date) bool {
+	return !blank(by) && !blank(basis) && on != "" && !on.After(asOf)
+}
+
+// before says whether a payer of this kind has already answered the trip.
+func (x *run) before(kind string) bool {
+	for i := 0; i < x.at && i < len(x.ordered); i++ {
+		if x.ordered[i].Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
 func (x *run) crewLevel(name string) string {
 	for _, c := range x.t.Crew {
 		if !blank(name) && strings.EqualFold(strings.TrimSpace(c.Name), strings.TrimSpace(name)) {
@@ -209,20 +239,57 @@ func (x *run) isALS(name string) bool {
 
 func (x *run) nothingToBill() {
 	t := x.t
-	medicareOnly := len(t.Payers) > 0
-	for _, p := range t.Payers {
-		medicareOnly = medicareOnly && (p.Kind == Medicare || p.Kind == MedicareSupp)
-	}
-	if !medicareOnly {
+	if len(t.Payers) == 0 || len(x.mayPayNoTransport()) > 0 {
 		return
+	}
+	names, src, others := []string{}, []string{}, false
+	for _, p := range t.Payers {
+		id := "transport-only"
+		switch p.Kind {
+		case Medicare, MedicareSupp:
+		case TexasMedicaid:
+			id, others = "tx-no-transport", true
+		default:
+			id, others = x.planSourceOf(p.Kind), true
+		}
+		names = append(names, p.Name)
+		if !has(src, id) {
+			src = append(src, id)
+		}
 	}
 	why := "Nobody was transported. Medicare pays for a transport, so there is no claim to send."
 	if t.Outcome == DiedBeforeCall {
 		why = "The patient was pronounced dead before the ambulance was called. Medicare does not pay for this trip."
 	}
+	if others {
+		why = "Nobody was transported, and " + strings.Join(names, " and ") + " does not pay for that. There is no claim to send."
+		if len(names) > 1 {
+			why = strings.Replace(why, " does not pay", " do not pay", 1)
+		}
+		if t.Outcome == DiedBeforeCall {
+			why = strings.Replace(why, "Nobody was transported,", "The patient was pronounced dead before the ambulance was called,", 1)
+		}
+	}
 	x.r.Status = NotBillable
 	x.add("level_of_service", "not_needed", why)
-	x.note("level_of_service", why, "transport-only")
+	x.note("level_of_service", why, src...)
+	if has(src, "tx-no-transport") && t.Outcome == NoTransport {
+		x.note("level_of_service", "Texas Medicaid lets the agency bill the patient for a call without a transport, and wants the patient's signed acknowledgment. It pays for care given on the spot only under the ET3 program, which this engine does not bill.", "tx-no-transport")
+	}
+}
+
+// mayPayNoTransport lists the payers whose terms for a call without a transport
+// are not settled. One answer on the plan's contract settles every later trip.
+func (x *run) mayPayNoTransport() (names []string) {
+	for _, p := range x.t.Payers {
+		switch {
+		case p.Kind == Medicare || p.Kind == MedicareSupp || p.Kind == TexasMedicaid:
+		case p.Contract != nil && !blank(p.Contract.Source) && no(p.Contract.PaysNoTransport):
+		default:
+			names = append(names, p.Name)
+		}
+	}
+	return
 }
 
 func (x *run) basics() {
@@ -239,7 +306,11 @@ func (x *run) basics() {
 	switch t.Outcome {
 	case Transported, DiedBeforeLoading, DiedAfterLoading:
 	case NoTransport, DiedBeforeCall:
-		x.hold(rule, "Nobody was transported. This payer's rule for that was not found, so a person must decide whether to bill.", "U03")
+		who := strings.Join(x.mayPayNoTransport(), " and ")
+		if who == "" {
+			who = "the payer"
+		}
+		x.hold(rule, "Nobody was transported. Whether "+who+" pays for that is not on file. Enter pays_without_transport from the plan's contract, and later trips are settled by themselves.", "U03")
 	default:
 		x.hold(rule, "The record does not say how the trip ended.", "loaded-mileage")
 	}

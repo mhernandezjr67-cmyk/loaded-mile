@@ -37,8 +37,8 @@ func same(a, b []string) bool {
 
 func blank(s string) bool { return strings.TrimSpace(s) == "" }
 
-// memberKey is a member ID without the dashes people type.
-func memberKey(id string) string {
+// MemberKey is a member ID without the dashes people type.
+func MemberKey(id string) string {
 	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(id), "-", ""))
 }
 

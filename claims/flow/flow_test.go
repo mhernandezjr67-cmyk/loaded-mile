@@ -501,8 +501,8 @@ func TestReleaseRefusals(t *testing.T) {
 	if _, err := w.Release(sample.Batch(), "NOPE", false); err == nil {
 		t.Error("released an unknown claim")
 	}
-	if _, err := w.Release(sample.Batch(), w.rec("2001").ClaimID, true); err == nil {
-		t.Error("released a claim that is on its way")
+	if _, err := w.Release(sample.Batch(), w.rec("2001").ClaimID, true); err == nil || !strings.Contains(err.Error(), "less than a day ago") {
+		t.Error("released a claim that is on its way: ", err)
 	}
 }
 

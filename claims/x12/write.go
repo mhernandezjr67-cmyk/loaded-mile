@@ -227,15 +227,34 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 			cause += ":::" + a.State
 		}
 	}
-	w.seg("CLM", c.ClaimID, engine.Dollars(c.TotalCents), "", "", "41:B:1", "Y", c.AssignmentCode, assigns, c.ReleaseCode, "", cause)
+	frequency := c.Frequency
+	switch {
+	case frequency == "" || frequency == "1":
+		frequency = "1"
+	case w.err != nil:
+	case frequency != "7":
+		w.err = fmt.Errorf("claim %s has frequency code %q, and only 1 and 7 are used", c.ClaimID, frequency)
+	case c.Payer.Kind == engine.Medicare:
+		w.err = fmt.Errorf("claim %s is marked as a replacement, which Medicare refuses", c.ClaimID)
+	}
+	w.seg("CLM", c.ClaimID, engine.Dollars(c.TotalCents), "", "", "41:B:"+frequency, "Y", c.AssignmentCode, assigns, c.ReleaseCode, "", cause)
 	if c.Accident != nil {
 		w.seg("DTP", "439", "D8", c.Accident.Date.Compact())
 	}
 	if c.Authorization != "" {
 		w.seg("REF", "G1", w.text("authorization number", c.Authorization, 50))
 	}
+	if frequency == "7" {
+		w.seg("REF", "F8", w.text("payer's number for the claim being replaced", c.OriginalNumber, 50))
+	}
 	if c.PCSNote != "" {
 		w.seg("NTE", "CER", w.text("certification note", c.PCSNote, 80))
+	}
+	if c.Note != "" { // a claim carries one note
+		if c.PCSNote != "" && w.err == nil {
+			w.err = fmt.Errorf("claim %s has two notes and room for one", c.ClaimID)
+		}
+		w.seg("NTE", "ADD", w.text("claim note", c.Note, 80))
 	}
 	amb := c.Ambulance
 	if amb.Transported {

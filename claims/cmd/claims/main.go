@@ -29,6 +29,10 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
   claims poll    -in batch.json -settings s.json        read replies, correct, resend
   claims release -in batch.json -settings s.json -claim ID [-not-received]
                                                         send a stopped claim again
+  claims release -in batch.json -settings s.json -file NAME -not-received
+                                                        send a whole file again that never arrived
+  claims correct -in batch.json -settings s.json -corrected c.json -approved-by NAME
+                                                        send claims that payments corrected after a denial
   claims status  -settings s.json                       list where every claim stands
   claims read    -file REPLY                            turn one reply file into JSON
   claims pretend -dir DIR [-port 2222]                  run the pretend clearinghouse
@@ -62,6 +66,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	inFile, outDir := fs.String("in", "", ""), fs.String("out", "", "")
 	settings, file := fs.String("settings", "", ""), fs.String("file", "", "")
 	claim, dir := fs.String("claim", "", ""), fs.String("dir", "", "")
+	corrected, approvedBy := fs.String("corrected", "", ""), fs.String("approved-by", "", "")
 	notReceived, port := fs.Bool("not-received", false, ""), fs.Int("port", 2222, "")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
 		return fmt.Errorf("could not understand the options for %q. Run \"claims help\"", args[0])
@@ -128,7 +133,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 		return show(o)
-	case "send", "poll", "release", "status":
+	case "send", "poll", "release", "correct", "status":
 		s, err := readSettings(*settings)
 		if err != nil {
 			return err
@@ -149,6 +154,21 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
+		var fixes []flow.Correction
+		if args[0] == "correct" {
+			f, err := os.Open(*corrected)
+			if err != nil {
+				return fmt.Errorf("-corrected: %w", err)
+			}
+			fixes, err = flow.ReadCorrections(f)
+			f.Close()
+			if err != nil {
+				return err
+			}
+		}
+		if args[0] == "release" && *file != "" && (!*notReceived || *claim != "") {
+			return fmt.Errorf("-file goes with -not-received, and not with -claim")
+		}
 		box, err := oa.Open(s.Connector)
 		if err != nil {
 			return err
@@ -161,7 +181,19 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			res, err = r.Send(b)
 		case "poll":
 			res, err = r.Poll(b)
+		case "correct":
+			var cr *flow.CorrectResult
+			if cr, err = r.Correct(b, fixes, *approvedBy); cr != nil {
+				res = cr
+			}
 		default:
+			if *file != "" {
+				var fr *flow.FileResult
+				if fr, err = r.ReleaseFile(b, *file); fr != nil {
+					res = fr
+				}
+				break
+			}
 			var sr *flow.SendResult
 			if sr, err = r.Release(b, *claim, *notReceived); sr != nil {
 				res = sr

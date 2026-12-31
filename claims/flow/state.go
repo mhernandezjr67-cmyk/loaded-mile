@@ -33,6 +33,8 @@ type State struct {
 	Files       map[string]*Sheet  `json:"files"`   // by our own file name
 	Replies     map[string]string  `json:"replies"` // reply file name to what we did with it
 	Log         []Event            `json:"log"`
+
+	lastNote map[string]string // what the log last said about each claim
 }
 
 // Record is one claim and every time it was sent.
@@ -48,13 +50,26 @@ type Record struct {
 
 func (r *Record) last() *Attempt { return r.Attempts[len(r.Attempts)-1] }
 
+// round is every sending since the payer last decided the claim. Answers from
+// before that belong to a claim that is over.
+func (r *Record) round() []*Attempt {
+	for i := len(r.Attempts) - 1; i > 0; i-- {
+		if r.Attempts[i].Correction != "" {
+			return r.Attempts[i:]
+		}
+	}
+	return r.Attempts
+}
+
 // Attempt is one sending of a claim.
 type Attempt struct {
 	FileName   string        `json:"file_name"`
 	SetControl string        `json:"set_control"`
 	BatchRef   string        `json:"batch_ref"`
 	SentAt     string        `json:"sent_at"`
-	Changes    []Change      `json:"changes,omitempty"` // what was corrected before this sending
+	Changes    []Change      `json:"changes,omitempty"`            // what was corrected before this sending
+	Correction string        `json:"corrected_claim_id,omitempty"` // set when the payer had already decided the claim and this one corrects it
+	ApprovedBy string        `json:"approved_by,omitempty"`
 	Why        string        `json:"why,omitempty"`
 	Answers    []Answer      `json:"answers"`
 	Claim      *engine.Claim `json:"claim"`
@@ -139,7 +154,7 @@ func OpenStore(path string) (*Store, error) {
 
 // Save replaces the file in one step, so a crash leaves the old one whole.
 func (s *Store) Save() error {
-	raw, err := json.MarshalIndent(s.State, "", "  ")
+	raw, err := json.Marshal(s.State)
 	if err != nil {
 		return err
 	}
@@ -164,14 +179,16 @@ func (s *Store) Save() error {
 func (s *Store) Close() { os.Remove(s.lock) }
 
 func (s *State) note(at time.Time, claimID, what string) {
-	for i := len(s.Log) - 1; i >= 0; i-- {
-		if s.Log[i].ClaimID == claimID {
-			if s.Log[i].What == what {
-				return // nothing new since last time
-			}
-			break
+	if s.lastNote == nil {
+		s.lastNote = make(map[string]string, len(s.Claims))
+		for _, e := range s.Log {
+			s.lastNote[e.ClaimID] = e.What
 		}
 	}
+	if last, ok := s.lastNote[claimID]; ok && last == what {
+		return // nothing new since last time
+	}
+	s.lastNote[claimID] = what
 	s.Log = append(s.Log, Event{at.UTC().Format(time.RFC3339), claimID, what})
 }
 
@@ -180,13 +197,19 @@ func (r *Record) stop(why string, src ...string) {
 }
 
 // History turns the state into the list the duplicate and repeating trip rules read.
-func (s *State) History() []engine.PriorClaim {
+func (s *State) History() []engine.PriorClaim { return s.history(nil) }
+
+// history can be limited to the claims one trip's rules look at.
+func (s *State) history(matters func(*Record, *engine.Claim) bool) []engine.PriorClaim {
 	out := []engine.PriorClaim{}
 	for _, r := range s.Claims {
 		if len(r.Attempts) == 0 {
 			continue
 		}
 		c := r.last().Claim
+		if matters != nil && !matters(r, c) {
+			continue
+		}
 		p := engine.PriorClaim{ClaimID: r.ClaimID, AgencyID: r.AgencyID, TripID: r.TripID, MemberID: c.Payer.MemberID, NPI: c.Agency.NPI, DateOfService: c.DateOfService,
 			HCPCS: c.Lines[0].HCPCS, RouteModifier: c.Lines[0].Modifiers[0], TotalCents: c.TotalCents, Status: r.Status}
 		if r.Status == WasRejected {
