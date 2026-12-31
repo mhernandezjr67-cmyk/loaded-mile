@@ -1,0 +1,10 @@
+{
+  "test": true,
+  "dispatch_url": "http://127.0.0.1:8203",
+  "dispatch_user": "billing",
+  "dispatchers": {"BAY": "DSP-BAY"},
+  "coverage_url": "http://127.0.0.1:8970",
+  "app_setup": "../app/data/setup.json",
+  "days_ahead": 30,
+  "every": "2m"
+}
