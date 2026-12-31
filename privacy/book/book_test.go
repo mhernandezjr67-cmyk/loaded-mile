@@ -152,6 +152,11 @@ func TestLimits(t *testing.T) {
 	if a, b, c, d := q("plan", "payment", "T1", false), q("plan", "payment", "T2", false), q("plan", "other", "T1", false), q("provider", "treatment", "T1", false); a != "no" || b != "yes" || c != "ask" || d != "yes" {
 		t.Error(a, b, c, d)
 	}
+	for name, want := range map[string]string{"": "no", "gulf plan  (Made-Up)": "no", "Harbor Union": "ask"} {
+		if a := May(Ask{TripID: "T1", Patient: Patient{Name: "Pat Madeup", DOB: "1950-01-02"}, To: "plan", Name: name, Purpose: "payment"}, []*Request{paid}, "TX", "2027-02-01"); a.Go != want {
+			t.Errorf("the plan %q: %+v", name, a)
+		}
+	}
 	refuse(t, "ended by us", "must_agree", paid.Take(Event{Type: "ended", On: "2027-01-20", By: "Rae", Text: "We changed our mind"}, "TX", "2027-02-01"))
 	must(t, paid, "2027-02-01", Event{Type: "ended", On: "2027-01-20", To: "patient", Text: "Their letter of January 19"})
 	if g := q("plan", "payment", "T1", false); g != "yes" {

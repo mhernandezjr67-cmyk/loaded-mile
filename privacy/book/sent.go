@@ -216,6 +216,8 @@ func May(a Ask, mine []*Request, state, today string) Answer {
 		}
 		v := r.Look(state, today)
 		switch {
+		case r.Kind == "limit" && v.Force && a.To == "plan" && r.Plan != "" && a.Name != "" && !oneOffice(a.Name, r.Plan):
+			worse("ask", "The patient asked that "+r.Plan+" is not told ("+r.RequestID+"). Is "+a.Name+" the same plan, or does it pass things on to them?")
 		case r.Kind == "limit" && v.Force && a.To == "plan" && r.Plan != "":
 			if a.Purpose == "payment" || a.Purpose == "operations" {
 				worse("no", "The patient asked that "+r.Plan+" is not told, and we agreed ("+r.RequestID+").")

@@ -145,6 +145,8 @@ Addresses for the whole company: `GET` and `POST /v1/breaches`, `GET /v1/breache
 
 ### Ask and Answer
 
+`name` is the plan or the person. For a plan with another name than the one the patient named, the answer is `ask` and not `no`, because names are written in many ways. Without a name it is `no`.
+
 ```json
 {"agency_id": "BAY", "trip_id": "BAY-26-001", "patient": {}, "to": "plan", "name": "Gulf Plan (made up)", "purpose": "payment", "emergency": false}
 {"go": "no", "why": ["The patient asked that Gulf Plan is not told, and we agreed (R-7K2M9QXA)."], "use_address": "", "send_along": []}
@@ -203,7 +205,7 @@ The page **Settings** shows each rule, its source and how it was checked. These 
 
 ## Not done
 
-- **Nothing asks it yet.** `claims` and `packets` should ask `POST /may` before a record or a claim goes to a plan the patient paid around. `audits` should send a hold for a claim under audit.
+- **Only the phone desk (`calls`) asks it so far**, before a caller hears of a ride. `claims` and `packets` should ask `POST /may` before a record or a claim goes to a plan the patient paid around. `audits` should send a hold for a claim under audit.
 - **No part can delete a trip's papers.** A finished lot is a list for a person, and the charts stay in the other parts' databases and backups.
 - Letters are printed, not sent. `gateway` could take them.
 - Fees are written down, not worked out. The fee schedule that has to be posted from July 19, 2027 is not made.
