@@ -32,6 +32,10 @@ const { openApp, openPage, closeApp, ok, finish, shot } = require('./open'), { e
   ok('a likely denial waits when you ask it to', await p.evaluate(() => { const t = byId(__t); return t.held === 'review' && !t.sent && work().some(x => x.t === t && /chance:/.test(x.why)); }), await p.evaluate(() => work().find(x => x.t.id === __t).why));
   await again();
 
+  /* When warnings cannot be trusted it says so. It never reads as all clear. */
+  await at('learning', 'claims'); const calm = await p.evaluate(() => { const o = L.out, was = o.predictions; o.predictions = { ...was, no_warnings_because: 'No claim is flagged. <b>Luck</b>. This does not mean the claims are safe.', claims: was.claims.map(c => ({ ...c, flagged: false })) }; render(); const m = document.querySelector('main'), out = [m.textContent, document.querySelectorAll('#risklist tbody tr').length]; o.predictions = was; render(); return out; });
+  ok('no warnings is not shown as all clear', /No warnings it can stand behind/.test(calm[0]) && calm[0].includes('<b>Luck</b>') && !/0 of \d+ claims look likely/.test(calm[0]) && calm[1] === 5);
+
   /* Approve, use, undo. */
   await at('learning', 'rules'); await shot(p, 'learning-rules');
   const id = await p.evaluate(() => S.rules.rules.find(r => r.agency_id === 'BAY' && r.topic === 'authorization').rule_id), btn = `[data-do=ruleAsk][data-id="${id}"][data-ok="1"]`;
