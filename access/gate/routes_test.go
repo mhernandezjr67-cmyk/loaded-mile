@@ -19,14 +19,21 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 		"workspace": {"../../workspace/api/api.go"}, "dispatch": {"../../dispatch/api/api.go"}, "mailroom": {"../../mailroom/internal/web/web.go"},
 		"core": {"../../core/internal/web/web.go"}, "patients": {"../../patients/internal/web/web.go", "../../patients/internal/web/staff.go"}, "app": {"../../app/join/web.go"}, "ops": {"../../ops/run/page.go"},
 		"gateway": {"../../gateway/hub/web.go"}, "clients": {"../../clients/internal/web/web.go"}, "claims": {"../../claims/desk/api.go"},
+		"audits": {"../../audits/web/web.go"}, "collections": {"../../collections/book/web.go"}, "packets": {"../../packets/desk/web.go"}, "reports": {"../../reports/site/site.go"}, "rounds": {"../../rounds/site.go"},
+		"intake": {"../../intake/web/web.go"}, "facilities": {"../../facilities/internal/web/web.go"}, "quality": {"../../quality/server/http.go"}, "state": {"../../state/server/http.go"},
 	}
 	// The first argument of m.HandleFunc(...) or on(...), which may be put together from pieces.
-	call := regexp.MustCompile(`(?:\bHandleFunc|\bHandle|\bon)\(((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*),`)
+	call := regexp.MustCompile(`(?:\bHandleFunc|\bHandle|\bon|\bagency|\breading|\bpdf|\ball)\(((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*),`)
 	inMap := regexp.MustCompile(`("(?:GET|POST|PUT|PATCH|DELETE) /[^"]*"):`) // {"GET /a": f}
-	constant := regexp.MustCompile(`const (\w+) = ((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*)`)
+	constant := regexp.MustCompile(`(?m)^\s*(?:const )?(\w+)\s+= ((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*)$`)
 	piece := regexp.MustCompile(`"([^"]*)"|(\w+)`)
 	name := regexp.MustCompile(`\{[^}]*\}`)
 	same := func(s string) string { return name.ReplaceAllString(strings.ReplaceAll(s, "/{$}", "/"), "{}") }
+	for id := range all {
+		if len(sources[id]) == 0 {
+			t.Errorf("%s is on the list, and this test does not know where its routes are", id)
+		}
+	}
 	for id, files := range sources {
 		found := 0
 		for _, f := range files {

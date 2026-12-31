@@ -152,7 +152,7 @@ func open(t *testing.T) *office {
 	front := httptest.NewUnstartedServer(nil)
 	h.Site = "http://" + front.Listener.Addr().String()
 	o.hub, o.d.Hub = h.Site, h.Site
-	for _, id := range []string{"workspace", "dispatch", "mailroom", "gateway"} {
+	for _, id := range []string{"workspace", "dispatch", "mailroom", "app"} {
 		behind := httptest.NewServer(o.pretend(id))
 		t.Cleanup(behind.Close)
 		u, _ := url.Parse(behind.URL)

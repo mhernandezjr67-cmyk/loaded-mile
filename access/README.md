@@ -37,7 +37,7 @@ Open http://127.0.0.1:8300. `-sample` adds seven made-up people and prints their
 
 - A job is given at one agency or at every agency. A person can have several.
 - Nobody changes their own jobs. There is always at least one owner.
-- The agency totals, the bank and letter part and the `ops` page mix every agency, so they open only to someone who has that job at every agency.
+- The agency totals and the `ops` page mix every agency, so they open only to someone who has that job at every agency.
 
 ## How it behaves
 
@@ -74,8 +74,8 @@ The gate reads [gate/parts.json](gate/parts.json): every address of every part, 
 | `claims` (`claims desk`) | Yes. Set `LM_ACCESS_KEYS` | Nothing |
 | `app` | Yes. It wants a person's own key for each agency: `data/keys/parts.json`, as `{"app": {"BAY": {"msalinas": "key"}}}` | Accept the pass, so that an approver can use the work screen |
 | `ops` | Yes, reading only | Nothing |
-| `gateway` | Yes, for people with every agency. The gate fills in who decided | Accept the pass, and keep to its agencies |
-| `clients` | Yes, but it still asks for its own sign-in after ours. Agencies themselves sign in there, at its own address | Accept the pass for the billing company's people |
+| `gateway`, `packets`, `collections`, `reports`, `rounds` | Yes. Set `LM_ACCESS_KEYS`. Other programs need the part's own key, such as `LM_GATEWAY_KEY` | Nothing |
+| `clients`, `facilities`, `audits`, `intake`, `state`, `quality` | Yes. Set `LM_ACCESS_KEYS`. In `quality` the medical director still adds each person to the team | Nothing |
 | `crew` | No. Crews sign in with a PIN on a phone that may have no signal. With `-access`, someone removed here is out there within a minute | The dispatcher's page at `/desk` could accept the pass |
 | `charting` | No. Tablets must work with no network, so crews keep their PIN | Ask `POST /v1/may` when a crew signs in, so that someone removed here is out there too. Send `POST /v1/seen` when a chart is opened |
 
@@ -104,9 +104,9 @@ A pass is good for 30 seconds, one part and one request. The key file is read ag
 }
 ```
 
-`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL`, `OPS_URL`, `GATEWAY_URL`, `CLIENTS_URL` and `CLAIMS_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
+`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL`, `OPS_URL`, `GATEWAY_URL`, `CLIENTS_URL`, `CLAIMS_URL`, `AUDITS_URL`, `COLLECTIONS_URL`, `PACKETS_URL`, `REPORTS_URL`, `ROUNDS_URL`, `INTAKE_URL`, `FACILITIES_URL`, `QUALITY_URL` and `STATE_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
 
-The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. `gateway`, `clients` and `claims` come next, on fixed ports only when `-site` names them. Otherwise they take any free port, and the first page links to it. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
+The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. `gateway`, `clients`, `claims`, `audits`, `collections`, `packets`, `reports`, `rounds`, `intake`, `facilities`, `quality` and `state` come next, on fixed ports only when `-site` names them. Otherwise they take any free port, and the first page links to it. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
 
 ### On a real address
 
@@ -206,6 +206,7 @@ Who works at an agency, for a part that lets people hand work to each other. No 
 
     TEST_DATABASE_URL=postgres://.../access_test go test ./...
     DATABASE_URL=.../access_test DISPATCH_DATABASE_URL=.../dispatch_test node test/open.js
+    ADMIN_URL=postgres://superuser@.../postgres node test/parts.js     # nine more parts, each really started behind the gate
 
 The names of the databases must end in `test`: tables are dropped. `attack/` breaks in, against real pages, the real gate and a real database: guessing, used codes, old cookies, forged names, other agencies, raised jobs, other web sites, borrowed links, false passkeys and a rewritten log. `test/open.js` puts the real work screen, dispatch and mailroom behind the gate in a real browser, and signs in with a passkey.
 

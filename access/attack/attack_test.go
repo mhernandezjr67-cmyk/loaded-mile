@@ -182,7 +182,7 @@ func TestAnotherAgency(t *testing.T) {
 func TestAPartThatMixesAgencies(t *testing.T) {
 	o := open(t)
 	b := o.in("part-biller")
-	want(t, "the bank and letter part holds everyone's", b.page(o.sites["gateway"]+"/"), 403, "Not part of your job")
+	want(t, "the page with every agency's totals", b.page(o.sites["app"]+"/"), 403, "Not part of your job")
 	want(t, "the work screen, which keeps to the pass", o.into("part-biller", "workspace").data("GET", o.sites["workspace"]+"/api/inbox", ""), 200)
 	if ids, all := must(pass.Check(o.last().Header.Get(pass.Header), "workspace", o.last(), o.keys, o.clock())).Agencies("trips.look"); all || !slices.Equal(ids, []string{"BAY"}) {
 		t.Errorf("the pass says %v %v", ids, all)
@@ -297,8 +297,13 @@ func TestPasses(t *testing.T) {
 	}
 	copies, _ := filepath.Glob("../../*/pass/pass.go")
 	inside, _ := filepath.Glob("../../*/internal/pass/pass.go")
+	// The first words may say where a copy is from. From the package line on, all is the same.
+	code := func(b []byte) string { _, x, _ := strings.Cut(string(b), "\npackage pass\n"); return x }
+	if code(mine) == "" {
+		t.Fatal("pass.go has no package line")
+	}
 	for _, file := range append(copies, inside...) {
-		if copied, err := os.ReadFile(file); err != nil || string(mine) != string(copied) {
+		if copied, err := os.ReadFile(file); err != nil || code(mine) != code(copied) {
 			t.Errorf("%s is not the same as pass/pass.go any more: %v", file, err)
 		}
 	}
@@ -741,5 +746,23 @@ func TestSecretsAtRest(t *testing.T) {
 		if !strings.Contains(r.head.Get(h), v) {
 			t.Errorf("%s is %q", h, r.head.Get(h))
 		}
+	}
+}
+
+// Some parts take the agency after the question mark. The gate holds that against the
+// person's job too, and the log says which agency it was.
+func TestAnAgencyAfterTheQuestionMark(t *testing.T) {
+	o := open(t)
+	b := o.into("part-biller", "workspace")
+	want(t, "their own", b.data("GET", o.sites["workspace"]+"/api/inbox?agency_id=BAY&trip_id=T1", ""), 200)
+	want(t, "another", b.data("GET", o.sites["workspace"]+"/api/inbox?agency_id=CFA", ""), 403)
+	want(t, "both, one after the other", b.data("GET", o.sites["workspace"]+"/api/inbox?agency_id=CFA&agency_id=BAY", ""), 403)
+	want(t, "something that is no agency", b.data("GET", o.sites["workspace"]+"/api/inbox?agency_id=%00%27", ""), 400)
+	var n int
+	if err := o.d.DB.QueryRow(t.Context(), "SELECT count(*) FROM (SELECT set_config('access.see', '*', false)) s, log WHERE part = 'workspace' AND agency_id = 'BAY' AND trip_id = 'T1' AND user_id = 'part-biller'").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("the log has %d lines about that trip at that agency", n)
 	}
 }

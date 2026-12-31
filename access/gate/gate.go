@@ -264,6 +264,14 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mux.ServeHTTP(discard{}, r) // fills in the path values
 	a := &asking{who: who, route: route, say: route.Say}
 	a.agency, a.trip = r.PathValue("agency_id")+r.PathValue("agency"), r.PathValue("trip_id")+r.PathValue("trip")
+	inAddress := a.agency
+	if route.Agency == "pass" { // some parts take the agency after the question mark
+		q := r.URL.Query()
+		a.agency = q.Get("agency_id")
+		if a.trip == "" {
+			a.trip = q.Get("trip_id")
+		}
+	}
 	for _, v := range []string{a.agency, a.trip} {
 		if v != "" && !goodValue.MatchString(v) {
 			g.refuse(w, r, http.StatusBadRequest, "bad_request", "That address is not written the usual way.")
@@ -279,7 +287,7 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if g.Part.Names != "" {
-		at := a.agency
+		at := inAddress
 		if at == "" {
 			at = door.Everywhere
 		}
@@ -334,7 +342,12 @@ func (g *Gate) allowed(a *asking) bool {
 		case "pass":
 			// Only the part itself can keep these lists apart. Until it has been seen
 			// refusing a request without a pass, a person needs every agency.
-			if a.who.Can(need, door.Everywhere) || a.who.Anywhere(need) && g.keepsPass() {
+			ok, emergency := true, ""
+			if a.agency != "" {
+				ok, emergency = a.who.Allowed(need, a.agency)
+			}
+			if ok && (a.who.Can(need, door.Everywhere) || a.who.Anywhere(need) && g.keepsPass()) {
+				a.emergency = emergency
 				return true
 			}
 		default:
