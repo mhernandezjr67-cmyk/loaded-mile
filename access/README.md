@@ -97,7 +97,7 @@ The gate reads [gate/parts.json](gate/parts.json): every address of every part, 
    }}
    ```
 
-3. Run `go run . take-doors` here, and commit `gate/parts.json` and `ops.json`. The part gets the next free port. Run it again after every change of a `gate.json`. A test here says so when somebody forgot.
+3. Run `go run . take-doors` here, and commit `gate/parts.json` and `ops.json`. The part gets the next free port. Run it again after every change of a `gate.json`. When somebody forgot, the program still takes the door from that folder when it starts (`-doors`, the folder above when it runs in the source code, as `ops` starts it), and a test here gives a warning. A door with a mistake in it is not taken, and the one in `gate/parts.json` stays.
 
 - `act` is `open` (no patient and no agency in it), `look` or `change`. `need` is a permission, or several with `|` between them. `say` is what the log says.
 - `agency` is left out when `{agency_id}` or `{agency}` is in the address. `pass` means that the part itself keeps to the agencies in the pass. `all` needs the permission at every agency, and so does an address that says nothing about it.
@@ -142,7 +142,7 @@ They are in [ops.json](ops.json), which `ops` reads by itself.
 
 A link from one part's page to another part is changed on its way, so that it leads to that part's door.
 
-The sign-in uses the first port. Each part has the port that many after it as its `place` in `gate/parts.json` says. A place never changes. [ops.json](ops.json) asks for 60 ports in a row, one for each and some for parts to come. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
+The sign-in uses the first port. Each part has the port that many after it as its `place` in `gate/parts.json` says. A place never changes. [ops.json](ops.json) asks for 120 ports in a row, one for each and some for parts to come. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
 
 ### On a real address
 

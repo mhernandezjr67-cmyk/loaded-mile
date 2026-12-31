@@ -98,3 +98,47 @@ func TestTakeDoors(t *testing.T) {
 		t.Error("gate/parts.json is not written the way take-doors writes it. Run it and commit")
 	}
 }
+
+// What the program does when it starts.
+func TestNow(t *testing.T) {
+	built, err := Parts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	put := func(id, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(root, id), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, id, "gate.json"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	door := func(id, need string) string {
+		return `{"` + id + `":{"name":"New","text":"x","opens":"trips.look","routes":[{"on":"GET /a/{agency}","act":"look","need":"` + need + `","say":"x"}]}}`
+	}
+	for _, from := range []string{"", root} { // nothing beside us
+		if all, changed, err := Now(from, 120); err != nil || len(changed) > 0 || len(all) != len(built) {
+			t.Fatal(from, changed, err)
+		}
+	}
+	put("dispatch", door("dispatch", "trips.look"))
+	put("zzz", door("zzz", "trips.look"))
+	put("core", door("core", "trips.everything"))
+	put("half", `{"half":`)
+	all, changed, err := Now(root, 120)
+	if strings.Join(changed, " ") != "dispatch zzz" || all["dispatch"].Name != "New" || all["dispatch"].Place != built["dispatch"].Place || all["zzz"].Place != len(built)+1 {
+		t.Error(changed, all["dispatch"], all["zzz"])
+	}
+	if all["core"].Name != built["core"].Name || len(all["core"].Routes) != len(built["core"].Routes) || all["half"] != nil {
+		t.Error("a door with a mistake was taken")
+	}
+	if err == nil || !strings.Contains(err.Error(), "core/gate.json") || !strings.Contains(err.Error(), "half/gate.json") {
+		t.Error("nothing was said about the mistakes:", err)
+	}
+	// Too many for our ports: those that were built in still open.
+	if all, changed, err := Now(root, len(built)+1); len(all) != len(built) || all["dispatch"].Name == "New" || len(changed) > 0 || err == nil {
+		t.Error(len(all), changed, err)
+	}
+}

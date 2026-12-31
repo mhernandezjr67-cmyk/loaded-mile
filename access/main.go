@@ -48,7 +48,7 @@ var web embed.FS
 // inRow is how many ports the ops folder keeps free for us, as ops.json asks. A part after
 // those gets its fixed port only when -site promises people an address for it, and any
 // free port if not. readme_test.go holds the two against each other.
-const inRow = 60
+const inRow = 120
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -155,6 +155,14 @@ func takeDoors(_ context.Context, args []string) error {
 	return err
 }
 
+// beside is the folder that holds all parts, when the program runs in its own folder of the source code, as ops starts it.
+func beside() string {
+	if _, err := os.Stat(filepath.Join("gate", "parts.json")); err != nil {
+		return ""
+	}
+	return ".."
+}
+
 func serve(ctx context.Context, args []string) error {
 	f := flag.NewFlagSet("serve", flag.ContinueOnError)
 	def := os.Getenv("ADDR")
@@ -168,6 +176,7 @@ func serve(ctx context.Context, args []string) error {
 	f.Var(sites, "site", "the address people use, such as dispatch=https://dispatch.example.com, or hub=... Repeat it")
 	behind := f.String("behind", "", "addresses of the web server in front, separated by commas. Only those are believed about where a browser is")
 	sample := f.Bool("sample", false, "made-up agencies and people, and a page with their codes. Never with real ones")
+	folder := f.String("doors", beside(), "the folder that holds all parts, each with its door in gate.json. Empty: only gate/parts.json")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -182,9 +191,15 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	all, err := gate.Parts()
-	if err != nil {
-		return err
+	all, changed, wrong := gate.Now(*folder, inRow)
+	if all == nil {
+		return wrong
+	}
+	if wrong != nil {
+		slog.Error("a part describes its door in a way that cannot be used. Its door stays as it was", "error", wrong)
+	}
+	if len(changed) > 0 {
+		slog.Info("doors that differ from gate/parts.json were taken from the parts themselves", "parts", changed)
 	}
 	row := gate.Row(all)
 	to := where(row, parts, os.Getenv)

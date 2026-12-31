@@ -191,19 +191,11 @@ func Row(all map[string]*Part) []string {
 	return slices.SortedFunc(maps.Keys(all), func(a, b string) int { return cmp.Compare(all[a].Place, all[b].Place) })
 }
 
-// TakeIn does it for the folder of access itself: it writes gate/parts.json and ops.json anew.
-func TakeIn(folder, root string, inRow int) (changed []string, err error) {
+// merge puts the doors of the folders below root into the text was. One part with a mistake keeps out nobody else: its
+// door stays as it was, and wrong says why.
+func merge(was []byte, root string, inRow int) (now []byte, all map[string]*Part, changed []string, wrong error) {
 	own, wrong := Own(root)
-	if own == nil {
-		return nil, wrong
-	}
-	partsFile, opsFile := filepath.Join(folder, "gate", "parts.json"), filepath.Join(folder, "ops.json")
-	was, err := os.ReadFile(partsFile)
-	if err != nil {
-		return nil, err
-	}
-	// One part with a mistake does not keep out the others.
-	now := was
+	now = was
 	for _, id := range slices.Sorted(maps.Keys(own)) {
 		next, err := Take(now, map[string]json.RawMessage{id: own[id]})
 		if err != nil {
@@ -217,10 +209,38 @@ func TakeIn(folder, root string, inRow int) (changed []string, err error) {
 	}
 	all, err := understand(now)
 	if err != nil {
-		return nil, errors.Join(wrong, err)
+		return nil, nil, nil, errors.Join(wrong, err)
 	}
 	if len(all)+1 > inRow {
-		return nil, errors.Join(wrong, fmt.Errorf("%d parts and the sign-in need more than the %d ports that inRow in main.go names", len(all), inRow))
+		return nil, nil, nil, errors.Join(wrong, fmt.Errorf("%d parts and the sign-in need more than the %d ports that inRow in main.go names", len(all), inRow))
+	}
+	return now, all, changed, wrong
+}
+
+// Now gives the doors that count for the program that starts now: those that were built in, and over them what the
+// folders beside this one say today. So a part that changes its own door does not wait until somebody runs take-doors.
+// Nothing is written. Without folders beside it, or when they make no sense together, those that were built in count.
+func Now(root string, inRow int) (all map[string]*Part, changed []string, wrong error) {
+	if root != "" {
+		_, all, changed, wrong = merge(partsJSON, root, inRow)
+	}
+	if all == nil {
+		built, err := Parts()
+		return built, nil, errors.Join(wrong, err)
+	}
+	return all, changed, wrong
+}
+
+// TakeIn does it for the folder of access itself: it writes gate/parts.json and ops.json anew.
+func TakeIn(folder, root string, inRow int) (changed []string, err error) {
+	partsFile, opsFile := filepath.Join(folder, "gate", "parts.json"), filepath.Join(folder, "ops.json")
+	was, err := os.ReadFile(partsFile)
+	if err != nil {
+		return nil, err
+	}
+	now, all, changed, wrong := merge(was, root, inRow)
+	if all == nil {
+		return nil, wrong
 	}
 	sites := []string{`"signin": 0`}
 	for i, id := range Row(all) {

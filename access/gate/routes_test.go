@@ -34,8 +34,12 @@ func same(p *Part, own json.RawMessage) bool {
 // Every address a part has must be on the list, as a route or as one that stays shut.
 // When someone adds an address to a part, this fails until a person decides.
 func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
-	all, err := Parts()
+	built, err := Parts()
 	if err != nil {
+		t.Fatal(err)
+	}
+	all, _, err := Now("../..", 1000) // as the program sees it
+	if all == nil || err != nil {
 		t.Fatal(err)
 	}
 	sources := map[string][]string{
@@ -53,9 +57,8 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 		t.Error(err)
 	}
 	for id := range own {
-		if all[id] == nil || !same(all[id], own[id]) {
-			t.Errorf("%s/gate.json says something else than gate/parts.json. Run `go run . take-doors` in access and commit what it changes", id)
-			continue
+		if built[id] == nil || !same(built[id], own[id]) {
+			fmt.Printf("::warning title=%s has a new door::%s/gate.json says something else than access/gate/parts.json. The program takes the new one. Run `go run . take-doors` in access and commit what it changes\n", id, id)
 		}
 		filepath.WalkDir("../../"+id, func(p string, d fs.DirEntry, _ error) error {
 			if d != nil && d.IsDir() && (d.Name() == "pass" || d.Name() == "door" || d.Name() == "test") {
