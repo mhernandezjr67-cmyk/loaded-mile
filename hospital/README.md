@@ -165,7 +165,21 @@ Short forms (Bob, Robert), double last names, accents and Jr. count as the same 
 
 `HOSPITAL_TEST_DB=postgres://... go test -p 1 ./...` empties that database. `TOWN=400 SEED=3 go test ./store -run Town -v` plays two weeks of made-up hospitals.
 
-RESULTS
+Two made-up weeks, 3 hospitals, about 3,600 patients, 21,700 messages, 400 trips of ours (seed 3):
+
+| What is odd | Trips | Tied right | Tied wrong | A person asked, right one shown |
+|---|---|---|---|---|
+| Nothing | 249 | 249 | 0 | 0 |
+| Picked up when leaving | 21 | 21 | 0 | 0 |
+| "Trauma, Zulu" at first, or registered twice | 30 | 30 | 0 | 0 |
+| Name misspelled by the crew | 18 | 18 | 0 | 0 |
+| Birth date wrong or missing | 25 | 11 | 0 | 14 of 14 |
+| A twin, a namesake, or back the same evening | 31 | 31 | 0 | 0 |
+| The crew never knew the name | 13 | 0 | 0 | 13 of 13 |
+| The hospital never sent it | 13 | none to find | 0 | none |
+| **All** | **400** | **360** | **0** | **27 of 27** |
+
+First insurance and its number were right on all 360, and so was "admitted or not". The rules alone, on 40 more towns with 12,000 trips: 10,944 tied right, 0 wrong, 703 for a person, none lost. At most 7,000 strangers' messages lay sealed at once; all were gone after four days. A message takes about 10 ms.
 
 **These numbers flatter it.** The same person wrote the hospitals and the program, so the slips are ones the program was built to expect. A real desk makes others. Watch the first weeks of a real line closely.
 
