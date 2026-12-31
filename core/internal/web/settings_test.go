@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/json"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -89,6 +90,28 @@ func TestSettingsPagesBehindTheGate(t *testing.T) {
 		t.Error("the key is shown twice, or cannot be ended")
 	}
 
+	// Two trips of one patient that wait for the same thing: one answer for both.
+	for i, trip := range []string{"T-1", "T-2"} {
+		raw, _ := json.Marshal(map[string]any{"message_id": trip, "trip": map[string]any{"agency_id": mine, "trip_id": trip, "date_of_service": []string{"2026-12-20", "2026-12-22"}[i], "vehicle": "ground", "outcome": "transported",
+			"patient": map[string]any{"first_name": "Dia", "last_name": "Lysis", "birth_date": "1950-02-03"}}})
+		_, err := s.TakeTrip(ctx, mine, raw)
+		check(err)
+	}
+	for did := true; did; {
+		did, err = s.Step(ctx, mine)
+		check(err)
+	}
+	trip := "/a/" + mine + "/trip/T-1"
+	if code, body, _ := ask("GET", trip, nil, manager); code != 200 || !strings.Contains(body, "Also for this patient's 1 other trip with the same question") || !strings.Contains(body, "/trip/T-2") {
+		t.Error("the other trip is not offered:", code)
+	}
+	code, _, to := ask("POST", trip+"/close", url.Values{"words": {"Made-up reason"}, "alike": {"1"}}, manager)
+	if code != 303 || !strings.Contains(to, "?done=2&left=0") {
+		t.Error(code, to)
+	}
+	if _, body, _ := ask("GET", to, nil, manager); !strings.Contains(body, "Saved for 2 trips.") {
+		t.Error("the page does not say what was done")
+	}
 	if code, _, _ := ask("GET", "/new-agency", nil, manager); code != 404 {
 		t.Error("a manager of one agency may not add others:", code)
 	}

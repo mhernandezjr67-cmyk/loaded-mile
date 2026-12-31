@@ -89,6 +89,7 @@ func New(s *flow.Service) http.Handler {
 			}
 			return strings.TrimPrefix(flow.Dollars(cents), "$")
 		},
+		"shared": flow.Shared,
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -217,6 +218,7 @@ type page struct {
 	MayLog                 bool // read the audit log
 	Gate                   bool // signed in at the gate, which has its own way out
 	Owner                  bool // may add agencies
+	Alike                  []flow.Alike
 	Set                    *flow.Settings
 	Link, Key              string // shown once
 	For                    string // whose link, or which program's key
@@ -374,6 +376,12 @@ func (w *server) enter(rw http.ResponseWriter, r *http.Request, p page, f func(h
 		p.Done = saved[q.Get("saved")]
 	case q.Has("done"):
 		p.Done = "Saved. The trip is moving again."
+		if n, _ := strconv.Atoi(q.Get("done")); n > 1 {
+			p.Done = fmt.Sprintf("Saved for %d trips. They are moving again.", n)
+		}
+		if left, _ := strconv.Atoi(q.Get("left")); left > 0 {
+			p.Done += fmt.Sprintf(" %d changed in the meantime and still waits for you.", left)
+		}
 	}
 	f(rw, r, p)
 }
@@ -479,6 +487,11 @@ func (w *server) trip(rw http.ResponseWriter, r *http.Request, p page, status in
 	p.Title, p.D, p.F = "Trip "+d.Trip.ID, &d, r.PostForm
 	p.CanWork = d.Task != nil && p.Who.CanWork(d.Task.Stage)
 	p.MayNote = p.Who.Role != "viewer"
+	if p.CanWork {
+		if p.Alike, err = w.s.AlikeTrips(r.Context(), p.Place.ID, d.Trip.ID, p.Who); err != nil {
+			problem(err) // the page is fine without them
+		}
+	}
 	if q := r.URL.Query(); q.Has("done") && q.Get("done") != "note" && q.Get("done") != "back" && p.MayNote {
 		if p.Next, err = w.s.Next(r.Context(), p.Place.ID, p.Who, q.Get("stage")); err != nil {
 			problem(err) // the page is fine without it
@@ -512,8 +525,15 @@ func (w *server) act(rw http.ResponseWriter, r *http.Request, p page) {
 	case "take", "give_back":
 		err = w.s.Take(r.Context(), p.Place.ID, trip, p.Who, action == "take")
 	default:
-		err = w.s.Act(r.Context(), p.Place.ID, trip, p.Who, action, f)
-		back += "?done&stage=" + url.QueryEscape(f["stage"])
+		if f["alike"] == "" {
+			err = w.s.Act(r.Context(), p.Place.ID, trip, p.Who, action, f)
+			back += "?done&stage=" + url.QueryEscape(f["stage"])
+			break
+		}
+		delete(f, "alike")
+		var n, left int
+		n, left, err = w.s.ActAlike(r.Context(), p.Place.ID, trip, p.Who, action, f)
+		back += fmt.Sprintf("?done=%d&left=%d&stage=%s", n, left, url.QueryEscape(f["stage"]))
 	}
 	if err != nil {
 		var status int

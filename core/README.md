@@ -397,6 +397,8 @@ Needs no key.
 {"mode": "test", "ok": true}
 ```
 
+**One fix for all trips of a patient.** Somebody on dialysis has 13 trips a month. When their member number is wrong, all of them wait for the same thing. Correcting the insurance, trying again, passing the bill to the patient and closing can count for all the patient's trips that wait at the same stage, for the same reason, with the same insurance. Trips that somebody else has taken are left alone. Each trip gets its own decision in the log. Facts, miles, papers and appeals belong to one trip and stay one by one.
+
 ## Settings
 
 A manager opens **Settings** to change the agency's name, NPI, time zone, prices and both lists of procedures, to let people in, and to make or end the keys of other programs. The audit log shows each change, before and after.
