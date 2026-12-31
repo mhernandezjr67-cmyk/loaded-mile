@@ -2,10 +2,15 @@ package oa_test
 
 import (
 	"errors"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"loadedmile/claims/oa"
 	"loadedmile/claims/pretend"
@@ -182,4 +187,106 @@ func TestTry(t *testing.T) {
 	if r := oa.Try(c); strings.TrimSpace(r.ServerKey) != strings.TrimSpace(good.HostKey) {
 		t.Errorf("%q and not %q", r.ServerKey, good.HostKey)
 	}
+}
+
+// wire stands between the program and the server, and can stop passing things on.
+type wire struct {
+	left atomic.Int64 // bytes from the program that still get through
+	slow time.Duration
+}
+
+func (w *wire) start(t *testing.T, to int) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	go func() {
+		for {
+			from, err := l.Accept()
+			if err != nil {
+				return
+			}
+			on, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(to)))
+			if err != nil {
+				return
+			}
+			go io.Copy(from, on)
+			go func() {
+				defer on.Close()
+				for buf := make([]byte, 4096); ; {
+					n, err := from.Read(buf)
+					if err != nil {
+						return
+					}
+					time.Sleep(w.slow)
+					if w.left.Add(int64(-n)) < 0 {
+						select {} // still connected, and silent
+					}
+					if _, err = on.Write(buf[:n]); err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+// A server that stays connected and says nothing must not hold the program for ever.
+func TestASilentServer(t *testing.T) {
+	for what, f := range map[string]struct {
+		left   int64
+		unsure bool
+		do     func(b *oa.Box) error
+	}{
+		"the list":            {0, false, func(b *oa.Box) error { _, err := b.List(); return err }},
+		"a download":          {0, false, func(b *oa.Box) error { _, err := b.Get(oa.Remote{Name: "x"}); return err }},
+		"before the upload":   {0, false, func(b *oa.Box) error { return b.Put(name, body) }},
+		"during the upload":   {60_000, true, func(b *oa.Box) error { return b.Put(name, body) }},
+		"saying goodbye":      {0, false, func(b *oa.Box) error { b.Close(); return errors.New("over") }},
+		"after a quiet while": {1 << 40, false, func(b *oa.Box) error { time.Sleep(1500 * time.Millisecond); return b.Put(name, body) }},
+	} {
+		t.Run(what, func(t *testing.T) {
+			_, c, _ := server(t)
+			w := &wire{}
+			w.left.Store(1 << 40)
+			c.Port, c.TimeoutSeconds = w.start(t, c.Port), 1
+			b, err := oa.Open(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.left.Store(f.left)
+			done := make(chan error, 1)
+			go func() { err := f.do(b); b.Close(); done <- err }()
+			select {
+			case err = <-done:
+			case <-time.After(20 * time.Second):
+				t.Fatal("still waiting")
+			}
+			if (err == nil) != (f.left > 1<<30) || errors.Is(err, oa.ErrUnsure) != f.unsure {
+				t.Error(err)
+			}
+		})
+	}
+	t.Run("signing in", func(t *testing.T) {
+		_, c, _ := server(t)
+		w := &wire{}
+		c.Port, c.TimeoutSeconds = w.start(t, c.Port), 1
+		if _, err := oa.Open(c); err == nil {
+			t.Error("opened")
+		}
+	})
+	t.Run("a slow one is fine", func(t *testing.T) {
+		_, c, _ := server(t)
+		w := &wire{slow: 60 * time.Millisecond}
+		w.left.Store(1 << 40)
+		c.Port, c.TimeoutSeconds = w.start(t, c.Port), 1
+		b := open(t, c)
+		since := time.Now()
+		if err := b.Put(name, body); err != nil || time.Since(since) < 2*time.Second {
+			t.Error(err, time.Since(since))
+		}
+	})
 }

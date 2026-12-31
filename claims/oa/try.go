@@ -62,7 +62,9 @@ func Try(c Config) *Trial {
 		return t
 	}
 	defer b.Close()
+	rest := b.line.watch()
 	st, err := b.sftp.Stat(c.Inbound)
+	rest()
 	if err == nil && !st.IsDir() {
 		err = fmt.Errorf("%s is not a folder", c.Inbound)
 	}

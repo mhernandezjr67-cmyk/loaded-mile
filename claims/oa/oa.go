@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -85,6 +86,7 @@ type Remote struct {
 // Box is an open connection.
 type Box struct {
 	c    Config
+	line *line
 	ssh  *ssh.Client
 	sftp *sftp.Client
 }
@@ -125,24 +127,24 @@ func Open(c Config) (*Box, error) {
 		host = "127.0.0.1" // never trust a name lookup to stay on this computer
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(c.Port))
-	conn, err := net.DialTimeout("tcp", addr, wait)
+	tcp, err := net.DialTimeout("tcp", addr, wait)
 	if err != nil {
 		return nil, fmt.Errorf("could not reach the clearinghouse: %w", err)
 	}
-	conn.SetDeadline(time.Now().Add(wait))
+	conn := &line{Conn: tcp, wait: wait}
+	defer conn.watch()()
 	sc, chans, reqs, err := ssh.NewClientConn(conn, addr, &ssh.ClientConfig{User: c.Username, Auth: []ssh.AuthMethod{auth}, HostKeyCallback: ssh.FixedHostKey(want), HostKeyAlgorithms: algorithms(want), Timeout: wait})
 	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("could not sign in to the clearinghouse: %w", err)
 	}
-	conn.SetDeadline(time.Time{})
 	client := ssh.NewClient(sc, chans, reqs)
 	f, err := sftp.NewClient(client)
 	if err != nil {
 		client.Close()
 		return nil, fmt.Errorf("the server does not offer SFTP: %w", err)
 	}
-	return &Box{c, client, f}, nil
+	return &Box{c, conn, client, f}, nil
 }
 
 func algorithms(k ssh.PublicKey) []string {
@@ -152,7 +154,46 @@ func algorithms(k ssh.PublicKey) []string {
 	return []string{k.Type()}
 }
 
-func (b *Box) Close() error { b.sftp.Close(); return b.ssh.Close() }
+func (b *Box) Close() error {
+	defer b.line.watch()()
+	b.sftp.Close()
+	return b.ssh.Close()
+}
+
+// line drops a connection on which nothing moves any more while something is being
+// done. Without it, a server that stays connected and says nothing would hold this
+// program, and the lock on its state, for ever. A slow server that goes on is fine.
+type line struct {
+	net.Conn
+	wait time.Duration
+	mu   sync.Mutex
+	busy bool
+}
+
+// watch starts the clock and gives back what stops it.
+func (l *line) watch() (rest func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.busy = true
+	l.SetDeadline(time.Now().Add(l.wait))
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.busy = false
+		l.SetDeadline(time.Time{})
+	}
+}
+
+func (l *line) moved(n int, err error) (int, error) {
+	if l.mu.Lock(); n > 0 && l.busy {
+		l.SetDeadline(time.Now().Add(l.wait))
+	}
+	l.mu.Unlock()
+	return n, err
+}
+
+func (l *line) Read(p []byte) (int, error)  { return l.moved(l.Conn.Read(p)) }
+func (l *line) Write(p []byte) (int, error) { return l.moved(l.Conn.Write(p)) }
 
 var plainName = regexp.MustCompile(`^[A-Za-z0-9._ -]{1,150}$`)
 
@@ -188,6 +229,7 @@ func (b *Box) Put(name string, body []byte) error {
 	if b.c.Test != bytes.Contains(body[:min(len(body), 106)], []byte("*T*")) {
 		return fmt.Errorf("the file's own test mark does not match the connector's test setting")
 	}
+	defer b.line.watch()()
 	p := path.Join(b.c.Inbound, name)
 	if _, err := b.sftp.Stat(p); err == nil {
 		return fmt.Errorf("%w: a file called %s is already there", ErrUnsure, name)
@@ -217,6 +259,7 @@ func (b *Box) Put(name string, body []byte) error {
 
 // List names the replies that are waiting. It never deletes any.
 func (b *Box) List() ([]Remote, error) {
+	defer b.line.watch()()
 	fs, err := b.sftp.ReadDir(b.c.Outbound)
 	if err != nil {
 		return nil, fmt.Errorf("could not list the outbound folder: %w", err)
@@ -242,6 +285,7 @@ func (b *Box) Get(r Remote) ([]byte, error) {
 	if r.Size > MaxReply {
 		return nil, fmt.Errorf("%s is too large to read", r.Name)
 	}
+	defer b.line.watch()()
 	f, err := b.sftp.Open(path.Join(b.c.Outbound, r.Name))
 	if err != nil {
 		return nil, err
