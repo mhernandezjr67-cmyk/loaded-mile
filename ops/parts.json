@@ -20,7 +20,7 @@
   "core": {
     "processes": [
       {"name": "core-pretend-payers", "package": "cmd/core", "args": ["pretend"], "env": {"HOUSE_URL": "http://{addr}"}},
-      {"package": "cmd/core", "setup": ["migrate"], "args": ["serve"], "env": {"HOUSE_URL": "{url:core-pretend-payers}", "PATIENTS_URL": ""}, "health": "/v1/health"}
+      {"package": "cmd/core", "setup": ["migrate"], "args": ["serve"], "localSetup": ["demo"], "env": {"HOUSE_URL": "{url:core-pretend-payers}", "PATIENTS_URL": ""}, "health": "/v1/health"}
     ]
   },
   "crew": {
@@ -51,7 +51,7 @@
   },
   "patients": {
     "sites": {"pay": 0},
-    "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "env": {"SITE_URL": "{site:pay}"}, "health": "/v1/health"}]
+    "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "localSetup": ["demo"], "env": {"SITE_URL": "{site:pay}"}, "health": "/v1/health"}]
   },
   "reports": {
     "programKey": "LM_REPORTS_KEY",
@@ -69,6 +69,15 @@
   },
   "packets": {
     "programKey": "LM_PACKETS_KEY", "usesKeysOf": ["dispatch", "gateway"]
+  },
+  "clients": {
+    "processes": [{"package": "cmd/clients", "setup": ["migrate"], "args": ["serve", "-addr", "{addr}"], "localSetup": ["demo"]}]
+  },
+  "facilities": {
+    "processes": [{"package": "cmd/facilities", "setup": ["migrate"], "args": ["serve", "-addr", "{addr}"], "localSetup": ["demo"]}]
+  },
+  "privacy": {
+    "processes": [{"package": ".", "localSetup": ["demo"]}]
   },
   "together": {"command": true}
 }

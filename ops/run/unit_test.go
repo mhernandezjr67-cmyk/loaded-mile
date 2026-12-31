@@ -24,7 +24,7 @@ func TestSampleGoesInOnce(t *testing.T) {
 		name string
 		args []string
 		says string
-	}{{"works", []string{"version"}, "was added"}, {"fails", []string{"no-such-command"}, "could not"}} {
+	}{{"works", []string{"version"}, "It said:\n\ngo version go"}, {"fails", []string{"no-such-command"}, "could not"}} {
 		dir := t.TempDir()
 		mark := filepath.Join(dir, "sample.txt")
 		u := &unit{Process: parts.Process{Name: c.name, Sample: c.args}, bin: gobin, dir: dir, env: os.Environ(), sampled: mark, log: leaks.OpenLog(dir, c.name)}

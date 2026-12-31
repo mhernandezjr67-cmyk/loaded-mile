@@ -10,12 +10,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -261,6 +263,13 @@ func start(ctx context.Context, repo, cmd, root string, once, samples bool) erro
 				fmt.Println("      " + l)
 			}
 		}
+	}
+	if logins := r.Logins(); c.Local && len(logins) > 0 {
+		fmt.Println("\n  Logins of made-up people:")
+		for _, p := range slices.Sorted(maps.Keys(logins)) {
+			fmt.Printf("  %-22s %s\n", p, logins[p])
+		}
+		fmt.Println()
 	}
 	for _, m := range s.Missing {
 		fmt.Printf("  %-22s not running: %s\n", m.Name, m.Why)

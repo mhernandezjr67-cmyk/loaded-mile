@@ -144,10 +144,10 @@ func partEnv(p parts.Process, port int, db, data string, urls map[string]string,
 func (u *unit) prepare(ctx context.Context, longest time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, longest)
 	defer cancel()
-	run := func(args []string) error {
+	run := func(args []string, out io.Writer) error {
 		once := func() error {
 			cmd := exec.CommandContext(ctx, u.bin, args...)
-			cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = u.dir, u.env, u.log, u.log, 2*time.Second
+			cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = u.dir, u.env, out, u.log, 2*time.Second
 			return cmd.Run()
 		}
 		err := once()
@@ -165,7 +165,7 @@ func (u *unit) prepare(ctx context.Context, longest time.Duration) error {
 		}
 	}
 	if len(u.Setup) > 0 {
-		if err := run(u.Setup); err != nil {
+		if err := run(u.Setup, u.log); err != nil {
 			return err
 		}
 	}
@@ -176,8 +176,13 @@ func (u *unit) prepare(ctx context.Context, longest time.Duration) error {
 		return nil
 	}
 	// Without the made-up data the part still works, so a failure here is only in its log.
-	words := "Made-up data was added when this part first started for testing.\n"
-	if err := run(u.Sample); err != nil {
+	// Some parts print the logins of their made-up people once. Logs hide passwords, so they are kept here.
+	words, said := "Made-up data was added when this part first started for testing.\n", &strings.Builder{}
+	err := run(u.Sample, io.MultiWriter(u.log, said))
+	if said.Len() > 0 && said.Len() < 1<<16 {
+		words += "It said:\n\n" + said.String()
+	}
+	if err != nil {
 		fmt.Fprintln(u.log, "the made-up data was not added:", err)
 		words = "Made-up data could not be added. The log has the reason. Delete this file to try again.\n"
 	}

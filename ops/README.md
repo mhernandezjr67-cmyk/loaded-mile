@@ -15,6 +15,8 @@ Needs [Go](https://go.dev/dl/) 1.26 or newer and PostgreSQL 14 or newer.
 
 It copies the code, builds every part, makes a private PostgreSQL in `ops/.run`, starts the parts and opens a status page at http://127.0.0.1:7070. Press Ctrl+C to stop. To install PostgreSQL on Windows: `winget install PostgreSQL.PostgreSQL.17`. It does not have to be running, because this program uses its own copy of the server.
 
+The first start puts made-up work in the parts that bring their own, such as `core`, `clients` and `facilities`. Where a part makes up people too, `up` says in which file their passwords are.
+
 If there are no parts yet, two small sample parts start instead.
 
 ## Commands
@@ -63,7 +65,7 @@ When a guess is wrong, correct it in [parts.json](parts.json). Nothing in the pa
 }
 ```
 
-Also possible for a program: `"localArgs"` (more arguments when started with `up`, such as made-up sign-ins). For the whole part: `"needs": ["tesseract"]` (it waits until that program is installed, and nothing counts as broken) and `"localSetup": ["seed"]` (run once with `up`, to put made-up data in an empty database), and `"files": {"trips.json": {"trips": []}}` (put in its data folder when missing, never changed after). `"config"` files look the same but are written again at every start with the placeholders filled in.
+Also possible for a program: `"localArgs"` (more arguments when started with `up`, such as made-up sign-ins). For the whole part: `"needs": ["tesseract"]` (it waits until that program is installed, and nothing counts as broken) and `"localSetup": ["seed"]` (run once with `up`, to put made-up data in an empty database. What it prints is kept in `loaded-mile-sample.txt` in its data folder), and `"files": {"trips.json": {"trips": []}}` (put in its data folder when missing, never changed after). `"config"` files look the same but are written again at every start with the placeholders filled in.
 
 Also possible: `"ports": 5` for a program that uses five ports in a row, `"skip": true`, `"command": true`, `"database": "a_shared_name"`, `"worker": true`, `"noTrial": true`, and `"build"` steps that run in the copy. Placeholders are `{port}`, `{addr}`, `{db}`, `{data}` and `{url:part}`, or `{url:part+1}` for the next port of a part that has several. `{data:part}` is another part's folder, and `{read:part}` a database login that can read everything another part has and change nothing. A part that names another one starts after it.
 

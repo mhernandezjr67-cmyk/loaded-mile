@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -428,7 +429,7 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 				u.Setup[i] = fill(a, u.port, dbs[p.Database], data, urls)
 			}
 			if r.Local && !trial && len(q.Sample) > 0 {
-				u.sampled = filepath.Join(data, "loaded-mile-sample.txt")
+				u.sampled = filepath.Join(data, sampleFile)
 				for _, a := range q.Sample {
 					u.Sample = append(u.Sample[:len(u.Sample):len(u.Sample)], fill(a, u.port, dbs[p.Database], data, urls))
 				}
@@ -484,6 +485,21 @@ func (r *Runner) sites(found []parts.Part, ports map[string]int) (pairs []string
 	}
 	return pairs, out
 }
+
+// Logins lists the files with logins of made-up people, by part.
+func (r *Runner) Logins() map[string]string {
+	out := map[string]string{}
+	list, _ := filepath.Glob(r.path("data", "*", sampleFile))
+	for _, f := range list {
+		if b, err := os.ReadFile(f); err == nil && bytes.Contains(bytes.ToLower(b), []byte("password")) {
+			out[filepath.Base(filepath.Dir(f))] = f
+		}
+	}
+	return out
+}
+
+// sampleFile says in a part's folder that made-up data is in, and what the part said about it.
+const sampleFile = "loaded-mile-sample.txt"
 
 // after lists a part's pages without its first one.
 func (r *Runner) after(p parts.Part, all []Site) []Site {
