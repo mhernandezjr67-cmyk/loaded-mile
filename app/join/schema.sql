@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS filings (
   PRIMARY KEY (agency_id, filing_id),
   FOREIGN KEY (agency_id, trip_id) REFERENCES trips
 );
+ALTER TABLE filings ADD COLUMN IF NOT EXISTS joined text NOT NULL DEFAULT ''; -- the claim that carries this one, when a payer wants a whole day on one claim
+CREATE INDEX IF NOT EXISTS filings_joined ON filings (agency_id, joined) WHERE joined <> '';
 -- NEVER BILL TWICE: one trip has at most one claim open or accepted with one payer.
 CREATE UNIQUE INDEX IF NOT EXISTS filings_one_live ON filings (agency_id, trip_id, payer_id)
   WHERE status IN ('queued','in_file','sent','received','at_payer','accepted','refused','needs_person','crossed_over');

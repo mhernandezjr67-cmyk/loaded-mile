@@ -88,12 +88,16 @@ func (t *Tx) answerDuty(tr *Trip, kind, ref, claim string, cents int64, who *par
 		if err != nil {
 			return err
 		}
+		ride, err := tr.whichRide(payer)
+		if err != nil {
+			return err
+		}
 		// Nobody else owes money that was billed by mistake, so it is written off as it leaves.
 		if _, err := t.book("refund:"+ref, tr.ID, "refund_after_review", t.Today, payer+" "+ref, entry{"written_off", cents}, entry{"bank", -cents}); err != nil {
 			return err
 		}
 		id := "refund-" + ref
-		if err := joinErr(t.send("letter", id, tr.ID, parts.Letter{LetterID: id, Kind: "refund", AgencyID: agency, NPI: t.Agency.Billing.NPI, PayerID: t.Agency.Payer(payer).OfficeAllyID, PayerClaim: no, AmountCents: cents, Text: "We found an error in our own review of this claim. " + r.Words}),
+		if err := joinErr(t.send("letter", id, tr.ID, parts.Letter{LetterID: id, Kind: "refund", AgencyID: agency, NPI: t.Agency.Billing.NPI, PayerID: t.Agency.Payer(payer).OfficeAllyID, PayerClaim: no, AmountCents: cents, Text: "We found an error in our own review of this claim. " + r.Words + ride}),
 			t.send("compliance_extra", id+"-done", tr.ID, parts.Extra{Today: t.Today, AgencyID: agency, TripID: tr.ID, ClaimID: claim, Ref: ref, Cents: cents, Decision: "returned", ID: ref, Person: who.Name, Words: r.Words})); err != nil {
 			return err
 		}

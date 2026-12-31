@@ -436,6 +436,9 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 				if tag.RowsAffected() != 1 {
 					return no("not_waiting", "Claim %s is not waiting for a person.", body.ClaimID)
 				}
+				if err := t.freeRiders(body.ClaimID, who.Name, r); err != nil {
+					return err
+				}
 			}
 		case "separate_trips":
 			tr.Rec.Changed = true
@@ -473,7 +476,7 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 				return joinErr(err, errors.New("no such claim"))
 			}
 			ans := Answer{MessageID: gaveUp + f[0].ID, AgencyID: agency, ClaimID: f[0].Core, AnsweredOn: t.Today, Result: "denied", DenialReason: "provider_error", DenialText: "The claim was never accepted. " + r.Words}
-			if err := t.exec("UPDATE filings SET status='accepted', answer=$3 WHERE agency_id=$1 AND filing_id=$2", agency, f[0].ID, mustJSON(ans)); err != nil {
+			if err := joinErr(t.exec("UPDATE filings SET status='accepted', answer=$3 WHERE agency_id=$1 AND filing_id=$2", agency, f[0].ID, mustJSON(ans)), t.freeRiders(f[0].ID, who.Name, Reply{Words: "The ride it went with was given up, and this one goes alone"})); err != nil {
 				return err
 			}
 		case "write_off":
@@ -521,8 +524,8 @@ func (t *Tx) askPayers(trip, mark, words string) error {
 // knownAs is the claim number a payer has seen. A claim the first payer passed
 // on carries the first claim's number.
 func (t *Tx) knownAs(trip, payer string) (id string, err error) {
-	_, err = t.one(`SELECT coalesce((SELECT b.filing_id FROM filings b WHERE b.agency_id=f.agency_id AND b.trip_id=f.trip_id AND f.status='crossed_over' AND b.cover=f.cover-1 ORDER BY b.attempt DESC LIMIT 1), f.filing_id)
-		FROM filings f WHERE f.agency_id=$1 AND f.trip_id=$2 AND f.payer_id=$3 ORDER BY f.attempt DESC LIMIT 1`, []any{t.Agency.AgencyID, trip, payer}, &id)
+	_, err = t.one(`SELECT coalesce((SELECT b.filing_id FROM filings b WHERE b.agency_id=f.agency_id AND b.trip_id=f.trip_id AND f.status='crossed_over' AND b.cover=f.cover-1 ORDER BY b.attempt DESC LIMIT 1), nullif(f.joined,''), f.filing_id)
+		FROM filings f WHERE f.agency_id=$1 AND f.trip_id=$2 AND f.payer_id=$3 ORDER BY f.sent_on IS NULL, f.attempt DESC LIMIT 1`, []any{t.Agency.AgencyID, trip, payer}, &id)
 	return
 }
 

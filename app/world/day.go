@@ -1,0 +1,142 @@
+package world
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Texas Medicaid takes one claim for all the rides of a patient's day. A second
+// claim for the same day is denied, and a ride found later comes in only on a
+// replacement that carries them all. This file is that payer.
+
+// part is one ride on a claim for a whole day.
+type part struct {
+	t    *Truth
+	c    claim
+	paid int64
+}
+
+// rides takes a claim apart. Every base rate starts a ride, and the miles after it are its own.
+func rides(c claim) (out []claim) {
+	for _, l := range c.Lines {
+		if l.Code != "A0425" || len(out) == 0 {
+			x := c
+			x.Lines, x.Cents = nil, 0
+			out = append(out, x)
+		}
+		x := &out[len(out)-1]
+		x.Lines, x.Cents = append(x.Lines, l), x.Cents+l.Cents
+	}
+	return out
+}
+
+// takeDay is Texas Medicaid's front door saying yes to a claim.
+func (w *World) takeDay(list []part, whole claim) {
+	for _, old := range list[0].t.Taken {
+		if old.ClaimID == whole.ID {
+			return
+		}
+	}
+	k := key(whole.OA, whole.Member, whole.Day)
+	for _, p := range list {
+		if t := p.t; t.PayerPaid[whole.OA] > 0 && !(whole.Freq == "7" && whole.Original != "") {
+			w.Problems = append(w.Problems, fmt.Sprintf("trip %s was billed to %s again after it had paid", t.TripID, whole.OA))
+		}
+		p.t.Taken = append(p.t.Taken, Taken{OA: whole.OA, ClaimID: whole.ID, Frequency: whole.Freq, Cents: p.c.Cents, On: w.today()})
+	}
+	if len(list) > 1 {
+		w.WholeDays++
+	}
+	w.byClaim[whole.ID] = claimRef{t: list[0].t, oa: whole.OA, c: whole, day: list}
+	if open := w.days[k]; open != nil && whole.Freq != "7" {
+		names := []string{}
+		for _, p := range list {
+			names = append(names, p.t.TripID)
+		}
+		w.Problems = append(w.Problems, fmt.Sprintf("Texas Medicaid got a second claim for %s, for trip %s. It wants one for the whole day", whole.Day, strings.Join(names, " and ")))
+	}
+	w.days[k] = &day{list: list, c: whole}
+	if list[0].t.Payer == "silent" {
+		return
+	}
+	w.later(12+w.r.IntN(8), func() { w.decideDay(k) })
+}
+
+type day struct {
+	list   []part
+	c      claim
+	last   *answer // what the payer said, and has not taken back
+	appeal bool    // somebody explained why the rides were needed
+}
+
+func (w *World) decideDay(k string) {
+	d := w.days[k]
+	now := answer{status: "4", c: d.c, t: d.list[0].t}
+	for _, p := range d.list {
+		var one answer
+		no := map[string]string{"necessity": "50", "records": "252", "necessity_upheld": "50", "not_covered": "204"}[p.t.Payer]
+		if no != "" && (!d.appeal || p.t.Payer == "necessity_upheld" || p.t.Payer == "not_covered") {
+			for _, l := range p.c.Lines {
+				one.lines = append(one.lines, answerLine{s: l, adj: []adj{{"CO", no, l.Cents}}})
+			}
+		} else {
+			one = w.price(p.t, p.c, 0)
+			now.status = "1"
+		}
+		now.lines = append(now.lines, one.lines...)
+		now.day = append(now.day, part{p.t, p.c, one.adds()})
+		now.paid += one.adds()
+		p.t.decided[d.c.OA]++
+	}
+	now.icn = w.newICN(d.c.OA)
+	w.byICN[now.icn] = d.list[0].t
+	at := d.c.OA + "|" + d.list[0].t.Agency
+	if old := d.lastOf(w, k); old != nil {
+		back := *old
+		back.status, back.paid, back.lines, back.day = "22", -old.paid, nil, nil
+		for _, l := range old.lines {
+			x := answerLine{s: l.s, paid: -l.paid}
+			x.s.Cents = -l.s.Cents
+			for _, j := range l.adj {
+				x.adj = append(x.adj, adj{j.group, j.reason, -j.cents})
+			}
+			back.lines = append(back.lines, x)
+		}
+		for _, p := range old.day {
+			back.day = append(back.day, part{p.t, p.c, -p.paid})
+		}
+		w.answers[at] = append(w.answers[at], back)
+	}
+	w.answers[at] = append(w.answers[at], now)
+	d.last = &now
+	w.said[k] = &now
+}
+
+// lastOf is the standing answer for the day, from this claim or the one it replaces.
+func (d *day) lastOf(w *World, k string) *answer {
+	if d.last != nil {
+		return d.last
+	}
+	return w.said[k]
+}
+
+// letterAboutDay reads an appeal or a question about a claim with several rides.
+func (w *World) letterAboutDay(ref claimRef, appeal bool) {
+	k := key(ref.c.OA, ref.c.Member, ref.c.Day)
+	d := w.days[k]
+	if d == nil || !appeal && d.last != nil {
+		return // it answered already; the letters crossed
+	}
+	d.appeal = d.appeal || appeal
+	w.later(25+w.r.IntN(8), func() { w.decideDay(k) })
+}
+
+// aboutTrip finds which ride a letter names, on a claim that carries several.
+func (r claimRef) aboutTrip(text string) *Truth {
+	for _, p := range r.day {
+		if strings.Contains(text, p.t.TripID) {
+			return p.t
+		}
+	}
+	return r.t
+}

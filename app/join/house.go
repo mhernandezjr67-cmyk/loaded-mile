@@ -539,7 +539,13 @@ func (tr *Trip) claimNow(cover int) (*engine.Claim, string, error) {
 	if err := tr.adjudicate(&f.Trip, cover); err != nil {
 		return nil, "", err
 	}
-	past, err := t.history([]string{tr.Person}, []string{tr.ID})
+	skip := []string{tr.ID}
+	if cover < len(tr.Rec.Order) {
+		if skip, err = tr.apartFrom(tr.Rec.Order[cover]); err != nil {
+			return nil, "", err
+		}
+	}
+	past, err := t.history([]string{tr.Person}, skip)
 	if err != nil {
 		return nil, "", err
 	}
@@ -597,7 +603,17 @@ func (tr *Trip) guard(f *Facts, c *engine.Claim, id, replaces string) (string, e
 		tr.Rec.Tried = map[string]string{}
 	}
 	tr.Rec.Tried[payer] = id
-	v, err := t.a.Guard.Review(&parts.GuardAsk{Agency: t.Agency, Trip: &f.Trip, Claim: &x, Drops: drops, Narrative: f.Words, SignatureImage: f.Image, Replaces: replaces, Near: near, Late: f.Late, Apart: apart, Today: t.Today})
+	stayed := ""
+	if replaces == "" { // the same number again, for a claim that was cleared and then never left
+		var here bool
+		if err := t.QueryRow(t.ctx, "SELECT EXISTS (SELECT 1 FROM filings WHERE agency_id=$1 AND filing_id=$2 AND sent_on IS NULL)", t.Agency.AgencyID, id).Scan(&here); err != nil {
+			return "", err
+		}
+		if here {
+			stayed = "It was cleared, and the claims rules or a person stopped it before a file was made."
+		}
+	}
+	v, err := t.a.Guard.Review(&parts.GuardAsk{Agency: t.Agency, Stayed: stayed, Trip: &f.Trip, Claim: &x, Drops: drops, Narrative: f.Words, SignatureImage: f.Image, Replaces: replaces, Near: near, Late: f.Late, Apart: apart, Today: t.Today})
 	if err != nil {
 		return "", err
 	}
@@ -657,11 +673,32 @@ func (t *Tx) gateShut(trip string, body []byte, why string) error {
 		tr.Rec.Held = append(tr.Rec.Held, point) // so that one answer is enough
 	}
 	for _, f := range list {
-		if err := t.exec("UPDATE files SET status='stuck', note='held by compliance', changed_at=$3 WHERE agency_id=$1 AND status='ready' AND claims=ARRAY[$2]", t.Agency.AgencyID, f.ID, t.Now); err != nil {
+		// A file with other people's claims in it goes on: only a corrected claim, alone in its file, can be here.
+		if err := t.exec(`UPDATE files SET status='stuck', note='held by compliance', changed_at=$3 WHERE agency_id=$1 AND status='ready' AND $2 = ANY(claims)
+			AND claims <@ (SELECT array_agg(filing_id) FROM filings WHERE agency_id=$1 AND $4 IN (filing_id, joined))`, t.Agency.AgencyID, f.ID, t.Now, f.known()); err != nil {
 			return err
 		}
+		if f.Joined != "" { // one ride of a day stops the claim they share
+			lead, err := t.filings("filing_id=$2", f.Joined)
+			if err != nil || len(lead) == 0 {
+				return joinErr(err, fmt.Errorf("claim %s rides on %s, which is gone", f.ID, f.Joined))
+			}
+			lead[0].Status = "needs_person"
+			o, err := t.trip(lead[0].Trip)
+			if err != nil {
+				return err
+			}
+			if err := joinErr(t.saveFiling(lead[0]), o.filingAsk(lead[0], "Compliance stopped trip "+tr.ID+", which is on this claim, at the last gate. "+why), o.save()); err != nil {
+				return err
+			}
+			f.Status = "needs_person"
+			if err := joinErr(t.saveFiling(f), tr.step("compliance", "claim.held", map[string]any{"claim_id": f.ID, "stop": []string{why}})); err != nil {
+				return err
+			}
+			continue
+		}
 		f.Status = "needs_person"
-		if err := joinErr(t.saveFiling(f), tr.step("compliance", "claim.held", map[string]any{"claim_id": f.ID, "stop": []string{why}}), tr.filingAsk(f, "Compliance stopped it at the last gate. "+why)); err != nil {
+		if err := joinErr(t.saveFiling(f), t.follow(f, map[string]*Trip{tr.ID: tr}), tr.step("compliance", "claim.held", map[string]any{"claim_id": f.ID, "stop": []string{why}}), tr.filingAsk(f, "Compliance stopped it at the last gate. "+why)); err != nil {
 			return err
 		}
 	}

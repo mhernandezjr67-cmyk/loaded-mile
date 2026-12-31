@@ -54,6 +54,7 @@ type Truth struct {
 	Payer, Patient  string // what the payer and the patient will do
 	Second          string // what a second payer will do
 	DepositTrouble  string
+	ChartLate       int     // days until the crew hands in the chart
 	CardWay         string  // what stops the first coverage check
 	Said            bool    // the crew wrote the insurance down
 	Holder          *Person // whose policy it is, when the patient is on a parent's
@@ -124,7 +125,11 @@ func policy(r *rand.Rand, oa string) Policy {
 	if oa == oaMedicare {
 		return Policy{OA: oa, Number: medicareNumber(r)}
 	}
-	return Policy{OA: oa, Number: fmt.Sprintf("T%s%08d", oa[4:], r.IntN(100000000))}
+	n := r.IntN(100000000)
+	if oa == oaMedicaid { // nine digits, and the first is 1 to 7
+		return Policy{OA: oa, Number: fmt.Sprintf("%d%08d", 1+n%7, n)}
+	}
+	return Policy{OA: oa, Number: fmt.Sprintf("T%s%08d", oa[4:], n)}
 }
 
 // covers draws who covers a patient. The shares are choices, not statistics.
@@ -274,7 +279,7 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 		// Standing rides: three round trips a week for each dialysis patient.
 		if len(riders) < 3+d/9 {
 			g := &w.Set.Agencies[r.IntN(len(w.Set.Agencies))]
-			c := []Policy{policy(r, pick(r, []string{oaMedicare, oaMedicare, oaUnion}))}
+			c := []Policy{policy(r, pick(r, []string{oaMedicare, oaMedicaid, oaUnion, oaMedicaid}))}
 			who := w.person(r, 50000+len(riders), c[0].OA == oaMedicare)
 			riders = append(riders, rider{g.AgencyID, who, c, place(g, "skilled_nursing"), place(g, "dialysis_center")})
 		}
@@ -295,6 +300,9 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 					PCSDay: signed.Format(time.DateOnly), AuthNo: fmt.Sprintf("UTN%010d", 1000+i), Booked: r.IntN(3) == 0}
 				if leg == 1 {
 					t.From, t.To = x.center, x.home
+					if x.covers[0].OA == oaMedicaid && len(w.Trips)%10 == 5 {
+						t.ChartLate = 25 // the first ride of the day has been billed by then
+					}
 				}
 				add(t)
 				made++
@@ -353,4 +361,14 @@ func (t *Truth) mate() string { return crewID(t.Agency, 2*t.Crew+1) }
 // carried says whether this is a one-way ride with a patient on board.
 func (t *Truth) carried() bool {
 	return !t.Cancelled && (t.Kind == "emergency" || t.Kind == "discharge")
+}
+
+// Owed says whether a payer surely had to pay for this trip in the end: somebody
+// was carried, the insurance is real, and the payer had no lasting objection.
+func (t *Truth) Owed() bool {
+	switch t.Payer {
+	case "necessity_upheld", "not_covered", "ended", "taken_back", "keeps_wrongly", "records":
+		return false
+	}
+	return len(t.Covers) > 0 && t.Clash == 0 && (t.carried() || t.Kind == "dialysis")
 }

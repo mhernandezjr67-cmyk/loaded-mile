@@ -332,6 +332,9 @@ func (tr *Trip) work() (*parts.CoverageQuestion, bool, error) {
 	}
 	if tr.Rec.Chart == nil {
 		tr.wake(t.Now.AddDate(0, 0, daysForChart))
+		if lately, err := t.answeredLately(tr.ID, "no_chart", daysForChart); err != nil || lately {
+			return nil, true, joinErr(err, tr.save()) // the crew has been asked; give them time
+		}
 		return nil, true, joinErr(t.ask(tr.ID, ask{Code: "no_chart", Subject: "chart", Why: "The trip was completed and no finished chart has come.", Actions: []string{"asked_the_crew"}}), tr.save())
 	}
 	if tr.Rec.AskCover { // we died before the answer was saved
@@ -348,7 +351,7 @@ func (tr *Trip) work() (*parts.CoverageQuestion, bool, error) {
 			return nil, false, err
 		}
 	}
-	refused, err := t.filings("trip_id=$2 AND status='refused'", tr.ID)
+	refused, err := t.filings("trip_id=$2 AND status='refused' AND joined=''", tr.ID)
 	if err != nil {
 		return nil, false, err
 	}
@@ -387,7 +390,7 @@ func (tr *Trip) silent() error {
 	t := tr.t
 	// Core asks about a payer that took a claim and never decided it. This is
 	// about a claim nobody ever said they had.
-	list, err := t.filings("trip_id=$2 AND status IN ('sent','received','at_payer') AND answer IS NULL", tr.ID)
+	list, err := t.filings("trip_id=$2 AND status IN ('sent','received','at_payer') AND answer IS NULL AND joined=''", tr.ID)
 	if err != nil {
 		return err
 	}
@@ -412,7 +415,7 @@ func (tr *Trip) silent() error {
 		}
 	}
 	// Core also knows nothing of a claim we sent a later payer again ourselves.
-	if list, err = t.filings("trip_id=$2 AND status='accepted' AND answer IS NULL AND core_claim=filing_id AND attempt>1", tr.ID); err != nil {
+	if list, err = t.filings("trip_id=$2 AND status='accepted' AND answer IS NULL AND core_claim=filing_id AND attempt>1 AND joined=''", tr.ID); err != nil {
 		return err
 	}
 	for _, f := range list {

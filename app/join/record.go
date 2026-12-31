@@ -376,6 +376,13 @@ func (t *Tx) ask(trip string, q ask) error {
 		ON CONFLICT (agency_id, trip_id, code, subject) WHERE closed_at IS NULL DO NOTHING`, newID("ask"), t.Agency.AgencyID, trip, q.Code, q.Subject, q.Why, q.Cents, q.Actions, mustJSON(q.Body), t.Now)
 }
 
+// answeredLately says whether a person answered this kind of question about a trip
+// in the last few days, so that nobody is asked the same thing every morning.
+func (t *Tx) answeredLately(trip, code string, days int) (yes bool, err error) {
+	err = t.QueryRow(t.ctx, "SELECT EXISTS (SELECT 1 FROM asks WHERE agency_id=$1 AND trip_id=$2 AND code=$3 AND closed_by <> 'the program' AND closed_at > $4)", t.Agency.AgencyID, trip, code, t.Now.AddDate(0, 0, -days)).Scan(&yes)
+	return
+}
+
 // closeAsk closes a question that has settled itself.
 func (t *Tx) closeAsk(trip, code string) error {
 	return t.exec("UPDATE asks SET closed_at=$4, closed_by='the program', action='settled itself' WHERE agency_id=$1 AND trip_id=$2 AND code=$3 AND closed_at IS NULL", t.Agency.AgencyID, trip, code, t.Now)

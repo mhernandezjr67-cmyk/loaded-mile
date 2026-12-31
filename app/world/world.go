@@ -48,6 +48,7 @@ type World struct {
 	Letters   map[string]parts.Letter
 	LostFiles int
 	LetGo     int // takebacks a payer dropped for want of other claims
+	WholeDays int // claims that carried more than one ride
 	KeptBack  int // times a payer kept money back from a check for other claims
 
 	mu       sync.Mutex
@@ -67,6 +68,7 @@ type World struct {
 	trace    int
 	token    map[string]string
 	client   *http.Client
+	overdue  []*Truth // charts that somebody forgot
 	next     int
 	lastMail time.Time
 	r        *rand.Rand
@@ -74,6 +76,8 @@ type World struct {
 	seen     map[string]bool
 	held     map[string]int
 	ruled    map[string]bool    // coverage problems a person has settled
+	days     map[string]*day    // what Texas Medicaid has for one patient and day
+	said     map[string]*answer // and what it last answered
 	keeps    map[string][]*kept // money payers will keep back, by payer and agency
 	linked   int
 }
@@ -96,16 +100,17 @@ type Deposit struct {
 }
 
 type claimRef struct {
-	t  *Truth
-	oa string
-	c  claim
+	t   *Truth
+	oa  string
+	c   claim
+	day []part // the rides of a day on one claim
 }
 
 // New makes the world and its season of n trips.
 func New(dir string, seed uint64, n, days int, from time.Time) (*World, error) {
 	w := &World{Seed: seed, Dir: dir, Set: Setup(), Surprises: map[string]int{}, Handled: map[string]int{}, Letters: map[string]parts.Letter{}, byKey: map[string]*Truth{}, byTrip: map[string]*Truth{},
 		byClaim: map[string]claimRef{}, byICN: map[string]*Truth{}, jobs: map[string][]func(){}, answers: map[string][]answer{}, token: map[string]string{}, client: &http.Client{Timeout: 30 * time.Second}, now: from,
-		r: rand.New(rand.NewPCG(seed, 999)), seen: map[string]bool{}, held: map[string]int{}, ruled: map[string]bool{}, keeps: map[string][]*kept{}}
+		r: rand.New(rand.NewPCG(seed, 999)), seen: map[string]bool{}, held: map[string]int{}, ruled: map[string]bool{}, keeps: map[string][]*kept{}, days: map[string]*day{}, said: map[string]*answer{}}
 	for _, d := range []string{"clearinghouse", "mail/clear", "sent", "lists"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -395,6 +400,21 @@ func (w *World) call(ctx context.Context, method, at string, headers map[string]
 func (w *World) crews(ctx context.Context) error {
 	batch := map[string][]json.RawMessage{}
 	shifts := map[string]string{}
+	hand := func(t *Truth) {
+		for _, e := range w.chart(t) {
+			raw, _ := json.Marshal(e)
+			batch[t.lead()] = append(batch[t.lead()], raw)
+		}
+	}
+	rest := []*Truth{}
+	for _, t := range w.overdue {
+		if at(t.Day).AddDate(0, 0, t.ChartLate).Format(time.DateOnly) <= w.today() {
+			hand(t)
+		} else {
+			rest = append(rest, t)
+		}
+	}
+	w.overdue = rest
 	for w.next < len(w.Trips) && w.Trips[w.next].Day <= w.today() {
 		t := w.Trips[w.next]
 		if t.Booked {
@@ -411,11 +431,10 @@ func (w *World) crews(ctx context.Context) error {
 			w.later(4+w.r.IntN(6), func() { w.paper(t, "pcs") })
 		}
 		w.mu.Unlock()
-		if !t.Cancelled {
-			for _, e := range w.chart(t) {
-				raw, _ := json.Marshal(e)
-				batch[t.lead()] = append(batch[t.lead()], raw)
-			}
+		if t.ChartLate > 0 {
+			w.overdue = append(w.overdue, t)
+		} else if !t.Cancelled {
+			hand(t)
 		}
 		w.next++
 	}
@@ -799,6 +818,25 @@ func (w *World) clear() error {
 			c, ok := w.sentClaim(copies, o.ClaimID)
 			if !ok {
 				return fmt.Errorf("the clearinghouse answered about claim %s, and no file has it", o.ClaimID)
+			}
+			whole := []part{}
+			if c.OA == oaMedicaid {
+				for _, x := range rides(c) {
+					if t := w.find(x); t != nil && t.first() == oaMedicaid {
+						whole = append(whole, part{t: t, c: x})
+					}
+				}
+			}
+			if len(whole) > 0 {
+				for _, p := range whole {
+					if o.Status == x12.Rejected {
+						p.t.Refused++
+					}
+				}
+				if o.Status == x12.Accepted && rep.From == x12.FromPayer {
+					w.takeDay(whole, c)
+				}
+				continue
 			}
 			t := w.find(c)
 			if t == nil {

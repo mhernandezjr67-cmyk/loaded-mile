@@ -144,6 +144,9 @@ func Audit(ctx context.Context, dsn, dir string) (*Report, error) {
 	if w.LostFiles > 0 {
 		r.Ways["clearinghouse: lost a claim file"] = w.LostFiles
 	}
+	if w.WholeDays > 0 {
+		r.Ways["Texas Medicaid: claims that carried more than one ride of a day"] = w.WholeDays
+	}
 	if w.KeptBack > 0 {
 		r.Ways["payer: kept money back from a check for other claims, or gave it back"] = w.KeptBack
 	}
@@ -303,6 +306,7 @@ func (a *auditor) money(ctx context.Context) error {
 	}
 	owed, zero, paid, cards, off := []string{}, []string{}, []string{}, []string{}, []string{}
 	var paidSum, cardSum, refunds int64
+	forgone, owing := []string{}, 0 // money nobody got, though nothing was wrong
 	for k, t := range a.truth {
 		b := a.books[k]
 		if b["owed"] != 0 {
@@ -317,6 +321,11 @@ func (a *auditor) money(ctx context.Context) error {
 		}
 		for _, c := range t.PayerPaid {
 			payers += c
+		}
+		if t.Owed() {
+			if owing++; payers <= 0 {
+				forgone = append(forgone, fmt.Sprintf("%s (%s)", k, t.Kind))
+			}
 		}
 		if got := b["payer_cash_due"]; got != payers {
 			paid = append(paid, fmt.Sprintf("%s: payers paid %s, the books say %s", k, dollars(payers), dollars(got)))
@@ -339,6 +348,7 @@ func (a *auditor) money(ctx context.Context) error {
 	a.r.check("Nothing is owed on any closed trip", owed, "every balance is zero")
 	a.r.check("Every trip's entries add up to zero", append(zero, off...), "charge = payers + patients + contract + write-offs + collections, trip by trip")
 	a.r.check("Payer money matches the payers' own records, trip by trip", paid, "%s paid", dollars(paidSum))
+	a.r.check("Every trip a payer surely owed for was paid", forgone, "%d trips", owing)
 	a.r.check("Patient money and refunds match, trip by trip", cards, "%s by card, %s of it put back, %s refunded to payers", dollars(cardSum), dollars(backSum), dollars(refunds))
 
 	// The bank, by agency.
@@ -395,14 +405,14 @@ func (a *auditor) claims(ctx context.Context) error {
 	}
 	ours, bad := map[string]filed{}, []string{}
 	files, files2 := 0, []string{}
-	if err := a.each(ctx, "SELECT filing_id, trip_id, status, frequency, charge_cents FROM app.filings", func(g string, scan func(...any) error) error {
+	if err := a.each(ctx, "SELECT coalesce(nullif(joined,''), filing_id), trip_id, status, frequency, charge_cents FROM app.filings", func(g string, scan func(...any) error) error {
 		var id string
 		var f filed
 		if err := scan(&id, &f.trip, &f.status, &f.freq, &f.cents); err != nil {
 			return err
 		}
 		f.trip = g + "/" + f.trip
-		ours[id] = f
+		ours[id+"|"+f.trip] = f // one number may stand for several rides of a day
 		return nil
 	}); err != nil {
 		return err
@@ -411,7 +421,7 @@ func (a *auditor) claims(ctx context.Context) error {
 	for k, t := range a.truth {
 		for _, c := range t.Taken {
 			taken++
-			f, ok := ours[c.ClaimID]
+			f, ok := ours[c.ClaimID+"|"+k]
 			if !ok || f.trip != k || f.cents != c.Cents || f.freq != c.Frequency {
 				bad = append(bad, fmt.Sprintf("%s: payer %s has claim %s for %s, we have %+v", k, c.OA, c.ClaimID, dollars(c.Cents), f))
 			}

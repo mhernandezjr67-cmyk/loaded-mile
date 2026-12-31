@@ -25,6 +25,7 @@ type GuardAsk struct {
 	SignatureImage string // SHA-256 of the drawing, so a copied one shows
 	Replaces       string // the claim this one corrects
 	Drops          string // an earlier number for this claim, which never went out
+	Stayed         string // why this very claim, cleared before, never left
 	Near           []Neighbour
 	Late           []Late // changes since the crew finished the chart
 	Apart          *Apart // other trips of that day that a person says were different trips
@@ -191,6 +192,9 @@ func (c *Compliance) check(q *GuardAsk) (*compliance.ClaimResult, *compliance.Cl
 	}
 	if q.Drops != "" {
 		in.Dropped = []compliance.ClaimRef{{AgencyID: q.Agency.AgencyID, ClaimID: q.Drops}}
+	}
+	if q.Stayed != "" {
+		in.NeverLeft = []compliance.Stayed{{ClaimRef: compliance.ClaimRef{AgencyID: q.Agency.AgencyID, ClaimID: q.Claim.ClaimID}, Why: q.Stayed}}
 	}
 	out, err := c.book.Check(in)
 	if err != nil {

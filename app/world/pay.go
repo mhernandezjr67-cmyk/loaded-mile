@@ -166,6 +166,7 @@ type answer struct {
 	lines  []answerLine
 	share  int64
 	denied bool
+	day    []part // when the claim carried several rides, what each of them got
 }
 
 type answerLine struct {
@@ -616,7 +617,12 @@ func (w *World) pay() error {
 			w.later(3, func() { w.clearing.Drop(strings.Replace(name, "835_", "835_COPY_", 1), body) }) //nolint:errcheck // a lost copy is no loss
 		}
 		for _, a := range list {
-			a.t.PayerPaid[oa] += a.paid
+			if len(a.day) == 0 {
+				a.t.PayerPaid[oa] += a.paid
+			}
+			for _, p := range a.day {
+				p.t.PayerPaid[oa] += p.paid
+			}
 		}
 		if c.Cents == 0 {
 			continue
@@ -684,7 +690,7 @@ func (w *World) remit(c *Check, list []answer, keeps []*kept) []byte {
 			charge += l.s.Cents
 		}
 		id, member := a.c.ID, a.c.Member
-		if first := c.OA == a.t.first(); first && a.t.Payer == "lost_number" { // nothing in the file settles whose money this is
+		if first := c.OA == a.t.first() && len(a.day) < 2; first && a.t.Payer == "lost_number" { // nothing in the file settles whose money this is
 			id, member = "0", "UNKNOWN"
 		} else if first && a.t.Payer == "own_number" { // it lost our number and still has the right member
 			id = "0"
@@ -767,6 +773,16 @@ func (w *World) letter(r *http.Request) (any, error) {
 			w.Surprises["a payer was asked about a claim it never took"]++
 			break
 		}
+		if len(ref.day) > 0 {
+			t := ref.aboutTrip(l.Text)
+			for _, p := range ref.day {
+				if right := w.price(p.t, p.c, 0).adds(); l.Kind == "appeal" && p.t == t && right > 0 && t.PayerPaid[oaMedicaid] == right {
+					w.Problems = append(w.Problems, fmt.Sprintf("trip %s: a payer that had paid the right price was told it paid %s short", t.TripID, dollars(l.AmountCents)))
+				}
+			}
+			w.letterAboutDay(ref, l.Kind == "appeal")
+			break
+		}
 		t, c := ref.t, ref.c
 		if l.PayerID != "" {
 			c.OA = l.PayerID
@@ -803,6 +819,12 @@ func (w *World) letter(r *http.Request) (any, error) {
 		t := w.byICN[l.PayerClaim]
 		if t == nil {
 			return nil, fmt.Errorf("no claim %s to refund", l.PayerClaim)
+		}
+		for _, r := range w.byClaim { // a refund for one ride of a day names it
+			if len(r.day) > 1 && slices.ContainsFunc(r.day, func(p part) bool { return p.t == t }) {
+				t = r.aboutTrip(l.Text)
+				break
+			}
 		}
 		t.Refunded += l.AmountCents
 	case "bank_question":

@@ -413,6 +413,19 @@ func (tr *Trip) payRecords(in *payments.Input) error {
 func (t *Tx) post(name string, body []byte, put *placement) (string, error) {
 	agency := t.Agency.AgencyID
 	parsed := edi835.Parse(string(body))
+	answered := []string{}
+	for _, tx := range parsed.Transactions {
+		for _, c := range tx.Claims {
+			answered = append(answered, c.ID)
+		}
+	}
+	body, rides, err := t.takeApart(body, answered) // one answer for a whole day becomes one for each ride
+	if err != nil {
+		return "", err
+	}
+	if len(rides) > 0 {
+		parsed = edi835.Parse(string(body))
+	}
 	numbers, traces := []string{}, []string{}
 	theirs, members, days := []string{}, []string{}, []string{} // other ways to know whose an answer is
 	for _, tx := range parsed.Transactions {
@@ -435,7 +448,7 @@ func (t *Tx) post(name string, body []byte, put *placement) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ids, swap := []string{}, []string{}
+	ids, swap := rides, []string{}
 	for rows.Next() {
 		var filing, trip, claim string
 		if err := rows.Scan(&filing, &trip, &claim); err != nil {
@@ -902,12 +915,16 @@ func (tr *Trip) terms(acct *payments.ClaimAccount, out *payments.Output) error {
 				if err != nil {
 					return err
 				}
+				ride, err := tr.whichRide(a.Party)
+				if err != nil {
+					return err
+				}
 				// The refund settles what a new claim to this payer asked for, so nobody waits for its answer.
 				if err := t.exec("UPDATE filings SET status='given_up' WHERE agency_id=$1 AND trip_id=$2 AND payer_id=$3 AND attempt>1 AND core_claim=filing_id AND answer IS NULL AND status IN ('sent','received','at_payer','accepted')", t.Agency.AgencyID, tr.ID, a.Party); err != nil {
 					return err
 				}
 				if err := joinErr(tr.step(a.Person, "refund.approved", map[string]any{"cents": a.AmountCents, "to": p.Name}),
-					t.send("letter", a.ApprovalID, tr.ID, parts.Letter{LetterID: a.ApprovalID, Kind: "refund", AgencyID: t.Agency.AgencyID, NPI: t.Agency.Billing.NPI, PayerID: p.OfficeAllyID, PayerClaim: no, AmountCents: a.AmountCents, Text: a.Why}),
+					t.send("letter", a.ApprovalID, tr.ID, parts.Letter{LetterID: a.ApprovalID, Kind: "refund", AgencyID: t.Agency.AgencyID, NPI: t.Agency.Billing.NPI, PayerID: p.OfficeAllyID, PayerClaim: no, AmountCents: a.AmountCents, Text: a.Why + ride}),
 					tr.extra(a.Party, a.ApprovalID, a.Why, "returned", a.Person, a.Note, a.AmountCents)); err != nil {
 					return err
 				}
@@ -1333,6 +1350,11 @@ func (tr *Trip) mailAppeal(payer, id, letter string, cents int64) error {
 	if err != nil {
 		return err
 	}
+	ride, err := tr.whichRide(payer)
+	if err != nil {
+		return err
+	}
+	letter += ride
 	tr.Rec.Letters, tr.Rec.LetterOn = append(tr.Rec.Letters, id), t.Today
 	tr.wake(tr.t.Now.AddDate(0, 0, daysForAppeal))
 	return joinErr(t.send("letter", id, tr.ID, parts.Letter{LetterID: id, Kind: "appeal", AgencyID: t.Agency.AgencyID, NPI: t.Agency.Billing.NPI, ClaimNumber: last, PayerID: p.OfficeAllyID, PayerClaim: no, AmountCents: cents, Text: letter}),
@@ -1350,12 +1372,21 @@ func (tr *Trip) takeAppeal(q sendAsk, who string) (*sendAnswer, error) {
 	if err != nil {
 		return nil, err
 	}
+	again := false
+	if len(list) == 0 { // it went again since, with another ride of its day, and the letter goes with it
+		if list, err = t.filings("trip_id=$2 AND core_claim=$3 AND filing_id<>core_claim AND status IN ('queued','in_file','sent','received','at_payer','accepted') AND answer IS NULL", tr.ID, q.ClaimID); err != nil {
+			return nil, err
+		}
+		again = true
+	}
 	if len(list) == 0 {
 		return refused("Claim %s is not with a payer.", q.ClaimID), nil
 	}
 	f := list[len(list)-1]
 	var a Answer
-	if len(f.Answer) == 0 || json.Unmarshal(f.Answer, &a) != nil || a.Result != "denied" {
+	if again {
+		a.Result = "denied"
+	} else if len(f.Answer) == 0 || json.Unmarshal(f.Answer, &a) != nil || a.Result != "denied" {
 		return refused("Claim %s was not denied.", q.ClaimID), nil
 	}
 	said, err := tr.answers(f.Payer)

@@ -326,6 +326,7 @@ The example shows two of the findings. The real answer lists them all.
 | `chart_notes` | list | Optional. What the trip record has no field for. See [Chart note](#chart-note) |
 | `replaces` | list | Optional. `agency_id`, `claim_id` and `replaces_claim_id`, when a claim corrects an earlier one |
 | `dropped` | list | Optional. `agency_id` and `claim_id` of claims checked earlier that never went out and never will, such as one made again under a new number. They no longer count as copies, and `send` refuses them. One that was sent is not dropped and still counts |
+| `never_left` | list | Optional. `agency_id`, `claim_id` and `why` of claims that `send` had cleared and that stayed here after all, because no file was made for them. The log keeps both facts, and the claim may be checked and sent as if for the first time. A claim that a payer has decided did leave, so it is not changed |
 | `history` | list | Optional. Claims sent elsewhere, as the claims engine keeps them: `claim_id`, `agency_id`, `trip_id`, `member_id`, `npi`, `date_of_service`, `hcpcs`, `route_modifier`, `total_cents`, `status`. One marked `rejected` never reached the payer, so it does not count |
 
 Output:

@@ -67,9 +67,10 @@ type filing struct {
 	Heard                      int
 	SentOn                     string
 	Answer                     []byte
+	Joined                     string // the filing whose number the payer knows, when that one carries several rides
 }
 
-const filingColumns = `filing_id, trip_id, core_claim, payer_id, cover, attempt, frequency, replaces_payer_no, status, engine_id, refusals, flow, heard, coalesce(sent_on::text,''), answer`
+const filingColumns = `filing_id, trip_id, core_claim, payer_id, cover, attempt, frequency, replaces_payer_no, status, engine_id, refusals, flow, heard, coalesce(sent_on::text,''), answer, joined`
 
 func (t *Tx) filings(where string, args ...any) ([]*filing, error) {
 	rows, err := t.Query(t.ctx, "SELECT "+filingColumns+" FROM filings WHERE agency_id=$1 AND "+where+" ORDER BY trip_id, cover, attempt", append([]any{t.Agency.AgencyID}, args...)...)
@@ -81,7 +82,7 @@ func (t *Tx) filings(where string, args ...any) ([]*filing, error) {
 	for rows.Next() {
 		f := &filing{}
 		var raw []byte
-		if err := rows.Scan(&f.ID, &f.Trip, &f.Core, &f.Payer, &f.Cover, &f.Attempt, &f.Frequency, &f.PayerNo, &f.Status, &f.Engine, &f.Refusals, &raw, &f.Heard, &f.SentOn, &f.Answer); err != nil {
+		if err := rows.Scan(&f.ID, &f.Trip, &f.Core, &f.Payer, &f.Cover, &f.Attempt, &f.Frequency, &f.PayerNo, &f.Status, &f.Engine, &f.Refusals, &raw, &f.Heard, &f.SentOn, &f.Answer, &f.Joined); err != nil {
 			return nil, err
 		}
 		if len(raw) > 0 {
@@ -103,8 +104,8 @@ func (t *Tx) saveFiling(f *filing) error {
 	if f.SentOn != "" {
 		sent = f.SentOn
 	}
-	return t.exec(`UPDATE filings SET status=$3, flow=$4, refusals=$5, sent_on=$6, engine_id=$7, accepted_on = CASE WHEN $3='accepted' THEN coalesce(accepted_on, $8::date) ELSE accepted_on END WHERE agency_id=$1 AND filing_id=$2`,
-		t.Agency.AgencyID, f.ID, f.Status, raw, f.Refusals, sent, f.Engine, t.Today)
+	return t.exec(`UPDATE filings SET status=$3, flow=$4, refusals=$5, sent_on=$6, engine_id=$7, joined=$9, accepted_on = CASE WHEN $3='accepted' THEN coalesce(accepted_on, $8::date) ELSE accepted_on END WHERE agency_id=$1 AND filing_id=$2`,
+		t.Agency.AgencyID, f.ID, f.Status, raw, f.Refusals, sent, f.Engine, t.Today, f.Joined)
 }
 
 // lockTrips loads trips in one order, so two workers never wait for each other in a ring.
@@ -158,6 +159,13 @@ func (a *App) file(ctx context.Context, agency string) (did int, err error) {
 		if err != nil {
 			return err
 		}
+		if list, err = t.wholeDays(list, trips); err != nil || len(list) == 0 {
+			return err // nothing goes yet, or something was put in line again and goes next time
+		}
+		ids = ids[:0]
+		for _, f := range list {
+			ids = append(ids, f.Trip)
+		}
 		if err := t.setCursor("last_file", t.Now.Format(time.RFC3339)); err != nil {
 			return err
 		}
@@ -185,11 +193,23 @@ func (a *App) file(ctx context.Context, agency string) (did int, err error) {
 		if err != nil {
 			return err
 		}
-		res, err := r.Send(t.batch(in, past))
+		b := t.batch(in, past)
+		b.JoinTexasDays = true
+		res, err := r.Send(b)
 		if err != nil {
 			return err
 		}
+		riders := []*filing{}
+		for _, x := range res.Report.Results {
+			if i := slices.IndexFunc(list, func(f *filing) bool { return f.Trip == x.TripID }); x.BilledWith != "" && i >= 0 && byEngine[x.ClaimID] != nil {
+				list[i].Joined = byEngine[x.ClaimID].ID
+				riders = append(riders, list[i])
+			}
+		}
 		for _, f := range list {
+			if f.Joined != "" {
+				continue
+			}
 			tr := trips[f.Trip]
 			rec := r.Store.Claims[f.Engine]
 			if rec == nil || len(rec.Attempts) == 0 || rec.Status == flow.NeedsPerson {
@@ -214,7 +234,23 @@ func (a *App) file(ctx context.Context, agency string) (did int, err error) {
 			}
 			did++
 		}
-		return t.keepFiles(r, box, byEngine)
+		on := map[string][]string{}
+		for _, f := range riders {
+			lead := list[slices.IndexFunc(list, func(x *filing) bool { return x.ID == f.Joined })]
+			if lead.Status != "in_file" { // its question is about the whole claim, so this ride waits with it
+				f.Status = "needs_person"
+				if err := t.saveFiling(f); err != nil {
+					return err
+				}
+				continue
+			}
+			on[lead.ID] = append(on[lead.ID], f.ID)
+			if err := t.ride(f, lead, trips[f.Trip]); err != nil {
+				return err
+			}
+			did++
+		}
+		return t.keepFiles(r, box, byEngine, on)
 	})
 	return
 }
@@ -222,7 +258,7 @@ func (a *App) file(ctx context.Context, agency string) (did int, err error) {
 // keepFiles saves the files the flow wrote, with the numbers payers will see.
 // The claims part numbers a claim by trip and payer, core gives each claim a new
 // number, and payments keeps one number for the whole trip. Payers see core's.
-func (t *Tx) keepFiles(r *flow.Runner, box *capture, byEngine map[string]*filing) error {
+func (t *Tx) keepFiles(r *flow.Runner, box *capture, byEngine map[string]*filing, riders map[string][]string) error {
 	for name, body := range box.put {
 		sheet := r.Store.Files[name]
 		if sheet == nil {
@@ -255,6 +291,9 @@ func (t *Tx) keepFiles(r *flow.Runner, box *capture, byEngine map[string]*filing
 			if len(bad) > 0 {
 				return fmt.Errorf("claim %s would be refused: %+v", claims[i], bad[0])
 			}
+		}
+		for _, id := range slices.Clone(claims) {
+			claims = append(claims, riders[id]...)
 		}
 		var control int64
 		if _, err := fmt.Sscan(strings.TrimLeft(sheet.Control, "0"), &control); err != nil {
@@ -720,6 +759,9 @@ func (t *Tx) reply(name string, body []byte) (string, error) {
 	// a correction. Everyone else in the file is judged now.
 	easy := []*filing{}
 	for _, f := range all {
+		if f.Joined != "" {
+			continue // it follows the claim it rides on
+		}
 		if !no[f.ID] || !slices.Contains([]string{"sent", "received", "at_payer", "in_file"}, f.Status) {
 			if f.Status == "refused" && no[f.ID] {
 				f.Refusals = append(f.Refusals, name)
@@ -734,7 +776,7 @@ func (t *Tx) reply(name string, body []byte) (string, error) {
 		f.Status, f.Refusals = "refused", append(f.Refusals, name)
 		tr := trips[f.Trip]
 		tr.wake(t.Now)
-		if err := joinErr(t.saveFiling(f), tr.step("the payer's front door", "claim.refused", map[string]any{"claim_id": f.ID, "reply": name}), tr.save()); err != nil {
+		if err := joinErr(t.saveFiling(f), tr.step("the payer's front door", "claim.refused", map[string]any{"claim_id": f.ID, "reply": name}), tr.save(), t.follow(f, trips)); err != nil {
 			return "", err
 		}
 	}
@@ -794,9 +836,12 @@ func (t *Tx) judge(list []*filing, trips map[string]*Trip, replies map[string][]
 	for n, body := range replies {
 		box.replies[n] = []byte(old.Replace(string(body)))
 	}
-	before := map[string]string{}
+	before, riders := map[string]string{}, map[string][]string{}
 	for id, f := range byEngine {
 		before[id] = f.Status
+		if riders[f.ID], err = rowsOf[string](t, "SELECT filing_id FROM filings WHERE agency_id=$1 AND joined=$2", t.Agency.AgencyID, f.ID); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := r.Poll(b); err != nil {
 		return nil, err
@@ -812,17 +857,13 @@ func (t *Tx) judge(list []*filing, trips map[string]*Trip, replies map[string][]
 		if box.put[last.FileName] != nil {
 			status = "in_file"
 			f.Refusals = []string{}
-			x, err := tr.facts()
-			if err != nil {
-				return nil, err
-			}
-			if held, err := tr.guard(x, last.Claim, f.ID, f.ID); err != nil {
+			if held, err := t.guardAll(f, tr, last.Claim, trips); err != nil {
 				return nil, err
 			} else if held != "" {
 				// Nothing leaves. The claim is made again after a person fixed the record.
 				delete(box.put, last.FileName)
 				f.Status = "needs_person"
-				if err := joinErr(t.saveFiling(f), tr.filingAsk(f, "The payer's record would correct the claim, and compliance objects: "+held), tr.save()); err != nil {
+				if err := joinErr(t.saveFiling(f), tr.filingAsk(f, "The payer's record would correct the claim, and compliance objects: "+held), tr.save(), t.follow(f, trips)); err != nil {
 					return nil, err
 				}
 				continue
@@ -832,13 +873,13 @@ func (t *Tx) judge(list []*filing, trips map[string]*Trip, replies map[string][]
 			}
 		}
 		if status == before[id] && b == nil {
-			if err := t.saveFiling(f); err != nil {
+			if err := joinErr(t.saveFiling(f), t.follow(f, trips)); err != nil {
 				return nil, err
 			}
 			continue
 		}
 		f.Status = status
-		if err := t.saveFiling(f); err != nil {
+		if err := joinErr(t.saveFiling(f), t.follow(f, trips)); err != nil {
 			return nil, err
 		}
 		if status == "needs_person" {
@@ -858,7 +899,7 @@ func (t *Tx) judge(list []*filing, trips map[string]*Trip, replies map[string][]
 			return nil, err
 		}
 	}
-	return r, t.keepFiles(r, box, byEngine)
+	return r, t.keepFiles(r, box, byEngine, riders)
 }
 
 // refile works one refused claim with fresh records: the claims flow either
@@ -872,9 +913,34 @@ func (tr *Trip) refile(f *filing) error {
 	if err := tr.adjudicate(&x.Trip, f.Cover); err != nil {
 		return err
 	}
-	past, err := t.history([]string{tr.Person}, []string{tr.ID})
+	skip, err := tr.apartFrom(f.Payer)
 	if err != nil {
 		return err
+	}
+	past, err := t.history([]string{tr.Person}, skip)
+	if err != nil {
+		return err
+	}
+	trips, in := map[string]*Trip{tr.ID: tr}, []engine.Trip{x.Trip}
+	riders, err := t.filings("joined=$2 AND status NOT IN ('answered','replaced','given_up')", f.ID)
+	if err != nil {
+		return err
+	}
+	for _, o := range riders { // the payer's record about the patient counts for every ride on the claim
+		other, err := t.trip(o.Trip)
+		if err != nil {
+			return err
+		}
+		trips[o.Trip] = other
+		other.Rec.Coverage = sameCard(tr.Rec.Coverage, other.Rec.Coverage)
+		y, err := other.facts()
+		if err != nil {
+			return err
+		}
+		if err := joinErr(other.adjudicate(&y.Trip, o.Cover), other.save()); err != nil {
+			return err
+		}
+		in = append(in, y.Trip)
 	}
 	replies := map[string][]byte{}
 	for _, n := range f.Refusals {
@@ -885,6 +951,8 @@ func (tr *Trip) refile(f *filing) error {
 			replies[n] = body
 		}
 	}
-	_, err = t.judge([]*filing{f}, map[string]*Trip{tr.ID: tr}, replies, t.batch([]engine.Trip{x.Trip}, past))
+	b := t.batch(in, past)
+	b.JoinTexasDays = true
+	_, err = t.judge([]*filing{f}, trips, replies, b)
 	return err
 }

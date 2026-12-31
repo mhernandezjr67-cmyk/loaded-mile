@@ -382,3 +382,32 @@ func TestAClaimMadeAgainUnderAnotherNumber(t *testing.T) {
 		t.Errorf("the first number came back to life: %v", r.Decision)
 	}
 }
+
+// The gate said yes, and then no file was made. The claim must be able to go
+// later, and the log must keep what happened.
+func TestAClaimThatNeverLeft(t *testing.T) {
+	b := staffed(t)
+	i := sample.Emergency("1")
+	check(t, b, i)
+	send(t, b, i)
+	finding(t, check(t, b, i)["C-1"], "duplicate", "stop", "already sent")
+	in := sample.Input(i)
+	in.NeverLeft = []engine.Stayed{{ClaimRef: ref("C-1")}}
+	if _, err := b.Check(in); err == nil {
+		t.Error("a claim came back without a reason")
+	}
+	in.NeverLeft[0].Why = "The claims rules held it before the file was made"
+	if r := must[engine.CheckOut](t)(b.Check(in)).Results[0]; r.Decision != "clear" {
+		t.Fatalf("it never left, so it may go: %v", bad(r.Findings))
+	}
+	if got := must[engine.ClaimShowOut](t)(b.ClaimShow(ref("C-1"))); got.SentOn != "" {
+		t.Errorf("still marked as sent on %s", got.SentOn)
+	}
+	send(t, b, i)
+	if _, err := b.Finish(engine.FinishIn{Claims: []engine.FinishClaim{{ClaimRef: ref("C-1"), FinishedDate: in.AsOf, Outcome: "paid", PaidCents: 100}}}); err != nil {
+		t.Fatal(err)
+	}
+	if r := must[engine.CheckOut](t)(b.Check(in)).Results[0]; r.Decision != "stop" {
+		t.Errorf("a payer decided this claim, so it did leave: %v", r.Decision)
+	}
+}

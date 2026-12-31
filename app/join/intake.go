@@ -411,7 +411,14 @@ func (tr *Trip) look(f *Facts) (why string, twins bool, err error) {
 	t, r := tr.t, &tr.Rec
 	r.SelfPay = len(f.Payers) == 0
 	if !r.SelfPay {
-		past, err := t.history([]string{tr.Person}, []string{tr.ID})
+		skip := []string{tr.ID}
+		if len(f.Payers) == 1 && f.Payers[0].Kind == engine.TexasMedicaid {
+			var err error
+			if skip, err = tr.apartFrom(t.Agency.PayerByOA(f.Payers[0].OfficeAllyID).PayerID); err != nil {
+				return "", false, err
+			}
+		}
+		past, err := t.history([]string{tr.Person}, skip)
 		if err != nil {
 			return "", false, err
 		}

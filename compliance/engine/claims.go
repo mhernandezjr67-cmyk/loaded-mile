@@ -46,6 +46,9 @@ type CheckIn struct {
 	// Dropped are claims checked earlier that never went out and never will, such as
 	// one that was made again under another number.
 	Dropped []ClaimRef `json:"dropped,omitempty"`
+	// NeverLeft are claims that passed the last gate and then stayed here after all,
+	// because the file for them was never made. They may be checked again.
+	NeverLeft []Stayed `json:"never_left,omitempty"`
 }
 
 type CheckOut struct {
@@ -125,6 +128,12 @@ type Finished struct {
 	PaidCents int64  `json:"paid_cents"`
 }
 
+// Stayed is a claim that was cleared to go and did not.
+type Stayed struct {
+	ClaimRef
+	Why string `json:"why"`
+}
+
 func init() {
 	readers["claim_checked"] = reads(func(b *Book, _ Entry, c *ClaimState) { b.s.putClaim(c) })
 	readers["old_claim_loaded"] = readers["claim_checked"]
@@ -139,6 +148,13 @@ func init() {
 		On Date `json:"on"`
 	}) {
 		b.s.claims[claimKey{e.AgencyID, e.ClaimID}].Dropped = v.On
+	})
+	readers["claim_never_left"] = reads(func(b *Book, e Entry, v *struct {
+		On  Date   `json:"on"`
+		Why string `json:"why"`
+	}) {
+		c := b.s.claims[claimKey{e.AgencyID, e.ClaimID}]
+		c.SentOn, c.sentFile, c.sentFacts = "", "", Facts{}
 	})
 	readers["claim_finished"] = reads(func(b *Book, e Entry, f *Finished) { b.s.claims[claimKey{e.AgencyID, e.ClaimID}].Finished = f })
 }
@@ -365,6 +381,11 @@ func (b *Book) Check(in CheckIn) (CheckOut, error) {
 		if err != nil {
 			return CheckOut{}, err
 		}
+		for _, r := range in.NeverLeft {
+			if blank(r.Why) {
+				return CheckOut{}, fmt.Errorf("claim %s: say why it never left", r.ClaimID)
+			}
+		}
 		asOf := b.day(in.AsOf)
 		for _, r := range in.Dropped {
 			c := b.s.claims[claimKey{r.AgencyID, r.ClaimID}]
@@ -374,6 +395,16 @@ func (b *Book) Check(in CheckIn) (CheckOut, error) {
 			b.write(software, "claim_dropped", ids{agency: c.AgencyID, trip: c.TripID, claim: c.ClaimID}, struct {
 				On Date `json:"on"`
 			}{asOf})
+		}
+		for _, r := range in.NeverLeft {
+			c := b.s.claims[claimKey{r.AgencyID, r.ClaimID}]
+			if c == nil || c.SentOn == "" || c.Loaded || c.Finished != nil {
+				continue // told twice, or a payer has decided it, so it did leave
+			}
+			b.write(software, "claim_never_left", ids{agency: c.AgencyID, trip: c.TripID, claim: c.ClaimID}, struct {
+				On  Date   `json:"on"`
+				Why string `json:"why"`
+			}{asOf, r.Why})
 		}
 		out := CheckOut{AsOf: asOf, Results: []ClaimResult{}}
 		batch, before := map[string][]*ClaimState{}, map[*ClaimState]bool{}

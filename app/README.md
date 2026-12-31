@@ -133,6 +133,13 @@ At the end the audit reads the tables with plain SQL and compares them, trip by 
 2. A claim file has a number and is saved whole before it leaves. After an unclear upload, or three days without any reply, the program sends the same file with the same number, which the clearinghouse refuses if it had the first. After five tries a person is asked. The pretend one does this. **Confirm that a real one does.** If not, set `RepeatsRefused` to false and a person is asked instead.
 3. A second claim to a payer needs an answer to the first, and compliance has a person confirm it.
 
+**Two rides in one day, Texas Medicaid.** It wants every ride of a patient's day on one claim, and denies a second claim for the same day. Dialysis there and back is the usual case.
+
+- A claim waits up to 10 days while another ride of that day is still being charted or prepared. Then they leave as one claim.
+- A ride that turns up later waits until the first claim is decided. Then the whole day goes again as a replacement. Compliance has a person confirm it.
+- `core`, `compliance`, `payments` and the books still see one claim for each trip. The payer's answer is split by line before anything reads it. An answer that cannot be split without guessing goes to a person whole.
+- Letters about such a claim name the number the payer has seen and the ride they are about.
+
 **Never bill the wrong person.** Core cannot bill a patient while an insurance we know of has not been asked, while our newest search still shows active coverage, or when the payer's code says the patient does not owe it (group CO). A person gets it instead.
 
 **Never post twice.** A payment line is known by payer, trace number and line. Every entry in the books names the one event behind it, and the database refuses a second. Entries cannot be changed, and each set must add up to zero.
