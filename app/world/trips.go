@@ -46,6 +46,7 @@ type Truth struct {
 	Dx, Call        string
 	Leg             int
 	Crew, Slot      int  // which ambulance, and which hour of the day
+	Clash           int  // N of another trip charted with the same crew at the same time: the two may not both be billed
 	NoMiles         bool // the crew forgot the miles
 	Paper           string
 	PCSDay, AuthNo  string
@@ -184,6 +185,12 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 	}
 	busy := map[string]map[int]bool{} // each ambulance takes one trip an hour
 	seat := func(t *Truth) {
+		if n := len(w.Trips); n > 0 && r.IntN(150) == 0 {
+			if o := w.Trips[n-1]; o.Agency == t.Agency && o.Day == t.Day && o.Clash == 0 && o.carried() && t.carried() && len(o.Covers) > 0 && len(t.Covers) > 0 {
+				t.Slot, t.Crew, t.Clash, o.Clash = o.Slot, o.Crew, o.N, len(w.Trips)+1
+				return
+			}
+		}
 		k := t.Agency + t.Day
 		if busy[k] == nil {
 			busy[k] = map[int]bool{}
@@ -318,3 +325,8 @@ func at(day string) time.Time { d, _ := time.Parse(time.DateOnly, day); return d
 
 func (t *Truth) lead() string { return crewID(t.Agency, 2*t.Crew) }
 func (t *Truth) mate() string { return crewID(t.Agency, 2*t.Crew+1) }
+
+// carried says whether this is a one-way ride with a patient on board.
+func (t *Truth) carried() bool {
+	return !t.Cancelled && (t.Kind == "emergency" || t.Kind == "discharge")
+}

@@ -291,6 +291,12 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return who, &reply{Action: action, Words: words}, nil
 	}
 	mile := func() string { return fmt.Sprintf("%d.%d", t.Miles/10, t.Miles%10) }
+	if t != nil && t.Clash > 0 && (k.Code == "claim_stopped" || k.Code == "claim_rejected") { // the crew cannot say which chart is true
+		if k.From == "core" {
+			return say("approver", "close", "Two charts show the same crew at the same time. We cannot bill this.")
+		}
+		return say("approver", "give_up", "Two charts show the same crew at the same time. We cannot bill this.")
+	}
 	switch k.From + " " + k.Code {
 	case "core denied":
 		if strings.Contains(k.Why, "A letter is ready") && t.appeals == 0 {

@@ -461,6 +461,18 @@ func (a *auditor) compliance(context.Context) error {
 			}
 		}
 	}
+	clash := 0
+	for k, t := range a.truth {
+		if t.Clash > 0 {
+			clash++
+			if o := a.w.Trips[t.Clash-1]; len(t.Taken) > 0 && len(o.Taken) > 0 {
+				bad = append(bad, k+" and "+o.TripID+" were both billed, and their charts have the same crew at the same time")
+			}
+		}
+	}
+	if clash > 0 {
+		a.r.Ways["charts: same crew at the same time"] = clash
+	}
 	a.r.check("Compliance passed every claim before a payer got it, and its log is unbroken", bad, "%d log lines, %d claims passed", v.Entries, len(sent))
 	return nil
 }
