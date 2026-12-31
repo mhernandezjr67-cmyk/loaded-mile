@@ -646,6 +646,7 @@ type Summary struct {
 	Counts      map[string]int `json:"counts"`
 	NeedsPerson []Waiting      `json:"needs_person"`
 	NoAnswerYet []Waiting      `json:"no_answer_yet"`
+	Alike       []Refusal      `json:"refused_alike,omitempty"` // of those that need a person, groups with one cause
 }
 
 // Waiting is one claim that needs somebody.
@@ -683,6 +684,7 @@ func (r *Runner) Summary() *Summary {
 			}
 		}
 	}
+	s.Alike = r.refusals(ids)
 	// The least time first, and then the most money.
 	for _, l := range [][]Waiting{s.NeedsPerson, s.NoAnswerYet} {
 		sort.SliceStable(l, func(i, j int) bool {

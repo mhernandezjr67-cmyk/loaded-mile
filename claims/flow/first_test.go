@@ -106,3 +106,54 @@ func TestASilentPayer(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 }
+
+// A payer that took claims and now refuses every one gets one a day.
+func TestAPayerThatStopsTakingClaims(t *testing.T) {
+	w := start(t)
+	w.FirstClaims = 2
+	b := many(16)
+	all := b.Trips
+	b.Trips = all[:4]
+	w.send(b)
+	w.poll(b)
+	w.send(b)
+	w.poll(b)
+	if w.Summary().Counts[PayerTook] != 4 {
+		t.Fatal(w.Summary().Counts)
+	}
+	day := func(n int) (sent int, back []HeldBack) {
+		w.clock = w.clock.Add(24 * time.Hour)
+		b.Trips = all[:n]
+		res := w.send(b)
+		for _, f := range res.Files {
+			sent += len(f.Claims)
+		}
+		w.poll(b)
+		return sent, res.HeldBack
+	}
+	b.Trips = all
+	for _, r := range b.Check().Results {
+		w.house.Refuse[r.ClaimID] = &pretend.Refusal{By: "payer", Status: "A3:24:85", Times: 1}
+	}
+	if n, back := day(9); n != 5 || len(back) != 0 { // nobody knows yet
+		t.Fatal(n, back)
+	}
+	if n, back := day(16); n != 1 || back[0].Claims != 6 || !strings.Contains(back[0].Why, "has refused the last 5") {
+		t.Fatal(n, back)
+	}
+	if n, _ := day(16); n != 1 {
+		t.Error(n)
+	}
+	// Somebody renews the enrollment and sends the refused ones again.
+	w.house.Refuse = map[string]*pretend.Refusal{}
+	if _, err := w.ReleaseAlike(b, w.Summary().Alike[0].Example); err != nil {
+		t.Fatal(err)
+	}
+	w.poll(b)
+	if n, back := day(16); n != 5 || len(back) != 0 {
+		t.Error(n, back)
+	}
+	if s := w.Summary(); s.Counts[PayerTook] != 16 {
+		t.Errorf("%+v", s.Counts)
+	}
+}

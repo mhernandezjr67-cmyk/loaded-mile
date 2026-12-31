@@ -172,7 +172,7 @@ func TestReadmeIsComplete(t *testing.T) {
 			walk(f.Type)
 		}
 	}
-	for _, v := range []any{engine.Batch{}, engine.Report{}, x12.Reply{}, x12.Output{}, flow.State{}, flow.SendResult{}, flow.PollResult{}, flow.FileResult{}, flow.CorrectResult{}, flow.ReopenResult{}, flow.Proof{}, desk.Page{}, desk.Detail{}, desk.Effect{}, Settings{}, Printed{}, paper.Office{}, paper.Form{}, oa.Trial{}} {
+	for _, v := range []any{engine.Batch{}, engine.Report{}, x12.Reply{}, x12.Output{}, flow.State{}, flow.SendResult{}, flow.PollResult{}, flow.FileResult{}, flow.CorrectResult{}, flow.ReopenResult{}, flow.Proof{}, flow.Summary{}, desk.Page{}, desk.Detail{}, desk.Effect{}, Settings{}, Printed{}, paper.Office{}, paper.Form{}, oa.Trial{}} {
 		walk(reflect.TypeOf(v))
 	}
 	for _, s := range engine.AllSources() {

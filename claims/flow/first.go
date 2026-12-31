@@ -2,6 +2,7 @@ package flow
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -41,7 +42,20 @@ func laneOf(c *engine.Claim) lane {
 type standing struct {
 	out, refused int
 	proven       bool
+	broken       bool      // it took claims before, and now it refuses every one
+	last         time.Time // when the newest claim went
+	heard        []heard
 }
+
+type heard struct {
+	at time.Time
+	ok bool
+}
+
+// inARow is how many refusals in a row, with nothing accepted in between, mean that
+// something is wrong with more than one claim. A payer that takes claims refuses one
+// in twenty or so, and hardly ever five in a row.
+const inARow = 5
 
 func (r *Runner) standings() map[lane]*standing {
 	all := map[lane]*standing{}
@@ -67,13 +81,23 @@ func (r *Runner) standings() map[lane]*standing {
 			switch {
 			case refused:
 				s.refused++
+				s.heard = append(s.heard, heard{at, false})
 			case payer, house && err == nil && r.now().Sub(at) > silentPayer:
 				s.proven = true
+				s.heard = append(s.heard, heard{at, true})
+			}
+			if at.After(s.last) {
+				s.last = at
 			}
 			if a == rec.last() { // a claim that goes again is still one claim
 				s.out++
 			}
 		}
+	}
+	for _, s := range all {
+		sort.SliceStable(s.heard, func(i, j int) bool { return s.heard[i].at.After(s.heard[j].at) })
+		newest := s.heard[:min(len(s.heard), inARow)]
+		s.broken = s.proven && len(newest) == inARow && !slices.ContainsFunc(newest, func(h heard) bool { return h.ok })
 	}
 	return all
 }
@@ -98,7 +122,13 @@ func (r *Runner) firstOnes(ready []outgoing) (now []outgoing, back []HeldBack) {
 			all[k] = s
 		}
 		late := c.FilingDeadline != "" && engine.Days(today, c.FilingDeadline) <= lastDays
-		if r.Store.Claims[c.ClaimID] != nil || s.proven || late || s.out < r.FirstClaims {
+		room := s.proven || s.out < r.FirstClaims
+		if s.broken { // one a day finds out whether it is over
+			if room = r.now().Sub(s.last) >= 24*time.Hour; room {
+				s.last = r.now()
+			}
+		}
+		if r.Store.Claims[c.ClaimID] != nil || late || room {
 			if r.Store.Claims[c.ClaimID] == nil {
 				s.out++
 			}
@@ -107,7 +137,9 @@ func (r *Runner) firstOnes(ready []outgoing) (now []outgoing, back []HeldBack) {
 		}
 		if waiting[k] == nil {
 			why := fmt.Sprintf("The first %d claims to %s have no answer yet. The rest go once it has accepted one.", s.out, c.Payer.Name)
-			if s.refused > 0 {
+			if s.broken {
+				why = fmt.Sprintf("%s took claims before, and has refused the last %d. Find out what they have in common. One claim a day goes until it accepts one.", c.Payer.Name, inARow)
+			} else if s.refused > 0 {
 				why = fmt.Sprintf("Claims to %s came back refused (%d so far), and none was accepted. Find out what they have in common before the rest goes.", c.Payer.Name, s.refused)
 			}
 			waiting[k] = &HeldBack{k.agency, k.payer, c.Payer.Name, 0, why}

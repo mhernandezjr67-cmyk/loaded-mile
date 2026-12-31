@@ -43,6 +43,8 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
                                                         send a stopped claim again
   claims release -in batch.json -settings s.json -file NAME -not-received
                                                         send a whole file again that never arrived
+  claims release -in batch.json -settings s.json -claim ID -alike
+                                                        send again every claim that the payer refused for the same reason
   claims correct -in batch.json -settings s.json -corrected c.json -approved-by NAME
                                                         send claims that payments corrected after a denial
   claims reopen  -in batch.json -settings s.json -corrected c.json -approved-by NAME -out DIR [-office office.json] [-again]
@@ -101,7 +103,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	answers, addr := fs.String("answers", "", ""), fs.String("addr", "127.0.0.1:8795", "")
 	number, sendBy := fs.String("payer-number", "", ""), fs.String("send-by", "", "")
 	office, align := fs.String("office", "", ""), fs.Bool("align", false, "")
-	again := fs.Bool("again", false, "")
+	again, alike := fs.Bool("again", false, ""), fs.Bool("alike", false, "")
 	notReceived, port := fs.Bool("not-received", false, ""), fs.Int("port", 2222, "")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
 		return fmt.Errorf("could not understand the options for %q. Run \"claims help\"", args[0])
@@ -325,6 +327,9 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			}
 			return show(q)
 		}
+		if *alike && (args[0] != "release" || *file != "" || *notReceived || *claim == "") {
+			return fmt.Errorf("-alike goes with release and -claim, and with neither -file nor -not-received")
+		}
 		if args[0] == "release" && *file != "" && (!*notReceived || *claim != "") {
 			return fmt.Errorf("-file goes with -not-received, and not with -claim")
 		}
@@ -360,6 +365,13 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			if *file != "" {
 				var fr *flow.FileResult
 				if fr, err = r.ReleaseFile(b, *file); fr != nil {
+					res = fr
+				}
+				break
+			}
+			if *alike {
+				var fr *flow.FileResult
+				if fr, err = r.ReleaseAlike(b, *claim); fr != nil {
 					res = fr
 				}
 				break

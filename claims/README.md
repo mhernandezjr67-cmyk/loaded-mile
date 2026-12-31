@@ -38,6 +38,7 @@ Every command but `explain` prints JSON. Errors go to standard error, and the ex
 | `poll -in batch.json -settings s.json` | Reads replies, corrects, resends | Batch, Settings | [Poll result](#poll-result) |
 | `release -in batch.json -settings s.json -claim ID` | Sends a stopped claim again after a person fixed it. Add `-not-received` when Office Ally says the file never came | Batch, Settings | Send result |
 | `release -in batch.json -settings s.json -file NAME -not-received` | Sends every claim of a file again after Office Ally said the file never came. It refuses if any reply shows that it did arrive, or if the file is less than a day old | Batch, Settings | [File sent again](#file-sent-again) |
+| `release -in batch.json -settings s.json -claim ID -alike` | Sends this refused claim again, and with it every other claim of the agency that the payer refused with the same codes, such as after an enrollment was renewed. Release one alone first to see that the cause is gone | Batch, Settings | [File sent again](#file-sent-again) |
 | `correct -in batch.json -settings s.json -corrected c.json -approved-by NAME` | Sends claims that `payments` corrected after a denial | Batch, Settings, [Corrected claims](#corrected-claims) | [Correct result](#correct-result) |
 | `reopen -in batch.json -settings s.json -corrected c.json -approved-by NAME -out DIR` | Writes a request to Medicare to [reopen a claim](#a-mistake-on-a-claim-medicare-has-decided) for each correction. `-office` adds the phone number, `-again` writes one a second time. It sends nothing | Batch, Settings, [Corrected claims](#corrected-claims) | [Requests](#requests-to-reopen) |
 | `add-trips -in batch.json -settings s.json -claim ID -payer-number NO -approved-by NAME` | Sends a Texas Medicaid claim again with the trips of that day that were found later. `-send-by` gives the payer's last day | Batch, Settings | [Correct result](#correct-result) |
@@ -408,7 +409,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 | Field | Type | Meaning |
 |---|---|---|
 | `state_file` | text | Where the engine remembers what it sent |
-| `first_claims` | whole number | How many claims of an agency go to a payer before it has accepted one. 5 is a good start, and 0 sends everything at once. A mistake in the setup then comes back on five claims and not on all of them. The rest wait under `held_back`. Claims that must be filed within 14 days do not wait. A payer that says nothing for 5 days after Office Ally took a claim counts as content. Claims sent as a test do not count for real ones |
+| `first_claims` | whole number | How many claims of an agency go to a payer before it has accepted one. 5 is a good start, and 0 sends everything at once. A mistake in the setup then comes back on five claims and not on all of them. The rest wait under `held_back`. When a payer that took claims refuses five in a row, new ones wait too, and one a day goes to see whether it is over. Claims that must be filed within 14 days do not wait. A payer that says nothing for 5 days after Office Ally took a claim counts as content. Claims sent as a test do not count for real ones |
 | `sender` | object | `submitter_id` (2 to 15 capitals or digits), `submitter_name`, `contact_name`, `contact_phone` |
 | `connector` | object | The rest of this table |
 | `host`, `port`, `username`, `inbound`, `outbound` |  | The SFTP server |
@@ -577,7 +578,7 @@ A send result, plus:
 | `replies` | list | New replies, as above |
 | `problems` | list of text | Files that could not be read or matched |
 | `resent` | list | Corrected files sent |
-| `summary` | object | `counts` by status, then `needs_person` and `no_answer_yet`. Each entry has `agency_id`, `trip_id`, `claim_id`, `reason`, `sources`, `file_by` and `charge_cents`. Those with no more than 14 days left to file (`hurry`) come first, then the largest charges. A claim is listed as silent after 24 hours |
+| `summary` | object | `counts` by status, then `needs_person` and `no_answer_yet`. Each entry has `agency_id`, `trip_id`, `claim_id`, `reason`, `sources`, `file_by` and `charge_cents`. Those with no more than 14 days left to file (`hurry`) come first, then the largest charges. A claim is listed as silent after 24 hours. `refused_alike` groups the refused ones that need a person: `agency_id`, `office_ally_payer_id`, `payer_name`, `codes`, `claims` (how many, two or more), `example_claim_id` and `reason`. One cause, such as an enrollment that ran out, can stop hundreds |
 
 ### State file
 
