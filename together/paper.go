@@ -39,6 +39,7 @@ type typist struct {
 	Lost   []string            `json:"could_not_be_entered"`
 	bank   map[string][]string // checks not yet on a slip, by agency
 	empty  map[string]string   // notices without money, by the number the payer gave them
+	leave  bool                // only start the notices, and let whoever looks around finish them
 }
 
 type paperWhy struct {
@@ -172,6 +173,9 @@ func (r *Run) mail(ctx context.Context) error {
 			if err != nil {
 				return fmt.Errorf("typing in %s: %w", name, err)
 			}
+			if file == "" && stop == nil { // it lies on the desk, for looking around
+				continue
+			}
 			if stop != nil { // nobody can enter it, so the file goes the usual way, as held money
 				if no := (*unclear)(nil); errors.As(stop, &no) && no.nobody {
 					r.Paper.Alike++
@@ -259,6 +263,9 @@ func (p *typist) enter(r *Run, agency string, x *edi835.Transaction) (string, []
 		if x.Payment == 0 {
 			p.empty[agency+x.Trace] = n.Notice.ID
 		}
+	}
+	if p.leave {
+		return "", nil, nil
 	}
 	if n.Notice.Status == "draft" {
 		w := n.Notice

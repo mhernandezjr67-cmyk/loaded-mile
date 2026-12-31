@@ -132,8 +132,9 @@ type Run struct {
 	World       *world.World
 	Schedule    *scheduler
 	Paper       *typist
-	App         string // app itself; the made-up season comes by hide
-	Dispatch    string // and dispatch itself; the season comes by the scheduler
+	booked      map[string]bool // plans with a ride of the next days, for looking around
+	App         string          // app itself; the made-up season comes by hide
+	Dispatch    string          // and dispatch itself; the season comes by the scheduler
 	DB          *pg.Server
 	DSN         map[string]string // by part
 	Parts       map[string]*part
@@ -397,7 +398,7 @@ func oneNumber(w *world.World) {
 
 // Start builds every part, connects them, and waits until all of them answer.
 func Start(ctx context.Context, p Plan) (r *Run, err error) {
-	r = &Run{Plan: p, DSN: map[string]string{}, Parts: map[string]*part{}, Desk: map[string]int{}, Calls: map[string]int{}}
+	r = &Run{Plan: p, booked: map[string]bool{}, DSN: map[string]string{}, Parts: map[string]*part{}, Desk: map[string]int{}, Calls: map[string]int{}}
 	if r.Dir, err = filepath.Abs(p.Dir); err != nil {
 		return r, err
 	}
@@ -680,6 +681,7 @@ func (r *Run) Season(ctx context.Context) error {
 			return fmt.Errorf("%s: the mail: %w", day.Format(time.DateOnly), err)
 		}
 		r.Papers.leave = r.Stop > 0 && n >= r.Stop-3
+		r.Paper.leave = r.Stop > 0 && n >= r.Stop-8
 		if err := r.Papers.day(ctx, day.Format(time.DateOnly)); err != nil {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 		}

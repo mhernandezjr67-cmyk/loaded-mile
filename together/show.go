@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"html/template"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -113,6 +116,11 @@ func (r *Run) screens(ctx context.Context) ([]screen, error) {
 		p.Letter, p.Born = c, usDate(born)
 	}
 	list = append(list, screen{Name: "The rounds", What: "What the licenses, the codes, Texas law and Medicare's approvals say about these trips, the most urgent first", At: r.Rounds})
+	if err := again(ctx, r.comingRides); err != nil {
+		return nil, fmt.Errorf("booking rides for the next days: %w", err)
+	}
+	list = append(list, screen{Name: "Approvals", What: "Planned rides that a private plan has to approve before they are driven", At: r.Schedule.at},
+		screen{Name: "Payments on paper", What: "One insurer sends no files. Its notices are typed in here and balanced to the check", At: r.Paper.at})
 	if r.Papers.bin != "" {
 		at, err := r.Papers.leaveOpen(ctx, r.time().Format(time.DateOnly))
 		if err != nil {
@@ -134,6 +142,53 @@ func (r *Run) screens(ctx context.Context) ([]screen, error) {
 		list = append(list, s)
 	}
 	return list, nil
+}
+
+// comingRides books a few rides for the next days with plans that have to approve
+// them, and leaves the asking to whoever looks around.
+func (r *Run) comingRides() error {
+	a := &r.World.Set.Agencies[0]
+	var home, clinic string
+	for _, p := range a.Places {
+		switch {
+		case p.Kind == "skilled_nursing" && home == "":
+			home = p.PlaceID
+		case p.Kind == "hospital" && clinic == "":
+			clinic = p.PlaceID
+		}
+	}
+	days := 1
+	for _, p := range a.Payers {
+		if public(p.OfficeAllyID) || p.AuthNonEmergency == nil || !*p.AuthNonEmergency || r.booked[p.PayerID] {
+			continue
+		}
+		days++
+		at := r.time().AddDate(0, 0, days)
+		in := map[string]any{"priority": "scheduled", "level": "BLS", "caller_name": "Ward clerk (made up)", "caller_phone": "555-010-0100", "origin_id": home, "destination_id": clinic, "pickup_at": at.Format(time.RFC3339), "appointment_at": at.Add(time.Hour).Format(time.RFC3339),
+			"return": map[string]any{"pickup_at": at.Add(4 * time.Hour).Format(time.RFC3339), "will_call": false}, "new_patient": map[string]any{"name": []string{"Casey", "Robin", "Jordan"}[days%3] + " Samplebook", "birth_date": "1961-04-12", "weight_lb": 170},
+			"reason": "Wound care at the hospital", "why_ambulance": "Cannot sit upright, needs a stretcher", "payer_id": "PAY-" + a.AgencyID + "-" + p.PayerID, "member_id": fmt.Sprintf("T9000%04d", days)}
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		req, err := http.NewRequest("POST", r.Dispatch+"/api/agencies/"+a.AgencyID+"/trips", bytes.NewReader(raw))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-User-Id", "DSP-"+a.AgencyID)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return err
+		}
+		said, _ := io.ReadAll(io.LimitReader(resp.Body, 500)) //nolint:errcheck // only for the message
+		resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			return fmt.Errorf("%d: %s", resp.StatusCode, said)
+		}
+		r.booked[p.PayerID] = true
+	}
+	return post(r.Schedule.at+"/v1/look", nil, nil)
 }
 
 // letter picks one patient's bill that is still open, for looking at.
