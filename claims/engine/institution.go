@@ -16,7 +16,7 @@ type Hospital struct {
 	PatientStatus string     `json:"patient_status"`
 	Attending     *Attending `json:"attending_physician,omitempty"`
 
-	// Only on a claim to Medicare after another insurer.
+	// Mostly for a claim to Medicare after another insurer.
 	Conditions  []string     `json:"condition_codes,omitempty"`
 	Occurrences []CodeDate   `json:"occurrence_codes,omitempty"`
 	Values      []CodeAmount `json:"value_codes,omitempty"`
@@ -115,6 +115,17 @@ func (x *run) hospital(c *Claim) {
 	}
 	if t.Accident != nil && t.Accident.Kind == "work" && !(x.at > 0 && x.ordered[0].Kind == WorkersComp) {
 		x.hold(rule, "The trip came from a work accident. A hospital's claim says that with an occurrence code this engine does not choose, so a person must write it.", "U33")
+	}
+	const only = "Medicare pays a critical access hospital 101% of its cost, and not the fee schedule, when no other ambulance is within a 35-mile drive."
+	switch critical := i.BillType == "85"; {
+	case !x.medicare():
+	case yes(i.OnlyAmbulance) && !critical:
+		x.hold(rule, "The institution's record says that no other ambulance is within 35 miles. Only a critical access hospital, with bill type 85, may say that on a claim.", "cah-ambulance")
+	case yes(i.OnlyAmbulance):
+		h.Conditions = append(h.Conditions, "B2")
+		x.note(rule, only+" The claim says that this is so (condition code B2).", "cah-ambulance")
+	case critical && i.OnlyAmbulance == nil:
+		x.note(rule, only+" If that is so here, add only_ambulance_within_35_miles to the institution. This claim does not say it.", "cah-ambulance")
 	}
 	x.note(rule, "If the same hospital also treated the patient that day, ask its billing office whether this trip belongs on the claim for the visit.", "U33")
 	c.Institutional = h

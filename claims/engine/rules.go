@@ -12,7 +12,19 @@ import (
 var placeLetter = map[string]string{
 	"diagnostic_site": "D", "custodial_facility": "E", "hospital_dialysis": "G", "hospital": "H", "transfer_point": "I",
 	"dialysis_center": "J", "skilled_nursing": "N", "physician_office": "P", "residence": "R", "scene": "S", "physician_stop": "X",
+	// 42 CFR 410.40(f) lists these two next to hospitals, and the manual has one letter for a hospital.
+	"critical_access_hospital": "H", "rural_emergency_hospital": "H",
+	// Not a hospital, and not a doctor's office: the manual's D is a treatment site that is neither.
+	EmergencyCenter: "D",
 }
+
+// EmergencyCenter is an emergency room that belongs to no hospital. Texas licenses
+// many. Medicare paid them only during the pandemic.
+const EmergencyCenter = "freestanding_emergency_center"
+
+// IsHospital says whether a kind of place is a hospital of any sort.
+func IsHospital(kind string) bool { return placeLetter[kind] == "H" }
+
 var letterWord = map[string]string{
 	"D": "a diagnostic or treatment site", "E": "a custodial or assisted living facility", "G": "hospital dialysis", "H": "a hospital", "I": "a transfer point",
 	"J": "a dialysis center", "N": "a skilled nursing facility", "P": "a doctor's office", "R": "a home", "S": "a scene", "X": "a stop at a doctor's office",
@@ -62,7 +74,16 @@ func (x *run) places() {
 		return
 	}
 	x.route = o + d
-	words := letterWord[o] + " to " + letterWord[d]
+	word := func(kind string) string {
+		if kind == EmergencyCenter {
+			return "an emergency center that belongs to no hospital"
+		}
+		return letterWord[placeLetter[kind]]
+	}
+	words := word(t.Origin.Kind) + " to " + word(t.Destination.Kind)
+	if t.Origin.Kind == EmergencyCenter || t.Destination.Kind == EmergencyCenter {
+		x.note(rule, "An emergency center that belongs to no hospital has no letter of its own. The claim says D, a treatment site that is no hospital and no doctor's office. An emergency room that a hospital runs elsewhere is part of the hospital: enter it as hospital.", "modifiers", "U06")
+	}
 	if !x.medicare() {
 		if x.texas() || x.texasPlan() {
 			x.inpatient(rule, "tx-inpatient")
@@ -173,7 +194,7 @@ func (x *run) listed(o, d string) (covered bool, need string) {
 			need = "The record does not say whether the destination is the patient's home."
 		}
 	}
-	if o == "N" && (d == "D" || d == "P") {
+	if o == "N" && (d == "D" || d == "P") && t.Destination.Kind != EmergencyCenter {
 		covered = true // the nearest supplier of care the nursing facility does not have
 	}
 	return covered, need
@@ -1492,7 +1513,7 @@ func (x *run) texasFile(c *Claim) {
 	if blank(c.Agency.Taxonomy) {
 		x.note(rule, "The agency's taxonomy code is not on file. Texas Medicaid denies a claim without it. Use the one it has on record for the agency.", "tx-file", "tx-comments")
 	}
-	if at := x.t.Destination; at.Kind == "hospital" && !x.nobodyRides() {
+	if at := x.t.Destination; IsHospital(at.Kind) && !x.nobodyRides() {
 		switch {
 		case blank(at.NPI):
 			x.note(rule, "Texas Medicaid asks for the hospital's NPI. Add it to the drop-off place.", "tx-hospital-npi")

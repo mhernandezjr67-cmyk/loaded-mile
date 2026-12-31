@@ -782,7 +782,7 @@ func (x *run) level() {
 			return
 		}
 		if yes(s.BeyondParamedicScope) {
-			facility := func(k string) bool { return k == "hospital" || k == "skilled_nursing" || k == "hospital_dialysis" }
+			facility := func(k string) bool { return IsHospital(k) || k == "skilled_nursing" || k == "hospital_dialysis" }
 			if !facility(t.Origin.Kind) || !facility(t.Destination.Kind) {
 				x.hold(rule, "Specialty care transport must run between hospitals or skilled nursing facilities. This trip did not.", "level-manual")
 				return

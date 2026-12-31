@@ -241,7 +241,7 @@ func TestHolds(t *testing.T) {
 		{"assessment by an EMT", "level_of_service", "assessment is charted", emergency(), func(t *Trip) { t.Care.ALSAssessmentBy = "T. Lindqvist" }},
 		{"assessment need unknown", "level_of_service", "needed an ALS crew", emergency(), func(t *Trip) { t.Care.ALSAssessmentBy = "J. Okafor" }},
 		// origin and destination
-		{"unknown place", "origin_destination", "No confirmed origin", emergency(), func(t *Trip) { t.Destination.Kind = "critical_access_hospital" }},
+		{"unknown place", "origin_destination", "No confirmed origin", emergency(), func(t *Trip) { t.Destination.Kind = "pharmacy" }},
 		{"stop as origin", "origin_destination", "No confirmed origin", emergency(), func(t *Trip) { t.Origin.Kind = "physician_stop" }},
 		{"home to office", "origin_destination", "as a covered trip", emergency(), func(t *Trip) { t.Destination.Kind = "physician_office" }},
 		{"helipad", "origin_destination", "transfer point", emergency(), func(t *Trip) { t.Destination.Kind = "transfer_point" }},

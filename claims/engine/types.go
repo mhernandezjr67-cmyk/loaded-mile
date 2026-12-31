@@ -69,6 +69,7 @@ type Institution struct {
 	VisitPlanned  string  `json:"visit_type_planned"`
 	PointOfOrigin string  `json:"point_of_origin"`
 	PatientStatus string  `json:"patient_status"`
+	OnlyAmbulance *bool   `json:"only_ambulance_within_35_miles,omitempty"` // a critical access hospital that says so is paid its cost
 }
 
 // Attending is the physician in charge of the patient's care.

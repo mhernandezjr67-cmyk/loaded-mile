@@ -192,7 +192,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `agency_id`, `name`, `npi`, `tax_id`, `taxonomy` | text | Who is billing. `taxonomy` is optional |
 | `address` | address | A street address, not a PO box, with a nine-digit ZIP |
 | `institution_based` | yes/no | Does a hospital, nursing facility or similar own the ambulance? If yes, see [Ambulances a hospital owns](#ambulances-a-hospital-owns) |
-| `institution` | object | Only then: `name`, `npi`, `tax_id`, `taxonomy`, `address` as the institution bills. `bill_type` (`13`, `22`, `23`, `83` or `85`), `arrangement` (`own` or `arranged`), and the codes its billing office uses for these trips: `visit_type_emergency`, `visit_type_planned`, `point_of_origin`, `patient_status` |
+| `institution` | object | Only then: `name`, `npi`, `tax_id`, `taxonomy`, `address` as the institution bills. `bill_type` (`13`, `22`, `23`, `83` or `85`), `arrangement` (`own` or `arranged`), and the codes its billing office uses for these trips: `visit_type_emergency`, `visit_type_planned`, `point_of_origin`, `patient_status`. `only_ambulance_within_35_miles` (true or false) for a critical access hospital: Medicare then pays 101% of its cost |
 | `accepts_assignment` | yes/no | Needed only for plans other than Medicare and Medicaid |
 | `als_procedures`, `bls_procedures` | list of text | Which procedures your State reserves for ALS staff, and which it does not |
 | `prices_cents` | map | Your price for each code, in cents. A0425 is per mile |
@@ -261,7 +261,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 
 | Field | Type | Meaning |
 |---|---|---|
-| `kind` | text | `diagnostic_site`, `custodial_facility`, `hospital_dialysis`, `hospital`, `transfer_point`, `dialysis_center`, `skilled_nursing`, `physician_office`, `residence`, `scene`, `physician_stop`, and for [Texas Medicaid emergencies](#texas-medicaid-treated-at-the-scene-or-taken-elsewhere) `urgent_care`, `community_mental_health` or `federally_qualified_health_center` |
+| `kind` | text | `diagnostic_site`, `custodial_facility`, `hospital_dialysis`, `hospital`, `critical_access_hospital`, `rural_emergency_hospital`, `freestanding_emergency_center` (one that belongs to no hospital), `transfer_point`, `dialysis_center`, `skilled_nursing`, `physician_office`, `residence`, `scene`, `physician_stop`, and for [Texas Medicaid emergencies](#texas-medicaid-treated-at-the-scene-or-taken-elsewhere) `urgent_care`, `community_mental_health` or `federally_qualified_health_center` |
 | `name`, `address` |  | For a scene, `street` may be a description |
 | `is_patients_home` | yes/no | For a residence or custodial facility |
 | `npi` | text | The hospital's NPI, on the drop-off place. Texas Medicaid asks for it. It goes on the claim with the hospital's nine-digit ZIP code |
@@ -499,7 +499,7 @@ Everything the 837P carries, so it can be compared and sent again.
 | `frequency_code`, `original_payer_claim_number` | text | `7` and the payer's number on a replacement. Left out on an original |
 | `assignment_code`, `assigns_benefits`, `release_code` |  | Assignment and release answers as the 837P writes them |
 | `ambulance` | object | `origin`, `destination`, `miles`, `weight_lb`, `transport_reason_code`, `condition_codes`, `patients_on_board`, `transported` |
-| `institutional` | object | Only on a hospital's claim: `bill_type`, `visit_type`, `point_of_origin`, `patient_status`, `attending_physician`. `agency` is then the hospital. For Medicare after another insurer also `condition_codes` (list), `occurrence_codes` (list of `code` and `date`), `value_codes` (list of `code` and `amount_cents`) and `remarks` |
+| `institutional` | object | Only on a hospital's claim: `bill_type`, `visit_type`, `point_of_origin`, `patient_status`, `attending_physician`. `agency` is then the hospital. `condition_codes` (list) holds `B2` for a critical access hospital with the only ambulance around. For Medicare after another insurer also the codes for that, `occurrence_codes` (list of `code` and `date`), `value_codes` (list of `code` and `amount_cents`) and `remarks` |
 
 ### File made
 
@@ -867,7 +867,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U03 | Commercial, auto, liability, workers' compensation and other-state Medicaid rules, apart from the Texas 95-day limit. | Holds unless the terms are entered under payers[].contract. |
 | U04 | Which procedures each State reserves for ALS staff. | Uses each agency's own als_procedures and bls_procedures lists. A procedure on neither list holds the trip. |
 | U05 | How suppliers who bill the 837P should bill miles past the nearest appropriate facility. The manual's A0888 and GY text sits in the institutional section. | Holds the trip until a named person enters the nearer facility and its miles. Then it bills only those miles and says how many were left off. |
-| U06 | The modifier letter for a critical access hospital, a rural emergency hospital and the public health emergency destinations. | Holds the trip. |
+| U06 | The modifier letter for an emergency center that belongs to no hospital, of which Texas has many, and for the public health emergency destinations. No page names the letter for a critical access hospital or a rural emergency hospital either, but the regulation lists both with hospitals. | Uses H for both kinds of hospital. Uses D for the emergency center, says so, and treats a ride there as one Medicare does not cover. Holds the rest. |
 | U07 | Whether a trip to a transfer point is covered when another ground ambulance takes over there. The manual settles it only for an air ambulance. | Bills to the transfer point when an air ambulance took over. Holds the others for a person. |
 | U08 | How far charted miles may differ from the map. | Compares only when the agency sets map_tolerance_percent, and says it is the agency's own limit. |
 | U09 | Mileage rounding for any payer other than Medicare. Texas Medicaid says only to bill the actual miles. | Sends the recorded miles when they have at most one decimal. Holds when they have more. |
@@ -916,6 +916,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 |---|---|---|
 | `999-codes` | [CMS Encounter Data Submission guide, Appendix 4B, 999 acknowledgement](https://www.hhs.gov/guidance/sites/default/files/hhs-guidance-documents/Appendix_4B_Ack_Report_999_20190321.pdf) | IK5, AK9 |
 | `assignment` | [42 CFR 414.610, Basis of payment](https://www.ecfr.gov/current/title-42/section-414.610) | (b) |
+| `cah-ambulance` | [CMS Transmittal 2102: ambulances of critical access hospitals (Claims Processing Manual, chapter 4, 250.5)](https://cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r2102cp.pdf) | condition code B2 |
 | `comp-deadline` | [28 TAC 133.20, Medical Bill Submission by Health Care Provider (Texas workers' compensation)](https://www.law.cornell.edu/regulations/texas/28-Tex-Admin-Code-SS-133-20) | (b) |
 | `comp-electronic` | [28 TAC 133.502, Electronic Medical Billing Supplemental Data Requirements](https://regulations.justia.com/states/texas/title-28/part-2/chapter-133/subchapter-g/section-133-502) | (a) |
 | `comp-fee` | [Texas DWC medical fee dispute decision M4-25-0536, June 13, 2025 (ground ambulance)](https://www.tdi.texas.gov/medcases/medfee25/m4250536.pdf) | Findings |

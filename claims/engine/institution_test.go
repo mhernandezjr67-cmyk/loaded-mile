@@ -104,3 +104,50 @@ func TestWhichClaimOtherPayersWant(t *testing.T) {
 		t.Errorf("%s", r.Status)
 	}
 }
+
+// A critical access hospital with the only ambulance around is paid its cost.
+func TestOnlyAmbulanceAround(t *testing.T) {
+	says := func(v *bool, bill string) func(*Batch) {
+		return func(b *Batch) { b.Agencies[0].Institution.OnlyAmbulance, b.Agencies[0].Institution.BillType = v, bill }
+	}
+	if c := ready(t, check(t, emergency(), ownedByHospital, says(T(), "85"))); hospitalCodes(c.Institutional) != "cB2" {
+		t.Error(hospitalCodes(c.Institutional))
+	}
+	for name, v := range map[string]*bool{"no": F(), "not said": nil} {
+		r := check(t, emergency(), ownedByHospital, says(v, "85"))
+		if c := ready(t, r); hospitalCodes(c.Institutional) != "" || noted(r, "add only_ambulance_within_35_miles") != (v == nil) {
+			t.Errorf("%s: %+v", name, r.Notes)
+		}
+	}
+	stops(t, check(t, emergency(), ownedByHospital, says(T(), "13")), "claim_data", "Only a critical access hospital")
+	x := answered(t, atWork(30000, 0, 5000))
+	if c := ready(t, check(t, x, ownedByHospital, says(T(), "85"))); hospitalCodes(c.Institutional) != "v12=30000 v44=35000 cB2" {
+		t.Error(hospitalCodes(c.Institutional))
+	}
+}
+
+func TestSmallHospitalsAndEmergencyCenters(t *testing.T) {
+	for _, kind := range []string{"critical_access_hospital", "rural_emergency_hospital"} {
+		x := emergency()
+		x.Destination.Kind = kind
+		if c := ready(t, check(t, x)); c.Lines[0].Modifiers[0] != "RH" {
+			t.Errorf("%s: %v", kind, c.Lines[0].Modifiers)
+		}
+	}
+	there := emergency() // Medicare does not pay a ride to one
+	there.Destination.Kind = EmergencyCenter
+	stops(t, check(t, there), "origin_destination", "an emergency center that belongs to no hospital")
+	there.Origin.Kind = "skilled_nursing" // and not from a nursing home either
+	stops(t, check(t, there), "origin_destination", "an emergency center that belongs to no hospital")
+	on := emergency() // but it pays the ride from there to the hospital
+	on.Origin.Kind = EmergencyCenter
+	r := check(t, on)
+	if c := ready(t, r); c.Lines[0].Modifiers[0] != "DH" || !noted(r, "has no letter of its own") {
+		t.Errorf("%v %+v", c.Lines[0].Modifiers, r.Notes)
+	}
+	insured := commercial(emergency())
+	insured.Destination.Kind = EmergencyCenter
+	if c := ready(t, check(t, insured)); c.Lines[0].Modifiers[0] != "RD" {
+		t.Error(c.Lines[0].Modifiers)
+	}
+}

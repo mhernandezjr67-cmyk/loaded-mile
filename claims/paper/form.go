@@ -541,9 +541,9 @@ func (f *Form) bottom(p *page, c *engine.Claim, o *Office, filed engine.Date, me
 	if !medicare && c.Ambulance.Transported {
 		at = c.Ambulance.Destination
 	}
-	if npi := c.Ambulance.Destination.NPI; c.Payer.Kind == engine.TexasMedicaid && at.Kind == "hospital" && engine.NPIValid(npi) {
+	if npi := c.Ambulance.Destination.NPI; c.Payer.Kind == engine.TexasMedicaid && engine.IsHospital(at.Kind) && engine.NPIValid(npi) {
 		p.put("32a", npi)
-	} else if c.Payer.Kind == engine.TexasMedicaid && at.Kind == "hospital" {
+	} else if c.Payer.Kind == engine.TexasMedicaid && engine.IsHospital(at.Kind) {
 		f.hand("Box 32a: Texas Medicaid wants the hospital's NPI. The claim does not have it.")
 	}
 	fits := func(s string) string { // a long place name may be cut; its address may not

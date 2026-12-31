@@ -188,7 +188,7 @@ func (w *writer) ride(amb engine.Ambulance) {
 
 // places writes the pickup and drop-off, for the claim or for one line.
 func (w *writer) places(amb engine.Ambulance) {
-	if at := amb.Destination; w.texas && amb.Transported && at.Kind == "hospital" && engine.NPIValid(at.NPI) && len(zip(at.Address.Zip)) == 9 {
+	if at := amb.Destination; w.texas && amb.Transported && engine.IsHospital(at.Kind) && engine.NPIValid(at.NPI) && len(zip(at.Address.Zip)) == 9 {
 		w.seg("NM1", "77", "2", w.text("hospital's name", at.Name, 60), "", "", "", "", "XX", at.NPI)
 		w.address("hospital", at.Address)
 	}
