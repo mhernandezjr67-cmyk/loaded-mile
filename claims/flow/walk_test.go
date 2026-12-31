@@ -32,9 +32,9 @@ type badDay struct {
 	inbox   map[string][]byte // arrived, not answered yet
 	waiting []pretend.File    // answered, not to be seen yet
 	out     []pretend.File
-	lost    map[string]bool // files that never arrived
-	seen    map[string]int  // how often a claim arrived as a first claim, after the payer had it
-	taken   map[string]bool
+	lost    map[string]bool   // files that never arrived
+	seen    map[string]int    // how often a claim arrived as a first claim, after the payer had it
+	taken   map[string]string // claims a payer accepted, as they were
 }
 
 func (d *badDay) Put(name string, body []byte) error {
@@ -91,9 +91,22 @@ func (d *badDay) work() {
 	}
 	slices.Sort(names)
 	for _, n := range names {
+		came := map[string]string{} // each claim as it came
+		for _, set := range strings.Split(string(d.inbox[n]), "~ST*")[1:] {
+			_, claim, _ := strings.Cut(set, "~CLM*")
+			id, _, _ := strings.Cut(claim, "*")
+			came[id], _, _ = strings.Cut(claim, "~SE*")
+			if was := d.taken[id]; was != "" && (was == came[id] || !strings.Contains(claim, ":B:7*")) {
+				d.seen[n+" "+id]++
+			}
+		}
 		for _, f := range d.house.Answer(n, d.inbox[n]) {
-			if strings.Contains(string(f.Body), "STC*A3:54") {
-				d.seen[n]++
+			if rep, err := x12.Read(f.Name, f.Body); err == nil {
+				for _, o := range rep.Outcomes {
+					if rep.Kind == "277CA" && rep.From == x12.FromPayer && o.Status == x12.Accepted {
+						d.taken[o.ClaimID] = came[o.ClaimID]
+					}
+				}
 			}
 			d.waiting = append(d.waiting, f)
 		}
@@ -124,7 +137,7 @@ func TestBadLuck(t *testing.T) {
 		clock := time.Date(2026, 12, 30, 15, 0, 0, 0, time.UTC)
 		now := func() time.Time { return clock }
 		house := &pretend.House{User: "pretend", Members: sample.Members(), Refuse: map[string]*pretend.Refusal{}, SilentOn: map[string]bool{}, Now: now}
-		box := &badDay{r: r, house: house, inbox: map[string][]byte{}, lost: map[string]bool{}, seen: map[string]int{}}
+		box := &badDay{r: r, house: house, inbox: map[string][]byte{}, lost: map[string]bool{}, seen: map[string]int{}, taken: map[string]string{}}
 		path := filepath.Join(t.TempDir(), "state.json")
 		var run *Runner
 		open := func() {

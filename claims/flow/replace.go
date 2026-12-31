@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"loadedmile/claims/engine"
 	"loadedmile/claims/x12"
@@ -219,6 +220,9 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 		if number == "" {
 			return nil, nil, "A replacement needs the payer's own number for the claim it replaces."
 		}
+		if why := r.usedUp(rec, number, c.SendBy); why != "" {
+			return nil, nil, why
+		}
 		if last.Claim.Payer.Kind == engine.Medicare {
 			return nil, nil, "Medicare refuses replacement claims. Ask it to reopen the claim, or send a new one if it was never processed."
 		}
@@ -281,6 +285,26 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 	}
 	sort.Strings(names)
 	return &outgoing{claim: &claim, changes: changes, why: "corrected after the payer's decision: " + strings.Join(names, "; "), correction: c.ID}, now, ""
+}
+
+// numberFor is how long a payer's number that was already used waits for a new one.
+const numberFor = 30 * 24 * time.Hour
+
+// usedUp says why the payer's number cannot be used for another replacement yet. A
+// payer gives a replaced claim a new number, and the old one is worth nothing then.
+// Some keep the number, so after a month, or before the last day passes, it may go.
+func (r *Runner) usedUp(rec *Record, number string, last engine.Date) string {
+	for _, a := range slices.Backward(rec.Attempts) {
+		if a.Claim.Frequency != "7" || !strings.EqualFold(a.Claim.OriginalNumber, number) || a.SentAt == "never" {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, a.SentAt)
+		if wait := at.Add(numberFor); err == nil && r.now().Before(wait) && (last == "" || last.Time().After(wait)) {
+			return fmt.Sprintf("The claim with the payer's number %s was already replaced on %s, and the payer has to decide that version first. It then has a new number. If the payer keeps the old one, this can go from %s on.", number, at.Format("2006-01-02"), wait.Format("2006-01-02"))
+		}
+		return ""
+	}
+	return ""
 }
 
 // onClaim reads one fact from the claim, for one trip when it carries several.

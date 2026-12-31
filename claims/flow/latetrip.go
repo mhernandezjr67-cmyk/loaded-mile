@@ -44,6 +44,9 @@ func (r *Runner) AddTrips(b *engine.Batch, claimID, number string, sendBy engine
 	case sendBy != "" && b.AsOf.After(sendBy):
 		return nil, fmt.Errorf("the last day to send it was %s", sendBy)
 	}
+	if why := r.usedUp(rec, number, sendBy); why != "" {
+		return nil, fmt.Errorf("%s", strings.ToLower(why[:1])+strings.TrimSuffix(why[1:], "."))
+	}
 	c := *b
 	c.JoinTexasDays, c.Trips = true, nil
 	c.Refile = map[string]engine.Date{}

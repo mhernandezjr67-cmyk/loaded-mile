@@ -836,7 +836,7 @@ Medicare and the others that pay for rides alone are passed over. Some plans wan
    - nothing else on the claim changed;
    - the same version was not refused before, and the claim has been sent fewer than three times.
 5. A corrected claim keeps its `claim_id` and goes as an original (frequency 1), since a refused claim never entered the payer's system. A refused replacement goes again as a replacement.
-6. A claim the payer **decided** is a different matter. `correct` and `add-trips` send it again only for a named person, once for each correction. When a Medicare Advantage plan answered first, Texas Medicaid takes a second version only on paper, so neither sends it.
+6. A claim the payer **decided** is a different matter. `correct` and `add-trips` send it again only for a named person, once for each correction. When a Medicare Advantage plan answered first, Texas Medicaid takes a second version only on paper, so neither sends it. A payer's number that already went out on a replacement is refused for 30 days, or until `send_by` comes close: a payer gives the replaced claim a new number, and the old one is refused.
 7. A file nobody answers can be sent again with `release -file`, after Office Ally says it never came. If the first copy turns up later and the payer accepts both, the claim stops for a person.
 
 | Code | May change only |

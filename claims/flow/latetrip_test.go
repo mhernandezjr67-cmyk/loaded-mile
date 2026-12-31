@@ -198,3 +198,49 @@ func TestKeepNumbers(t *testing.T) {
 		t.Error("a line that was sent is gone, and nobody said so")
 	}
 }
+
+// A payer's number is good for one replacement. The payer gives the next version its
+// own number, and some payers do not, so after a month it may be used again.
+func TestAPayersNumberIsUsedOnce(t *testing.T) {
+	three := func() *engine.Batch {
+		b := twoRides()
+		x := b.Trips[1]
+		x.TripID, x.PickupTime, x.Origin.Kind = "2005S", "05:10", "physician_office"
+		b.Trips = append(b.Trips, x)
+		return b
+	}
+	for name, days := range map[string]int{"after a month": 31, "close to the last day": 1} {
+		w := start(t)
+		w.send(only(twoRides(), "2005"))
+		w.poll(only(twoRides(), "2005"))
+		id := w.rec("2005").ClaimID
+		w.house.Decided = map[string]string{id: "ICN 5"}
+		if _, err := w.AddTrips(twoRides(), id, "ICN 5", "", "Pat"); err != nil {
+			t.Fatal(err)
+		}
+		w.poll(twoRides())
+		if _, err := w.AddTrips(three(), id, "icn 5", "", "Pat"); err == nil || !strings.Contains(err.Error(), "already replaced on 2026-12-30") {
+			t.Fatalf("%s: %v", name, err)
+		}
+		w.clock = w.clock.AddDate(0, 0, days)
+		last := engine.Date("")
+		if days < 30 {
+			last = "2027-01-04"
+		}
+		if _, err := w.AddTrips(three(), id, "ICN 5", last, "Pat"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	w := start(t) // with the new number it goes at once
+	w.send(only(twoRides(), "2005"))
+	w.poll(only(twoRides(), "2005"))
+	id := w.rec("2005").ClaimID
+	for i, b := range []*engine.Batch{twoRides(), three()} {
+		number := []string{"ICN 5", "ICN 6"}[i]
+		w.house.Decided = map[string]string{id: number}
+		if _, err := w.AddTrips(b, id, number, "", "Pat"); err != nil {
+			t.Error(err)
+		}
+		w.poll(b)
+	}
+}
