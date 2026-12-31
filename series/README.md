@@ -22,7 +22,7 @@ go run ./cmd/series serve -data ./data      # then open http://127.0.0.1:8990
 go test ./...
 ```
 
-`serve` listens on 127.0.0.1:8990 (`-addr` changes it), only on this computer, because it has no sign-in: the name a person types is written down, not checked. `DATA_DIR` can name the folder instead of `-data`. IDs are text, dates are `YYYY-MM-DD`. A field this page does not name is an error.
+`serve` listens on 127.0.0.1:8990 (`-addr` changes it), only on this computer. `DATA_DIR` can name the folder instead of `-data`. IDs are text, dates are `YYYY-MM-DD`. A field this page does not name is an error.
 
 ## The screen
 
@@ -133,11 +133,21 @@ The outer `work` holds all patients' work in one list, by date, with `agency_id`
 
 `kind` is `initial`, also after a request was sent back unread, or `resubmission` after a no.
 
+## Who gets in
+
+Alone on one computer, everybody does, and the name a person types is written down, not checked. With `LM_ACCESS_KEYS` set (the key file of `access`), only two get in:
+
+- **People**, with a pass from the sign-in. They see the agencies where they have `bills.look` or `bills.work`, and change things only with `bills.work`. Their name comes from the pass.
+- **Programs**, with the key in `LM_SERIES_KEY` (24 letters or more) as the password in the address: `http://rounds:KEY@127.0.0.1:8990`. Only they reach `/v1/...`.
+
+`GET /healthz` and `GET /style.css` are open to everybody.
+
 ## Problems
 
 | Status | Meaning |
 |---|---|
-| 403 | The caller is a web page, or used a name other than this computer's |
+| 401 | No pass and no key, where there is a sign-in |
+| 403 | No right at that agency, or a person at a `/v1/` address. Also: the caller is a web page, or used a name other than this computer's |
 | 400, 415 | Not the JSON described here |
 | 404 | No such patient or trip |
 | 422 | No cases, or more than 2000, or an entry with a mistake; `error` says which |
@@ -174,5 +184,4 @@ Read in December 2026.
 - Medicare Advantage and Medicaid approvals. `coverage` can ask those by computer.
 - Sending. Fax and mail are in `gateway`, and `packets` makes the papers. Medicare's computer way (esMD) needs a registered sender.
 - Nobody fetches the rides by itself yet: `app` or `ops` could send dispatch's list here every hour, and ask about a trip before billing it.
-- No sign-in through `access` yet.
 - When Medicare pays second, asking is optional. This part asks all the same.

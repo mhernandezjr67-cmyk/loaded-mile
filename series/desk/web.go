@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"loadedmile/series"
+	"loadedmile/series/door"
 )
 
 //go:embed pages.html style.css
@@ -35,16 +36,27 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"seg":   url.PathEscape,
 }).ParseFS(files, "pages.html"))
 
-// Handler serves the screens and the JSON addresses. It has no sign-in.
-func Handler(s *Store) http.Handler {
+// Handler serves the screens and the JSON addresses to everybody on this computer.
+func Handler(s *Store) http.Handler { return Guarded(s, nil) }
+
+// Guarded serves the same behind the sign-in: the screens to people who may see
+// an agency's bills, the JSON addresses to other programs.
+func Guarded(s *Store, gate *door.Door) http.Handler {
 	d := &desk{s}
-	mux := http.NewServeMux()
-	mux.Handle("POST /v1/series", series.Handler(s.now))
+	mux, v1 := http.NewServeMux(), http.NewServeMux()
+	mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
+		if !door.Program(r.Context()) {
+			send(w, http.StatusForbidden, map[string]string{"error": "this address is for programs"})
+			return
+		}
+		v1.ServeHTTP(w, r)
+	})
+	v1.Handle("POST /v1/series", series.Handler(s.now))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { send(w, 200, map[string]string{"status": "ok"}) })
-	mux.HandleFunc("GET /v1/cases", func(w http.ResponseWriter, r *http.Request) {
+	v1.HandleFunc("GET /v1/cases", func(w http.ResponseWriter, r *http.Request) {
 		send(w, 200, series.All(s.Batch(r.FormValue("agency_id")), s.today()))
 	})
-	mux.HandleFunc("GET /v1/rides/{agency_id}/{trip_id}", func(w http.ResponseWriter, r *http.Request) {
+	v1.HandleFunc("GET /v1/rides/{agency_id}/{trip_id}", func(w http.ResponseWriter, r *http.Request) {
 		x, err := s.Ride(r.PathValue("agency_id"), r.PathValue("trip_id"))
 		if err != nil {
 			fail(w, err)
@@ -52,7 +64,7 @@ func Handler(s *Store) http.Handler {
 		}
 		send(w, 200, x)
 	})
-	mux.HandleFunc("POST /v1/entries", func(w http.ResponseWriter, r *http.Request) {
+	v1.HandleFunc("POST /v1/entries", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Entries []Entry `json:"entries"`
 		}
@@ -70,7 +82,7 @@ func Handler(s *Store) http.Handler {
 		}
 		send(w, 200, map[string]int{"saved": len(in.Entries)})
 	})
-	mux.HandleFunc("POST /v1/dispatch", func(w http.ResponseWriter, r *http.Request) {
+	v1.HandleFunc("POST /v1/dispatch", func(w http.ResponseWriter, r *http.Request) {
 		var f Feed
 		b, ok := body(w, r)
 		if !ok {
@@ -89,17 +101,29 @@ func Handler(s *Store) http.Handler {
 	})
 	mux.HandleFunc("GET /style.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "style.css") })
 	mux.HandleFunc("GET /{$}", d.home)
-	mux.HandleFunc("GET /patients/{agency_id}/{patient_id}", d.patient)
-	mux.HandleFunc("GET /patients/{agency_id}/{patient_id}/request", d.draft)
-	mux.HandleFunc("GET /agencies/{agency_id}", d.agency)
-	mux.HandleFunc("POST /agencies/{agency_id}", d.write)
-	mux.HandleFunc("POST /patients/{agency_id}/{patient_id}/{kind}", d.write)
-	return door(mux)
+	look, work := []string{"bills.look", "bills.work"}, []string{"bills.work"}
+	mux.HandleFunc("GET /patients/{agency_id}/{patient_id}", may(d.patient, look))
+	mux.HandleFunc("GET /patients/{agency_id}/{patient_id}/request", may(d.draft, look))
+	mux.HandleFunc("GET /agencies/{agency_id}", may(d.agency, look))
+	mux.HandleFunc("POST /agencies/{agency_id}", may(d.write, work))
+	mux.HandleFunc("POST /patients/{agency_id}/{patient_id}/{kind}", may(d.write, work))
+	return local(gate.Guard([]string{"/healthz", "/style.css"}, mux))
 }
 
-// door answers only on this computer's own names, and takes a form only from our
+// may lets a person through who has one of the rights at the agency in the address.
+func may(next http.HandlerFunc, what []string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !door.Person(r.Context(), r.PathValue("agency_id"), what...) {
+			http.Error(w, "you may not do that for this agency", http.StatusForbidden)
+			return
+		}
+		next(w, r)
+	}
+}
+
+// local answers only on this computer's own names, and takes a form only from our
 // own pages. Programs send no Origin.
-func door(next http.Handler) http.Handler {
+func local(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
 		if h, _, err := net.SplitHostPort(host); err == nil {
@@ -158,6 +182,7 @@ type desk struct{ s *Store }
 // page is what every page can show.
 type page struct {
 	Title, Name, Error string
+	Signed, May        bool // signed in through the gate; may change things at Agency
 	Today              string
 	Agencies           []string
 	Agency             string
@@ -179,7 +204,10 @@ type row struct {
 }
 
 func (d *desk) show(w http.ResponseWriter, r *http.Request, status int, name string, p page) {
-	if c, err := r.Cookie("series_name"); err == nil && p.Name == "" {
+	p.May = door.Person(r.Context(), p.Agency, "bills.work")
+	if p.Signed = door.Signed(r.Context()); p.Signed {
+		p.Name = door.Name(r.Context(), "")
+	} else if c, err := r.Cookie("series_name"); err == nil && p.Name == "" {
 		p.Name, _ = url.QueryUnescape(c.Value)
 	}
 	p.Today = d.s.today()
@@ -199,7 +227,10 @@ func full(p series.Patient) string {
 
 func (d *desk) home(w http.ResponseWriter, r *http.Request) {
 	p := page{Title: "Repeat riders", Agency: r.FormValue("agency_id"), Agencies: d.s.Agencies(), Names: map[string]string{}}
+	hidden := func(id string) bool { return !door.Person(r.Context(), id, "bills.look", "bills.work") }
+	p.Agencies = slices.DeleteFunc(p.Agencies, hidden)
 	b := d.s.Batch(p.Agency)
+	b.Cases = slices.DeleteFunc(b.Cases, func(c series.Case) bool { return hidden(c.Agency.AgencyID) })
 	a := series.All(b, b.AsOf)
 	for _, c := range b.Cases {
 		p.Names[c.Agency.AgencyID+"/"+c.Patient.PatientID] = full(c.Patient)
@@ -308,7 +339,7 @@ func (d *desk) write(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the form could not be read", http.StatusBadRequest)
 		return
 	}
-	e := Entry{By: strings.TrimSpace(r.PostForm.Get("by")), AgencyID: r.PathValue("agency_id"), PatientID: r.PathValue("patient_id"), Kind: r.PathValue("kind")}
+	e := Entry{By: strings.TrimSpace(door.Name(r.Context(), r.PostForm.Get("by"))), AgencyID: r.PathValue("agency_id"), PatientID: r.PathValue("patient_id"), Kind: r.PathValue("kind")}
 	back := "/patients/" + url.PathEscape(e.AgencyID) + "/" + url.PathEscape(e.PatientID)
 	var v any
 	switch e.Kind {
@@ -354,7 +385,9 @@ func (d *desk) write(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "series_name", Value: url.QueryEscape(e.By), Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 12 * 3600})
+	if !door.Signed(r.Context()) {
+		http.SetCookie(w, &http.Cookie{Name: "series_name", Value: url.QueryEscape(e.By), Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 12 * 3600})
+	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 

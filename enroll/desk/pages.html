@@ -1,0 +1,68 @@
+{{define "top"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{.Title}}</title><link rel="stylesheet" href="/style.css"></head><body>
+<header><a href="/">Enrollments and licenses</a><span>{{day .Today}}. Made-up data only</span></header><main><h1>{{.Title}}</h1>{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{end}}
+{{define "end"}}</main></body></html>{{end}}
+{{define "by"}}{{if not .Signed}}<label>Your name <input name="by" value="{{.Name}}" required autocomplete="name"></label>{{end}}{{end}}
+{{define "save"}}<input type="hidden" name="version" value="{{.R.Version}}"><label>Where you have it from, such as a letter <input name="why"></label>{{template "by" .}}<button>Save</button>{{end}}
+{{define "choice"}}{{$now := index . 0}}{{range $i, $x := .}}{{if $i}}<option value="{{$x}}"{{if eq $x $now}} selected{{end}}>{{words $x}}</option>{{end}}{{end}}{{end}}
+
+{{define "work"}}{{if .Work}}<div class="wide"><table><thead><tr><th>By</th><th>About</th><th>What</th></tr></thead><tbody>
+{{range .Work}}<tr{{if eq .Level "late"}} class="late"{{end}}><td>{{if .DueDate}}{{day .DueDate}}<br><b>{{if lt .DaysLeft 0}}Late{{else}}{{.DaysLeft}} days left{{end}}</b>{{else}}<b>Today</b>{{end}}</td><td><a href="/agencies/{{seg .Agency}}">{{.Agency}}</a><br>{{.About}}</td><td><b>{{words .What}}</b><br>{{.Do}} {{.Otherwise}}</td></tr>
+{{end}}</tbody></table></div>{{else}}<p>Nothing is due.</p>{{end}}{{end}}
+
+{{define "home"}}{{template "top" .}}
+<section><h2>What runs out next</h2>{{template "work" .}}</section>
+<section><h2>Agencies</h2>{{range .Agencies}}<p><a href="/agencies/{{seg .}}">{{.}}</a></p>{{else}}<p>No agency is on file yet. Until one is, no trip of it should be billed.</p>{{end}}
+{{if .May}}<details><summary>Add an agency</summary><form method="post" action="/agencies"><label>Agency ID, as in the other parts <input name="agency_id" required></label><label>Time zone <select name="time_zone"><option>America/Chicago</option><option>America/Denver</option><option>America/New_York</option><option>America/Los_Angeles</option></select></label>{{template "by" .}}<button>Add</button></form></details>{{end}}</section>
+{{template "end" .}}{{end}}
+
+{{define "payer"}}{{$p := .P}}<form method="post" action="/agencies/{{seg .Top.R.AgencyID}}/payer">
+{{if $p.PayerID}}<input type="hidden" name="id" value="{{$p.PayerID}}">{{else}}<label>Payer ID, as in the other parts <input name="id" required></label>{{end}}
+<label>Name <input name="name" value="{{$p.Name}}" required></label>
+<label>Kind <select name="kind">{{template "choice" (list $p.Kind "medicare" "medicare_advantage" "medicare_supplement" "texas_medicaid" "other_medicaid" "commercial" "auto_no_fault" "liability" "workers_comp" "va")}}</select></label>
+<label>Must the agency be enrolled? <select name="enrollment"><option value="required">Yes</option><option value="not_required"{{if eq $p.Enrollment "not_required"}} selected{{end}}>No, it takes claims from anyone</option></select></label>
+<label>Application received on <input type="date" name="filed_date" value="{{$p.FiledDate}}"></label>
+<label>Approved on <input type="date" name="approved_date" value="{{$p.ApprovedDate}}"></label>
+<label>First trip date it pays for, from the letter <input type="date" name="bill_from_date" value="{{$p.BillFromDate}}"></label>
+<label>Texas Medicaid: number issued on <input type="date" name="number_issued_date" value="{{$p.NumberIssuedDate}}"></label>
+<label>Enrollment must be renewed by <input type="date" name="revalidation_due" value="{{$p.RevalidationDue}}"></label>
+<label>Renewal sent on <input type="date" name="revalidation_filed" value="{{$p.RevalidationFiled}}"></label>
+<label>Days to file a claim, from the contract <input name="filing_limit_days" inputmode="numeric" value="{{if $p.FilingLimitDays}}{{$p.FilingLimitDays}}{{end}}"></label>
+<label>Also needs these payers in order, by ID <input name="also" value="{{join $p.AlsoNeeds}}"></label>
+<label>Direct deposit <select name="direct_deposit">{{template "choice" (list $p.DirectDeposit "off" "waiting" "on" "not_offered")}}</select></label>
+<label>Electronic payment files <select name="electronic_payment_files">{{template "choice" (list $p.ElectronicPayments "off" "waiting" "on" "not_offered")}}</select></label>{{template "save" .Top}}</form>{{end}}
+
+{{define "license"}}{{$l := .L}}<form method="post" action="/agencies/{{seg .Top.R.AgencyID}}/license">
+{{if $l.LicenseID}}<input type="hidden" name="id" value="{{$l.LicenseID}}">{{else}}<label>License number, or a name for it <input name="id" required></label>{{end}}
+<label>Kind <select name="kind">{{template "choice" (list $l.Kind "ems_provider" "agreement" "vehicle" "lab_waiver" "other")}}</select></label>
+<label>State <input name="state" maxlength="2" required value="{{$l.State}}"></label>
+<label>Vehicle, only for a vehicle's permit <input name="vehicle_id" value="{{$l.VehicleID}}"></label>
+<label>First good day <input type="date" name="from" required value="{{$l.From}}"></label><label>Last good day <input type="date" name="to" required value="{{$l.To}}"></label>
+<label>Renewal sent on <input type="date" name="renewal_filed" value="{{$l.RenewalFiled}}"></label>{{template "save" .Top}}</form>{{end}}
+
+{{define "agency"}}{{template "top" .}}{{$top := .}}{{$at := print "/agencies/" (seg .R.AgencyID)}}
+{{with .Answer}}<section class="answer {{.MayBill}}" role="status"><h2>May a trip of {{day $top.Trip.ServiceDate}} be billed to {{$top.Trip.PayerID}}? <b>{{if eq .MayBill "yes"}}Yes{{else if eq .MayBill "no"}}No{{else}}Not now{{end}}</b></h2>
+{{range .Reasons}}<p>{{.Say}} {{.Do}}</p>{{end}}{{range .Notes}}<p>{{.Say}} {{.Do}}</p>{{end}}{{if .FileBy}}<p>Last day to file: {{day .FileBy}}. {{.FileByWhy}}.</p>{{end}}{{if ne .MayBill "yes"}}<p>Do not bill the patient in the payer's place.</p>{{end}}</section>{{end}}
+<section><h2>What runs out next</h2>{{template "work" .}}</section>
+<section><h2>Ask about a trip</h2>{{if .R.Payers}}<form method="get" action="{{$at}}/check"><label>Payer <select name="payer_id">{{$now := .Trip.PayerID}}{{range .R.Payers}}<option value="{{.PayerID}}"{{if eq .PayerID $now}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+<label>Trip date <input type="date" name="service_date" required value="{{.Trip.ServiceDate}}"></label><label>State of the pickup <input name="pickup_state" maxlength="2" required value="{{if .Trip.PickupState}}{{.Trip.PickupState}}{{else}}TX{{end}}"></label><label>Vehicle, if its permit matters <input name="vehicle_id" value="{{.Trip.VehicleID}}"></label><button>Ask</button></form>{{else}}<p>Add a payer first.</p>{{end}}</section>
+
+<section><h2>Payers</h2>{{range .R.Payers}}<details><summary>{{.Name}} ({{.PayerID}}): {{if eq .Enrollment "not_required"}}no enrollment needed{{else if .ApprovedDate}}approved{{if .BillFromDate}}, pays from {{day .BillFromDate}}{{end}}{{else if .FiledDate}}applied {{day .FiledDate}}{{else}}not applied{{end}}{{range .Gaps}}{{if not .To}}. <b class="now">Shut out since {{day .From}}</b>{{end}}{{end}}</summary>
+{{range .Gaps}}<p><b>{{words .Kind}}</b> from {{day .From}} {{if .To}}to {{day .To}}{{else}}until now{{end}}{{if .Restored}}, lifted in time{{end}}</p>{{end}}
+{{if $top.May}}<h3>Facts</h3>{{template "payer" (dict "P" . "Top" $top)}}
+<h3>The payer shut the agency out, or let it back in</h3><p>To enter the end, use the same first day.</p><form method="post" action="{{$at}}/gap"><input type="hidden" name="id" value="{{.PayerID}}"><label>What happened <select name="kind"><option value="deactivated">Deactivated</option><option value="stayed">Paused (a stay)</option><option value="revoked">Revoked</option><option value="ended">Enrollment ended</option></select></label>
+<label>First day out <input type="date" name="from" required></label><label>Last day out, empty while it lasts <input type="date" name="to"></label><label class="check"><input type="checkbox" name="restored" value="yes"> A pause that Medicare lifted in time</label>{{template "save" $top}}</form>{{end}}</details>{{else}}<p>None yet. A payer that is missing here holds its claims.</p>{{end}}
+{{if .May}}<details><summary>Add a payer</summary>{{template "payer" (dict "P" (newPayer) "Top" $top)}}</details>{{end}}</section>
+
+<section><h2>Licenses</h2>{{range .R.Licenses}}<details><summary>{{.LicenseID}}: {{words .Kind}}, {{.State}}{{if .VehicleID}}, vehicle {{.VehicleID}}{{end}}, {{day .From}} to {{day .To}}</summary>
+{{range .Suspended}}<p><b>Suspended</b> from {{day .From}} {{if .To}}to {{day .To}}{{else}}until now{{end}}</p>{{end}}
+{{if $top.May}}<h3>Facts</h3><p>A renewal is a new license entry, so older trips are still judged by this one.</p>{{template "license" (dict "L" . "Top" $top)}}
+<h3>It was suspended, or the suspension ended</h3><form method="post" action="{{$at}}/suspension"><input type="hidden" name="id" value="{{.LicenseID}}"><label>First day <input type="date" name="from" required></label><label>Last day, empty while it lasts <input type="date" name="to"></label>{{template "save" $top}}</form>{{end}}</details>{{else}}<p>None yet. Without a license on file, trips are held.</p>{{end}}
+{{if .May}}<details><summary>Add a license, or a renewal</summary>{{template "license" (dict "L" (newLicense) "Top" $top)}}</details>{{end}}</section>
+
+<section><h2>Changes Medicare must hear about</h2>{{range .R.Changes}}<p><b>{{words .Kind}}</b> ({{.ChangeID}}), {{day .Date}}, {{if .Reported}}reported {{day .Reported}}{{else}}not reported yet{{end}}</p>{{else}}<p>None.</p>{{end}}
+{{if .May}}<details><summary>Add a change, or say it was reported</summary><p>To say it was reported, use the same ID.</p><form method="post" action="{{$at}}/change"><label>ID <input name="id" required></label><label>Medicare payer <select name="payer_id">{{range .R.Payers}}{{if eq .Kind "medicare"}}<option value="{{.PayerID}}">{{.Name}}</option>{{end}}{{end}}</select></label>
+<label>What changed <select name="kind"><option value="ownership">Ownership or control</option><option value="authorized_official">Authorized official</option><option value="adverse_legal_action">Legal action against the agency</option><option value="practice_location">A location</option><option value="other">Something else</option></select></label>
+<label>Changed on <input type="date" name="date" required></label><label>Reported on <input type="date" name="reported_date"></label>{{template "save" .}}</form></details>{{end}}</section>
+<p><small>Version {{.R.Version}}, saved by {{.R.SavedBy}}{{if .R.Why}}: {{.R.Why}}{{end}}</small></p>
+{{template "end" .}}{{end}}

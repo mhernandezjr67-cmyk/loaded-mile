@@ -15,7 +15,7 @@ go run ./cmd/enroll serve -data ./data
 go test ./...
 ```
 
-`serve` listens on 127.0.0.1:8980 (`-addr` changes it) and only takes an address on this computer, because it has no sign-in. `DATA_DIR` can name the folder instead of `-data`. `-as-of` is the day to answer for.
+`serve` listens on 127.0.0.1:8980 (`-addr` changes it) and only takes an address on this computer. For the sign-in see [Who gets in](#who-gets-in). `DATA_DIR` can name the folder instead of `-data`. `-as-of` is the day to answer for.
 
 IDs are text, money is whole cents (`_cents`), dates are `YYYY-MM-DD`. A field this page does not name is an error.
 
@@ -144,6 +144,30 @@ Notes: `stay_restored`, `filing_limit_unknown`, `revalidation_missed`. A reason 
 
 **Changes** Medicare must hear about: `change_id`, `payer_id`, `kind`, `date`, `reported_date`. Within 30 days: `ownership`, `authorized_official`, `adverse_legal_action`, `practice_location`. Within 90: `other`.
 
+## The screen
+
+`serve` also shows pages for people at `/`:
+
+- **First page:** what runs out next, for every agency, the late ones first.
+- **One agency:** its payers, licenses and changes, and a question box: may a trip of this day be billed to this payer?
+- **Forms:** each one changes one thing and saves the whole record as a new version, with the name of the person and where they have it from. If somebody else saved in between, nothing is overwritten and the page says so.
+- To enter the end of a gap or a suspension, use the same first day. To say that a change was reported, use the same ID.
+- Nothing can be deleted on the screen. A wrong entry is corrected, and the old version stays in the file.
+
+| Address | For |
+| --- | --- |
+| `GET /`, `GET /agencies/{agency_id}`, `GET /agencies/{agency_id}/check` | `bills.look` or `bills.work` at that agency |
+| `POST /agencies`, `POST /agencies/{agency_id}/{payer, gap, license, suspension, change}` | `bills.work` at that agency |
+| `GET /style.css`, `GET /healthz` | everybody |
+| `/v1/...` | other programs only |
+
+## Who gets in
+
+Alone on one computer, everybody does, and a person types their name into each form. With `LM_ACCESS_KEYS` set (the key file of `access`), only two get in:
+
+- **People**, with a pass from the sign-in. Their name comes from the pass, not from the form.
+- **Programs**, with the key in `LM_ENROLL_KEY` (24 letters or more) as the password in the address: `http://rounds:KEY@127.0.0.1:8980`.
+
 ## Answers when something is wrong
 
 | Status | Meaning |
@@ -184,7 +208,6 @@ Checked in December 2026.
 
 ## Not done
 
-- No other part asks this one yet. `app` could call `/v1/may-bill` before a claim goes to `claims`.
+- `rounds` asks this one by the clock. `app` does not yet: it could call `/v1/may-bill` before a claim goes to `claims`.
 - Other states' license rules, beyond first and last day.
 - Medicare's own exceptions to the filing limit. They end in `filing_day_passed`, for a person.
-- No sign-in; keep it behind a part that has one.

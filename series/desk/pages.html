@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{.Title}}</title><link rel="stylesheet" href="/style.css"></head><body>
 <header><a href="/">Repeat riders</a><span>{{day .Today}}. Made-up data only</span></header><main><h1>{{.Title}}</h1>{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{end}}
 {{define "end"}}</main></body></html>{{end}}
-{{define "by"}}<label>Your name <input name="by" value="{{.Name}}" required autocomplete="name"></label>{{end}}
+{{define "by"}}{{if not .Signed}}<label>Your name <input name="by" value="{{.Name}}" required autocomplete="name"></label>{{end}}{{end}}
 
 {{define "missing"}}{{template "top" .}}<p><a href="/">Back to the list</a></p>{{template "end" .}}{{end}}
 
@@ -25,7 +25,7 @@
 {{if .Missing}}<p>Missing:</p><ul>{{range .Missing}}<li>{{.}}</li>{{end}}</ul>{{end}}{{range .Notes}}<p>{{.}}</p>{{end}}</section>{{end}}
 {{if .Result.Approvals}}<section><h2>Approvals</h2><div class="wide"><table><thead><tr><th>Number</th><th>Days</th><th>Rides given</th><th>Used</th><th>Planned</th><th>Left</th></tr></thead><tbody>{{range .Result.Approvals}}<tr><td>{{.Number}}</td><td>{{day .From}} to {{day .To}}</td><td data-l="Given">{{.Given}}</td><td data-l="Used">{{.Used}}</td><td data-l="Planned">{{.Booked}}</td><td data-l="Left">{{.Left}}</td></tr>{{end}}</tbody></table></div></section>{{end}}
 
-<section><h2>Write down what came or went</h2>
+{{if .May}}<section><h2>Write down what came or went</h2>
 {{range .Case.Requests}}{{if not .Decision}}<details open><summary>Medicare's letter on request {{.RequestID}}, sent {{day .SentDate}}</summary><form method="post" action="{{$at}}/request"><input type="hidden" name="request_id" value="{{.RequestID}}">
 <label>Decision <select name="decision" required><option value="">Choose</option><option value="affirmed">Yes</option><option value="non_affirmed">No</option><option value="rejected">Sent back unread</option><option value="cancelled">Cancelled</option></select></label>
 <label>Date of the letter <input type="date" name="decided_date" required></label>
@@ -51,7 +51,7 @@
 <label>Birth date <input type="date" name="birth_date" value="{{.BirthDate}}"></label><label>Medicare number <input name="medicare_number" value="{{.MedicareNumber}}"></label>
 <label class="check"><input type="checkbox" name="railroad_medicare" value="yes"{{if .Railroad}} checked{{end}}> Railroad Medicare</label>
 <label class="check"><input type="checkbox" name="medicare_advantage" value="yes"{{if .MedicareAdvantage}} checked{{end}}> Has a Medicare Advantage plan</label>
-<label class="check"><input type="checkbox" name="chronic" value="yes"{{if .Chronic}} checked{{end}}> The records say the condition will not get better</label>{{end}}{{template "by" .}}<button>Save the facts</button></form></details></section>
+<label class="check"><input type="checkbox" name="chronic" value="yes"{{if .Chronic}} checked{{end}}> The records say the condition will not get better</label>{{end}}{{template "by" .}}<button>Save the facts</button></form></details></section>{{end}}
 
 <section><h2>Rides</h2>{{if .Result.Rides}}<div class="wide"><table><thead><tr><th>Day</th><th>Trip</th><th>Billing</th><th>Why</th></tr></thead><tbody>{{range .Result.Rides}}<tr class="{{.Billing}}"><td>{{day .ServiceDate}}</td><td>{{.TripID}}</td><td><b>{{words .Billing}}</b>{{if .Number}}<br>{{.Number}}{{end}}</td><td>{{.Say}}</td></tr>{{end}}</tbody></table></div>{{else}}<p>No rides to judge.</p>{{end}}</section>
 <section><h2>Who wrote down what</h2>{{range .History}}<p><b>{{words .Kind}}</b>, {{.By}}, {{.At}}<br><small>{{facts .}}</small></p>{{else}}<p>Nothing yet.</p>{{end}}</section>
@@ -62,7 +62,7 @@
 <label>Contact person <input name="contact_name" value="{{.ContactName}}" required></label><label>Contact's phone <input name="contact_phone" value="{{.ContactPhone}}" required></label>
 <label>State where the ambulances are garaged <input name="garaged_state" value="{{.GaragedState}}" maxlength="2" required></label>
 <label class="check"><input type="checkbox" name="institution_based" value="yes"{{if .InstitutionBased}} checked{{end}}> Belongs to a hospital or other institution</label>
-<label class="check"><input type="checkbox" name="under_fraud_review" value="yes"{{if .FraudReview}} checked{{end}}> Under review by a Medicare fraud contractor (UPIC)</label>{{end}}{{template "by" .}}<button>Save</button></form>{{template "end" .}}{{end}}
+<label class="check"><input type="checkbox" name="under_fraud_review" value="yes"{{if .FraudReview}} checked{{end}}> Under review by a Medicare fraud contractor (UPIC)</label>{{end}}{{if .May}}{{template "by" .}}<button>Save</button>{{else}}<p>You may look at this, but not change it.</p>{{end}}</form>{{template "end" .}}{{end}}
 
 {{define "draft"}}{{template "top" .}}{{with .Result.NewRequest}}
 <p class="noprint">{{if .Ready}}Ready. Print it, sign it, and send it with the papers listed below. Medicare's own form asks for the same facts.{{else}}<b>Not ready.</b> See what is missing below.{{end}} Then write down that it was sent.</p>

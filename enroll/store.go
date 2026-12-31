@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -125,6 +127,13 @@ func (s *Store) Save(r Record) (*Record, error) {
 	s.size += int64(len(b))
 	s.last[r.AgencyID] = &r
 	return &r, nil
+}
+
+// Agencies lists the agencies on file.
+func (s *Store) Agencies() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Sorted(maps.Keys(s.last))
 }
 
 // Close lets go of the file.

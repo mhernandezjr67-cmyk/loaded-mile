@@ -20,6 +20,7 @@ import (
 
 	"loadedmile/series"
 	"loadedmile/series/desk"
+	"loadedmile/series/door"
 )
 
 func main() {
@@ -76,7 +77,7 @@ func serve(addr, data string) error {
 	defer s.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	srv := &http.Server{Addr: addr, Handler: desk.Handler(s), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute}
+	srv := &http.Server{Addr: addr, Handler: desk.Guarded(s, door.FromEnv("series", "LM_SERIES_KEY")), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
