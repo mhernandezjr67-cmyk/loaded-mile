@@ -27,6 +27,7 @@ import (
 
 	"loadedmile/packets/desk"
 	"loadedmile/packets/door"
+	"loadedmile/packets/edi"
 	"loadedmile/packets/record"
 )
 
@@ -122,7 +123,9 @@ func setup(path string) (*desk.Setup, error) {
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		s := desk.Setup{MadeUp: true, Charting: "http://127.0.0.1:8090", Gateway: "http://127.0.0.1:8960"}
 		for _, x := range [][2]string{{"BAY", "Bayline EMS"}, {"CFA", "Cedar Fork Fire & EMS"}, {"NLM", "Northline Medical Transport"}} {
-			s.Agencies = append(s.Agencies, desk.Agency{Agency: record.Agency{AgencyID: x[0], Name: x[1], NPI: "1234567893"}, TimeZone: "America/Chicago"})
+			s.Agencies = append(s.Agencies, desk.Agency{Agency: record.Agency{AgencyID: x[0], Name: x[1], NPI: "1234567893"}, TimeZone: "America/Chicago",
+				Street: "100 Made Up Road", City: "Corpus Christi", State: "TX", ZIP: "78401-0001",
+				Payers: []edi.Payer{{PayerID: "MADEUP1", Name: "Made-up Health Plan", Version: "6020", Form: "cda", Sender: x[0] + "TEST", Receiver: "MADEUP1"}}})
 		}
 		raw, _ := json.MarshalIndent(s, "", "  ")
 		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, append(raw, '\n'), 0o600)); err != nil {

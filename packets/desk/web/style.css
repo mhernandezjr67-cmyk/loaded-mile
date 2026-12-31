@@ -1,6 +1,6 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#101317);--panel:light-dark(#f5f5f3,#1a1f25);--ink:light-dark(#14181d,#eceef0);--mute:light-dark(#565e67,#a6aeb7);--line:light-dark(#dddfe0,#2d333a);--line2:light-dark(#8b9299,#69727c);--blue:light-dark(#0b48a0,#8bb8ff);--fill:light-dark(#0b48a0,#1d58b4);--orange:#e8590c;--red:light-dark(#b3122a,#ff8c98);--good:light-dark(#0b6b3a,#63cf90)}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Atkinson Hyperlegible Next","Segoe UI",system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 20px;border-bottom:5px solid var(--orange)}header strong{font-size:19px;color:var(--blue);margin-right:auto}header span{color:var(--ink)}
+header{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 20px;border-bottom:5px solid var(--orange)}header h1{font-size:19px;line-height:1.45;margin:0;color:var(--blue);margin-right:auto}header span{color:var(--ink)}
 button,input,select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line2);border-radius:6px;padding:5px 10px;min-height:36px}button{font-weight:600;cursor:pointer}button.go{background:var(--fill);border-color:var(--fill);color:#fff}
 :focus-visible{outline:3px solid #257de0;outline-offset:2px}
 main{max-width:1000px;margin:0 auto;padding:18px 20px 60px}#state{margin:0;padding:8px 20px;background:var(--panel);color:var(--mute)}#state:empty{display:none}#state.bad{color:var(--red);font-weight:600}
@@ -14,3 +14,7 @@ pre{white-space:pre-wrap;font:inherit;margin:8px 0;padding:10px 12px;border-left
 blockquote{margin:6px 0;padding-left:12px;border-left:3px solid var(--orange)}
 fieldset{border:1px solid var(--line);border-radius:6px;margin:0 0 10px}fieldset label{display:block;font-weight:400;margin:3px 0}fieldset input{width:auto}
 .need{margin:8px 0;padding-top:8px;border-top:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}main .row{margin-top:8px}.row.start{margin:0 0 18px}ul.plain{list-style:disc;padding-left:20px;margin:0 0 8px}
+a.button{display:inline-flex;align-items:center;min-height:36px;padding:5px 10px;border:1px solid var(--line2);border-radius:6px;font-weight:600;text-decoration:none;background:var(--bg)}
+.card{background:var(--panel);border-radius:6px;padding:1px 13px 11px;margin-bottom:8px;overflow-wrap:anywhere}.card .need{border-top:0}button[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:#fff}
+dialog fieldset{margin-top:12px;columns:2;padding:6px 12px 10px}dialog fieldset label{break-inside:avoid;margin:2px 0;font-weight:400}dialog fieldset input{display:inline-block;width:auto;min-height:0;margin:0 6px 0 0}@media(max-width:480px){dialog fieldset{columns:1}}

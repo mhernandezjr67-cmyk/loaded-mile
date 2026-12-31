@@ -222,10 +222,113 @@ func (d *Desk) Handler() http.Handler {
 		list, err := d.Releases(r.Context(), q(r, "agency_id"), q(r, "trip_id"), after)
 		return map[string]any{"releases": list}, err
 	})
+	// Electronic attachments: what payers ask for, the files that answer, and what the payer says about them.
+	file := func(route string, f func(r *http.Request, by, name string, raw []byte) (any, error)) {
+		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
+			if err := work(r, q(r, "agency_id")); err != nil {
+				reply(w, r, nil, err)
+				return
+			}
+			if r.Header.Get("X-File-Name") == "" { // a page on another site cannot send this header
+				reply(w, r, nil, no(400, "missing", "Name the file in the header X-File-Name."))
+				return
+			}
+			raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 10<<20))
+			if err != nil {
+				reply(w, r, nil, no(413, "too_big", "The file is larger than 10 MB."))
+				return
+			}
+			out, err := f(r, door.Name(r.Context(), q(r, "by")), r.Header.Get("X-File-Name"), raw)
+			reply(w, r, out, err)
+		})
+	}
+	file("POST /requests", func(r *http.Request, by, name string, raw []byte) (any, error) {
+		found, fresh, err := d.TakeRequests(r.Context(), q(r, "agency_id"), by, name, raw)
+		return map[string]int{"found": found, "new": fresh}, err
+	})
+	file("POST /replies", func(r *http.Request, by, _ string, raw []byte) (any, error) {
+		list, err := d.TakeReplies(r.Context(), q(r, "agency_id"), by, raw)
+		return map[string]any{"replies": list}, err
+	})
+	on("GET /requests", func(r *http.Request) (any, error) {
+		if err := look(r); err != nil {
+			return nil, err
+		}
+		list, err := d.Requests(r.Context(), q(r, "agency_id"), q(r, "all") == "yes")
+		return map[string]any{"requests": list}, err
+	})
+	on("POST /requests/{id}/close", func(r *http.Request) (any, error) {
+		in, err := body[struct {
+			AgencyID string `json:"agency_id"`
+			By       string `json:"by"`
+			Why      string `json:"why"`
+		}](r)
+		if err != nil {
+			return nil, err
+		}
+		if err := work(r, in.AgencyID); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, d.Close(r.Context(), in.AgencyID, r.PathValue("id"), door.Name(r.Context(), in.By), in.Why)
+	})
+	answer := func(r *http.Request) (any, error) {
+		in, err := body[Attach](r)
+		if err != nil {
+			return nil, err
+		}
+		if err := work(r, in.AgencyID); err != nil {
+			return nil, err
+		}
+		in.By = door.Name(r.Context(), in.By)
+		return d.MakeFile(r.Context(), in, r.PathValue("id"))
+	}
+	on("POST /requests/{id}/answer", answer)
+	on("POST /attachments", answer)
+	on("GET /attachments", func(r *http.Request) (any, error) {
+		if err := look(r); err != nil {
+			return nil, err
+		}
+		list, err := d.Files(r.Context(), q(r, "agency_id"), q(r, "trip_id"))
+		return map[string]any{"attachments": list}, err
+	})
+	mux.HandleFunc("GET /attachments/{id}/file", func(w http.ResponseWriter, r *http.Request) {
+		err := look(r)
+		var raw []byte
+		if err == nil {
+			raw, err = d.FileRaw(r.Context(), q(r, "agency_id"), r.PathValue("id"))
+		}
+		if err != nil {
+			reply(w, r, nil, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/edi-x12")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+r.PathValue("id")+`.x12"`)
+		w.Write(raw)
+	})
+	on("POST /attachments/{id}/news", func(r *http.Request) (any, error) {
+		in, err := body[struct {
+			AgencyID string `json:"agency_id"`
+			By       string `json:"by"`
+			State    string `json:"state"`
+			Words    string `json:"words"`
+		}](r)
+		if err != nil {
+			return nil, err
+		}
+		if err := work(r, in.AgencyID); err != nil {
+			return nil, err
+		}
+		return d.Tell(r.Context(), in.AgencyID, r.PathValue("id"), door.Name(r.Context(), in.By), in.State, in.Words)
+	})
 	on("GET /agencies", func(r *http.Request) (any, error) {
-		type agency struct {
-			ID   string `json:"agency_id"`
+		type payer struct {
+			ID   string `json:"payer_id"`
 			Name string `json:"name"`
+		}
+		type agency struct {
+			ID     string  `json:"agency_id"`
+			Name   string  `json:"name"`
+			Payers []payer `json:"attachment_payers"`
 		}
 		out := []agency{}
 		you := ""
@@ -236,7 +339,11 @@ func (d *Desk) Handler() http.Handler {
 			if !door.Person(r.Context(), a.AgencyID, "mail.look") {
 				continue
 			}
-			out = append(out, agency{a.AgencyID, a.Name})
+			payers := []payer{}
+			for _, p := range a.Payers {
+				payers = append(payers, payer{p.PayerID, p.Name})
+			}
+			out = append(out, agency{a.AgencyID, a.Name, payers})
 		}
 		return map[string]any{"agencies": out, "you": you, "kinds": kinds, "printable": Printable, "connected": map[string]bool{"charting": d.Set.Charting != "", "dispatch": d.Set.Dispatch != "", "gateway": d.Set.Gateway != ""}}, nil
 	})

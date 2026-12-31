@@ -111,6 +111,13 @@ func (c *Chart) get(section, key string) any {
 
 func (c *Chart) Str(section, key string) string { s, _ := c.get(section, key).(string); return s }
 
+// Code is the code of a coded value, such as the patient's sex.
+func (c *Chart) Code(section, key string) string {
+	m, _ := c.get(section, key).(map[string]any)
+	s, _ := m["code"].(string)
+	return s
+}
+
 // Items are the entries of a repeating section.
 func (c *Chart) Items(section string) []map[string]any {
 	list, _ := c.all[section].([]any)
