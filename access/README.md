@@ -84,7 +84,7 @@ The gate reads [gate/parts.json](gate/parts.json): every address of every part, 
 The first page shows on each card how much waits there for this person. `waits` in [gate/parts.json](gate/parts.json) says how to count it:
 
 ```json
-"knows": "/v1/me", "waits": [{"get": "/v1/agencies/{agency_id}/work", "count": ["work[]"]}]
+{"knows": "/v1/me", "waits": [{"get": "/v1/agencies/{agency_id}/work", "count": ["work[]"]}]}
 ```
 
 - `get` has to be an address on the part's own list. With `{agency_id}` it is asked once for each agency.
