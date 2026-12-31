@@ -246,7 +246,7 @@ func TestASilentServer(t *testing.T) {
 		"before the upload":   {0, false, func(b *oa.Box) error { return b.Put(name, body) }},
 		"during the upload":   {60_000, true, func(b *oa.Box) error { return b.Put(name, body) }},
 		"saying goodbye":      {0, false, func(b *oa.Box) error { b.Close(); return errors.New("over") }},
-		"after a quiet while": {1 << 40, false, func(b *oa.Box) error { time.Sleep(1500 * time.Millisecond); return b.Put(name, body) }},
+		"after a quiet while": {1 << 40, false, func(b *oa.Box) error { time.Sleep(4 * time.Second); return b.Put(name, body) }},
 	} {
 		t.Run(what, func(t *testing.T) {
 			_, c, _ := server(t)
@@ -280,12 +280,12 @@ func TestASilentServer(t *testing.T) {
 	})
 	t.Run("a slow one is fine", func(t *testing.T) {
 		_, c, _ := server(t)
-		w := &wire{slow: 60 * time.Millisecond}
+		w := &wire{slow: 90 * time.Millisecond}
 		w.left.Store(1 << 40)
 		c.Port, c.TimeoutSeconds = w.start(t, c.Port), 1
 		b := open(t, c)
 		since := time.Now()
-		if err := b.Put(name, body); err != nil || time.Since(since) < 2*time.Second {
+		if err := b.Put(name, body); err != nil || time.Since(since) < 3500*time.Millisecond {
 			t.Error(err, time.Since(since))
 		}
 	})

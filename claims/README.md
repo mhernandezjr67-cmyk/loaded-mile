@@ -411,7 +411,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 | `sender` | object | `submitter_id` (2 to 15 capitals or digits), `submitter_name`, `contact_name`, `contact_phone` |
 | `connector` | object | The rest of this table |
 | `host`, `port`, `username`, `inbound`, `outbound` |  | The SFTP server |
-| `timeout_seconds` | whole number | How long the server may stay silent, 30 if left out. Then the connection is dropped, so that a stuck server cannot keep the next run out. A slow server that goes on is not cut off. An upload that stops halfway counts as "nobody knows", and a person is asked |
+| `timeout_seconds` | whole number | How long the server may take to connect and let us in, 30 if left out. After that it may stay silent three times as long. Then the connection is dropped, so that a stuck server cannot keep the next run out. A slow server that goes on is not cut off. An upload that stops halfway counts as "nobody knows", and a person is asked |
 | `password_env` | text | The *name* of the environment variable that holds the password. Never put the password in the file |
 | `key_file` | text | A private key file, instead of `password_env` |
 | `host_key` | text | The server's public key. Required, and any other server is refused |

@@ -138,6 +138,8 @@ func Open(c Config) (*Box, error) {
 		conn.Close()
 		return nil, fmt.Errorf("could not sign in to the clearinghouse: %w", err)
 	}
+	// From here on a pause may mean work, such as a virus scan at the end of an upload.
+	conn.patient(3 * wait)
 	client := ssh.NewClient(sc, chans, reqs)
 	f, err := sftp.NewClient(client)
 	if err != nil {
@@ -181,6 +183,16 @@ func (l *line) watch() (rest func()) {
 		defer l.mu.Unlock()
 		l.busy = false
 		l.SetDeadline(time.Time{})
+	}
+}
+
+// patient changes how long the line may be quiet.
+func (l *line) patient(wait time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.wait = wait
+	if l.busy {
+		l.SetDeadline(time.Now().Add(wait))
 	}
 }
 
