@@ -25,9 +25,10 @@ type Result struct {
 
 // The history never changes, so it is made, learned from and tested once.
 var past = sync.OnceValues(func() (h struct {
-	book     *learning.Book
-	model    *learning.Model
-	accuracy *learning.Accuracy
+	book      *learning.Book
+	model     *learning.Model
+	accuracy  *learning.Accuracy
+	forecasts map[string]*learning.Forecast
 }, err error) {
 	h.book = history()
 	if err = h.book.Prepare(); err != nil {
@@ -35,6 +36,10 @@ var past = sync.OnceValues(func() (h struct {
 	}
 	if h.model, err = learning.Train(h.book); err != nil {
 		return
+	}
+	h.forecasts = map[string]*learning.Forecast{}
+	for _, a := range h.book.Agencies {
+		h.forecasts[a.AgencyID] = learning.ForecastCash(h.book, a.AgencyID)
 	}
 	h.accuracy, err = learning.Measure(h.book, learning.AddDays(h.book.AsOf, -140))
 	return
@@ -130,6 +135,9 @@ func Look(book, rules string) (*Result, error) {
 	}
 	r.Predictions.Claims = claims
 	r.Briefs = learning.DailyBriefs(all, r.Lost, &r.Predictions, rb)
+	for i := range r.Briefs { // the forecast looks back over many days, so it is made once, from the history alone
+		r.Briefs[i].Forecast = h.forecasts[r.Briefs[i].AgencyID]
+	}
 	for m := 0; m < 2; m++ {
 		month := all.AsOf[:7]
 		if m == 1 {
