@@ -1,0 +1,3 @@
+# Quality review (being built now)
+
+TAKEN by the chat that built `charting`, `crew`, `coding` and `state`: clinical review of finished charts for the medical director. The national EMS quality measures (NEMSQA) worked out from every chart, which charts a person should look at and why, a screen to review them, word to the crew and their answer, and the medical director's monthly report, kept apart from billing because Texas law protects it. Everything stays in this folder; charts are read through `charting`'s own addresses. Made-up data only. The full README replaces this note when the work lands.
