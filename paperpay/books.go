@@ -46,13 +46,14 @@ func (b *appBooks) Claims(ctx context.Context, agency, payer string, numbers []s
 		where, args = "true", args[:2]
 		for _, w := range strings.Fields(strings.ToUpper(strings.ReplaceAll(words, ",", " "))) {
 			args = append(args, "%"+strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(w)+"%")
-			where += fmt.Sprintf(` AND upper(concat_ws(' ', f.filing_id, f.trip_id, t.service_date::text, to_char(t.service_date,'MM/DD/YYYY'), c->'patient'->>'last_name', c->'patient'->>'first_name', c->'payer'->>'member_id')) LIKE $%d`, len(args))
+			where += fmt.Sprintf(` AND upper(concat_ws(' ', f.filing_id, f.trip_id, t.service_date::text, to_char(t.service_date,'MM/DD/YYYY'), c->'patient'->>'last_name', c->'patient'->>'first_name', c->'payer'->>'member_id', x.theirs)) LIKE $%d`, len(args))
 		}
 	}
 	rows, err := tx.Query(ctx, `SELECT f.filing_id, f.trip_id, f.cover, coalesce(f.sent_on::text,''), f.status, f.flow,
 		coalesce((SELECT jsonb_agg(p.body ORDER BY p.seq) FROM app.postings p WHERE p.agency_id=f.agency_id AND p.payer_id=f.payer_id
 			AND p.trip_id IN (SELECT f.trip_id UNION SELECT j.trip_id FROM app.filings j WHERE j.agency_id=f.agency_id AND j.joined=f.filing_id)), '[]')
-		FROM app.filings f JOIN app.trips t USING (agency_id, trip_id) CROSS JOIN LATERAL (SELECT f.flow->'attempts'->-1->'claim' AS c) x
+		FROM app.filings f JOIN app.trips t USING (agency_id, trip_id) CROSS JOIN LATERAL (SELECT f.flow->'attempts'->-1->'claim' AS c,
+			(SELECT string_agg(DISTINCT p.body->>'payer_claim_number', ' ') FROM app.postings p WHERE p.agency_id=f.agency_id AND p.payer_id=f.payer_id AND p.trip_id=f.trip_id) AS theirs) x
 		WHERE f.agency_id=$1 AND f.payer_id=$2 AND f.joined='' AND f.status NOT IN ('queued','in_file','replaced') AND c IS NOT NULL AND jsonb_typeof(c)='object' AND `+where+`
 		ORDER BY (f.status='answered'), t.service_date DESC, f.filing_id LIMIT 50`, args...)
 	if err != nil {
@@ -61,7 +62,7 @@ func (b *appBooks) Claims(ctx context.Context, agency, payer string, numbers []s
 	defer rows.Close()
 	out := []Claim{}
 	for rows.Next() {
-		c := Claim{AgencyID: agency, PayerID: payer, Trips: []string{}, Answered: []string{}}
+		c := Claim{AgencyID: agency, PayerID: payer, Trips: []string{}, Answered: []string{}, Theirs: []string{}}
 		var trip, status string
 		var rec, posts []byte
 		if err := rows.Scan(&c.ID, &trip, &c.Order, &c.Sent, &status, &rec, &posts); err != nil {
@@ -91,6 +92,7 @@ func (b *appBooks) Claims(ctx context.Context, agency, payer string, numbers []s
 		var list []struct {
 			Date string `json:"date"`
 			Paid int64  `json:"paid_cents"`
+			No   string `json:"payer_claim_number"`
 		}
 		if err := json.Unmarshal(posts, &list); err != nil {
 			return nil, fmt.Errorf("claim %s: %w", c.ID, err)
@@ -98,6 +100,9 @@ func (b *appBooks) Claims(ctx context.Context, agency, payer string, numbers []s
 		for _, p := range list {
 			if c.Paid += p.Paid; !slices.Contains(c.Answered, p.Date) {
 				c.Answered = append(c.Answered, p.Date)
+			}
+			if p.No != "" && !slices.Contains(c.Theirs, p.No) {
+				c.Theirs = append(c.Theirs, p.No)
 			}
 		}
 		out = append(out, c)

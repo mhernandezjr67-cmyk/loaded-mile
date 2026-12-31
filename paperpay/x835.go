@@ -81,8 +81,11 @@ func file835(n *Notice, claims map[string]*Claim, payer, agency Party, control i
 	}
 	for _, o := range n.Others {
 		code, cents := "WO", o.Cents // money kept back lowers the payment, so it is above zero here
-		if o.Kind == "interest" {
+		switch o.Kind {
+		case "interest":
 			code, cents = "L6", -o.Cents
+		case "given_back":
+			cents = -o.Cents
 		}
 		if o.ClaimID != "" {
 			code += ":" + o.ClaimID

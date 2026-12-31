@@ -903,10 +903,11 @@ func (r *Run) hide() error {
 		}
 		list = slices.DeleteFunc(list, func(x json.RawMessage) bool {
 			var k struct {
-				Code string `json:"code"`
-				Why  string `json:"why"`
+				Code    string   `json:"code"`
+				Why     string   `json:"why"`
+				Actions []string `json:"actions"`
 			}
-			return json.Unmarshal(x, &k) == nil && (k.Code == "coverage_refused" || k.Code == "missing_facts" && strings.Contains(k.Why, "Part A"))
+			return json.Unmarshal(x, &k) == nil && (slices.Contains(k.Actions, "patient_signature_form") || k.Code == "coverage_refused" || k.Code == "missing_facts" && strings.Contains(k.Why, "Part A"))
 		})
 		if all["work"], err = json.Marshal(list); err != nil {
 			return err
@@ -930,11 +931,12 @@ func (r *Run) clerk(agencies []string) (n int, err error) {
 	for _, a := range agencies {
 		var got struct {
 			Work []struct {
-				ID     string `json:"work_id"`
-				Trip   string `json:"trip_id"`
-				Code   string `json:"code"`
-				Why    string `json:"why"`
-				Detail struct {
+				ID      string   `json:"work_id"`
+				Trip    string   `json:"trip_id"`
+				Code    string   `json:"code"`
+				Why     string   `json:"why"`
+				Actions []string `json:"actions"`
+				Detail  struct {
 					Problems []parts.CoverProblem `json:"problems"`
 				} `json:"detail"`
 			} `json:"work"`
@@ -953,6 +955,9 @@ func (r *Run) clerk(agencies []string) (n int, err error) {
 			case w.Code == "missing_facts" && strings.Contains(w.Why, "Part A"):
 				say = map[string]any{"action": "fix", "words": "Called the nursing home.", "fix": map[string]any{"snf_stay": map[string]any{"part_a_covered": t.SNF}}}
 				r.Desk["asked the nursing home about Part A"]++
+			case slices.Contains(w.Actions, "patient_signature_form"): // what we drew; the office of app/world would say that a daughter signed
+				say = map[string]any{"action": "patient_signature_form", "words": "Read the page. It is our form, and the patient signed it."}
+				r.Desk["read a signature form"]++
 			case w.Code == "coverage_refused" && len(w.Detail.Problems) > 0:
 				say = r.card(t, w.Detail.Problems[0])
 				if r.Calls[w.Trip]++; r.Calls[w.Trip] > 12 {

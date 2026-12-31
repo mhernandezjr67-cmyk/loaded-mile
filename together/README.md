@@ -80,9 +80,7 @@ No part does these yet. `-help-with` does them, by name, and counts them.
 
 | Name | What is missing |
 | --- | --- |
-| `ask_for_a_card` | When the crew wrote down no card and the patient is under 65, nobody asks for one, and an insured patient is billed the whole charge (FOUND 17) |
 | `second_card` | A Medicare supplement shows only on the patient's second card, and nobody asks for it unless something else is wrong (FOUND 10) |
-| `signature_form` | The mailroom has no such kind of paper, so it cannot reach `app` (FOUND 5) |
 | `authorization` | Medicare's and Texas Medicaid's approvals come from the kidney center or hospital. Nothing takes them in yet |
 
 A clerk also asks plans to approve rides that a crew charted and nobody booked, because `approvals` cannot see those, and answers `app`'s work list with what patients and nursing homes say on the telephone.

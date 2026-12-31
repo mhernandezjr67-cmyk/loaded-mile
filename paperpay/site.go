@@ -567,7 +567,7 @@ func (d *Desk) site(g *door.Door, mail *Mailroom, lacks string) http.Handler {
 func (n *Notice) kept() (names []string) {
 	names = []string{"kept1"}
 	for _, o := range n.Others {
-		if o.Kind == "kept_back" {
+		if o.Kind != "interest" {
 			names = append(names, fmt.Sprintf("kept%d", len(names)+1))
 		}
 	}
@@ -663,9 +663,18 @@ func (d *Desk) edit(r *http.Request, n *Notice, claims map[string]*Claim, do str
 			n.Others = append(n.Others, Other{Kind: "interest", Cents: x})
 		}
 		for _, k := range kept {
-			if x := amount(k, "Kept back"); x != 0 {
-				n.Others = append(n.Others, Other{Kind: "kept_back", ClaimID: strings.ToUpper(strings.TrimSpace(r.FormValue(k + "_claim"))), Cents: x})
+			x, id, kind := amount(k, "Kept back"), strings.ToUpper(strings.TrimSpace(r.FormValue(k+"_claim"))), "kept_back"
+			if x == 0 {
+				continue
 			}
+			if r.FormValue(k+"_way") == "given_back" {
+				kind = "given_back"
+			}
+			// The paper has the payer's own number. When it can mean only one claim, it is that one.
+			if list, err := d.books.Claims(r.Context(), n.AgencyID, n.PayerID, nil, id); id != "" && err == nil && len(list) == 1 {
+				id = list[0].ID
+			}
+			n.Others = append(n.Others, Other{Kind: kind, ClaimID: id, Cents: x})
 		}
 	default:
 		return []string{"That button does nothing."}
@@ -744,7 +753,7 @@ var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	},
 	"other": func(n *Notice, kind string, i int) *Other {
 		for j := range n.Others {
-			if n.Others[j].Kind == kind {
+			if (n.Others[j].Kind == "interest") == (kind == "interest") {
 				if i--; i < 0 {
 					return &n.Others[j]
 				}

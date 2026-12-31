@@ -72,7 +72,7 @@ type Why struct {
 
 // Other is money on the notice that belongs to no line of a trip.
 type Other struct {
-	Kind    string `json:"kind"` // interest, kept_back
+	Kind    string `json:"kind"` // interest, kept_back, or given_back: money kept back before, and now returned
 	ClaimID string `json:"claim_id,omitempty"`
 	Cents   int64  `json:"amount_cents"`
 }
@@ -129,8 +129,9 @@ type Claim struct {
 	Sent     string      `json:"sent_on"`
 	Lines    []ClaimLine `json:"lines"`
 	Cents    int64       `json:"charge_cents"`
-	Answered []string    `json:"answered_on"` // the days this payer's answers were booked
-	Paid     int64       `json:"paid_cents"`  // what it has paid so far
+	Answered []string    `json:"answered_on"`         // the days this payer's answers were booked
+	Paid     int64       `json:"paid_cents"`          // what it has paid so far
+	Theirs   []string    `json:"payer_claim_numbers"` // the payer's own numbers for it
 	Why      string      `json:"why_not,omitempty"`
 }
 
@@ -274,11 +275,11 @@ func (n *Notice) trouble(claims map[string]*Claim, today string) (bad []string) 
 		}
 	}
 	for _, o := range n.Others {
-		if o.Kind != "interest" && o.Kind != "kept_back" || o.Cents <= 0 || o.Cents > most {
-			bad = append(bad, "Interest or money kept back: the amount is missing.")
+		if !slices.Contains([]string{"interest", "kept_back", "given_back"}, o.Kind) || o.Cents <= 0 || o.Cents > most {
+			bad = append(bad, "Interest, or money kept back or given back: the amount is missing.")
 		}
-		if o.Kind == "kept_back" && claims[o.ClaimID] == nil {
-			bad = append(bad, "Money kept back: say for which of our claims.")
+		if o.Kind != "interest" && claims[o.ClaimID] == nil {
+			bad = append(bad, fmt.Sprintf("Money kept back or given back: this payer has no claim %q. Find it by the payer's own number, by name or by day.", o.ClaimID))
 		}
 	}
 	if d := n.Total - n.sum(); d != 0 && len(bad) == 0 {

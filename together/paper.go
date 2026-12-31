@@ -265,9 +265,20 @@ func (p *typist) enter(r *Run, agency string, x *edi835.Transaction) (string, []
 			found, whole = found+byName, whole+sums
 		}
 		for _, a := range x.PLB {
-			o := paperOther{Kind: "kept_back", ClaimID: a.Ref, Cents: a.Cents}
-			if a.Cents < 0 {
-				o = paperOther{Kind: "interest", Cents: -a.Cents}
+			o := paperOther{Kind: "interest", Cents: -a.Cents}
+			if a.Code == "WO" { // the paper has the payer's own number for the claim
+				o = paperOther{Kind: "kept_back", Cents: max(a.Cents, -a.Cents)}
+				if a.Cents < 0 {
+					o.Kind = "given_back"
+				}
+				list, err := p.ask(agency, w.PayerID, a.Ref)
+				if err != nil {
+					return "", nil, err
+				}
+				if len(list) != 1 {
+					return "", nil, p.give(n.Notice, &unclear{fmt.Sprintf("%d claims have the payer's number %s", len(list), a.Ref)})
+				}
+				o.ClaimID = list[0].ID
 			}
 			w.Others = append(w.Others, o)
 		}
@@ -307,16 +318,17 @@ func (p *typist) give(n paperNotice, why error) error {
 	return why
 }
 
+func (p *typist) ask(agency, payer, q string) ([]paperClaim, error) {
+	var got struct {
+		Claims []paperClaim `json:"claims"`
+	}
+	err := get(p.at+"/v1/claims?"+url.Values{"agency_id": {agency}, "payer_id": {payer}, "q": {q}}.Encode(), &got)
+	return got.Claims, err
+}
+
 // entry finds the trip a part of the notice is about and lays the amounts on its lines.
 func (p *typist) entry(agency, payer string, c *edi835.Claim) (e *paperEntry, byName, whole int, err error) {
-	ask := func(q string) ([]paperClaim, error) {
-		var got struct {
-			Claims []paperClaim `json:"claims"`
-		}
-		err := get(p.at+"/v1/claims?"+url.Values{"agency_id": {agency}, "payer_id": {payer}, "q": {q}}.Encode(), &got)
-		return got.Claims, err
-	}
-	list, err := ask(c.ID)
+	list, err := p.ask(agency, payer, c.ID)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -326,7 +338,7 @@ func (p *typist) entry(agency, payer string, c *edi835.Claim) (e *paperEntry, by
 		for _, l := range c.Lines {
 			day = l.Date
 		}
-		if list, err = ask(c.Last + " " + c.First + " " + day); err != nil {
+		if list, err = p.ask(agency, payer, c.Last+" "+c.First+" "+day); err != nil {
 			return nil, 0, 0, err
 		}
 		if len(list) > 1 { // there and back on one day: the charge tells them apart, mostly

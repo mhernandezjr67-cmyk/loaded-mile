@@ -23,7 +23,7 @@ When something is missing it still opens and says what. `ops` starts it by the f
 ## How it works
 
 1. **Start.** With a scan from the mailroom, or from nothing: who paid whom, the check number, the date and the total. The same number of the same payer cannot be entered twice.
-2. **Trips.** Find each by name, claim number, member number or day. Only claims this payer has from this agency are shown, with the lines as they were billed.
+2. **Trips.** Find each by name, claim number (ours or the payer's), member number or day. Only claims this payer has from this agency are shown, with the lines as they were billed.
 3. **Amounts.** For each line: what was paid, and why the rest was not. A button puts the rest above the plan's price. When the notice has only sums for the trip, they are laid over the lines by what each one cost, to the cent.
 4. **It has to add up.** Each line: paid and not paid together are the charge. The notice: all trips, interest and money kept back together are the check. Until then it cannot be finished, and the page says what is open.
 5. **Finish.** The payment file is written, once. After that nothing on the notice changes.
@@ -57,7 +57,7 @@ Amounts are whole cents, dates `YYYY-MM-DD`. Errors are `{"code", "message", "pr
  "others": [{"kind": "interest", "amount_cents": 125}]}
 ```
 
-`kind` is `check`, `transfer` or `no_money`. `why` is `contract`, `deductible`, `coinsurance`, `copay`, `other_insurance`, `not_covered`, `not_covered_patient`, `no_approval`, `not_needed`, `too_late`, `no_cover_that_day`, `not_theirs`, `benefit_used_up`, `twice`, `facts_missing`, or `code` with one of the national codes. In `others`, `kept_back` names the claim the payer kept money back for. `taken_back` on a trip means that the payer takes an earlier answer back; the amounts stay above zero.
+`kind` is `check`, `transfer` or `no_money`. `why` is `contract`, `deductible`, `coinsurance`, `copay`, `other_insurance`, `not_covered`, `not_covered_patient`, `no_approval`, `not_needed`, `too_late`, `no_cover_that_day`, `not_theirs`, `benefit_used_up`, `twice`, `facts_missing`, or `code` with one of the national codes. In `others`, `kept_back` and `given_back` name the older claim the payer kept money back for, or returns it for. On the page the payer's own number for that claim will do. `taken_back` on a trip means that the payer takes an earlier answer back; the amounts stay above zero.
 
 ## Tests
 

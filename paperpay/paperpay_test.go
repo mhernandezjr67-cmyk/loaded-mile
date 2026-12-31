@@ -173,6 +173,32 @@ func TestRealPayments(t *testing.T) {
 	}
 }
 
+// A payer kept money back for an older claim, and later gives it back.
+func TestKeptAndGivenBack(t *testing.T) {
+	a, b := claim("LMA", 100000), claim("LMB", 100000)
+	d := open(t, t.TempDir(), a, b)
+	old := full(t, d, check("1", 60000), nil, entry(a, 60000, Why{"contract", "", 40000}))
+	kept := full(t, d, check("2", 20000), []Other{{"kept_back", "LMA", 30000}}, entry(b, 50000, Why{"contract", "", 50000}))
+	gave := full(t, d, check("3", 30000), []Other{{"given_back", "LMA", 30000}})
+	deposits := []payments.Deposit{{DepositID: "D1", AgencyID: "BAY", Date: "2026-06-12", AmountCents: 60000, Trace: "1"}, {DepositID: "D2", AgencyID: "BAY", Date: "2026-06-12", AmountCents: 20000, Trace: "2"}, {DepositID: "D3", AgencyID: "BAY", Date: "2026-06-12", AmountCents: 30000, Trace: "3"}}
+	out := book(t, []Claim{a, b}, deposits, d.text(t, old), d.text(t, kept), d.text(t, gave))
+	for _, p := range out.Payments {
+		if p.Status != "balanced" || p.FileOffByCents != 0 || p.BankOffByCents != 0 || p.HeldCents != 0 {
+			t.Errorf("%+v", p)
+		}
+		for _, x := range p.Provider {
+			if x.ClaimID != "LMA" {
+				t.Errorf("nobody knows for which claim: %+v", x)
+			}
+		}
+	}
+	for _, c := range out.Claims {
+		if c.WithheldCents != 0 {
+			t.Errorf("%s: %d still count as kept back", c.ClaimID, c.WithheldCents)
+		}
+	}
+}
+
 // Somebody mixed two trips up. Putting it right takes everything back and enters it
 // again, and the books end where the paper is.
 func TestPutRight(t *testing.T) {
@@ -251,7 +277,7 @@ func TestTrouble(t *testing.T) {
 		"not a reason we know":    func(n *Notice) { n.Entries[0].Lines[0].Why[0] = Why{"code", "XX-1", 50000} },
 		"nothing is booked":       func(n *Notice) { n.Entries[0].Back = true },
 		"answered it before, on":  func(n *Notice) { n.Entries[0] = entry(old, 5000) },
-		"for which of our claims": func(n *Notice) { n.Others = []Other{{"kept_back", "LMZ", 5}} },
+		"has no claim \"LMZ\"":    func(n *Notice) { n.Others = []Other{{"kept_back", "LMZ", 5}} },
 		"the amount is missing":   func(n *Notice) { n.Others = []Other{{"interest", "", 0}} },
 		"With no money":           func(n *Notice) { n.Kind = "no_money" },
 		"lines and 1 are entered": func(n *Notice) { n.Entries[0].Lines = n.Entries[0].Lines[:1] },
@@ -602,8 +628,9 @@ func TestAppBooks(t *testing.T) {
 	add("BAY", "LMD", "T2", "", "answered", sent("LMD", "Mockery", line("T2", "A0428", 1000, 90000), line("T3", "A0428", 1000, 90000)))
 	add("BAY", "LMJ", "T3", "LMD", "answered", nil)
 	add("BAY", "LMQ", "T4", "", "queued", sent("LMQ", "Sample", line("", "A0428", 1000, 1)))
+	do("BAY", `INSERT INTO app.postings (agency_id, posting_id, trip_id, claim_id, payer_id, trace, paid_cents, body) VALUES ('BAY','P2','T1','C-T1','UNI','8',7,'{"date":"2026-05-21","paid_cents":7,"payer_claim_number":"ICN7"}')`)
 	add("CFA", "LMX", "T9", "", "accepted", sent("LMX", "Sample", line("", "A0428", 1000, 1)))
-	do("BAY", `INSERT INTO app.postings (agency_id, posting_id, trip_id, claim_id, payer_id, trace, paid_cents, body) VALUES ('BAY','P1','T3','C-T3','UNI','9',500,'{"date":"2026-05-20","paid_cents":500}')`)
+	do("BAY", `INSERT INTO app.postings (agency_id, posting_id, trip_id, claim_id, payer_id, trace, paid_cents, body) VALUES ('BAY','P1','T3','C-T3','UNI','9',500,'{"date":"2026-05-20","paid_cents":500,"payer_claim_number":"ICN9"}')`)
 	b := &appBooks{dsn}
 	find := func(numbers []string, words string) string {
 		t.Helper()
@@ -617,7 +644,7 @@ func TestAppBooks(t *testing.T) {
 		}
 		return strings.Join(ids, " ")
 	}
-	for words, want := range map[string]string{"": "LM1 LMD", "sample": "LM1", "pat, mockery": "LMD", "05/01/2026": "LM1 LMD", "T1": "LM1", "_1%": "LM1 LMD", "%x": "", "'; DROP": ""} {
+	for words, want := range map[string]string{"": "LM1 LMD", "sample": "LM1", "pat, mockery": "LMD", "05/01/2026": "LM1 LMD", "T1": "LM1", "_1%": "LM1 LMD", "icn7": "LM1", "%x": "", "'; DROP": ""} {
 		if got := find(nil, words); got != want {
 			t.Errorf("%q: %q, want %q", words, got, want)
 		}
@@ -627,7 +654,7 @@ func TestAppBooks(t *testing.T) {
 	}
 	list, _ := b.Claims(ctx, "BAY", "UNI", []string{"LMD", "LM1"}, "")
 	one, day := list[0], list[1]
-	if one.Cents != 99130 || one.Lines[1].Tenths != 83 || one.Lines[1].LineID != "LM1-2" || one.Order != 1 || one.Patient != "Sample, Pat" || len(one.Answered) != 0 {
+	if one.Cents != 99130 || one.Lines[1].Tenths != 83 || one.Lines[1].LineID != "LM1-2" || one.Order != 1 || one.Patient != "Sample, Pat" || len(one.Theirs) != 1 || one.Theirs[0] != "ICN7" {
 		t.Errorf("%+v", one)
 	}
 	if len(day.Trips) != 2 || day.Lines[1].Trip != "T3" || len(day.Answered) != 1 || day.Paid != 500 {
