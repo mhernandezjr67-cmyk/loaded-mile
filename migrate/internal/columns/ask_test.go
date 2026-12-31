@@ -142,13 +142,16 @@ func TestADateQuestionStays(t *testing.T) {
 	if _, err := b.Approve(a); err != nil {
 		t.Fatal(err)
 	}
-	m = b.Plan([]*table.Table{tb})[0]
-	if m.Status != Approved || m.Asking() {
-		t.Fatalf("still %s after an answer, asks %q", m.Status, m.Ask)
-	}
-	for _, c := range m.Columns {
-		if c.Name == "Left Us" && c.Order != value.Order("day_first") {
-			t.Errorf("the order became %q", c.Order)
+	// And the answer lasts, however often the files are read (world/BUGS.md 95).
+	for i := range 4 {
+		m = b.Plan([]*table.Table{tb})[0]
+		if m.Status != Approved || m.Asking() {
+			t.Fatalf("plan %d after the answer: still %s, asks %q", i+1, m.Status, m.Ask)
+		}
+		for _, c := range m.Columns {
+			if c.Name == "Left Us" && c.Order != value.Order("day_first") {
+				t.Errorf("the order became %q", c.Order)
+			}
 		}
 	}
 }

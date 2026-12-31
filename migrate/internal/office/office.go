@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 
 	"loadedmile/migrate/internal/books"
 	"loadedmile/migrate/internal/columns"
@@ -86,39 +85,18 @@ func Open(in, work, today string, now func() string) (*Office, error) {
 		return nil, err
 	}
 	o := &Office{In: in, Work: work, Today: today, Now: now}
-	l := filepath.Join(work, "in-use")
-	for try := 0; ; try++ {
-		f, err := os.OpenFile(l, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			fmt.Fprint(f, os.Getpid())
-			f.Close()
-			break
-		}
-		b, _ := os.ReadFile(l)
-		var pid int
-		fmt.Sscan(string(b), &pid)
-		if try > 0 || alive(pid) {
-			return nil, no("another run is using %s (program %d)", work, pid)
-		}
-		os.Remove(l)
+	l, err := hold(filepath.Join(work, "in-use"))
+	if errors.Is(err, errHeld) {
+		return nil, no("another run is using %s", work)
+	} else if err != nil {
+		return nil, err
 	}
-	o.unlock = func() { os.Remove(l) }
+	o.unlock = func() { l.Close() }
 	if err := o.shelf().Repair(); err != nil {
 		o.Close()
 		return nil, err
 	}
 	return o, nil
-}
-
-func alive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	p, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	return runtime.GOOS == "windows" || p.Signal(syscall.Signal(0)) == nil
 }
 
 // Close lets go of the work folder.

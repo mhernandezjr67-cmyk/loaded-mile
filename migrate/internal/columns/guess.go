@@ -701,7 +701,8 @@ func (m *Mapping) settle(ts []*table.Table, old *Mapping) {
 		case "date":
 			if old != nil && c.Order != "" {
 				if o, sure, mixed := value.Order2(all); !mixed && (!sure || o == c.Order) {
-					break // the approved answer still holds
+					c.Open = false // the approved answer still holds, whatever a fresh look would guess
+					break
 				}
 			}
 			o, sure, mixed := value.Order2(all)
