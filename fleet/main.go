@@ -94,8 +94,10 @@ func run(args []string) error {
 	if *crew != "" {
 		s.Crews = &server.Part{Name: "The crews' program", URL: *crew, Key: os.Getenv("LM_CREW_KEY"), HTTP: client}
 	}
-	if *charting != "" {
-		s.Charts = &parts.Charting{URL: *charting, UserID: *user, PIN: os.Getenv("CHARTING_PIN"), Device: "fleet"}
+	if pin := os.Getenv("CHARTING_PIN"); *charting != "" && pin != "" {
+		s.Charts = &parts.Charting{URL: *charting, UserID: *user, PIN: pin, Device: "fleet"}
+	} else if *charting != "" {
+		log.Print("charts are not read, because CHARTING_PIN is not set: nothing used on a trip comes off the supplies by itself")
 	}
 	files, err := fs.Sub(web, "web")
 	if err != nil {

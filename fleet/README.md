@@ -18,7 +18,7 @@ Then open http://127.0.0.1:8094. The sample is one agency with five vehicles tha
 | `ADDR` or `-addr` | Where to listen; 127.0.0.1:8094 unless said |
 | `DISPATCH_URL`, `LM_DISPATCH_KEY` | The `dispatch` part. Agencies and vehicles come from there |
 | `CREW_URL`, `LM_CREW_KEY` | The `crew` part. Daily checks, breakdowns and miles come from there |
-| `CHARTING_URL`, `CHARTING_USER`, `CHARTING_PIN` | The `charting` part and its office sign-in. Supplies used come from finished charts |
+| `CHARTING_URL`, `CHARTING_USER`, `CHARTING_PIN` | The `charting` part and its office sign-in. Supplies used come from finished charts. Without the PIN they are not read, and the first page says so |
 | `LM_ACCESS_KEYS` | The key file of the shared sign-in (`access`). Without it the program answers this computer only |
 | `LM_TIMEZONE` | The agency's time zone; America/Chicago unless said |
 | `LM_TRIAL=1` or `-trial` | Tell dispatch nothing |

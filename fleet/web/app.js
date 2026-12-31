@@ -68,7 +68,7 @@ function todayPage() {
     <table class="fleet"><thead><tr><th>Vehicle</th><th>Now</th><th class="n">Miles</th><th>Wrong with it</th><th>Next service</th></tr></thead><tbody>${vs.map((v) => vehicleRow(v, d)).join("")}</tbody></table>
     ${may() ? `<div class="buttons">${toggle("vehicle", "Add a vehicle")}</div>${S.open === "vehicle" ? newVehicle() : ""}` : ""}
     <section>${aheadHTML(d)}</section>
-    <section><h2>Supplies</h2><div class="three">
+    <section><h2>Supplies</h2>${parts.dispatch && !parts.charting ? `<p>Charts are not read yet, so what a trip uses does not come off by itself. Count after each shift.</p>` : ""}<div class="three">
       <div><h3>Fill up</h3><p>${need.length ? `${plural(need.length, "vehicle needs", "vehicles need")} something.` : "Every vehicle has what it should have."}</p>${need.length ? `<a href="${link("supplies")}">See what to bring</a>` : ""}</div>
       <div><h3>Use by</h3><p>${old.length ? `<span class="late">${plural(old.reduce((n, h) => n + h.n, 0), "thing")} past the date.</span> ` : ""}${next.length ? `${plural(next.length, "lot expires", "lots expire")} within ${daysFor(d)} days.` : old.length ? "" : "Nothing expires soon."}</p>${sup.soon.length ? `<a href="${link("supplies", "expiring")}">See which ones</a>` : ""}</div>
       <div><h3>Order</h3><p>${sup.order.length ? `${plural(sup.order.length, "item is", "items are")} running low, ${dollars(sup.order.reduce((n, o) => n + o.cents, 0))} in all.` : "Nothing has to be ordered."}</p>${sup.order.length ? `<a href="${link("supplies", "order")}">See the order</a>` : ""}</div></div></section>`;
