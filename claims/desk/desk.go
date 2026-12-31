@@ -417,6 +417,11 @@ func (d *Desk) check(may May, who Who, g Given) (*Answer, error) {
 		if text == "" || g.Value.Miles == nil || *g.Value.Miles <= 0 {
 			return nil, bad("Enter the nearer facility and its loaded miles from the pickup.")
 		}
+		for i := range d.batch.Trips {
+			if t := &d.batch.Trips[i]; t.AgencyID == q.AgencyID && slices.Contains(q.AskedOf, t.TripID) && !t.NearerFits(*g.Value.Miles) {
+				return nil, bad("%s miles is not nearer: trip %s was no longer than that. If the trip's own miles are wrong, they have to be put right on the trip.", g.Value.Miles, t.TripID)
+			}
+		}
 		a.Value.Text, a.Value.Miles = text, g.Value.Miles
 	case engine.AskEmergencyCode:
 		if a.Value.Text = strings.ToUpper(strings.ReplaceAll(text, ".", "")); !engine.EmergencyCode(a.Value.Text) {
@@ -425,6 +430,9 @@ func (d *Desk) check(may May, who Who, g Given) (*Answer, error) {
 	case engine.AskLacked:
 		if text == "" {
 			return nil, bad("Enter the service the first hospital did not have.")
+		}
+		if room := d.batch.LackedRoom(); len(text) > room {
+			return nil, bad("The claim has room for %d letters. Make it shorter.", room)
 		}
 		a.Value.Text = text
 	default:

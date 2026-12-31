@@ -102,7 +102,7 @@ func (x *run) places() {
 				x.askTrip(AskLacked, rule, "For a non-emergency hospital transfer, Texas Medicaid wants to know which service the first hospital lacked. Add it to the trip.", "tx-handbook")
 				return
 			case len(transferNote+lacked) > x.noteRoom():
-				x.askTrip(AskLacked, rule, fmt.Sprintf("The service the first hospital lacked must fit in %d characters. Texas Medicaid reads only the first %d of a claim note.", x.noteRoom()-len(transferNote), tmhpNote), "tx-file")
+				x.askTrip(AskLacked, rule, fmt.Sprintf("The service the first hospital lacked must fit in %d characters. A claim has %d for the whole note.", x.b.LackedRoom(), x.noteRoom()), "tx-file")
 				return
 			}
 			x.extra = transferNote + lacked
@@ -210,8 +210,10 @@ const (
 	paperNote = 65
 )
 
-func (x *run) noteRoom() int {
-	if x.b.OnPaper {
+func (x *run) noteRoom() int { return x.b.noteRoom() }
+
+func (b *Batch) noteRoom() int {
+	if b.OnPaper {
 		return paperNote
 	}
 	return tmhpNote
@@ -227,6 +229,30 @@ func (x *run) billedInFull() string {
 	_, who := x.answer()
 	return who
 }
+
+// NearerNamed says whether the record names a nearer facility the miles can stop at.
+// One that is farther away than the trip was long cannot be right.
+func (t *Trip) NearerNamed(asOf Date) bool {
+	n := t.NearestFacility
+	return n != nil && !blank(n.Name) && n.LoadedMiles > 0 && signed(n.AnsweredBy, n.Basis, n.AnsweredOn, asOf) && t.NearerFits(n.LoadedMiles)
+}
+
+// NearerFits says whether a facility so many miles from the pickup is nearer than the
+// one the trip went to.
+func (t *Trip) NearerFits(miles Quantity) bool {
+	m := t.Mileage
+	switch {
+	case m.OdometerAtPickup != nil && m.OdometerAtDestination != nil:
+		return miles < *m.OdometerAtDestination-*m.OdometerAtPickup || *m.OdometerAtDestination <= *m.OdometerAtPickup // then the readings are asked about
+	case m.Charted != nil:
+		return miles < *m.Charted
+	}
+	return true
+}
+
+// LackedRoom is how many letters a claim has for the service that the first
+// hospital lacked.
+func (b *Batch) LackedRoom() int { return b.noteRoom() - len(transferNote) }
 
 // nearer says whether a person has named the facility the miles must stop at.
 func (x *run) nearer(rule, who, src string) bool {

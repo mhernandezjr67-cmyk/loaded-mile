@@ -252,17 +252,12 @@ func TestAnswersThatAreRefused(t *testing.T) {
 	if raw, _ := os.ReadFile(r.path); len(raw) != 0 {
 		t.Errorf("refused answers left %q", raw)
 	}
-	// Miles that make no sense keep the question open, and it can be answered again.
+	// Miles that make no sense are refused at once.
 	q := r.q(engine.AskNearer, "BAY")
-	e, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Text: "Bay Clinic", Miles: miles("900")}, Basis: "a slip"})
-	if err != nil || e.Held != 1 {
-		t.Fatal(err, e)
+	if _, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Text: "Bay Clinic", Miles: miles("900")}, Basis: "a slip"}); err == nil || !strings.Contains(err.Error(), "is not nearer") {
+		t.Fatal(err)
 	}
-	q = r.q(engine.AskNearer, "BAY")
-	if q.LastAnswer != e.Answer.AnswerID {
-		t.Fatalf("%+v", q)
-	}
-	if e, err = r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Text: "Bay Clinic", Miles: miles("2.5")}, Basis: "the map", LastAnswer: q.LastAnswer}); err != nil || e.Ready != 1 {
+	if e, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Text: "Bay Clinic", Miles: miles("2.5")}, Basis: "the map"}); err != nil || e.Ready != 1 {
 		t.Error(err, e)
 	}
 }
@@ -270,11 +265,11 @@ func TestAnswersThatAreRefused(t *testing.T) {
 // What the record says is never overruled, and the batch is not touched.
 func TestTheRecordWins(t *testing.T) {
 	limit := 30
-	b := &engine.Batch{Trips: []engine.Trip{
+	b := &engine.Batch{AsOf: "2026-12-30", Trips: []engine.Trip{
 		trip("A", "2001", func(x *engine.Trip) {
 			x.Payers = plan("P", &engine.Contract{Source: "contract", FilingLimitDays: &limit})
 			x.ServiceLacked = "burn unit"
-			x.NearestFacility = &engine.NearerPlace{Name: "Record"}
+			x.NearestFacility = &engine.NearerPlace{Name: "Record", LoadedMiles: *miles("2"), Basis: "map", AnsweredBy: "Pat", AnsweredOn: "2026-12-29"}
 		}),
 	}}
 	before, _ := json.Marshal(b)

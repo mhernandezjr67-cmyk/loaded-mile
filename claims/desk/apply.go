@@ -2,6 +2,7 @@ package desk
 
 import (
 	"maps"
+	"strings"
 
 	"loadedmile/claims/engine"
 )
@@ -30,7 +31,7 @@ func apply(b *engine.Batch, answers []*Answer) *engine.Batch {
 	for i := range out.Trips {
 		t := &out.Trips[i]
 		for _, x := range trips[tripKey{t.AgencyID, t.TripID}] {
-			onTrip(t, x)
+			onTrip(t, x, b)
 		}
 		copied := false
 		for j := range t.Payers {
@@ -48,7 +49,7 @@ func apply(b *engine.Batch, answers []*Answer) *engine.Batch {
 	return &out
 }
 
-func onTrip(t *engine.Trip, x *Answer) {
+func onTrip(t *engine.Trip, x *Answer, b *engine.Batch) {
 	say := func(question string, about ...string) {
 		t.Answers = append(append([]engine.Answer(nil), t.Answers...), engine.Answer{Question: question, TripIDs: about, Basis: x.Basis, AnsweredBy: x.AnsweredBy, AnsweredOn: x.AnsweredOn})
 	}
@@ -70,13 +71,14 @@ func onTrip(t *engine.Trip, x *Answer) {
 	case engine.AskNotCovered:
 		say(x.Value.Text)
 	case engine.AskNearer:
-		if t.NearestFacility == nil && x.Value.Miles != nil {
+		// The record's own entry stays, unless it is what the question was about.
+		if x.Value.Miles != nil && !t.NearerNamed(b.AsOf) {
 			t.NearestFacility = &engine.NearerPlace{Name: x.Value.Text, LoadedMiles: *x.Value.Miles, Basis: x.Basis, AnsweredBy: x.AnsweredBy, AnsweredOn: x.AnsweredOn}
 		}
 	case engine.AskEmergencyCode:
 		t.EmergencyCode = x.Value.Text
 	case engine.AskLacked:
-		if t.ServiceLacked == "" {
+		if s := strings.Join(strings.Fields(t.ServiceLacked), " "); s == "" || len(s) > b.LackedRoom() {
 			t.ServiceLacked = x.Value.Text
 		}
 	}
@@ -93,7 +95,8 @@ func onPlan(p *engine.Payer, x *Answer) {
 	if p.Contract != nil {
 		c = *p.Contract
 	}
-	// A term the record already gives, with its source, stays.
+	// A term the record already gives, with its source, stays. One that says nothing
+	// usable is what the question was about.
 	known := func(set bool) bool { return set && c.Per(x.What) != "" }
 	switch days := x.Value.Days; x.What {
 	case engine.AskNoTransport:
@@ -102,17 +105,17 @@ func onPlan(p *engine.Payer, x *Answer) {
 		}
 		c.PaysNoTransport = x.Value.Yes
 	case engine.AskLetters:
-		if known(c.LettersNoTransport != "") {
+		if known(c.LettersNoTransport == engine.NoLetters || c.LettersNoTransport == engine.PickupTwice) {
 			return
 		}
 		c.LettersNoTransport = x.Value.Text
 	case engine.AskShared:
-		if known(c.SharedRide != "") {
+		if known(c.SharedRide == engine.SharedGM || c.SharedRide == engine.SharedNone) {
 			return
 		}
 		c.SharedRide = x.Value.Text
 	case engine.AskForm:
-		if known(c.ClaimForm != "") {
+		if known(c.ClaimForm == engine.Professional || c.ClaimForm == engine.Institutional) {
 			return
 		}
 		c.ClaimForm = x.Value.Text
@@ -127,7 +130,7 @@ func onPlan(p *engine.Payer, x *Answer) {
 		}
 		c.PCSForNonEmergency = x.Value.Yes
 	case engine.AskDeadline:
-		if known(c.FilingLimitDays != nil) {
+		if known(c.FilingLimitDays != nil && *c.FilingLimitDays > 0) {
 			return
 		}
 		c.FilingLimitDays = &days
