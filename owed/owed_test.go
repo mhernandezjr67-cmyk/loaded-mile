@@ -382,7 +382,7 @@ func TestReadme(t *testing.T) {
 			walk(x.Field(i).Type)
 		}
 	}
-	for _, v := range []any{Request{}, Response{}, Table{}} {
+	for _, v := range []any{Request{}, Response{}, Table{}, TakebackRequest{}, TakebackResponse{}} {
 		walk(reflect.TypeOf(v))
 	}
 	src, _ := os.ReadFile("owed.go")
@@ -391,7 +391,12 @@ func TestReadme(t *testing.T) {
 		words = append(words, m[1])
 	}
 	words = append(words, "looked_up")
-	if len(words) < 25 {
+	src, _ = os.ReadFile("takeback.go")
+	for _, m := range regexp.MustCompile(`(?:taken\(|person\(|r\.Result = |r\.Result, r\.NeedsApproval, r\.Letter = )"([a-z_]+)"`).FindAllStringSubmatch(string(src), -1) {
+		words = append(words, m[1])
+	}
+	words = append(words, because[1:]...)
+	if len(words) < 45 {
 		t.Errorf("found only %d words", len(words))
 	}
 	for _, w := range words {

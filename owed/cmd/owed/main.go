@@ -33,7 +33,7 @@ func main() {
 }
 
 func run(args []string, w io.Writer) error {
-	usage := errors.New("usage: owed check|books|serve|update (see README.md)")
+	usage := errors.New("usage: owed check|takebacks|books|serve|update (see README.md)")
 	if len(args) == 0 {
 		return usage
 	}
@@ -51,7 +51,7 @@ func run(args []string, w io.Writer) error {
 		return err
 	}
 	switch args[0] {
-	case "check", "serve", "books":
+	case "check", "takebacks", "serve", "books":
 	case "update":
 		return update(w, owed.StateFiles, *out, *accept)
 	default:
@@ -72,13 +72,21 @@ func run(args []string, w io.Writer) error {
 		return err
 	}
 	var q owed.Request
+	var back owed.TakebackRequest
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
-	if err := d.Decode(&q); err != nil {
+	v := any(&q)
+	if args[0] == "takebacks" {
+		v = &back
+	}
+	if err := d.Decode(v); err != nil {
 		return fmt.Errorf("%s: %w", *in, err)
 	}
 	e := json.NewEncoder(w)
 	e.SetIndent("", "  ")
+	if args[0] == "takebacks" {
+		return e.Encode(owed.AnswerTakebacks(back, *asOf))
+	}
 	return e.Encode(t.Answer(q, *asOf))
 }
 
@@ -119,8 +127,9 @@ func fromBooks(w io.Writer, t *owed.Table, input, output, plans string) error {
 	e.SetIndent("", "  ")
 	return e.Encode(struct {
 		owed.Response
-		LeftOut []string `json:"left_out"`
-	}{t.Answer(*q, in.AsOf), append([]string{}, left.Say()...)})
+		Takebacks owed.TakebackResponse `json:"takebacks"`
+		LeftOut   []string              `json:"left_out"`
+	}{t.Answer(*q, in.AsOf), owed.AnswerTakebacks(books.Takebacks(&in, &out, &p), in.AsOf), append([]string{}, left.Say()...)})
 }
 
 // table opens the rates: a file, or the state's list this program was built with.

@@ -1,0 +1,5 @@
+{"as_of": "2026-12-30", "takebacks": [
+  {"agency_id": "BAY", "claim_id": "LM00021", "payer_id": "GMH", "payer_name": "Gulf Made-up Health", "plan_kind": "texas_ppo", "money_came_date": "2026-03-02", "cents": 65600, "taken_date": "2026-12-01", "no_notice": true, "because": "wrong_price"},
+  {"agency_id": "BAY", "claim_id": "LM00022", "payer_id": "GMH", "payer_name": "Gulf Made-up Health", "plan_kind": "texas_ppo", "money_came_date": "2026-09-14", "cents": 12050, "notice_date": "2026-12-10", "notice_gives_reasons": true},
+  {"agency_id": "BAY", "claim_id": "LM00023", "payer_id": "GMH", "payer_name": "Gulf Made-up Health", "plan_kind": "texas_ppo", "money_came_date": "2026-09-14", "cents": 0, "notice_date": "2026-12-10"}
+]}

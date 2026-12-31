@@ -113,6 +113,51 @@ The base is the charge minus the contract price. Up to 45 days late the penalty 
 - `state_interest_cents`: from the 91st day, 18 percent a year. By law this goes to the state, not to the agency, so it is not in `cents`.
 - `notice_by`: when the plan paid part of it in time, tell it about the rest within 270 days. After that it can still pay without a penalty.
 
+## When a plan wants money back: `POST /v1/takebacks`
+
+A Texas HMO or insurer may take back an overpayment only when its written notice, with reasons, arrives by the **180th day** after the money did. Then the agency has **45 days** to appeal or to arrange repayment, and during an appeal the plan has to wait. After the 180 days the money is no longer owed. Out of a later payment, plans take it all the same, and it is easy to miss.
+
+```json
+{"as_of": "2026-12-30", "takebacks": [
+  {"agency_id": "BAY", "claim_id": "LM00021", "payer_id": "GMH", "payer_name": "Gulf Made-up Health", "plan_kind": "texas_ppo",
+   "money_came_date": "2026-03-02", "cents": 65600, "taken_date": "2026-12-01", "no_notice": true, "because": "wrong_price"}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `money_came_date` | The day the agency got the payment that is said to be too much |
+| `cents` | How much the plan wants, or took |
+| `taken_date` | The day it kept the money back from another payment. Left out while it only asks |
+| `notice_date`, `no_notice` | The day its letter arrived, or `true` when a person looked and there is none. With neither, a person is asked |
+| `notice_gives_reasons` | `false` when the letter does not name the claim, the amount, the reasons and the right to appeal. Such a letter does not count |
+| `because` | `paid_twice`, `another_plan_first`, `not_covered`, `wrong_price` or `other` |
+| `other_plan_paid` | For `another_plan_first`: whether that plan has paid |
+| `appealed_date`, `appeal_decided_date`, `appeal_won` | The agency's appeal |
+| `repayment_arranged_date` | The day a repayment was agreed |
+| `after_audit`, `fraud_alleged` | The plan calls it the end of an audit, or speaks of fraud. Other rules hold then |
+
+```json
+{"as_of": "2026-12-30", "results": [
+  {"agency_id": "BAY", "claim_id": "LM00021", "payer_id": "GMH", "as_of": "2026-12-30", "result": "taken_wrongly", "basis": "Texas Insurance Code 1301.132 and 28 TAC 21.2818",
+   "cents": 65600, "back_cents": 65600, "notice_by": "2026-08-29",
+   "why": ["The plan took the money on 2026-12-01, and no letter about it came first.", "Its last day for a letter was 2026-08-29, so it has no right to this money any more."],
+   "ask": [], "letter_draft": "DRAFT - not to be sent without a person's approval ...", "needs_approval": true}], "not_judged": []}
+```
+
+| `result` | Meaning |
+|---|---|
+| `taken_wrongly` | It had no right to the money. `back_cents` is what to ask back, and a letter is drafted |
+| `taken_too_early` | It took the money before it could. While that is still so, `back_cents` asks for it. Later a demand would gain nothing |
+| `not_owed` | It asked too late or without reasons. A letter saying so is drafted. Send it all the same: silence can look like consent |
+| `answer_due` | It asked in time. `answer_by` is the last day to appeal or to arrange repayment |
+| `appeal_open` | It has to wait for the decision |
+| `plan_may_take` | From `take_from` on it may keep the money back from its next payments |
+| `lawful` | It took the money as the law allows |
+| `person` | A fact is missing. `ask` has the codes `plan_kind`, `notice`, `other_plan` and `fraud` |
+| `law_does_not_apply` | An employer's own plan, a plan for state employees or teachers, or another state's. The contract decides |
+
+Money the agency knows it was paid twice is a question of its own: the law may bar the plan, and a lawyer should still say whether to keep it. `why` says so. Medicare and Medicaid take money back under other rules (`compliance` and `audits` know them).
+
 ## Straight from the payments part: `books`
 
 `owed books` reads what `payments` was given and what it answered, and judges every trip that went to a private plan first. It asks `rulebook` for the Medicare price where no local rate is published. The only thing it needs besides is who regulates each plan, which neither part knows ([testdata/plans.json](testdata/plans.json)):
@@ -120,6 +165,8 @@ The base is the charge minus the contract price. Up to 45 days late the penalty 
 ```json
 {"plans": [{"payer_id": "COM", "plan_kind": "texas_ppo", "network": "out", "agencies": {"BAY": "in"}}]}
 ```
+
+`takebacks` in the answer lists the money these plans took back and have not paid again. The books do not know whether a letter came first, so each one asks a person, with the last day the letter had to come.
 
 `agencies` is for agencies whose `network` differs. A plan that is not listed comes back as a question. The answer is the one above, plus `left_out`: how many claims were no question for this part, and why.
 
@@ -180,6 +227,7 @@ Checked in December 2026.
 | 2025 lists count from September 1, 2025; older ones go on until there is a new one | The Department's 2026 adoption order, and the notes on its data page |
 | Two places may share a ZIP code, and nothing says which counts | The Department's 2023 adoption order |
 | Penalties, limits, 270 days | Texas Insurance Code 1301.137. 843.342 is the same for HMOs |
+| Takebacks: 180 and 45 days, reasons, appeal; no limit after fraud; the other plan first | Texas Insurance Code 1301.132 and 843.350, 28 TAC 21.2818, read on December 31, 2026. A bill of 2025 to change this (H.B. 4549) was never voted on |
 | Deadlines but no penalties outside the network | Attorney General opinion KP-0250, and the text of 1301.166 |
 
 ## My choices
@@ -192,6 +240,8 @@ Checked in December 2026.
 
 ## Not verified
 
+- Whether the 180 days protect an agency without a contract too. The law speaks of any "physician or health care provider", and the Texas Medical Association tells its members so. `takebacks` counts them as protected.
+- The rules for audits (28 TAC 21.2809) were not read in full. `takebacks` says which three dates to ask for.
 - S.B. 916 was read in the bill analysis, not in the enrolled text.
 - That Texas insurance cards say TDI or DOI.
 - "Current Medicare rate": this uses Medicare's rate on the trip date, with the add-ons.

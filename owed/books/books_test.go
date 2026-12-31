@@ -304,3 +304,47 @@ func TestWhenItWasPaid(t *testing.T) {
 		}
 	}
 }
+
+func TestTakenBack(t *testing.T) {
+	pay := func(answer, date string, cents int64) Posting { return post(answer, "", "1", date, cents) }
+	back := func(answer, of, date string, cents int64) Posting { return post(answer, of, "1", date, -cents) }
+	for name, x := range map[string]struct {
+		list []Posting
+		want string // came, taken, cents
+	}{
+		"for good":              {[]Posting{pay("a", "2026-03-02", 50000), back("b", "a", "2026-11-05", 50000)}, "2026-03-02 2026-11-05 50000"},
+		"corrected downwards":   {[]Posting{pay("a", "2026-03-02", 50000), back("b", "a", "2026-11-05", 50000), pay("c", "2026-11-05", 45000)}, "2026-03-02 2026-11-05 5000"},
+		"corrected upwards":     {[]Posting{pay("a", "2026-03-02", 50000), back("b", "a", "2026-11-05", 50000), pay("c", "2026-11-05", 55000)}, ""},
+		"paid again later":      {[]Posting{pay("a", "2026-03-02", 50000), back("b", "a", "2026-11-05", 50000), pay("c", "2026-12-05", 50000)}, ""},
+		"partly paid again":     {[]Posting{pay("a", "2026-03-02", 50000), back("b", "a", "2026-11-05", 50000), pay("c", "2026-12-05", 20000)}, "2026-03-02 2026-11-05 30000"},
+		"twice":                 {[]Posting{pay("a", "2026-03-02", 50000), back("b", "a", "2026-06-05", 50000), pay("c", "2026-06-05", 45000), back("d", "c", "2026-11-05", 45000)}, "2026-03-02 2026-06-05 5000, 2026-06-05 2026-11-05 45000"},
+		"a refusal taken back":  {[]Posting{pay("a", "2026-03-02", 0), back("b", "a", "2026-06-05", 0), pay("c", "2026-06-05", 45000)}, ""},
+		"two payments, one day": {[]Posting{pay("a", "2026-03-02", 50000), pay("b", "2026-05-02", 1000), back("c", "a", "2026-11-05", 50000), back("d", "b", "2026-11-05", 1000)}, "2026-05-02 2026-11-05 51000"},
+		"nothing":               {[]Posting{pay("a", "2026-03-02", 50000)}, ""},
+	} {
+		in, out, p := books()
+		out.State.Postings = x.list
+		var got []string
+		q := Takebacks(in, out, p)
+		for _, b := range q.Takebacks {
+			got = append(got, fmt.Sprint(b.MoneyCame, " ", b.Taken, " ", b.Cents))
+			if b.PlanKind != "texas_ppo" || b.PayerName != "Meridian" || b.ClaimID != "C1" {
+				t.Errorf("%s: %+v", name, b)
+			}
+		}
+		if s := strings.Join(got, ", "); s != x.want {
+			t.Errorf("%s: %q, want %q", name, s, x.want)
+		}
+		if a := owed.AnswerTakebacks(q, "2026-12-30"); len(a.NotJudged) != 0 || len(a.Results) != len(got) {
+			t.Errorf("%s: %+v", name, a)
+		}
+	}
+	in, out, p := books()
+	out.State.Postings = []Posting{pay("a", "2026-03-02", 50000), back("b", "a", "2026-11-05", 50000)}
+	for i := range out.State.Postings {
+		out.State.Postings[i].PayerID = "MCR"
+	}
+	if q := Takebacks(in, out, p); len(q.Takebacks) != 0 {
+		t.Error("Medicare has its own rules")
+	}
+}

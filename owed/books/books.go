@@ -296,6 +296,65 @@ func once(list []Posting) []Posting {
 	})
 }
 
+// Takebacks finds the money private plans took back and have not paid again. The
+// books do not know whether a letter came first, so owed asks a person.
+func Takebacks(in *Input, out *Output, plans *Plans) owed.TakebackRequest {
+	q := owed.TakebackRequest{AsOf: in.AsOf, Takebacks: []owed.Takeback{}}
+	kind, payers := map[string]string{}, map[string]*Payer{}
+	for _, p := range plans.Plans {
+		kind[p.PayerID] = p.PlanKind
+	}
+	for i := range in.Payers {
+		payers[in.Payers[i].PayerID] = &in.Payers[i]
+	}
+	type k struct{ agency, claim, payer string }
+	by := map[k][]Posting{}
+	var order []k
+	for _, p := range once(out.State.Postings) {
+		if x := payers[p.PayerID]; x == nil || slices.Contains(otherKinds, x.Kind) {
+			continue
+		}
+		id := k{p.AgencyID, p.ClaimID, p.PayerID}
+		if by[id] == nil {
+			order = append(order, id)
+		}
+		by[id] = append(by[id], p)
+	}
+	for _, id := range order {
+		came, day := map[string]string{}, map[string]int64{} // answer: the day it was paid; day: money of that day
+		reversed := map[string]string{}                      // day: when the newest payment taken back on it had come, so that no plan is called late too soon
+		for _, p := range by[id] {
+			if p.Reverses == "" && (came[p.AnswerID] == "" || p.Date < came[p.AnswerID]) {
+				came[p.AnswerID] = p.Date
+			}
+		}
+		for _, p := range by[id] {
+			day[p.Date] += p.PaidCents
+			if at := came[p.Reverses]; p.Reverses != "" && at != "" && p.PaidCents < 0 && (reversed[p.Date] == "" || at > reversed[p.Date]) {
+				reversed[p.Date] = at
+			}
+		}
+		var open []owed.Takeback
+		for _, d := range slices.Sorted(maps.Keys(day)) {
+			switch n := day[d]; {
+			case n < 0 && reversed[d] != "":
+				open = append(open, owed.Takeback{AgencyID: id.agency, ClaimID: id.claim, PayerID: id.payer, PayerName: payers[id.payer].Name, PlanKind: cmp.Or(kind[id.payer], "unknown"), MoneyCame: reversed[d], Taken: d, Cents: -n})
+			case n > 0: // paid again: the newest takeback is made good first
+				for n > 0 && len(open) > 0 {
+					last := &open[len(open)-1]
+					x := min(n, last.Cents)
+					n, last.Cents = n-x, last.Cents-x
+					if last.Cents == 0 {
+						open = open[:len(open)-1]
+					}
+				}
+			}
+		}
+		q.Takebacks = append(q.Takebacks, open...)
+	}
+	return q
+}
+
 // said is what a plan did with one trip over time.
 type said struct {
 	new     []owed.Payment // money it had not paid before, by day

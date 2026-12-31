@@ -111,27 +111,45 @@ func Handler(t *Table, now func() time.Time) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		send(w, http.StatusOK, map[string]string{"status": "ok", "rates_through": t.Complete})
 	})
-	mux.HandleFunc("POST /v1/owed", func(w http.ResponseWriter, r *http.Request) {
-		fail := func(status int, why string) { send(w, status, map[string]string{"error": why}) }
+	fail := func(w http.ResponseWriter, status int, why string) { send(w, status, map[string]string{"error": why}) }
+	read := func(w http.ResponseWriter, r *http.Request, v any) bool {
 		if k, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); k != "application/json" {
-			fail(http.StatusUnsupportedMediaType, "Content-Type must be application/json")
-			return
+			fail(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+			return false
 		}
 		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<20))
 		if err != nil {
-			fail(http.StatusRequestEntityTooLarge, "the request is too big or was cut off")
-			return
+			fail(w, http.StatusRequestEntityTooLarge, "the request is too big or was cut off")
+			return false
 		}
+		if err := strict(b, v); err != nil {
+			fail(w, http.StatusBadRequest, "not the JSON the README describes: "+err.Error())
+			return false
+		}
+		return true
+	}
+	today := func() string { return now().In(texas).Format(time.DateOnly) }
+	mux.HandleFunc("POST /v1/owed", func(w http.ResponseWriter, r *http.Request) {
 		var q Request
-		if err := strict(b, &q); err != nil {
-			fail(http.StatusBadRequest, "not the JSON the README describes: "+err.Error())
+		if !read(w, r, &q) {
 			return
 		}
 		if len(q.Cases) == 0 || len(q.Cases) > 5000 {
-			fail(http.StatusUnprocessableEntity, "send 1 to 5000 cases")
+			fail(w, http.StatusUnprocessableEntity, "send 1 to 5000 cases")
 			return
 		}
-		send(w, http.StatusOK, t.Answer(q, now().In(texas).Format(time.DateOnly)))
+		send(w, http.StatusOK, t.Answer(q, today()))
+	})
+	mux.HandleFunc("POST /v1/takebacks", func(w http.ResponseWriter, r *http.Request) {
+		var q TakebackRequest
+		if !read(w, r, &q) {
+			return
+		}
+		if len(q.Takebacks) == 0 || len(q.Takebacks) > 5000 {
+			fail(w, http.StatusUnprocessableEntity, "send 1 to 5000 takebacks")
+			return
+		}
+		send(w, http.StatusOK, AnswerTakebacks(q, today()))
 	})
 	return local(mux)
 }
