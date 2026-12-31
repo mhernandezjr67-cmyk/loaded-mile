@@ -410,14 +410,19 @@ func (tr *Trip) payRecords(in *payments.Input) error {
 // ---- a payment file ----
 
 // post reads one 835 file: every line goes to its claim, every cent to the books.
-func (t *Tx) post(name string, body []byte) (string, error) {
+func (t *Tx) post(name string, body []byte, put *placement) (string, error) {
 	agency := t.Agency.AgencyID
 	parsed := edi835.Parse(string(body))
 	numbers, traces := []string{}, []string{}
+	theirs, members, days := []string{}, []string{}, []string{} // other ways to know whose an answer is
 	for _, tx := range parsed.Transactions {
 		traces = append(traces, tx.Trace)
 		for _, c := range tx.Claims {
-			numbers = append(numbers, c.ID)
+			numbers, theirs, members = append(numbers, c.ID), append(theirs, c.PayerControl), append(members, clean(c.MemberID))
+			days = append(days, c.Date)
+			for _, l := range c.Lines {
+				days = append(days, l.Date)
+			}
 		}
 	}
 	// The payer answers under core's claim number. The books use one number for the trip.
@@ -438,6 +443,24 @@ func (t *Tx) post(name string, body []byte) (string, error) {
 	if err := rows.Err(); err != nil {
 		return "", err
 	}
+	// A payer that lost our number may still give its own from before, or the
+	// member and the day. Payments then decides whether that is proof enough.
+	days = slices.DeleteFunc(days, func(d string) bool { _, err := time.Parse(time.DateOnly, d); return err != nil })
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{{"SELECT DISTINCT trip_id FROM postings WHERE agency_id=$1 AND body->>'payer_claim_number' = ANY($2)", []any{theirs}},
+		{`SELECT trip_id FROM trips WHERE agency_id=$1 AND service_date = ANY($2::text[]::date[]) AND EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(record->'coverage'->'covers','[]') || coalesce(record->'added','[]')) c
+			WHERE upper(replace(replace(c->>'member_id','-',''),' ','')) = ANY($3))`, []any{days, members}}} {
+		more, err := rowsOf[string](t, q.sql, append([]any{agency}, q.args...)...)
+		if err != nil {
+			return "", err
+		}
+		ids = append(ids, more...)
+	}
+	if put != nil {
+		ids = append(ids, put.trip)
+	}
 	trips, err := t.lockTrips(ids)
 	if err != nil {
 		return "", err
@@ -455,6 +478,11 @@ func (t *Tx) post(name string, body []byte) (string, error) {
 		return "", err
 	}
 	in.Decisions = nil
+	if put != nil {
+		p := put.Placement
+		p.AgencyID, p.ClaimID, p.Date = agency, trips[put.trip].Claim, t.Today
+		in.Placements = []payments.Placement{p}
+	}
 	old := map[string]bool{}
 	for _, p := range in.State.Postings {
 		old[p.PostingID] = true
@@ -524,12 +552,7 @@ func (t *Tx) savePayment(p *payments.PaymentRecord, held bool) error {
 	if !held {
 		return nil
 	}
-	for i, h := range p.Held {
-		if err := t.ask("", ask{Code: "payment_held", Subject: fmt.Sprintf("payment:%s:%d", p.PaymentID, i), Why: h.Why + " (" + h.ClaimRef + ")", Cents: h.AmountCents, Body: map[string]any{"trace": p.Trace, "claim_ref": h.ClaimRef}}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return t.askHeld(p)
 }
 
 // ---- the bank ----

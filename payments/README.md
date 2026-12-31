@@ -55,6 +55,8 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **approvers**: the people who may decide. `person`, `may` (any of `appeal`, `refund`, `write_off`). A decision by anyone else is refused.
 
+**placements**: a person's word on whose money an answer is, when the payer lost our claim number. `agency_id`, `payer_id`, `trace`, and the held item's `claim_ref` and `payer_claim_number`; then `claim_id` (ours), `person` (one of the `approvers`), `date`, `note`. Send it together with the same payment file. The lines must still fit the claim, so a wrong pick stays held. Once posted, the payer's number is remembered and the placement is not needed again.
+
 **decisions**: `approval_id`, `decision` (`approve` or `reject`), `person` (exactly as in `approvers`), `date`, `amount_cents` (must repeat the amount shown), `note`.
 
 ```json
@@ -80,7 +82,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **files**: one result for each file sent. `file_name`, `status`, `payment_ids`, `new_postings`, `already_posted`, `held`, `problems`. Status: `posted`, `partly_posted` (some lines held, or the file is damaged), `held`, `nothing_new`, `rejected`.
 
-**payments**: every payment so far. `payment_id`, `file_name`, `agency_id`, `payer_id`, `trace`, `date`, `payment_cents`, `claim_paid_cents`, `posted_cents`, `held_cents`, `provider_adjustment_cents`, `file_off_by_cents`, `provider_adjustments` (`code`, `reference`, `amount_cents` as sent, `meaning`, `claim_id`), `held` (`code`, `claim_ref` as the payer wrote it, `line`, `amount_cents`, `why`, `claim_id`), `problems`, `answers`, `deposit_id`, `deposit_cents`, `bank_off_by_cents`, `matched_by` (`trace` or `amount_and_date`), `status` (`balanced`, `balanced_with_held_money`, `out_of_balance`, `waiting_for_deposit`, `no_money_expected`). This always holds:
+**payments**: every payment so far. `payment_id`, `file_name`, `agency_id`, `payer_id`, `trace`, `date`, `payment_cents`, `claim_paid_cents`, `posted_cents`, `held_cents`, `provider_adjustment_cents`, `file_off_by_cents`, `provider_adjustments` (`code`, `reference`, `amount_cents` as sent, `meaning`, `claim_id`), `held` (`code`, `claim_ref` as the payer wrote it, `line`, `amount_cents`, `why`, `claim_id`, and what the file says about it: `payer_claim_number`, `patient_name`, `service_date`), `problems`, `answers`, `deposit_id`, `deposit_cents`, `bank_off_by_cents`, `matched_by` (`trace` or `amount_and_date`), `status` (`balanced`, `balanced_with_held_money`, `out_of_balance`, `waiting_for_deposit`, `no_money_expected`). This always holds:
 
     deposit_cents = posted_cents + held_cents - provider_adjustment_cents + file_off_by_cents + bank_off_by_cents
 

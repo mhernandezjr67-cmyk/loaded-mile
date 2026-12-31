@@ -413,7 +413,7 @@ type poster struct {
 }
 
 func (p *poster) hold(code string, line int, amount int64, why string) {
-	h := HeldItem{Code: code, ClaimRef: p.c.ID, Line: line, AmountCents: amount, Why: why}
+	h := HeldItem{Code: code, ClaimRef: p.c.ID, Line: line, AmountCents: amount, Why: why, PayerClaimNo: p.c.PayerControl, ServiceDate: p.date(), PatientName: strings.Trim(p.c.Last+", "+p.c.First, ", ")}
 	if p.claim != nil {
 		h.ClaimID = p.claim.ClaimID
 	}
@@ -446,8 +446,29 @@ func alnum(s string) string {
 	}, strings.ToUpper(s))
 }
 
+// placed is the claim a person put this answer on, if one did. An answer that
+// posted before stays where it is.
+func (p *poster) placed() *Claim {
+	if len(p.e.answers[p.answer]) > 0 {
+		return nil
+	}
+	for _, x := range p.e.in.Placements {
+		if x.AgencyID == p.rec.AgencyID && x.PayerID == p.rec.PayerID && x.Trace == p.rec.Trace && x.ClaimRef == p.c.ID && x.PayerClaimNo == p.c.PayerControl {
+			return p.e.claim[x.ClaimID]
+		}
+	}
+	return nil
+}
+
 func (p *poster) find() (code, why string) {
 	e, c := p.e, p.c
+	if x := p.placed(); x != nil {
+		if _, v := x.coverage(p.rec.PayerID); v == nil {
+			return "payer_not_on_claim", fmt.Sprintf("a person put this on claim %s, and %s is not a payer on it", x.ClaimID, e.payer[p.rec.PayerID].Name)
+		}
+		p.claim = x
+		return "", ""
+	}
 	if x := e.claim[c.ID]; x != nil {
 		if x.AgencyID != p.rec.AgencyID {
 			return "other_agency", fmt.Sprintf("claim %s belongs to another agency", c.ID)
@@ -587,7 +608,7 @@ func (p *poster) post() {
 		p.holdAll("estimate_only", "this is a predetermination, not a payment decision")
 		return
 	}
-	if c.Last == "" && c.MemberID == "" {
+	if c.Last == "" && c.MemberID == "" && p.placed() == nil {
 		p.holdAll("no_patient", "the payer's answer names no patient, so it cannot be checked against our claim")
 		return
 	}

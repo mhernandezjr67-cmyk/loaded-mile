@@ -611,8 +611,14 @@ func (w *World) remit(c *Check, list []answer) []byte {
 		for _, l := range a.lines {
 			charge += l.s.Cents
 		}
-		segs = append(segs, fmt.Sprintf("CLP*%s*%s*%s*%s*%s*MB*%s*41*1", a.c.ID, a.status, dollars(charge), dollars(a.paid), dollars(a.share), a.icn),
-			fmt.Sprintf("NM1*QC*1*%s*%s****MI*%s", strings.ToUpper(a.c.Last), strings.ToUpper(a.c.First), a.c.Member))
+		id, member := a.c.ID, a.c.Member
+		if first := c.OA == a.t.first(); first && a.t.Payer == "lost_number" { // nothing in the file settles whose money this is
+			id, member = "0", "UNKNOWN"
+		} else if first && a.t.Payer == "own_number" { // it lost our number and still has the right member
+			id = "0"
+		}
+		segs = append(segs, fmt.Sprintf("CLP*%s*%s*%s*%s*%s*MB*%s*41*1", id, a.status, dollars(charge), dollars(a.paid), dollars(a.share), a.icn),
+			fmt.Sprintf("NM1*QC*1*%s*%s****MI*%s", strings.ToUpper(a.c.Last), strings.ToUpper(a.c.First), member))
 		for _, l := range a.lines {
 			code := "HC:" + l.s.Code
 			if l.s.Mods != "" {

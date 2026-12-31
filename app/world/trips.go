@@ -164,7 +164,7 @@ type choice struct {
 }
 
 var payerWays = []choice{{"necessity", 30}, {"necessity_upheld", 15}, {"new_number", 20}, {"door_number", 25}, {"door_name", 10}, {"door_late", 4}, {"no_auth", 15}, {"records", 10}, {"not_covered", 6}, {"silent", 8},
-	{"short", 15}, {"takeback", 10}, {"taken_back", 5}, {"twice", 6}, {"interest", 15}, {"resent", 15}, {"ended", 5}}
+	{"short", 15}, {"takeback", 10}, {"taken_back", 5}, {"twice", 6}, {"interest", 15}, {"resent", 15}, {"ended", 5}, {"lost_number", 12}, {"own_number", 8}}
 var patientWays = []choice{{"second", 120}, {"third", 100}, {"plan", 80}, {"never", 120}, {"help", 50}, {"dispute", 25}, {"declined_first", 40}, {"part", 50}}
 
 // makeTrips draws the whole season in advance, so the same seed gives the same season.

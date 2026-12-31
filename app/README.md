@@ -151,6 +151,8 @@ The work screen has no sign-in, because the `workspace` part has none. So answer
 
 `claim_rejected` comes from `core`, and takes `fix` too: the claims rules often want a fact `core` has no field for. If the correction changes the code, miles, price or payers, `core` starts the trip over. If not, the same claim goes again at once. A `fix` that leaves something out is answered with what is still missing.
 
+`payment_held` is money a payer sent without saying clearly whose it is. The question gives what the file does say, and up to five trips that fit. Answer `belongs_to` with `{"trip_id"}` in `fields` once the payer has told you. The file goes through `payments` again: what had posted stays, and the lines must fit that trip's claim, or the answer is refused and nothing moves. The payer's own number is remembered, so its later answers find the trip by themselves. A payer that lost our number but gives its own from before, or the right member, day and charge, is matched without a question.
+
 `separate_trips` (or `separate` in `core`) is one person's word that two trips of a day were different trips. It counts in `claims` and `compliance` too, so nobody is asked twice.
 
 `Authorization: Bearer <key>` is needed for everything under `/v1/agencies`. A key belongs to one person at one agency; `setup.json` holds only its SHA-256. Money is whole cents, dates are `YYYY-MM-DD`, and `agency_id`, `trip_id` and `claim_id` are text.
@@ -270,7 +272,6 @@ Nothing outside `app` was changed. The app translates all of these.
 - Audit letters and packets of `compliance` are not connected. Its log here has what they need. Its patient bill check is not used; `patients` applies the same laws itself.
 - When a reader finds that a payer paid by mistake, only that payer's money goes back. The patient's part of the same mistake is left for a person to work out.
 - A payer's lump adjustments other than interest are booked and shown, but not split by trip.
-- Money a payment file gives for a patient we cannot match stays in the books as unmatched, with a question. Posting it to the right trip by hand is not built.
 - The proof does not use the `world` folder's year. It needed crews, desks and patients that work through each part's own address, so it has a smaller world of its own. Playing the `world` year through this program would be a good second check.
 - One bad fact cannot be undone: a closed trip reopens when a payer sends more, never because someone edits an old chart.
 

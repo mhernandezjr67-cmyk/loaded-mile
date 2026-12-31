@@ -19,6 +19,7 @@ type Input struct {
 	PaymentFiles    []PaymentFile    `json:"payment_files"`
 	Approvers       []Approver       `json:"approvers"`
 	Decisions       []Decision       `json:"decisions"`
+	Placements      []Placement      `json:"placements,omitempty"`
 	State           *State           `json:"state,omitempty"`
 }
 
@@ -240,6 +241,21 @@ type Posting struct {
 	Split        bool         `json:"split,omitempty"` // shared out by the engine, not itemised by the payer
 }
 
+// Placement is a person's word on whose money an answer is, when the payer lost
+// our claim number and nothing else in the file settles it. The lines must still
+// fit the claim: a placement never makes a wrong amount or code post.
+type Placement struct {
+	AgencyID     string `json:"agency_id"`
+	PayerID      string `json:"payer_id"`
+	Trace        string `json:"trace"`
+	ClaimRef     string `json:"claim_ref"`          // as the payer wrote it, from the held item
+	PayerClaimNo string `json:"payer_claim_number"` // likewise
+	ClaimID      string `json:"claim_id"`           // ours
+	Person       string `json:"person"`             // exactly as in approvers
+	Date         string `json:"date"`
+	Note         string `json:"note,omitempty"`
+}
+
 type HeldItem struct {
 	Code        string `json:"code"`
 	ClaimRef    string `json:"claim_ref"` // as the payer wrote it
@@ -247,6 +263,11 @@ type HeldItem struct {
 	AmountCents int64  `json:"amount_cents"`
 	Why         string `json:"why"`
 	ClaimID     string `json:"claim_id,omitempty"` // when the claim is known
+
+	// What the file says about it, so a person can look for the trip.
+	PayerClaimNo string `json:"payer_claim_number,omitempty"`
+	PatientName  string `json:"patient_name,omitempty"`
+	ServiceDate  string `json:"service_date,omitempty"`
 }
 
 type ProviderAdjustment struct {

@@ -223,6 +223,26 @@ func (in *Input) Validate() error {
 			}
 		}
 	}
+	for _, p := range in.Placements {
+		where := "placement of " + p.ClaimRef
+		c := claims[p.ClaimID]
+		switch {
+		case c == nil:
+			bad("%s: claim_id %q is not known", where, p.ClaimID)
+		case c.AgencyID != p.AgencyID:
+			bad("%s: claim %s is another agency's", where, p.ClaimID)
+		}
+		if !payers[p.PayerID] {
+			bad("%s: payer_id %q is not known", where, p.PayerID)
+		}
+		if p.Trace == "" || p.ClaimRef == "" && p.PayerClaimNo == "" {
+			bad("%s: give the trace, and the claim_ref or payer_claim_number of the held item", where)
+		}
+		if !slices.ContainsFunc(in.Approvers, func(a Approver) bool { return a.Person == p.Person }) {
+			bad("%s: %q is not one of the approvers", where, p.Person)
+		}
+		day(where, p.Date, true)
+	}
 	seen = map[string]bool{}
 	for _, d := range in.Deposits {
 		one("deposit_id", d.DepositID, seen)

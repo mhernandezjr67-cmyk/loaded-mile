@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS postings (
   PRIMARY KEY (agency_id, posting_id)
 );
 CREATE INDEX IF NOT EXISTS postings_claim ON postings (agency_id, claim_id);
+CREATE INDEX IF NOT EXISTS postings_payer_no ON postings (agency_id, (body->>'payer_claim_number'));
 CREATE INDEX IF NOT EXISTS postings_trace ON postings (agency_id, trace);
 CREATE TABLE IF NOT EXISTS payments (
   agency_id text NOT NULL, payment_id text NOT NULL, seq bigint GENERATED ALWAYS AS IDENTITY,

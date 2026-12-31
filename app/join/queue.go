@@ -266,6 +266,9 @@ func (a *App) answerPatients(ctx context.Context, agency, kind, id string, who *
 }
 
 func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Person, r Reply) error {
+	if r.Action == "belongs_to" {
+		return a.belongsTo(ctx, agency, id, who, r)
+	}
 	return a.In(ctx, agency, func(t *Tx) error {
 		var trip, code string
 		var actions []string

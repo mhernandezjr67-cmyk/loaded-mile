@@ -596,7 +596,7 @@ func (a *App) readInbox(ctx context.Context, agency string) (did int, err error)
 			found = true
 			note := ""
 			if isPayment(body) {
-				note, err = t.post(name, body)
+				note, err = t.post(name, body, nil)
 			} else {
 				note, err = t.reply(name, body)
 			}

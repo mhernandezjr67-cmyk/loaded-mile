@@ -380,6 +380,16 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return say("approver", "explained", "Read the claims behind it. The calls really were like this.")
 	case "books compliance_exclusion":
 		return say("approver", "different_person", "Searched online with the full number. It is someone else with the same name.")
+	case "books payment_held":
+		var d struct {
+			Number string `json:"payer_claim_number"`
+		}
+		if err := json.Unmarshal(k.Detail, &d); err != nil {
+			return "", nil, err
+		}
+		if x := w.byICN[d.Number]; x != nil { // rang the payer and read out its own claim number
+			return "biller", &reply{Action: "belongs_to", Words: "The payer looked it up and named the trip.", Fields: map[string]string{"trip_id": x.TripID}}, nil
+		}
 	case "books payer_out_of_date":
 		return say("biller", "told_the_payer", "Called with the new numbers. They noted them.")
 	case "books refund_gone":
