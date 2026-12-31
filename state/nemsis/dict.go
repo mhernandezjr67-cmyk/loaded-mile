@@ -98,7 +98,11 @@ type Dict struct {
 	Counties map[string]string    `json:"-"` // 48439 to Tarrant County
 	Cities   map[string][3]string `json:"-"` // GNIS number to name, state number, counties
 	cityList [][4]string
+	listed   map[string]map[string]string // words for the codes of the lists, by type
 }
+
+// The kinds of value whose words are in the lists instead of the schema.
+var listTypes = map[string]string{"snomed": "Procedure", "Medication": "Medication", "ProvidersImpression": "Impression", "AssociatedSymptoms": "Symptom", "icd10CodeInjury": "CauseOfInjury", "IncidentLocationType": "IncidentLocationType"}
 
 func unzip(b []byte, out any) error {
 	z, err := gzip.NewReader(bytes.NewReader(b))
@@ -137,6 +141,14 @@ var D = sync.OnceValue(func() *Dict {
 				t.codes[c[0]] = c[1]
 			}
 		}
+	}
+	d.listed = map[string]map[string]string{}
+	for t, l := range listTypes {
+		m := map[string]string{}
+		for _, c := range d.Lists[l].Codes {
+			m[c[0]] = c[1]
+		}
+		d.listed[t] = m
 	}
 	for _, top := range []*Def{d.Agency, d.Care, d.Setup} {
 		index(top)
@@ -216,12 +228,9 @@ func (d *Dict) Say(typeName, code string) string {
 		if c, ok := d.Cities[code]; ok {
 			return c[0] + ", " + d.States[c[1]]
 		}
-	case "snomed", "Medication":
-		for _, c := range d.Lists[map[string]string{"snomed": "Procedure", "Medication": "Medication"}[typeName]].Codes {
-			if c[0] == code {
-				return c[1]
-			}
-		}
+	}
+	if l := d.listed[typeName]; l != nil && l[code] != "" {
+		return l[code]
 	}
 	return code
 }

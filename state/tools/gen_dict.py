@@ -198,8 +198,7 @@ bare(ems)
 lists = {}
 for f in sorted((root / "DefinedLists").glob("*/*.json")):
     d = json.loads(f.read_text(encoding="utf-8-sig"))["DefinedList"]
-    t = d["Header"]["NemsisTypes"]["NemsisType"]
-    if f.stem in ("Medication", "Procedure"):
+    if d["Codes"]["Code"]:
         lists[f.stem] = {"date": d["date"], "codes": [[c["Value"]["Value"], c.get("SuggestedLabel") or c["SourceLabel"], c.get("Category", ""), c["Value"].get("CodeType", "")] for c in d["Codes"]["Code"]]}
 
 save("nemsis.json.gz", {"version": VERSION, "dem": dem, "ems": ems, "state": state, "types": types, "names": dict(sorted(names.items())), "lists": lists}, True)

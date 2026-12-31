@@ -66,7 +66,9 @@ func keep(def *Def, a, b any) {
 	}
 	pair(func(x, y any) bool { return uuid(y) != "" && uuid(x) == uuid(y) })
 	pair(func(x, y any) bool { return uuid(y) == "" && plain(x) == plain(y) })
-	pair(func(x, y any) bool { return uuid(y) == "" && len(named[def.Name]) > 0 && label(def, x) == label(def, y) })
+	pair(func(x, y any) bool {
+		return uuid(y) == "" && len(named[def.Name]) > 0 && label(def, x) == label(def, y)
+	})
 	if !def.Many() && len(olds) == 1 && len(news) == 1 && from[0] == nil {
 		from[0] = olds[0]
 	}

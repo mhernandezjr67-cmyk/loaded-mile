@@ -415,7 +415,7 @@ func (s *Server) dictionary(ask) (any, error) {
 	for g := range nemsis.Groups {
 		named[g] = nemsis.Named(g)
 	}
-	return map[string]any{"version": d.Version, "sections": nemsis.Sections(), "types": types, "groups": nemsis.Groups, "named": named, "lists": d.Lists, "states": d.States, "counties": d.Counties, "names": d.Names}, nil
+	return map[string]any{"version": d.Version, "sections": nemsis.Sections(), "types": types, "groups": nemsis.Groups, "named": named, "lists": map[string]nemsis.List{"Procedure": d.Lists["Procedure"], "Medication": d.Lists["Medication"]}, "states": d.States, "counties": d.Counties, "names": d.Names}, nil
 }
 
 func (s *Server) recordFile(q ask) (any, error) {
