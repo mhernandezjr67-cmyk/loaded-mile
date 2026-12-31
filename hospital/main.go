@@ -179,7 +179,7 @@ func serve(ctx context.Context, s *store.Store, addr, line, dir string) error {
 		return err
 	}
 	keys := pass.FromEnv("hospital")
-	h := &http.Server{Addr: addr, Handler: (&web.Server{Store: s, Keys: keys, Key: key}).Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
+	h := &http.Server{Addr: addr, Handler: (&web.Server{Store: s, Keys: keys, Programs: web.ProgramKey("LM_HOSPITAL_KEY"), Key: key}).Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
 	fault := make(chan error, 2)
 	in := &listen.Server{Store: s}
 	if line == "next" {

@@ -33,7 +33,7 @@ The screen is at http://127.0.0.1:8360, and hospitals send to 127.0.0.1:2575. `.
 | `HOSPITAL_KEY` | The sealing key itself, 64 hex digits, instead of the file |
 | `ADDR`, `HL7_ADDR` | The two addresses. `HL7_ADDR=off` closes the socket, `next` takes the port after `ADDR` |
 | `HL7_CERT`, `HL7_CERT_KEY`, `HL7_CLIENTS` | Certificate and key for the socket, and the certificates hospitals must show. Without them the socket answers only this computer, so a tunnel to the hospital has to end here |
-| `LM_ACCESS_KEYS` | The sign-in's keys. Without them only this computer may ask |
+| `LM_ACCESS_KEYS` | The sign-in's keys. Without them only this computer may ask | Other programs then get in with the key in `LM_HOSPITAL_KEY`, 24 letters or more, sent as the password.
 
 ## Set up a hospital
 
