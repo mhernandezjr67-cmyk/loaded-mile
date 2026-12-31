@@ -3,6 +3,7 @@ package hub_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"loadedmile/gateway/bank"
@@ -23,31 +25,46 @@ import (
 )
 
 // scratch makes an empty database on the server in TEST_DATABASE_URL and drops it afterwards.
+// A user who may not make databases gets the one named there, but only if no gateway lives in it.
 func scratch(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	base := os.Getenv("TEST_DATABASE_URL")
 	if base == "" {
-		t.Skip("set TEST_DATABASE_URL to a PostgreSQL server where databases may be made")
+		t.Skip("set TEST_DATABASE_URL to a PostgreSQL server")
 	}
 	ctx := context.Background()
 	admin, err := pgx.Connect(ctx, base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	name := fmt.Sprintf("gateway_test_%d", time.Now().UnixNano())
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+	cfg, err := pgxpool.ParseConfig(base)
+	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, _ := pgxpool.ParseConfig(base)
-	cfg.ConnConfig.Database = name
 	cfg.ConnConfig.RuntimeParams["search_path"] = "gateway"
+	name := fmt.Sprintf("gateway_test_%d", time.Now().UnixNano())
+	undo := "DROP DATABASE " + name + " WITH (FORCE)"
+	var no *pgconn.PgError
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err == nil {
+		cfg.ConnConfig.Database = name
+	} else if errors.As(err, &no) && no.Code == "42501" {
+		var there bool
+		if err := admin.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname='gateway')").Scan(&there); err != nil || there {
+			t.Fatalf("this user may not make databases, and the one it has already holds a gateway (%v)", err)
+		}
+		undo = "DROP SCHEMA IF EXISTS gateway CASCADE"
+	} else {
+		t.Fatal(err)
+	}
 	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		db.Close()
-		admin.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
+		if _, err := admin.Exec(ctx, undo); err != nil {
+			t.Error(err)
+		}
 		admin.Close(ctx)
 	})
 	for range 2 { // twice changes nothing
