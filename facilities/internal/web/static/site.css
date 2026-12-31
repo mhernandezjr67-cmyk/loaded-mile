@@ -20,7 +20,7 @@ h1{font-size:1.75rem;line-height:1.2;margin:0 0 .35rem;text-wrap:balance}h2{font
 .figs{display:flex;flex-wrap:wrap;gap:1rem 2.5rem;margin:1.25rem 0}.figs div{min-width:7rem}.figs b{display:block;font-size:1.625rem;line-height:1.2;font-variant-numeric:tabular-nums}.figs span{color:var(--mute);font-size:.875rem}
 .wide{overflow-x:auto}
 table{width:100%;border-collapse:collapse}th,td{padding:.55rem .9rem .55rem 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-size:.875rem;color:var(--mute);font-weight:600;vertical-align:bottom}tbody th{color:inherit;font-size:1rem;font-weight:400}
+th{font-size:.875rem;color:var(--mute);font-weight:600;vertical-align:bottom}tbody th{color:inherit;font-size:1rem;font-weight:400;vertical-align:top}
 .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.nw{white-space:nowrap}tfoot td,tfoot th,tr.sum td,tr.sum th{font-weight:700;color:inherit;font-size:1rem;border-top:2px solid var(--ink);border-bottom:0}
 .tag{display:inline-block;padding:.05rem .5rem;border-radius:6px;background:var(--panel);font-size:.875rem;font-weight:600}.tag.bad{background:var(--badwash);color:var(--bad)}.tag.good{background:var(--goodwash);color:var(--good)}.tag.wait{background:var(--wash);color:var(--blue)}
 .note{background:var(--wash);border-radius:10px;padding:.75rem 1rem;margin:0 0 1rem}.note.bad{background:var(--badwash);color:var(--bad);font-weight:600}.note.good{background:var(--goodwash);color:var(--good);font-weight:600}

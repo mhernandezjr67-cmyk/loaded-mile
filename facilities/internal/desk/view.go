@@ -201,11 +201,12 @@ type Home struct {
 	Disputes []DisputeLine
 	Total    Account
 	Prices   bool // there is an approved price list
+	ToMatch  int  // facilities with money that is not on any line
 }
 
 // Todo counts what waits for a person.
 func (h *Home) Todo() int {
-	return h.Counts["question"] + h.Counts["proof"] + h.Counts["price"] + h.Counts["pay_back"] + h.Counts["changed"] + len(h.Drafts) + len(h.Late) + len(h.Credits) + len(h.Waiting) + len(h.Disputes)
+	return h.Counts["question"] + h.Counts["proof"] + h.Counts["price"] + h.Counts["pay_back"] + h.Counts["changed"] + len(h.Drafts) + len(h.Late) + len(h.Credits) + len(h.Waiting) + len(h.Disputes) + h.ToMatch
 }
 
 // Name gives a facility's name for its ID.
@@ -262,6 +263,9 @@ func (s *Service) Home(ctx context.Context, w *Who, agency string) (*Home, error
 			h.Total.Disputed += a.Disputed
 			h.Total.Unbilled += a.Unbilled
 			h.Total.Unmatched += a.Unmatched
+			if a.Unmatched != 0 {
+				h.ToMatch++
+			}
 			for i, n := range a.Aging {
 				h.Total.Aging[i] += n
 			}

@@ -307,9 +307,39 @@ func demo(ctx context.Context, dsn string) error {
 						if inv.Number%7 == 0 {
 							cents -= 5000
 						}
-						if _, _, err := s.Pay(ctx, biller, a.ID, ac.Facility.FacilityID, day, cents, fmt.Sprintf("CHK-%d-%d", inv.Number, d.Month()), nil); err != nil {
+						if cents <= 0 {
+							continue
+						}
+						var picks []desk.Pick
+						if day[:7] != last[:7] { // this month's short payment is left for you to match
+							picks = []desk.Pick{{Invoice: inv.Number}}
+						}
+						if _, _, err := s.Pay(ctx, biller, a.ID, ac.Facility.FacilityID, day, cents, fmt.Sprintf("CHK-%d-%d", inv.Number, d.Month()), picks); err != nil {
 							return err
 						}
+					}
+				}
+			}
+			if d.Day() == 28 {
+				for i, x := range h.Disputes {
+					if i%3 == 2 {
+						err = s.Credit(ctx, one, a.ID, x.ChargeID, desk.Release, 0, "Their coverage check shows Part A had ended")
+					} else {
+						err = s.Stand(ctx, biller, a.ID, x.ChargeID, "Our coverage check shows Part A on the trip date")
+					}
+					if err != nil {
+						return err
+					}
+				}
+				if h, err = s.Home(ctx, two, a.ID); err != nil {
+					return err
+				}
+				for _, c := range h.Credits {
+					if day[:7] == last[:7] {
+						break // left for you to approve
+					}
+					if err := s.DecideCredit(ctx, two, a.ID, c.ID, true); err != nil {
+						return err
 					}
 				}
 			}
@@ -334,7 +364,7 @@ func demo(ctx context.Context, dsn string) error {
 		}
 		for _, x := range w.Truths {
 			for _, t := range x.Told {
-				if t.Day != day || day > d.AddDate(0, 0, 0).Format(time.DateOnly) || slices.Contains([]string{"related", "decision"}, t.Form["field"]) && d.Month() == today.Month() {
+				if t.Day != day || slices.Contains([]string{"related", "decision"}, t.Form["field"]) && d.Month() == today.Month() {
 					continue // this month's are left for you to answer
 				}
 				if err := tell(ctx, s, biller, x, t); err != nil {
