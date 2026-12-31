@@ -71,13 +71,13 @@ const $=s=>document.querySelector(s), el=(t,p={},...k)=>{const e=document.create
 const KIND={pcs:'PCS form',authorization:'Authorization',face_sheet:'Hospital face sheet',payment_statement:'Payment statement',denial_letter:'Denial letter',records_request:'Records request',insurance_card:'Insurance card',check:'Check',legal_letter:'Legal letter',other:'Other'};
 const TAB={review:'For a person',clear:'Sent on',handled:'Closed'};
 const SEEN={trip_list:'Agrees with the trip list',read_twice:'Read twice, both the same',read_once:'Read once. Please check it.',readings_differ:'Two readings differ. Please check it.',person:'Set by a person'};
-let tab='review',docs=[],cur=null;
+let tab='review',docs=[],cur=null,you='';
 const words=n=>{const s=n.replace(/_cents$/,'').replace(/_/g,' ').replace(/\bdob\b/,'birth date').replace(/\bid\b/,'number');return s[0].toUpperCase()+s.slice(1)};
 const cash=c=>c==null?'':'$'+(c/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const toCents=s=>{const m=s.replace(/[$,\s]/g,'').match(/^(\d+)(?:\.(\d\d))?$/);return m?+m[1]*100+ +(m[2]||0):null};
 async function call(u,o){const r=await fetch(u,o);const j=await r.json().catch(()=>({error:'The mailroom did not answer.'}));if(!r.ok)throw Error((j.error||'Something went wrong.').replace(/^not accepted: /,''));return j}
 async function load(keep){
-  const all=(await call('/api/documents')).documents;
+  const got=await call('/api/documents'),all=got.documents;you=got.you||'';
   $('#tabs').replaceChildren(...Object.keys(TAB).map(t=>el('button',{type:'button',ariaPressed:String(t===tab),onclick:()=>{tab=t;cur=null;load()}},`${TAB[t]} (${all.filter(d=>d.status===t).length})`)));
   docs=all.filter(d=>d.status===tab).sort((a,b)=>(a.deadline?.reply_by||'9')<(b.deadline?.reply_by||'9')?-1:(a.deadline?.reply_by||'9')>(b.deadline?.reply_by||'9')?1:a.source.received_on<b.source.received_on?-1:1);
   if(!keep||!docs.some(d=>d.doc_id===cur?.doc_id))cur=docs[0]||null;
@@ -118,13 +118,13 @@ async function side(){
   if(d.payment_lines.length)part.push(el('h3',{},'Claims paid'),el('table',{},el('tr',{},...['Trip','Patient','Paid'].map((h,i)=>el('th',{className:i===2?'n':''},h))),...d.payment_lines.map((l,i)=>el('tr',{onmouseenter:()=>light('line'+i)},el('td',{},l.trip_id||'No match'),el('td',{},l.patient_name),el('td',{className:'n'},cash(l.paid_cents))))));
   if(d.requested_records.length)part.push(el('h3',{},'Records asked for'),el('ul',{},...d.requested_records.map((r,i)=>el('li',{onmouseenter:()=>light('ask'+i)},r.as_read+(r.record_type?'':' (not a kind the mailroom knows)')))));
   if(d.reply_draft){try{const r=await call('/api/replies/'+d.doc_id);if(cur!==d)return;part.push(el('h3',{},r.status==='hold'?'Draft reply, on hold':'Draft reply, ready to check'),el('pre',{},r.letter));if(r.on_file_not_asked.length)part.push(el('p',{className:'mute'},'Left out because it was not asked for: '+r.on_file_not_asked.join(', ')+'.'))}catch{}}
-  if(open){part.push(el('h3',{},'Decide'),el('div',{className:'row'},el('label',{htmlFor:'by'},'Your name'),el('input',{id:'by',value:sessionStorage.by||''})),el('label',{htmlFor:'note',className:'mute'},'Note'),el('textarea',{id:'note',rows:2}));
+  if(open){part.push(el('h3',{},'Decide'),el('div',{className:'row'},el('label',{htmlFor:'by'},'Your name'),el('input',{id:'by',value:you||sessionStorage.by||'',readOnly:!!you})),el('label',{htmlFor:'note',className:'mute'},'Note'),el('textarea',{id:'note',rows:2}));
     part.push(el('div',{className:'go'},['legal_letter','other'].includes(d.kind)?null:el('button',{type:'button',className:'main',onclick:()=>decide('release')},'Send on'),el('button',{type:'button',onclick:()=>decide('handled')},'Close as handled')),el('p',{id:'say',role:'status'}))}
   s.replaceChildren(...part);s.scrollTop=0;
   const t=$('#f-trip_id');let wait;if(open)t.oninput=()=>{clearTimeout(wait);wait=setTimeout(async()=>{const r=await call('/api/trips?q='+encodeURIComponent(t.value)).catch(()=>({trips:[]}));found.replaceChildren(...r.trips.slice(0,6).map(x=>el('button',{type:'button',style:'display:block;width:100%;text-align:left;border:0;background:none;padding:5px 0;color:var(--blue)',onclick:()=>{t.value=x.trip_id;found.replaceChildren()}},`${x.trip_id}: ${x.patient.name}, ${x.service_date}, to ${x.destination}`)))},200)}}
 async function decide(action){
   const say=t=>$('#say').textContent=t,b={action,by:$('#by').value.trim(),note:$('#note').value.trim(),facts:{}};
-  if(!b.by)return say('Enter your name first.');sessionStorage.by=b.by;
+  if(!b.by)return say('Enter your name first.');if(!you)sessionStorage.by=b.by;
   if($('#kind').value!==cur.kind)b.kind=$('#kind').value;
   for(const i of document.querySelectorAll('#side [data-f]')){if(i.value.trim()===i.dataset.was)continue;const n=i.dataset.f,v=i.value.trim();
     if(n==='trip_id')b.trip_id=v;else if(n==='reply_by')b.reply_by=v;else if(i.dataset.t==='money'){const c=toCents(v);if(c==null)return say(words(n)+' needs dollars and cents, such as 804.56.');b.facts[n]=c}else b.facts[n==='trip_read'?'trip_id':n]=v}

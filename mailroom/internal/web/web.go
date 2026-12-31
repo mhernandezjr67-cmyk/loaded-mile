@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"loadedmile/mailroom/internal/match"
+	"loadedmile/mailroom/internal/pass"
 	"loadedmile/mailroom/internal/room"
 	"loadedmile/mailroom/internal/scan"
 )
@@ -32,9 +33,12 @@ var (
 	docName  = regexp.MustCompile(`^d-[0-9a-f]{12}-\d{1,3}$`)
 )
 
-// Handler serves the screen and its API.
+// Handler serves the screen and its API. With LM_ACCESS_KEYS, the file with the public
+// keys of the gate in the access folder, every request needs a pass the gate signed, and
+// a person sees only the papers of the agencies in it.
 func Handler(r *room.Room, host string) http.Handler {
 	m := http.NewServeMux()
+	reach := newReach(r)
 	send := func(w http.ResponseWriter, code int, v any) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(code)
@@ -47,6 +51,8 @@ func Handler(r *room.Room, host string) http.Handler {
 			err = errors.New("not found")
 		} else if errors.Is(err, room.ErrInput) {
 			code = http.StatusUnprocessableEntity
+		} else if errors.Is(err, errNotYours) {
+			code = http.StatusForbidden
 		}
 		send(w, code, map[string]string{"error": err.Error()})
 	}
@@ -72,10 +78,14 @@ func Handler(r *room.Room, host string) http.Handler {
 			fail(w, err)
 			return
 		}
-		send(w, 200, map[string]any{"documents": ds})
+		out := map[string]any{"documents": reach.only(q, look, ds)}
+		if p := pass.From(q.Context()); p != nil {
+			out["you"] = p.Name
+		}
+		send(w, 200, out)
 	})
 	m.HandleFunc("GET /api/documents/{id}", func(w http.ResponseWriter, q *http.Request) {
-		d, err := r.Store.Get(q.PathValue("id"))
+		d, err := reach.get(q, look, q.PathValue("id"))
 		if err != nil {
 			fail(w, err)
 			return
@@ -88,6 +98,10 @@ func Handler(r *room.Room, host string) http.Handler {
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&x); err != nil {
 			fail(w, fmt.Errorf("%w: %v", room.ErrInput, err))
+			return
+		}
+		if err := reach.decide(q, q.PathValue("id"), &x); err != nil {
+			fail(w, err)
 			return
 		}
 		d, err := r.Decide(q.PathValue("id"), x)
@@ -104,6 +118,10 @@ func Handler(r *room.Room, host string) http.Handler {
 			fail(w, fmt.Errorf("%w: give the file's name", room.ErrInput))
 			return
 		}
+		if !reach.may(q, work)(v.Get("agency_id")) {
+			fail(w, fmt.Errorf("%w: say which of your agencies the paper is for", errNotYours))
+			return
+		}
 		b, err := io.ReadAll(http.MaxBytesReader(w, q.Body, maxFile))
 		if err != nil {
 			fail(w, fmt.Errorf("%w: the file is too large or was cut short", room.ErrInput))
@@ -114,7 +132,14 @@ func Handler(r *room.Room, host string) http.Handler {
 			fail(w, err)
 			return
 		}
-		send(w, 201, map[string]any{"documents": ds})
+		// A paper can turn out to be about someone else's patient. It is kept, for the
+		// people who may see it, and the sender is told only how many there are.
+		mine := reach.only(q, look, ds)
+		out := map[string]any{"documents": mine}
+		if n := len(ds) - len(mine); n > 0 {
+			out["not_yours"] = n
+		}
+		send(w, 201, out)
 	})
 	m.HandleFunc("GET /api/trips", func(w http.ResponseWriter, q *http.Request) {
 		// A short list for the trip picker, without charges or records.
@@ -128,9 +153,9 @@ func Handler(r *room.Room, host string) http.Handler {
 			Origin      string        `json:"origin"`
 			Destination string        `json:"destination"`
 		}
-		out := []item{}
+		out, may := []item{}, reach.may(q, look)
 		for _, t := range r.Book.Trips {
-			if len(out) < 20 && len(s) >= 2 && strings.Contains(strings.ToLower(t.TripID+" "+t.ClaimID+" "+t.Patient.Name+" "+t.ServiceDate), s) {
+			if len(out) < 20 && may(t.AgencyID) && len(s) >= 2 && strings.Contains(strings.ToLower(t.TripID+" "+t.ClaimID+" "+t.Patient.Name+" "+t.ServiceDate), s) {
 				out = append(out, item{t.AgencyID, t.TripID, t.ClaimID, t.Patient, t.ServiceDate, t.Origin, t.Destination})
 			}
 		}
@@ -140,6 +165,10 @@ func Handler(r *room.Room, host string) http.Handler {
 		id := q.PathValue("id")
 		if !docName.MatchString(id) {
 			fail(w, fs.ErrNotExist)
+			return
+		}
+		if _, err := reach.get(q, look, id); err != nil {
+			fail(w, err)
 			return
 		}
 		b, err := os.ReadFile(filepath.Join(r.Store.Dir, "replies", id+".json"))
@@ -156,10 +185,15 @@ func Handler(r *room.Room, host string) http.Handler {
 			http.NotFound(w, q)
 			return
 		}
+		// A page is named after its paper: d-0123456789ab-1 has the page d-0123456789ab-1-3.jpg.
+		if _, err := reach.get(q, look, n[:strings.LastIndex(n, "-")]); err != nil {
+			http.NotFound(w, q)
+			return
+		}
 		w.Header().Set("Content-Type", "image/jpeg")
 		http.ServeFile(w, q, filepath.Join(r.Store.Dir, "pages", n))
 	})
-	return guard(host, m)
+	return guard(host, reach.guard(m))
 }
 
 // guard keeps other websites, open in the same browser, away from patient
@@ -187,14 +221,14 @@ func guard(host string, next http.Handler) http.Handler {
 }
 
 // Serve runs until ctx ends. It refuses any address other computers can reach,
-// because the screen has no sign-in.
+// because the sign-in is the gate's work, in front of it.
 func Serve(ctx context.Context, addr string, r *room.Room) error {
 	h, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
 	}
 	if ip := net.ParseIP(h); h != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return fmt.Errorf("-addr must be on this computer, such as 127.0.0.1:8787; the screen has no sign-in")
+		return fmt.Errorf("-addr must be on this computer, such as 127.0.0.1:8787; people from other computers come in through the access folder's gate")
 	}
 	l, err := net.Listen("tcp", addr)
 	if err != nil {

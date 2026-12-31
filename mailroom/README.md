@@ -224,7 +224,7 @@ Social Security numbers and the bank numbers on checks are never picked out. The
 
 ## The API
 
-`serve` answers this computer only, because it has no sign-in. Anything that changes data needs the header `X-Mailroom: 1`. Errors look like `{"error": "…"}`.
+`serve` answers this computer only. People on other computers come in through [`access`](../access), which signs them in. Set `LM_ACCESS_KEYS` to that program's `data/keys/public.txt`, and every request but `/healthz` needs a pass it signed. A person then sees, opens and decides only papers of the agencies in the pass, and the decision carries their name. A paper needs someone with every agency when it names no agency yet, has a payment line nobody was matched to, or mentions another agency's trip. `POST /api/intake` then needs `agency_id`, and `not_yours` counts papers that turned out to be another agency's. Anything that changes data needs the header `X-Mailroom: 1`. Errors look like `{"error": "…"}`.
 
 | Request | Answer |
 |---|---|
