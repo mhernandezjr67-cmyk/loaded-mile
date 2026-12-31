@@ -46,7 +46,7 @@
   },
   "migrate": {
     "files": {"in/the-old-files-go-here.json": {}},
-    "processes": [{"package": ".", "noTrial": true, "args": ["serve", "-addr", "{addr}", "-in", "{data}/in", "-work", "{data}/work"], "health": "/healthz"}]
+    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}", "-in", "{data}/in", "-work", "{data}/work"], "health": "/healthz"}]
   },
   "patients": {
     "sites": {"pay": 0},
@@ -78,5 +78,6 @@
   "privacy": {
     "processes": [{"package": ".", "localSetup": ["demo"]}]
   },
-  "together": {"command": true}
+  "together": {"command": true},
+  "world": {"command": true}
 }

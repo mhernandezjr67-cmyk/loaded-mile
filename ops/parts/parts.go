@@ -413,6 +413,7 @@ func background(leaf string) bool { return leaf == "worker" || leaf == "schedule
 // Signs, in the code itself, of how a program is meant to be started.
 var (
 	listens      = regexp.MustCompile(`\.(?:ListenAndServe|ListenAndServeTLS)\(|\bhttp\.Serve(?:TLS)?\(`)
+	helper       = regexp.MustCompile(`(?m)^\s*go [\w.]+\.(?:ListenAndServe|Serve)(?:TLS)?\(`) // it runs beside the real work, and nobody waits for it
 	serverValue  = regexp.MustCompile(`&http\.Server\{`)
 	takesServe   = regexp.MustCompile(`(?:case|[!=]=)\s*(?:"[a-z-]+",\s*)*"serve"|"serve":`)
 	takesAddr    = regexp.MustCompile(`\.String\("addr",`)
@@ -430,6 +431,9 @@ func anyFile(dir string, sign *regexp.Regexp) bool {
 		}
 		if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
 			b, err := os.ReadFile(path)
+			if sign == listens {
+				b = helper.ReplaceAll(b, nil)
+			}
 			found = err == nil && sign.Match(b)
 		}
 		return nil

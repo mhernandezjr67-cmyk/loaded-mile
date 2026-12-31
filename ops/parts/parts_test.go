@@ -89,6 +89,25 @@ func TestReadsHowToStart(t *testing.T) {
 	}
 }
 
+// A program that opens a page beside its work, and ends when the work is done, is no server.
+func TestAHelperIsNoServer(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"go.mod":        "module demo\n",
+		"year/main.go":  "package main\nfunc main() {\n\tgo s.ListenAndServe()\n\twork()\n}\n",
+		"house/main.go": "package main\nfunc main() {\n\tgo web.http.Serve(l)\n\tlog.Fatal(http.ListenAndServe(\"\", nil))\n}\n",
+	})
+	got, err := Detect(root, map[string]Setting{})
+	if err != nil || len(got) != 2 {
+		t.Fatal(got, err)
+	}
+	for _, p := range got {
+		if p.Command != (p.Name == "year") {
+			t.Errorf("%+v", p)
+		}
+	}
+}
+
 func TestServerValueNeedsAServeCommand(t *testing.T) {
 	root := t.TempDir()
 	const web = "package main\nvar s = &http.Server{}\n"
