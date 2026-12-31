@@ -200,4 +200,9 @@ func TestLastDayForInsurance(t *testing.T) {
 			t.Errorf("%s: %s", payer, got)
 		}
 	}
+	for day, want := range map[string]string{"2028-02-28": "2029-02-28", "2028-02-29": "2029-02-28", "2028-03-01": "2029-03-01", "2027-02-28": "2028-02-28"} {
+		if got := BillInsurerBy(&Facts{ServiceDate: day, PayerKind: "medicare"}); got != want {
+			t.Errorf("a trip on %s: %s, should be %s", day, got, want)
+		}
+	}
 }

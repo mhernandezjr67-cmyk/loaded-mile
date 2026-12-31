@@ -166,6 +166,15 @@ func serve(ctx context.Context, dsn string, args []string) error {
 	if err != nil {
 		return err
 	}
+	// An address that is taken is said at once, and before anything begins to work.
+	door, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	defer door.Close() //nolint:errcheck // the server has closed it already, or never got it
+	// Whatever ends the program ends the work in the background too.
+	ctx, end := context.WithCancel(ctx)
+	defer end()
 	if err := desk.Migrate(ctx, dsn); err != nil {
 		return err
 	}
@@ -177,7 +186,7 @@ func serve(ctx context.Context, dsn string, args []string) error {
 	if os.Getenv("LM_TRIAL") == "" { // a trial runs on a copy, and the files belong to the real one
 		done := make(chan struct{})
 		go func() { s.Run(ctx, *every); close(done) }()
-		defer func() { <-done }()
+		defer func() { end(); <-done }()
 	}
 	h := &http.Server{Addr: *addr, Handler: web.New(s, keys, who, os.Getenv("LM_AGENCIES_KEY")), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {
@@ -187,7 +196,7 @@ func serve(ctx context.Context, dsn string, args []string) error {
 		h.Shutdown(c) //nolint:errcheck // the program is ending
 	}()
 	slog.Info("agencies is ready", "address", "http://"+*addr)
-	if err := h.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := h.Serve(door); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

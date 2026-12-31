@@ -174,6 +174,15 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 	} else if *pick {
 		who = people
 	}
+	// An address that is taken is said at once, and before anything begins to work.
+	door, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	defer door.Close() //nolint:errcheck // the server has closed it already, or never got it
+	// Whatever ends the program ends the work in the background too.
+	ctx, end := context.WithCancel(ctx)
+	defer end()
 	if err := desk.Migrate(ctx, dsn); err != nil {
 		return err
 	}
@@ -186,7 +195,7 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 		w := &desk.Worker{S: s, Every: *every}
 		done := make(chan struct{})
 		go func() { w.Run(ctx); close(done) }()
-		defer func() { <-done }()
+		defer func() { end(); <-done }()
 	}
 	all := http.NewServeMux()
 	all.Handle("/v1/agencies/", web.Office(s, os.Getenv("LM_FACILITIES_KEY")))
@@ -199,7 +208,7 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 		h.Shutdown(c) //nolint:errcheck // the program is ending
 	}()
 	slog.Info("facilities is ready", "address", "http://"+*addr)
-	if err := h.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := h.Serve(door); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

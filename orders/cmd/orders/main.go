@@ -134,6 +134,15 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 	} else if *pick {
 		who = people
 	}
+	// An address that is taken is said at once, and before anything begins to work.
+	door, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	defer door.Close() //nolint:errcheck // the server has closed it already, or never got it
+	// Whatever ends the program ends the work in the background too.
+	ctx, end := context.WithCancel(ctx)
+	defer end()
 	if err := desk.Migrate(ctx, dsn); err != nil {
 		return err
 	}
@@ -171,7 +180,7 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 			}
 		}
 	}()
-	defer func() { <-done }()
+	defer func() { end(); <-done }()
 	h := &http.Server{Addr: *addr, Handler: web.New(s, keys, who, os.Getenv("LM_ORDERS_KEY"), strings.HasPrefix(s.Site, "https://")), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
@@ -180,7 +189,7 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 		h.Shutdown(c) //nolint:errcheck // the program is ending
 	}()
 	slog.Info("orders is ready", "address", "http://"+*addr)
-	if err := h.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := h.Serve(door); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

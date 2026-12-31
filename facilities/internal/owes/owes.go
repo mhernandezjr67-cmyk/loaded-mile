@@ -346,7 +346,7 @@ func (v *Verdict) HasProof(docs []Document) bool {
 }
 
 // BillInsurerBy is the last day to send the claim to the insurance if a facility turns out not to owe.
-// Medicare: one calendar year after the trip. Texas Medicaid: 95 days, without counting its holidays.
+// Medicare: one calendar year after the trip. For February 29 that is February 28 (Claims Processing Manual, chapter 1, section 70). Texas Medicaid: 95 days, without counting its holidays.
 func BillInsurerBy(f *Facts) string {
 	d, err := time.Parse(time.DateOnly, f.ServiceDate)
 	if err != nil {
@@ -354,6 +354,9 @@ func BillInsurerBy(f *Facts) string {
 	}
 	switch f.PayerKind {
 	case "medicare", "medicare_and_medicaid":
+		if d.Month() == time.February && d.Day() == 29 {
+			d = d.AddDate(0, 0, -1)
+		}
 		return d.AddDate(1, 0, 0).Format(time.DateOnly)
 	case "medicaid":
 		return d.AddDate(0, 0, 95).Format(time.DateOnly)

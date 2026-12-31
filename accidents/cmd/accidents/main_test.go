@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,5 +59,22 @@ func TestCommands(t *testing.T) {
 	run("already has agencies", "demo")
 	if out := run("", "add-key", "AG01", "test"); !strings.HasPrefix(out, "lma_") {
 		t.Fatal(out)
+	}
+}
+
+// An address that somebody else has is said at once. The program does not hang, and does not say that it is ready.
+func TestTaken(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close() //nolint:errcheck // the test is over
+	exe, dsn := build(t), scratch.DB(t)
+	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	defer stop()
+	c := exec.CommandContext(ctx, exe, "serve", "-addr", l.Addr().String())
+	c.Env = append(os.Environ(), "DATABASE_URL="+dsn, "LM_ACCESS_KEYS=")
+	if out, err := c.CombinedOutput(); err == nil || ctx.Err() != nil || !strings.Contains(string(out), "bind") || strings.Contains(string(out), "is ready") {
+		t.Errorf("%v %v\n%s", err, ctx.Err(), out)
 	}
 }
