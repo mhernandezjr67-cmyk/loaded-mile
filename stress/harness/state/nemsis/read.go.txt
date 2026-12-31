@@ -1,0 +1,66 @@
+package nemsis_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/rand/v2"
+	"os"
+	"testing"
+	"time"
+
+	"loadedmile/state/nemsis"
+	mangle "loadedmile/state/zzstress"
+)
+
+func TestStressState(t *testing.T) {
+	raw, err := os.ReadFile("../sample/bay.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	var file []byte
+	mangle.Loop(t, "state/record", func(r *rand.Rand) []byte { return mangle.JSON(r, raw) }, func(in []byte) error {
+		var rec nemsis.Record
+		if err := json.Unmarshal(in, &rec); err != nil {
+			return err
+		}
+		n, bad := nemsis.Build(rec, now)
+		if n == nil {
+			if len(bad) == 0 {
+				return mangle.Break("no file and no reason")
+			}
+			return errRefused
+		}
+		var b bytes.Buffer
+		if err := nemsis.Write(&b, n, true); err != nil {
+			return err
+		}
+		again, err := nemsis.Read(bytes.NewReader(b.Bytes()))
+		if err != nil {
+			return mangle.Break("our own file cannot be read back: %v", err)
+		}
+		var c bytes.Buffer
+		if err := nemsis.Write(&c, again, true); err != nil || !bytes.Equal(b.Bytes(), c.Bytes()) {
+			return mangle.Break("a file changes when it is read and written again")
+		}
+		nemsis.Structure(n)
+		nemsis.Rules(n, now)
+		file = b.Bytes()
+		return nil
+	})
+	if file == nil {
+		t.Fatal("no file was ever made")
+	}
+	file = bytes.ReplaceAll(file, []byte("><"), []byte(">\n<"))
+	mangle.Loop(t, "state/files", func(r *rand.Rand) []byte { return mangle.Text(r, file) }, func(in []byte) error {
+		n, err := nemsis.Read(bytes.NewReader(in))
+		if err != nil {
+			return err
+		}
+		nemsis.Structure(n)
+		nemsis.Rules(n, now)
+		return nil
+	})
+}
+
+var errRefused = os.ErrInvalid

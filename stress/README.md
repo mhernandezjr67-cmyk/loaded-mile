@@ -14,7 +14,7 @@ Needs Go 1.26 or newer. All but the first need everything running first, on Linu
 | Command | What it does |
 | --- | --- |
 | `go run . readers -for 1m` | Feeds damaged files and messages to every reader, one minute each |
-| `go run . doors` | Sends broken requests to every address of every running part |
+| `go run . doors` | Sends broken requests to every address of every running part. Add `-closed` when `ops` runs with `LM_SIGNIN=on`: then anything that answers a stranger counts as a fault |
 | `go run . walls` | Fills one agency with work, then asks for all of it as another agency and as a stranger |
 | `go run . twins` | Sends the same request 16 times in the same instant |
 | `go run . load -for 30s` | Pours in charts, phones and dispatch boards, and measures what the computer needs |

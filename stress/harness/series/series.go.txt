@@ -1,0 +1,39 @@
+package series_test
+
+import (
+	"encoding/json"
+	"math/rand/v2"
+	"testing"
+
+	"loadedmile/series"
+	mangle "loadedmile/series/zzstress"
+)
+
+func TestStressCases(t *testing.T) {
+	var seeds [][]byte
+	for _, b := range mangle.Examples("README.md", "cases") {
+		if _, err := series.Read(b); err == nil {
+			seeds = append(seeds, b)
+		}
+	}
+	if len(seeds) == 0 {
+		t.Fatal("no example of a batch in the README")
+	}
+	mangle.Loop(t, "series/cases", func(r *rand.Rand) []byte { return mangle.JSON(r, seeds[r.IntN(len(seeds))]) }, func(in []byte) error {
+		q, err := series.Read(in)
+		if err != nil {
+			return err
+		}
+		a := series.All(q, "2026-12-30")
+		if len(a.Results)+len(a.NotJudged) != len(q.Cases) {
+			return mangle.Break("patients are lost: %d sent, %d answered", len(q.Cases), len(a.Results)+len(a.NotJudged))
+		}
+		if _, err := json.Marshal(a); err != nil {
+			return mangle.Break("the answer cannot be written down: %v", err)
+		}
+		if !mangle.Same(a, series.All(q, "2026-12-30")) {
+			return mangle.Break("the same patients get two answers")
+		}
+		return nil
+	})
+}

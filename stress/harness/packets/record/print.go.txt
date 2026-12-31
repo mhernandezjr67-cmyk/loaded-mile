@@ -1,0 +1,37 @@
+package record
+
+import (
+	"encoding/json"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	"loadedmile/charting/chart"
+	"loadedmile/charting/sample"
+	mangle "loadedmile/packets/zzstress"
+)
+
+func TestStressPrint(t *testing.T) {
+	var seeds [][]byte
+	for _, s := range sample.Charts() {
+		b, err := json.Marshal(chart.Fold(sample.Records(s.Events), time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)).Document())
+		if err != nil {
+			t.Fatal(err)
+		}
+		seeds = append(seeds, b)
+	}
+	agency := &Agency{AgencyID: "BAY", Name: "Bayline EMS"}
+	mangle.Loop(t, "packets/print", func(r *rand.Rand) []byte { return mangle.JSON(r, seeds[r.IntN(len(seeds))]) }, func(in []byte) error {
+		c, err := ReadChart(in)
+		if err != nil {
+			return err
+		}
+		var last error
+		for _, f := range []func(*Agency, *Chart) (*Printed, error){RunReport, SignatureForm, MileageRecord} {
+			if _, err := f(agency, c); err != nil {
+				last = err
+			}
+		}
+		return last
+	})
+}

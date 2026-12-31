@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"loadedmile/stress/mangle"
@@ -407,7 +408,6 @@ func (d *door) attack(ctx context.Context, list []route, each int) {
 		}
 	}
 	d.strangers(ctx, list)
-	d.lines(ctx)
 }
 
 // These work out an answer from what is sent and keep nothing, so there is nothing for a stranger to read or change.
@@ -605,8 +605,11 @@ func look(ctx context.Context, page string) (s standing, err error) {
 	return s, json.NewDecoder(res.Body).Decode(&s)
 }
 
+// What a stranger may see: that a part is alive, how to sign in, and pages without data.
+var forAll = regexp.MustCompile(`health|sign-?in|/hello|/forgot|/v1/keys|/rights|\.(css|js|webmanifest|svg|png|html)$|^/$|^/desk$`)
+
 // doors attacks every part that ops is running. page is the ops status page.
-func doors(ctx context.Context, root, page, out string, each int, seed uint64, only []string) error {
+func doors(ctx context.Context, root, page, out string, each int, seed uint64, only []string, closed bool) error {
 	s, err := look(ctx, page)
 	if err != nil {
 		return fmt.Errorf("start everything first, with ops up: %w", err)
@@ -616,6 +619,12 @@ func doors(ctx context.Context, root, page, out string, each int, seed uint64, o
 	}
 	var all []*Fault
 	before := map[string]int{}
+	type seen struct {
+		d    *door
+		note string
+		n    int
+	}
+	var list []seen
 	for _, p := range s.Parts {
 		if len(only) > 0 && !slices.Contains(only, p.Name) || p.Page == "" {
 			continue
@@ -632,8 +641,25 @@ func doors(ctx context.Context, root, page, out string, each int, seed uint64, o
 		} else if d.token != "" || len(d.header) > 0 {
 			note = "signed in"
 		}
-		list := routes(folder, d.prefix)
-		d.attack(ctx, list, each)
+		all := routes(folder, d.prefix)
+		d.attack(ctx, all, each)
+		list = append(list, seen{d, note, len(all)})
+	}
+	// The callers who never finish take most of a minute, so every part gets them at the same time.
+	var slowly sync.WaitGroup
+	for _, x := range list {
+		slowly.Go(func() { x.d.lines(ctx) })
+	}
+	slowly.Wait()
+	for _, x := range list {
+		d := x.d
+		if closed && !keepsNothing[d.name] {
+			for k := range d.open {
+				if !forAll.MatchString(k) {
+					d.note("open to strangers", ask{route: k, method: "", path: k, what: "without signing in"}, 200, "it answers somebody who never signed in, while the shared sign-in is on")
+				}
+			}
+		}
 		if code, _ := d.send(ctx, ask{route: "every address", method: "GET", path: "/", what: "after everything"}); code == 0 {
 			d.note("is gone", ask{route: "every address", method: "GET", path: "/"}, 0, "it no longer answers after the attack")
 		}
@@ -642,7 +668,7 @@ func doors(ctx context.Context, root, page, out string, each int, seed uint64, o
 			codes = append(codes, fmt.Sprintf("%d×%d", c, n))
 		}
 		slices.Sort(codes)
-		fmt.Printf("%-12s %d addresses, %d requests (%s): %s\n", p.Name, len(list), d.sent, note, strings.Join(codes, " "))
+		fmt.Printf("%-12s %d addresses, %d requests (%s): %s\n", d.name, x.n, d.sent, x.note, strings.Join(codes, " "))
 		mine := []*Fault{}
 		for _, f := range d.faults {
 			mine = append(mine, f)

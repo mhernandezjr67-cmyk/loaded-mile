@@ -1,0 +1,58 @@
+package coding_test
+
+import (
+	"encoding/json"
+	"math/rand/v2"
+	"strings"
+	"testing"
+
+	"loadedmile/coding"
+	mangle "loadedmile/coding/zzstress"
+)
+
+func TestStressPropose(t *testing.T) {
+	type q struct {
+		Chart  json.RawMessage `json:"chart"`
+		Agency coding.Agency   `json:"agency"`
+	}
+	var seeds [][]byte
+	for _, b := range mangle.Examples("README.md", "chart") {
+		var x q
+		if json.Unmarshal(b, &x) == nil && len(x.Chart) > 0 {
+			seeds = append(seeds, b)
+		}
+	}
+	if len(seeds) == 0 {
+		t.Fatal("no example of a chart in the README")
+	}
+	words := strings.Fields("Pt c/o L hip pain after a fall. L leg shortened and rotated. Denies CP. No SOB. Hx of CVA, MI 2019. Chest pain radiating to left arm, unresponsive, seizure witnessed by wife, dialysis pt, bed confined, stage 4 decub ulcer sacrum. BP 88/40. GCS 7. Not alert. Ruled out stroke.")
+	mangle.Loop(t, "coding/propose", func(r *rand.Rand) []byte {
+		b := mangle.JSON(r, seeds[r.IntN(len(seeds))])
+		var x map[string]any
+		if json.Unmarshal(b, &x) != nil {
+			return b
+		}
+		if c, ok := x["chart"].(map[string]any); ok && r.IntN(3) > 0 {
+			l := []string{}
+			for range 5 + r.IntN(60) {
+				l = append(l, words[r.IntN(len(words))])
+			}
+			c["narrative"] = map[string]any{"text": string(mangle.Text(r, []byte(strings.Join(l, " "))))}
+		}
+		b, _ = json.Marshal(x)
+		return b
+	}, func(in []byte) error {
+		var x q
+		if err := json.Unmarshal(in, &x); err != nil {
+			return err
+		}
+		a, err := coding.Propose(x.Chart, x.Agency)
+		if err != nil {
+			return err
+		}
+		if b, err := coding.Propose(x.Chart, x.Agency); err != nil || !mangle.Same(a, b) {
+			return mangle.Break("the same chart gets two proposals")
+		}
+		return nil
+	})
+}

@@ -1,0 +1,25 @@
+package desk_test
+
+import (
+	"math/rand/v2"
+	"testing"
+
+	"loadedmile/facilities/internal/desk"
+	mangle "loadedmile/facilities/zzstress"
+)
+
+func TestStressFeed(t *testing.T) {
+	var seeds [][]byte
+	for _, b := range mangle.Examples("../../README.md", "") {
+		if _, err := desk.ReadFeed(b); err == nil {
+			seeds = append(seeds, b)
+		}
+	}
+	if len(seeds) == 0 {
+		t.Fatal("no example of a feed in the README")
+	}
+	mangle.Loop(t, "facilities/feed", func(r *rand.Rand) []byte { return mangle.JSON(r, seeds[r.IntN(len(seeds))]) }, func(in []byte) error {
+		_, err := desk.ReadFeed(in)
+		return err
+	})
+}

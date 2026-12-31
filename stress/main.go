@@ -48,6 +48,7 @@ func run(ctx context.Context, args []string) error {
 	n := fs.Int("n", 60, "doors: changed examples for each address")
 	data := fs.String("data", "", "soak and years: the data folder of ops")
 	rows := fs.Int("rows", 200_000, "years: rows in the largest table of each part")
+	closed := fs.Bool("closed", false, "doors: the shared sign-in is on (LM_SIGNIN=on), so nobody else may get in")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -73,7 +74,7 @@ func run(ctx context.Context, args []string) error {
 	case "load":
 		return load(ctx, *root, *page, *out, *each)
 	case "doors":
-		return doors(ctx, *root, *page, *out, *n, *seed, parts)
+		return doors(ctx, *root, *page, *out, *n, *seed, parts, *closed)
 	}
 	return fmt.Errorf("%q is not a command\n%s", args[0], usage)
 }

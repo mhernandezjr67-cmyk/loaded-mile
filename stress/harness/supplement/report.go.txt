@@ -1,0 +1,55 @@
+package supplement_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/rand/v2"
+	"os"
+	"testing"
+
+	"loadedmile/supplement"
+	mangle "loadedmile/supplement/zzstress"
+)
+
+func TestStressReport(t *testing.T) {
+	book, err1 := os.ReadFile("examples/input.json")
+	set, err2 := os.ReadFile("examples/settlement.json")
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	good, err := supplement.Read(bytes.NewReader(book))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mangle.Loop(t, "supplement/report", func(r *rand.Rand) []byte { return mangle.JSON(r, book) }, func(in []byte) error {
+		b, err := supplement.Read(bytes.NewReader(in))
+		if err != nil {
+			return err
+		}
+		a, err := supplement.Make(b)
+		if err != nil {
+			return err
+		}
+		if _, err := json.Marshal(a); err != nil {
+			return mangle.Break("the report cannot be written down: %v", err)
+		}
+		if again, err := supplement.Make(b); err != nil || !mangle.Same(a, again) {
+			return mangle.Break("the same year makes two reports")
+		}
+		return nil
+	})
+	mangle.Loop(t, "supplement/settlement", func(r *rand.Rand) []byte { return mangle.JSON(r, set) }, func(in []byte) error {
+		s, err := supplement.ReadSettlement(bytes.NewReader(in))
+		if err != nil {
+			return err
+		}
+		c, err := supplement.Compare(good, s)
+		if err != nil {
+			return err
+		}
+		if _, err := json.Marshal(c); err != nil {
+			return mangle.Break("the comparison cannot be written down: %v", err)
+		}
+		return nil
+	})
+}
