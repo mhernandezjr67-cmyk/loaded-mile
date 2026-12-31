@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `gateway`, `joined`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `gateway`, `series`, `joined`, `ops` |
 | `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
@@ -75,6 +75,7 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `compliance` | Three months of one agency's claims, one in six made false on purpose, and a crew member on the exclusion list | False claims held; true ones let through |
 | `coverage` | Up to 4,000 patients as the crew copied their cards. The world's payers read its 270 questions and answer with 271 files; about 3 in 100 answers are lost, cut off or someone else's | Who covers each patient, and how often a person was needed |
 | `gateway` | A year of files from six banks, one for each agency: BAI2 (two kinds), OFX (old and XML) and CSV (two kinds). Paper checks, card payouts, payroll and taxes are mixed in. Files come late, twice, cut off or with a digit changed, and the plug is pulled while some are read | Each payment's day, amount and number, payments taken back, and questions to people |
+| `series` | Every dialysis patient whose first payer is Medicare: the year's rides, the doctor's statements and Medicare's approvals, asked on December 31 and again as of July 1 | Which rides may be billed and with which number, rides counted before, and reminders of a statement that runs out |
 | `joined` | The charts of two agencies for 30 days, sent from the crews' tablets to the whole program in `app`; then replies, payment files, deposits, mail, patients' card payments and people's answers until every trip is closed | Money, mistakes, deadlines, questions, and whether its books match the payers |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 

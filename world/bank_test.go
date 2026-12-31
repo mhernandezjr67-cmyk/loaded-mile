@@ -61,3 +61,26 @@ func TestBankHolidays(t *testing.T) {
 		}
 	}
 }
+
+func TestCourses(t *testing.T) {
+	w := Make(1, 20000)
+	seen := map[string]int{}
+	for _, c := range w.Courses("2026-12-31") {
+		before := 0
+		for _, r := range c.Rides {
+			if r.Trip.RidesBefore != before {
+				t.Fatalf("%s: %d rides before, and the list has %d", r.Trip.TripID, r.Trip.RidesBefore, before)
+			}
+			before++
+			seen[r.Answer]++
+			if (r.Number != "") != (r.Answer == "approved") {
+				t.Fatalf("%s: %s with number %q", r.Trip.TripID, r.Answer, r.Number)
+			}
+		}
+	}
+	for _, x := range []string{"free", "approved", "wait", "no_certification"} {
+		if seen[x] == 0 {
+			t.Errorf("no ride is %s: %v", x, seen)
+		}
+	}
+}

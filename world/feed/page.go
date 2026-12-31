@@ -191,6 +191,10 @@ func (c *Card) markdown() string {
 		p.f("## Bank files\n")
 		p.counts("Why a person was asked|Times|Example", b.Why, 12)
 	}
+	if x := got[seriesScore](c, "series"); x != nil && len(x.Wrong) > 0 {
+		p.f("## Standing rides\n")
+		p.counts("Judged wrong|Rides|Example", x.Wrong, 8)
+	}
 	if j := got[joinedScore](c, "joined"); j != nil {
 		p.f("## The joined program\n")
 		p.f("Crews' charts go in at one end and money comes out at the other. %s trips of %s, from %s, played for %s days. A careful made-up office answers every question.\n", n(j.Trips), strings.Join(j.Agencies, " and "), j.From, n(j.Played))
@@ -269,6 +273,9 @@ func (c *Card) line(name string) string {
 	case "gateway":
 		s := got[bankScore](c, name)
 		return fmt.Sprintf("Read %s bank files. %s of %s payments right to the cent, day and payment number. %d missing, %d passed on that no payer sent, %d of %d take-backs overlooked, %d of %d damaged files used. %s questions, %s needless", n(s.Files), n(s.Right), n(s.Payments), s.Missing, s.Extra, s.NotTakenBack, s.Reversals, s.Swallowed, s.Damaged, n(s.Questions), n(s.Needless))
+	case "series":
+		s := got[seriesScore](c, name)
+		return fmt.Sprintf("%s dialysis patients of Medicare, %s rides. %s judged right, %d wrong, %d on the day the statement was signed. %d of %d patients reminded of a statement that runs out", n(s.Patients), n(s.Rides), n(s.Right), s.Rides-s.Right-s.Edge, s.Edge, s.Reminded, s.Uncovered)
 	case "joined":
 		s := got[joinedScore](c, name)
 		return fmt.Sprintf("%s trips from chart to closed, %s of %s collected. %s questions for people. Books match the payers on %s trips, differ on %s", n(s.Trips), cash(s.Got-s.Extra+s.PatientGot), cash(s.Due+s.PatientDue), n(s.Questions), n(s.Agree), n(s.Differ))
