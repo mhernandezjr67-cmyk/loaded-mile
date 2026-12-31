@@ -11,6 +11,8 @@ var fullCodes = map[string][3]string{ // right side, left side, side not written
 	"T07":    {"T07.XXXA", "T07.XXXA", "T07.XXXA"},
 	"J96.9":  {"J96.90", "J96.90", "J96.90"},
 	"S79.91": {"S79.911A", "S79.912A", "S79.919A"},
+	"S79":    {"S79.911A", "S79.912A", "S79.919A"}, // charted as a symptom
+	"I21":    {"I21.9", "I21.9", "I21.9"},
 	"S49.9":  {"S49.91XA", "S49.92XA", "S49.90XA"},
 }
 

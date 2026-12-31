@@ -191,6 +191,11 @@ func (c *Card) markdown() string {
 		p.f("## Bank files\n")
 		p.counts("Why a person was asked|Times|Example", b.Why, 12)
 	}
+	if x := got[codeScore](c, "coding"); x != nil {
+		p.f("## Coding\n")
+		p.counts("Wrong|Charts|Example", x.Wrong, 12)
+		p.counts("Question on a chart with nothing wrong|Times|Example", x.Asked, 12)
+	}
 	if x := got[seriesScore](c, "series"); x != nil && len(x.Wrong) > 0 {
 		p.f("## Standing rides\n")
 		p.counts("Judged wrong|Rides|Example", x.Wrong, 8)
@@ -246,6 +251,9 @@ func (c *Card) line(name string) string {
 	case "charting":
 		s := got[chartScore](c, name)
 		return fmt.Sprintf("%s charts, %s entries, %d refused. Asked about %s of %s planted gaps. %s of %s good charts got a question they did not need", n(s.Charts), n(s.Entries), s.Refused, n(s.Noticed), n(s.Gaps), n(s.Needless), n(s.Clean))
+	case "coding":
+		s := got[codeScore](c, name)
+		return fmt.Sprintf("%s charts. Diagnosis right on %s, %d wrong. Level right on %s, %d wrong. Miles right on %s, %d wrong. Places right on %s, %d wrong. The rest left to a person. %s questions on charts with nothing wrong", n(s.Charts), n(s.Diagnosis.Right), s.Diagnosis.Wrong, n(s.Level.Right), s.Level.Wrong, n(s.Miles.Right), s.Miles.Wrong, n(s.Places.Right), s.Places.Wrong, n(s.Needless))
 	case "rulebook":
 		s := got[ruleScore](c, name)
 		return fmt.Sprintf("Level right on %s of %s, deadline on %s of %s. Priced %s of %s, %d wrong, the rest left to a person", n(s.Level.Right), n(s.Level.Asked), n(s.Deadline.Right), n(s.Deadline.Asked), n(s.Price.Right), n(s.Price.Asked), s.Price.Wrong)

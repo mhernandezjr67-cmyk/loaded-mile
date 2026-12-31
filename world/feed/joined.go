@@ -266,8 +266,11 @@ func (j *joined) amend(t *world.Trip, why string, changes ...world.M) {
 
 // chart is the trip's chart, with what the tablet can say and the world's plain
 // chart leaves out: who signed a certification, and why this hospital.
-func (j *joined) chart(t *world.Trip) []world.M {
-	events := j.w.Chart(t)
+func (j *joined) chart(t *world.Trip) []world.M { return fullChart(j.w, t) }
+
+// fullChart is a chart with the details that decide what is billed.
+func fullChart(w *world.World, t *world.Trip) []world.M {
+	events := w.Chart(t)
 	last := events[len(events)-1]
 	for _, e := range events {
 		list, _ := e["changes"].([]world.M)

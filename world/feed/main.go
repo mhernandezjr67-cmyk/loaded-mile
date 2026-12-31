@@ -46,7 +46,7 @@ type Card struct {
 	ResultSHA string           `json:"result_sha256"` // everything above that must repeat exactly
 }
 
-var allParts = []string{"claims_and_payments", "learning", "charting", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "coverage", "gateway", "series", "joined", "ops"}
+var allParts = []string{"claims_and_payments", "learning", "charting", "coding", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "coverage", "gateway", "series", "joined", "ops"}
 
 // loose parts run against a real clock or real programs, so they are left out
 // of result_sha256.
@@ -173,6 +173,7 @@ func run() error {
 		return learn(w, offices)
 	})
 	try("charting", func() (any, error) { return charts(w) })
+	try("coding", func() (any, error) { return codes(w) })
 	try("rulebook", func() (any, error) { return rules(w) })
 
 	var db *database

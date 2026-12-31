@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `gateway`, `series`, `joined`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `gateway`, `series`, `joined`, `ops` |
 | `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
@@ -66,6 +66,7 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `claims`, `payments` | Trips, with the crew's short diagnosis codes made full by `coding`; then replies, payment files, deposits and people's answers, for 18 months. Silent claims are asked about through `coverage` first (276 out, 277 back), and a person calls only when it says so | Money, mistakes, deadlines, people |
 | `learning` | The finished year: trips, claims, denials, payments | Lost money found; denials predicted |
 | `charting` | Every chart, entry by entry | Planted gaps asked about; facts kept |
+| `coding` | Every ride's finished chart, folded by `charting` | Main diagnosis, level, miles and places against the truth, and questions on charts with nothing wrong |
 | `rulebook` | Every Medicare and Texas Medicaid trip | Level, price, filing deadline |
 | `patients` | 10,000 balances through its own interface | Who was billed, and how much |
 | `dispatch` | Two weeks of one agency's calls, minute by minute | Calls, miles and missing papers on its billing list |
