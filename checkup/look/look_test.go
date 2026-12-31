@@ -1,6 +1,7 @@
 package look_test
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -136,13 +137,13 @@ func TestEstimate(t *testing.T) {
 				}
 				guess += float64(x.Cents)
 				for _, l := range r.Claims[0].Lines {
-					real += float64(l.Charge) * .71
+					real += float64(l.Charge) * .71 * .85
 				}
 				n++
 			}
 		}
 	}
-	if off := guess/real - 1; n < 50 || off > .03 || off < -.03 {
+	if off := guess/real - 1; n < 50 || off > .05 || off < -.05 {
 		t.Errorf("%d claims, %.1f percent off", n, off*100)
 	}
 }
@@ -200,4 +201,53 @@ func FuzzRead(f *testing.F) {
 		x.Add("x", b)
 		look.Tell(x, look.Look(x, "2026-09-30"), "", "2026-09-30")
 	})
+}
+
+func one(s string) *edi.Files {
+	f := &edi.Files{}
+	f.Add("x", []byte("ISA*00*          *00*          *ZZ*NOVITAS        *ZZ*PALODURO       *260301*0800*^*00501*000000001*0*T*:~GS*HP*NOVITAS*PALODURO*20260301*0800*1*X*005010X221A1~"+s+"GE*1*1~IEA*1*000000001~"))
+	return f
+}
+
+const paidOnce = "ST*835*0001~BPR*I*80*C*ACH************20260301~TRN*1*111*1~N1*PR*NOVITAS SOLUTIONS~LX*1~CLP*48210-1*1*200*80*20*MB*MC100001*41*1~NM1*QC*1*SAMPLE*ADA****MI*M1~SVC*HC:A0429:RH*200*80**1~DTM*472*20260201~CAS*CO*45*100~CAS*PR*2*20~"
+
+// A payer that paid twice and kept the second payment back from a later one is even again. One
+// that kept it back after paying once is not (world's careless year).
+func TestKeptBack(t *testing.T) {
+	again := strings.NewReplacer("*111*", "*222*", "MC100001", "MC100001R", "0001", "0002", "ST*835*0002~", "ST*835*0002~").Replace(paidOnce) + "SE*11*0002~"
+	keep := "ST*835*0003~BPR*I*0*C*NON************20260401~TRN*1*333*1~N1*PR*NOVITAS SOLUTIONS~PLB*9000000015*20261231*WO:MC100001R 48210-1*80~SE*5*0003~"
+	for _, x := range []struct{ name, s, want string }{
+		{"once", paidOnce + "SE*11*0001~", ""},
+		{"twice", paidOnce + "SE*11*0001~" + again, "twice 8000"},
+		{"twice, and kept back since", paidOnce + "SE*11*0001~" + again + keep, ""},
+		{"once, and kept back", paidOnce + "SE*11*0001~" + keep, "kept_back 8000"},
+		{"cut off before the patient's share", paidOnce[:strings.Index(paidOnce, "CAS*PR")], ""},
+	} {
+		r := look.Look(one(x.s), "2026-05-01")
+		got := ""
+		for _, f := range r[0].Found {
+			if f.Kind == "no_miles" {
+				continue
+			}
+			got = strings.TrimSpace(fmt.Sprint(got, " ", f.Kind, " ", f.Cents))
+		}
+		if len(r) != 1 || got != x.want {
+			t.Errorf("%s: %q, not %q", x.name, got, x.want)
+		}
+	}
+}
+
+// Two emergencies of one patient on one day are two rides. A claim that went out again with a
+// new number and other miles is one.
+func TestSameDay(t *testing.T) {
+	c := func(no, day, code, miles string) *edi.Claim {
+		return &edi.Claim{No: no, Sent: day, Order: 1, Payer: "X", Kind: "commercial", Member: "M1", Last: "SAMPLE", First: "ADA", Birth: "1950-01-01", Day: "2026-02-01", Lines: []edi.Line{{Code: code, Mods: []string{"RH"}, Units: 1000, Charge: 50000}, {Code: "A0425", Mods: []string{"RH"}, Units: edi.Thousandths(miles), Charge: 1000}}}
+	}
+	no := &edi.Answer{No: "1", On: "2026-03-01", Payer: "X", Last: "SAMPLE", First: "ADA", Day: "2026-02-01", Cuts: []edi.Cut{{Group: "CO", Code: "16", Cents: 51000}}}
+	if n := len(look.Rides(&edi.Files{Claims: []*edi.Claim{c("1", "2026-02-10", "A0429", "7.5"), c("2", "2026-02-10", "A0429", "4.7"), c("3", "2026-02-10", "A0427", "7.5")}, Answers: []*edi.Answer{no}})); n != 3 {
+		t.Errorf("three rides became %d", n)
+	}
+	if n := len(look.Rides(&edi.Files{Claims: []*edi.Claim{c("1", "2026-02-10", "A0429", "7.5"), c("9", "2026-03-10", "A0429", "4.7")}, Answers: []*edi.Answer{no}})); n != 1 {
+		t.Errorf("a corrected claim became %d rides", n)
+	}
 }

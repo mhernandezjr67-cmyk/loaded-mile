@@ -90,6 +90,7 @@ type Report struct {
 	Late      Sum            `json:"late"`
 	Back      Sum            `json:"back"` // came twice
 	LowPrice  Sum            `json:"low_price"`
+	Shares    Sum            `json:"shares"` // what Medicare left, with no second insurer on the claim
 	Kinds     []KindRow      `json:"kinds"`
 	Reasons   []ReasonRow    `json:"reasons"`
 	Payers    []PayerRow     `json:"payers"`
@@ -137,7 +138,7 @@ type ExtraRow struct {
 }
 
 // missed are the kinds that were due to the agency.
-var missed = []string{"denied", "silent", "second", "partly", "underpaid", "no_miles"}
+var missed = []string{"denied", "silent", "second", "partly", "underpaid", "kept_back", "no_miles"}
 
 func pick(v []int, of100 int) int {
 	slices.Sort(v)
@@ -175,6 +176,10 @@ func Tell(f *edi.Files, rides []*Ride, agency, today string) *Report {
 			}
 		}
 		r.States[x.State]++
+		if x.share > 0 {
+			r.Shares.Rides++
+			r.Shares.Cents += x.share
+		}
 		for i := range x.Found {
 			t := &x.Found[i]
 			k := kinds[t.Kind]

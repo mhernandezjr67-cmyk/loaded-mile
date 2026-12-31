@@ -21,18 +21,19 @@ Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it ta
 
 | Kind | When | Worth |
 |---|---|---|
-| `denied` | Refused, and no payment came after that, whether somebody tried again or not | What the insurer accepts for such a ride |
+| `denied` | Refused, and no payment came after that, whether somebody tried again or not | What the insurer itself pays for such a ride |
 | `silent` | Sent, and no answer, though this insurer's answers are in the files and nearly all others came sooner | The same |
 | `second` | The first insurer left a share, the claim names a second insurer, and nobody billed it | The share |
 | `partly` | The ride was paid and a line was refused, most often the miles | That line |
 | `underpaid` | Medicare took less than its own price, and the charge was not the reason | The difference |
+| `kept_back` | An insurer kept money back from a later payment for a ride that was paid only once | What it kept |
 | `no_miles` | A ride without any line for miles | The miles on the claim at Medicare's price, if they are there |
 | `low_price` | The agency asked for less than Medicare pays. Medicare takes the lower one (42 CFR 414.610(a)) | The difference. It can not be claimed afterwards |
-| `twice` | One insurer paid the same ride two times, or two paid as if each were the first | What came too much. It has to go back (42 CFR 401.305) |
+| `twice` | One insurer paid the same ride two times, or two paid as if each were the first, and nothing was kept back for it since | What came too much. It has to go back (42 CFR 401.305) |
 | `waiting` | Too new to judge: the answer may still come, or the refusal is less than 45 days old | Not counted |
 | `unseen` | This insurer's answers are not in the files | Not counted |
 
-**Worth is an estimate, never the charge.** For Medicare it is the published price for the ZIP Code, the year and the miles, from the lists in `rulebook` (Texas, 2024 to 2027), with the cut for dialysis rides. For all others it is the middle of what the same insurer accepted for the same code, when there are at least five. If there are fewer, the ride is counted and gets no amount.
+**Worth is an estimate, never the charge, and never holds what patients owe.** For Medicare it is its part (80 percent, less the 2 percent of the budget cut) of the published price for the ZIP Code, the year and the miles, from the lists in `rulebook` (Texas, 2024 to 2027), with the cut for dialysis rides. For all others it is the middle of what the same insurer paid for the same code, when there are at least five. If there are fewer, the ride is counted and gets no amount.
 
 **Last days** are shown only where they are the same for everybody:
 
@@ -65,7 +66,7 @@ Everything but `GET` needs the header `X-Checkup: yes`. Errors are `{"code":"…
 ```json report
 {"agency": "Palo Duro EMS", "today": "2026-12-31", "from": "2025-12-31", "to": "2026-12-26", "answers_to": "2026-12-14", "rides": 2563, "paid_cents": 136337200,
  "missed": {"rides": 704, "cents": 37078600, "unvalued": 0}, "can": {"rides": 180, "cents": 6039700, "unvalued": 0}, "ask": {"rides": 244, "cents": 20538400, "unvalued": 0}, "late": {"rides": 280, "cents": 10500500, "unvalued": 0},
- "back": {"rides": 48, "cents": 3445100, "unvalued": 0},
+ "back": {"rides": 48, "cents": 3445100, "unvalued": 0}, "low_price": {"rides": 0, "cents": 0, "unvalued": 0}, "shares": {"rides": 330, "cents": 4711000, "unvalued": 0},
  "kinds": [{"kind": "denied", "title": "Refused, and left there", "all": {"rides": 328, "cents": 26762836, "unvalued": 0}, "can": {"rides": 60, "cents": 2319050, "unvalued": 0}, "ask": {"rides": 170, "cents": 15373287, "unvalued": 0}, "late": {"rides": 98, "cents": 9070499, "unvalued": 0}, "next_on": "2027-01-02"}],
  "retry": {"refused": 452, "tried": 258, "won": 183}}
 ```
@@ -76,6 +77,7 @@ Everything but `GET` needs the header `X-Checkup: yes`. Errors are `{"code":"…
 
 - **Six made-up years** with 17 kinds of stories planted, 1,500 rides each, in files written in five manners: different separators, line breaks after 80 letters, with and without the allowed amount. Every ride was judged as planted, and every amount that can be known was right to within two cents.
 - **Estimates:** for 6,000 rides, what refused claims of one insurer were worth came within 3 percent of the truth, all together. A single one can be further off, as nobody knows its miles from a middle value.
+- **A careless office's year, made by another chat** (`world`, `Careless`): 12 agency-years with 31,000 rides, in the layout of an old program, with files cut off, two emergencies of one patient on one day, and no word on what kind of insurer each is. What became of every ride is known there. Of the rides that are in the files and old enough to judge, $1,601,000 had been lost. The report said $1,487,000. Most of the rest are second insurers that none of the files name. It found all 21 rides that were paid twice, to the cent, and 3 more where the second payment had gone back by letter, which no file shows.
 - **Files of another program:** the whole exchange of a season of `app prove`, 269 claim files and 373 payment files, with 1,345 files of other kinds between them. No Medicare payment was below the price list here. It found 12 refusals that were left there and 4 rides that were paid twice, which the season had thrown in.
 - **The same files twice,** once more in copies, changed no number.
 - **Payment files alone** gave no wrong finding, and the report says what it could not see.
@@ -86,6 +88,7 @@ Everything but `GET` needs the header `X-Checkup: yes`. Errors are `{"code":"…
 - **Real files hold patients' data.** The agency has to sign a business associate agreement first (45 CFR 164.504(e)).
 - **A ride that was never billed is not in these files.** For that the list of runs is needed, which `intake` and `clients` compare.
 - **What patients paid and payments on paper are not there either.** A missing file looks like missing money. The report warns when an insurer has a month without any.
+- **What Medicare left** on rides without a second insurer is shown by itself. Most often there is one, and nobody asked.
 - **`second` needs the second insurer on the claim,** or a payment from it for another ride of the same patient.
 - **Only ambulance claims on the professional form (837P).** Hospital claims (837I) are refused with a message.
 - **Medicare's price is known for Texas only.** Elsewhere its rides are valued like those of the others.

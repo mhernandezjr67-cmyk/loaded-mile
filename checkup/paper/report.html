@@ -56,6 +56,8 @@ footer p{max-width:none}
 
 {{if .LowPrice.Rides}}<h2>The price list costs {{dollars .LowPrice.Cents}}</h2><p>Medicare pays the lower of its own price and the one on the claim. On {{count .LowPrice.Rides "ride"}} the agency asked for less than Medicare would have paid. That can not be claimed afterwards, but a new price list ends it.</p>{{end}}
 
+{{if .Shares.Rides}}<h2>{{dollars .Shares.Cents}} was left to patients after Medicare</h2><p>On {{count .Shares.Rides "ride"}} Medicare paid its part and the claim names no second insurer. Many people with Medicare have a supplement or Medicaid. Ask them before a bill goes out. These files do not show what the patients paid.</p>{{end}}
+
 {{if .Reasons}}<h2>Why claims were refused</h2><p>Only refusals that were left there.</p>
 <div class="scroll"><table><thead><tr><th>The payer said</th><th>What helps</th><th class="n">Rides</th><th class="n">Worth</th></tr></thead><tbody>
 {{range first 10 .Reasons}}<tr><td>{{.Why}}<small>code {{if .Code}}{{.Code}}{{else}}none{{end}}</small></td><td>{{.Do}}</td><td class="n">{{num .Rides}}</td><td class="n">{{dollars .Cents}}</td></tr>{{end}}
@@ -72,7 +74,7 @@ footer p{max-width:none}
 
 <h2>How to read this</h2>
 <ul class="plain">
-<li>"Worth" is an estimate, never the full charge. For Medicare it is its own published price. For all others it is what the same insurer usually accepts for the same kind of ride, with the patient's part in it.</li>
+<li>"Worth" is an estimate, never the full charge. For Medicare it is its part of its own published price. For all others it is what the same insurer usually pays for the same kind of ride. What patients owe is not in it.</li>
 <li>Last days are those of Medicare (one year to send a claim, 120 days to appeal) and Texas Medicaid (95 days to send, 120 to appeal). Everybody else's stand in the contract.</li>
 {{range .Limits}}<li>{{.}}</li>{{end}}
 </ul>

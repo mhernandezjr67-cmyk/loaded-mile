@@ -4,6 +4,7 @@ package look
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -19,8 +20,14 @@ type Ride struct {
 	Claims  []*edi.Claim
 	Answers []*edi.Answer
 	Found   []Found
+	share   int64
+	extra   int64  // money kept back (below zero) or given outside the claim, but for it
+	kept    string // who kept it back
 	State   string // paid, nothing_due, or the kind of the finding that explains why no money came
 }
+
+// Share is what Medicare left on a ride, when the files know of no second insurer.
+func (r *Ride) Share() int64 { return r.share }
 
 // Found is one thing about a ride.
 type Found struct {
@@ -44,6 +51,7 @@ var Kinds = map[string]string{
 	"partly":    "Part of the ride was refused",
 	"low_price": "Your own price is below what Medicare pays",
 	"underpaid": "Medicare paid less than its own price",
+	"kept_back": "Paid, and later kept back from another payment",
 	"no_miles":  "The miles were never billed",
 	"twice":     "Paid twice: this has to go back",
 	"waiting":   "Too new to say",
@@ -51,7 +59,7 @@ var Kinds = map[string]string{
 }
 
 // Order is how the kinds are listed.
-var Order = []string{"denied", "silent", "second", "partly", "low_price", "underpaid", "no_miles", "twice", "waiting", "unseen"}
+var Order = []string{"denied", "silent", "second", "partly", "low_price", "underpaid", "kept_back", "no_miles", "twice", "waiting", "unseen"}
 
 func letters(s string) string {
 	return strings.Map(func(r rune) rune {
@@ -119,12 +127,21 @@ func Rides(f *edi.Files) []*Ride {
 	join := func(a, b int) { up[top(a)] = top(b) }
 	type one struct {
 		no, payerNo, who, day, way string
-		charge                     int64
+		code                       string
+		charge, miles              int64
+	}
+	miles := func(ls []edi.Line) (n int64) {
+		for _, l := range ls {
+			if l.Code == "A0425" {
+				n = max(n, l.Units)
+			}
+		}
+		return n
 	}
 	at := make([]one, n)
 	for i, c := range f.Claims {
 		b, _ := base(c.Lines)
-		at[i] = one{c.No, c.PayerNo, person(c.Last, c.First), c.Day, way(b.Mods), c.Charge}
+		at[i] = one{c.No, c.PayerNo, person(c.Last, c.First), c.Day, way(b.Mods), b.Code, c.Charge, miles(c.Lines)}
 	}
 	for i, a := range f.Answers {
 		b, _ := base(paidLines(a))
@@ -132,7 +149,7 @@ func Rides(f *edi.Files) []*Ride {
 		if ch < 0 {
 			ch = -ch
 		}
-		at[len(f.Claims)+i] = one{a.No, a.PayerNo, person(a.Last, a.First), a.Day, way(b.Mods), ch}
+		at[len(f.Claims)+i] = one{a.No, a.PayerNo, person(a.Last, a.First), a.Day, way(b.Mods), b.Code, ch, miles(paidLines(a))}
 	}
 	first := map[string]int{}
 	meet := func(k string, i int) {
@@ -143,6 +160,11 @@ func Rides(f *edi.Files) []*Ride {
 		}
 	}
 	known := func(s string) bool { return len(strings.Trim(s, "0 ")) > 0 }
+	for i := range at { // a name that was cut off is nobody's
+		if l, f, _ := strings.Cut(at[i].who, "/"); len(l) < 2 || f == "" {
+			at[i].who = "/"
+		}
+	}
 	for i, x := range at {
 		// A number alone is not enough: some programs begin again at 1 each year.
 		if known(x.no) {
@@ -152,7 +174,8 @@ func Rides(f *edi.Files) []*Ride {
 			meet("p/"+x.payerNo+"/"+x.day, i)
 		}
 		if x.way != "" && x.who != "/" && x.day != "" {
-			meet("w/"+x.who+"/"+x.day+"/"+x.way, i)
+			// Two rides the same way on one day have another level or other miles.
+			meet(fmt.Sprint("w/", x.who, "/", x.day, "/", x.way, "/", x.code, "/", x.miles), i)
 		}
 	}
 	// What says no direction goes to the one ride of that patient and day with its charge.
@@ -198,13 +221,73 @@ func Rides(f *edi.Files) []*Ride {
 		}
 	}
 	for _, r := range out {
-		slices.SortStableFunc(r.Claims, func(a, b *edi.Claim) int { return cmp.Compare(a.Sent, b.Sent) })
-		slices.SortStableFunc(r.Answers, func(a, b *edi.Answer) int {
-			return cmp.Or(cmp.Compare(a.On, b.On), cmp.Compare(b2i(b.Reversal()), b2i(a.Reversal()))) // what is taken back comes before what replaces it
-		})
+		sorted(r)
 	}
+	out = corrected(out)
 	slices.SortStableFunc(out, func(a, b *Ride) int { return cmp.Compare(a.Day, b.Day) })
+	// Money that a payer kept back from a later payment names the claim it is for.
+	named := map[string]*Ride{}
+	for _, r := range out {
+		for _, a := range r.Answers {
+			for _, n := range []string{a.No, a.PayerNo} {
+				if len(n) >= 5 { // a shorter number is met by chance
+					named[a.Payer+"/"+n] = r
+				}
+			}
+		}
+	}
+	for _, e := range f.Extras {
+		for _, n := range e.About {
+			if r := named[e.Payer+"/"+n]; r != nil && e.Reason != "L6" {
+				r.extra += e.Cents
+				r.kept = e.Payer
+				break
+			}
+		}
+	}
 	return out
+}
+
+// corrected finds the claims that went out again with a new number and other miles or
+// another amount: a refusal on one side, and on the other a claim for the same patient, day,
+// direction and level that was sent after it.
+func corrected(rides []*Ride) []*Ride {
+	by := map[string][]*Ride{}
+	for _, r := range rides {
+		if len(r.Claims) == 0 {
+			continue
+		}
+		c := r.Claims[0]
+		b, _ := base(c.Lines)
+		if who := person(c.Last, c.First); len(letters(c.Last)) > 1 && letters(c.First) != "" && c.Day != "" && way(b.Mods) != "" {
+			k := strings.Join([]string{who, c.Birth, c.Member, c.Day, way(b.Mods), b.Code}, "/")
+			by[k] = append(by[k], r)
+		}
+	}
+	gone := map[*Ride]bool{}
+	for _, l := range by {
+		for _, a := range l {
+			if gone[a] || len(a.Answers) == 0 || slices.ContainsFunc(a.Answers, yes) {
+				continue
+			}
+			for _, b := range l {
+				if b != a && !gone[b] && !gone[a] && b.Claims[0].Sent > a.Answers[0].On {
+					b.Claims = append(a.Claims, b.Claims...)
+					b.Answers = append(a.Answers, b.Answers...)
+					sorted(b)
+					gone[a] = true
+				}
+			}
+		}
+	}
+	return slices.DeleteFunc(rides, func(r *Ride) bool { return gone[r] })
+}
+
+func sorted(r *Ride) {
+	slices.SortStableFunc(r.Claims, func(a, b *edi.Claim) int { return cmp.Compare(a.Sent, b.Sent) })
+	slices.SortStableFunc(r.Answers, func(a, b *edi.Answer) int {
+		return cmp.Or(cmp.Compare(a.On, b.On), cmp.Compare(b2i(b.Reversal()), b2i(a.Reversal()))) // what is taken back comes before what replaces it
+	})
 }
 
 func b2i(b bool) int {
@@ -231,6 +314,9 @@ func left(a *edi.Answer) (cents int64, code string) {
 	each(a.Cuts)
 	for _, l := range a.Lines {
 		each(l.Cuts)
+	}
+	if a.Torn && a.Paid > 0 { // the lines are not all there, but the sum at the top is
+		cents = max(cents, a.Share)
 	}
 	return cents, code
 }
@@ -291,9 +377,13 @@ func median(v []int64) int64 {
 	return v[len(v)/2]
 }
 
+// insurers is what Medicare itself pays of its price: 80 percent, less 2 percent that the
+// budget law takes off every payment.
+func insurers(price int64) int64 { return (price*784 + 500) / 1000 }
+
 const enough = 5 // rides before something counts as usual
 
-// worth is what the payer usually pays for such a ride.
+// worth is what the payer usually pays for such a ride itself, without the patient's part.
 func (k *looker) worth(payer, kind, code string) (int64, bool) {
 	for _, x := range []string{"p/" + payer + "/" + code, "k/" + kind + "/" + code} {
 		if v := k.usual[x]; len(v) >= enough {
@@ -396,16 +486,15 @@ func (k *looker) learn(rides []*Ride) {
 		if len(r.Answers) > 0 && yes(r.Answers[0]) {
 			a := r.Answers[0]
 			if b, ok := base(paidLines(a)); ok {
-				n, _ := left(a)
-				got := a.Paid + n // the share comes from the patient or a second insurer
+				got := a.Paid // also when all went to the deductible, as that will happen again
 				for _, x := range []string{"p/" + a.Payer + "/" + b.Code, "k/" + a.Kind + "/" + b.Code} {
 					k.usual[x] = append(k.usual[x], got)
 				}
 			}
-			for i := range a.Lines { // what it takes of the price of each code, in thousandths
+			for i := range a.Lines { // what it pays of the charge for each code, in thousandths
 				if l := &a.Lines[i]; l.Charge > 0 && allowed(l) > 0 {
 					x := "part/" + a.Payer + "/" + l.Code
-					k.usual[x] = append(k.usual[x], allowed(l)*1000/l.Charge)
+					k.usual[x] = append(k.usual[x], l.Paid*1000/l.Charge)
 				}
 			}
 		}
@@ -465,7 +554,7 @@ func (k *looker) judge(r *Ride) {
 				for i, c := range p {
 					n += min(c, sent.Lines[i].Charge)
 				}
-				return n, true
+				return insurers(n), true
 			}
 		}
 		return k.worth(payer, kind, code)
@@ -526,14 +615,19 @@ func full(a *edi.Answer) int64 {
 // twice looks for a payer that paid the same ride two times, and for two that each paid as
 // if they were the first.
 func twice(r *Ride, got int64, add func(Found)) {
-	type sum struct{ all, back, most, count int64 }
+	type sum struct {
+		all, back, most int64
+		paid            map[string]int // answers that paid something for a code
+		twice           bool
+	}
+	torn := false
 	by := map[string]*sum{}
 	var names []string
 	var top int64
 	for _, a := range r.Answers {
 		x := by[a.Payer]
 		if x == nil {
-			x = &sum{}
+			x = &sum{paid: map[string]int{}}
 			by[a.Payer], names = x, append(names, a.Payer)
 		}
 		if a.Reversal() {
@@ -541,27 +635,36 @@ func twice(r *Ride, got int64, add func(Found)) {
 			continue
 		}
 		top = max(top, full(a))
-		b, ok := base(paidLines(a))
-		if !ok || a.Paid <= 0 || !slices.ContainsFunc(a.Lines, func(l edi.Paid) bool { return l.Code == b.Code && l.Paid > 0 }) {
+		torn = torn || a.Torn
+		if a.Paid <= 0 {
 			continue
+		}
+		for _, l := range a.Lines {
+			if l.Paid > 0 {
+				x.paid[l.Code]++
+				x.twice = x.twice || x.paid[l.Code] > 1
+			}
 		}
 		x.all += a.Paid
 		x.most = max(x.most, a.Paid)
-		x.count++
 	}
 	var over int64
 	who := ""
 	for _, n := range names {
-		if x := by[n]; x.count > 1 && x.all+x.back-x.most > 100 {
+		if x := by[n]; x.twice && x.all+x.back-x.most > 100 {
 			over += x.all + x.back - x.most
 			who = n
 		}
 	}
-	if x := got - over - top; x > 100 {
+	if x := got - over - top; x > 100 && !torn {
 		over += x
 		who = cmp.Or(who, r.Answers[len(r.Answers)-1].Payer)
 	}
-	if over > 0 {
+	over += r.extra // what was kept back since is no longer too much
+	if over < -100 {
+		add(Found{Kind: "kept_back", No: r.Answers[0].No, Payer: r.kept, Cents: -over, Valued: true, Time: "ask", Repair: true, Do: "Read the letter that came with it. If the ride was paid only once, ask for the money back or appeal"})
+	}
+	if over > 100 {
 		add(Found{Kind: "twice", No: r.Answers[0].No, Payer: who, Cents: over, Valued: true, Time: "yes", Repair: true, Do: "Make sure it did not go back already, and send it back. Medicare and Medicaid money has to go back within 60 days after it is found (42 CFR 401.305)"})
 	}
 }
@@ -586,8 +689,8 @@ func (k *looker) unpaid(r *Ride, last *edi.Answer, value func(payer, kind string
 			return "waiting"
 		}
 		x := Found{Kind: "silent", No: open.No, Payer: p, Repair: true, Do: "Ask the payer whether it has the claim, and send it again if not"}
-		x.Cents, x.Valued = value(p, open.Kind)
-		switch open.Kind {
+		x.Cents, x.Valued = value(p, k.kind[p])
+		switch k.kind[p] {
 		case "medicare":
 			x.Until = plus(open.Day, medicareYears, 0)
 		case "medicaid":
@@ -646,7 +749,7 @@ func (k *looker) second(r *Ride, first *edi.Answer, add func(Found)) {
 				add(Found{Kind: "unseen", No: c.No, Payer: c.Payer, Do: "Ask for this payer's payment files, or its paper notices", Time: "ask"})
 			case plus(c.Sent, 0, k.wait[p]) <= k.last[p]:
 				x := Found{Kind: "silent", No: c.No, Payer: p, Cents: owed, Valued: true, Repair: true, Do: "Ask the second insurer whether it has the claim, and send it again if not"}
-				if c.Kind == "medicaid" {
+				if k.kind[p] == "medicaid" {
 					x.Until = plus(first.On, 0, medicaidDays)
 				}
 				add(x)
@@ -662,8 +765,14 @@ func (k *looker) second(r *Ride, first *edi.Answer, add func(Found)) {
 	if next.Payer == "" {
 		next = k.other[person(first.Last, first.First)]
 	}
-	if next.Payer == "" || plus(first.On, 0, fresh) > k.end {
-		return // no second insurer is known, or it is too early
+	if next.Payer == "" {
+		if first.Kind == "medicare" {
+			r.share = owed
+		}
+		return
+	}
+	if plus(first.On, 0, fresh) > k.end {
+		return // it is too early
 	}
 	x := Found{Kind: "second", No: first.No, Payer: next.Payer, Cents: owed, Valued: true, Repair: true, Do: "Bill " + next.Payer + " with the first insurer's answer"}
 	if next.Kind == "medicaid" {
@@ -729,7 +838,7 @@ func (k *looker) lines(r *Ride, first *edi.Answer, add func(Found)) {
 			n := reason(why)
 			x := Found{Kind: "partly", No: first.No, Payer: first.Payer, Code: why, Do: n.Do, Repair: n.Fix}
 			if p, ok := at(l.Code); ok {
-				x.Cents, x.Valued = min(p, l.Charge), true
+				x.Cents, x.Valued = insurers(min(p, l.Charge)), true
 			} else if v := k.usual["part/"+first.Payer+"/"+l.Code]; len(v) >= enough {
 				x.Cents, x.Valued = median(v)*l.Charge/1000, true
 			}
@@ -761,10 +870,10 @@ func (k *looker) lines(r *Ride, first *edi.Answer, add func(Found)) {
 		}
 	}
 	if low > 0 {
-		add(Found{Kind: "low_price", No: first.No, Payer: first.Payer, Cents: low, Valued: true, Time: "no", Do: "Raise the price list. Medicare pays the lower of its price and yours (42 CFR 414.610(a))"})
+		add(Found{Kind: "low_price", No: first.No, Payer: first.Payer, Cents: insurers(low), Valued: true, Time: "no", Do: "Raise the price list. Medicare pays the lower of its price and yours (42 CFR 414.610(a))"})
 	}
 	if under > 0 {
-		add(Found{Kind: "underpaid", No: first.No, Payer: first.Payer, Cents: under, Valued: true, Repair: true, Until: plus(first.On, 0, medicareAppeal), Do: "Ask why. A cut for missing cost reports, or a shared ride, would explain it"})
+		add(Found{Kind: "underpaid", No: first.No, Payer: first.Payer, Cents: insurers(under), Valued: true, Repair: true, Until: plus(first.On, 0, medicareAppeal), Do: "Ask why. A cut for missing cost reports, or a shared ride, would explain it"})
 	}
 	// A ride with nothing for the miles.
 	miles, carried := false, false
@@ -785,7 +894,7 @@ func (k *looker) lines(r *Ride, first *edi.Answer, add func(Found)) {
 		if c != nil && c.Miles > 0 && first.Kind == "medicare" {
 			b, _ := base(c.Lines)
 			if p, ok := price.Medicare(c.Day, c.Zip, []price.Line{{Code: b.Code, Units: 1000}, {Code: "A0425", Units: c.Miles}}, strings.ContainsAny(way(b.Mods), "GJ")); ok {
-				x.Cents, x.Valued = p[1], true
+				x.Cents, x.Valued = insurers(p[1]), true
 			}
 		}
 		if first.Kind == "medicare" {

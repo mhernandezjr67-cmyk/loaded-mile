@@ -77,6 +77,9 @@ type out struct {
 	again    *ride // the ride before, when this one is for the same patient
 }
 
+// part is what Medicare itself pays of a price.
+func part(c int64) int64 { return (c*784 + 500) / 1000 }
+
 func money(c int64) string {
 	s := fmt.Sprintf("%d.%02d", c/100, abs(c%100))
 	if c < 0 && c > -100 {
@@ -313,6 +316,7 @@ func (o *out) ride(i int, day time.Time) {
 		for i, l := range x.lines {
 			worth += min(l.Charge, x.price[i])
 		}
+		worth = part(worth)
 	}
 	truth := func(story, kind string, cents int64) { o.y.Truth[x.no] = Truth{story, kind, cents} }
 	// Medicare pays the lower of its price and the charge, so a low list costs money each time.
@@ -326,7 +330,7 @@ func (o *out) ride(i int, day time.Time) {
 	}
 	paid := func(story string) {
 		if n := lowBy(); n > 2 {
-			truth(story, "low_price", n)
+			truth(story, "low_price", part(n))
 		} else {
 			truth(story, "", 0)
 		}
@@ -417,7 +421,7 @@ func (o *out) ride(i int, day time.Time) {
 		o.answer(x, x.p, back, x.no, "1", l, 0, "", "N56", "", false)
 		c := int64(-1)
 		if x.p.kind == "medicare" {
-			c = min(x.price[1], x.lines[1].Charge)
+			c = part(min(x.price[1], x.lines[1].Charge))
 		}
 		truth("miles refused", "partly", c)
 	case n < 90:
@@ -432,7 +436,7 @@ func (o *out) ride(i int, day time.Time) {
 			l[i].allowed = a
 		}
 		o.answer(x, x.p, at(x.sent, 15), x.no, "1", l, 20, "2", "", "", false)
-		truth("paid below the price", "underpaid", under)
+		truth("paid below the price", "underpaid", part(under))
 	case n < 93:
 		x.noMiles, x.second = true, nil
 		x.p = medicare
@@ -440,7 +444,7 @@ func (o *out) ride(i int, day time.Time) {
 		x.fill()
 		o0()
 		share(back, x.no, "")
-		truth("miles never billed", "no_miles", full)
+		truth("miles never billed", "no_miles", part(full))
 	case n < 95:
 		x.second = nil
 		o0()

@@ -67,6 +67,7 @@ type Answer struct {
 	Cuts                   []Cut
 	Remarks                []string
 	Lines                  []Paid
+	Torn                   bool // the file was cut off within this answer
 }
 
 // Reversal says whether this answer takes an earlier one back.
@@ -76,6 +77,7 @@ func (a *Answer) Reversal() bool { return a.Status == "22" }
 // payment smaller.
 type Extra struct {
 	File, Check, On, Payer, Reason string
+	About                          []string // claim numbers it names, ours or the payer's
 	Cents                          int64
 }
 
@@ -246,7 +248,8 @@ func (f *Files) one(name, s string, kinds map[string]bool) error {
 			for j < len(gs) && gs[j][0] != "SE" && gs[j][0] != "ST" {
 				j++
 			}
-			if j == len(gs) || gs[j][0] != "SE" {
+			torn := j == len(gs) || gs[j][0] != "SE"
+			if torn {
 				f.Warnings = append(f.Warnings, name+": it is cut off. What came before the cut was read.")
 			}
 			kinds[g.e(1)] = true
@@ -257,7 +260,7 @@ func (f *Files) one(name, s string, kinds map[string]bool) error {
 				}
 				f.claims(name, mark+"/"+g.e(2), sent, sub, gs[i+1:j])
 			case "835":
-				f.answers(name, sub, gs[i+1:j])
+				f.answers(name, sub, gs[i+1:j], torn)
 			}
 			i = j - 1
 		}
@@ -402,7 +405,7 @@ func cuts(g seg) []Cut {
 	return out
 }
 
-func (f *Files) answers(name, sub string, gs []seg) {
+func (f *Files) answers(name, sub string, gs []seg, torn bool) {
 	var check, on, payer string
 	var a *Answer
 	var raw strings.Builder
@@ -515,16 +518,19 @@ func (f *Files) answers(name, sub string, gs []seg) {
 				}
 				c := -Cents(g.e(i + 1)) // above zero here makes the payment smaller
 				sum += c
-				why, _, _ := strings.Cut(g.e(i), sub)
+				why, about, _ := strings.Cut(g.e(i), sub)
 				k := fmt.Sprint("p/", payer, "/", check, "/", strings.Join(g, "*"), "/", i)
 				if !f.twice(k) {
-					f.Extras = append(f.Extras, Extra{name, check, on, payer, why, c})
+					f.Extras = append(f.Extras, Extra{name, check, on, payer, why, strings.Fields(about), c})
 				}
 			}
 		}
 	}
+	if a != nil {
+		a.Torn = torn
+	}
 	end()
-	if sum != total {
+	if sum != total && !torn {
 		f.Warnings = append(f.Warnings, fmt.Sprintf("%s: payment %s says %s, and its parts add up to %s.", name, check, Dollars(total), Dollars(sum)))
 	}
 }
