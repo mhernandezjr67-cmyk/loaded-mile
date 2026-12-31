@@ -1,0 +1,3 @@
+module loadedmile/state
+
+go 1.26.0
