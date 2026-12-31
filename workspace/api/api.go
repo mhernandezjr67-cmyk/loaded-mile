@@ -13,7 +13,6 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -27,8 +26,8 @@ import (
 
 type server struct {
 	d     *desk.Desk
-	hosts []string  // names this server answers to, besides local ones
-	keys  pass.Keys // when set, every request needs a pass from the gate
+	hosts []string   // names this server answers to, besides local ones
+	gate  *pass.File // when set, every request needs a pass from the gate
 }
 
 // Handler serves the API and the files of the screen.
@@ -36,14 +35,7 @@ func Handler(d *desk.Desk, web fs.FS, hosts ...string) http.Handler {
 	s := &server{d: d, hosts: hosts}
 	// LM_ACCESS_KEYS names the gate's public.txt. With it, this server believes only the
 	// gate about who is asking, and shows only the agencies in the pass.
-	if file := os.Getenv("LM_ACCESS_KEYS"); file != "" {
-		k, err := pass.ReadKeys(file)
-		if err != nil {
-			log.Printf("nothing is shown until the gate's keys can be read: %v", err)
-			k = pass.Keys{}
-		}
-		s.keys = k
-	}
+	s.gate = pass.FromEnv("workspace")
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		send(w, r, map[string]any{"ok": true, "part": "workspace"})
@@ -61,15 +53,15 @@ func Handler(d *desk.Desk, web fs.FS, hosts ...string) http.Handler {
 	m.HandleFunc("POST /api/decisions/collect", s.collect)
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "There is nothing at this address.") })
 	m.Handle("/", files(web))
-	if s.keys != nil {
-		return s.guard(pass.Guard("workspace", s.keys, []string{"/healthz"}, m))
+	if s.gate != nil {
+		return s.guard(s.gate.Guard([]string{"/healthz"}, m))
 	}
 	return s.guard(m)
 }
 
 // may gives the agencies the pass opens for one kind of thing. Without a gate, all.
 func (s *server) may(r *http.Request, what string) desk.May {
-	if s.keys == nil {
+	if s.gate == nil {
 		return nil
 	}
 	p := pass.From(r.Context())
