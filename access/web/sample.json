@@ -225,6 +225,16 @@
     }
    ],
    "names": [{"part": "dispatch", "agency_id": "AGY-CEDAR", "their_id": "CRW-CEDAR-01"}]
-  }
+  },
+  {"user_id": "jokafor", "name": "J. Okafor", "email": "jokafor@sample.example", "grants": [{"role": "crew", "agency_id": "BAY"}], "names": [{"part": "charting", "agency_id": "BAY", "their_id": "BAY-101"}]},
+  {"user_id": "tlindqvist", "name": "T. Lindqvist", "email": "tlindqvist@sample.example", "grants": [{"role": "crew", "agency_id": "BAY"}], "names": [{"part": "charting", "agency_id": "BAY", "their_id": "BAY-102"}]},
+  {"user_id": "ramador", "name": "R. Amador", "email": "ramador@sample.example", "grants": [{"role": "crew", "agency_id": "BAY"}], "names": [{"part": "charting", "agency_id": "BAY", "their_id": "BAY-103"}]},
+  {"user_id": "spruitt", "name": "S. Pruitt", "email": "spruitt@sample.example", "grants": [{"role": "crew", "agency_id": "BAY"}], "names": [{"part": "charting", "agency_id": "BAY", "their_id": "BAY-104"}]},
+  {"user_id": "kdawes", "name": "K. Dawes", "email": "kdawes@sample.example", "grants": [{"role": "crew", "agency_id": "CFA"}], "names": [{"part": "charting", "agency_id": "CFA", "their_id": "CFA-201"}]},
+  {"user_id": "mtrevino", "name": "M. Trevino", "email": "mtrevino@sample.example", "grants": [{"role": "crew", "agency_id": "CFA"}], "names": [{"part": "charting", "agency_id": "CFA", "their_id": "CFA-202"}]},
+  {"user_id": "loyelaran", "name": "L. Oyelaran", "email": "loyelaran@sample.example", "grants": [{"role": "crew", "agency_id": "CFA"}], "names": [{"part": "charting", "agency_id": "CFA", "their_id": "CFA-203"}]},
+  {"user_id": "dcastellan", "name": "D. Castellan", "email": "dcastellan@sample.example", "grants": [{"role": "crew", "agency_id": "NLM"}], "names": [{"part": "charting", "agency_id": "NLM", "their_id": "NLM-301"}]},
+  {"user_id": "pnakagawa", "name": "P. Nakagawa", "email": "pnakagawa@sample.example", "grants": [{"role": "crew", "agency_id": "NLM"}], "names": [{"part": "charting", "agency_id": "NLM", "their_id": "NLM-302"}]},
+  {"user_id": "cwhitlow", "name": "C. Whitlow", "email": "cwhitlow@sample.example", "grants": [{"role": "crew", "agency_id": "NLM"}], "names": [{"part": "charting", "agency_id": "NLM", "their_id": "NLM-303"}]}
  ]
 }

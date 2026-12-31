@@ -946,13 +946,18 @@ func (h *Hub) service(m *http.ServeMux) {
 		}
 		var p *door.Problem
 		if errors.As(err, &p) && p.Status == 404 {
-			return map[string]any{"allowed": false, "emergency": ""}, nil
+			left, err := h.Door.Ended(r.Context(), id)
+			out := map[string]any{"allowed": false, "emergency": "", "ended_at": nil}
+			if !left.IsZero() {
+				out["ended_at"] = left.UTC()
+			}
+			return out, err
 		}
 		if err != nil {
 			return nil, err
 		}
 		ok, emergency := who.Allowed(in.Permission, in.AgencyID)
-		return map[string]any{"allowed": ok, "emergency": emergency}, nil
+		return map[string]any{"allowed": ok, "emergency": emergency, "ended_at": nil}, nil
 	})
 	on("POST /v1/seen", func(r *http.Request, part string) (any, error) {
 		in, err := body[struct {

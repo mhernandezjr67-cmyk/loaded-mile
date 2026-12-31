@@ -747,8 +747,18 @@ func TestTheServiceForOtherParts(t *testing.T) {
 			t.Errorf("CRW-1 for a second person at %s: %v", agency, err)
 		}
 	}
-	o.must("UPDATE people SET state = 'removed' WHERE user_id = 'crew'")
-	want(t, "someone who left", ask("/v1/may", step("CRW-1", "BAY"), phone), 200, `"allowed":false`)
+	want(t, "nobody left yet", ask("/v1/may", step("CRW-1", "CFA"), phone), 200, `"ended_at":null`)
+	if who, err = o.d.Session(t.Context(), cookie(boss, o.hub, "lm_in"), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.d.Remove(t.Context(), who, "crew"); err != nil {
+		t.Fatal(err)
+	}
+	want(t, "someone who left, by the name a phone still knows, and when", ask("/v1/may", step("CRW-1", "BAY"), phone), 200, `"allowed":false`, `"ended_at":"2026-12-30T`)
+	if err := o.d.SetNames(t.Context(), who, "mesa-crew", []door.PartName{{Part: "dispatch", AgencyID: "BAY", TheirID: "CRW-1"}}); err != nil {
+		t.Error("the name of someone who left can be given again:", err)
+	}
+	want(t, "and then it is the new one's", ask("/v1/may", step("CRW-1", "BAY"), phone), 200, `"allowed":false`, `"ended_at":null`)
 	r := b.do("GET", o.hub+"/v1/people?agency_id=BAY", "", "Authorization", "Bearer "+key)
 	want(t, "people", r, 200, "The dispatcher")
 	if r.has("mesa-crew") || r.has("@") {

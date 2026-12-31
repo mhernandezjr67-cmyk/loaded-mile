@@ -12,7 +12,7 @@ Needs Go 1.26 or later and PostgreSQL 16 or later. Start the parts you want behi
     export DATABASE_URL=postgres://...            # an empty database, owner login with CREATEROLE
     go run . serve -sample -part workspace=http://127.0.0.1:8790 -part dispatch=http://127.0.0.1:8090
 
-Open http://127.0.0.1:8300. `-sample` adds seven made-up people and prints their password. http://127.0.0.1:8300/letters shows the codes their phones would show. It refuses to run on a database that holds anyone else.
+Open http://127.0.0.1:8300. `-sample` adds 17 made-up people, ten of them the crews in `charting`'s sample, and prints their password. http://127.0.0.1:8300/letters shows the codes their phones would show. It refuses to run on a database that holds anyone else.
 
 | Command | What it does |
 |---|---|
@@ -77,7 +77,7 @@ The gate reads [gate/parts.json](gate/parts.json): every address of every part, 
 | `gateway`, `packets`, `collections`, `reports`, `rounds` | Yes. Set `LM_ACCESS_KEYS`. Other programs need the part's own key, such as `LM_GATEWAY_KEY` | Nothing |
 | `clients`, `facilities`, `audits`, `intake`, `state`, `quality`, `privacy`, `migrate`, `members`, `enroll`, `series`, `drugs`, `fleet`, `approvals`, `accidents`, `salestax`, `hospital`, `response` | Yes. Set `LM_ACCESS_KEYS`. In `quality` the medical director still adds each person to the team | Nothing |
 | `crew` | No. Crews sign in with a PIN on a phone that may have no signal. With `-access`, someone removed here is out there within a minute. Each crew member needs a person here, with their `staff_id` under **People > Names in other parts**, part `dispatch` | The dispatcher's page at `/desk` could accept the pass |
-| `charting` | No. Tablets must work with no network, so crews keep their PIN | Ask `POST /v1/may` when a crew signs in, so that someone removed here is out there too. Send `POST /v1/seen` when a chart is opened |
+| `charting` | No. Tablets must work with no network, so crews keep their PIN | Done: it asks `POST /v1/may` at most once a minute and sends `POST /v1/seen` for every opened chart. What a crew charted before they were removed still arrives |
 
 ### A door for a new part
 
@@ -179,10 +179,10 @@ May this person do this, right now? Someone who was removed, and someone who nev
 ```
 
 ```json
-{"allowed": true, "emergency": ""}
+{"allowed": true, "emergency": "", "ended_at": null}
 ```
 
-`emergency` holds an ID when emergency access is the only reason. Permissions: `trips.look`, `trips.work`, `bills.look`, `bills.work`, `mail.look`, `mail.work`, `dispatch.look`, `dispatch.work`, `dispatch.step`, `people.manage`, `log.look`, `system.look`, `emergency.open`.
+`emergency` holds an ID when emergency access is the only reason. `ended_at` is when the person was removed; `null` means that they were not, or that nobody knows them. Someone who left keeps their names in other parts until a name is given to another person, so a tablet that knows them by such a name still learns that they left. Permissions: `trips.look`, `trips.work`, `bills.look`, `bills.work`, `mail.look`, `mail.work`, `dispatch.look`, `dispatch.work`, `dispatch.step`, `people.manage`, `log.look`, `system.look`, `emergency.open`.
 
 ### POST /v1/seen
 

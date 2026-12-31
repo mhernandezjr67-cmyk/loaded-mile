@@ -253,7 +253,7 @@ func (d *Door) SetNames(ctx context.Context, who *Who, userID string, names []Pa
 				return "", no("You do not manage people at %s.", n.AgencyID)
 			}
 			var other string
-			err := tx.QueryRow(ctx, "SELECT p.name FROM names n JOIN people p USING (user_id) WHERE n.part = $1 AND n.their_id = $2 AND (n.agency_id IN ($3, '*') OR $3 = '*') AND n.user_id <> $4 LIMIT 1", n.Part, strings.TrimSpace(n.TheirID), n.AgencyID, userID).Scan(&other)
+			err := tx.QueryRow(ctx, "SELECT p.name FROM names n JOIN people p USING (user_id) WHERE n.part = $1 AND n.their_id = $2 AND (n.agency_id IN ($3, '*') OR $3 = '*') AND n.user_id <> $4 AND p.state <> 'removed' LIMIT 1", n.Part, strings.TrimSpace(n.TheirID), n.AgencyID, userID).Scan(&other)
 			if err == nil {
 				return "", bad("names", "%s is already %s in %s. Two people cannot have one name there.", other, strings.TrimSpace(n.TheirID), n.Part)
 			}
@@ -275,7 +275,7 @@ func (d *Door) Remove(ctx context.Context, who *Who, userID string) error {
 		if _, err := tx.Exec(ctx, "UPDATE people SET state = 'removed', removed_at = $2, password_hash = '', secret = NULL WHERE user_id = $1", userID, d.Now()); err != nil {
 			return "", err
 		}
-		for _, t := range []string{"sessions", "grants", "links", "spare_codes", "devices", "names", "passkeys"} {
+		for _, t := range []string{"sessions", "grants", "links", "spare_codes", "devices", "passkeys"} {
 			if _, err := tx.Exec(ctx, "DELETE FROM "+t+" WHERE user_id = $1", userID); err != nil {
 				return "", err
 			}
@@ -622,7 +622,9 @@ func (d *Door) OurID(ctx context.Context, theirID, part, agencyID string) (strin
 		if p == "" {
 			continue
 		}
-		rows, _ := d.DB.Query(ctx, "SELECT DISTINCT user_id FROM names WHERE their_id = $1 AND part = $2 AND agency_id IN ($3, '*') LIMIT 2", theirID, p, agencyID)
+		// Somebody who left keeps the name until it is given to another person.
+		rows, _ := d.DB.Query(ctx, `WITH found AS (SELECT DISTINCT user_id, state = 'removed' AS gone, removed_at FROM names JOIN people USING (user_id) WHERE their_id = $1 AND part = $2 AND agency_id IN ($3, '*'))
+			(SELECT user_id FROM found WHERE NOT gone LIMIT 2) UNION ALL (SELECT user_id FROM found WHERE NOT EXISTS (SELECT 1 FROM found WHERE NOT gone) ORDER BY removed_at DESC LIMIT 1)`, theirID, p, agencyID)
 		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
 			return "", err
@@ -661,6 +663,15 @@ func (d *Door) Service(ctx context.Context, key string) (part string, err error)
 		err = &Problem{401, "bad_key", "This key is not valid."}
 	}
 	return
+}
+
+// Ended says when somebody was removed. The zero time means that they were not, or that nobody knows them.
+func (d *Door) Ended(ctx context.Context, userID string) (at time.Time, err error) {
+	err = d.DB.QueryRow(ctx, "SELECT removed_at FROM people WHERE user_id = $1 AND state = 'removed'", userID).Scan(&at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = nil
+	}
+	return at, err
 }
 
 // Lookup finds an active person for another part, with their jobs and no session.
