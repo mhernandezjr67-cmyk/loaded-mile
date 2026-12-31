@@ -57,6 +57,12 @@ func insure(r *rand.Rand, t *engine.Trip) {
 	if strings.Contains(list, "comp") || strings.Contains(list, "auto") {
 		t.Accident = &engine.Accident{Kind: map[bool]string{true: "work", false: "auto"}[strings.Contains(list, "comp")], Date: t.DateOfService, State: "TX"}
 	}
+	if r.IntN(6) == 0 {
+		t.PatientPaidCents = int64(r.IntN(9000))
+	}
+	if r.IntN(6) == 0 {
+		t.InpatientStay = &engine.InpatientStay{Admitted: t.DateOfService}
+	}
 	if len(t.Payers) == 1 {
 		return
 	}
@@ -176,7 +182,7 @@ func wrongOnPaper(c *engine.Claim, f *paper.Form) string {
 		}
 		return n
 	}
-	sum, lines, total := int64(0), 0, int64(-1)
+	sum, lines, total, got := int64(0), 0, int64(-1), int64(0)
 	for _, p := range f.Pages {
 		taken := map[int]string{}
 		for _, b := range p.Boxes {
@@ -193,6 +199,8 @@ func wrongOnPaper(c *engine.Claim, f *paper.Form) string {
 			case strings.HasPrefix(b.Box, "24.") && strings.HasSuffix(b.Box, " F"):
 				sum += cents(b.Value)
 				lines++
+			case b.Box == "29":
+				got = cents(b.Value)
 			case b.Box == "28" && b.Value != "CONTINUE":
 				total = cents(b.Value)
 			}
@@ -200,6 +208,17 @@ func wrongOnPaper(c *engine.Claim, f *paper.Form) string {
 	}
 	if sum != c.TotalCents || total != c.TotalCents || lines != len(c.Lines) {
 		return fmt.Sprintf("%d lines for %d, total %d, claim %d with %d lines", lines, sum, total, c.TotalCents, len(c.Lines))
+	}
+	paid := c.PatientPaid
+	for _, o := range c.OtherPayers {
+		if o.Adjudication != nil && c.Payer.Kind != engine.Medicare {
+			for _, l := range o.Adjudication.Lines {
+				paid += l.PaidCents
+			}
+		}
+	}
+	if got != paid {
+		return fmt.Sprintf("box 29 says %d and %d was paid", got, paid)
 	}
 	return ""
 }

@@ -246,7 +246,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 				match(i, 3, reDays)
 				break
 			}
-			oneOf(i, 1, "439 472 573")
+			oneOf(i, 1, "435 439 472 573")
 			oneOf(i, 2, "D8")
 			match(i, 3, reDay)
 		case "QTY":
@@ -257,7 +257,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 				answered += cents(s.At(n))
 			}
 		case "AMT":
-			oneOf(i, 1, "D EAF")
+			oneOf(i, 1, "D EAF F5")
 			match(i, 2, reMoney)
 			if s.At(1) == "D" { // EAF says what is left, and is part of what CAS says
 				amtAt, answered = i, answered+cents(s.At(2))

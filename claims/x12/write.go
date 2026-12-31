@@ -418,8 +418,14 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 	if c.Accident != nil {
 		w.seg("DTP", "439", "D8", c.Accident.Date.Compact())
 	}
+	if c.AdmittedOn != "" {
+		w.seg("DTP", "435", "D8", c.AdmittedOn.Compact())
+	}
 	if w.texas = c.Payer.Kind == engine.TexasMedicaid; w.texas {
 		w.insurersForTexas(c)
+	}
+	if c.PatientPaid != 0 {
+		w.seg("AMT", "F5", engine.Dollars(c.PatientPaid))
 	}
 	if c.Authorization != "" {
 		w.seg("REF", "G1", w.text("authorization number", c.Authorization, 50))

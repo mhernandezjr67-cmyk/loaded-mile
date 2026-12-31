@@ -129,7 +129,7 @@ func (r *Runner) correct(b *engine.Batch, rec *Record) (*outgoing, string) {
 	if len(changes) == 0 {
 		return nil, "The records still show the same values, so there is no proof of what is right."
 	}
-	allowed := []string{}
+	allowed := slices.Clone(beside)
 	for _, c := range codes {
 		hit := false
 		for _, ch := range changes {
@@ -154,6 +154,10 @@ func (r *Runner) correct(b *engine.Batch, rec *Record) (*outgoing, string) {
 	}
 	return &outgoing{claim: now.Claim, changes: changes, why: strings.Join(names, "; "), correction: last.Correction, approvedBy: last.ApprovedBy}, ""
 }
+
+// beside is what may change together with a correction, because it is no answer to a
+// refusal: money that has come in since, and a stay that was charted later.
+var beside = []string{"patient_paid_cents", "admitted_on"}
 
 const neverCame = "the clearinghouse said the file never came"
 

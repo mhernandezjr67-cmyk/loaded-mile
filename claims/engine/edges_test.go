@@ -589,3 +589,37 @@ func TestMemberNumberOfOneLetter(t *testing.T) {
 	x.Payers[0].MemberID = "M1"
 	ready(t, check(t, x))
 }
+
+// What the patient has paid goes on the claim, and back to a Medicaid patient.
+func TestPatientHasPaid(t *testing.T) {
+	x := commercial(emergency())
+	x.PatientPaidCents = 5000
+	c := ready(t, check(t, x))
+	if c.PatientPaid != 5000 {
+		t.Error(c.PatientPaid)
+	}
+	x.PatientPaidCents = c.TotalCents
+	ready(t, check(t, x))
+	x.PatientPaidCents++
+	stops(t, check(t, x), "claim_data", "the whole claim is")
+	x.PatientPaidCents = -1
+	stops(t, check(t, x), "claim_data", "less than nothing")
+
+	m := medicaid(emergency())
+	m.PatientPaidCents, m.Mileage = 5000, Mileage{Charted: q("9.3")}
+	r := check(t, m)
+	if c := ready(t, r); c.PatientPaid != 0 || !noted(r, "$50.00") || !noted(r, "give the money back") {
+		t.Error(c.PatientPaid, r.Notes)
+	}
+}
+
+func TestDayOfAdmission(t *testing.T) {
+	x := commercial(emergency())
+	day := x.DateOfService
+	for _, c := range []struct{ in, out, want Date }{{day, "", day}, {day.Add(-4), day, day.Add(-4)}, {day.Add(1), "", ""}, {day.Add(-9), day.Add(-2), ""}, {"", day, ""}} {
+		x.InpatientStay = &InpatientStay{c.in, c.out}
+		if got := ready(t, check(t, x)).AdmittedOn; got != c.want {
+			t.Errorf("%s to %s: %q", c.in, c.out, got)
+		}
+	}
+}

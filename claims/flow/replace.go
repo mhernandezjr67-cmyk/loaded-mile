@@ -281,7 +281,7 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 		return nil, now, "The corrected claim is the same as the one the payer decided."
 	}
 	for _, ch := range changes {
-		field, ok := ch.Field, within(ch.Field, append(allowed[""], "frequency_code", "original_payer_claim_number", "institutional.condition_codes", "institutional.remarks"))
+		field, ok := ch.Field, within(ch.Field, append(allowed[""], "frequency_code", "original_payer_claim_number", "institutional.condition_codes", "institutional.remarks")) || within(ch.Field, beside)
 		if trip, of := tripOf(&claim, field); day && !ok && trip != "" {
 			ok = within(of, allowed[trip])
 		}

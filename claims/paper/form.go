@@ -486,12 +486,9 @@ func (f *Form) lines(p *page, c *engine.Claim, sheet int) {
 }
 
 func (f *Form) paid(p *page, c *engine.Claim, medicare bool) {
-	if medicare {
-		return // box 29 is only for what the patient paid, and the claim does not know it
-	}
-	sum := int64(0)
+	sum := c.PatientPaid
 	for _, x := range c.OtherPayers {
-		if x.Adjudication != nil {
+		if x.Adjudication != nil && !medicare { // which wants only what the patient paid
 			for _, l := range x.Adjudication.Lines {
 				sum += l.PaidCents
 			}

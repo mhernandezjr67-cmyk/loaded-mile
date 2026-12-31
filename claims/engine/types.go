@@ -120,6 +120,7 @@ type Trip struct {
 	PayerOrderProof    string          `json:"payer_order_proof,omitempty"`
 	Answers            []Answer        `json:"answers,omitempty"`
 	Extras             *Extras         `json:"extras,omitempty"`
+	PatientPaidCents   int64           `json:"patient_paid_cents,omitempty"` // for this trip, and not given back
 	Draft              *Draft          `json:"draft,omitempty"`
 }
 
@@ -614,6 +615,8 @@ type Claim struct {
 	AssignsBenefit bool         `json:"assigns_benefits"`
 	ReleaseCode    string       `json:"release_code"`
 	Accident       *Accident    `json:"accident,omitempty"`
+	AdmittedOn     Date         `json:"admitted_on,omitempty"`        // to a hospital, when the trip was within the stay
+	PatientPaid    int64        `json:"patient_paid_cents,omitempty"` // toward this claim
 	Ambulance      Ambulance    `json:"ambulance"`
 	Institutional  *Hospital    `json:"institutional,omitempty"` // set when it goes as an institutional claim (837I)
 	Trips          []ClaimTrip  `json:"trips,omitempty"`         // only when the claim holds several: each trip, the first one included

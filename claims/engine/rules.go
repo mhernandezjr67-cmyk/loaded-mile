@@ -1308,6 +1308,27 @@ func (x *run) deadline() {
 
 var reasonCode = map[string]string{"nearest_facility": "A", "preferred_physician": "B", "near_family": "C", "specialized_care": "D", "rehabilitation": "E"}
 
+// patientPaid puts on the claim what the patient has already paid toward it. Medicaid's
+// payment is the whole payment, so there the money goes back.
+func (x *run) patientPaid(c *Claim) {
+	const rule = "claim_data"
+	n := x.t.PatientPaidCents
+	switch kind := c.Payer.Kind; {
+	case n == 0:
+	case n < 0:
+		x.hold(rule, "What the patient paid cannot be less than nothing. Correct the amount.", "edits")
+	case kind == TexasMedicaid || kind == OtherMedicaid:
+		x.note(rule, "The patient already paid "+money(n)+" for this trip. Medicaid's payment is the whole payment, so give the money back once Medicaid has paid.", "medicaid-in-full-any", "medicaid-in-full")
+	case n > c.TotalCents:
+		x.hold(rule, "The patient paid "+money(n)+", and the whole claim is "+money(c.TotalCents)+". Correct the amount, or put only this trip's part on it.", "edits")
+	case c.Institutional != nil:
+		x.note(rule, "The patient already paid "+money(n)+" for this trip. A hospital's claim has no place for that, so compare it with what the insurer leaves to the patient.", "patient-paid")
+	default:
+		c.PatientPaid = n
+		x.note(rule, "The claim says that the patient already paid "+money(n)+". Compare it with what the insurer leaves to the patient, and give back the rest.", "patient-paid")
+	}
+}
+
 // claim builds the claim itself. It returns nil when anything it needs is missing.
 func (x *run) claim() *Claim {
 	const rule = "claim_data"
@@ -1504,6 +1525,10 @@ func (x *run) claim() *Claim {
 		sort.Strings(amb.ConditionCodes)
 	}
 	c.Ambulance = amb
+	if s := t.InpatientStay; s != nil && s.Admitted != "" && !t.DateOfService.Before(s.Admitted) && (s.Discharged == "" || !t.DateOfService.After(s.Discharged)) {
+		c.AdmittedOn = s.Admitted
+	}
+	x.patientPaid(c)
 	x.pass(rule, "The claim has every field the electronic file needs. Total "+money(c.TotalCents)+".")
 	return c
 }

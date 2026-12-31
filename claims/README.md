@@ -232,6 +232,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `pcs`, `pcs_attempts`, `signature`, `authorizations` |  | [Below](#papers) |
 | `payers` | list | [Below](#payers) |
 | `extras` | object | What may be [billed beside the ride and the miles](#supplies-oxygen-and-other-extra-lines): `disposable_supplies_used` and `oxygen_given` (yes/no), `extra_attendant_reason`, `waiting_minutes` and `waiting_reason`. May be left out |
+| `patient_paid_cents` | whole number | What the patient has already paid for this trip and not got back. It goes on the claim (and in box 29 on paper). Medicaid's payment is the whole payment, so there the engine says to give it back |
 | `answers` | list | [Below](#answers) |
 | `draft` |  | [Below](#draft) |
 
@@ -513,6 +514,8 @@ Everything the 837P carries, so it can be compared and sent again.
 | `total_cents` | whole number |  |
 | `trips` | list | Only when the claim holds several trips, first ride first: `trip_id`, `ambulance`, `authorization`, `claim_note` and `diagnosis_pointers` (places in `diagnoses`, from 1). Each of the `lines` then has a `trip_id`. The claim's own `trip_id` and `ambulance` are the first trip's |
 | `diagnoses`, `authorization`, `pcs_note`, `accident` |  |  |
+| `admitted_on` | date | The day the patient was admitted to a hospital, when `inpatient_stay` says that the trip was on a day of the stay |
+| `patient_paid_cents` | whole number | What the patient paid toward this claim |
 | `claim_note` | text | The one free note a claim carries. Never set together with `pcs_note` |
 | `frequency_code`, `original_payer_claim_number` | text | `7` and the payer's number on a replacement. Left out on an original |
 | `assignment_code`, `assigns_benefits`, `release_code` |  | Assignment and release answers as the 837P writes them |
@@ -963,6 +966,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | `name_on_form` | the office | A short name for box 33 when the agency's name is too long |
 | `critical_access_hospital`, `rural_emergency_hospital`, `freestanding_emergency_center` | the kind of a place | Small hospitals count as hospitals. A ride to an emergency center that belongs to no hospital is not covered by Medicare |
 | `only_ambulance_within_35_miles` | a critical access hospital's `institution` | Medicare pays 101% of cost |
+| `patient_paid_cents` | the trip | The claim says what the patient has paid. For Medicaid the engine says to give it back |
 | `liability_claim_withdrawn` | an answer on the trip | Medicare may be billed in place of a liability insurer |
 
 ## Sources
@@ -1014,6 +1018,8 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `ma-ambulance` | [42 CFR 422.113, Special rules for ambulance services, emergency and urgently needed services](https://www.ecfr.gov/current/title-42/section-422.113) | (a) and (b)(2) |
 | `ma-coverage` | [42 CFR 422.101, Requirements relating to basic benefits](https://www.ecfr.gov/current/title-42/section-422.101) | (b)(2) |
 | `ma-no-contract` | [CMS, Provider Payment Dispute Resolution for Non-Contracted Providers](https://www.cms.gov/medicare/enrollment-renewal/health-plans/dispute-resolution) | All |
+| `medicaid-in-full` | [Texas Administrative Code, Title 1](https://regulations.justia.com/states/texas/title-1/part-15/chapter-354/subchapter-a/division-11/section-354-1131) | 354.1131, payment in full |
+| `medicaid-in-full-any` | [42 CFR 447.15, Acceptance of State payment as payment in full](https://www.ecfr.gov/current/title-42/section-447.15) | Whole section |
 | `medicaid-last` | [42 CFR 433.139, Payment of claims](https://www.ecfr.gov/current/title-42/section-433.139) | (b) |
 | `medigap` | [42 CFR 403.205, Medicare supplemental policy](https://www.ecfr.gov/current/title-42/section-403.205) | (a) |
 | `mileage` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (mileage) |
@@ -1035,6 +1041,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `npi` | [45 CFR 162.406, Standard unique health identifier for health care providers](https://www.ecfr.gov/current/title-45/section-162.406) | (a) |
 | `office-ally` | [Office Ally 837P Companion Guide, revised 01/25/2023](https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf) | 3 to 9 and appendices A to C |
 | `paper-medicare` | [Medicare Claims Processing Manual, chapter 24](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c24.pdf) | 90 |
+| `patient-paid` | [Stedi, 837 professional claim guide](https://www.stedi.com/edi/hipaa/transaction-set/837-Q1) | Loop 2300: AMT with F5, DTP with 435 |
 | `payer-order` | [42 CFR 411.20 and 411.32, Medicare as secondary payer](https://www.ecfr.gov/current/title-42/section-411.20) | 411.20(a), 411.32(a) |
 | `payer-order-advantage` | [42 CFR 422.108, Medicare secondary payer (MSP) procedures](https://www.ecfr.gov/current/title-42/section-422.108) | (b)(1) |
 | `payer-order-age` | [42 CFR 411.172, group health plans and age](https://www.ecfr.gov/current/title-42/section-411.172) | (a) |

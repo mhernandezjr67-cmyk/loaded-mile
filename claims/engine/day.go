@@ -286,6 +286,9 @@ func (c *Claim) add(o *Claim) string {
 		c.Lines = append(c.Lines, l)
 	}
 	c.TotalCents += o.TotalCents
+	if c.AdmittedOn == "" {
+		c.AdmittedOn = o.AdmittedOn
+	}
 	if o.FilingDeadline.Before(c.FilingDeadline) {
 		c.FilingDeadline = o.FilingDeadline
 	}

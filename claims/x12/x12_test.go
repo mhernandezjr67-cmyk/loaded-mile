@@ -768,6 +768,12 @@ func TestHospitalAfterAnotherInsurer(t *testing.T) {
 	}
 }
 
+func TestPaidAndAdmitted(t *testing.T) {
+	c := *claims(t)[0]
+	c.PatientPaid, c.AdmittedOn, c.Authorization = 12550, c.DateOfService, "A1"
+	contains(t, write(t, &c), "DTP*435*D8*"+c.DateOfService.Compact()+"~AMT*F5*125.5~REF*G1*A1")
+}
+
 // The guide wants the policy holder's address and birth date only when the holder is
 // the patient.
 func TestHolderWhoIsNotThePatient(t *testing.T) {

@@ -561,3 +561,22 @@ func TestClaimsAddedFromOutside(t *testing.T) {
 		t.Error("sent twice")
 	}
 }
+
+// Money from the patient, or a stay charted later, does not stop a correction, and is
+// no correction by itself.
+func TestWhatMayComeWithACorrection(t *testing.T) {
+	for _, right := range []bool{true, false} {
+		w := start(t)
+		w.house.Members = sample.Members()
+		w.send(only(sample.Batch(), "2002"))
+		b := only(sample.WithEligibility(), "2002")
+		if !right {
+			b = only(sample.Batch(), "2002")
+		}
+		b.Trips[0].PatientPaidCents = 2500
+		w.poll(b)
+		if rec := w.rec("2002"); (len(rec.Attempts) == 2) != right || right && rec.last().Claim.PatientPaid != 2500 {
+			t.Errorf("%v: %d sendings, %s", right, len(rec.Attempts), rec.Reason)
+		}
+	}
+}
