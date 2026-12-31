@@ -44,7 +44,9 @@ CREATE INDEX IF NOT EXISTS others_when ON hours.others (agency_id, on_date);
 
 -- A pay period that a person approved, with every number as it was.
 CREATE TABLE IF NOT EXISTS hours.periods (
-  agency_id text NOT NULL REFERENCES hours.agencies, start_date date NOT NULL, end_date date NOT NULL, approved_by text NOT NULL, approved_at timestamptz NOT NULL, slips jsonb NOT NULL, PRIMARY KEY (agency_id, start_date));
+  agency_id text NOT NULL REFERENCES hours.agencies, start_date date NOT NULL, end_date date NOT NULL, approved_by text NOT NULL, approved_at timestamptz NOT NULL, slips jsonb NOT NULL, from_at timestamptz NOT NULL, to_at timestamptz NOT NULL,
+  settings jsonb NOT NULL, people jsonb NOT NULL, -- the setup of that day, and what it said about each person: a later change does not reach back
+  PRIMARY KEY (agency_id, start_date));
 
 CREATE TABLE IF NOT EXISTS hours.events (
   seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agency_id text NOT NULL, at timestamptz NOT NULL, who text NOT NULL, what text NOT NULL, staff_id text NOT NULL, detail text NOT NULL);

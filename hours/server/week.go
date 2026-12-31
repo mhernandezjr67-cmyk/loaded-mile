@@ -112,7 +112,7 @@ func (s *Server) Week(ctx context.Context, agency, day string, money bool) (map[
 		x.row.Planned += minutes(all)
 		x.parts = append(x.parts, all...)
 		if x.row.Next == "" {
-			x.row.Next = b.From.In(s.Zone).Format("Mon 15:04")
+			x.row.Next = b.From.In(s.Zone).Format("Mon 3:04 PM")
 		}
 		return nil
 	}); err != nil {
@@ -157,7 +157,7 @@ func (s *Server) Fix(ctx context.Context, agency string) (map[string]any, error)
 		return nil, err
 	}
 	p := s.period(set, s.Now())
-	from := s.before(set, p).From
+	from := s.periodOn(set, p.From.In(s.Zone).AddDate(0, 0, -1)).From
 	past, err := s.approved(ctx, s.DB, agency, 1)
 	if err != nil {
 		return nil, err

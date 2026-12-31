@@ -143,7 +143,11 @@ func Fill(ctx context.Context, s *server.Server, weeks int, seed uint64) (c Coun
 				}
 				t = z.Add(time.Duration(gap) * time.Minute)
 			}
-			for _, id := range x.who {
+			ago := int(now.Sub(x.from).Hours()) / 24
+			for n, id := range x.who {
+				if x.vehicle == "Cedar 2" && (ago == 3 || ago == 4) && n == 1 { // nothing was said yet about why
+					continue
+				}
 				if r.Float64() < .012 && x.to.Before(now.AddDate(0, 0, -8)) { // sick, and nobody told dispatch
 					if err := s.NotWorked(ctx, Agency, who, x.id, id); err != nil {
 						return c, err
@@ -157,10 +161,10 @@ func Fill(ctx context.Context, s *server.Server, weeks int, seed uint64) (c Coun
 				}
 				if out.After(now) {
 					cl.Out = nil
-				} else if r.Float64() < .02 { // forgot to clock out
+				} else if r.Float64() < .02 || x.vehicle == "Cedar 2" && ago == 1 && n == 0 { // forgot to clock out
 					cl.Out = nil
 					c.Open++
-				} else if r.Float64() < .01 {
+				} else if r.Float64() < .01 || x.vehicle == "Cedar 2" && ago == 2 && n == 1 {
 					out = out.Add(time.Duration(70+r.IntN(60)) * time.Minute) // forgot, and did it at home
 				}
 				clocks = append(clocks, cl)

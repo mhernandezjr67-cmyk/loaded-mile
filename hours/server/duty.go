@@ -40,6 +40,7 @@ type Duty struct {
 
 	Forgot bool       `json:"forgot" db:"-"` // nobody clocked out, and it should be long over
 	Parts  []pay.Part `json:"-" db:"-"`
+	Rest   []Break    `json:"not_counted" db:"-"` // sleep and time off that are left out
 	Work   int64      `json:"work_minutes" db:"-"`
 	Sleep  int64      `json:"sleep_minutes" db:"-"`
 	Notes  []Issue    `json:"notes" db:"-"`
@@ -68,7 +69,6 @@ func (s *Server) duties(ctx context.Context, q db, agency string, from, to time.
 
 type worked struct {
 	set    Settings
-	rules  pay.Rules
 	people []Person
 	who    map[string]*Person
 	duties []*Duty
@@ -88,7 +88,19 @@ func (s *Server) look(ctx context.Context, q db, agency string, from, to time.Ti
 	if err != nil {
 		return nil, err
 	}
-	w := &worked{set: set, rules: s.rules(set), who: map[string]*Person{}, issues: []Issue{}}
+	past, err := s.approved(ctx, q, agency, 60)
+	if err != nil {
+		return nil, err
+	}
+	return s.count(ctx, q, agency, from, to, set, past)
+}
+
+// count is look with the setup that the weeks are cut by. A duty that began in an approved
+// period is counted by the rules of that approval.
+func (s *Server) count(ctx context.Context, q db, agency string, from, to time.Time, set Settings, past []Approved) (*worked, error) {
+	var err error
+	w := &worked{set: set, who: map[string]*Person{}, issues: []Issue{}}
+	weeks := s.rules(set)
 	if w.people, err = s.people(ctx, q, agency); err != nil {
 		return nil, err
 	}
@@ -144,8 +156,17 @@ func (s *Server) look(ctx context.Context, q db, agency string, from, to time.Ti
 			in.Off = append(in.Off, pay.Between(o))
 		}
 		var notes []pay.Note
-		d.Parts, notes = w.rules.Count(in)
-		d.Notes = []Issue{}
+		rules := weeks
+		for _, a := range past {
+			if !d.From.Before(a.From) && d.From.Before(a.To) {
+				rules = s.rules(a.Set)
+			}
+		}
+		d.Parts, notes = rules.Count(in)
+		if rules.WeekDay != weeks.WeekDay || rules.WeekStart != weeks.WeekStart {
+			d.Parts = weeks.Cut(d.Parts)
+		}
+		d.Notes, d.Rest = []Issue{}, []Break{}
 		for _, n := range notes {
 			d.Notes = append(d.Notes, Issue{n.Code, false, d.StaffID, d.DutyID, d.ShiftID, n.Words})
 		}
@@ -159,8 +180,15 @@ func (s *Server) look(ctx context.Context, q db, agency string, from, to time.Ti
 						w.issues = append(w.issues, Issue{"no_rate", true, d.StaffID, "", "", fmt.Sprintf("%s has no hourly rate on %s.", p.Name, x.From.In(s.Zone).Format("January 2"))})
 					}
 				}
-			case x.Why == "sleep":
-				d.Sleep += x.Minutes()
+			default:
+				if x.Why == "sleep" {
+					d.Sleep += x.Minutes()
+				}
+				if n := len(d.Rest); n > 0 && d.Rest[n-1].To.Equal(x.From) {
+					d.Rest[n-1].To = x.To // cut by the start of a workweek
+				} else {
+					d.Rest = append(d.Rest, Break{x.From, x.To})
+				}
 			}
 		}
 		if b := last[d.StaffID]; b != nil {
@@ -203,7 +231,7 @@ func (s *Server) look(ctx context.Context, q db, agency string, from, to time.Ti
 	var a, z time.Time
 	_, err = pgx.ForEachRow(rows, []any{&shift, &staff, &a, &z, &vehicle}, func() error {
 		w.missed = append(w.missed, missed{shift, staff, a})
-		w.issues = append(w.issues, Issue{"missed", true, staff, "", shift, fmt.Sprintf("Planned for %s from %s to %s, and did not clock in. Did they work?", cmp.Or(vehicle, "a shift"), a.In(s.Zone).Format("Mon Jan 2 15:04"), z.In(s.Zone).Format("Mon Jan 2 15:04"))})
+		w.issues = append(w.issues, Issue{"missed", true, staff, "", shift, fmt.Sprintf("Planned for %s from %s to %s, and did not clock in. Did they work?", cmp.Or(vehicle, "a shift"), a.In(s.Zone).Format("Mon Jan 2 3:04 PM"), z.In(s.Zone).Format("Mon Jan 2 3:04 PM"))})
 		return nil
 	})
 	return w, err

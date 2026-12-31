@@ -265,6 +265,9 @@ func (s *Server) Handler() http.Handler {
 		if id := q.PathValue("id"); id != "" {
 			in.StaffID = id
 		}
+		if err := s.own(q, "", in.StaffID); err != nil { // the sleep agreement and overtime are pay
+			return nil, err
+		}
 		id, err := s.SavePerson(q.Context(), q.agency, q.who, in)
 		return map[string]any{"staff_id": id}, err
 	}

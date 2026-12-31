@@ -69,9 +69,31 @@ func (p Period) shift(minutes int, z *time.Location) Period {
 	return p
 }
 
-// before gives the period that ends where this one starts.
-func (s *Server) before(set Settings, p Period) Period {
-	return s.periodOn(set, p.From.In(s.Zone).AddDate(0, 0, -1))
+// piece fits a period between those that are approved already. It matters only after the
+// length of the periods or the start of the workweek was changed.
+func (p Period) piece(day string, past []Approved) Period {
+	move := func(d string, n int) string {
+		t, _ := time.Parse(isoDay, d)
+		return t.AddDate(0, 0, n).Format(isoDay)
+	}
+	for _, a := range past {
+		if next := move(a.Last, 1); next <= day && next >= p.First {
+			p.From, p.First = a.To, next
+		}
+		if prev := move(a.First, -1); prev >= day && prev <= p.Last {
+			p.To, p.Last = a.From, prev
+		}
+	}
+	return p
+}
+
+func on(day string, past []Approved) *Approved {
+	for i, a := range past {
+		if a.First <= day && day <= a.Last {
+			return &past[i]
+		}
+	}
+	return nil
 }
 
 // Other is pay that is not for time on duty.
@@ -239,11 +261,9 @@ type Day struct {
 }
 
 // slips works out a period from the times as they are now.
-func (s *Server) slips(ctx context.Context, q db, agency string, p Period) ([]*Slip, []Issue, error) {
-	set, _, err := s.settings(ctx, q, agency)
-	if err != nil {
-		return nil, nil, err
-	}
+// set is the setup to work it out with, and then holds what it said about each person when
+// the period was approved.
+func (s *Server) slips(ctx context.Context, q db, agency string, p Period, set Settings, then map[string]Then, past []Approved) ([]*Slip, []Issue, error) {
 	rules := s.rules(set)
 	list, err := s.others(ctx, q, agency, p.First, p.Last)
 	if err != nil {
@@ -265,7 +285,7 @@ func (s *Server) slips(ctx context.Context, q db, agency string, p Period) ([]*S
 			}
 		}
 	}
-	w, err := s.look(ctx, q, agency, begin, stop)
+	w, err := s.count(ctx, q, agency, begin, stop, set, past)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -289,6 +309,9 @@ func (s *Server) slips(ctx context.Context, q db, agency string, p Period) ([]*S
 	out := []*Slip{}
 	for i := range w.people {
 		person := &w.people[i]
+		if t, ok := then[person.StaffID]; ok {
+			person.Exempt, person.Kind = t.Exempt, t.Kind
+		}
 		sl := &Slip{StaffID: person.StaffID, Name: person.Name, PayrollID: person.PayrollID, Exempt: person.Exempt, Weeks: []SlipWeek{}, Lines: []pay.Line{}, Issues: []Issue{}}
 		find := person.rate(set)
 		rate := func(kind string, on time.Time) (int64, bool) {
@@ -338,7 +361,7 @@ func (s *Server) slips(ctx context.Context, q db, agency string, p Period) ([]*S
 				}
 				days[d] += x.Minutes()
 			}
-			if len(in) == 0 && full.Minutes == 0 {
+			if len(in) == 0 && (full.Premium == 0 || rules.WeekEnd(at).After(p.To)) {
 				continue
 			}
 			part, _ := rules.WeekPay(at, in, rate, nil, true)
@@ -475,10 +498,21 @@ type Approved struct {
 	By    string    `json:"approved_by" db:"approved_by"`
 	At    time.Time `json:"approved_at" db:"approved_at"`
 	Slips []*Slip   `json:"slips" db:"slips"`
+
+	Set  Settings        `json:"-" db:"settings"`
+	Then map[string]Then `json:"-" db:"people"`
+	From time.Time       `json:"-" db:"from_at"`
+	To   time.Time       `json:"-" db:"to_at"`
+}
+
+// Then is what the list of people said when a period was approved.
+type Then struct {
+	Exempt bool   `json:"exempt"`
+	Kind   string `json:"kind"`
 }
 
 func (s *Server) approved(ctx context.Context, q db, agency string, most int) ([]Approved, error) {
-	rows, err := q.Query(ctx, `SELECT to_char(start_date,'YYYY-MM-DD') AS start_date, to_char(end_date,'YYYY-MM-DD') AS end_date, approved_by, approved_at, slips FROM hours.periods WHERE agency_id=$1 ORDER BY hours.periods.start_date DESC LIMIT $2`, agency, most)
+	rows, err := q.Query(ctx, `SELECT to_char(start_date,'YYYY-MM-DD') AS start_date, to_char(end_date,'YYYY-MM-DD') AS end_date, approved_by, approved_at, slips, settings, people, from_at, to_at FROM hours.periods WHERE agency_id=$1 ORDER BY hours.periods.start_date DESC LIMIT $2`, agency, most)
 	if err != nil {
 		return nil, err
 	}
@@ -508,25 +542,19 @@ func (s *Server) PeriodSheet(ctx context.Context, q db, agency, day string) (*Sh
 	if err != nil {
 		return nil, err
 	}
-	past, err := s.approved(ctx, q, agency, 30)
+	past, err := s.approved(ctx, q, agency, 60)
 	if err != nil {
 		return nil, err
 	}
-	p := s.periodOn(set, d)
-	sh := &Sheet{Period: p, Ended: !s.Now().Before(p.To)}
-	for i, a := range past { // the periods may have been cut differently then
-		if a.First <= day && day <= a.Last {
-			sh.Approved, sh.Slips = &past[i], a.Slips
-			sh.First, sh.Last, sh.Ended = a.First, a.Last, true
-			sh.Approved.Slips = nil
-			sh.sum()
-			return sh, nil
-		}
-		if a.Last >= p.First && a.First <= p.Last {
-			return nil, no(409, "cut", "The pay period was changed in the setup, and %s to %s is approved already. Choose a first day after it.", a.First, a.Last)
-		}
+	if a := on(day, past); a != nil {
+		sh := &Sheet{Period: Period{a.First, a.Last, a.From, a.To}, Approved: a, Slips: a.Slips, Ended: true}
+		a.Slips = nil
+		sh.sum()
+		return sh, nil
 	}
-	if sh.Slips, _, err = s.slips(ctx, q, agency, p); err != nil {
+	p := s.periodOn(set, d).piece(day, past)
+	sh := &Sheet{Period: p, Ended: !s.Now().Before(p.To)}
+	if sh.Slips, _, err = s.slips(ctx, q, agency, p, set, nil, past); err != nil {
 		return nil, err
 	}
 	by := map[string]*Slip{}
@@ -550,13 +578,7 @@ func (s *Server) PeriodSheet(ctx context.Context, q db, agency, day string) (*Sh
 		if a.First >= p.First {
 			continue
 		}
-		pf, _ := s.day(a.First)
-		pl, _ := s.day(a.Last)
-		old := Period{First: a.First, Last: a.Last, From: pf, To: pl.AddDate(0, 0, 1)}
-		if set.Period == "week" || set.Period == "two_weeks" {
-			old = old.shift(set.WeekStart, s.Zone)
-		}
-		now, _, err := s.slips(ctx, q, agency, old)
+		now, _, err := s.slips(ctx, q, agency, Period{a.First, a.Last, a.From, a.To}, a.Set, a.Then, past)
 		if err != nil {
 			return nil, err
 		}
@@ -594,8 +616,11 @@ func (s *Server) PeriodSheet(ctx context.Context, q db, agency, day string) (*Sh
 				sh.Slips = append(sh.Slips, x)
 			}
 			what := fmt.Sprintf("%s to %s", a.First, a.Last)
+			f, _ := s.day(a.First)
+			l, _ := s.day(a.Last)
+			words := f.Format("January 2") + " to " + l.Format("January 2")
 			if owed < 0 {
-				x.Issues = append(x.Issues, Issue{"paid_too_much", false, id, "", "", fmt.Sprintf("For %s, $%d.%02d too much was approved. Nothing is taken off here. Texas needs the person's written consent for that (Labor Code 61.018).", what, -owed/100, -owed%100)})
+				x.Issues = append(x.Issues, Issue{"paid_too_much", false, id, "", "", fmt.Sprintf("For %s, $%d.%02d too much was approved. Nothing is taken off here. Texas needs the person's written consent for that (Labor Code 61.018).", words, -owed/100, -owed%100)})
 				continue
 			}
 			x.Lines = append(x.Lines, pay.Line{Code: "correction", Kind: what, Cents: owed, Why: "A time or a rate was changed after that period was approved."})
@@ -642,14 +667,40 @@ func (s *Server) Approve(ctx context.Context, agency, who, day string, seen int6
 			return no(409, "blocked", "There are still %d things to settle first.", sh.Blocked)
 		case sh.Cents != seen:
 			return no(409, "changed", "Something changed since you opened this page. Look at the numbers again.")
-		case len(sh.Slips) == 0:
-			return no(409, "empty", "Nobody worked in this period.")
 		}
 		b, err := json.Marshal(sh.Slips)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO hours.periods VALUES ($1,$2,$3,$4,$5,$6)`, agency, sh.First, sh.Last, who, s.Now(), b)
+		// Older time that is not approved comes first, or its overtime could fall between two periods.
+		past, err := s.approved(ctx, tx, agency, 1)
+		if err != nil {
+			return err
+		}
+		var since time.Time
+		if len(past) > 0 {
+			since = past[0].To
+		}
+		var older *time.Time
+		if err := tx.QueryRow(ctx, `SELECT min(from_at) FROM hours.duties WHERE agency_id=$1 AND NOT removed AND from_at<$2 AND from_at>=$3`, agency, sh.From, since).Scan(&older); err != nil {
+			return err
+		}
+		if older != nil {
+			return no(409, "older", "Approve the older period first. There is time from %s.", older.In(s.Zone).Format("January 2, 2006"))
+		}
+		set, _, err := s.settings(ctx, tx, agency)
+		if err != nil {
+			return err
+		}
+		list, err := s.people(ctx, tx, agency)
+		if err != nil {
+			return err
+		}
+		then := map[string]Then{}
+		for _, x := range list {
+			then[x.StaffID] = Then{x.Exempt, x.Kind}
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO hours.periods (agency_id, start_date, end_date, approved_by, approved_at, slips, settings, people, from_at, to_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, agency, sh.First, sh.Last, who, s.Now(), b, set, then, sh.From, sh.To)
 		return err
 	})
 }
@@ -669,17 +720,33 @@ func (s *Server) Periods(ctx context.Context, agency string) ([]PeriodRow, error
 	if err := s.DB.QueryRow(ctx, `SELECT min(from_at) FROM hours.duties WHERE agency_id=$1`, agency).Scan(&first); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	p := s.period(set, s.Now())
-	for n := 0; n < 60; n++ {
-		i := slices.IndexFunc(past, func(a Approved) bool { return a.First <= p.Last && a.Last >= p.First })
-		if i >= 0 {
+	at := s.Now().In(s.Zone)
+	if set.Period == "week" || set.Period == "two_weeks" {
+		at = at.Add(-time.Duration(set.WeekStart) * time.Minute) // the day starts then
+	}
+	for n := 0; n < 90; n++ {
+		day, begin := at.Format(isoDay), ""
+		if a := on(day, past); a != nil {
+			begin = a.First
+		} else {
+			d, _ := s.day(day)
+			p := s.periodOn(set, d).piece(day, past)
+			keep := s.Now().Before(p.To)
+			if !keep { // only when there is something to pay, which can be the overtime of a week that began before
+				if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM hours.duties WHERE agency_id=$1 AND NOT removed AND from_at<$3 AND coalesce(to_at,$6)>$2) OR EXISTS (SELECT 1 FROM hours.others WHERE agency_id=$1 AND NOT undone AND on_date BETWEEN $4 AND $5)`, agency, p.From.AddDate(0, 0, -7), p.To, p.First, p.Last, s.Now()).Scan(&keep); err != nil {
+					return nil, err
+				}
+			}
+			if keep {
+				out = append(out, PeriodRow{First: p.First, Last: p.Last, Ended: !s.Now().Before(p.To)})
+			}
+			begin = p.First
+		}
+		b, _ := s.day(begin)
+		if first == nil || !b.After(*first) {
 			break
 		}
-		out = append(out, PeriodRow{First: p.First, Last: p.Last, Ended: !s.Now().Before(p.To)})
-		if first == nil || !p.From.After(*first) {
-			break
-		}
-		p = s.before(set, p)
+		at = b.AddDate(0, 0, -1)
 	}
 	for _, a := range past {
 		var c int64
@@ -688,6 +755,7 @@ func (s *Server) Periods(ctx context.Context, agency string) ([]PeriodRow, error
 		}
 		out = append(out, PeriodRow{a.First, a.Last, &a.By, &c, true})
 	}
+	slices.SortFunc(out, func(a, b PeriodRow) int { return cmp.Compare(b.First, a.First) })
 	return out, nil
 }
 

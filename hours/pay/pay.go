@@ -306,6 +306,19 @@ func (r Rules) Week(t time.Time) time.Time {
 	return w
 }
 
+// Cut cuts parts where a workweek starts.
+func (r Rules) Cut(parts []Part) (out []Part) {
+	for _, p := range parts {
+		for z := r.next(r.Week(p.From)); z.Before(p.To); z = r.next(z) {
+			a := p
+			a.To, p.From = z, z
+			out = append(out, a)
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
 func (r Rules) next(w time.Time) time.Time {
 	l := w.In(r.zone())
 	return time.Date(l.Year(), l.Month(), l.Day()+7, 0, r.WeekStart, 0, 0, r.zone())

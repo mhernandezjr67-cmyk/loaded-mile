@@ -284,7 +284,7 @@ func TestTheWeekAhead(t *testing.T) {
 	w := r.want("GET", "/week", nil, 200, "")
 	p := w["people"].([]any)[0].(j)
 	// 36 + 5 hours done, 7 to go today, and 5 of the night belong to this workweek.
-	if p["staff_id"] != "P1" || p["done_minutes"].(float64) != 41*60 || p["planned_minutes"].(float64) != 12*60 || p["over_minutes"].(float64) != 13*60 || p["overtime_cents"].(float64) != 13000 || p["on_duty"] != true || p["next"] != "Sat 19:00" {
+	if p["staff_id"] != "P1" || p["done_minutes"].(float64) != 41*60 || p["planned_minutes"].(float64) != 12*60 || p["over_minutes"].(float64) != 13*60 || p["overtime_cents"].(float64) != 13000 || p["on_duty"] != true || p["next"] != "Sat 7:00 PM" {
 		t.Fatalf("%v", p)
 	}
 	if q := w["people"].([]any)[1].(j); q["staff_id"] != "P2" || q["planned_minutes"].(float64) != 12*60 {
