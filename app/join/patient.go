@@ -53,6 +53,14 @@ func (a *App) patientRoutes(m *http.ServeMux) {
 		return a.billPatient(ctx, agency, body)
 	})
 	on("GET /v1/trips/{trip}", func(ctx context.Context, agency string, r *http.Request, _ []byte) (any, error) {
+		early := false
+		if err := a.In(ctx, agency, func(t *Tx) error {
+			tr, err := t.trip(r.PathValue("trip"))
+			early = err == nil && tr != nil && tr.Rec.Over.tooEarly(nil)
+			return err
+		}); err != nil || early {
+			return map[string]string{"status": "open"}, err
+		}
 		raw, err := a.Patients.Status(ctx, agency, r.PathValue("trip"))
 		if err != nil {
 			return nil, err
@@ -130,6 +138,7 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 	trip, _ := b["trip_id"].(string)
 	amounts, _ := b["amounts"].(map[string]any)
 	cents := func(k string) int64 { v, _ := amounts[k].(float64); return int64(v) }
+	early := false // core sends another balance when the second insurer has answered
 	err := a.In(ctx, agency, func(t *Tx) error {
 		tr, err := t.trip(trip)
 		if err != nil {
@@ -137,6 +146,12 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 		}
 		if tr == nil {
 			return &parts.Refused{Status: 404, Code: "not_found", Text: "No such trip."}
+		}
+		if early = tr.Rec.Over.tooEarly(b["refile_event_id"]); early {
+			return joinErr(tr.step("the program", "patient.bill_waits", map[string]any{"for": tr.Rec.Over.Name}), tr.save())
+		}
+		if id, _ := b["refile_event_id"].(string); strings.HasPrefix(id, "over-") { // our own news, and patient billing never heard of it
+			delete(b, "refile_event_id")
 		}
 		if len(tr.Rec.Lines) == 0 { // nobody was billed first, so this bill is the charge
 			f, err := tr.facts()
@@ -196,8 +211,8 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 		}
 		return tr.save()
 	})
-	if err != nil {
-		return nil, err
+	if err != nil || early {
+		return mustJSON(map[string]string{"status": "open"}), err
 	}
 	// The first date must not move when core sends the same message again on a later day.
 	if err := a.In(ctx, agency, func(t *Tx) error {

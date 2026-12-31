@@ -492,6 +492,9 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			if code == "coverage_refused" && tr.Stage != Preparing { // go on with what we knew before
 				tr.Rec.AskCover = false
 			}
+			if code == "second_insurance" && tr.Rec.Over != nil {
+				tr.Rec.Over.Done, tr.Rec.Money = true, true
+			}
 			if code == "insurance_unknown" { // somebody asked, and there is none
 				tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "insurance"), true
 			}
@@ -519,6 +522,9 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 				return err
 			}
 		case "new_card", "no_such_insurance":
+			if code == "second_insurance" && r.Fields != nil { // beside the card we have
+				r.Fields["another"] = "yes"
+			}
 			if err := tr.takeCard(who.Name, r, body.Problems); err != nil {
 				return err
 			}

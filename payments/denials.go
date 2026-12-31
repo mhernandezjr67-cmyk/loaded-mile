@@ -37,6 +37,7 @@ func (e *engine) denials(s *claimState) (list []*denialWork, open int64) {
 			for _, r := range f.remarks {
 				d.Remarks = addOnce(d.Remarks, r)
 			}
+			d.BillFirst = f.first
 			d.lines, d.parts = append(d.lines, l), append(d.parts, p)
 		}
 	}
@@ -50,6 +51,9 @@ func (e *engine) denials(s *claimState) (list []*denialWork, open int64) {
 		}
 		open += d.AmountCents
 		e.decide(s, d)
+		if d.BillFirst != "" && d.Action != "correct_claim" {
+			d.Why = strings.TrimSuffix(d.Why, ".") + "; the payer says to bill " + d.BillFirst + " first"
+		}
 		e.out.Denials = append(e.out.Denials, d.Denial)
 		if d.Action == "write_off_review" {
 			e.propose(Proposal{Type: "write_off", AgencyID: d.AgencyID, ClaimID: d.ClaimID, AmountCents: d.AmountCents, Subject: d.DenialID, Why: d.Why})

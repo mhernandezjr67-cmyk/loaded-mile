@@ -1,6 +1,7 @@
 package payments_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -137,4 +138,29 @@ func dollar(n int64) string {
 		}
 	}
 	return w + "." + string(s)
+}
+
+// A payer that says another insurance comes first often names it in the same file.
+// The person who gets the denial reads the name in it.
+func TestPayerNamesTheOneToBillFirst(t *testing.T) {
+	in, _ := scene(t, "necessity-patient-named")
+	recode(in, "22")
+	plain := run(t, in)
+	if len(plain.Denials) == 0 || plain.Denials[0].BillFirst != "" || strings.Contains(plain.Denials[0].Why, "says to bill") {
+		t.Fatalf("without a name: %+v", plain.Denials)
+	}
+	f := in.PaymentFiles[0].Content
+	at := strings.Index(f, "NM1*QC*")
+	n := strings.Index(f, "\nSE*")
+	var count int
+	if _, err := fmt.Sscanf(f[n+1:], "SE*%d*", &count); err != nil {
+		t.Fatal(err)
+	}
+	f = f[:n] + strings.Replace(f[n:], fmt.Sprintf("SE*%d*", count), fmt.Sprintf("SE*%d*", count+1), 1)
+	in.PaymentFiles[0].Content = f[:at] + "NM1*PR*2*GULF PRAIRIE HEALTH*****PI*T0004~\n" + f[at:]
+	o := run(t, in)
+	d := o.Denials[0]
+	if d.BillFirst != "GULF PRAIRIE HEALTH (number T0004)" || !strings.HasSuffix(d.Why, "the payer says to bill GULF PRAIRIE HEALTH (number T0004) first") {
+		t.Errorf("%+v", d)
+	}
 }

@@ -249,7 +249,8 @@ type Posting struct {
 	PaidCents    int64        `json:"paid_cents"`
 	Adjustments  []Adjustment `json:"adjustments"`
 	Remarks      []string     `json:"remarks,omitempty"`
-	Split        bool         `json:"split,omitempty"` // shared out by the engine, not itemised by the payer
+	BillFirst    string       `json:"payer_to_bill_first,omitempty"` // whom this payer names as the one that comes before it
+	Split        bool         `json:"split,omitempty"`               // shared out by the engine, not itemised by the payer
 }
 
 // Placement is a person's word on whose money an answer is, when the payer lost
@@ -410,6 +411,7 @@ type Denial struct {
 	Cause       string   `json:"cause"`
 	Codes       []string `json:"codes"`
 	Remarks     []string `json:"remarks,omitempty"`
+	BillFirst   string   `json:"payer_to_bill_first,omitempty"` // whom this payer names as the one that comes before it
 	AmountCents int64    `json:"amount_cents"`
 	Date        string   `json:"date"`
 	Action      string   `json:"action"` // correct_claim, appeal, gather_records, bill_facility, write_off_review, person_review

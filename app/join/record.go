@@ -78,6 +78,7 @@ type Record struct {
 	BillEnd    string            `json:"bill_end,omitempty"`    // what patient billing made of the last one of ours
 	HandOff    int64             `json:"hand_off_cents,omitempty"`
 	SelfPay    bool              `json:"self_pay,omitempty"`
+	Over       *over             `json:"over,omitempty"`              // the insurer that Medicare passed the claim on to, and nobody had named
 	AddedOn    string            `json:"medicaid_added_on,omitempty"` // a person saw that the state gave Medicaid on this day, after the trip
 	Stands     map[string]*stand `json:"stands,omitempty"`            // what a silent payer last said about a claim, by claim
 	AskStand   bool              `json:"ask_stand,omitempty"`         // the payer is to be asked what became of the claim

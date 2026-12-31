@@ -29,6 +29,8 @@ type Claim struct {
 	ID, Status, PayerControl string
 	Charge, Paid             int64
 	Last, First, MemberID    string
+	PassedTo, PassedToID     string // the insurer this payer passed the claim on to by itself
+	Before, BeforeID         string // the insurer this payer says should have been billed before it
 	Date                     string
 	Adjs                     []Adj // claim level
 	Remarks                  []string
@@ -337,7 +339,11 @@ func Parse(raw string) *File {
 				}
 			}
 		case "NM1":
-			if c != nil && s.at(1) == "QC" {
+			if c != nil && s.at(1) == "TT" {
+				c.PassedTo, c.PassedToID = s.at(3), s.at(9)
+			} else if c != nil && s.at(1) == "PR" {
+				c.Before, c.BeforeID = s.at(3), s.at(9)
+			} else if c != nil && s.at(1) == "QC" {
 				c.Last, c.First = s.at(3), s.at(4)
 				if s.at(9) != "" {
 					c.MemberID = s.at(9)

@@ -81,7 +81,7 @@ func (w *World) open(ctx context.Context, t *Truth, l post) error {
 	if t.protected() && l.BalanceCents > 0 {
 		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: a patient Medicaid protects was sent a bill for %d cents", t.TripID, l.BalanceCents))
 	}
-	if len(t.Covers) > 1 && t.Second != "silent" && t.decided[t.Covers[1].OA] == 0 && l.BalanceCents > 0 {
+	if len(t.Covers) > 1 && t.Second != "silent" && t.Second != "itself_silent" && t.decided[t.Covers[1].OA] == 0 && l.BalanceCents > 0 {
 		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: the patient was billed before the second insurance had decided", t.TripID))
 	}
 	if t.Added != "" {
@@ -450,6 +450,14 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 			return "", nil, fmt.Errorf("nobody at the office knows %s of %s", d.What, d.Name)
 		}
 		return "biller", &reply{Action: "plan_says", Words: "Page 12 of the contract.", Fields: map[string]string{"value": value}}, nil
+	case "books second_insurance":
+		if !t.Unnamed || asked > 1 {
+			return "", nil, fmt.Errorf("asked %d times who got the claim of trip %s from Medicare", asked, t.TripID)
+		}
+		if t.N%2 == 0 {
+			return say("biller", "done", "The patient says there is no such insurance.")
+		}
+		return "biller", &reply{Action: "new_card", Words: "The patient read the card out.", Fields: map[string]string{"payer_name": w.secondName(t), "member_id": t.Covers[1].Number}}, nil
 	case "books service_lacked":
 		if t.Lacked == "" || asked > 1 {
 			return "", nil, fmt.Errorf("asked %d times what the first hospital of trip %s lacked, which was %q", asked, t.TripID, t.Lacked)
@@ -557,9 +565,13 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 	return "", nil, nil
 }
 
-func (w *World) payerName(t *Truth) string {
+func (w *World) payerName(t *Truth) string { return w.nameOf(t, t.Covers[0].OA) }
+
+func (w *World) secondName(t *Truth) string { return w.nameOf(t, t.Covers[1].OA) }
+
+func (w *World) nameOf(t *Truth, oa string) string {
 	for _, x := range w.agency(t.Agency).Payers {
-		if x.OfficeAllyID == t.Covers[0].OA {
+		if x.OfficeAllyID == oa {
 			return x.Name
 		}
 	}

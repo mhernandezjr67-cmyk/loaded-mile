@@ -152,7 +152,7 @@ func (w *World) take(t *Truth, c claim) {
 		w.later(wait, func() { w.decide(t, c) })
 		return
 	}
-	if t.Second == "silent" {
+	if t.Second == "silent" || t.Second == "itself_silent" {
 		return
 	}
 	w.later(wait, func() { w.decideSecond(t, c) })
@@ -377,6 +377,9 @@ func (w *World) after(t *Truth, c claim, a answer) {
 	}
 	d := c
 	d.OA, d.Member, d.Last = t.Covers[1].OA, t.Covers[1].Number, t.Person.Last
+	if t.Second == "itself_silent" {
+		return // it got lost on the way
+	}
 	w.later(6, func() { w.decideSecond(t, d) })
 }
 
@@ -796,6 +799,9 @@ func (w *World) remit(c *Check, list []answer, keeps []*kept) []byte {
 		}
 		segs = append(segs, fmt.Sprintf("CLP*%s*%s*%s*%s*%s*MB*%s*41*1", id, a.status, dollars(charge), dollars(a.paid), dollars(a.share), a.icn),
 			fmt.Sprintf("NM1*QC*1*%s*%s****MI*%s", strings.ToUpper(a.c.Last), strings.ToUpper(a.c.First), member))
+		if a.status == "19" {
+			segs = append(segs, fmt.Sprintf("NM1*TT*2*%s*****PI*%05d", strings.ToUpper(w.secondName(a.t)), 30000+a.t.N%7))
+		}
 		for _, l := range a.lines {
 			code := "HC:" + l.s.Code
 			if l.s.Mods != "" {

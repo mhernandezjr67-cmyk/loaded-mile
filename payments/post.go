@@ -873,6 +873,17 @@ func (p *poster) matchLines(ts []target) [][]target {
 	return out
 }
 
+// named puts a payer's name and number into words.
+func named(name, number string) string {
+	switch {
+	case number == "":
+		return name
+	case name == "":
+		return "payer " + number
+	}
+	return name + " (number " + number + ")"
+}
+
 // write posts one payer line to one or more of ours. A posting id names a place
 // in a payment, so a resent file posts only what the first copy could not.
 func (p *poster) write(n int, code string, ts []target, adjs []Adjustment, remarks []string) {
@@ -903,7 +914,7 @@ func (p *poster) write(n int, code string, ts []target, adjs []Adjustment, remar
 		}
 		q := Posting{PostingID: id("pst", p.answer, fmt.Sprint(n), t.c.ClaimID, t.l.LineID), AnswerID: p.answer, AgencyID: p.rec.AgencyID, TripID: t.l.TripID, ClaimID: t.c.ClaimID, LineID: t.l.LineID,
 			PayerID: p.rec.PayerID, PayerClaimNo: p.c.PayerControl, Trace: p.rec.Trace, FileName: p.rec.FileName, Date: p.rec.Date, ClaimStatus: p.c.Status, PaidCode: pc,
-			ChargeCents: charges[i], PaidCents: paid[i], Adjustments: perLine[i], Remarks: remarks, Split: len(ts) > 1}
+			ChargeCents: charges[i], PaidCents: paid[i], Adjustments: perLine[i], Remarks: remarks, BillFirst: named(p.c.Before, p.c.BeforeID), Split: len(ts) > 1}
 		if q.Adjustments == nil {
 			q.Adjustments = []Adjustment{}
 		}

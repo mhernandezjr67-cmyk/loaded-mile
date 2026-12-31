@@ -8,6 +8,7 @@ type answer struct {
 	charge, paid                           int64
 	adjs                                   []Adjustment
 	remarks                                []string
+	first                                  string // whom the payer names as the one to bill before it
 }
 
 func (a *answer) sum(kind string) (n int64) {
@@ -204,7 +205,7 @@ func (e *engine) lineAnswers(c *Claim, l *ClaimLine) map[string][]*answer {
 		}
 		a := at[p.AnswerID]
 		if a == nil {
-			a = &answer{id: p.AnswerID, date: p.Date, trace: p.Trace, payerNo: p.PayerClaimNo, code: p.PaidCode, status: p.ClaimStatus}
+			a = &answer{id: p.AnswerID, date: p.Date, trace: p.Trace, payerNo: p.PayerClaimNo, code: p.PaidCode, status: p.ClaimStatus, first: p.BillFirst}
 			at[p.AnswerID] = a
 			out[p.PayerID] = append(out[p.PayerID], a)
 		}

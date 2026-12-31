@@ -451,18 +451,19 @@ func (t *Tx) post(name string, body []byte, put *placement) (string, error) {
 		}
 	}
 	// The payer answers under core's claim number. The books use one number for the trip.
-	rows, err := t.Query(t.ctx, "SELECT f.filing_id, f.trip_id, t.claim_id FROM filings f JOIN trips t USING (agency_id, trip_id) WHERE f.agency_id=$1 AND f.filing_id = ANY($2)", agency, numbers)
+	rows, err := t.Query(t.ctx, "SELECT f.filing_id, f.trip_id, t.claim_id, f.payer_id FROM filings f JOIN trips t USING (agency_id, trip_id) WHERE f.agency_id=$1 AND f.filing_id = ANY($2)", agency, numbers)
 	if err != nil {
 		return "", err
 	}
 	ids, swap := rides, []string{}
+	whose := map[string][2]string{} // the trip and the payer of each of our numbers
 	for rows.Next() {
-		var filing, trip, claim string
-		if err := rows.Scan(&filing, &trip, &claim); err != nil {
+		var filing, trip, claim, payer string
+		if err := rows.Scan(&filing, &trip, &claim, &payer); err != nil {
 			rows.Close()
 			return "", err
 		}
-		ids, swap = append(ids, trip), append(swap, filing, claim)
+		ids, swap, whose[filing] = append(ids, trip), append(swap, filing, claim), [2]string{trip, payer}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -488,6 +489,9 @@ func (t *Tx) post(name string, body []byte, put *placement) (string, error) {
 	}
 	trips, err := t.lockTrips(ids)
 	if err != nil {
+		return "", err
+	}
+	if err := t.hears(parsed, trips, whose); err != nil {
 		return "", err
 	}
 	list := []*Trip{}
@@ -1223,8 +1227,13 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 	if err != nil {
 		return err
 	}
+	need := []ask{}
 	for _, f := range list { // a payer that answered has the claim, whatever its front door told us
 		if len(f.Answer) > 0 || r.Waiting == f.ID || !tr.newAnswer(f, out.State.Postings) {
+			continue
+		}
+		if wait, q := tr.waitsForOver(f.Payer); wait {
+			need = append(need, q...)
 			continue
 		}
 		wait := ""
@@ -1324,7 +1333,7 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 			return err
 		}
 	}
-	return nil
+	return tr.asks("over", need)
 }
 
 // approvals puts what the payments part wants a named person to approve in the

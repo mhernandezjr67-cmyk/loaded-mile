@@ -7,6 +7,7 @@ import (
 
 	"loadedmile/app/parts"
 	"loadedmile/claims/engine"
+	"strings"
 )
 
 // Person is one made-up patient.
@@ -56,6 +57,7 @@ type Truth struct {
 	SNF             bool
 	Payer, Patient  string // what the payer and the patient will do
 	Second          string // what a second payer will do
+	Unnamed         bool   // Medicare does not say, when asked, that there is a supplement
 	DepositTrouble  string
 	cross           func(cents int64) // keeps this money back from the payer's next check
 	Died            bool              // after the crew came and before anybody could be loaded
@@ -261,7 +263,8 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 			}
 		}
 		if len(t.Covers) > 1 {
-			t.Second = weighted(r, []choice{{"itself", 600}, {"itself_deny", 50}, {"silent", 25}, {"deny", 10}})
+			t.Second = weighted(r, []choice{{"itself", 600}, {"itself_deny", 50}, {"itself_silent", 25}, {"silent", 25}, {"deny", 10}})
+			t.Unnamed = t.Covers[1].OA == oaSupplement && t.N%3 > 0 && strings.HasPrefix(t.Second, "itself") // the others show the card
 		}
 		if t.Kind != "refusal" && t.Paper == "" { // these follow the trip's number, so they change nothing else that is drawn
 			relatives := []string{"4514051", "4514021", "4514005", "4514047", "4514045", "4514003", "4514027", "4514017", "4514041", "4514019"}
@@ -405,7 +408,7 @@ func (t *Truth) carried() bool {
 
 // OwedSecond names the second payer when it surely had to pay as well.
 func (t *Truth) OwedSecond() string {
-	if len(t.Covers) < 2 || t.Second == "deny" || t.Second == "silent" {
+	if len(t.Covers) < 2 || t.Second == "deny" || t.Second == "silent" || t.Second == "itself_silent" {
 		return ""
 	}
 	return t.Covers[1].OA

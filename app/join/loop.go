@@ -346,7 +346,7 @@ func (tr *Trip) work() (*parts.CoverageQuestion, bool, error) {
 		tr.wake(t.Now)
 		return &q, false, tr.save()
 	}
-	if err := tr.waitForPlan(); err != nil {
+	if err := joinErr(tr.waitForPlan(), tr.settleOver()); err != nil {
 		return nil, false, err
 	}
 	if tr.Rec.Changed && (tr.Stage == Preparing || tr.Stage == InCore) {

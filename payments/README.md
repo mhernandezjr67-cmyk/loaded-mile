@@ -95,7 +95,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **trips**: the same money for each trip, with round trips split. `trip_id`, `agency_id`, `round_trip_id`, `claim_ids`, `charge_cents`, `payer_paid_cents`, `contractual_cents`, `patient_share_cents`, `denied_cents`, `no_answer_cents`.
 
-**denials**: `denial_id`, `agency_id`, `claim_id`, `trip_ids`, `line_ids`, `payer_id`, `cause`, `codes`, `remarks`, `amount_cents`, `date`, `action`, `why`, `respond_by`. Actions: `correct_claim`, `appeal`, `gather_records`, `bill_facility`, `write_off_review`, `person_review`. Causes: `missing_information`, `records_requested`, `eligibility`, `other_payer_first`, `wrong_payer`, `authorization`, `medical_necessity`, `timely_filing`, `duplicate`, `bundled`, `coding`, `level_of_service`, `closest_facility`, `not_covered`, `benefit_limit`, `balance_billing`, `unrecognized`.
+**denials**: `denial_id`, `agency_id`, `claim_id`, `trip_ids`, `line_ids`, `payer_id`, `cause`, `codes`, `remarks`, `payer_to_bill_first` (the insurance this payer names as the one that comes before it, `NM1*PR` under the claim; `why` says so too), `amount_cents`, `date`, `action`, `why`, `respond_by`. Actions: `correct_claim`, `appeal`, `gather_records`, `bill_facility`, `write_off_review`, `person_review`. Causes: `missing_information`, `records_requested`, `eligibility`, `other_payer_first`, `wrong_payer`, `authorization`, `medical_necessity`, `timely_filing`, `duplicate`, `bundled`, `coding`, `level_of_service`, `closest_facility`, `not_covered`, `benefit_limit`, `balance_billing`, `unrecognized`.
 
 **corrected_claims**: `corrected_claim_id`, `denial_id`, `agency_id`, `claim_id`, `payer_id`, `submission` (`new_claim` or `replacement`), `changes` (`field`, `line_id`, `from`, `to`, `trip_id`, `document_id`; an empty document means the trip record), `claim` (the whole corrected claim), `send_by`, `prepared_on`, `status`. After sending one, update the claim in the input.
 
@@ -121,7 +121,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **totals**: `deposit_cents`, `payment_cents`, `posted_cents`, `held_cents`, `provider_adjustment_cents`, `file_off_by_cents`, `patient_statement_cents`.
 
-**state**: `version`, `postings`, `payments`, `rejected_files`, `shown_approvals`, `actions`, `prepared`. Store it and pass it back unchanged. Postings are only ever added. Each has `posting_id`, `answer_id`, `reverses_answer_id`, `agency_id`, `trip_id`, `claim_id`, `line_id`, `payer_id`, `payer_claim_number`, `claim_ref` (the number the payer answered under, when it is not the `claim_id`), `trace`, `file_name`, `date`, `claim_status`, `paid_code`, `charge_cents`, `paid_cents`, `adjustments` (`group`, `reason`, `amount_cents`), `remarks`, `split`.
+**state**: `version`, `postings`, `payments`, `rejected_files`, `shown_approvals`, `actions`, `prepared`. Store it and pass it back unchanged. Postings are only ever added. Each has `posting_id`, `answer_id`, `reverses_answer_id`, `agency_id`, `trip_id`, `claim_id`, `line_id`, `payer_id`, `payer_claim_number`, `claim_ref` (the number the payer answered under, when it is not the `claim_id`), `trace`, `file_name`, `date`, `claim_status`, `paid_code`, `charge_cents`, `paid_cents`, `adjustments` (`group`, `reason`, `amount_cents`), `remarks`, `payer_to_bill_first`, `split`.
 
 ## How it decides
 

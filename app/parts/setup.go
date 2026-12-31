@@ -136,6 +136,20 @@ func (a *Agency) PayerByOA(id string) *Payer {
 	return nil
 }
 
+// PayerByRemit finds the payer that sent a payment file, by the numbers in it. Nil
+// when they fit nobody, or more than one.
+func (a *Agency) PayerByRemit(ids []string) (p *Payer) {
+	for i := range a.Payers {
+		if slices.ContainsFunc(a.Payers[i].RemitIDs, func(id string) bool { return slices.Contains(ids, id) }) {
+			if p != nil {
+				return nil
+			}
+			p = &a.Payers[i]
+		}
+	}
+	return p
+}
+
 func (a *Agency) Person(name string) *Person {
 	for i := range a.People {
 		if a.People[i].Name == name {

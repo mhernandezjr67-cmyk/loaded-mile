@@ -534,6 +534,9 @@ func (tr *Trip) takeClaim(q sendAsk) (*sendAnswer, error) {
 	if err := t.send("dispatch_claim", "dispatch-"+tr.ID, tr.ID, map[string]string{"claim_id": tr.Claim}); err != nil {
 		return nil, err
 	}
+	if o := tr.Rec.Over; o != nil && cover > 0 {
+		o.Back = true
+	}
 	tr.Rec.Money = true
 	tr.wake(t.Now)
 	return &sendAnswer{Status: "accepted", Ref: tr.Claim}, nil

@@ -790,9 +790,12 @@ func (w *World) eligibility(r *http.Request) (any, error) {
 	if first := t.first(); !t.Said && q.MemberID != t.Covers[0].Number && slices.Contains([]string{oaCommercial, oaUnion, oaAdvantage}, first) {
 		return out, nil // nobody can look up a plan without its card
 	}
-	for _, p := range t.Covers {
+	for i, p := range t.Covers {
 		if p.Ended && t.decided[p.OA] > 0 {
 			continue
+		}
+		if i > 0 && t.Unnamed && q.MemberID != p.Number && !slices.ContainsFunc(q.OtherCards, func(c parts.Card) bool { return c.MemberID == p.Number }) {
+			continue // only the card names it
 		}
 		c := w.cover(t, p)
 		if p.Name != "" && q.LastName == p.Name { // asked with the right name, the payer knows it
