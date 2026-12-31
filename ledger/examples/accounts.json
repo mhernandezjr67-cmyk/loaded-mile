@@ -1,0 +1,15 @@
+{
+  "basis": "accrual",
+  "accounts": {
+    "owed": {"name": "Ambulance Receivables", "customer": "Ambulance billing"},
+    "bank": {"name": "Operating Bank"},
+    "card_payments": {"name": "Card Clearing"},
+    "payer_cash_due": {"name": "Payer Payments in Transit"},
+    "collections": {"name": "Receivables in Collections"},
+    "charges": {"name": "Ambulance Charges"},
+    "contractual": {"name": "Contractual Discounts"},
+    "written_off": {"name": "Write-offs"},
+    "written_off/write_off_patient": {"name": "Charity Care"},
+    "payer_adjustments": {"name": "Interest and Adjustments"}
+  }
+}

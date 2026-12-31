@@ -1,0 +1,8 @@
+{
+  "basis": "cash",
+  "accounts": {
+    "bank": {"name": "Operating Bank"},
+    "card_payments": {"name": "Card Clearing"},
+    "cash_revenue": {"name": "Ambulance Revenue"}
+  }
+}
