@@ -1167,7 +1167,7 @@ func MedicareDeadline(dos Date) Date {
 	if t.Month() == time.February && t.Day() == 29 {
 		last = time.Date(t.Year()+1, time.February, 28, 0, 0, 0, 0, time.UTC)
 	}
-	return nextWorkday(Date(last.Format(dayFormat)), true)
+	return nextWorkday(Date(last.Format(dayFormat)), federalHoliday)
 }
 
 func (x *run) deadline() {
@@ -1196,7 +1196,7 @@ func (x *run) deadline() {
 		if last.After(t.DateOfService.Add(365)) { // whoever answered before, and whenever Medicaid was added
 			last, limit = t.DateOfService.Add(365), "365 days after the trip"
 		}
-		last = nextWorkday(last, false)
+		last = nextWorkday(last, texasHoliday)
 		if outer := t.DateOfService.Add(365); x.a.Address.State != "TX" && x.b.AsOf.After(last) && !x.b.AsOf.After(outer) {
 			last, limit = outer, "365 days after the trip, for an agency outside Texas"
 			x.note(rule, "Texas Medicaid gives an agency outside Texas 365 days. It may not count one near the border as outside, so confirm that it does.", "tx-110-days")

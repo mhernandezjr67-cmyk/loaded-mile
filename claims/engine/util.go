@@ -126,9 +126,36 @@ func federalHoliday(t time.Time) bool {
 	return false
 }
 
-func nextWorkday(d Date, holidays bool) Date {
+// texasHoliday says whether a day moves Texas Medicaid's deadlines. Its manual lists
+// the days of 2026: the holidays on which the state's offices close, and Columbus Day
+// for the mail. A holiday on a weekend is not moved to a weekday.
+func texasHoliday(t time.Time) bool {
+	switch t.Format("01-02") {
+	case "01-01", "06-19", "07-04", "11-11", "12-24", "12-25", "12-26":
+		return true
+	}
+	nth, wd := (t.Day()-1)/7+1, t.Weekday()
+	switch t.Month() {
+	case time.January, time.February:
+		return wd == time.Monday && nth == 3
+	case time.May:
+		return wd == time.Monday && t.Day() > 24
+	case time.September:
+		return wd == time.Monday && nth == 1
+	case time.October:
+		return wd == time.Monday && nth == 2
+	case time.November:
+		if wd == time.Friday { // the day after Thanksgiving
+			return (t.Day()-2)/7+1 == 4 && t.Day() > 22
+		}
+		return wd == time.Thursday && nth == 4
+	}
+	return false
+}
+
+func nextWorkday(d Date, holiday func(time.Time) bool) Date {
 	t := d.Time()
-	for t.Weekday() == time.Saturday || t.Weekday() == time.Sunday || (holidays && federalHoliday(t)) {
+	for t.Weekday() == time.Saturday || t.Weekday() == time.Sunday || holiday(t) {
 		t = t.AddDate(0, 0, 1)
 	}
 	return Date(t.Format(dayFormat))

@@ -211,7 +211,7 @@ var Unverified = []UnverifiedItem{
 	{"U09", "Mileage rounding for any payer other than Medicare. Texas Medicaid says only to bill the actual miles.", "Sends the recorded miles when they have at most one decimal. Holds when they have more."},
 	{"U10", "Where on the 837P to say that the PCS is on file. The regulation requires it but does not name the field.", "Puts it in the claim note, NTE with code CER. Ask the Medicare contractor before going live."},
 	{"U11", "PCS for a patient who lives at home and is under a physician's direct care. The regulation covers facility residents and patients with no direct physician care.", "Asks for the PCS."},
-	{"U12", "State holidays that move the Texas Medicaid deadline.", "Moves the deadline for weekends only, so it may show a day that is slightly early."},
+	{"U12", "Which holidays move the Texas Medicaid deadline after 2026. Its manual lists those of 2026.", "Uses the same holidays in other years: New Year, Martin Luther King Jr. Day, Presidents' Day, Memorial Day, June 19, July 4, Labor Day, Columbus Day, Veterans Day, Thanksgiving and the day after, and December 24 to 26. A holiday on a weekend is not moved."},
 	{"U13", "Order of two plans of the same kind, such as two commercial plans.", "Holds unless payer_order_proof says how the order was confirmed."},
 	{"U14", "The claim filing code for Medicare Advantage and other plans.", "Holds unless claim_filing_code is entered. Medicare uses MB, which CMS requires."},
 	{"U15", "The published meanings of the ambulance condition codes (CRC) and transport reason codes (CR104). CMS lists the allowed values only.", "Uses the meanings printed in public X12 code tables. Confirm them against the licensed guide."},
