@@ -58,11 +58,11 @@ func (h *House) matchAll(p *Payer, c *Filed) []ride {
 }
 
 // credit books money a payer sent (or took back) to the trips it was for.
-func (h *House) credit(ac *account, lines []Paid, sign int64, day string) {
-	for _, r := range ac.rides {
-		k := r.t.TripID + "|" + ac.p.PayerID
+func (h *House) credit(rides []ride, p *Payer, lines []Paid, sign int64, day string) {
+	for _, r := range rides {
+		k := r.t.TripID + "|" + p.PayerID
 		n := total(lines)
-		if len(ac.rides) > 1 {
+		if len(rides) > 1 {
 			n = total(lines[r.from:r.to])
 		}
 		h.Got[k] += sign * n

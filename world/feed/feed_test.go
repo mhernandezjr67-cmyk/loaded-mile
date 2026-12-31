@@ -154,7 +154,7 @@ func TestStatusAnswersAreTrue(t *testing.T) {
 			continue
 		}
 		payer := f.t.Covers[0].Payer.PayerID
-		r, err := o.askStatus(f, f.claimID, payer)
+		r, err := o.askStatus(f, o.payerOf(f.claimID, payer), payer)
 		if err != nil {
 			t.Fatalf("%s: %v", f.t.TripID, err)
 		}

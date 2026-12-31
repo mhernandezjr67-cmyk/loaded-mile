@@ -117,6 +117,9 @@ func (w *World) Given(t *Trip, settled func(kind string) bool, before []Answered
 
 	g["nearest_appropriate"] = t.NearerMiles == 0
 	g["transport_reason"] = "nearest_facility"
+	if t.NearerMiles > 0 { // the patient's own doctor works at the farther one
+		g["transport_reason"] = "preferred_physician"
+	}
 	if t.Kind == Transfer {
 		g["transport_reason"] = "specialized_care"
 	}

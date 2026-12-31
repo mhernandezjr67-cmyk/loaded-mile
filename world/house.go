@@ -58,7 +58,8 @@ type account struct {
 	p        *Payer
 	t        *Trip // the first, when the claim holds several
 	rides    []ride
-	place    int // the payer's true place in line for the trip
+	before   *account // the version this one replaces
+	place    int      // the payer's true place in line for the trip
 	payerNo  string
 	received string
 	trick    string // what this payer will get wrong
@@ -315,7 +316,7 @@ func (h *House) open(p *Payer, c *Filed, rides []ride) *account {
 		ac.tricked = ac.tricked || m.tricked
 	}
 	if old != nil {
-		ac.copies = old.copies + 1
+		ac.copies, ac.before = old.copies+1, old
 	}
 	ac.trick = h.w.trick(t, p)
 	h.accounts[accountKey(c.ClaimID, p)] = ac
@@ -361,7 +362,14 @@ func (h *House) wait(ac *account) {
 }
 
 func (h *House) later(ac *account, r remit) {
-	r.c, r.payerNo = ac.c, ac.payerNo
+	r.c, r.payerNo, r.rides = ac.c, ac.payerNo, ac.rides
+	if old := ac.before; old != nil && ac.c.Frequency == "7" && old.answer != nil && total(old.answer.lines) > 0 { // a replacement takes the first version's place
+		back := *old.answer
+		back.sign, back.status, back.passedTo = -1, "22", nil
+		h.due[ac.p.PayerID] = append(h.due[ac.p.PayerID], back)
+		h.Log["replaced_a_paid_claim"]++
+	}
+	ac.before = nil
 	if r.sign == 0 {
 		r.sign = 1
 	}
@@ -536,7 +544,7 @@ func (h *House) settle(ac *account, what string) {
 					ac.twice = false
 					h.Log["second_payment_recovered"]++
 					h.extra[ac.p.PayerID] = append(h.extra[ac.p.PayerID], plb{"WO", ac.payerNo + "R " + ac.c.ClaimID, cents})
-					h.credit(ac, ac.answer.lines, -1, "")
+					h.credit(ac.rides, ac.p, ac.answer.lines, -1, "")
 				}
 			})
 		})
@@ -621,7 +629,7 @@ func (h *House) pay(p *Payer) {
 		if ac == nil {
 			continue
 		}
-		h.credit(ac, r.lines, r.sign, h.Day)
+		h.credit(r.rides, p, r.lines, r.sign, h.Day)
 		ac.paidOn, ac.trace = h.Day, trace
 		if r.passedTo != nil && r.sign > 0 {
 			h.passOn(ac, r)

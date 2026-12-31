@@ -198,7 +198,6 @@ func (o *office) given(f *file) (*engine.Trip, error) {
 			}
 		}
 		if f.t.NearerMiles > 0 && (f.settled["nearer_hospital"] || f.asked["road miles"]) {
-			t.TransportReason = "preferred_physician" // the nearer one was passed by because the patient's own doctor works at the other
 			t.NearestFacility = &engine.NearerPlace{Name: "The nearer hospital", LoadedMiles: engine.Quantity(f.t.NearerMiles * 100), Basis: "both hospitals' road miles", AnsweredBy: clerk, AnsweredOn: engine.Date(o.day)}
 		}
 		if f.asked["signer"] {
@@ -412,6 +411,65 @@ func (o *office) joined(f, first *file, claimID string) {
 	}
 }
 
+// addRide puts a trip found late on the claim of its day (add-trips). It waits
+// for the payer's own number, which comes with the payment file.
+func (o *office) addRide(f, first *file, weeks int) {
+	number := ""
+	if o.last != nil {
+		for _, p := range o.last.State.Postings {
+			if p.ClaimID == first.claimID && p.PayerID == "TXMEDICAID" {
+				number = p.PayerClaimNo
+			}
+		}
+	}
+	giveUp := func(why string) {
+		f.state = "waiting"
+		o.structural(f, "", "a ride found late cannot join the claim of its day: "+plainReason(why))
+	}
+	if number == "" {
+		if weeks > 12 {
+			giveUp("Texas Medicaid never decided the first claim")
+			return
+		}
+		f.state = "for the claim of its day"
+		o.after(7, func() { o.addRide(f, first, weeks+1) })
+		return
+	}
+	for _, g := range append([]*file{first}, first.day...) {
+		if f.t.Minute <= g.t.Minute { // BUGS.md 61: the lines would be numbered anew, and payments would lose its place
+			giveUp("the late ride came first that day, so the lines already paid would get other numbers")
+			return
+		}
+	}
+	m, err := o.store(first)
+	if err != nil {
+		giveUp(err.Error())
+		return
+	}
+	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, JoinTexasDays: true}
+	for _, g := range append([]*file{first, f}, first.day...) {
+		t, err := o.given(g)
+		if err != nil {
+			giveUp(err.Error())
+			return
+		}
+		b.Trips = append(b.Trips, *t)
+	}
+	o.touch(f.t.TripID, "added_a_late_ride_to_a_claim")
+	res, err := m.run.AddTrips(b, first.claimID, number, "", "Sample Approver")
+	if err != nil {
+		giveUp(err.Error())
+		return
+	}
+	if len(res.Sent) == 0 {
+		giveUp("it was not sent")
+		return
+	}
+	o.joined(f, first, first.claimID)
+	rec := m.run.Store.Claims[first.claimID]
+	o.addMoney(first, moneyLines(rec.Attempts[len(rec.Attempts)-1].Claim))
+}
+
 func (o *office) sent(f *file, r *engine.Result) {
 	c := r.Claim
 	f.state, f.sentOn, f.lastClaim = "sent", o.day, c
@@ -533,6 +591,20 @@ func (o *office) held(f *file, r *engine.Result) {
 				o.shut(f, "entered twice")
 				return
 			}
+		}
+	}
+	// A ride of a day whose claim is already out joins it once Texas Medicaid has decided that claim.
+	if strings.Contains(rules["duplicate"], "add-trips") && f.stage == 0 {
+		for _, g := range o.near(t) {
+			if g.with != nil {
+				g = g.with
+			}
+			if g.claimID != "" && strings.Contains(rules["duplicate"], g.claimID) && o.once("late ride", t.TripID) {
+				o.addRide(f, g, 0)
+			}
+		}
+		if f.state == "sent" || o.done["late ride|"+t.TripID] {
+			return
 		}
 	}
 	if t.NearerMiles > 0 && !f.asked["road miles"] && strings.Contains(rules["origin_destination"], "nearer facility") {

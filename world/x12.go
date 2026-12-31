@@ -368,6 +368,7 @@ type remit struct {
 	payerNo  string
 	passedTo *Payer
 	sign     int64
+	rides    []ride
 }
 
 func (r remit) paid() int64 { return r.sign * total(r.lines) }

@@ -440,11 +440,23 @@ func (o *office) correct(f *file, c *payments.CorrectedClaim) (why string, err e
 		return res.NotSent[0].Reason, nil
 	}
 	f.sentOn = o.day
+	other := ""
+	if n := res.Sent; len(n) > 0 && n[0].SentAs != c.ClaimID { // another payer, so another number
+		other = n[0].SentAs
+		o.byNo[other] = f
+		if f.numbers == nil {
+			f.numbers = map[string]string{}
+		}
+		f.numbers[c.PayerID] = other
+	}
 	if k := o.claim(c.ClaimID); k != nil {
 		cov := append([]payments.Coverage{}, c.Claim.Coverages...)
 		for i := range cov {
 			if cov[i].PayerID == c.PayerID {
 				cov[i].SubmittedOn = o.day
+				if other != "" {
+					cov[i].ClaimNumbers = append(cov[i].ClaimNumbers, other)
+				}
 			}
 		}
 		k.Coverages, k.Lines, k.PickupZip = cov, c.Claim.Lines, c.Claim.PickupZip
