@@ -79,7 +79,7 @@ const up = async u => { for (let i = 0; i < 200; i++) { try { if ((await fetch(u
 
   /* ---- the owner ---- */
   const o = await person(); await o.goto(hub + '/'); await fill(o, 'msalinas'); await o.waitForSelector('.cards'); await shot(o, 'home'); await check(o, 'first page');
-  ok('the owner sees three parts, running', await o.locator('a.card').count() === 3 && await o.locator('.group').count() === 0);
+  await o.waitForSelector('.waits'); const told = await o.locator('.waits').allInnerTexts(); ok('the cards say how much waits', told.length === 2 && told.every(x => /^([\d,]+ waiting|Nothing waiting)$/.test(x)) && told.some(x => /\d/.test(x)), told); ok('the owner sees three parts, running', await o.locator('a.card').count() === 3 && await o.locator('.group').count() === 0);
   await o.goto(mail + '/'); await o.waitForSelector('#tabs button'); const every = await papers(o); ok('someone with every agency sees every paper', every.length > got.length, every);
   await o.goto(hub + '/log?agency_id=' + trip.split('/')[0] + '&trip_id=' + trip.split('/')[1]); await shot(o, 'log'); await check(o, 'log');
   ok('the log says who opened that trip', /K\. Pham/.test(await o.innerText('tbody')) && /Opened the trip/.test(await o.innerText('tbody')), await o.innerText('tbody'));

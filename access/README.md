@@ -79,6 +79,21 @@ The gate reads [gate/parts.json](gate/parts.json): every address of every part, 
 | `crew` | No. Crews sign in with a PIN on a phone that may have no signal. With `-access`, someone removed here is out there within a minute | The dispatcher's page at `/desk` could accept the pass |
 | `charting` | No. Tablets must work with no network, so crews keep their PIN | Ask `POST /v1/may` when a crew signs in, so that someone removed here is out there too. Send `POST /v1/seen` when a chart is opened |
 
+### What waits, on the first page
+
+The first page shows on each card how much waits there for this person. `waits` in [gate/parts.json](gate/parts.json) says how to count it:
+
+```json
+"knows": "/v1/me", "waits": [{"get": "/v1/agencies/{agency_id}/work", "count": ["work[]"]}]
+```
+
+- `get` has to be an address on the part's own list. With `{agency_id}` it is asked once for each agency.
+- `count` says where the numbers are: `work[]` is how long a list is, `total.items` is a number. Several are added up.
+- `knows` is an address that answers `{"agencies": [{"agency_id": "BAY"}]}`. Then only those are asked about.
+- Only agencies of the person's own jobs count, never those of an emergency. Only the number is used, so nothing is written in the log.
+- **A part that does not answer, or answers oddly, shows no number.** It never shows a guess, or a zero that might be wrong.
+- A number can be 20 seconds old. Above 300 agencies, a part that has to be asked one by one shows none.
+
 **Until a part accepts the pass, someone on the same computer can still go around the gate** to that part's own port.
 
 To accept the pass in Go, copy the folder `pass` (it uses only Go's own library) and wrap the part's handler:

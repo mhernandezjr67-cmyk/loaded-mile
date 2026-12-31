@@ -4,6 +4,7 @@
     "text": "The biller's inbox, trips and questions.",
     "opens": "trips.look",
     "names": "X-User-Id",
+    "waits": [{"get": "/api/inbox?owner=me", "count": ["total.items"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -78,6 +79,7 @@
     "group": "Every day", "name": "Mailroom",
     "text": "Incoming mail and faxes. Each person sees the papers of their own agencies.",
     "opens": "mail.look",
+    "waits": [{"get": "/api/documents?status=review", "count": ["documents[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /healthz", "act": "open"},
@@ -176,6 +178,7 @@
     "group": "Letters, audits and privacy", "name": "Outside connections",
     "text": "Bank files, letters and faxes, and what they need from a person.",
     "opens": "mail.look",
+    "knows": "/agencies", "waits": [{"get": "/questions?agency_id={agency_id}", "count": ["questions[]"]}, {"get": "/questions", "count": ["questions[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -239,6 +242,7 @@
     "group": "Every day", "name": "Held claims",
     "text": "What each held claim needs from a person, and what the answer frees.",
     "opens": "trips.look",
+    "waits": [{"get": "/api/questions", "count": ["total"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /{file}", "act": "open"},
@@ -258,6 +262,7 @@
     "group": "Letters, audits and privacy", "name": "Audits",
     "text": "Government and plan audits, their due days and appeals.",
     "opens": "bills.look",
+    "waits": [{"get": "/v1/due", "count": ["due[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /healthz", "act": "open"},
@@ -279,6 +284,7 @@
     "group": "Money", "name": "Collections",
     "text": "Patient debts placed with a collection agency, and what comes back.",
     "opens": "bills.look",
+    "knows": "/v1/agencies", "waits": [{"get": "/v1/questions?agency_id={agency_id}", "count": ["questions[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -307,6 +313,7 @@
     "group": "Letters, audits and privacy", "name": "Records",
     "text": "The papers behind each letter, and records sent out.",
     "opens": "mail.look",
+    "knows": "/agencies", "waits": [{"get": "/packets?agency_id={agency_id}&status=waiting", "count": ["packets[]"]}, {"get": "/requests?agency_id={agency_id}", "count": ["requests[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -361,6 +368,7 @@
     "group": "Every day", "name": "Daily rounds",
     "text": "What the program found on its own that needs a person.",
     "opens": "bills.look",
+    "waits": [{"get": "/v1/findings", "count": ["findings[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "look", "need": "bills.look", "agency": "pass", "say": "Findings page"},
       {"on": "GET /v1/findings", "act": "look", "need": "bills.look", "agency": "pass", "shows": ["findings[]"], "say": "Findings list"},
@@ -438,6 +446,7 @@
     "group": "Trips", "name": "Quality review",
     "text": "Charts reviewed by the medical director's team.",
     "opens": "trips.look",
+    "knows": "/api/me", "waits": [{"get": "/api/agencies/{agency_id}/reviews?status=waiting", "count": ["counts.waiting"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -479,6 +488,7 @@
     "group": "Agencies", "name": "State reporting",
     "text": "The agency's record and its runs, sent to the state.",
     "opens": "trips.look",
+    "knows": "/api/agencies", "waits": [{"get": "/api/agencies/{agency_id}/missing", "count": ["runs[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -514,6 +524,7 @@
   },
   "privacy": {
     "group": "Letters, audits and privacy", "name": "Privacy", "text": "Patients' requests, who got which record, how long papers are kept, and breaches.", "opens": "mail.look",
+    "knows": "/v1/me", "waits": [{"get": "/v1/agencies/{agency_id}/work", "count": ["work[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /app.js", "act": "open"},
@@ -622,6 +633,7 @@
   },
   "drugs": {
     "group": "Agencies", "name": "Controlled drugs", "text": "Every vial from the day it came to the day it was used or destroyed.", "opens": "trips.look",
+    "knows": "/v1/agencies", "waits": [{"get": "/v1/questions?agency_id={agency_id}", "count": ["questions[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -643,6 +655,7 @@
   },
   "fleet": {
     "group": "Agencies", "name": "Vehicles and supplies", "text": "Service, faults and papers of every vehicle, and supplies by lot.", "opens": "dispatch.look",
+    "knows": "/api/agencies", "waits": [{"get": "/api/agencies/{agency_id}/today", "count": ["faults[]", "services[]", "papers[]"]}],
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},

@@ -33,9 +33,9 @@
 <p>Each code signs you in once, if you ever lose your phone. <b>This is the only time they are shown.</b> Print them, or keep them in a password manager. Not on your phone.</p>
 <ul class="spares box">{{range .Spares}}<li>{{.}}</li>{{end}}</ul><p class="noprint"><a class="btn go" href="/">I saved them</a></p>{{template "end" .}}{{end}}
 
-{{define "home"}}{{template "top" .}}
+{{define "home"}}{{template "top" .}}<script src="/static/waiting.js" type="module"></script>
 {{range .Who.Emergencies}}<p class="err">Emergency access to {{index $.Agencies .AgencyID}} is open until {{when $ .EndsAt}}. Everything you open there is written down and looked at.</p>{{end}}
-{{if .Cards}}{{range .Cards}}{{if .Group}}<h2 class="group">{{.Group}}</h2>{{end}}<div class="cards">{{range .Cards}}{{if .Up}}<a class="card" href="{{.At}}"><b>{{.Name}}</b><span>{{.Text}}</span></a>{{else}}<div class="card off"><b>{{.Name}}</b><span>{{.Text}}</span><span class="st bad">Not running now</span></div>{{end}}{{end}}</div>{{end}}{{else}}<p class="info">No part of the program is connected that your job includes.</p>{{end}}
+{{if .Cards}}{{range .Cards}}{{if .Group}}<h2 class="group">{{.Group}}</h2>{{end}}<div class="cards">{{range .Cards}}{{if .Up}}<a class="card" href="{{.At}}" data-part="{{.ID}}"><b>{{.Name}}</b><span>{{.Text}}</span></a>{{else}}<div class="card off"><b>{{.Name}}</b><span>{{.Text}}</span><span class="st bad">Not running now</span></div>{{end}}{{end}}</div>{{end}}{{else}}<p class="info">No part of the program is connected that your job includes.</p>{{end}}
 <section class="box"><h2>Your jobs</h2><ul>{{range .Who.Grants}}<li>{{jobName .Role}}, {{agencyName $ .AgencyID}}</li>{{end}}</ul></section>{{template "end" .}}{{end}}
 
 {{define "account"}}{{template "top" .}}<p>{{.Who.Name}}, {{.Who.Email}}</p><div class="two">

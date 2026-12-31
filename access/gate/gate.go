@@ -43,6 +43,8 @@ type Part struct {
 	Keys       bool              `json:"keys"`       // it wants each person's own key
 	Home       string            `json:"home"`
 	Routes     []*Route          `json:"routes"`
+	Waits      []*Wait           `json:"waits"`  // how to count what waits for a person
+	Knows      string            `json:"knows"`  // where the part lists the agencies it knows, as {"agencies": [{"agency_id"}]}
 	Closed     map[string]string `json:"closed"` // routes that exist and stay shut, and why
 }
 
@@ -107,6 +109,11 @@ func Parts() (map[string]*Part, error) {
 				if m != "" && !known[m] {
 					return nil, fmt.Errorf("%s %s: nobody has %q", id, r.On, m)
 				}
+			}
+		}
+		for _, w := range p.Waits {
+			if err := w.check(p); err != nil {
+				return nil, err
 			}
 		}
 	}

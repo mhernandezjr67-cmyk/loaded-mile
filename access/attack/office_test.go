@@ -201,7 +201,7 @@ func (o *office) pretend(id string) http.Handler {
 	})
 	switch id {
 	case "workspace":
-		m.HandleFunc("GET /api/inbox", js(map[string]any{"rows": []any{row("BAY", "T1"), row("BAY", "T2")}}))
+		m.HandleFunc("GET /api/inbox", js(map[string]any{"total": map[string]int{"items": 2}, "rows": []any{row("BAY", "T1"), row("BAY", "T2")}}))
 		m.HandleFunc("GET /api/items/{id}", js(row("BAY", "T1")))
 		m.HandleFunc("GET /api/trips/{a}/{t}", func(w http.ResponseWriter, r *http.Request) { js(row(r.PathValue("a"), r.PathValue("t")))(w, r) })
 		m.HandleFunc("POST /api/changes", js(map[string]any{"changed": []any{row("BAY", "T1")}}))

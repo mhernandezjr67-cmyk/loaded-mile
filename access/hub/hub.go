@@ -46,6 +46,7 @@ type Hub struct {
 	mu     sync.Mutex
 	up     map[string]bool
 	asked  time.Time
+	counts map[string]*counted // by session
 }
 
 type navItem struct {
@@ -55,8 +56,8 @@ type navItem struct {
 }
 
 type card struct {
-	Name, Text, At string
-	Up             bool
+	ID, Name, Text, At string
+	Up                 bool
 }
 
 // few parts need no headings.
@@ -373,6 +374,7 @@ func (h *Hub) Handler() (http.Handler, error) {
 	m.HandleFunc("GET /letters", h.letters)
 
 	m.HandleFunc("GET /{$}", h.in("", "First page", h.home))
+	m.HandleFunc("GET /waiting", h.in("", "What waits", h.waiting))
 	m.HandleFunc("GET /go", h.in("", "Open a part", h.goTo))
 	m.HandleFunc("GET /account", h.in("", "My sign-in", h.account))
 	m.HandleFunc("POST /account", h.in("", "My sign-in", h.changeAccount))
@@ -534,7 +536,7 @@ func (h *Hub) home(w http.ResponseWriter, r *http.Request, v *view) {
 		x := cards{Group: name}
 		for _, g := range list {
 			if group == "" || g.Part.Group == group {
-				x.Cards = append(x.Cards, card{g.Part.Name, g.Part.Text, g.Site + g.Part.Home + map[bool]string{true: "/"}[g.Part.Home == ""], up[g.Part.ID]})
+				x.Cards = append(x.Cards, card{g.Part.ID, g.Part.Name, g.Part.Text, g.Site + g.Part.Home + map[bool]string{true: "/"}[g.Part.Home == ""], up[g.Part.ID]})
 			}
 		}
 		if len(x.Cards) > 0 {
