@@ -37,7 +37,7 @@ type checkClerk struct {
 	no  moveList
 }
 
-func (j *joined) hireClerk(ctx context.Context, repo, dir, dsn, setup string) (*checkClerk, error) {
+func (j *joined) hireClerk(ctx context.Context, repo, dir, dsn, setup string, port int) (*checkClerk, error) {
 	work := filepath.Join(dir, "paperpay")
 	if err := os.MkdirAll(filepath.Join(work, "data"), 0o700); err != nil {
 		return nil, err
@@ -45,10 +45,6 @@ func (j *joined) hireClerk(ctx context.Context, repo, dir, dsn, setup string) (*
 	bin := filepath.Join(work, "paperpay")
 	if out, err := command(filepath.Join(repo, "paperpay"), nil, "go", "build", "-o", bin, "."); err != nil {
 		return nil, fmt.Errorf("the paperpay part does not build: %s", lastLines(out, 3))
-	}
-	port, err := spareRun(1)
-	if err != nil {
-		return nil, err
 	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	end, err := launch(ctx, "paperpay", work, addr, []string{"APP_DATABASE_URL=" + dsn + "?sslmode=disable", "APP_SETUP=" + setup, "DATA_DIR=" + filepath.Join(work, "data")}, bin, "serve", "-addr", addr)
@@ -107,10 +103,6 @@ func (c *checkClerk) call(method, path string, in, out any) error {
 		json.Unmarshal(raw, &x)
 		return &said{p.StatusCode, strings.TrimSpace(x.Message + " " + strings.Join(x.Problems, " "))}
 	}
-	if raw2, ok := out.(*[]byte); ok {
-		*raw2 = raw
-		return nil
-	}
 	if out == nil {
 		return nil
 	}
@@ -119,8 +111,8 @@ func (c *checkClerk) call(method, path string, in, out any) error {
 
 var plainWords = map[string]string{"CO-45": "contract", "PR-1": "deductible", "PR-2": "coinsurance", "PR-3": "copay", "OA-23": "other_insurance", "CO-96": "not_covered", "CO-197": "no_approval", "CO-50": "not_needed", "CO-29": "too_late", "CO-27": "no_cover_that_day", "CO-109": "not_theirs", "CO-18": "twice", "CO-16": "facts_missing"}
 
-// notice types one paper and gives back the payment file made of it.
-func (c *checkClerk) notice(id string, p *world.Payer, n *world.PaperNotice) ([]byte, error) {
+// notice types one paper. The program fetches the payment file made of it.
+func (c *checkClerk) notice(id string, p *world.Payer, n *world.PaperNotice) error {
 	s, trips := c.j.r.Checks, []world.M{}
 	for _, t := range n.Trips {
 		lines := []world.M{}
@@ -145,7 +137,7 @@ func (c *checkClerk) notice(id string, p *world.Payer, n *world.PaperNotice) ([]
 	others := []world.M{}
 	for _, o := range n.Others {
 		if o.Code != "WO" {
-			return nil, &said{0, "the notice speaks of " + o.Code + ", which no field is for"}
+			return &said{0, "the notice speaks of " + o.Code + ", which no field is for"}
 		}
 		_, claim, _ := strings.Cut(o.Ref, " ")
 		kind, cents := "kept_back", o.Cents
@@ -164,7 +156,7 @@ func (c *checkClerk) notice(id string, p *world.Payer, n *world.PaperNotice) ([]
 		Problems []string       `json:"problems"`
 	}
 	if err := c.call("POST", "/v1/notices", world.M{"by": "Bea Biller", "notice": head}, &got); err != nil {
-		return nil, err
+		return err
 	}
 	at := "/v1/notices/" + fmt.Sprint(got.Notice["notice_id"])
 	for try := 0; ; try++ {
@@ -174,7 +166,7 @@ func (c *checkClerk) notice(id string, p *world.Payer, n *world.PaperNotice) ([]
 		}
 		full["notice_id"], full["version"], full["trips"], full["others"] = got.Notice["notice_id"], got.Notice["version"], trips, others
 		if err := c.call("PUT", at, full, &got); err != nil {
-			return nil, err
+			return err
 		}
 		err := c.call("POST", at+"/finish", world.M{"by": "Bea Biller", "version": got.Notice["version"]}, &got)
 		var no *said
@@ -189,13 +181,11 @@ func (c *checkClerk) notice(id string, p *world.Payer, n *world.PaperNotice) ([]
 		}
 		if err != nil {
 			c.call("POST", at+"/cancel", world.M{"by": "Bea Biller", "version": got.Notice["version"]}, nil)
-			return nil, err
+			return err
 		}
 		break
 	}
-	var raw []byte
-	err := c.call("GET", "/v1/files/"+fmt.Sprint(got.Notice["file_name"]), nil, &raw)
-	return raw, err
+	return nil
 }
 
 // mail is a check with its notice on the way to the office, instead of a file.
@@ -214,17 +204,16 @@ func (c *checkClerk) mail(id string, f world.File) bool {
 	s.Cents += n.Cents
 	day := world.AddDays(max(n.Day, f.Day), world.Roll(j.w.Seed, "notice by mail", f.Name).Between(1, 5))
 	j.papers = append(j.papers, jobs{day, func() error {
-		body, err := c.notice(id, p, n)
+		err := c.notice(id, p, n)
 		var no *said
 		if errors.As(err, &no) {
 			c.no.add(plainReason(no.words), id+" "+f.Name)
-			body = []byte(f.Body)
-		} else if err != nil {
-			return err
-		} else {
+			return put(filepath.Join(j.clear, "outbound", f.Name), []byte(f.Body))
+		}
+		if err == nil {
 			s.Files++
 		}
-		return put(filepath.Join(j.clear, "outbound", f.Name), body)
+		return err
 	}})
 	return true
 }

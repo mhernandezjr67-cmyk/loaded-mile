@@ -1037,9 +1037,13 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 	if err != nil {
 		return nil, err
 	}
+	typing, err := spareRun(1) // where paperpay will be
+	if err != nil {
+		return nil, err
+	}
 	setup, config, clock := filepath.Join(dir, "setup.json"), filepath.Join(dir, "program.json"), filepath.Join(dir, "clock")
 	err = errors.Join(put(setup, set), put(config, world.M{"addr": fmt.Sprintf("127.0.0.1:%d", base), "database_url": dsn + "?sslmode=disable", "data_dir": filepath.Join(dir, "data"), "setup_file": setup, "clock_file": clock, "no_screen": true,
-		"outside": world.M{"outside": "http://" + payers, "host": "127.0.0.1", "port": house, "user": "loadedmile", "host_key": clearing.HostKey, "mail_dir": j.mailbox, "exclusion_lists_dir": filepath.Join(dir, "lists")}}))
+		"outside": world.M{"outside": "http://" + payers, "host": "127.0.0.1", "port": house, "user": "loadedmile", "host_key": clearing.HostKey, "mail_dir": j.mailbox, "paperpay": fmt.Sprintf("http://127.0.0.1:%d", typing), "exclusion_lists_dir": filepath.Join(dir, "lists")}}))
 	if err != nil {
 		return nil, err
 	}
@@ -1111,7 +1115,7 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		return nil, err
 	}
 	defer j.books.db.Close()
-	if j.clerk, err = j.hireClerk(ctx, repo, dir, dsn, setup); err != nil {
+	if j.clerk, err = j.hireClerk(ctx, repo, dir, dsn, setup, typing); err != nil {
 		return nil, err
 	}
 	defer j.clerk.quit()
