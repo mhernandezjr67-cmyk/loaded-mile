@@ -15,6 +15,7 @@ import (
 // Dispatch talks to the dispatch part through its JSON interface only.
 type Dispatch struct {
 	URL  string
+	Key  string // LM_DISPATCH_KEY, once dispatch stands behind the shared sign-in
 	HTTP *http.Client
 }
 
@@ -47,6 +48,9 @@ func (d *Dispatch) call(ctx context.Context, method, path, user string, in, out 
 	if user != "" {
 		r.Header.Set("X-User-Id", user)
 	}
+	if d.Key != "" {
+		r.SetBasicAuth("crew", d.Key)
+	}
 	res, err := d.HTTP.Do(r)
 	if err != nil {
 		return fmt.Errorf("dispatch cannot be reached: %w", err)
@@ -58,6 +62,9 @@ func (d *Dispatch) call(ctx context.Context, method, path, user string, in, out 
 	}
 	if res.StatusCode >= 500 {
 		return fmt.Errorf("dispatch has a problem: status %d", res.StatusCode)
+	}
+	if res.StatusCode == 401 { // a wrong or missing LM_DISPATCH_KEY says nothing about the trip
+		return errors.New("dispatch does not let this program in; LM_DISPATCH_KEY must be the same in both")
 	}
 	if res.StatusCode >= 400 {
 		var e struct{ Error Refused }

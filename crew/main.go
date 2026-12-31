@@ -57,7 +57,7 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	s, err := server.New(ctx, db, &server.Dispatch{URL: strings.TrimRight(*dispatch, "/")})
+	s, err := server.New(ctx, db, &server.Dispatch{URL: strings.TrimRight(*dispatch, "/"), Key: os.Getenv("LM_DISPATCH_KEY")})
 	if err != nil {
 		return err
 	}

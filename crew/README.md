@@ -22,6 +22,7 @@ Needs Go 1.26 or later and PostgreSQL 16 or later. Start `dispatch` with its sam
 | `DATABASE_URL` | PostgreSQL |
 | `-addr` | Where to listen, `127.0.0.1:8095` |
 | `-dispatch` | Address of `dispatch`, `http://127.0.0.1:8090` |
+| `LM_DISPATCH_KEY` | The same long random text `dispatch` has, once `dispatch` stands behind the shared sign-in |
 | `-charting` | Address of `charting`. Without it, no chart button |
 | `-every` | How often to ask dispatch for news, `4s` |
 | `-tls-cert`, `-tls-key` | HTTPS. **Real phones need it**: without HTTPS a browser gives no location, no camera and no offline copy |
@@ -187,7 +188,7 @@ The body is a JPEG, up to 8 MB. The phone makes it smaller first, which also dro
     cd sim && go build -o sim . && DATABASE_URL=<empty database> node phones.mjs 30 1 report.json
     cd test && SIM=../sim/sim DATABASE_URL=<empty database> node e2e.mjs
 
-- **Go tests:** 18, on a real PostgreSQL.
+- **Go tests:** 19, on a real PostgreSQL.
 - **30 days:** `sim/` runs the real dispatch part and this server on a made-up clock. Every crew member has a phone running the real `web/phone.js`. RESULTS_HERE
 - **Every screen in a browser:** 108 checks at 390 by 844 and 320 by 568, light and dark, in Chromium. The same test runs in WebKit, Safari's engine, without the restart with no signal.
 

@@ -23,6 +23,7 @@ type fake struct {
 	mu      sync.Mutex
 	away    bool // no answer at all
 	mute    bool // does the work, but the answer is lost
+	key     string
 	status  map[string]string
 	shift   map[string]string
 	kind    map[string]string
@@ -37,6 +38,11 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	if f.away {
 		w.WriteHeader(502)
+		return
+	}
+	if _, k, _ := r.BasicAuth(); f.key != k {
+		w.WriteHeader(401)
+		w.Write([]byte(`{"error":{"code":"no_pass","message":"Sign in."}}`))
 		return
 	}
 	no := func(status int, code string) {
@@ -292,6 +298,18 @@ func TestDispatchIsAwayAndThisServerRestarts(t *testing.T) {
 	r.f.away = false
 	r.tick()
 	r.want("sent later", len(r.f.log), 1)
+}
+
+func TestAWrongKeyForDispatchLosesNothing(t *testing.T) {
+	r := start(t)
+	a := r.signIn("C1-A")
+	r.f.key = "changed"
+	r.sync(a, r.press("T1", "enroute"))
+	r.tick()
+	r.want("the step waits", r.count(`crew.steps WHERE state='taken'`), 1)
+	r.d.Key = "changed"
+	r.tick()
+	r.want("and goes once the key is right", r.count(`crew.steps WHERE state='sent'`), 1)
 }
 
 func TestAStepOutOfPlaceWaitsAndADispatcherIsTold(t *testing.T) {
