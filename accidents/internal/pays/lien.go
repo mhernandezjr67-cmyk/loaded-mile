@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // LienView says whether a lien for an ambulance is possible, for how much, and why not.
@@ -24,7 +25,8 @@ func County(s string) string {
 		l = l[:n-1]
 	}
 	for i, w := range l {
-		l[i] = strings.ToUpper(w[:1]) + w[1:]
+		_, n := utf8.DecodeRuneInString(w)
+		l[i] = strings.ToUpper(w[:n]) + w[n:]
 	}
 	return strings.Join(l, " ")
 }

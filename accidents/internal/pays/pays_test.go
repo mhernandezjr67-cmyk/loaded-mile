@@ -12,6 +12,9 @@ func trip(health string, bills ...Bill) *Trip {
 
 var crash = Accident{Happened: "yes", Date: "2026-03-10", Kind: "vehicle", AtWork: "no", Auto: Cover{Has: "no"}, Fault: "other", Liable: Cover{Has: "yes", Name: "Other Auto"}}
 
+// poor has Medicaid as well.
+func poor(t *Trip) *Trip { t.Health.Medicaid = true; return t }
+
 func with(f func(*Accident)) *Accident { a := crash; f(&a); return &a }
 
 func TestDecide(t *testing.T) {
@@ -61,6 +64,11 @@ func TestDecide(t *testing.T) {
 		{"Medicaid, agreed and silent", with(func(a *Accident) { a.Liable.Accepted = true }), trip("medicaid", Bill{Kind: "liability", Status: "sent", On: "2026-03-20"}), Case{}, "2026-07-09", "health", "health", "patient", ""},
 		{"Medicaid paid", &crash, trip("medicaid", Bill{Kind: "health", Status: "paid", On: "2026-03-20"}), Case{}, "2026-07-09", "done", "", "patient", ""},
 		{"Medicaid too late", &crash, trip("medicaid"), Case{}, "2026-06-14", "person", "", "patient", ""},
+		{"Medicare and Medicaid, paid", &crash, trip("medicare_and_medicaid", Bill{Kind: "health", Status: "paid", On: "2026-07-20"}), Case{}, "2026-08-09", "done", "", "patient", ""},
+		{"Medicare and Medicaid, refused", with(func(a *Accident) { a.Fault = "nobody" }), trip("medicare_and_medicaid", Bill{Kind: "health", Status: "denied", On: "2026-07-20"}), Case{}, "2026-08-09", "person", "", "patient", ""},
+		{"Medicare and Medicaid, the wait for the other side", &crash, trip("medicare_and_medicaid", Bill{Kind: "liability", Status: "sent", On: "2026-03-20"}), Case{Choice: "keep_claim"}, "2026-12-18", "liability", "", "patient", ""},
+		{"a plan and Medicaid, paid", &crash, poor(trip("medicare_advantage", Bill{Kind: "health", Status: "paid", On: "2026-07-20"})), Case{}, "2026-08-09", "done", "", "patient", ""},
+		{"a plan and Medicaid, the patient has a bill", &crash, poor(trip("commercial", Bill{Kind: "health", Status: "paid", On: "2026-07-20"}, Bill{Kind: "patient", Status: "sent", On: "2026-08-01"})), Case{}, "2026-08-09", "person", "", "patient", ""},
 		{"health plan", &crash, trip("commercial"), Case{}, "2026-03-12", "health", "health", "liability", ""},
 		{"health plan paid its part", &crash, trip("commercial", Bill{Kind: "health", Status: "paid", On: "2026-03-20"}), Case{}, "2026-05-12", "patient", "patient", "liability", ""},
 		{"no insurance, somebody at fault", &crash, trip("none"), Case{}, "2026-03-12", "liability", "liability", "", ""},
@@ -166,8 +174,8 @@ func TestScreen(t *testing.T) {
 }
 
 func TestCounty(t *testing.T) {
-	for in, want := range map[string]string{"Bell County": "Bell", " el paso ": "El Paso", "FORT BEND COUNTY": "Fort Bend", "County": "County", "": "", "Deaf  Smith": "Deaf Smith", "ñ": "ñ"} {
-		if got := County(in); got != want && in != "ñ" {
+	for in, want := range map[string]string{"Bell County": "Bell", " el paso ": "El Paso", "FORT BEND COUNTY": "Fort Bend", "County": "County", "": "", "Deaf  Smith": "Deaf Smith", "ñ": "Ñ", "élan county": "Élan"} {
+		if got := County(in); got != want {
 			t.Errorf("%q becomes %q", in, got)
 		}
 	}
@@ -195,7 +203,7 @@ func TestNever(t *testing.T) {
 				for _, comp := range covers[:3] {
 					for _, auto := range covers {
 						for _, lia := range []Cover{{}, {Has: "yes", Name: "L"}, {Has: "yes", Name: "L", Accepted: true}, {Has: "no"}} {
-							for _, health := range HealthKinds {
+							for _, health := range append([]string{"medicare_advantage+", "commercial+"}, HealthKinds...) {
 								for bi, group := range [][][]Bill{bills("workers_comp"), bills("auto_no_fault")[:4], bills("liability")[:4], bills("health")[:4], bills("patient")[:2]} {
 									for _, b := range group {
 										if bi > 0 && b == nil {
@@ -204,7 +212,8 @@ func TestNever(t *testing.T) {
 										for _, today := range []string{"2026-03-12", "2026-07-20", "2027-02-20", "2028-06-01"} {
 											for _, c := range []Case{{AskedOn: "2026-03-11"}, {AskedOn: "2026-03-11", Unanswered: true, Choice: "medicare"}} {
 												a := &Accident{Happened: "yes", Date: "2026-03-10", Kind: kind, AtWork: work, Fault: fault, Comp: comp, Auto: auto, Liable: lia, Place: "street"}
-												tr := trip(health, b...)
+												tr := trip(strings.TrimSuffix(health, "+"), b...)
+												tr.Health.Medicaid = strings.HasSuffix(health, "+")
 												p := Decide(a, tr, &c, today)
 												n++
 												bad := func(why string) {
@@ -228,7 +237,7 @@ func TestNever(t *testing.T) {
 												switch {
 												case p.Say == "" || !slices.Contains(States, p.State):
 													bad("no words or no state")
-												case kinds["patient"] && health == "medicaid":
+												case kinds["patient"] && (strings.Contains(health, "medicaid") || tr.Health.Medicaid):
 													bad("a Medicaid patient gets a bill")
 												case kinds["patient"] && atWork:
 													bad("an injured worker gets a bill")
@@ -240,7 +249,7 @@ func TestNever(t *testing.T) {
 													bad("waits without end")
 												case (p.State == "comp" || p.State == "no_fault") && len(p.Next) == 0 && len(p.Clock) == 0:
 													bad("waits without a day to look again")
-												case p.State == "choice" && !strings.Contains(health, "medicare"), p.State == "choice" && health == "medicare_advantage":
+												case p.State == "choice" && !strings.Contains(health, "medicare"), p.State == "choice" && strings.HasPrefix(health, "medicare_advantage"):
 													bad("a choice only Medicare gives")
 												case health == "none" && kinds["health"]:
 													bad("a bill to insurance the patient does not have")

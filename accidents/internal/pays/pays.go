@@ -35,6 +35,7 @@ var (
 	MedicareWC  = Law{"42 CFR 411.45", "https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-411/subpart-C"}
 	MedicareOr  = Law{"Medicare Secondary Payer Manual, chapter 2, 40.2", "https://www.cms.gov/files/document/r12436msp.pdf"}
 	MedicareOne = Law{"42 CFR 424.44", "https://www.law.cornell.edu/cfr/text/42/424.44"}
+	MedicareQMB = Law{"Social Security Act 1902(n)(3)(B)", "https://www.cms.gov/files/document/mln7936176-prohibition-billing-qualified-medicare-beneficiaries.pdf"}
 	MedicaidTPL = Law{"1 Texas Administrative Code 354.2322", "https://regulations.justia.com/states/texas/title-1/part-15/chapter-354/subchapter-j/division-3/section-354-2322"}
 	Medicaid95  = Law{"1 Texas Administrative Code 354.1003", "https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1003"}
 	PatientBill = Law{"Texas Civil Practice and Remedies Code 146.002", "https://texas.public.law/statutes/tex._civ._practice_and_remedies_code_section_146.002"}
@@ -69,8 +70,9 @@ type Bill struct {
 type Health struct {
 	Kind       string `json:"kind"` // one of HealthKinds
 	Name       string `json:"name"`
-	Assigned   bool   `json:"assigned"`    // the patient signed the benefits over to the ambulance
-	FilingDays int    `json:"filing_days"` // the plan's own limit; 0 is the usual one
+	Assigned   bool   `json:"assigned"`           // the patient signed the benefits over to the ambulance
+	FilingDays int    `json:"filing_days"`        // the plan's own limit; 0 is the usual one
+	Medicaid   bool   `json:"medicaid,omitempty"` // the patient has Medicaid as well
 }
 
 // Trip is one ride.
@@ -238,6 +240,13 @@ func (t *Trip) bill(kind string) *Bill {
 
 func (h Health) medicare() bool {
 	return h.Kind == "medicare" || h.Kind == "medicare_and_medicaid"
+}
+
+// Protected says that the patient has Medicaid, alone or beside something else, and never gets a bill.
+// Most people with Medicare and Medicaid may not be billed for Medicare's deductible and coinsurance
+// either. A few may, and nothing here says which, so nobody is.
+func (h Health) Protected() bool {
+	return h.Kind == "medicaid" || h.Kind == "medicare_and_medicaid" || h.Medicaid
 }
 
 // plan says that a private or federal health plan pays the ambulance itself.
@@ -664,7 +673,9 @@ func (p *Plan) liability(a *Accident, t *Trip, c *Case, today, say string) *Plan
 	if own := t.bill("health"); t.Health.medicare() && (own == nil || own.Status != "denied") {
 		p.hold("patient", "", "A Medicare patient may not get this bill while we have a claim against the other side.", MedicareOr)
 	}
-	if t.Health.Kind != "medicaid" {
+	if t.Health.Protected() {
+		p.hold("patient", "", "A patient with Medicaid may not be billed.", protects(t.Health))
+	} else {
 		by := PatientBillBy(t.ServiceDate)
 		if t.bill("patient") == nil && !slices.ContainsFunc(p.Hold, func(h Hold) bool { return h.Kind == "patient" }) {
 			p.Clock = append(p.Clock, Due{"Last day to send the patient a bill", by, PatientBill})
@@ -690,6 +701,14 @@ func (p *Plan) liability(a *Accident, t *Trip, c *Case, today, say string) *Plan
 	return p.is("liability", "%s", strings.ToUpper(say[:1])+say[1:])
 }
 
+// protects is the law that keeps this patient from getting a bill.
+func protects(h Health) Law {
+	if h.medicare() || h.Kind == "medicare_advantage" {
+		return MedicareQMB
+	}
+	return MedicaidTPL
+}
+
 // patientsLawyer names who gets the patient's bill: since September 2025 a patient's lawyer may get it instead.
 func patientsLawyer(a *Accident, t *Trip) string {
 	if a.Attorney.Has == "yes" && t.ServiceDate >= "2025-09-01" {
@@ -700,8 +719,22 @@ func patientsLawyer(a *Accident, t *Trip) string {
 
 // patient is the end of the line.
 func (p *Plan) patient(a *Accident, t *Trip, today, say string) *Plan {
-	if t.Health.Kind == "medicaid" {
-		return p.is("person", "%s", strings.ReplaceAll(say, "so the patient owes", "and a Medicaid patient may not be billed"))
+	if t.Health.Protected() {
+		p.hold("patient", "", "A patient with Medicaid may not be billed.", protects(t.Health))
+		p.law(protects(t.Health))
+		if t.bill("patient") != nil {
+			return p.is("person", "The patient has Medicaid and got a bill. Take that bill back, and give back what the patient paid on it.")
+		}
+		if own := t.bill("health"); own != nil && own.Status == "paid" {
+			by := "The health plan"
+			if t.Health.medicare() {
+				by = "Medicare"
+			}
+			return p.is("done", "%s paid. What it left over goes to Texas Medicaid. The patient never owes it, even when Medicaid pays nothing.", by)
+		}
+		say, _ = strings.CutSuffix(say, ", so the patient owes.")
+		say, _ = strings.CutSuffix(say, " and owes us.")
+		return p.is("person", "%s. A patient with Medicaid may not be billed. Bill Texas Medicaid if it is not too late, or write it off.", strings.TrimSuffix(say, "."))
 	}
 	p.law(PatientBill)
 	if b := t.bill("patient"); b != nil {

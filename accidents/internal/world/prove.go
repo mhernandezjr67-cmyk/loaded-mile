@@ -161,9 +161,12 @@ func (w *town) bill(ctx context.Context, r *ride, kind, today string) {
 	r.billed[kind] = today
 	w.rep.Bills[kind]++
 	service, h := r.t.Bill.ServiceDate, r.t.Bill.Health.Kind
+	if h == "medicare_and_medicaid" {
+		h = "medicare" // Medicare's days count
+	}
 	switch kind {
 	case "patient":
-		if h == "medicaid" {
+		if h == "medicaid" || x.Poor {
 			w.fault(x, "a Medicaid patient got a bill")
 		}
 		if b := r.last("workers_comp"); b != nil && b.Reason != "not_work" {
@@ -681,7 +684,7 @@ func (w *town) audit(ctx context.Context, last string) error {
 		if state != x.End || state != r.state {
 			w.fault(x, "ends as %q (we heard %q), and should end as %q", state, r.state, x.End)
 		}
-		if x.End == "done" && open != 0 || open != r.t.Bill.OpenCents || version != r.ver {
+		if x.End == "done" && open != 0 && !x.Poor || x.Poor && open == 0 || open != r.t.Bill.OpenCents || version != r.ver {
 			w.fault(x, "%d cents are open there and %d here", open, r.t.Bill.OpenCents)
 		}
 		if !slices.Equal(r.path, x.Path) {

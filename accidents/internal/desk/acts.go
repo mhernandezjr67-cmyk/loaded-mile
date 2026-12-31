@@ -254,7 +254,7 @@ func (s *Service) Propose(ctx context.Context, w *Who, agency, cid, from string,
 			if x.State != "liability" || b.Bill.OpenCents == 0 {
 				continue
 			}
-			if rest == "patient" && b.Bill.Health.Kind != "none" && b.Bill.Health.Kind != "commercial" {
+			if rest == "patient" && (b.Bill.Health.Kind != "none" && b.Bill.Health.Kind != "commercial" || b.Bill.Health.Protected()) {
 				return clash("patient_protected", "This patient's own coverage does not let us bill the rest, so it has to be forgiven.")
 			}
 			open = append(open, part{x.TripID, b.Bill.OpenCents})

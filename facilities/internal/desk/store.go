@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	dice "math/rand/v2"
 	"slices"
 	"strings"
 	"time"
@@ -64,9 +65,29 @@ func Migrate(ctx context.Context, dsn string) error {
 			return nil
 		}
 	}
-	_, err = c.Exec(ctx, "BEGIN; SELECT pg_advisory_xact_lock(7203157);\n"+schema+"\nCREATE TABLE IF NOT EXISTS facilities.built (one boolean PRIMARY KEY DEFAULT true CHECK (one), hash text NOT NULL);\n"+
-		"INSERT INTO facilities.built (hash) VALUES ('"+want+"') ON CONFLICT (one) DO UPDATE SET hash=excluded.hash;\nCOMMIT;")
-	return err
+	for try := 1; ; try++ {
+		_, err = c.Exec(ctx, "BEGIN; SELECT pg_advisory_xact_lock(7203157);\n"+schema+"\nCREATE TABLE IF NOT EXISTS facilities.built (one boolean PRIMARY KEY DEFAULT true CHECK (one), hash text NOT NULL);\n"+
+			"INSERT INTO facilities.built (hash) VALUES ('"+want+"') ON CONFLICT (one) DO UPDATE SET hash=excluded.hash;\nCOMMIT;")
+		if err == nil || try == 200 || !roleClash(err) {
+			return err
+		}
+		if _, err := c.Exec(ctx, "ROLLBACK"); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50*time.Millisecond + dice.N(150*time.Millisecond)):
+		}
+	}
+}
+
+// roleClash is another program changing the same login role at the same moment.
+// Roles belong to the whole server, so the lock on our own database does not keep it out.
+func roleClash(err error) bool {
+	var e *pgconn.PgError
+	return errors.As(err, &e) && (e.Code == "42710" || e.Code == "23505" && (e.TableName == "pg_authid" || e.TableName == "pg_auth_members") ||
+		e.Code == "XX000" && strings.HasPrefix(e.Message, "tuple concurrently"))
 }
 
 // Service is the running program.

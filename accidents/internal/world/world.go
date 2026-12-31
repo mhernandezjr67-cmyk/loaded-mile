@@ -45,6 +45,7 @@ type Truth struct {
 	Pay                 map[string]Reply
 	Path                []string // the bills that must go out, in order
 	Lien                bool     // a lien is filed for this accident
+	Poor                bool     // has Medicaid beside something else: no bill to the patient, and the plan's leftover stays open for Medicaid
 	End                 string   // where it stands when everything is over
 	Choice              string
 	OfferAt             int   // days after the claim; the other side pays only a part
@@ -74,7 +75,7 @@ var small = []string{"Smith", "Gregg", "Lubbock", "Webb", "Nueces", "Bell County
 var big = []string{"Harris", "El Paso County", "fort bend", "Dallas"}
 
 // Stories is how many different stories there are.
-const Stories = 34
+const Stories = 36
 
 // New builds a town. The same plan always gives the same town.
 func New(p Plan) *World {
@@ -152,7 +153,7 @@ func (w *World) story(r *rand.Rand, agency string, n, k int, day string) {
 	x.Story = []string{"an illness", "at work, and the chart says so", "at work, and the patient says so", "not at work after all", "injury protection pays all of it", "injury protection pays a part", "a lawyer, and less than owed", "Medicare after 120 days", "Medicare never, the claim is kept",
 		"the other side pays Medicare's patient in time", "Medicaid, nobody agreed to pay", "Medicaid, the other side agreed", "Medicaid, the other side agreed and stays silent", "a health plan", "nobody at fault, nobody insured", "nobody ever answers, Medicare", "hurt on purpose", "nobody else's business",
 		"a county without liens", "two rides, one limit", "a later ride for the same injury", "the other side refuses", "the patient was paid and we were not", "the car's insurer never answers", "filed under the wrong patient", "an employer without insurance", "a slow settlement", "fell at home, Medicare",
-		"nobody ever answers, no insurance", "Medicare refuses, the other side pays", "comp stays silent, Medicare", "the other side refuses Medicare's patient", "a ride days after the crash", "the patient explains bit by bit"}[k]
+		"nobody ever answers, no insurance", "Medicare refuses, the other side pays", "comp stays silent, Medicare", "the other side refuses Medicare's patient", "a ride days after the crash", "the patient explains bit by bit", "Medicare and Medicaid after 120 days", "a plan and Medicaid"}[k]
 	switch k {
 	case 0:
 		t.Clues = pays.Clues{Codes: []string{"I21.3", "R07.9"}, Call: "sick_person"}
@@ -389,6 +390,25 @@ func (w *World) story(r *rand.Rand, agency string, n, k int, day string) {
 		x.Say = map[string]any{"happened": "yes", "at_work": "no", "kind": "vehicle", "auto": own, "fault": "nobody", "place": "street"}
 		x.Pay["auto_no_fault"] = full(20)
 		x.Path = []string{"auto_no_fault"}
+	}
+	if k == 34 { // what Medicare leaves over is Medicaid's, never the patient's
+		crash()
+		know("auto", none)
+		otherSide()
+		health("medicare_and_medicaid")
+		x.Choice, x.Poor = "medicare", true
+		x.Pay["health"] = share
+		x.Path, x.Lien = []string{"liability", "health"}, true
+	}
+	if k == 35 {
+		fall()
+		know("at_work", "no")
+		know("place", "own_home")
+		know("fault", "self")
+		health([]string{"medicare_advantage", "commercial"}[r.IntN(2)])
+		b.Health.Medicaid, x.Poor = true, true
+		x.Pay["health"] = share
+		x.Path = []string{"health"}
 	}
 	if t.Clues.Call == "traffic_accident" && r.IntN(4) == 0 && !x.Quiet {
 		t.Clues.Codes = nil // the coder has not seen it yet, and the call says enough

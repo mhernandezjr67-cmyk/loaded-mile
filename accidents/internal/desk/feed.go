@@ -91,6 +91,8 @@ func checkBill(t *pays.Trip) string {
 		return "service_date must be written YYYY-MM-DD and service_time HH:MM"
 	case !slices.Contains(pays.HealthKinds, t.Health.Kind):
 		return "health.kind is not known"
+	case t.Health.Medicaid && t.Health.Kind == "none":
+		return "health.medicaid goes with another kind of coverage; for Medicaid alone, health.kind is medicaid"
 	case t.Health.FilingDays < 0 || t.Health.FilingDays > 1100:
 		return "health.filing_days must be 0 to 1100"
 	case t.ChargeCents < 0 || t.ChargeCents > 1e8 || t.OpenCents < 0 || t.OpenCents > t.ChargeCents:

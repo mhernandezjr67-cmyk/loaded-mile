@@ -35,11 +35,11 @@ Without `LM_ACCESS_KEYS` or `-demo`, the pages stay shut and only the JSON inter
 
 1. **Tests** wipe that database, so its name must end in "test". Without `TEST_DATABASE_URL` the database tests are skipped, or fail when `CI` is set.
 2. **Pages** opens every page as three people at desktop and phone width. Needs Node with Playwright.
-3. **Proof** plays a made-up town against the real program over HTTP. The town reacts: insurers pay, refuse or stay silent, patients answer the first, second or third letter or never, a county clerk records liens, a lawyer offers less. Each of its 34 stories says beforehand which bills must go out, in which order, who pays and where it ends. The town shares no rule with the program. Messages come twice and out of date, and the program is killed at random.
+3. **Proof** plays a made-up town against the real program over HTTP. The town reacts: insurers pay, refuse or stay silent, patients answer the first, second or third letter or never, a county clerk records liens, a lawyer offers less. Each of its 36 stories says beforehand which bills must go out, in which order, who pays and where it ends. The town shares no rule with the program. Messages come twice and out of date, and the program is killed at random.
 
 ### Results on December 31, 2026
 
-- **Largest proof:** 8 agencies and 12 months of accidents, played for two and a half years: 3,456 trips in all 34 stories, 16,057 decisions, 7,394 letters. 8,880 messages, of which 2,189 were repeats or old. The program was killed 207 times. Every bill went to the right payer in the right order, 1,632 liens were filed and 1,536 ended, and every cent matched.
+- **Largest proof:** 8 agencies and 12 months of accidents, played for two and a half years: 3,456 trips in the 34 stories there were then, 16,057 decisions, 7,394 letters. 8,880 messages, of which 2,189 were repeats or old. The program was killed 207 times. Every bill went to the right payer in the right order, 1,632 liens were filed and 1,536 ended, and every cent matched.
 - **The rules alone:** 65 cases written by hand, and 1.45 million combinations of facts that must never bill an injured worker or a Medicaid patient, never ask two payers for the same money, and never wait without an end.
 - **Any order:** 60 random sets of trips, sent once together and once in pieces and mixed up, gave the same result.
 - **Found this way and fixed:** a Medicare patient got a first bill after its last legal day; a new lien was drafted right after Medicare was chosen; a question that came up late was never asked in a letter.
@@ -62,6 +62,7 @@ A missing fact is never guessed. We write to the patient, and a page asks a pers
 
 More rules:
 
+- **Medicare and Medicaid, or a plan and Medicaid:** Medicare or the plan is billed as usual. What it leaves over goes to Texas Medicaid and never to the patient, even when Medicaid pays nothing. For most of these patients that is federal law ([Social Security Act 1902(n)(3)(B), CMS MLN7936176](https://www.cms.gov/files/document/mln7936176-prohibition-billing-qualified-medicare-beneficiaries.pdf)). A few could be billed, but nothing here says who, so nobody is.
 - **Two years after the accident** the patient can no longer sue, or two years after turning 18. A person is then asked whether a lawsuit was filed. [CPRC 16.003](https://texas.public.law/statutes/tex._civ._practice_and_remedies_code_section_16.003)
 - **Hurt on purpose:** nobody is insured for that, so there is no claim and no lien. The page points to the state's fund for victims of crime.
 - **Private charts:** when the codes show that the patient did it, nobody writes, no accident is opened, and the page says only that no accident is on file.
@@ -162,6 +163,7 @@ A refusal has a code for programs and a sentence for people:
 | `accident.comp`, `auto`, `liable`, `attorney` | `has` is `yes`, `no`, `unknown` or empty. Also `name`, `claim_number`, `address`, `phone`. On `auto`: `pip` and `medpay`, `yes` or `no`; `pip` is `no` only when it was refused in writing. On `liable`: `accepted`, when they agreed in writing to pay |
 | `accident.date`, `time`, `settled_on` | The day and time it happened, and the day the patient was paid. Without a date, a first ride counts as the day of the accident |
 | `bill.health.kind` | `medicare`, `medicare_and_medicaid`, `medicare_advantage`, `medicaid`, `commercial`, `federal`, `none` |
+| `bill.health.medicaid` | `true` when the patient has Medicaid beside a plan, such as Medicare Advantage. A patient with Medicaid never gets a bill |
 | `bill.health.assigned` | The patient signed the benefits of a `commercial` plan over to us |
 | `bill.health.filing_days` | The plan's own limit. 0 means 95 days for a plan, and 365 for VA, TRICARE and Medicare Advantage |
 | `bill.bills[]` | Bills sent so far. `kind`: `workers_comp`, `auto_no_fault`, `liability`, `health`, `patient`. `status`: `sent`, `paid`, `denied`, `withdrawn`. `on` is the day it was sent, `answered_on` the day of the answer, `paid_cents` what came in. `reason` of a denial: `not_work`, `no_coverage`, `used_up`, `other` |
