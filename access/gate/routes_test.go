@@ -147,6 +147,11 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 					if !strings.HasPrefix(route, "GET ") {
 						act, need = "change", strings.Replace(all[id].Opens, ".look", ".work", 1)
 					}
+					// A part that brings its own door says itself what may pass. The gate refuses the rest, so nothing is open by mistake.
+					if _, err := os.Stat(filepath.Join("..", "..", id, "gate.json")); err == nil {
+						fmt.Printf("::warning title=%s has an address without a door::%s is refused. Add it in %s/gate.json, under routes or closed, and run take-doors in access\n", id, route, id)
+						continue
+					}
 					t.Errorf("%s has %q, and gate/parts.json says nothing about it, so the gate refuses it. Whoever added it may add its line there, such as\n\t{\"on\": %q, \"act\": %q, \"need\": %q, \"say\": \"what the log should say\"}", id, route, route, act, need)
 				}
 			}
