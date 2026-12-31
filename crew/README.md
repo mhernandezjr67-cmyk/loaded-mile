@@ -80,7 +80,7 @@ IDs are text. Dates are `YYYY-MM-DD`. Times carry an offset. Odometer readings a
 {"token": "k3v...", "user": {"agency_id": "AGY-CEDAR", "staff_id": "CRW-CEDAR-01", "name": "Emery Testwood", "role": "crew", "cert": "EMT"}, "server_time": "2027-03-01T15:00:00Z"}
 ```
 
-`role` is `crew` or `dispatcher`. Five tries a minute for each person. A session lasts 30 days. `POST /api/v1/sign-out` ends it.
+`role` is `crew` or `dispatcher`. Five tries a minute for each person. A session ends after 30 days without use. `POST /api/v1/sign-out` ends it.
 
 ### POST /api/v1/sync (crew)
 

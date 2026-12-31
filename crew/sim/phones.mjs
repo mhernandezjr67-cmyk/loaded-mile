@@ -209,8 +209,9 @@ const spent = {}; const timed = async (k, f) => { const t = performance.now(); c
 const alarm = new Map();
 async function desk() {
   for (const [agency, d] of Object.entries(desks)) {
-    const get = async () => { const r = await fetch(`${URL_}/api/v1/desk`, { headers: { Authorization: `Bearer ${d.token}` } }); return r.json(); };
-    const v = await get();
+    const get = async () => { const r = await fetch(`${URL_}/api/v1/desk`, { headers: { Authorization: `Bearer ${d.token}` } }); return { ok: r.ok, status: r.status, v: await r.json() }; };
+    const r = await get(), v = r.v;
+    if (!r.ok) { bad(`the desk got ${r.status} ${JSON.stringify(v)}`); continue; }
     for (const e of v.emergencies.filter((x) => !x.acked_at)) {
       if (!alarm.has(e.emergency_id)) alarm.set(e.emergency_id, now + pick([0, 0, 1, 4]) * 60000);
       if (now - Date.parse(e.received_at) > 90000 && !e.unanswered) bad(`the desk does not say that ${e.emergency_id} is unanswered`);

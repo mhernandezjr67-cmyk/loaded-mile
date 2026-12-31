@@ -235,7 +235,7 @@ func facts(p *nemsis.Node, agency string) *Facts {
 		}
 	}
 	slices.SortStableFunc(f.Procs, func(a, b Proc) int { return a.At.Compare(b.At) })
-	for _, g := range p.All("eAirway", "eAirway.ConfirmationGroup") {
+	for _, g := range p.All("eAirway", "eAirway.AirwayGroup", "eAirway.ConfirmationGroup") {
 		f.Airways = append(f.Airways, Airway{when(g.Value("eAirway.02")), texts(g.All("eAirway.04"))})
 	}
 	return f

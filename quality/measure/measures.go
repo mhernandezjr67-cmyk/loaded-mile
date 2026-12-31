@@ -29,7 +29,6 @@ type Result struct {
 var (
 	call911   = []string{"2205001", "2205003", "2205009"}
 	transport = []string{"4230001", "4230003", "4230007"}
-	routine   = []string{"2205005", "2205007", "2205015", "2205017", "2205019"}
 
 	intubation   = []string{"673005", "49077009", "78121007", "112798008", "16883004", "182682004", "232674004", "232677006", "232678001", "232679009", "232682004", "232680007", "241689008", "304341005", "397892004", "429161001", "450601000124103", "1141752008", "285696003", "420311007", "421100004", "44738004", "469919007", "700640001", "701054002", "706013009", "734928009", "879788006"}
 	supraglottic = []string{"418613003", "429705000", "424979004", "427753009", "450611000124100"}
@@ -198,7 +197,7 @@ var All = []Measure{
 			}
 			return []Result{{Group: "child", Why: "A medication was given and no weight is on the chart."}}
 		}},
-	{ID: "Airway-01", Title: "Breathing tube on the first try, without low oxygen or pressure", Asks: "Each try at a breathing tube for a 911 patient who was not in cardiac arrest before EMS came. The first try has to work, with oxygen at 90 or more and a safe blood pressure within 3 minutes before and 5 minutes after.", Needs: []string{"eProcedures.01", "eProcedures.03", "eProcedures.05", "eProcedures.06", "eVitals.06", "eVitals.12", "eArrest.01"}, Of: "procedures", look: airway01},
+	{ID: "Airway-01", Title: "Breathing tube on the first try, without low oxygen or pressure", Asks: "911 patients who got a breathing tube and were not in cardiac arrest before EMS came. The first try has to work, with a reading of oxygen at 90 or more and a safe blood pressure within 3 minutes before and again within 5 minutes after.", Needs: []string{"eProcedures.01", "eProcedures.03", "eProcedures.05", "eProcedures.06", "eVitals.06", "eVitals.12", "eArrest.01"}, Of: "charts", look: airway01},
 	{ID: "Airway-05", Title: "Enough oxygen before a breathing tube", Asks: "Each breathing tube placed in a 911 patient who was not in cardiac arrest before EMS came. Oxygen level of 94 or more in the 3 minutes before.", Needs: []string{"eProcedures.01", "eProcedures.03", "eVitals.12", "eArrest.01"}, Of: "procedures", look: airway05},
 	{ID: "Airway-18", Title: "Airway watched with end-tidal CO2", Asks: "911 patients with a breathing tube or other advanced airway that worked. After the last one, end-tidal CO2 of 5 or more has to be on the chart, with waveform confirmation where the chart has a place for it.", Needs: []string{"eProcedures.01", "eProcedures.03", "eProcedures.06", "eVitals.16", "eAirway.02", "eAirway.04"}, Of: "charts", look: airway18},
 	{ID: "Safety-01", Title: "Went to the scene without lights and siren", Asks: "Every 911 call. Lights and sirens raise the risk of a crash, so more is better, but not every call should do without.", Needs: []string{"eResponse.24"}, Of: "charts",
@@ -296,33 +295,41 @@ func airway01(f *Facts) []Result {
 	if !f.is911() || f.Arrest == arrestBefore || f.newborn() {
 		return nil
 	}
-	var out []Result
-	for _, p := range f.triedTube(intubation) {
-		if p.At.IsZero() {
-			continue
-		}
-		var bad []string
-		if p.Attempts != nil && *p.Attempts != 1 || p.Success != "yes" {
-			bad = append(bad, "it did not work on the first try")
-		}
-		for _, w := range []struct {
-			say      string
-			from, to time.Time
-		}{{"in the 3 minutes before", p.At.Add(-3 * time.Minute), p.At}, {"in the 5 minutes after", p.At, p.At.Add(5 * time.Minute)}} {
-			if !f.between(w.from, w.to, func(v Vital) bool { return v.SpO2 != nil && *v.SpO2 >= 90 }) {
-				bad = append(bad, "no oxygen level of 90 or more "+w.say)
+	i := slices.IndexFunc(f.Procs, func(p Proc) bool {
+		return !p.Before && !p.At.IsZero() && slices.Contains(intubation, p.Code)
+	})
+	if i < 0 {
+		return nil
+	}
+	p := f.Procs[i] // they are in order of time, so this is the first
+	var bad, also []string
+	if p.Attempts != nil && *p.Attempts != 1 || p.Success != "yes" {
+		bad = append(bad, "it did not work on the first try")
+	}
+	for _, w := range []struct {
+		say      string
+		from, to time.Time
+	}{{"in the 3 minutes before", p.At.Add(-3 * time.Minute), p.At}, {"in the 5 minutes after", p.At, p.At.Add(5 * time.Minute)}} {
+		for _, n := range []struct {
+			say   string
+			least float64
+			of    func(Vital) *float64
+		}{{"oxygen level", 90, func(v Vital) *float64 { return v.SpO2 }}, {"systolic pressure", f.lowest(), func(v Vital) *float64 { return v.SBP }}} {
+			if !f.between(w.from, w.to, func(v Vital) bool { x := n.of(v); return x != nil && *x >= n.least }) {
+				bad = append(bad, fmt.Sprintf("no %s of %g or more %s", n.say, n.least, w.say))
+			} else if f.between(w.from, w.to, func(v Vital) bool { return less(n.of(v), n.least) }) {
+				also = append(also, fmt.Sprintf("%s under %g %s", n.say, n.least, w.say))
 			}
-			if !f.between(w.from, w.to, func(v Vital) bool { return v.SBP != nil && *v.SBP >= f.lowest() }) {
-				bad = append(bad, fmt.Sprintf("no systolic pressure of %g or more %s", f.lowest(), w.say))
-			}
-		}
-		if len(bad) == 0 {
-			out = append(out, Result{Met: true, Group: f.group(), Why: "It worked on the first try, with safe oxygen and pressure."})
-		} else {
-			out = append(out, Result{Group: f.group(), Why: capital(and(bad)) + "."})
 		}
 	}
-	return out
+	if len(bad) > 0 {
+		return []Result{{Group: f.group(), Why: capital(and(bad)) + "."}}
+	}
+	why := "It worked on the first try, with safe oxygen and pressure."
+	if len(also) > 0 { // the measure asks only for one safe reading
+		why += " Also on the chart: " + and(also) + "."
+	}
+	return []Result{{Met: true, Group: f.group(), Why: why}}
 }
 
 func airway05(f *Facts) []Result {
@@ -370,7 +377,7 @@ func airway18(f *Facts) []Result {
 func safety04(f *Facts) []Result {
 	severe := []string{"2903001", "2903003", "2903005", "2903007", "2903009", "2903011", "2903013", "2903015", "2903017", "2903019", "2903021"}
 	air := []string{"16883004", "182682004", "232674004", "232678001", "232682004", "232685002", "304341005", "418613003", "424979004", "427753009", "429161001", "450611000124100"}
-	if f.AgeYears == nil || *f.AgeYears >= 8 || !f.went() && !slices.Contains(routine, f.Service) || f.Arrest == arrestBefore || f.Arrest == arrestAfter || anyOf(f.High, severe...) || f.did(longBoard) || f.did(air...) {
+	if f.AgeYears == nil || *f.AgeYears >= 8 || !f.went() || f.Arrest == arrestBefore || f.Arrest == arrestAfter || anyOf(f.High, severe...) || f.did(longBoard) || f.did(air...) {
 		return nil
 	}
 	if anyOf(f.Position, "4214001", "4214021", "4214023", "4214025", "4214027") {

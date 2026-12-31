@@ -670,3 +670,18 @@ func TestBrokenLetters(t *testing.T) {
 		}
 	}
 }
+
+func TestASignInLastsWhileItIsUsed(t *testing.T) {
+	r := start(t)
+	used, left := r.signIn("D-A"), r.signIn("C1-A")
+	for range 5 {
+		r.pass(9 * 24 * time.Hour)
+		code, _ := r.call("GET", "/api/v1/desk", used, nil)
+		r.want("a screen in use stays signed in", code, 200)
+	}
+	code, _ := r.call("POST", "/api/v1/sync", left, map[string]any{})
+	r.want("a phone nobody used for 45 days", code, 401)
+	r.pass(31 * 24 * time.Hour)
+	code, _ = r.call("GET", "/api/v1/desk", used, nil)
+	r.want("and so does the screen once nobody uses it", code, 401)
+}

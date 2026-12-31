@@ -144,7 +144,7 @@ func File(f *measure.Facts, x Extra) ([]byte, []nemsis.Problem, error) {
 			"eDisposition.18":                       all(f.TransportMode), "eDisposition.23": all(f.Designation), "eDisposition.HospitalTeamActivationGroup": groups("eDisposition.24", f.Alert)},
 	}
 	if len(airs) > 0 {
-		pcr["eAirway"] = m{"eAirway.ConfirmationGroup": airs}
+		pcr["eAirway"] = m{"eAirway.AirwayGroup": m{"eAirway.ConfirmationGroup": airs}}
 	}
 	care := d.Care
 	rep, p1 := nemsis.Compose(care.Kid("Header"), m{"DemographicGroup": m{"dAgency.01": "TX-" + f.Agency, "dAgency.02": f.Agency, "dAgency.04": "48"}, "PatientCareReport": []any{pcr}})
@@ -266,6 +266,39 @@ func Wild(r *rand.Rand, n int) (*measure.Facts, Extra) {
 	for range r.IntN(4) {
 		p := measure.Proc{At: arrive.Add(time.Duration(r.IntN(16)) * time.Minute), Before: r.IntN(8) == 0, Code: pick(r, "112798008", "78121007", "424979004", "57485005", "710925007", "47545007", "20655006", "268400002", "392230005", "450591000124106", "429161001", "427753009"), Attempts: maybe(r, .8, 1, 3), Success: pick(r, "yes", "yes", "yes", "no", "")}
 		f.Procs = append(f.Procs, p)
+	}
+	if r.IntN(2) == 0 { // a calm one, where at most one thing speaks for a bad injury
+		keep := *f
+		f.Lungs, f.Chest, f.Limbs, f.Neuro, f.High, f.Moderate, f.Causes, f.SceneDelay, f.FallFeet = nil, nil, nil, nil, nil, nil, nil, nil, nil
+		for i := range f.Vitals {
+			f.Vitals[i].Motor, f.Vitals[i].Effort = "6", "3315007"
+		}
+		f.Injured, f.Service, f.Transport = "yes", "2205001", "4230001"
+		switch r.IntN(12) {
+		case 0:
+			f.Lungs = keep.Lungs
+		case 1:
+			f.Chest = keep.Chest
+		case 2:
+			f.Limbs = keep.Limbs
+		case 3:
+			f.Neuro = keep.Neuro
+		case 4:
+			f.High = one(r, 1, "2903001", "2903005", "2903009", "2903011", "2903015", "2903017", "2903019", "2903025", "2903027", "2903029", "2903031", "2903033")
+		case 5:
+			f.Moderate = keep.Moderate
+		case 6:
+			f.Causes = keep.Causes
+		case 7:
+			f.SceneDelay = keep.SceneDelay
+		case 8:
+			f.FallFeet = keep.FallFeet
+		}
+	}
+	for _, p := range f.Procs {
+		if r.IntN(3) == 0 {
+			f.Airways = append(f.Airways, measure.Airway{At: p.At.Add(time.Duration(r.IntN(4)-1) * time.Minute), How: few(r, .9, "4004019", "4004005")})
+		}
 	}
 	if r.IntN(4) == 0 {
 		f.WeightKG = ptr(float64(4 + r.IntN(90)))

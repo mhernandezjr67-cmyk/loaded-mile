@@ -356,7 +356,9 @@ func (s *Server) signIn(ctx context.Context, staff, pin, phone string) (string, 
 
 func (s *Server) session(ctx context.Context, token string) (*Person, error) {
 	var agency, staff string
-	err := s.DB.QueryRow(ctx, `SELECT agency_id, staff_id FROM crew.sessions WHERE token_hash=$1 AND expires_at>$2`, digest(token), s.Now()).Scan(&agency, &staff)
+	var ends time.Time
+	now := s.Now()
+	err := s.DB.QueryRow(ctx, `SELECT agency_id, staff_id, expires_at FROM crew.sessions WHERE token_hash=$1 AND expires_at>$2`, digest(token), now).Scan(&agency, &staff, &ends)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {
@@ -368,6 +370,13 @@ func (s *Server) session(ctx context.Context, token string) (*Person, error) {
 	}
 	if ok, err := s.may(ctx, p); err != nil || !ok {
 		return nil, err
+	}
+	// A phone or a dispatcher's screen in use is never signed out in the middle of a
+	// shift: the 30 days start again each day it is used.
+	if ends.Before(now.Add(sessionLength - 24*time.Hour)) {
+		if _, err := s.DB.Exec(ctx, `UPDATE crew.sessions SET expires_at=$2 WHERE token_hash=$1`, digest(token), now.Add(sessionLength)); err != nil {
+			return nil, err
+		}
 	}
 	return p, nil
 }
