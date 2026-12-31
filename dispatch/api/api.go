@@ -193,6 +193,15 @@ func Handler(s *core.Service) http.Handler {
 		}
 		return made("pattern_id")(s.AddPattern(r.Context(), id, user, in))
 	})
+	on("POST "+a+"/shift-patterns/{pattern_id}/end", func(r *http.Request, id, user string) (any, error) {
+		in, err := body[struct {
+			End string `json:"end_date"`
+		}](r)
+		if err != nil {
+			return nil, err
+		}
+		return done(s.EndPattern(r.Context(), id, user, r.PathValue("pattern_id"), in.End))
+	})
 	on("POST "+a+"/shifts", func(r *http.Request, id, user string) (any, error) {
 		in, err := body[core.NewShift](r)
 		if err != nil {

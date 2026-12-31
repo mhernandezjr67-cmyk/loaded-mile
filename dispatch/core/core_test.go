@@ -374,6 +374,22 @@ func TestFindingAPatient(t *testing.T) {
 	}
 }
 
+func TestEndingAPattern(t *testing.T) {
+	w := setup(t, "2027-03-01 06:00")
+	id, err := w.AddPattern(w.ctx, ag, dsp, Pattern{VehicleID: "V1", Crew: []string{"E1", "E2"}, Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, StartLocal: "07:00", Hours: 12, StartDate: "2027-03-01"})
+	w.ok(err)
+	w.refuse(w.EndPattern(w.ctx, ag, dsp, "PTN-NO", "2027-03-02"), "not_found")
+	w.refuse(w.EndPattern(w.ctx, ag, dsp, id, "soon"), "bad_range")
+	w.refuse(w.EndPattern(w.ctx, ag, "E1", id, "2027-03-02"), "not_a_dispatcher")
+	w.refuse(w.EndPattern(w.ctx, "AGY-OTHER", dsp, id, "2027-03-02"), "not_a_dispatcher")
+	w.ok(w.EndPattern(w.ctx, ag, dsp, id, "2027-03-02"))
+	_, err = w.Tick(w.ctx, ag)
+	w.ok(err)
+	if got := w.one(`SELECT max(service_date)::text FROM shifts WHERE pattern_id IS NOT NULL`); got != "2027-03-02" {
+		t.Error("the last shift is on", got)
+	}
+}
+
 func TestPastShifts(t *testing.T) {
 	w := setup(t, "2027-03-01 06:00")
 	w.shift("V1", 12, "E1", "E2")

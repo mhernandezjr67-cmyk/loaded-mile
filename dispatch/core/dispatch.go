@@ -508,6 +508,25 @@ func (s *Service) AddPattern(ctx context.Context, agencyID, dispatcher string, p
 	return
 }
 
+// EndPattern lets a weekly pattern make no shifts after a day. Shifts that are there already stay.
+func (s *Service) EndPattern(ctx context.Context, agencyID, dispatcher, patternID, last string) error {
+	return s.run(ctx, agencyID, true, func(o *op) error {
+		if err := o.dispatcher(dispatcher); err != nil {
+			return err
+		}
+		if _, err := time.Parse(time.DateOnly, last); err != nil {
+			return bad("bad_range", "Give the last day, YYYY-MM-DD.")
+		}
+		tag, err := o.Exec(o.ctx, `UPDATE shift_patterns SET end_date=$3::text::date WHERE agency_id=$1 AND pattern_id=$2`, o.AgencyID, patternID, last)
+		if err != nil {
+			return err
+		} else if tag.RowsAffected() == 0 {
+			return missing("Weekly pattern")
+		}
+		return o.log(dispatcher, "pattern_ended", patternID, "last day %s", last)
+	})
+}
+
 // makeShifts creates dated shifts from the weekly patterns. A clash leaves that shift out and is reported.
 func (o *op) makeShifts() (made int, clashes map[string]string, err error) {
 	clashes = map[string]string{}
