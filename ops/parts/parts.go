@@ -358,9 +358,9 @@ func background(leaf string) bool { return leaf == "worker" || leaf == "schedule
 var (
 	listens      = regexp.MustCompile(`\.(?:ListenAndServe|ListenAndServeTLS)\(|\bhttp\.Serve(?:TLS)?\(`)
 	serverValue  = regexp.MustCompile(`&http\.Server\{`)
-	takesServe   = regexp.MustCompile(`(?:case|==)\s*(?:"[a-z-]+",\s*)*"serve"|"serve":`)
+	takesServe   = regexp.MustCompile(`(?:case|[!=]=)\s*(?:"[a-z-]+",\s*)*"serve"|"serve":`)
 	takesAddr    = regexp.MustCompile(`\.String\("addr",`)
-	takesMigrate = regexp.MustCompile(`(?:case|==)\s*(?:"[a-z-]+",\s*)*"migrate"|"migrate":`)
+	takesMigrate = regexp.MustCompile(`(?:case|[!=]=)\s*(?:"[a-z-]+",\s*)*"migrate"|"migrate":`)
 )
 
 func anyFile(dir string, sign *regexp.Regexp) bool {

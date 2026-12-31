@@ -201,3 +201,15 @@ func TestAPartCanSayHowItIsStarted(t *testing.T) {
 		t.Errorf("%v", said)
 	}
 }
+
+// Programs ask for their command in several ways, and all of them count.
+func TestEveryWayToAskForServe(t *testing.T) {
+	for text, want := range map[string]bool{
+		`case "serve":`: true, `case "demo", "serve":`: true, `if args[0] == "serve" {`: true, `if args[0] != "serve" && args[0] != "demo" {`: true, `"serve": serve,`: true,
+		`flag.NewFlagSet("serve", flag.ExitOnError)`: false, `// serve the page`: false,
+	} {
+		if takesServe.MatchString(text) != want {
+			t.Errorf("%s: %v", text, !want)
+		}
+	}
+}
