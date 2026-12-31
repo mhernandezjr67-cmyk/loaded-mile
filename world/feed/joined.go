@@ -163,16 +163,18 @@ func (j *joined) setup(repo string) (world.M, error) {
 		billing["als_procedures"], billing["bls_procedures"] = names(als, billing["als_procedures"]), names(bls, billing["bls_procedures"])
 		payers := []world.M{}
 		for _, p := range j.w.Payers {
-			x := world.M{"payer_id": p.PayerID, "name": p.Name, "kind": p.Kind, "office_ally_payer_id": p.ClearingID, "remit_ids": []string{p.RemitID}, "claim_filing_code": p.FilingCode, "pay_days": p.Lag[1] + 10, "appeal_days": p.AppealDays,
+			x := world.M{"payer_id": p.PayerID, "name": p.Name, "kind": p.OutKind(), "office_ally_payer_id": p.ClearingID, "remit_ids": []string{p.RemitID}, "claim_filing_code": p.FilingCode, "pay_days": p.Lag[1] + 10, "appeal_days": p.AppealDays,
 				"filing_days": max(p.FilingDays, 0), "correction_days": 180, "takeback_dispute_days": p.DisputeDays, "accepts_replacement": p.Replacement}
 			if p.FilingDays == 0 {
 				x["filing_days"] = 365
 			}
-			if p.Kind != "medicare" && p.Kind != "texas_medicaid" {
+			if p.Kind != "medicare" && p.Kind != "texas_medicaid" { // the setup has no word yet for a plan that runs Texas Medicaid (BUGS.md 79)
 				x["contract_id"], x["in_network"], x["authorization_for_non_emergency"], x["pcs_for_non_emergency"] = p.PayerID+"-"+id, true, p.AuthNeeded, p.PCSNeeded
 				switch {
 				case p.Method == "percent_of_charge":
 					x["percent_bps"] = p.PercentBps
+				case p.Texas():
+					x["rates_cents"] = j.w.Contracts(p, a)[1].Rates
 				case p.Method == "fee_schedule" && p.RateBps == 10000:
 					x["medicare_share_bps"] = p.RateBps
 				case p.Method == "fee_schedule":

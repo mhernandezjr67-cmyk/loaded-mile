@@ -29,7 +29,7 @@ type payScore struct {
 // stayFacts tells the facilities part what the agency knows about one trip.
 func stayFacts(t *world.Trip) world.M {
 	kind := t.Covers[0].Payer.Kind
-	payer := map[string]string{"medicare": "medicare", "medicare_advantage": "medicare_advantage", "texas_medicaid": "medicaid", "commercial": "commercial"}[kind]
+	payer := map[string]string{"medicare": "medicare", "medicare_advantage": "medicare_advantage", "texas_medicaid": "medicaid", "medicaid_plan": "medicaid", "commercial": "commercial"}[kind]
 	if payer == "" {
 		payer = "other"
 	}

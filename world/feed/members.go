@@ -113,7 +113,7 @@ func memberSetup(w *world.World, url string) world.M {
 	}
 	full, byName := []string{"member_id", "last_name", "first_name", "birth_date"}, []string{"last_name", "first_name", "birth_date"}
 	for _, p := range w.Payers {
-		x := world.M{"payer_id": p.PayerID, "name": p.Name, "kind": p.Kind, "office_ally_payer_id": p.ClearingID, "eligibility_payer_id": p.ClearingID, "receiver_id": "WORLDPAYERS", "ask": "when_named", "searches": [][]string{full, byName}, "past_days": 40000, "future_days": 40000}
+		x := world.M{"payer_id": p.PayerID, "name": p.Name, "kind": p.OutKind(), "office_ally_payer_id": p.ClearingID, "eligibility_payer_id": p.ClearingID, "receiver_id": "WORLDPAYERS", "ask": "when_named", "searches": [][]string{full, byName}, "past_days": 40000, "future_days": 40000}
 		switch p.Kind {
 		case "medicare": // it never searches by name
 			x["ask"], x["searches"], x["service_types"] = "from_65", [][]string{full, {"member_id", "last_name", "birth_date"}, {"member_id", "last_name", "first_name"}}, []string{"30", "45", "AG"}
@@ -408,7 +408,7 @@ func members(ctx context.Context, repo, work string, w *world.World, most int) (
 				r.WrongNumber++
 				example("wrong member number", t, c.PayerID)
 			}
-			if t.Patient.Guardian != "" && c.PayerID != "TXMEDICAID" {
+			if t.Patient.Guardian != "" && c.PayerID != "TXMEDICAID" && c.PayerID != "BAYSTAR" {
 				r.Children++
 				if c.Insured == nil || !strings.EqualFold(c.Insured.FirstName, t.Patient.Guardian) || c.Insured.BirthDate != t.Patient.GuardianBirth {
 					r.NoHolder++

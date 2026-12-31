@@ -13,7 +13,7 @@ import (
 	"loadedmile/world"
 )
 
-var kindInPayments = map[string]string{"texas_medicaid": "medicaid", "medicare_supplement": "supplement", "auto_no_fault": "auto"}
+var kindInPayments = map[string]string{"texas_medicaid": "medicaid", "medicaid_plan": "medicaid", "medicare_supplement": "supplement", "auto_no_fault": "auto"}
 
 // openPayments writes down what the payments software must know before any
 // money comes: agencies, payers with their contracts, patients and trips.

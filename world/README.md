@@ -55,7 +55,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | Agencies | Charts finished late, some after the filing deadline. The same call entered twice |
 | Patients | Some do not pay. Some die during the year. Some lose or change coverage |
 | Shared rides | Some people hurt in the same crash ride in the same ambulance. Medicare then pays 75% of the base rate and half the miles for each, Texas Medicaid 80% and half the miles. The other payers here pay their usual price |
-| Texas Medicaid | Denies an emergency that names none of its emergency condition codes. After Medicare it pays the patient's whole share of an ambulance ride, with no limit at its own fee |
+| Texas Medicaid | Denies an emergency that names none of its emergency condition codes, or has no `ET`. After Medicare it pays the patient's whole share of an ambulance ride, with no limit at its own fee. Eight in ten people who have only Medicaid are in a health plan, which gets the claim and keeps the state's rules and fees. Asked about such a person, the state names the plan |
 
 Everything is drawn from the seed and the name of the thing it happens to, so the order in which files are sent changes nothing.
 

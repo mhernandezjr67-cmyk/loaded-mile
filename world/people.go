@@ -268,7 +268,11 @@ func (w *World) person(a *Agency, i int, kidney bool, residents int) *Patient {
 		medicare()
 	case kidney || age < 65 && d.N(100) < 32:
 		p.Medicaid = true
-		add("TXMEDICAID", medicaidID, false)
+		id := "TXMEDICAID"
+		if Roll(w.Seed, "medicaid plan", p.PatientID).Chance(8000) {
+			id = "BAYSTAR"
+		}
+		add(id, medicaidID, false)
 	case d.N(100) < 66:
 		id, m := plan()
 		add(id, m, true)

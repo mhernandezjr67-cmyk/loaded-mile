@@ -196,6 +196,9 @@ func (o *office) given(f *file) (*engine.Trip, error) {
 			t.ServiceLacked = strings.TrimPrefix(f.t.Problem.Words(), "a move for ")
 		}
 		for i := range t.Payers { // read once in each plan's contract: no ride, no payment
+			if t.Payers[i].TexasPlan != nil {
+				t.Payers[i].Contract = &engine.Contract{Source: "Sample provider manual"}
+			}
 			if c := t.Payers[i].Contract; c != nil {
 				c.PaysNoTransport = ptr(false)
 				c.SharedRide = "gm"

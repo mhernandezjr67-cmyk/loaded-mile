@@ -75,7 +75,7 @@ func (w *World) Given(t *Trip, settled func(kind string) bool, before []Answered
 	if o := t.With; o != nil {
 		x := M{"name": o.Patient.First + " " + o.Patient.Last}
 		for _, c := range o.Patient.Covers {
-			if c.Payer.Kind == "texas_medicaid" {
+			if c.Payer.Texas() {
 				x["medicaid_number"] = c.Member
 			}
 		}
@@ -223,7 +223,7 @@ func (w *World) Given(t *Trip, settled func(kind string) bool, before []Answered
 		return g
 	}
 	// What the crew or a biller had already coded.
-	texas := t.Covers[min(len(before), len(t.Covers)-1)].Payer.Kind == "texas_medicaid"
+	texas := t.Covers[min(len(before), len(t.Covers)-1)].Payer.Texas()
 	lines := t.billed(texas)
 	draft := M{"hcpcs": t.Code, "modifiers": lines[0].Mods, "payer_order": order}
 	if len(lines) > 1 {
@@ -317,7 +317,7 @@ func (w *World) givenPayer(t *Trip, i int, c Cover, open func(string) bool) M {
 			x["active_on_date_of_service"] = nil
 		}
 	}
-	x["kind"], x["name"], x["office_ally_payer_id"], x["member_id"], x["claim_filing_code"] = p.Kind, p.Name, p.ClearingID, member, p.FilingCode
+	x["kind"], x["name"], x["office_ally_payer_id"], x["member_id"], x["claim_filing_code"] = p.OutKind(), p.Name, p.ClearingID, member, p.FilingCode
 	if right != nil {
 		x["eligibility"] = right
 	}
@@ -339,10 +339,12 @@ func (w *World) givenPayer(t *Trip, i int, c Cover, open func(string) bool) M {
 		x["texas_regulated_plan"] = true
 	case "texas_medicaid":
 		x["qmb_only"] = t.Patient.QMBOnly
+	case "medicaid_plan":
+		x["texas_medicaid_plan"] = true
 	case "auto_no_fault", "workers_comp":
 		x["covers_this_injury"] = true
 	}
-	if p.Kind != "medicare" && p.Kind != "texas_medicaid" {
+	if p.Kind != "medicare" && !p.Texas() { // the state sets the terms of its plans
 		x["contract"] = M{"source": "Sample contract " + p.PayerID + "-" + fmt.Sprint(w.Year), "filing_limit_days": p.FilingDays, "authorization_for_non_emergency": p.AuthNeeded, "pcs_for_non_emergency": p.PCSNeeded}
 	}
 	return x

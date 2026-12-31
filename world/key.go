@@ -123,7 +123,7 @@ func (w *World) allowed(p *Payer, a *Agency, area, day string, lines []Line, dia
 	for i, l := range lines {
 		n := l.Charge
 		switch {
-		case p.Kind == "texas_medicaid":
+		case p.Texas():
 			n = perMile(texasFee(l.Code, day), l.Tenths)
 			if slices.Contains(l.Mods, "GM") { // two on board: 80% each, and the miles are shared (handbook 2.2.6.1)
 				n = pct(n, map[bool]int64{true: 5000, false: 8000}[l.Code == "A0425"])
@@ -209,7 +209,7 @@ func (w *World) second(p, prev *Payer, a *Agency, area, day string, lines []Line
 				x.Adjs = append(x.Adjs, Adj{"PR", "1", n})
 			}
 			left = 0
-		case "texas_medicaid":
+		case "texas_medicaid", "medicaid_plan":
 			x.Paid = min(share, max(0, fees[i]-before[i].Paid))
 			if prev.Kind == "medicare" || prev.Kind == "medicare_advantage" {
 				x.Paid = share // ambulance rides are exempt from its usual limit (handbook 2.4.3)
@@ -292,7 +292,7 @@ func (w *World) answer(t *Trip) *Key {
 		return k
 	}
 	k.Payable = true
-	texas := len(t.Covers) > 0 && t.Covers[0].Payer.Kind == "texas_medicaid"
+	texas := len(t.Covers) > 0 && t.Covers[0].Payer.Texas()
 	k.Lines = t.billed(texas)
 	if len(t.Covers) == 0 { // the patient is the only one to bill
 		for _, l := range k.Lines {
@@ -378,7 +378,7 @@ func (w *World) Allowed(t *Trip) (n int64) {
 		return 0
 	}
 	p := t.Covers[0].Payer
-	for _, x := range w.allowed(p, t.Agency, t.Origin.Town.key(), t.Date, t.billed(p.Kind == "texas_medicaid"), t.Kind == Dialysis) {
+	for _, x := range w.allowed(p, t.Agency, t.Origin.Town.key(), t.Date, t.billed(p.Texas()), t.Kind == Dialysis) {
 		n += x
 	}
 	return
@@ -429,5 +429,5 @@ func (w *World) Final(t *Trip) (f FinalAnswer) {
 
 // Billed is the correct claim for the first payer.
 func (t *Trip) Billed() []Line {
-	return t.billed(len(t.Covers) > 0 && t.Covers[0].Payer.Kind == "texas_medicaid")
+	return t.billed(len(t.Covers) > 0 && t.Covers[0].Payer.Texas())
 }

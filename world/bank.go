@@ -113,7 +113,7 @@ func (w *World) Statement(a *Agency, from, to string) []Move {
 					words += pick(d, []string{"~", "\\"})
 				}
 				m.Words = words
-				if p.Kind != "medicare" && p.Kind != "texas_medicaid" && d.Chance(1500) { // a paper check through the lockbox
+				if p.Kind != "medicare" && !p.Texas() && d.Chance(1500) { // a paper check through the lockbox
 					m.Kind, m.Check, m.Trace = "payer_check", "00"+d.digits(7), ""
 					m.Trace, m.Words, m.Name, m.Shown = strings.TrimLeft(m.Check, "0"), "LOCKBOX DEPOSIT "+d.digits(6), "", true
 				}

@@ -96,7 +96,7 @@ func (a *Agency) areas() (out []AreaRates) {
 func (w *World) Contracts(p *Payer, a *Agency) []Contract {
 	c := Contract{ID: p.PayerID + "-" + a.AgencyID, From: "2025-01-01", Method: p.Method, Percent: p.PercentBps, Coinsurance: p.Coinsurance}
 	switch {
-	case p.Kind == "texas_medicaid":
+	case p.Texas():
 		old, now := c, c
 		old.To, old.Rates = AddDays(TexasChange, -1), texasFees[0]
 		now.ID, now.From, now.Rates = c.ID+"-NEW", TexasChange, texasFees[1]

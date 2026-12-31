@@ -28,6 +28,18 @@ type Payer struct {
 // trouble is how often a payer does something wrong or awkward, in 10,000ths of its claims.
 type trouble struct{ late, lost, denial, short, downcode, takeback, double, refuse int }
 
+// Texas says whether the payer follows Texas Medicaid's rules and fees: the state
+// itself, or a health plan that runs it.
+func (p *Payer) Texas() bool { return p.Kind == "texas_medicaid" || p.Kind == "medicaid_plan" }
+
+// OutKind is the payer's kind in the words the other parts use.
+func (p *Payer) OutKind() string {
+	if p.Kind == "medicaid_plan" {
+		return "other_medicaid"
+	}
+	return p.Kind
+}
+
 // Payers in a fixed order.
 func makePayers() []*Payer {
 	ps := []*Payer{
@@ -41,6 +53,8 @@ func makePayers() []*Payer {
 		{PayerID: "SILVERMESA", Name: "Silver Mesa Supplement Sample", Kind: "medicare_supplement", ClearingID: "WSLVM", RemitID: "1990000008", FilingCode: "CI", FilingDays: 365, AppealDays: 180, DisputeDays: 60, Method: "patient_share", PercentBps: 10000, Lag: [2]int{7, 18}, Payday: 3, Trouble: trouble{late: 200, lost: 80, denial: 60}},
 		{PayerID: "ROADRUNNER", Name: "Roadrunner Auto Sample", Kind: "auto_no_fault", ClearingID: "WRDRN", RemitID: "1990000009", FilingCode: "AM", FilingDays: 365, AppealDays: 365, DisputeDays: 90, Replacement: true, Method: "percent_of_charge", PercentBps: 10000, Lag: [2]int{20, 60}, Payday: 1, Trouble: trouble{late: 700, lost: 250, denial: 500, short: 200, refuse: 50}},
 		{PayerID: "BRUSHCOMP", Name: "Brushland Work Injury Sample", Kind: "workers_comp", ClearingID: "WBRWC", RemitID: "1990000010", FilingCode: "WC", FilingDays: 95, AppealDays: 300, DisputeDays: 90, Replacement: true, Method: "fee_schedule", RateBps: 12500, Lag: [2]int{25, 45}, Payday: 4, Trouble: trouble{late: 600, lost: 250, denial: 700, short: 250, refuse: 60}},
+		// Most people on Texas Medicaid are in a health plan, and the plan gets the claim.
+		{PayerID: "BAYSTAR", Name: "Bayshore Star Sample Plan", Kind: "medicaid_plan", ClearingID: "WBSTR", RemitID: "1990000011", FilingCode: "MC", FilingDays: 95, AppealDays: 120, DisputeDays: 60, Replacement: true, AuthNeeded: true, Method: "fee_schedule", Lag: [2]int{8, 30}, Payday: 2, Trouble: trouble{late: 350, lost: 140, denial: 560, short: 150, downcode: 130, takeback: 120, double: 40, refuse: 40}},
 	}
 	return ps
 }

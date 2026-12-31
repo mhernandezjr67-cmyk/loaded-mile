@@ -95,6 +95,10 @@ func (w *World) Members() *Desk {
 						h = person{p.Last, p.Guardian, p.GuardianBirth, "F"}
 					}
 					add(&policy{c.Payer, c.Member, h, p, start, ""})
+				case "medicaid_plan": // the state knows the person too, and says who runs it
+					from := fmt.Sprintf("%d-%02d-01", w.Year-1, r.Between(1, 12))
+					add(&policy{c.Payer, c.Member, own, p, from, ""})
+					add(&policy{w.payer["TXMEDICAID"], c.Member, own, p, from, ""})
 				case "texas_medicaid":
 					add(&policy{c.Payer, c.Member, own, p, fmt.Sprintf("%d-%02d-01", w.Year-1, r.Between(1, 12)), ""})
 				default:
@@ -321,6 +325,11 @@ func (d *Desk) benefits(x *policy, day string) (out []string) {
 			add("EB*1**30*QM", when)
 		} else {
 			add("EB*1**30^59*MC*TEXAS MEDICAID", when)
+			for _, c := range x.patient.Covers {
+				if c.Payer.Kind == "medicaid_plan" {
+					named(c.Payer.Name)
+				}
+			}
 			if x.patient.QMB {
 				add("EB*1**30*QM", when)
 			}
@@ -330,7 +339,7 @@ func (d *Desk) benefits(x *policy, day string) (out []string) {
 			add("EB*6**30", "DTP*347*D8*"+compact(x.to)) // ended on
 			return
 		}
-		kind := map[string]string{"medicare_advantage": "HN", "commercial": "C1", "medicare_supplement": "SP"}[x.p.Kind]
+		kind := map[string]string{"medicare_advantage": "HN", "commercial": "C1", "medicare_supplement": "SP", "medicaid_plan": "MC"}[x.p.Kind]
 		add("EB*1*IND*30*"+kind+"*"+upper(x.p.Name), when, "EB*C*IND*30***23*500")
 	}
 	return
@@ -405,7 +414,7 @@ func (w *World) TrueCard(t *Trip) Card {
 // payers can show it. A supplement is not on Medicare's list, and insurance that
 // pays for one injury answers no such questions.
 func (d *Desk) Policies(t *Trip) (out []Held) {
-	seen := map[*Payer]bool{}
+	seen := map[*Payer]bool{} // someone in a health plan that runs Medicaid is billed to the plan, not to the state
 	for _, c := range append(append([]Cover{}, t.Covers...), t.Patient.Covers...) {
 		if !seen[c.Payer] {
 			seen[c.Payer] = true

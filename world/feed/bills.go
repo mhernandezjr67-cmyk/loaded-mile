@@ -41,7 +41,7 @@ func (o *office) balance(t *world.Trip) (m world.M, want int64) {
 	}
 	kind := "none"
 	if len(t.Covers) > 0 {
-		kind = map[string]string{"medicare": "medicare", "medicare_advantage": "medicare_advantage", "texas_medicaid": "medicaid", "commercial": "commercial", "workers_comp": "workers_comp", "auto_no_fault": "other"}[t.Covers[0].Payer.Kind]
+		kind = map[string]string{"medicare": "medicare", "medicare_advantage": "medicare_advantage", "texas_medicaid": "medicaid", "medicaid_plan": "medicaid", "commercial": "commercial", "workers_comp": "workers_comp", "auto_no_fault": "other"}[t.Covers[0].Payer.Kind]
 	}
 	final := o.w.Final(t)
 	cover := world.M{"type": kind, "payer_name": "", "claim_status": "paid", "denial_reason": "", "in_network": true, "state_regulated": true, "qmb": p.QMB, "also_medicaid": p.Medicaid && kind != "medicaid", "notice_signed": false, "comp_final_denial": false}

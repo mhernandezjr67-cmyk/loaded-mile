@@ -39,7 +39,7 @@ func learn(w *world.World, offices []*office) (*learnScore, error) {
 	last := offices[0].day
 	b := &learning.Book{MadeUp: true, AsOf: last, Questions: []learning.Question{}, Decisions: []learning.Decision{}}
 	for _, p := range w.Payers {
-		kind := map[string]string{"texas_medicaid": "medicaid", "medicare_supplement": "commercial", "auto_no_fault": "auto", "workers_comp": "commercial"}[p.Kind]
+		kind := map[string]string{"texas_medicaid": "medicaid", "medicaid_plan": "medicaid", "medicare_supplement": "commercial", "auto_no_fault": "auto", "workers_comp": "commercial"}[p.Kind]
 		if kind == "" {
 			kind = p.Kind
 		}

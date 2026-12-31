@@ -101,7 +101,7 @@ func calls(ctx context.Context, o *office, db *database, from string, days int) 
 		switch p.Kind {
 		case "medicare":
 			kind = "medicare"
-		case "texas_medicaid":
+		case "texas_medicaid", "medicaid_plan":
 			kind, rule = "medicaid", "non_emergency"
 		default:
 			if p.AuthNeeded {

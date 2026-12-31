@@ -119,7 +119,7 @@ func (w *World) Chart(t *Trip) []M {
 	sex := map[string]string{"F": "9919001", "M": "9919003"}[p.Sex]
 	home := p.home()
 	enter("patient/last_name", p.Last, "patient/first_name", p.First, "patient/birth_date", p.Birth, "patient/sex", sex, "patient/weight_kg", tenth(int64(p.WeightLb)*10*4536/10000), "patient/address", home.Street, "patient/home_zip", home.Town.zip, "patient/home_city", home.Town.city, "patient/home_state", "TX", "patient/home_county", "48201")
-	method := map[string]string{"medicare": "2601005", "medicare_advantage": "2601005", "texas_medicaid": "2601003", "commercial": "2601001", "auto_no_fault": "2601001", "workers_comp": "2601013"}
+	method := map[string]string{"medicare": "2601005", "medicare_advantage": "2601005", "texas_medicaid": "2601003", "medicaid_plan": "2601003", "commercial": "2601001", "auto_no_fault": "2601001", "workers_comp": "2601013"}
 	if len(t.Covers) > 0 {
 		c := t.Covers[0]
 		id := c.Member
@@ -180,9 +180,10 @@ func (w *World) Chart(t *Trip) []M {
 	}
 	if t.DiedBeforeLoading {
 		transport[7] = "4230013"
+		transport = append(transport, "transport/final_acuity", "4219009") // dead with resuscitation efforts
 	} else {
 		transport = append(transport, "transport/destination_type", placeCode[t.Dest.Kind][1], "transport/destination_name", t.Dest.Name, "transport/destination_address", t.Dest.Street, "transport/destination_zip", t.Dest.Town.zip, "transport/destination_city", t.Dest.Town.city, "transport/destination_state", "TX", "transport/destination_county", "48201",
-			"transport/destination_reason", []string{"4220001"}, "transport/moved_to_ambulance", "9909013", "transport/position", []string{"4214013"}, "transport/mode", map[bool]string{true: "4217001", false: "4217005"}[t.emergency()], "transport/patients_in_unit", float64(t.onBoard()), "transport/final_acuity", "4219005")
+			"transport/destination_reason", []string{"4220001"}, "transport/moved_to_ambulance", "9909013", "transport/position", []string{"4214013"}, "transport/mode", map[bool]string{true: "4217001", false: "4217005"}[t.emergency()], "transport/patients_in_unit", float64(t.onBoard()), "transport/final_acuity", map[bool]string{true: "4219009", false: "4219005"}[t.DiedAfterLoading])
 	}
 	if !t.emergency() {
 		transport = append(transport, "transport/transfer_reason", map[string]string{Dialysis: "2820007", Discharge: "2820027", Transfer: "2820015"}[t.Kind])
@@ -208,7 +209,13 @@ func (w *World) Chart(t *Trip) []M {
 			enter("mileage/trip_meter", tenth(n))
 		}
 	}
-	enter("narrative/text", "Sent for "+pr.words+". "+t.why()+".")
+	end := ""
+	if t.DiedBeforeLoading {
+		end = " The patient was pronounced dead at " + clock(leave-2) + ", before we could load."
+	} else if t.DiedAfterLoading {
+		end = " The patient was pronounced dead on the way."
+	}
+	enter("narrative/text", "Sent for "+pr.words+". "+t.why()+"."+end)
 	switch {
 	case t.Has("no_signature") || t.DiedBeforeLoading || t.DiedAfterLoading:
 	case t.Sign == "patient":

@@ -202,8 +202,8 @@ func (h *outside) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, c := range covers {
-			if a.Payer == nil || a.Payer.Kind == c.Payer.Kind {
-				reply(world.M{"active": true, "payer": corePayer{Kind: c.Payer.Kind, Name: c.Payer.Name, Member: c.Member, Active: true, QMB: a.Payer != nil && a.Payer.QMB}})
+			if a.Payer == nil || a.Payer.Kind == c.Payer.OutKind() {
+				reply(world.M{"active": true, "payer": corePayer{Kind: c.Payer.OutKind(), Name: c.Payer.Name, Member: c.Member, Active: true, QMB: a.Payer != nil && a.Payer.QMB}})
 				return
 			}
 		}

@@ -415,7 +415,7 @@ func file835(p *Payer, a *Agency, day, trace string, amount int64, list []remit,
 			if share > 0 && r.sign > 0 {
 				s = dollars(share)
 			}
-			w.seg("CLP", r.c.ClaimID, r.status, dollars(r.sign*r.c.Total), dollars(r.paid()), s, map[string]string{"medicare": "MB", "texas_medicaid": "MC", "medicare_advantage": "16", "workers_comp": "WC", "auto_no_fault": "AM"}[p.Kind], r.payerNo, "41", r.c.Frequency)
+			w.seg("CLP", r.c.ClaimID, r.status, dollars(r.sign*r.c.Total), dollars(r.paid()), s, map[string]string{"medicare": "MB", "texas_medicaid": "MC", "medicaid_plan": "MC", "medicare_advantage": "16", "workers_comp": "WC", "auto_no_fault": "AM"}[p.Kind], r.payerNo, "41", r.c.Frequency)
 			w.seg("NM1", "QC", "1", r.c.PatientLast, r.c.PatientFirst, "", "", "", "MI", r.c.Member)
 			if r.passedTo != nil {
 				w.seg("NM1", "TT", "2", strings.ToUpper(r.passedTo.Name), "", "", "", "", "PI", r.passedTo.RemitID)

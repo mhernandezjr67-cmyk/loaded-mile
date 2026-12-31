@@ -256,7 +256,7 @@ func (h *House) take(p *Payer, c *Filed) status {
 	case who.Sex != c.Sex:
 		return refuse("A7:157:IL")
 	}
-	if p.Kind == "texas_medicaid" && c.Taxonomy == "" { // it finds the provider's enrollment by NPI and taxonomy together
+	if p.Texas() && c.Taxonomy == "" { // it finds the provider's enrollment by NPI and taxonomy together
 		return refuse("A7:145:85")
 	}
 	rides := h.matchAll(p, c)
@@ -462,11 +462,17 @@ func (h *House) decide(ac *account) {
 		ac.denial = "22 true"
 		say(deny(c, "CO", "22"), "denied_another_payer_first")
 		return
-	case ac.place == 0 && p.AuthNeeded && slices.ContainsFunc(ac.rides, func(r ride) bool { return !r.t.emergency() && (r.t.Auth == nil || r.c.Auth != r.t.Auth.Number) }):
+	case ac.place == 0 && slices.ContainsFunc(ac.rides, func(r ride) bool { return r.t.needsApproval(p) && (r.t.Auth == nil || r.c.Auth != r.t.Auth.Number) }):
 		ac.denial = "197 true"
 		say(deny(c, "CO", "197"), "denied_no_authorization")
 		return
-	case ac.place == 0 && p.Kind == "texas_medicaid" && slices.ContainsFunc(ac.rides, func(r ride) bool { return r.t.emergency() && !r.t.DiedBeforeLoading }) && !emergencyCode(c.Diagnoses):
+	case ac.place == 0 && p.Texas() && slices.ContainsFunc(ac.rides, func(r ride) bool {
+		return r.t.emergency() && !r.t.DiedBeforeLoading && !slices.Contains(r.c.Lines[0].Mods, "ET")
+	}):
+		ac.denial = "197 true" // without ET it is a planned ride, and nobody approved it (handbook 2.4.4)
+		say(deny(c, "CO", "197"), "denied_emergency_without_et")
+		return
+	case ac.place == 0 && p.Texas() && slices.ContainsFunc(ac.rides, func(r ride) bool { return r.t.emergency() && !r.t.DiedBeforeLoading }) && !emergencyCode(c.Diagnoses):
 		ac.denial = "16 true" // handbook 2.4.6
 		say(deny(c, "CO", "16", "M76"), "denied_no_emergency_code")
 		return
@@ -879,10 +885,10 @@ func (h *House) Truth(t *Trip, place int, claim string, prior []Paid) *Filed {
 	who := t.holderOf(place)
 	f := &Filed{ClaimID: claim, ClearingID: c.Payer.ClearingID, Member: strings.ReplaceAll(c.Member, "-", ""), Last: strings.ToUpper(who.Last), First: strings.ToUpper(who.First), Birth: who.Birth, Sex: who.Sex,
 		PatientLast: strings.ToUpper(t.Patient.Last), PatientFirst: strings.ToUpper(t.Patient.First), NPI: h.a.NPI, Taxonomy: taxonomy, Day: t.Date, PickupZip: t.Origin.Town.zip + t.Origin.Zip4, Frequency: "1", Diagnoses: []string{undotted(t.Diagnosis())}, Prior: prior}
-	if x := strings.ReplaceAll(t.EmergencyCode(), ".", ""); x != "" && x != f.Diagnoses[0] && c.Payer.Kind == "texas_medicaid" {
+	if x := strings.ReplaceAll(t.EmergencyCode(), ".", ""); x != "" && x != f.Diagnoses[0] && c.Payer.Texas() {
 		f.Diagnoses = append(f.Diagnoses, x)
 	}
-	f.Lines = t.billed(c.Payer.Kind == "texas_medicaid")
+	f.Lines = t.billed(c.Payer.Texas())
 	for i := range f.Lines {
 		f.Lines[i].ID = fmt.Sprintf("%s-%d", claim, i+1)
 		f.Total += f.Lines[i].Charge

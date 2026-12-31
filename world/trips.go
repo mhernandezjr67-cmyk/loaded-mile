@@ -359,6 +359,9 @@ func (w *World) emergencyCall(a *Agency, t *Trip, d *Dice) {
 		weights[i] = emergencies[i].weight
 	}
 	t.Problem = &emergencies[d.weigh(weights...)]
+	if t.Problem.work && t.birthYearAge() < 18 { // children do not get hurt at work
+		t.Problem = &emergencies[2]
+	}
 	switch x := d.N(100); {
 	case x < 8:
 		t.Kind = Refusal
@@ -492,6 +495,13 @@ func (w *World) finish(t *Trip, i int, all []*Trip) {
 	t.Key = w.answer(t)
 }
 
+// needsApproval says whether a payer had to approve the ride beforehand. A plan
+// that runs Texas Medicaid may not ask for it when the first hospital lacked the
+// care the patient needed (1 TAC 353.4).
+func (t *Trip) needsApproval(p *Payer) bool {
+	return p.AuthNeeded && !t.emergency() && !(p.Kind == "medicaid_plan" && t.Kind == Transfer)
+}
+
 func (t *Trip) birthYearAge() int { return DaysBetween(t.Patient.Birth, t.Date) / 365 }
 
 // papers sets the certification and authorization that really exist.
@@ -520,7 +530,7 @@ func (w *World) papers(t *Trip, d *Dice) {
 	if d.Chance(4500) {
 		t.PCS.Signer, t.PCS.Role, t.PCS.Unavailable = pick(d, firstNames)+" "+pick(d, lastNames), pick(d, []string{"registered_nurse", "discharge_planner", "case_manager"}), true
 	}
-	if len(t.Covers) > 0 && t.Covers[0].Payer.AuthNeeded {
+	if len(t.Covers) > 0 && t.needsApproval(t.Covers[0].Payer) {
 		t.Auth = &Auth{"PA" + d.digits(9), t.Date, AddDays(t.Date, 7)}
 	}
 }
@@ -579,7 +589,7 @@ func (w *World) plant(t *Trip, d *Dice, i int, all []*Trip) {
 			t.flaw("wrong_pcs_signer", fixed(12, 5, 20), "")
 		}
 	}
-	needsAuth := !t.emergency() && first.Payer.AuthNeeded || t.Kind == Dialysis && medicare && t.RidesBefore >= 6
+	needsAuth := t.needsApproval(first.Payer) || t.Kind == Dialysis && medicare && t.RidesBefore >= 6
 	if needsAuth {
 		if t.Auth == nil {
 			t.flaw("no_authorization", -1, "")

@@ -124,6 +124,17 @@ func into[T any](v any) (*T, error) {
 	return x, engine.Read(strings.NewReader(string(raw)), x)
 }
 
+// known carries over the fields the compliance part has a place for. Its own
+// reader refuses a record with any other field (BUGS.md 78).
+func known[T any](v any) (*T, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	x := new(T)
+	return x, json.Unmarshal(raw, x)
+}
+
 // audit gives the compliance part three months of one agency's claims. One in
 // eight is false in a way we chose. The rest are right.
 func audit(work string, o *office) (*auditScore, error) {
@@ -188,11 +199,11 @@ func audit(work string, o *office) (*auditScore, error) {
 			if res.Status != claims.Ready {
 				continue
 			}
-			t, err := into[engine.Trip](g.Trips[i])
+			t, err := known[engine.Trip](g.Trips[i])
 			if err != nil {
 				return nil, fmt.Errorf("the compliance part does not read trip %s: %w", res.TripID, err)
 			}
-			c, err := into[engine.Claim](res.Claim)
+			c, err := known[engine.Claim](res.Claim)
 			if err != nil {
 				return nil, fmt.Errorf("the compliance part does not read claim %s: %w", res.ClaimID, err)
 			}
