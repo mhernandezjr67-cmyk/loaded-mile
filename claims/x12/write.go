@@ -503,6 +503,14 @@ func (w *writer) others(c *engine.Claim, assigns string) {
 	}
 }
 
+// refused is the charge on a line that Medicare is not asked to pay.
+func refused(l engine.ClaimLine) string {
+	if slices.Contains(l.Modifiers, "GY") {
+		return engine.Dollars(l.ChargeCents)
+	}
+	return ""
+}
+
 // adjusted writes an insurer's reasons for the whole claim, each added up over the lines.
 func (w *writer) adjusted(a *engine.Adjudication) {
 	type key struct{ group, reason string }
@@ -601,7 +609,7 @@ func (w *writer) hospital(c *engine.Claim, frequency, assigns string) {
 	w.others(c, assigns)
 	for i, l := range c.Lines {
 		w.seg("LX", fmt.Sprint(i+1))
-		w.seg("SV2", "0540", "HC:"+strings.Join(append([]string{l.HCPCS}, l.Modifiers...), ":"), engine.Dollars(l.ChargeCents), "UN", l.Units.String())
+		w.seg("SV2", "0540", "HC:"+strings.Join(append([]string{l.HCPCS}, l.Modifiers...), ":"), engine.Dollars(l.ChargeCents), "UN", l.Units.String(), "", refused(l))
 		w.seg("DTP", "472", "D8", day)
 		w.seg("REF", "6R", fmt.Sprintf("%s-%d", c.ClaimID, i+1))
 	}

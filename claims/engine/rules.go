@@ -501,7 +501,13 @@ func (x *run) mileage() {
 			x.askTrip(AskNearer, rule, fmt.Sprintf("The nearer facility is entered as %s miles away, but the trip was %s miles. One of them is wrong.", near.LoadedMiles, miles), "loaded-mileage")
 			return
 		}
-		x.note(rule, fmt.Sprintf("%s was nearer, says %s (%s). The %s miles past it are not on this claim. Whether the patient may be charged for them is for a person to decide.", near.Name, near.AnsweredBy, near.Basis, miles-near.LoadedMiles), "U05")
+		x.past = MedicareMiles(miles) - MedicareMiles(near.LoadedMiles)
+		if past := fmt.Sprintf("%s was nearer, says %s (%s). ", near.Name, near.AnsweredBy, near.Basis); x.billsPast() {
+			x.note(rule, past+"The "+x.past.String()+" miles past it have a line of their own (A0888 with GY). Medicare refuses it and leaves the charge to the patient or the next payer.", "miles-past", "miles-past-supplier")
+		} else {
+			x.past = 0
+			x.note(rule, past+fmt.Sprintf("The %s miles past it are not on this claim. Medicare leaves them to the patient. To bill them on a line of their own, give the agency a price for A0888.", miles-near.LoadedMiles), "miles-past")
+		}
 		how += ", and only the " + near.LoadedMiles.String() + " to " + near.Name + " count"
 		miles = near.LoadedMiles
 	}
@@ -1323,6 +1329,9 @@ func (x *run) claim() *Claim {
 	c.Lines = []ClaimLine{{HCPCS: x.code, Modifiers: x.mods, Units: 1000, ChargeCents: price(x.code)}}
 	if x.miles > 0 {
 		c.Lines = append(c.Lines, ClaimLine{HCPCS: "A0425", Modifiers: x.mods, Units: x.miles, ChargeCents: (price("A0425")*int64(x.miles) + 500) / 1000})
+	}
+	if x.past > 0 && x.miles > 0 {
+		c.Lines = append(c.Lines, ClaimLine{HCPCS: pastCode, Modifiers: append(slices.Clone(x.mods), "GY"), Units: x.past, ChargeCents: (price(pastCode)*int64(x.past) + 500) / 1000})
 	}
 	if x.code != noRideCode {
 		c.Lines = append(c.Lines, x.extraLines(c.Lines[0].ChargeCents)...)

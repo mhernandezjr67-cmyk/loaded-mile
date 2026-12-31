@@ -18,6 +18,22 @@ type Extras struct {
 
 var extraCodes = []string{"A0382", "A0398", "A0422", "A0424", "A0420"}
 
+// pastCode is a mile past the nearest facility able to give the care.
+const pastCode = "A0888"
+
+// billsPast says whether the miles past the nearer facility go on the claim. The
+// agency asks for it with a price. A later payer gets what the first one answered.
+func (x *run) billsPast() bool {
+	if x.past <= 0 {
+		return false
+	}
+	if x.at > 0 {
+		a := x.ordered[0].Adjudication
+		return a != nil && slices.ContainsFunc(a.Lines, func(l AdjudicatedLine) bool { return l.HCPCS == pastCode })
+	}
+	return x.medicare() && !x.denial && x.a.PricesCents[pastCode] > 0
+}
+
 // paysExtra says whether the payer pays this code by itself.
 func (x *run) paysExtra(code string) bool {
 	if x.at > 0 { // this claim carries the lines the payer before it answered

@@ -148,10 +148,15 @@ func TestRandomRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 		trip := b.Trips[r.IntN(len(b.Trips))]
-		for code, cents := range map[string]int64{"A0382": 4500, "A0398": 9000, "A0422": 6000, "A0424": 12000, "A0420": 5000, "A0998": 35000} {
+		for code, cents := range map[string]int64{"A0382": 4500, "A0398": 9000, "A0422": 6000, "A0424": 12000, "A0420": 5000, "A0998": 35000, "A0888": 1500} {
 			b.Agencies[0].PricesCents[code] = cents
 		}
 		insure(r, &trip)
+		if r.IntN(5) == 0 && trip.Mileage.Charted != nil {
+			no, near := false, *trip.Mileage.Charted/2
+			trip.NearestAppropriate, trip.TransportReason = &no, "near_family"
+			trip.NearestFacility = &engine.NearerPlace{Name: "Pretend General", LoadedMiles: near, AnsweredBy: "Pat", Basis: "map", AnsweredOn: b.AsOf}
+		}
 		chance := []float64{0.004, 0.01, 0.03, 0.1}[i%4]
 		scramble(r, reflect.ValueOf(&b.Agencies[0]).Elem(), chance/4)
 		scramble(r, reflect.ValueOf(&trip).Elem(), chance)

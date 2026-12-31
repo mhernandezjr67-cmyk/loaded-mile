@@ -50,6 +50,7 @@ type run struct {
 	extra string // the claim note
 	repet bool
 	near  bool         // only the miles to a nearer facility are billed
+	past  Quantity     // the miles past that facility, as billed to Medicare
 	inst  *Institution // set when this payer wants the institutional claim
 	paper string       // why this payer takes the claim only on paper
 

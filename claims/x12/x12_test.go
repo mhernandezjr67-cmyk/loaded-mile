@@ -583,6 +583,10 @@ func TestHospitalFile(t *testing.T) {
 		}
 	}
 	contains(t, write(t, planned), "NM1*71*1*MOREAU*ELISE****XX*9000000031")
+	past := *urgent // the miles past the nearest hospital are not for Medicare to pay
+	past.Lines = append(append([]engine.ClaimLine(nil), urgent.Lines...), engine.ClaimLine{HCPCS: "A0888", Modifiers: append(append([]string(nil), urgent.Lines[0].Modifiers...), "GY"), Units: 4000, ChargeCents: 6000})
+	past.TotalCents += 6000
+	contains(t, write(t, &past), "SV2*0540*HC:A0888:"+urgent.Lines[0].Modifiers[0]+":QN:GY*60*UN*4**60")
 
 	two := *urgent
 	two.Ambulance.PatientsOnBoard = 2

@@ -122,3 +122,56 @@ func TestExtrasForOthers(t *testing.T) {
 		t.Error(codes(c))
 	}
 }
+
+// The patient chose a hospital farther away. Medicare pays the miles to the nearer
+// one, and the rest go on a line of their own, for the patient.
+func TestMilesPastTheNearest(t *testing.T) {
+	sells := func(b *Batch) { b.Agencies[0].PricesCents["A0888"] = 1500 }
+	x := emergency()
+	x.NearestAppropriate, x.TransportReason, x.Mileage = F(), "near_family", Mileage{Charted: q("18.4")}
+	x.NearestFacility = &NearerPlace{Name: "Pretend General", LoadedMiles: *q("9.3"), AnsweredBy: "Pat Example", Basis: "map", AnsweredOn: "2026-12-05"}
+	r := check(t, x)
+	if c := ready(t, r); codes(c) != "A0429 A0425" || c.Lines[1].Units.String() != "9.3" || !noted(r, "give the agency a price for A0888") {
+		t.Errorf("%s %+v", codes(c), r.Notes)
+	}
+	r = check(t, x, sells)
+	c := ready(t, r)
+	if codes(c) != "A0429 A0425 A0888" || !noted(r, "9.1 miles past it have a line") {
+		t.Fatalf("%s %+v", codes(c), r.Notes)
+	}
+	if l := c.Lines[2]; l.Units.String() != "9.1" || l.ChargeCents != 13650 || strings.Join(l.Modifiers, " ") != "RH GY" {
+		t.Errorf("%+v", l)
+	}
+	if strings.Join(c.Lines[1].Modifiers, " ") != "RH" {
+		t.Error(c.Lines[1].Modifiers)
+	}
+	if c = ready(t, check(t, x, sells, ownedByHospital)); strings.Join(c.Lines[2].Modifiers, " ") != "RH QN GY" {
+		t.Error(c.Lines[2].Modifiers)
+	}
+	near := emergency() // nothing past the nearest, so no line
+	if c = ready(t, check(t, near, sells)); codes(c) != "A0429 A0425" {
+		t.Error(codes(c))
+	}
+	// The next payer gets the lines Medicare answered, with or without that one.
+	for _, with := range []bool{true, false} {
+		y := x
+		y.Payers = append(slices.Clone(x.Payers), Payer{Kind: MedicareSupp, Name: "Pretend Supplement", OfficeAllyID: "TESTSUP", MemberID: "S1", Active: T(), FilingCode: "CI", Contract: &Contract{Source: "made up", FilingLimitDays: n(365)}})
+		a := &Adjudication{Date: "2026-12-20"}
+		first := ready(t, check(t, x, func(b *Batch) {
+			if with {
+				sells(b)
+			}
+		}))
+		for _, l := range first.Lines {
+			a.Lines = append(a.Lines, AdjudicatedLine{HCPCS: l.HCPCS, PaidCents: 0, Adjustments: []Adjustment{{"PR", "2", l.ChargeCents}}})
+		}
+		y.Payers[0].Adjudication = a
+		r := check(t, y, sells, func(b *Batch) { b.AsOf = "2026-12-30" })
+		if r.Claim == nil {
+			t.Fatalf("%v: %+v", with, r.Holds)
+		}
+		if codes(r.Claim) != codes(first) || r.Claim.Payer.Kind != MedicareSupp {
+			t.Errorf("%v: %s to %s", with, codes(r.Claim), r.Claim.Payer.Name)
+		}
+	}
+}

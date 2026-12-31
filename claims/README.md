@@ -777,6 +777,7 @@ Texas Medicaid pays these by themselves, once for each trip. Medicare counts the
 | A0382, A0398 | Disposable supplies, on a BLS or ALS ride | The crew charted them, or gave a drug into a vein or oxygen. Not on a specialty care ride |
 | A0422 | Oxygen | The crew charted it, or it is among the drugs given |
 | A0424 | Extra attendant | The record says why the crew could not do it alone. On a planned trip the approval must cover the attendant |
+| A0888 | Miles past the nearest place able to give the care, for Medicare only | A person entered the nearer place and its miles. The line carries GY: Medicare refuses it and leaves the charge to the patient |
 | A0420 | Waiting, in half-hours, two at most | More than 30 minutes, with a reason that fits in the claim note, by an agency that charges every patient for it, and for no more than the price of the ride |
 
 - `disposable_supplies_used` and `oxygen_given` go before what the drugs suggest, both ways.
@@ -866,7 +867,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U02 | Medicare Advantage rules for PCS, signatures, mileage rounding, authorization and deadlines. | Holds unless the plan's own contract terms are entered under payers[].contract. A plan that wants a certification is held to Medicare's 60 days for repeating trips, because 42 CFR 422.101(b)(2) ties these plans to Medicare's coverage conditions. Enter pcs_days_for_repeating_trips if the contract says otherwise. |
 | U03 | Commercial, auto, liability, workers' compensation and other-state Medicaid rules, apart from the Texas 95-day limit. | Holds unless the terms are entered under payers[].contract. |
 | U04 | Which procedures each State reserves for ALS staff. | Uses each agency's own als_procedures and bls_procedures lists. A procedure on neither list holds the trip. |
-| U05 | How suppliers who bill the 837P should bill miles past the nearest appropriate facility. The manual's A0888 and GY text sits in the institutional section. | Holds the trip until a named person enters the nearer facility and its miles. Then it bills only those miles and says how many were left off. |
+| U05 | Whether Novitas, Medicare's contractor for Texas, wants the miles past the nearest facility the way another contractor (Noridian) prints it: A0888 with the letters and GY, next to A0425. The manual says it for hospitals. | Holds the trip until a named person enters the nearer facility and its miles. Then it bills those miles, and the rest as A0888 with GY if the agency has a price for A0888. |
 | U06 | The modifier letter for an emergency center that belongs to no hospital, of which Texas has many, and for the public health emergency destinations. No page names the letter for a critical access hospital or a rural emergency hospital either, but the regulation lists both with hospitals. | Uses H for both kinds of hospital. Uses D for the emergency center, says so, and treats a ride there as one Medicare does not cover. Holds the rest. |
 | U07 | Whether a trip to a transfer point is covered when another ground ambulance takes over there. The manual settles it only for an air ambulance. | Bills to the transfer point when an air ambulance took over. Holds the others for a person. |
 | U08 | How far charted miles may differ from the map. | Compares only when the agency sets map_tolerance_percent, and says it is the agency's own limit. |
@@ -951,6 +952,8 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `medicaid-last` | [42 CFR 433.139, Payment of claims](https://www.ecfr.gov/current/title-42/section-433.139) | (b) |
 | `medigap` | [42 CFR 403.205, Medicare supplemental policy](https://www.ecfr.gov/current/title-42/section-403.205) | (a) |
 | `mileage` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (mileage) |
+| `miles-past` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.4 |
+| `miles-past-supplier` | [Noridian (a Medicare contractor), Ambulance Mileage, Part B](https://med.noridianmedicare.com/web/jfb/specialties/ambulance/mileage) | Non Reimbursable Situations |
 | `modifiers` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 A |
 | `msp-hospital` | [Medicare Secondary Payer Manual, chapter 3](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/msp105c03.pdf) | 30.4, 40.1.2, 40.2, 40.3.1 and 50 |
 | `msp-hospital-reasons` | [CMS Transmittals 116 MSP and 13932 OTN: the insurer's reasons on a hospital's claim](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r116msp.pdf) | 8486.5 and 14553 |
