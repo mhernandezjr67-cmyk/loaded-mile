@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loaded Mile checkup</title>
+<style>
+/* The same livery as the Loaded Mile demo: white body, orange stripe, blue lettering. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#101317);--panel:light-dark(#f5f5f3,#181c21);--raise:light-dark(#fff,#1e2329);
+--ink:light-dark(#14181d,#eceef0);--mute:light-dark(#565e67,#a6aeb7);--line:light-dark(#dddfe0,#2d333a);--line2:light-dark(#8b9299,#69727c);
+--blue:light-dark(#0b48a0,#8bb8ff);--bluefill:light-dark(#0b48a0,#1d58b4);--bluewash:light-dark(#e8effa,#18273f);
+--orange:light-dark(#b93a08,#ff9a63);--orangefill:#e8590c;--orangewash:light-dark(#fdeee5,#37210f);
+--good:light-dark(#0b6b3a,#63cf90);--goodwash:light-dark(#e6f3eb,#14291d);
+--sans:"Atkinson Hyperlegible Next","Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;--mono:"Atkinson Hyperlegible Mono",ui-monospace,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--sans)}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid #257de0;outline-offset:2px;border-radius:4px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:20px;padding:10px 20px;border-bottom:4px solid var(--orangefill);flex-wrap:wrap}
+header h1{font-size:20px;color:var(--blue)}
+header .note{color:var(--mute);font-size:14px}
+header label{margin-left:auto;font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
+input,select,textarea{border:1px solid var(--line2);background:var(--raise);border-radius:5px;padding:6px 8px}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:10px 0}
+nav button{display:grid;grid-template-columns:1fr auto;gap:8px;width:100%;text-align:left;border:0;background:none;padding:11px 18px}
+nav button[aria-current=true]{background:var(--raise);box-shadow:inset 4px 0 var(--orangefill);font-weight:700}
+nav .n{font-size:14px;font-weight:600;color:var(--orange)}nav .n.ok{color:var(--good)}
+main{padding:24px 28px 60px;max-width:1180px}
+main>*+*{margin-top:18px}
+h2{font-size:24px;line-height:1.2}h3{font-size:17px;margin-top:28px}
+.lead{max-width:68ch;color:var(--mute)}
+.mute{color:var(--mute);font-size:14px}
+.warn{background:var(--orangewash);border-radius:6px;padding:10px 14px}
+.ok-box{background:var(--goodwash);color:var(--good);border-radius:6px;padding:10px 14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right}td.n{font-family:var(--mono);font-size:14px;white-space:nowrap}
+tr.ask{background:var(--orangewash)}tr.ask td:first-child{box-shadow:inset 4px 0 var(--orangefill);padding-left:12px}
+.bad{color:var(--orange);font-weight:600}.good{color:var(--good)}
+.btn{border-radius:6px;padding:9px 16px;border:1px solid var(--line2);background:var(--raise)}
+.btn.main{background:var(--bluefill);border-color:var(--bluefill);color:#fff;font-weight:700}
+.btn.small{padding:4px 10px;font-size:14px}
+.go{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+details{border:1px solid var(--line);border-radius:8px;background:var(--raise)}
+details+details{margin-top:12px}
+summary{cursor:pointer;padding:12px 16px;display:flex;gap:14px;flex-wrap:wrap;align-items:baseline}
+summary b{flex:1 1 260px}summary::marker{content:""}
+details>div{padding:4px 16px 18px}
+details>div>*+*{margin-top:14px}
+code{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
+.pair{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.pair table{margin:8px 0 12px}.pair th{width:120px}
+.tick{display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap}
+#say{position:fixed;left:50%;bottom:20px;translate:-50% 0;background:var(--ink);color:var(--bg);border-radius:8px;padding:12px 18px;max-width:min(720px,90vw);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#say:empty{display:none}
+@media(max-width:820px){body{display:block}nav{display:flex;overflow-x:auto;border:0;border-bottom:1px solid var(--line);padding:0}nav button{white-space:nowrap;width:auto;flex:none}nav button[aria-current=true]{box-shadow:inset 0 -4px var(--orangefill)}main{padding:18px 16px 60px}header label{margin-left:0}}
+
+.q{border:1px solid var(--line);border-left:4px solid var(--orangefill);border-radius:8px;padding:14px 16px;display:grid;gap:12px}
+.q.calm{border-left-color:var(--line2)}
+.q .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.q label{display:grid;gap:3px;font-size:14px;color:var(--mute)}.q label.wide{flex:1 1 300px}
+.q input,.q select{color:var(--ink);font-size:16px}
+.tabs{display:flex;gap:18px 34px;flex-wrap:wrap}.tabs div b{display:block;font-size:26px;line-height:1.1}
+a.trip,button.link{border:0;background:none;padding:0;color:var(--blue);text-decoration:underline;text-align:left}
+td small{color:var(--mute);display:block;font-size:13px}
+.d{white-space:nowrap}
+.words{white-space:pre-wrap;max-width:75ch}
+
+nav .case{display:block;width:100%;border-bottom:1px solid var(--line)}
+nav .case b{display:block}nav .case span{display:block;font-size:14px;color:var(--mute);font-weight:400}
+nav .case .soon{color:var(--orange);font-weight:600}
+nav .go{padding:6px 18px 14px}
+.money{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 26px}
+.money b{display:block;font:600 21px/1.2 var(--mono)}.money span{font-size:14px;color:var(--mute)}
+.do{display:grid;gap:8px}.do li{padding-left:16px;position:relative}.do li:before{content:"";position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--orangefill)}
+.know li{color:var(--mute);font-size:15px}.know li+li{margin-top:6px}.know li{max-width:85ch}
+.due td:first-child{white-space:nowrap;font-family:var(--mono);font-size:14px}
+.due .missed td{color:var(--orange)}.due .done td,.due .passed td{color:var(--mute)}
+form{border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:14px;background:var(--panel)}
+form .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+form label{display:grid;gap:3px;font-size:14px;color:var(--mute)}form label.wide{flex:1 1 320px}form label.box{display:flex;gap:7px;align-items:center;color:var(--ink)}
+form input,form select,form textarea{color:var(--ink);font-size:16px}form textarea{width:100%;font:14px/1.5 var(--mono)}
+form td input,form td select{width:100%}
+.struck{text-decoration:line-through;color:var(--mute)}
+@media(max-width:820px){nav{display:block;max-height:46vh}nav .case{width:100%}}
+
+@media(max-width:820px){nav{display:flex}}
+
+.doc{white-space:pre-wrap;font:14px/1.5 var(--mono);background:var(--panel);border-radius:6px;padding:12px 14px;margin:0;overflow-wrap:anywhere}
+.when{white-space:nowrap}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px;align-items:start}
+fieldset{border:0;margin:0;padding:0;display:contents}
+main{margin:0 auto;max-width:960px}
+#drop{display:grid;justify-items:center;gap:8px;text-align:center;padding:38px 20px;border:2px dashed var(--line2);border-radius:10px;background:var(--panel);cursor:pointer}
+#drop.over{border-color:var(--orangefill);background:var(--orangewash)}#drop b{font-size:19px}#drop input{position:absolute;width:1px;height:1px;opacity:0}
+#drop:focus-within{outline:3px solid #257de0;outline-offset:2px}
+form.plain{border:0;background:none;padding:0}
+iframe{width:100%;border:1px solid var(--line);border-radius:8px;background:#fff;height:75vh}
+.files{max-height:180px;overflow:auto;font-size:14px;color:var(--mute)}
+progress{width:100%;height:10px;accent-color:var(--orangefill)}
+</style>
+</head>
+<body>
+<header><h1>Check-up of old claims</h1><p class="note">Made-up data only. Nothing is written to a disk.</p></header>
+<main id="main"></main>
+<div id="say" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))if(v!=null)a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.flat(9).filter(x=>x!=null&&x!==false&&x!==''));return e};
+const num=n=>(n||0).toLocaleString('en-US'),some=(n,a)=>`${num(n)} ${a}${n===1?'':'s'}`;
+let ME,timer,files=[],agency='',L=null;
+function say(t,stay){clearTimeout(timer);$('#say').textContent=t;if(t&&!stay)timer=setTimeout(()=>$('#say').textContent='',8000)}
+const head={'X-Checkup':'yes'};
+async function call(u,o={}){const r=await fetch(u,{...o,headers:head});const j=await r.json().catch(()=>({error:'The program did not answer.'}));if(!r.ok)throw Error(j.error||'Something went wrong.');return j}
+const btn=(t,f,c='')=>el('button',{type:'button',className:'btn '+c,onclick:f},t);
+const time=s=>new Date(s).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+async function walk(e,out){if(e.isFile)out.push(await new Promise((y,n)=>e.file(y,n)));else if(e.isDirectory){const r=e.createReader();for(;;){const l=await new Promise((y,n)=>r.readEntries(y,n));if(!l.length)break;for(const x of l)await walk(x,out)}}}
+const take=l=>{const have=new Set(files.map(f=>f.name+f.size+f.lastModified));files.push(...[...l].filter(f=>!have.has(f.name+f.size+f.lastModified)));draw()};
+function send(){ // a request that says how far it is
+  const size=files.reduce((n,f)=>n+f.size,0);if(size>ME.most_bytes){say(`These files are larger than ${ME.most_bytes>>20} MB together. Give a shorter time.`);return}
+  const d=new FormData();d.append('agency',agency);for(const f of files)d.append('file',f,f.webkitRelativePath||f.name);
+  const x=new XMLHttpRequest(),bar=el('progress',{max:100,value:0,ariaLabel:'Sending'}),t=el('p',{className:'mute'},'Sending');$('#go').replaceChildren(bar,t);
+  x.upload.onprogress=e=>{bar.value=100*e.loaded/e.total;if(e.loaded===e.total)t.textContent='Reading and comparing'};
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch{}if(x.status===200){L=j;files=[]}else say(j.error||'Something went wrong.');draw()};x.onerror=()=>{say('The files did not arrive. Try again.');draw()};
+  x.open('POST','v1/looks');x.setRequestHeader('X-Checkup','yes');x.send(d)}
+async function sample(){say('Making up a year',true);try{L=await call('v1/looks/sample',{method:'POST'});say('');draw()}catch(e){say(e.message)}}
+async function forget(){try{await call('v1/looks/'+L.look_id,{method:'DELETE'})}catch{}L=null;say('Forgotten. Nothing was kept.');draw()}
+function draw(){
+  if(!ME.work){$('#main').replaceChildren(el('p',{className:'warn'},'This is for people who may work on the bills of every agency. The one that is looked at is no client yet.'));return}
+  if(L){const u='v1/looks/'+L.look_id,r=L.report,q=r.files_not_used;
+    $('#main').replaceChildren(el('div',{className:'go'},el('a',{className:'btn main',href:u+'/report?save=yes',download:'',style:'text-decoration:none'},'Save the report'),el('a',{className:'btn',href:u+'/report',target:'_blank',rel:'noopener',style:'text-decoration:none;color:inherit'},'Open it to print'),el('a',{className:'btn',href:u+'/list',download:'',style:'text-decoration:none;color:inherit'},'Save the list to work from'),btn('Forget everything',forget)),
+      el('p',{className:'mute'},`The report names no patient. The list has claim numbers and days, so give it to nobody but the agency. Both are gone at ${time(L.kept_until)}, or as soon as you choose "Forget everything".`),
+      el('iframe',{src:u+'/report',title:'The report'}),
+      q.length>0&&el('details',{},el('summary',{},el('b',{},some(q.reduce((n,x)=>n+x.count,0),'file')+' not used')),el('div',{},el('ul',{className:'know'},q.map(x=>el('li',{},`${num(x.count)}: ${x.why} (${x.files.join(', ')}${x.count>x.files.length?', and more':''})`))))),
+      r.warnings.length>0&&el('details',{},el('summary',{},el('b',{},some(r.warnings.length,'warning')+' about the files')),el('div',{},el('ul',{className:'know'},r.warnings.slice(0,200).map(x=>el('li',{},x))))));return}
+  const pick=el('input',{type:'file',multiple:true,id:'pick',onchange:e=>take(e.target.files)}),drop=el('label',{id:'drop'},pick,el('b',{},files.length?some(files.length,'file')+' chosen':'Drop the files here, or choose them'),el('span',{className:'mute'},'Claim files (837) and payment files (835) of the last twelve months, as they are or in a zip. A whole folder is fine.'));
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
+  drop.ondrop=async e=>{e.preventDefault();drop.classList.remove('over');const l=[...e.dataTransfer.items].map(i=>i.webkitGetAsEntry?.()).filter(x=>x),out=[];if(!l.length)return take(e.dataTransfer.files);for(const x of l)await walk(x,out).catch(()=>{});take(out)};
+  const name=el('input',{value:agency,placeholder:'Name on the report',id:'name',style:'width:100%;max-width:420px',oninput:e=>agency=e.target.value});
+  $('#main').replaceChildren(el('h2',{},'What did an agency leave lying?'),el('p',{className:'lead'},'Give the files its billing program already has. A minute later there is a short report: what went unpaid, what can still be claimed and until when, and what has to go back.'),
+    el('form',{className:'plain',onsubmit:e=>{e.preventDefault();send()}},drop,el('label',{htmlFor:'name'},'Agency',name),el('div',{id:'go',className:'go'},el('button',{type:'submit',className:'btn main',disabled:!files.length},'Look'),files.length>0&&btn('Take them out',()=>{files=[];draw()}),btn('Try it with a made-up year',sample))),
+    el('h3',{},'How to get the files'),el('ul',{className:'know'},el('li',{},'In the billing program or at the clearinghouse, look for "ERA", "835" or "remittance files", and for "claim files", "837" or "batches sent".'),el('li',{},'With payment files alone it works too. Then it can not say which claims were never answered or billed late.'),el('li',{},'Real files hold patients’ data. Sign a business associate agreement with the agency before it hands them over (45 CFR 164.504(e)).')))}
+call('v1/me').then(m=>{ME=m;draw()}).catch(e=>$('#main').replaceChildren(el('p',{className:'warn'},e.message)));
+</script>
+</body>
+</html>

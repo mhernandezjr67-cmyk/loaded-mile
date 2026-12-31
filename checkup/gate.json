@@ -1,0 +1,16 @@
+{
+  "checkup": {
+    "group": "Agencies", "name": "Check-up", "text": "An agency's old claim and payment files: what was left unpaid, and what can still be claimed.", "opens": "bills.work", "everywhere": true,
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "POST /v1/looks", "act": "change", "need": "bills.work", "agency": "all", "say": "Looked through an agency's old claims and payments"},
+      {"on": "POST /v1/looks/sample", "act": "change", "need": "bills.work", "agency": "all", "say": "Tried the check-up with a made-up year"},
+      {"on": "GET /v1/looks/{look_id}", "act": "look", "need": "bills.work", "agency": "all", "say": "Read a check-up"},
+      {"on": "GET /v1/looks/{look_id}/report", "act": "look", "need": "bills.work", "agency": "all", "say": "Opened the report of a check-up"},
+      {"on": "GET /v1/looks/{look_id}/list", "act": "look", "need": "bills.work", "agency": "all", "say": "Saved the list of a check-up, with claim numbers"},
+      {"on": "DELETE /v1/looks/{look_id}", "act": "change", "need": "bills.work", "agency": "all", "say": "Threw a check-up away"}
+    ]
+  }
+}

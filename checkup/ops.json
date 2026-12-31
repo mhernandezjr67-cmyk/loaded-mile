@@ -1,0 +1,6 @@
+{
+  "programKey": "LM_CHECKUP_KEY",
+  "processes": [
+    {"package": ".", "args": ["serve", "-addr", "{addr}"], "health": "/healthz"}
+  ]
+}
