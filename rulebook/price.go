@@ -140,7 +140,12 @@ func (x *asker) medicarePrice() {
 		cutAll = cutAll.times(100-param[int64](r, "percent"), 100)
 		x.say("The agency is under CMS's data reporting reduction.")
 	}
-	scaled := func(a, by amount) amount { return a.by(by).by(cutAll) }
+	// The regulation cuts "the fee schedule amount" (42 CFR 414.610(c)(8)),
+	// which for a claim line is whole cents. So each line is rounded to the
+	// cent first and the percentage cuts are applied to that, as payments and
+	// a payer's line pricing do (world/BUGS.md 26). Without a cut the result is
+	// the same as rounding once.
+	scaled := func(a, by amount) amount { return cents(a.by(by).whole()).by(cutAll) }
 
 	pr := &pricer{x: x}
 	if x.neverLoaded() {

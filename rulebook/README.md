@@ -30,6 +30,7 @@ The `state` folder holds agency contracts and approvals. Keep it private and bac
 
 - `agency_id`, `trip_id` and `claim_id` are text.
 - Money is whole cents, as a number: `54877` is $548.77.
+- Prices round half a cent up. Each claim line's fee is rounded to the cent first, and percentage cuts, such as the 23 percent for dialysis, are taken from that whole-cent fee and rounded again. This follows the regulation's "the fee schedule amount … is reduced" and agrees with `payments`.
 - Dates are `YYYY-MM-DD`.
 - Miles are text or a number with up to three decimals: `"12.34"`. They come back as text.
 - Percentages in contracts are hundredths of a percent: `12500` is 125 percent.

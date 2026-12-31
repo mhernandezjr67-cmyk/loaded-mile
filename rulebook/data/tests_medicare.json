@@ -2179,6 +2179,49 @@
   }
  },
  {
+  "name": "Dialysis cut is taken from the line's whole-cent fee: 0.5 miles at 933 cents is 467, less 23 percent is 360 (not 359); base 28883 less 23 percent is 22240; total 22600",
+  "rules": [
+   "medicare.rates.dialysis_cut@2024-01-01"
+  ],
+  "ask": {
+   "question": "price",
+   "payer": "medicare",
+   "trip_date": "2026-03-10",
+   "trip": {
+    "vehicle": "ground",
+    "emergency_response": false,
+    "als_assessment": false,
+    "als_intervention": false,
+    "iv_medication_doses": 0,
+    "als2_procedures": [],
+    "specialty_care": false,
+    "origin": "R",
+    "destination": "J",
+    "nearest_appropriate": true,
+    "hospital_inpatient": false,
+    "loaded_miles": "0.5",
+    "patients_on_board": 1,
+    "institution_based": false,
+    "cms_data_penalty": false,
+    "charges_cents": {
+     "A0425": 99999,
+     "A0427": 300000,
+     "A0428": 300000,
+     "A0429": 300000,
+     "A0430": 900000,
+     "A0435": 900000
+    },
+    "hcpcs": "A0428",
+    "pickup_zip": "77002",
+    "esrd": true
+   }
+  },
+  "expect": {
+   "status": "answered",
+   "allowed_cents": 22600
+  }
+ },
+ {
   "name": "Agency under the CMS data reporting cut",
   "rules": [
    "medicare.rates.data_reporting_cut@2024-01-01"
