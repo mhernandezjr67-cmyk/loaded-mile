@@ -14,7 +14,7 @@ Needs Go 1.26 or later. No other software.
     go run ./cmd/coverage serve -setup testdata/setup.json -data data
     go test ./...
 
-With no command, and `LISTEN` and `LM_TEST=1` set, it serves with the pretend payers built in. That is how `ops` starts it. Outside test mode, `COVERAGE_SETUP` must name your setup file. `DATA_DIR` is the private folder.
+With `coverage serve` alone, and `LISTEN` and `LM_TEST=1` set, it serves with the pretend payers built in. That is how `ops` starts it. Outside test mode, `COVERAGE_SETUP` must name your setup file. `DATA_DIR` is the private folder.
 
 The people the pretend payers know are in `pretend/people.go`.
 

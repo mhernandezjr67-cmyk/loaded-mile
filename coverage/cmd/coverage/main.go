@@ -31,7 +31,7 @@ import (
 
 func main() {
 	err := errors.New("usage: coverage check|serve|pretend (see README.md)")
-	if len(os.Args) == 1 && os.Getenv("LISTEN") != "" {
+	if os.Getenv("LISTEN") != "" && (len(os.Args) == 1 || len(os.Args) == 2 && os.Args[1] == "serve") {
 		err = managed()
 	} else if len(os.Args) > 1 {
 		f := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
