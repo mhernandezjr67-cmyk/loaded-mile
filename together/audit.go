@@ -27,7 +27,7 @@ func (r *Run) tell() error {
 	for n, p := range r.Parts {
 		died[n] = p.Died.Load()
 	}
-	v := map[string]any{"made_up_days": r.SimDays, "real_minutes": r.Took.Minutes(), "seed": r.Seed, "died": died, "payers": r.Payers, "front": r.Front, "bank": &r.Bank, "desk": r.Desk, "letters_written": letters, "letters_arrived": arrived}
+	v := map[string]any{"made_up_days": r.SimDays, "real_minutes": r.Took.Minutes(), "seed": r.Seed, "died": died, "payers": r.Payers, "front": r.Front, "bank": &r.Bank, "mailroom": r.Papers, "desk": r.Desk, "letters_written": letters, "letters_arrived": arrived}
 	raw, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
@@ -69,6 +69,7 @@ func (r *Run) audit(ctx context.Context) error {
 	}
 	sort.Strings(lost)
 	line("Every letter app wrote reached its reader, once", lost, fmt.Sprintf("%d letters", len(r.Front.letters)))
+	line("The mailroom tied no scanned paper to a wrong trip", r.Papers.Wrong, fmt.Sprintf("%d papers", len(r.Papers.drawn)))
 	line("The payers understood every question about coverage", r.Payers.Broken, fmt.Sprintf("%d questions", r.Payers.Asked))
 	if len(bad) > 0 {
 		return errors.New(fmt.Sprint(len(bad), " checks failed"))

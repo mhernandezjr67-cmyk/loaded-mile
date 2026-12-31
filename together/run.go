@@ -124,6 +124,7 @@ type Run struct {
 	DSN      map[string]string // by part
 	Parts    map[string]*part
 	Payers   *payers
+	Papers   *mailDesk
 	Front    *front
 	Carrier  *carrier
 	Gateway  string
@@ -272,7 +273,14 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	out.Outside = frontAt // the one change: app's outside is the real gateway now
+	mailroom, err := r.build(ctx, "mailroom", "mailroom", ".")
+	if err != nil {
+		return r, err
+	}
+	r.Papers = newMailDesk(mailroom, filepath.Join(r.Dir, "mailroom"), out.MailDir, r.World, p.Helping)
+	// The two changes to what app is told: its outside is the real gateway, and its
+	// papers come out of the real mailroom.
+	out.Outside, out.MailDir = frontAt, r.Papers.out()
 	if r.World.At, err = prove.Sites(at); err != nil {
 		return r, err
 	}
@@ -399,6 +407,9 @@ func (r *Run) Season(ctx context.Context) error {
 			return err
 		}
 		if err := r.World.Day(ctx, day.Add(22*time.Hour)); err != nil {
+			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
+		}
+		if err := r.Papers.day(ctx, day.Format(time.DateOnly), func() ([]bookTrip, error) { return tripList(ctx, r.DSN["app"], ids) }); err != nil {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 		}
 		if err := again(ctx, func() error { return r.bankDay(day) }); err != nil {

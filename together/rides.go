@@ -139,7 +139,7 @@ func (p *payers) approve(q string) []string {
 			continue
 		}
 		for _, c := range t.Covers {
-			if c.OA == "T0001" || !mine(c.OA, number, c) {
+			if public(c.OA) || !mine(c.OA, number, c) {
 				continue
 			}
 			p.mu.Lock()

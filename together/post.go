@@ -137,7 +137,7 @@ func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) 
 			asked := false
 			for _, t := range truth.Covers {
 				for _, x := range c.Covers {
-					if x.OfficeAllyID == t.OfficeAllyID && t.OfficeAllyID != "T0001" && t.Authorization != nil && x.Authorization == nil && f.trip(q.TripID) != nil {
+					if x.OfficeAllyID == t.OfficeAllyID && !public(t.OfficeAllyID) && t.Authorization != nil && x.Authorization == nil && f.trip(q.TripID) != nil {
 						if err := f.approval(q, t); err != nil {
 							http.Error(w, err.Error(), 503)
 							return
@@ -183,7 +183,7 @@ func (f *front) help(c, truth *parts.Coverage) {
 			continue
 		}
 		x := &c.Covers[at]
-		if f.helping["authorization"] && t.OfficeAllyID == "T0001" && t.Authorization != nil && x.Authorization == nil { // the kidney center asked Medicare for the whole series
+		if f.helping["authorization"] && public(t.OfficeAllyID) && t.Authorization != nil && x.Authorization == nil {
 			x.Authorization = t.Authorization
 			count("authorization")
 		}
@@ -194,12 +194,22 @@ func (f *front) help(c, truth *parts.Coverage) {
 	}
 }
 
+// public says that Medicare or Texas Medicaid pays. There the kidney center or the
+// hospital asks for the approval, on the program's own form, and tells us the number.
+func public(oa string) bool { return oa == "T0001" || oa == "T0002" }
+
 func post(at string, in, out any) error {
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
-	resp, err := http.Post(at, "application/json", bytes.NewReader(raw))
+	req, err := http.NewRequest("POST", at, bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Mailroom", "1") // the mailroom wants to know that no other website sent this
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
