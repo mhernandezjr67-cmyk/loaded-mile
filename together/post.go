@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,13 +39,6 @@ type front struct {
 	Refused map[string]int `json:"coverage_not_settled"`
 	Rides   map[string]int `json:"rides_plans_were_asked_to_approve"`
 	helping map[string]bool
-	stuck   map[string]*unsettled // by trip: what coverage wants a person for
-	cards   map[string]card       // by trip: what the patient told the clerk
-}
-
-type unsettled struct {
-	q        parts.CoverageQuestion
-	problems []problem
 }
 
 type problem struct {
@@ -54,14 +48,12 @@ type problem struct {
 	Why   string `json:"why"`
 }
 
-type card struct{ payer, number, last string }
-
 func newFront(gateway, coverage string, w *world.World, helping map[string]bool) (*front, error) {
 	u, err := url.Parse(gateway)
 	if err != nil {
 		return nil, err
 	}
-	f := &front{to: httputil.NewSingleHostReverseProxy(u), world: w.Connections().Outside, letters: map[string]parts.Letter{}, arrived: map[string]bool{}, coverage: coverage, gateway: gateway, w: w, rides: map[string]*ride{}, Rides: map[string]int{}, Helps: map[string]int{}, Refused: map[string]int{}, helping: helping, stuck: map[string]*unsettled{}, cards: map[string]card{}}
+	f := &front{to: httputil.NewSingleHostReverseProxy(u), world: w.Connections().Outside, letters: map[string]parts.Letter{}, arrived: map[string]bool{}, coverage: coverage, gateway: gateway, w: w, rides: map[string]*ride{}, Rides: map[string]int{}, Helps: map[string]int{}, Refused: map[string]int{}, helping: helping}
 	f.to.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(502) }
 	return f, nil
 }
@@ -104,18 +96,22 @@ func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) 
 	var q parts.CoverageQuestion
 	var more struct {
 		parts.CoverageQuestion
-		Other []map[string]string `json:"other_cards,omitempty"`
 	}
 	if json.Unmarshal(raw, &q) == nil && q.TripID != "" {
 		f.mu.Lock()
-		if c, ok := f.cards[q.TripID]; ok {
-			q.PayerName, q.MemberID, q.LastName = c.payer, c.number, c.last
+		if t := f.trip(q.TripID); t != nil && f.helping["ask_for_a_card"] && q.PayerName == "" && q.MemberID == "" && len(t.Covers) > 0 && !public(t.Covers[0].OA) && t.CardWay == "" {
+			if p := f.payer(t.Agency, t.Covers[0].OA); p != nil { // the crew wrote down no card, and nothing in the program makes anybody ask
+				q.PayerName, q.MemberID = p.Name, t.Covers[0].Number
+				f.Helps["ask_for_a_card"]++
+			}
 		}
 		if t := f.trip(q.TripID); t != nil && f.helping["second_card"] {
 			for _, c := range t.Covers {
 				if p := f.payer(t.Agency, c.OA); p != nil && p.Kind == engine.MedicareSupp {
-					more.Other = append(more.Other, map[string]string{"payer_name": p.Name, "member_id": c.Number})
-					f.Helps["second_card"]++
+					if !slices.ContainsFunc(q.OtherCards, func(x parts.Card) bool { return x.MemberID == c.Number }) {
+						q.OtherCards = append(q.OtherCards, parts.Card{PayerName: p.Name, MemberID: c.Number})
+						f.Helps["second_card"]++
+					}
 				}
 			}
 		}
@@ -141,8 +137,6 @@ func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) 
 		}
 		if len(no.Result.Problems) == 0 {
 			f.Refused[fmt.Sprintf("%d %s", got.code, no.Code)]++
-		} else {
-			f.stuck[q.TripID] = &unsettled{q, no.Result.Problems}
 		}
 		f.mu.Unlock()
 	} else if len(f.helping) > 0 {
@@ -327,49 +321,4 @@ func say(what string, err error) {
 	if err != nil {
 		slog.Error(what, "error", err)
 	}
-}
-
-// settleCoverage is the clerk who calls the patient when coverage says that a
-// person is needed. app has no way to type in what the patient says (FOUND.md),
-// so the clerk works at the coverage part's own desk.
-func (f *front) settleCoverage(coverage, today string, did map[string]int) (n int, err error) {
-	f.mu.Lock()
-	list := f.stuck
-	f.stuck = map[string]*unsettled{}
-	f.mu.Unlock()
-	for trip, u := range list {
-		var truth parts.Coverage
-		ask := u.q
-		ask.PayerName, ask.MemberID = "", "" // what the patient has today, whatever we thought
-		if err := post(f.world+"/eligibility", ask, &truth); err != nil {
-			return n, err
-		}
-		for _, p := range u.problems {
-			n++
-			var real *parts.Cover
-			for i, c := range truth.Covers {
-				if p.Payer == "MCR" && c.OfficeAllyID == "T0001" {
-					real = &truth.Covers[i]
-				}
-			}
-			f.mu.Lock()
-			told := f.cards[trip]
-			f.mu.Unlock()
-			if real != nil && trip != "" && (told.number != real.MemberID || !strings.EqualFold(told.last, real.LastName)) {
-				f.mu.Lock()
-				f.cards[trip] = card{"Medicare Part B", real.MemberID, real.LastName}
-				f.mu.Unlock()
-				did["coverage: the patient read the card out, "+p.Code]++
-				continue
-			}
-			if real != nil {
-				return n, fmt.Errorf("trip %s: coverage still wants a person after the right card was given: %s", trip, p.Why)
-			}
-			if err := post(coverage+"/v1/rulings", map[string]string{"agency_id": u.q.AgencyID, "problem_id": p.ID, "person": "D. Clerk", "date": today, "reason": "The patient says there is no such insurance."}, nil); err != nil {
-				return n, fmt.Errorf("trip %s: a ruling on %q: %w", trip, p.Why, err)
-			}
-			did["coverage: the patient has no such insurance, "+p.Payer+" "+p.Code]++
-		}
-	}
-	return n, nil
 }

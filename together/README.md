@@ -54,11 +54,12 @@ Everything `app prove` checks, and between the parts:
 - `rounds` names exactly the trips Medicare will not pay for, worked out a second way from the books.
 - Every letter reached its reader, once.
 - The mailroom tied no paper to a wrong trip.
+- No patient with insurance was billed before the insurance was.
 - The payers understood every question.
 
 ### Results on December 31, 2026
 
-1,000 trips over 40 days, played until the last one closed (223 days in 10.6 minutes), with the three proposals in `patches/` applied. The programs died 156 times: `app` 84, `clients` 26, `gateway` 24, `coverage` 22.
+1,000 trips over 40 days, played until the last one closed (223 days in 10.6 minutes), with the three proposals that `patches/` held that night applied. The programs died 156 times: `app` 84, `clients` 26, `gateway` 24, `coverage` 22.
 
 - All 1,000 trips closed, and all 27 checks passed. $1,463,844.80 billed, $0.00 left unexplained.
 - 799 bank lines in 373 files, 162 letters, 2,949 coverage questions, 78 rides a plan had to approve, 31 scanned papers.
@@ -73,11 +74,12 @@ No part does these yet. `-help-with` does them, by name, and counts them.
 
 | Name | What is missing |
 | --- | --- |
-| `second_card` | `app` sends one insurance card to `coverage`, not all of them (FOUND 10) |
+| `ask_for_a_card` | When the crew wrote down no card and the patient is under 65, nobody asks for one, and an insured patient is billed the whole charge (FOUND 17) |
+| `second_card` | A Medicare supplement shows only on the patient's second card, and nobody asks for it unless something else is wrong (FOUND 10) |
 | `signature_form` | The mailroom has no such kind of paper, so it cannot reach `app` (FOUND 5) |
 | `authorization` | Medicare's and Texas Medicaid's approvals come from the kidney center or hospital. Nothing takes them in yet |
 
-A clerk also does by hand what `app`'s work list cannot take: reading a patient's right card to `coverage`, ruling that an insurance does not exist, and asking a plan to approve a ride (FOUND 7 and 9).
+A clerk also asks plans to approve rides, because no part does it yet (FOUND 9), and answers `app`'s work list with what patients and nursing homes say on the telephone.
 
 ## Limits
 

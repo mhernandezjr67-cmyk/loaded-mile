@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"loadedmile/app/parts"
 	"loadedmile/app/prove"
 	"loadedmile/app/world"
 	gp "loadedmile/gateway/pretend"
@@ -143,6 +144,7 @@ type Run struct {
 	SimDays   int
 	Took      time.Duration
 	Bank      bankBook
+	Calls     map[string]int // to one patient
 	Desk      map[string]int // what people settled in the other parts
 
 	now   atomic.Int64
@@ -325,7 +327,7 @@ func (r *Run) start(name string, env []string, args ...string) {
 
 // Start builds every part, connects them, and waits until all of them answer.
 func Start(ctx context.Context, p Plan) (r *Run, err error) {
-	r = &Run{Plan: p, DSN: map[string]string{}, Parts: map[string]*part{}, Desk: map[string]int{}}
+	r = &Run{Plan: p, DSN: map[string]string{}, Parts: map[string]*part{}, Desk: map[string]int{}, Calls: map[string]int{}}
 	if r.Dir, err = filepath.Abs(p.Dir); err != nil {
 		return r, err
 	}
@@ -439,11 +441,14 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 		return r, err
 	}
 	r.Papers.office = r.Office
-	// The two changes to what app is told: its outside is the real gateway, and its
-	// papers come out of the real mailroom.
-	out.Outside = frontAt
+	// What app is told: its outside is the real gateway, its coverage the real coverage
+	// part, and its papers come out of the real mailroom, which gets app's own list of trips.
+	out.Outside, out.Coverage = frontAt, r.Coverage
 	if mailroom != "" {
-		out.MailDir = r.Papers.out()
+		if err := os.MkdirAll(filepath.Dir(r.Papers.book()), 0o700); err != nil {
+			return r, err
+		}
+		out.MailDir, out.MailTrips = r.Papers.out(), r.Papers.book()
 	}
 	if r.World.At, err = prove.Sites(at); err != nil {
 		return r, err
@@ -578,7 +583,7 @@ func (r *Run) Season(ctx context.Context) error {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 		}
 		r.Papers.leave = r.Stop > 0 && n >= r.Stop-3
-		if err := r.Papers.day(ctx, day.Format(time.DateOnly), func() ([]bookTrip, error) { return tripList(ctx, r.DSN["app"], ids) }); err != nil {
+		if err := r.Papers.day(ctx, day.Format(time.DateOnly)); err != nil {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 		}
 		if err := again(ctx, func() error { return r.bankDay(day) }); err != nil {
@@ -602,7 +607,7 @@ func (r *Run) Season(ctx context.Context) error {
 			continue
 		}
 		var facts int
-		if err := again(ctx, func() (err error) { facts, err = r.nursingHomes(ids); return }); err != nil {
+		if err := again(ctx, func() (err error) { facts, err = r.clerk(ids); return }); err != nil {
 			return fmt.Errorf("%s: the clerk: %w", day.Format(time.DateOnly), err)
 		}
 		answered, err := r.World.Office(ctx)
@@ -782,11 +787,7 @@ func send(at, name string, body []byte, out any) error {
 // desk is the billing company's own person, who looks at the gateway's page.
 func (r *Run) desk(agencies []string) (n int, err error) {
 	today := r.time().Format(time.DateOnly)
-	if n, err = r.Front.settleCoverage(r.Coverage, today, r.Desk); err != nil {
-		return n, err
-	}
-	m, err := r.Front.settleRides(r.Payers, today, r.Desk)
-	if n += m; err != nil {
+	if n, err = r.Front.settleRides(r.Payers, today, r.Desk); err != nil {
 		return n, err
 	}
 	for _, a := range append([]string{""}, agencies...) {
@@ -820,17 +821,21 @@ func (r *Run) desk(agencies []string) (n int, err error) {
 	return n, nil
 }
 
-// nursingHomes answers the one question of app that only the real coverage part
-// brings up: was Medicare Part A paying for the stay? Medicare says so only
-// after the nursing home has sent its own bill, so the clerk calls the home.
-func (r *Run) nursingHomes(agencies []string) (n int, err error) {
+// clerk answers at app's own work list what only somebody with a telephone can
+// find out, and what the made-up office of app/world does not know about the real
+// coverage part: whether Medicare Part A was paying for a stay (Medicare says so
+// only after the nursing home has sent its bill), and what the patient's card says.
+func (r *Run) clerk(agencies []string) (n int, err error) {
 	for _, a := range agencies {
 		var got struct {
 			Work []struct {
-				ID   string `json:"work_id"`
-				Trip string `json:"trip_id"`
-				Code string `json:"code"`
-				Why  string `json:"why"`
+				ID     string `json:"work_id"`
+				Trip   string `json:"trip_id"`
+				Code   string `json:"code"`
+				Why    string `json:"why"`
+				Detail struct {
+					Problems []parts.CoverProblem `json:"problems"`
+				} `json:"detail"`
 			} `json:"work"`
 		}
 		at := r.World.At.App + "/v1/agencies/" + a + "/work"
@@ -838,21 +843,48 @@ func (r *Run) nursingHomes(agencies []string) (n int, err error) {
 			return n, err
 		}
 		for _, w := range got.Work {
-			if w.Code != "missing_facts" || !strings.Contains(w.Why, "Part A") {
+			t := r.Front.trip(w.Trip)
+			if t == nil {
 				continue
 			}
-			paid := false
-			for _, t := range r.World.Trips {
-				paid = paid || t.TripID == w.Trip && t.SNF
+			var say map[string]any
+			switch {
+			case w.Code == "missing_facts" && strings.Contains(w.Why, "Part A"):
+				say = map[string]any{"action": "fix", "words": "Called the nursing home.", "fix": map[string]any{"snf_stay": map[string]any{"part_a_covered": t.SNF}}}
+				r.Desk["asked the nursing home about Part A"]++
+			case w.Code == "coverage_refused" && len(w.Detail.Problems) > 0:
+				say = r.card(t, w.Detail.Problems[0])
+				if r.Calls[w.Trip]++; r.Calls[w.Trip] > 12 {
+					return n, fmt.Errorf("trip %s: coverage was asked again and again: %s", w.Trip, w.Why)
+				}
+			default:
+				continue
 			}
-			if err := r.asBiller(a, "POST", at+"/"+url.PathEscape(w.ID), map[string]any{"action": "fix", "words": "Called the nursing home.", "fix": map[string]any{"snf_stay": map[string]any{"part_a_covered": paid}}}, nil); err != nil {
-				return n, fmt.Errorf("trip %s: %w", w.Trip, err)
+			if err := r.asBiller(a, "POST", at+"/"+url.PathEscape(w.ID), say, nil); err != nil {
+				return n, fmt.Errorf("trip %s, %s: %w", w.Trip, w.Code, err)
 			}
 			n++
-			r.Desk["app: asked the nursing home about Part A"]++
 		}
 	}
 	return n, nil
+}
+
+// card is what the patient says on the telephone about one insurance.
+func (r *Run) card(t *world.Truth, p parts.CoverProblem) map[string]any {
+	for _, c := range t.Covers {
+		x := r.Front.payer(t.Agency, c.OA)
+		if x == nil || x.PayerID != p.PayerID || c.Ended { // two payers that disagree are nobody's card, and an insurance that ended is none
+			continue
+		}
+		last := c.Name
+		if last == "" {
+			last = t.Person.Last
+		}
+		r.Desk["the patient read the card out, "+p.Code]++
+		return map[string]any{"action": "new_card", "words": "Called the patient and read the card together.", "fields": map[string]string{"payer_name": x.Name, "member_id": c.Number, "last_name": last}}
+	}
+	r.Desk["the patient has no such insurance, "+p.PayerID+" "+p.Code]++
+	return map[string]any{"action": "no_such_insurance", "words": "The patient says there is no such insurance.", "fields": map[string]string{"problem_id": p.ProblemID}}
 }
 
 func (r *Run) asBiller(agency, method, at string, in, out any) error {

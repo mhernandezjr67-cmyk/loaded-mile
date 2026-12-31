@@ -71,7 +71,7 @@ func forGateway(s *parts.Setup, coverage, carrier string) *hub.Setup {
 		b := a.Billing.Address
 		x := hub.Agency{AgencyID: a.AgencyID, Name: a.Billing.Name, NPI: a.Billing.NPI, Phone: a.Phone, Address: []string{b.Street, fmt.Sprintf("%s, %s %s", b.City, b.State, b.Zip)},
 			Papers:   hub.Reach{Fax: fax(90 + i)},
-			Accounts: []hub.Account{{Number: account(i), Format: "bai2", NotPayers: []string{"CARD PROCESSOR", "PAYROLL"}}}}
+			Accounts: []hub.Account{{Number: account(i), Format: "bai2", NotPayers: []string{"CARD PROCESSOR", "PAYROLL"}, Bank: hub.BankDesk{Name: "Sample Bank", Reach: hub.Reach{Fax: fax(80 + i)}}}}}
 		for j, p := range a.Payers {
 			r := hub.Reach{Fax: fax(j), Mail: []string{p.Name + " Appeals", fmt.Sprintf("PO Box %d", 100+j), "Dallas, TX 75001"}}
 			if j%3 == 2 { // this one has no fax

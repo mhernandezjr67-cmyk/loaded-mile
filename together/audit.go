@@ -42,6 +42,15 @@ func (r *Run) audit(ctx context.Context) error {
 		return err
 	}
 	r.Parts["app"].halt()
+	if r.Papers.bin != "" { // app's list of trips went to the real mailroom; its own check looks beside the world
+		raw, err := os.ReadFile(r.Papers.book())
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(r.Dir, "world", "trips.json"), raw, 0o600); err != nil {
+			return err
+		}
+	}
 	rep, err := prove.Audit(ctx, r.DSN["app"], r.Dir)
 	if err != nil {
 		return err
@@ -76,6 +85,13 @@ func (r *Run) audit(ctx context.Context) error {
 	for _, x := range append(list, errands) {
 		line(x.name, x.wrong, x.good)
 	}
+	insured := []string{}
+	for _, t := range r.World.Trips {
+		if len(t.Covers) > 0 && !t.Covers[0].Ended && len(t.Taken) == 0 && t.PatientPaid+t.Agreed > 0 {
+			insured = append(insured, fmt.Sprintf("%s paid %s, and nobody ever sent their insurance a claim", t.TripID, money(t.PatientPaid+t.Agreed)))
+		}
+	}
+	line("No insured patient was billed before their insurance", insured, fmt.Sprintf("%d trips", len(r.World.Trips)))
 	lost := []string{}
 	for id, l := range r.Front.letters {
 		if !r.Front.arrived[id] {

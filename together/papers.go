@@ -52,19 +52,9 @@ func newMailDesk(bin, dir, from string, w *world.World, helping map[string]bool)
 
 func (m *mailDesk) out() string { return filepath.Join(m.dir, "out") }
 
-type bookTrip struct {
-	Agency      string            `json:"agency_id"`
-	Trip        string            `json:"trip_id"`
-	Claim       string            `json:"claim_id,omitempty"`
-	Patient     map[string]string `json:"patient"`
-	Day         string            `json:"service_date"`
-	Origin      string            `json:"origin,omitempty"`
-	Destination string            `json:"destination,omitempty"`
-}
-
-// day scans what came today and lets the mailroom read it. trips is app's list
-// of trips, because the mailroom only knows the trips somebody tells it.
-func (m *mailDesk) day(ctx context.Context, today string, trips func() ([]bookTrip, error)) error {
+// day scans what came today and lets the mailroom read it. It
+// knows the trips that app wrote into its list within the last hour.
+func (m *mailDesk) day(ctx context.Context, today string) error {
 	if m.bin == "" {
 		return nil
 	}
@@ -119,19 +109,6 @@ func (m *mailDesk) day(ctx context.Context, today string, trips func() ([]bookTr
 		return nil
 	}
 	m.waiting = false
-	know, err := trips()
-	if err != nil {
-		return err
-	}
-	book := map[string]any{"trips": know}
-	names := []map[string]string{}
-	for _, a := range m.w.Set.Agencies {
-		names = append(names, map[string]string{"agency_id": a.AgencyID, "name": a.Billing.Name})
-	}
-	book["agencies"] = names
-	if err := write(m.book(), book); err != nil {
-		return err
-	}
 	if raw, err := exec.CommandContext(ctx, m.bin, "run", "-in", filepath.Join(m.dir, "in"), "-trips", m.book(), "-out", m.out(), "-today", today).CombinedOutput(); err != nil {
 		return fmt.Errorf("the mailroom: %w: %s", err, raw)
 	}

@@ -150,6 +150,9 @@ func (p *payers) policies(q string) ([]pretend.Policy, error) {
 		if len(t.Covers) == 0 && t.Hidden != nil {
 			ask.TripID, ask.MemberID = "", t.Hidden.Number
 		}
+		if t.CardWay == "no_number" { // the world wants to hear the number; whether we may know it is coverage's business
+			ask.MemberID = t.Covers[0].Number
+		}
 		known, err := p.onFile(ask)
 		if err != nil {
 			return nil, err
@@ -208,6 +211,19 @@ func (p *payers) onFile(q parts.CoverageQuestion) (*parts.Coverage, error) {
 	}
 	defer resp.Body.Close()
 	c := &parts.Coverage{}
+	if resp.StatusCode == 422 && q.TripID != "" {
+		// The world would like a person to be asked about this patient. Here the real
+		// coverage part decides who is asked what, so the world is told at once.
+		if err := post(p.world+"/v1/rulings", parts.Ruling{AgencyID: q.AgencyID, ProblemID: "prb-" + q.TripID, Person: "D. Clerk", Date: q.ServiceDate, Reason: "Coverage does the asking"}, nil); err != nil {
+			return nil, err
+		}
+		again, err := http.Post(p.world+"/eligibility", "application/json", bytes.NewReader(raw))
+		if err != nil {
+			return nil, err
+		}
+		defer again.Body.Close()
+		resp = again
+	}
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("the world answered %d", resp.StatusCode)
 	}

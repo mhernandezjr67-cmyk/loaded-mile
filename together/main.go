@@ -56,7 +56,7 @@ func run(ctx context.Context, args []string) error {
 }
 
 // helpers are the things a real part does not do yet (FOUND.md).
-const helpers = "second_card,authorization,signature_form"
+const helpers = "ask_for_a_card,second_card,authorization,signature_form"
 
 func helping(list string) map[string]bool {
 	out := map[string]bool{}
