@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Insurance of booked rides</title><link rel="stylesheet" href="/style.css"></head><body>
+<header><a href="/">Insurance of booked rides</a><span>Made-up data only</span></header><main><h1>Insurance of booked rides</h1>
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{if .Lacks}}<p class="error">{{.Lacks}}</p>{{end}}
+{{range $a, $t := .Trouble}}<p class="error">{{$a}}: the last look did not work. {{$t}}. It is tried again by itself.</p>{{end}}
+<p>{{.Checked}} patients checked, {{len .Findings}} to look at{{if .NoAnswer}}, {{.NoAnswer}} still without an answer{{end}}. New bookings are checked at once, and everybody again when a new month begins.</p>
+{{$top := .}}{{range .Findings}}<section class="answer"><h2>{{title .Verdict.Kind}}: {{.PatientName}}</h2>
+<p><b>First ride {{day .From}}</b>{{if ne .From .To}}, last one in this list {{day .To}}{{end}}, {{len .Rides}} in all. {{.AgencyID}}</p>
+<p>Booked with {{if .Booked.PayerName}}{{.Booked.PayerName}}, number {{if .Booked.MemberID}}{{.Booked.MemberID}}{{else}}missing{{end}}{{else}}no insurance{{end}}.{{if .Verdict.Now}} <b>In force: {{.Verdict.Now}}.</b>{{end}}</p>
+<p>{{.Verdict.Say}} {{.Verdict.Do}}</p>
+{{if .Approvals}}<p><b>The approval {{join .Approvals}} came from the old insurance and does not count any more.</b> The rides need a new one before they are driven.</p>{{end}}
+{{if index $top.May .AgencyID}}<details><summary>Dealt with</summary><p>When you correct the booking in dispatch, this goes away by itself.</p><form method="post" action="/checks/{{.CheckID}}/done"><input type="hidden" name="asked_at" value="{{.AskedAt}}"><label>What you found out <input name="note" required></label>{{if not $top.Signed}}<label>Your name <input name="by" value="{{$top.Name}}" required autocomplete="name"></label>{{end}}<button>Close it</button></form></details>{{end}}</section>
+{{else}}{{if not .Lacks}}<p>Nothing to look at.</p>{{end}}{{end}}</main></body></html>
