@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `gateway`, `series`, `facilities`, `migrate`, `joined`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `gateway`, `series`, `facilities`, `owed`, `migrate`, `joined`, `ops` |
 | `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
@@ -79,7 +79,9 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `series` | Every dialysis patient whose first payer is Medicare: the year's rides, the doctor's statements and Medicare's approvals, asked on December 31 and again as of July 1 | Which rides may be billed and with which number, rides counted before, and reminders of a statement that runs out |
 | `facilities` | Up to 20,000 rides with where they went, what for, and hospital and nursing home stays | Whether it finds the rides a nursing home owes for, and never names a facility that does not owe |
 | `migrate` | Each agency's year as its former billing program exports it: seven CSV reports with headings, words and habits of the world's own, some people typed in twice, twins and namesakes, and the program's own totals. One person answers for every column, another only what is asked | Every patient, trip, claim and cent after the move, who was joined with whom, the bills and trips handed to the other parts, and facts lost without a word |
+| `owed` | What `payments` knew about every trip of a private plan, in October and at the end, with the plans' own receipts | Missing money found, and penalties against a count of our own: each part of the money, from the day it first came |
 | `joined` | The charts of two agencies for 30 days, sent from the crews' tablets to the whole program in `app`; then replies, payment files, deposits, mail, patients' card payments and people's answers until every trip is closed | Money, mistakes, deadlines, questions, and whether its books match the payers |
+| `ledger`, `reports` (inside `joined`) | The joined program's database while it runs. Each month is closed on the third of the next, and reports are printed on the 20th and asked for again at the end | The bank's own deposits, the patients' card payments, what each payer paid, and whether a past day's report still says the same |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 
 Not scored: the demo program at the top of the repository, which takes no input, and the folders begun on the evening of 2026-12-30 or later that are not in the table above (`access`, `accidents`, `approvals`, `audits`, `clients`, `crew`, `ledger`, `owed`, `packets`, `stress` and others).
@@ -254,6 +256,10 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
         "what_was_said_when_a_trip_was_given_up": [{"what": "core: The claims rules hold it: …", "count": 49, "example": "CDR-26-002200"}],
         "questions_a_careful_person_could_not_answer": [{"what": "core too late to file: …", "count": 3, "example": "CDR-26-003018"}],
         "trips_where_the_books_match_the_payers": 1170, "trips_where_they_do_not": 0, "difference_cents": 0,
+        "ledger": {"months_closed": 20, "refused": [], "events_that_came_after_their_month_was_closed": 0, "deposits_in_the_bank_cents": 13494994, "deposits_in_the_journals_cents": 13494994,
+                   "card_payments_cents": 1687667, "card_payments_in_the_journals_cents": 1687667, "months_that_differ_from_the_bank": [], "journals_that_do_not_balance": 0,
+                   "books_where_accrual_and_cash_disagree": 0, "files_that_name_a_patient": 0},
+        "reports": {"numbers_compared": 40, "numbers_right": 40, "wrong": [], "numbers_of_a_past_day_asked_again_later": 9000, "of_those_changed": [], "its_own_check_failed": []},
         "files": {"claim files sent": 420}, "what_the_payers_did": {"payment_files": 288}, "examples": {"billed a trip nobody owes for": "LNC-26-001131: …"}
       }
     },
@@ -272,6 +278,15 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
         "patient_balances_handed_over": 803, "patient_balances_there_are": 803, "balances_of_patients_who_may_not_be_billed": 0,
         "unbilled_trips_there_are": 119, "unbilled_trips_handed_over": 119, "billed_trips_handed_over_to_be_billed_again": 0,
         "lost_when_a_person_only_answers_what_is_asked": [{"what": "payments with no date", "count": 3373, "example": "[Receipts_Adj.csv:5]; …"}]
+      }
+    },
+    "owed": {
+      "status": "scored",
+      "score": {
+        "trips_judged": 5424, "trips_a_plan_paid_too_little_for": 13, "of_those_found": 13, "said_a_plan_owes_and_it_does_not": 4, "missing_cents": 145984,
+        "trips_paid_late": 2007, "of_those_the_right_penalty": 1572, "penalty_and_the_plan_paid_in_time": 36,
+        "penalties_by_our_count_cents": 20848767, "penalties_it_counts_cents": 20490203, "trips_with_no_receipt_from_the_plan": 60,
+        "left_to_a_person": 0, "left_to_a_person_for": [], "mistakes": [{"what": "the penalty is too high", "count": 185, "example": "HBR-26-000011 on 2026-10-08, …"}]
       }
     },
     "mailroom": {"status": "not_run", "why": "tesseract is not installed; see README.md"}

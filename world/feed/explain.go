@@ -60,6 +60,11 @@ func explain(out io.Writer, w *world.World, trip, dir, until string, every, pay 
 			show("done", x)
 		}
 	}
+	for _, x := range last.Missing {
+		if x.ClaimID == f.claimID || x.ClaimID == "" {
+			show("not here yet", x)
+		}
+	}
 	for _, x := range last.Exceptions {
 		if x.ClaimID == f.claimID {
 			show("exception", x)

@@ -64,6 +64,7 @@ type office struct {
 	exceptions   map[string]int
 	calls        map[string]int   // what payers said on the phone
 	paying       map[string]int64 // patient checks in the mail
+	october      *planShot        // what the books said about private plans in the middle of the work
 	statuses     map[string]int   // what payers answered to questions about claims
 	asker        *status.Asker
 	review       map[string]int // claims the payments part wanted looked at, by its reason
@@ -718,6 +719,12 @@ func (o *office) byHand(f *file, claimID string) {
 		claimID = "HAND" + strings.ReplaceAll(f.t.TripID[3:], "-", "")
 	}
 	c := o.h.Truth(f.t, f.stage, claimID, f.prior)
+	if f.t.Has("old_coverage") { // whoever files it by hand has the right card, and the books are told
+		f.settled["old_coverage"] = true
+		if k := o.claim(claimID); k != nil && f.stage == 0 {
+			k.Coverages = o.coverages(f)
+		}
+	}
 	o.filed(f, c, o.h.ByHand(c))
 }
 

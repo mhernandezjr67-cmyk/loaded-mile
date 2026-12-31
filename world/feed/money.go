@@ -190,7 +190,11 @@ func (o *office) accepted(f *file, claimID string, rec *flow.Record) {
 		}
 	}
 	p := f.t.Covers[min(f.stage, len(f.t.Covers)-1)].Payer
-	o.addPaper(f, payments.Document{Kind: "filing_acceptance", Date: o.day, PayerID: p.PayerID, Reference: no})
+	day := o.day
+	if at := o.h.First[f.t.TripID+"|"+p.PayerID]; at != "" && at < day { // the date on the receipt, not the day somebody read it
+		day = at
+	}
+	o.addPaper(f, payments.Document{Kind: "filing_acceptance", Date: day, PayerID: p.PayerID, Reference: no})
 }
 
 // post runs the payments software on everything new, then lets people answer
@@ -215,7 +219,29 @@ func (o *office) post() error {
 	o.payments++
 	o.newFiles, o.decisions, o.last = nil, nil, out
 	o.work(out)
+	if o.october == nil && o.day >= fmt.Sprintf("%d-10-01", o.w.Year) {
+		o.october = o.shoot()
+	}
 	return nil
+}
+
+// slip asks for the files of the checks that went to the bank with this one.
+func (o *office) slip(trace string, out *payments.Output) {
+	have := map[string]bool{}
+	for _, p := range out.Payments {
+		have[p.Trace] = true
+	}
+	for _, d := range o.pay.Deposits {
+		if !slices.Contains(d.Traces, trace) {
+			continue
+		}
+		for _, no := range d.Traces {
+			if !have[no] && o.once("file of a payment", no) {
+				o.touches["asked_for_a_payment_file_again"]++
+				o.h.AskFile(no, "", 0)
+			}
+		}
+	}
 }
 
 func (o *office) trip(claim string) string {
@@ -335,6 +361,9 @@ func (o *office) work(out *payments.Output) {
 				o.example[x.Code] = x.ClaimID + " " + x.Trace + ": " + x.Why
 			}
 			o.touch(o.trip(x.ClaimID), "looked_into_an_exception")
+			if x.Code == "bank_does_not_match" && x.AmountCents > 0 { // the deposit slip lists a check no file belongs to
+				o.slip(x.Trace, out)
+			}
 		}
 	}
 	for _, s := range out.Statements {
@@ -556,6 +585,10 @@ func (o *office) missing(m payments.MissingPayment) {
 		o.calls[m.Kind+", payer says "+said]++
 		if o.example[m.Kind+", payer says "+said] == "" {
 			o.example[m.Kind+", payer says "+said] = f.t.TripID + " " + m.PayerID + " " + o.day
+		}
+		if no := o.h.CheckFor(claim, m.PayerID); said == "answered" && no != "" && o.once("file of a payment", no) {
+			o.touches["asked_for_a_payment_file_again"]++
+			o.h.AskFile(no, "", 0)
 		}
 		if said == "unknown" && f.t.Key.Payable {
 			for i, c := range f.t.Covers {

@@ -60,6 +60,8 @@ type joinedScore struct {
 	DifferBy   int64             `json:"difference_cents"`
 	Files      map[string]int    `json:"files"`
 	World      map[string]int    `json:"what_the_payers_did"`
+	Ledger     *ledgerScore      `json:"ledger"`
+	Reports    *reportScore      `json:"reports"`
 	Examples   map[string]string `json:"examples"`
 }
 
@@ -79,6 +81,7 @@ type joined struct {
 	riding []*world.Trip                // charts not finished yet
 	fixed  map[string]bool              // trips whose chart the crew has corrected
 	bank   map[string]map[string]string // deposits the bank dropped the trace of: agency, deposit, trace
+	books  *accountant
 	w      *world.World
 	r      *joinedScore
 	houses map[string]*world.House
@@ -801,6 +804,9 @@ func (j *joined) mail(ctx context.Context) error {
 			return fmt.Errorf("trip %s: %w", l.TripID, err)
 		}
 		j.paid[l.TripID] += pay
+		if j.books != nil {
+			j.books.cards[l.AgencyID+"|"+j.day[:7]] += pay
+		}
 	}
 	return nil
 }
@@ -957,6 +963,10 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		}
 		return fmt.Errorf("the joined program was still busy after ten minutes on %s", j.day)
 	}
+	if j.books, err = j.hireAccountant(ctx, repo, dir, dsn, setup); err != nil {
+		return nil, err
+	}
+	defer j.books.db.Close()
 	quiet, month := 0, ""
 	for n := 0; n < days+400; n++ {
 		at := first.AddDate(0, 0, n)
@@ -983,6 +993,9 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		if err != nil {
 			return nil, err
 		}
+		if err := j.books.day(ctx, j.day); err != nil {
+			return nil, err
+		}
 		open, err := j.stillOpen(ctx)
 		if err != nil {
 			return nil, err
@@ -997,6 +1010,10 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 			break
 		}
 	}
+	if err := j.books.finish(ctx); err != nil {
+		return nil, err
+	}
+	j.r.Ledger, j.r.Reports = j.books.l, j.books.r
 	return j.r, j.count(ctx)
 }
 

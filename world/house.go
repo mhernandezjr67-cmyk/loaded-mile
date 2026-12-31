@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -59,6 +60,7 @@ type House struct {
 }
 
 type account struct {
+	replaced bool // a newer version of the claim took its place
 	c        *Filed
 	p        *Payer
 	t        *Trip // the first, when the claim holds several
@@ -384,6 +386,7 @@ func (h *House) later(ac *account, r remit) {
 		back.sign, back.status, back.passedTo = -1, "22", nil
 		h.due[ac.p.PayerID] = append(h.due[ac.p.PayerID], back)
 		h.Log["replaced_a_paid_claim"]++
+		old.replaced = true // nothing more happens to it
 	}
 	ac.before = nil
 	if r.sign == 0 {
@@ -543,7 +546,7 @@ func (h *House) settle(ac *account, what string) {
 	case "takeback":
 		ac.tricked = true
 		h.on(AddDays(h.Day, d.Between(50, 190)), func() {
-			if ac.answer == nil || total(ac.answer.lines) == 0 {
+			if ac.replaced || ac.answer == nil || total(ac.answer.lines) == 0 {
 				return
 			}
 			h.Log["taken_back_by_mistake"]++
@@ -556,6 +559,9 @@ func (h *House) settle(ac *account, what string) {
 	case "double":
 		ac.tricked = true
 		h.on(AddDays(h.Day, d.Between(8, 20)), func() {
+			if ac.replaced {
+				return
+			}
 			h.Log["paid_twice"]++
 			again := *ac.answer
 			again.payerNo, again.passedTo = ac.payerNo+"R", nil
@@ -791,7 +797,7 @@ func (h *House) Dispute(claim, payerID string) bool {
 	}
 	days := h.roll("dispute", ac.t.TripID, payerID).Between(18, 55)
 	h.on(AddDays(h.Day, days), func() {
-		if ac.answer == nil || settled() {
+		if ac.replaced || ac.answer == nil || settled() {
 			return
 		}
 		if total(ac.answer.lines) > 0 {
@@ -803,6 +809,15 @@ func (h *House) Dispute(claim, payerID string) bool {
 		h.settle(ac, "paid_after_dispute")
 	})
 	return true
+}
+
+// CheckFor is the number of the payment that carried a payer's last answer to a
+// claim, as it says it on the phone. It is empty before payday.
+func (h *House) CheckFor(claim, payerID string) string {
+	if ac := h.accounts[accountKey(claim, h.w.payer[payerID])]; ac != nil && ac.answer != nil && ac.paidOn != "" {
+		return ac.trace
+	}
+	return ""
 }
 
 // AskFile asks for a payment file again. trace may be empty when only the
@@ -920,4 +935,10 @@ func (h *House) CallAbout(t *Trip, payerID string) string {
 		}
 	}
 	return "unknown"
+}
+
+// PaidBy is the money a payer has sent for one trip, by the day of its payment
+// file. Money taken back stands below zero.
+func (h *House) PaidBy(t *Trip, payerID string) map[string]int64 {
+	return maps.Clone(h.sentOut[t.TripID+"|"+payerID])
 }

@@ -207,6 +207,10 @@ func (c *Card) markdown() string {
 		p.counts("The move stopped for|Times|Example", append(x.Stops, x.Refused...), 8)
 		p.counts("Lost without a word when a person only answers what is asked|Records in one agency|Example", x.Unnoticed, 8)
 	}
+	if x := got[owedScore](c, "owed"); x != nil {
+		p.f("## What private plans still owe\n")
+		p.counts("Judged another way than by our count|Trips|Example", x.Mistakes, 8)
+	}
 	if x := got[seriesScore](c, "series"); x != nil && len(x.Wrong) > 0 {
 		p.f("## Standing rides\n")
 		p.counts("Judged wrong|Rides|Example", x.Wrong, 8)
@@ -214,6 +218,11 @@ func (c *Card) markdown() string {
 	if j := got[joinedScore](c, "joined"); j != nil {
 		p.f("## The joined program\n")
 		p.f("Crews' charts go in at one end and money comes out at the other. %s trips of %s, from %s, played for %s days. A careful made-up office answers every question.\n", n(j.Trips), strings.Join(j.Agencies, " and "), j.From, n(j.Played))
+		if l, r := j.Ledger, j.Reports; l != nil && r != nil {
+			p.f("`ledger` closed %d months while it ran: %s of %s in the bank and %s of %s in card payments are in the journals. %d of %d numbers in `reports` are what payers and patients really paid, and %d of %d numbers of a past day were still the same when asked again at the end.\n", l.Months, cash(l.Booked), cash(l.Banked), cash(l.CardsIn), cash(l.Cards), r.Right, r.Numbers, r.Past-howMany(r.Changed), r.Past)
+			p.counts("Journals that differ from the bank|Times|Example", append(l.Differ, l.Refused...), 8)
+			p.counts("Reports that differ|Times|Example", append(append(r.Wrong, r.Changed...), r.Check...), 12)
+		}
 		p.table("The joined program|",
 			[]string{"Money that was due", cash(j.Due + j.PatientDue)},
 			[]string{"Money collected", fmt.Sprintf("%s (%d.%02d%%)", cash(j.Got-j.Extra+j.PatientGot), j.Bps/100, j.Bps%100)},
@@ -305,6 +314,9 @@ func (c *Card) line(name string) string {
 			all, right = all+v, right+s.Right[k]
 		}
 		return fmt.Sprintf("Moved %s records of an old billing program, %s right. Owed before %s, after %s. %d of %d people typed in twice joined, %d asked about, %d mixed up. %d of %d columns understood, %d left out without a word", n(all), n(right), cash(s.OldOwed), cash(s.Owed), s.Joined, s.Alike, s.Asked, s.Mixed, s.Columns.Right, s.Columns.All, len(s.Columns.Silent))
+	case "owed":
+		s := got[owedScore](c, name)
+		return fmt.Sprintf("Judged %s trips of private plans. Found %d of %d paid too little, %d named wrongly. The right penalty for %s of %s paid late, and one for %d paid in time", n(s.Asked), s.Found, s.Short, s.False, n(s.LateHit), n(s.Late), s.LateNot)
 	case "joined":
 		s := got[joinedScore](c, name)
 		return fmt.Sprintf("%s trips from chart to closed, %s of %s collected. %s questions for people. Books match the payers on %s trips, differ on %s", n(s.Trips), cash(s.Got-s.Extra+s.PatientGot), cash(s.Due+s.PatientDue), n(s.Questions), n(s.Agree), n(s.Differ))
@@ -316,4 +328,11 @@ func (c *Card) line(name string) string {
 		return fmt.Sprintf("Started %d services, backed up, restored and stopped. Scan passed", len(s.Working))
 	}
 	return ""
+}
+
+func howMany(list []Count) (n int) {
+	for _, c := range list {
+		n += c.Count
+	}
+	return
 }
