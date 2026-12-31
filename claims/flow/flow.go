@@ -28,6 +28,10 @@ type Runner struct {
 	Test   bool
 	Now    func() time.Time
 
+	// FirstClaims is how many claims of an agency go to a payer before it has accepted
+	// one. Zero sends everything at once.
+	FirstClaims int
+
 	index *sendings
 }
 
@@ -119,6 +123,8 @@ func (r *Runner) about(trips []engine.Trip) []*Record {
 type SendResult struct {
 	Report *engine.Report `json:"report"`
 	Files  []*x12.Output  `json:"files"`
+
+	HeldBack []HeldBack `json:"held_back,omitempty"` // ready, and waiting for the first claims to a payer
 }
 
 // Send checks a batch and sends every claim that is ready. Claims that were
@@ -133,6 +139,7 @@ func (r *Runner) Send(b *engine.Batch) (*SendResult, error) {
 			ready = append(ready, outgoing{claim: c})
 		}
 	}
+	ready, res.HeldBack = r.firstOnes(ready)
 	err := r.dispatch(ready, res)
 	return res, err
 }

@@ -114,7 +114,7 @@ func (r *Runner) Correct(b *engine.Batch, list []Correction, approvedBy string) 
 	if strings.TrimSpace(approvedBy) == "" {
 		return nil, fmt.Errorf("a corrected claim needs the name of the person who approved it")
 	}
-	res := &CorrectResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}}, []SentAs{}, []NotSent{}, nil}
+	res := &CorrectResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}, nil}, []SentAs{}, []NotSent{}, nil}
 	out, taken := []outgoing{}, map[string]bool{}
 	for _, c := range list {
 		o, now, why := r.corrected(b, &c)

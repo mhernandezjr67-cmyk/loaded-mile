@@ -158,7 +158,7 @@ func TestBadLuck(t *testing.T) {
 			if err != nil {
 				t.Fatalf("seed %d: %v", seed, err)
 			}
-			run = &Runner{Store: st, Box: box, Test: true, Now: now, Sender: x12.Sender{ID: "PRETENDBILL", Name: "Pretend Billing", ContactName: "Pat Example", ContactPhone: "5555550100"}}
+			run = &Runner{Store: st, Box: box, Test: true, Now: now, FirstClaims: seed % 4, Sender: x12.Sender{ID: "PRETENDBILL", Name: "Pretend Billing", ContactName: "Pat Example", ContactPhone: "5555550100"}}
 		}
 		open()
 		log := []string{}

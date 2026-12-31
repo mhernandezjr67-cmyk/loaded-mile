@@ -76,6 +76,7 @@ type Settings struct {
 	Sender    x12.Sender `json:"sender"`
 	Connector oa.Config  `json:"connector"`
 	StateFile string     `json:"state_file"`
+	First     int        `json:"first_claims"` // to each payer, before it has accepted one
 }
 
 func main() {
@@ -155,7 +156,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			if err != nil {
 				return err
 			}
-			needs = append(needs, golive.Connection(s.Sender, s.Connector, s.StateFile)...)
+			needs = append(needs, golive.Connection(s.Sender, s.Connector, s.StateFile, s.First)...)
 		}
 		if *office != "" {
 			o, err := readOffice(*office)
@@ -268,7 +269,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 		defer st.Close()
-		r := &flow.Runner{Store: st, Sender: s.Sender, Test: s.Connector.Test}
+		r := &flow.Runner{Store: st, Sender: s.Sender, Test: s.Connector.Test, FirstClaims: s.First}
 		if args[0] == "status" {
 			return show(r.Summary())
 		}

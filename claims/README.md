@@ -408,6 +408,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 | Field | Type | Meaning |
 |---|---|---|
 | `state_file` | text | Where the engine remembers what it sent |
+| `first_claims` | whole number | How many claims of an agency go to a payer before it has accepted one. 5 is a good start, and 0 sends everything at once. A mistake in the setup then comes back on five claims and not on all of them. The rest wait under `held_back`. Claims that must be filed within 14 days do not wait. A payer that says nothing for 5 days after Office Ally took a claim counts as content. Claims sent as a test do not count for real ones |
 | `sender` | object | `submitter_id` (2 to 15 capitals or digits), `submitter_name`, `contact_name`, `contact_phone` |
 | `connector` | object | The rest of this table |
 | `host`, `port`, `username`, `inbound`, `outbound` |  | The SFTP server |
@@ -431,7 +432,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 |---|---|
 | `ready` | Nothing stops every claim. Some plans' terms may still be open |
 | `missing` | The list, the worst first |
-| `stops` | `every claim`, `emergencies`, `planned rides`, `shared rides`, `calls without a ride`, `claims on paper`, `nothing, but the checks get weaker`, or `nothing, but it is worth money` |
+| `stops` | `every claim`, `emergencies`, `planned rides`, `shared rides`, `calls without a ride`, `claims on paper`, `nothing, but a mistake in the setup would come back on every claim`, `nothing, but the checks get weaker`, or `nothing, but it is worth money` |
 | `what` | What is missing, in words |
 | `trips_of_this_payer` | How many trips in the batch name this payer |
 
@@ -540,6 +541,7 @@ Everything the 837P carries, so it can be compared and sent again.
 |---|---|---|
 | `report` | object | The full report |
 | `files` | list | Files sent |
+| `held_back` | list | With `first_claims`: ready claims that wait for the first ones. `agency_id`, `office_ally_payer_id`, `payer_name`, `claims` (how many) and `why` |
 
 ### File sent again
 

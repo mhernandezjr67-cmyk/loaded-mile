@@ -39,6 +39,7 @@ const (
 	OnPaper      = "claims on paper"
 	WorthHaving  = "nothing, but it is worth money"
 	Ending       = "nothing, but the checks get weaker"
+	AllAtOnce    = "nothing, but a mistake in the setup would come back on every claim"
 	pretendMBI   = "1EG4-TE5-MK73" // CMS prints this one as its example
 	pretendState = "512345678"
 )
@@ -292,7 +293,7 @@ func settle(p *engine.Payer, what string) bool {
 }
 
 // Connection lists what the settings lack. It connects to nothing.
-func Connection(s x12.Sender, c oa.Config, stateFile string) []Need {
+func Connection(s x12.Sender, c oa.Config, stateFile string, firstClaims int) []Need {
 	out := []Need{}
 	need := func(what string) { out = append(out, Need{Stops: Everything, What: what}) }
 	if err := s.Check(); err != nil {
@@ -314,6 +315,9 @@ func Connection(s x12.Sender, c oa.Config, stateFile string) []Need {
 		if _, err := os.Stat(c.KeyFile); err != nil {
 			need("Settings, connector: the key file " + c.KeyFile + " cannot be read.")
 		}
+	}
+	if firstClaims <= 0 {
+		out = append(out, Need{Stops: AllAtOnce, What: "Settings: first_claims is not set, so everything that is ready goes at once. With 5, each payer gets five claims first, and the rest follow once it has accepted one."})
 	}
 	if strings.TrimSpace(stateFile) == "" {
 		need("Settings: state_file is missing. Without it nobody knows what was sent.")
@@ -347,7 +351,7 @@ func Paper(b *engine.Batch, o *paper.Office) []Need {
 
 // Sort puts what stops everything first, then what stops the most trips.
 func Sort(list []Need) {
-	rank := map[string]int{Everything: 0, Emergencies: 1, Planned: 2, Shared: 3, NoRide: 4, OnPaper: 5, Ending: 6, WorthHaving: 7}
+	rank := map[string]int{Everything: 0, Emergencies: 1, Planned: 2, Shared: 3, NoRide: 4, OnPaper: 5, AllAtOnce: 6, Ending: 7, WorthHaving: 8}
 	sort.SliceStable(list, func(i, j int) bool {
 		a, b := list[i], list[j]
 		if rank[a.Stops] != rank[b.Stops] {

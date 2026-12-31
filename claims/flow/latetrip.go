@@ -67,7 +67,7 @@ func (r *Runner) AddTrips(b *engine.Batch, claimID, number string, sendBy engine
 	}
 	c.History = slices.DeleteFunc(slices.Clone(b.History), func(h engine.PriorClaim) bool { return h.ClaimID == claimID })
 	rep := r.check(&c, claimID)
-	res := &CorrectResult{SendResult{rep, []*x12.Output{}}, []SentAs{}, []NotSent{}, nil}
+	res := &CorrectResult{SendResult{rep, []*x12.Output{}, nil}, []SentAs{}, []NotSent{}, nil}
 	var claim *engine.Claim
 	for _, x := range rep.Results {
 		if x.Status == engine.Held {

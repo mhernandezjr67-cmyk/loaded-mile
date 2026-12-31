@@ -229,7 +229,7 @@ type FileResult struct {
 // never came. A claim whose trip no longer passes waits for a person.
 func (r *Runner) ReleaseFile(b *engine.Batch, name string) (*FileResult, error) {
 	r.index = nil
-	res := &FileResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}}, []Waiting{}}
+	res := &FileResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}, nil}, []Waiting{}}
 	if err := r.lost(name, true); err != nil {
 		return nil, err
 	}

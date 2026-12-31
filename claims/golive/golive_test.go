@@ -116,14 +116,17 @@ func TestSettings(t *testing.T) {
 	good := x12.Sender{ID: "PRETENDBILL", Name: "Pretend Billing", ContactName: "Pat Example", ContactPhone: "555-555-0100"}
 	t.Setenv("GOLIVE_PASSWORD", "made-up")
 	live := oa.Config{Host: oa.OfficeAllyHost, Port: 22, Username: "x", PasswordEnv: "GOLIVE_PASSWORD", HostKey: "ssh-ed25519 AAAA", Inbound: "inbound", Outbound: "outbound", AllowLive: true}
-	if l := Connection(good, live, "state.json"); len(l) != 0 {
+	if l := Connection(good, live, "state.json", 0); len(l) != 1 || l[0].Stops != AllAtOnce {
+		t.Errorf("%+v", l)
+	}
+	if l := Connection(good, live, "state.json", 5); len(l) != 0 {
 		t.Errorf("%+v", l)
 	}
 	for want, l := range map[string][]Need{
-		"submitter ID": Connection(x12.Sender{}, live, "s"), "ten digits": Connection(x12.Sender{ID: "AB", Name: "x", ContactName: "y"}, live, "s"), "state_file": Connection(good, live, " "),
-		"test is on": Connection(good, func(c oa.Config) oa.Config { c.Test = true; return c }(live), "s"), "the host is 127.0.0.1": Connection(good, func(c oa.Config) oa.Config { c.Host = "127.0.0.1"; return c }(live), "s"),
-		"is empty here": Connection(good, func(c oa.Config) oa.Config { c.PasswordEnv = "GOLIVE_NOT_SET"; return c }(live), "s"), "allow_live": Connection(good, func(c oa.Config) oa.Config { c.AllowLive = false; return c }(live), "s"),
-		"cannot be read": Connection(good, func(c oa.Config) oa.Config { c.PasswordEnv, c.KeyFile = "", "/no/such/key"; return c }(live), "s"),
+		"submitter ID": Connection(x12.Sender{}, live, "s", 5), "ten digits": Connection(x12.Sender{ID: "AB", Name: "x", ContactName: "y"}, live, "s", 5), "state_file": Connection(good, live, " ", 5),
+		"test is on": Connection(good, func(c oa.Config) oa.Config { c.Test = true; return c }(live), "s", 5), "the host is 127.0.0.1": Connection(good, func(c oa.Config) oa.Config { c.Host = "127.0.0.1"; return c }(live), "s", 5),
+		"is empty here": Connection(good, func(c oa.Config) oa.Config { c.PasswordEnv = "GOLIVE_NOT_SET"; return c }(live), "s", 5), "allow_live": Connection(good, func(c oa.Config) oa.Config { c.AllowLive = false; return c }(live), "s", 5),
+		"cannot be read": Connection(good, func(c oa.Config) oa.Config { c.PasswordEnv, c.KeyFile = "", "/no/such/key"; return c }(live), "s", 5),
 	} {
 		if !has(l, Everything, want) {
 			t.Errorf("%s: %+v", want, l)
