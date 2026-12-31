@@ -269,10 +269,8 @@ func Look(in Input, now time.Time) *View {
 	l.risks()
 	l.incidents()
 	l.points()
-	slices.SortStableFunc(l.out.Todo, func(a, b Todo) int {
-		order := map[bool]int{true: 0, false: 1}
-		return cmp.Or(order[a.Late]-order[b.Late], strings.Compare(a.On, b.On))
-	})
+	// What has no day is late already, and comes first.
+	slices.SortStableFunc(l.out.Todo, func(a, b Todo) int { return strings.Compare(a.On, b.On) })
 	return l.out
 }
 

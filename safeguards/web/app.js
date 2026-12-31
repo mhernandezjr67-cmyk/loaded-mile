@@ -206,4 +206,5 @@ addEventListener('afterprint', () => document.body.classList.remove('binder'));
 try { $('by').value = localStorage.getItem('safeguards-name') ?? ''; } catch { /* private window */ }
 $('by').onchange = () => { try { localStorage.setItem('safeguards-name', $('by').value); } catch { /* same */ } };
 addEventListener('hashchange', () => draw(true));
+document.querySelector('.skip').onclick = e => { e.preventDefault(); $('main').focus(); }; // its address would be taken for a page
 try { me = await api('/v1/me'); $('byline').hidden = !!me.you; await load(); await draw(); } catch (e) { $('main').replaceChildren(h('h1', {}, 'Safeguards could not open'), h('p', { class: 'err' }, e.message)); }
