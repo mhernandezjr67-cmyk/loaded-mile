@@ -131,6 +131,7 @@ type Run struct {
 	Plan
 	World       *world.World
 	Schedule    *scheduler
+	Paper       *typist
 	App         string // app itself; the made-up season comes by hide
 	Dispatch    string // and dispatch itself; the season comes by the scheduler
 	DB          *pg.Server
@@ -417,7 +418,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	at, err := ports(15) // five for app, one each for gateway, coverage, clients, enroll, coding, owed, series, rounds, collections and approvals
+	at, err := ports(16) // five for app, one each for gateway, coverage, clients, enroll, coding, owed, series, rounds, collections, approvals and paperpay
 	if err != nil {
 		return r, err
 	}
@@ -504,7 +505,10 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err := r.startErrands(ctx, host, n+8); err != nil {
 		return r, err
 	}
-	return r, r.startApprovals(ctx, fmt.Sprintf("%s:%d", host, n+14))
+	if err := r.startApprovals(ctx, fmt.Sprintf("%s:%d", host, n+14)); err != nil {
+		return r, err
+	}
+	return r, r.startPaper(ctx, fmt.Sprintf("%s:%d", host, n+15))
 }
 
 func (r *Run) hopeless() error {
@@ -536,6 +540,9 @@ func (r *Run) healthy(ctx context.Context, name, at string) error {
 
 // settle moves the clock and waits until app has nothing left to do then.
 func (r *Run) settle(ctx context.Context, now time.Time) error {
+	if err := r.mail(ctx); err != nil {
+		return err
+	}
 	if err := r.set(now); err != nil {
 		return err
 	}
@@ -565,7 +572,7 @@ func (r *Run) Rough(ctx context.Context) {
 		return
 	}
 	d := rand.New(rand.NewPCG(r.Seed, 31))
-	names := []string{"app", "gateway", "coverage", "clients", "enroll", "coding", "owed", "series", "rounds", "collections", "approvals"}
+	names := []string{"app", "gateway", "coverage", "clients", "enroll", "coding", "owed", "series", "rounds", "collections", "approvals", "paperpay"}
 	go func() {
 		for {
 			select {
@@ -627,6 +634,9 @@ func (r *Run) Season(ctx context.Context) error {
 		}
 		if err := r.settle(ctx, day.Add(23*time.Hour)); err != nil {
 			return err
+		}
+		if err := r.slips(ctx, day); err != nil {
+			return fmt.Errorf("%s: the way to the bank: %w", day.Format(time.DateOnly), err)
 		}
 		if _, err := r.collectors(day.Format(time.DateOnly)); err != nil {
 			return fmt.Errorf("%s: the collector: %w", day.Format(time.DateOnly), err)

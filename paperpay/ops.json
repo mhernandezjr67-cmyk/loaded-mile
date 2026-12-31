@@ -1,0 +1,11 @@
+{
+  "programKey": "LM_PAPERPAY_KEY",
+  "processes": [
+    {
+      "package": ".",
+      "args": ["serve", "-addr", "{addr}"],
+      "env": {"APP_DATABASE_URL": "{read:app}", "APP_SETUP": "{data:app}/setup.json", "MAILROOM_URL": "{url:mailroom}"},
+      "health": "/healthz"
+    }
+  ]
+}

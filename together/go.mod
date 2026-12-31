@@ -8,6 +8,7 @@ require (
 	loadedmile/claims v0.0.0
 	loadedmile/collections v0.0.0-00010101000000-000000000000
 	loadedmile/coverage v0.0.0
+	loadedmile/demo v0.0.0-00010101000000-000000000000
 	loadedmile/gateway v0.0.0
 	loadedmile/ops v0.0.0-00010101000000-000000000000
 	loadedmile/series v0.0.0-00010101000000-000000000000

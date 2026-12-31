@@ -39,6 +39,7 @@ Needs Go 1.26 or newer, Git and PostgreSQL 16 or newer. With Tesseract and Poppl
 
 | `collections` | Follows the patients' accounts inside `app` and puts out files for a made-up collection agency, which reads them and says it has them |
 | `approvals` | Lists the rides booked in `dispatch` that a private plan has to approve, asks the plan through `coverage` when a person says so, and writes the number into `dispatch`. Here the crew waits for that before it drives |
+| `paperpay` | One payer (Harbor Union Plan) sends no files here. Its notices come on paper, and a clerk types each into `paperpay`, which writes the file the payer did not send. `app` reads that one |
 | `rounds` | Goes round `enroll`, `coding`, `owed` and `series` by the clock, all four running as programs too. One agency is shut out of Medicare for six days, so there is something to find |
 | `reports`, `ledger` | Read the finished books |
 
@@ -56,6 +57,7 @@ Everything `app prove` checks, and between the parts:
 - `rounds` names exactly the trips Medicare will not pay for, worked out a second way from the books.
 - Every debt an approver sent to collections is with `collections`, for the amount in the books.
 - Every booked ride that a plan has to approve was on the list of `approvals`, the plan was asked once, and `dispatch` has each number once.
+- Every notice of the payer that sends only paper was typed in and balanced to its check.
 - Every letter reached its reader, once.
 - The mailroom tied no paper to a wrong trip.
 - No patient with insurance was billed before the insurance was.
