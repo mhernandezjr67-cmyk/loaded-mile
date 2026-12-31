@@ -131,6 +131,29 @@ func (s *Service) AddAgency(ctx context.Context, a Agency) error {
 	return err
 }
 
+// PutAgency starts an agency, or corrects the name, the address, the phone number and the time zone of one
+// that is here. How often it bills and the day it was billed through count only at the start.
+func (s *Service) PutAgency(ctx context.Context, a Agency) error {
+	old, err := s.Agency(ctx, a.ID)
+	if errors.Is(err, ErrNotFound) {
+		return s.AddAgency(ctx, a)
+	}
+	if err != nil {
+		return err
+	}
+	if a.Timezone == "" {
+		a.Timezone = old.Timezone
+	}
+	if _, err := time.LoadLocation(a.Timezone); err != nil {
+		return bad("bad_timezone", "Unknown time zone %q.", a.Timezone)
+	}
+	if strings.TrimSpace(a.Name) == "" || !short(300, a.Name, a.RemitTo, a.Phone) {
+		return bad("bad_agency", "An agency needs a name, and texts of at most 300 letters.")
+	}
+	_, err = s.DB.Exec(ctx, "UPDATE agencies SET name=$2, timezone=$3, remit_to=$4, phone=$5 WHERE agency_id=$1", a.ID, a.Name, a.Timezone, a.RemitTo, a.Phone)
+	return err
+}
+
 // Tx is one database transaction that can see one agency.
 type Tx struct {
 	pgx.Tx

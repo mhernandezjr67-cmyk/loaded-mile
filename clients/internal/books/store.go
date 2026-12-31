@@ -138,6 +138,33 @@ func (s *Service) AddAgency(ctx context.Context, a Agency, first string) error {
 	return err
 }
 
+// PutAgency starts an agency, or corrects the name, the contact and the time zone of one that is here.
+// closed_through counts only at the start: the month before the first one we account for.
+func (s *Service) PutAgency(ctx context.Context, a Agency) error {
+	old, err := s.Agency(ctx, a.ID)
+	if errors.Is(err, ErrNotFound) {
+		m, err := time.Parse("2006-01", a.ClosedThrough)
+		if err != nil {
+			return bad("bad_month", "closed_through must be written YYYY-MM.")
+		}
+		return s.AddAgency(ctx, a, m.AddDate(0, 1, 0).Format("2006-01"))
+	}
+	if err != nil {
+		return err
+	}
+	if a.Timezone == "" {
+		a.Timezone = old.Timezone
+	}
+	if _, err := time.LoadLocation(a.Timezone); err != nil {
+		return bad("bad_timezone", "Unknown time zone %q.", a.Timezone)
+	}
+	if strings.TrimSpace(a.Name) == "" || strings.ContainsAny(a.Name+a.Contact+a.Email, "\x00\r\n") {
+		return bad("bad_agency", "An agency needs a name, and no text may hold a line break.")
+	}
+	_, err = s.DB.Exec(ctx, "UPDATE agencies SET name=$2, contact=$3, email=$4, timezone=$5 WHERE agency_id=$1", a.ID, a.Name, a.Contact, a.Email, a.Timezone)
+	return err
+}
+
 // Tx is one database transaction that can see one agency.
 type Tx struct {
 	pgx.Tx

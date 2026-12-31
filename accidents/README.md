@@ -20,6 +20,7 @@ Run `./accidents` alone to see every command. It answers only on this computer a
 | --- | --- |
 | `DATABASE_URL` | The database |
 | `ADDR` or `-addr` | Where it answers; `127.0.0.1:8140` unless set |
+| `LM_ACCIDENTS_KEY` | Lets the `agencies` part start an agency here with `PUT /v1/agencies/ID`, or correct its name, address, phone number, time zone and lien form. At least 24 letters; without it that address stays shut |
 | `LM_ACCESS_KEYS` | The public key file of the `access` sign-in. With it, only requests that carry a pass from there get in |
 | `-demo` | Lets you pick a made-up person. It does nothing when `LM_ACCESS_KEYS` is set |
 | `LM_TRIAL` | When set, `serve` shows pages and does no daily work |
@@ -42,6 +43,7 @@ Without `LM_ACCESS_KEYS` or `-demo`, the pages stay shut and only the JSON inter
 - **The rules alone:** 65 cases written by hand, and 1.45 million combinations of facts that must never bill an injured worker or a Medicaid patient, never ask two payers for the same money, and never wait without an end.
 - **Any order:** 60 random sets of trips, sent once together and once in pieces and mixed up, gave the same result.
 - **Found this way and fixed:** a Medicare patient got a first bill after its last legal day; a new lien was drafted right after Medicare was chosen; a question that came up late was never asked in a letter.
+- **Can the checks fail?** Twenty rules were broken on purpose, one at a time. The tests caught all twenty. The town alone caught 17; it was blind to nine at first, and got sharper eyes and two more stories. The three it still misses change nothing it can see from outside.
 - **Pages:** 168 page views with no error, nothing wider than the screen, and a label on every field. 2,984 requests with broken text, huge numbers and impossible dates gave no server error.
 
 ## Who pays, and in which order

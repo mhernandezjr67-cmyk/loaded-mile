@@ -170,7 +170,10 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 		go func() { w.Run(ctx); close(done) }()
 		defer func() { <-done }()
 	}
-	h := &http.Server{Addr: *addr, Handler: web.New(s, keys, who), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
+	all := http.NewServeMux()
+	all.Handle("/v1/agencies/", web.Office(s, os.Getenv("LM_ACCIDENTS_KEY")))
+	all.Handle("/", web.New(s, keys, who))
+	h := &http.Server{Addr: *addr, Handler: all, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)

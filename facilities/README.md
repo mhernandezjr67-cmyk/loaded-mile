@@ -20,6 +20,7 @@ Run `./facilities` alone to see every command. It answers only on this computer 
 | --- | --- |
 | `DATABASE_URL` | The database |
 | `ADDR` or `-addr` | Where it answers; `127.0.0.1:8130` unless set |
+| `LM_FACILITIES_KEY` | Lets the `agencies` part start an agency here with `PUT /v1/agencies/ID`, or correct its name, address, phone number and time zone. At least 24 letters; without it that address stays shut |
 | `LM_ACCESS_KEYS` | The public key file of the `access` sign-in. With it, only requests that carry a pass from there get in |
 | `-demo` | Lets you pick a made-up person. It does nothing when `LM_ACCESS_KEYS` is set |
 | `LM_TRIAL` | When set, `serve` shows pages and drafts nothing |

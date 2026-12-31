@@ -23,6 +23,7 @@ The demo prints an authenticator secret for each login. Add it to any authentica
 | `-company` | The name on our invoices |
 | `MAILROOM_DIR` | Accepted papers are also written here, each with the `.meta.json` note the `mailroom` folder reads. Empty means they are only offered as events |
 | `APP_DATABASE_URL` | Only for `pull`: the joined program's database |
+| `LM_CLIENTS_KEY` | Lets the `agencies` part start an agency here with `PUT /v1/agencies/ID`, or correct its name, contact and time zone. At least 24 letters; without it that address stays shut |
 | `LM_ACCESS_KEYS` | The public key file of the `access` sign-in. With it, only people who come through there get in, and the sign-in described here is off |
 | `LM_TRIAL` | When set, `serve` shows pages and closes nothing |
 
