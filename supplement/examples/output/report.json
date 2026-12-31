@@ -1,0 +1,397 @@
+{
+  "agency_id": "PIN",
+  "name": "City of Pinewater EMS (made up)",
+  "period": {
+    "from": "2025-10-01",
+    "to": "2026-09-30"
+  },
+  "made_on": "2026-12-30",
+  "status": "not_ready",
+  "status_words": "1 item missing for the whole report, 11 findings waiting for a person.",
+  "note": "An estimate for people to review. Only the state decides what it pays, and this program files nothing.",
+  "charges": [
+    {
+      "key": "uninsured_charity",
+      "label": "Uninsured charity care",
+      "cents": 116060
+    },
+    {
+      "key": "medicaid_ffs",
+      "label": "Medicaid, fee for service",
+      "cents": 117000
+    },
+    {
+      "key": "medicaid_mco",
+      "label": "Medicaid, managed care plans",
+      "cents": 1220600
+    },
+    {
+      "key": "medicare",
+      "label": "Medicare",
+      "cents": 3239200
+    },
+    {
+      "key": "other_third_party",
+      "label": "Other insurance",
+      "cents": 1307600
+    },
+    {
+      "key": "self_pay",
+      "label": "Uninsured, not charity care",
+      "cents": 1767740
+    },
+    {
+      "key": "county_city_indigent",
+      "label": "County and city indigent programs",
+      "cents": 890200
+    },
+    {
+      "key": "other",
+      "label": "All other trips",
+      "cents": 0
+    },
+    {
+      "key": "total_billed",
+      "label": "Total billed",
+      "cents": 8658400
+    },
+    {
+      "key": "charity_payments",
+      "label": "Payments received for the charity care trips",
+      "cents": 0
+    }
+  ],
+  "costs": [
+    {
+      "key": "staff",
+      "label": "Staff: wages, benefits, retirement and payroll tax",
+      "cents": 269266855
+    },
+    {
+      "key": "medical_supplies",
+      "label": "Medical supplies",
+      "cents": 31000000
+    },
+    {
+      "key": "non_medical_supplies",
+      "label": "Other supplies",
+      "cents": 18500000
+    },
+    {
+      "key": "medical_equipment",
+      "label": "Medical equipment under $5,000",
+      "cents": 2400000
+    },
+    {
+      "key": "non_medical_equipment",
+      "label": "Other equipment under $5,000",
+      "cents": 0
+    },
+    {
+      "key": "support_services",
+      "label": "Support services",
+      "cents": 14200000
+    },
+    {
+      "key": "other",
+      "label": "Other costs",
+      "cents": 0
+    },
+    {
+      "key": "depreciation",
+      "label": "Depreciation",
+      "cents": 18137783
+    },
+    {
+      "key": "reductions",
+      "label": "Less federal money and other reductions",
+      "cents": -3500000
+    },
+    {
+      "key": "total_allowable",
+      "label": "Total allowable costs",
+      "cents": 350004638
+    }
+  ],
+  "results": [
+    {
+      "key": "charity_cost",
+      "label": "What the free care cost: charges times the ratio",
+      "cents": 2953186
+    },
+    {
+      "key": "payments",
+      "label": "Less payments received for it",
+      "cents": 0
+    },
+    {
+      "key": "net_cost",
+      "label": "Unpaid cost of free care",
+      "cents": 2953186
+    },
+    {
+      "key": "federal",
+      "label": "Federal share at 60.00%, before the pool is divided",
+      "cents": 1771911
+    }
+  ],
+  "cost_to_charge_ratio": "25.445336",
+  "direct_medical_percent": "62.95%",
+  "charity_trips": [
+    {
+      "trip_id": "PIN-00020",
+      "date_of_service": "2026-05-13",
+      "written_off_on": "2026-07-31",
+      "total_charge_cents": 165800,
+      "charity_cents": 116060,
+      "payments_cents": 0
+    }
+  ],
+  "still_missing": [
+    {
+      "what": "An explanation of a ratio above 1",
+      "do": "The costs are more than every charge of the year. Check for missing charges or costs that belong elsewhere.",
+      "source": "ours"
+    }
+  ],
+  "findings": [
+    {
+      "about": "A05",
+      "check": "shared_radio",
+      "level": "needs_person",
+      "amount_cents": 59950725,
+      "effect_cents": 505838,
+      "what": "A radio system is counted in full. One agency did this with a system its police and fire departments also used.",
+      "do": "Count only the ambulance share, or confirm nobody else uses it.",
+      "source": "audit"
+    },
+    {
+      "about": "E106",
+      "check": "not_patient_care",
+      "level": "needs_person",
+      "amount_cents": 9497850,
+      "effect_cents": 80139,
+      "what": "\"Fire Inspector\" in \"Prevention Bureau\" looks like fire inspection, which auditors took out of other reports.",
+      "do": "Leave it out, or show the time spent on patient care.",
+      "source": "audit"
+    },
+    {
+      "about": "E104",
+      "check": "also_a_firefighter",
+      "level": "needs_person",
+      "amount_cents": 9084900,
+      "effect_cents": 76654,
+      "what": "The title or cost center is fire service, and all of the time is counted as ambulance work.",
+      "do": "Count only the ambulance time, from daily time sheets.",
+      "source": "training"
+    },
+    {
+      "about": "E105",
+      "check": "not_patient_care",
+      "level": "needs_person",
+      "amount_cents": 8809600,
+      "effect_cents": 74332,
+      "what": "\"Hazmat Technician\" in \"Hazmat\" looks like hazardous materials work, which auditors took out of other reports.",
+      "do": "Leave it out, or show the time spent on patient care.",
+      "source": "audit"
+    },
+    {
+      "about": "E109",
+      "check": "role_unknown",
+      "level": "needs_person",
+      "amount_cents": 7157800,
+      "effect_cents": 60394,
+      "what": "The role \"analyst\" is not one the report lists.",
+      "do": "Pick a role from the list, or explain what the person does for ambulance care.",
+      "source": "instructions"
+    },
+    {
+      "about": "X05",
+      "check": "not_patient_care",
+      "level": "needs_person",
+      "amount_cents": 5200000,
+      "effect_cents": 43875,
+      "what": "\"Fire hose and suppression foam\" in \"Fire Operations\" looks like fire fighting, which auditors took out of other reports.",
+      "do": "Leave it out, or show how it serves patient care.",
+      "source": "audit"
+    },
+    {
+      "about": "E107",
+      "check": "share_without_proof",
+      "level": "needs_person",
+      "amount_cents": 3854200,
+      "effect_cents": 32520,
+      "what": "Only part of this is counted, and there is no record of daily time sheets that show the split.",
+      "do": "Keep daily time sheets that show the split, in steps of 30 minutes or less for staff.",
+      "source": "training"
+    },
+    {
+      "about": "A04",
+      "check": "not_patient_care",
+      "level": "needs_person",
+      "amount_cents": 1119387,
+      "effect_cents": 9445,
+      "what": "\"Investigation SUV\" looks like fire investigation, which auditors took out of other reports.",
+      "do": "Leave it out, or show how it serves patient care.",
+      "source": "audit"
+    },
+    {
+      "about": "A06",
+      "check": "doubtful_asset",
+      "level": "needs_person",
+      "amount_cents": 539655,
+      "effect_cents": 4553,
+      "what": "Auditors could not tell whether things like \"Parking lot and fence at Station 1\" were needed for patient care.",
+      "do": "Say how the ambulance service uses it, or leave it out.",
+      "source": "audit"
+    },
+    {
+      "about": "A10",
+      "check": "not_patient_care",
+      "level": "needs_person",
+      "amount_cents": 419655,
+      "effect_cents": 3541,
+      "what": "\"Extrication tools\" looks like rescue tools, which auditors took out of other reports.",
+      "do": "Leave it out, or show how it serves patient care.",
+      "source": "audit"
+    },
+    {
+      "about": "E009",
+      "check": "no_document",
+      "level": "needs_paper",
+      "amount_cents": 8534300,
+      "effect_cents": 72009,
+      "what": "No payroll record is attached.",
+      "do": "Attach the payroll line with cost center, code and job title.",
+      "source": "audit"
+    },
+    {
+      "about": "PIN-00023",
+      "check": "not_written_off",
+      "level": "left_out",
+      "amount_cents": 114800,
+      "effect_cents": 2921125,
+      "what": "Charity care was approved, but the charge was never written off.",
+      "do": "Write it off. It then counts in the year of the write-off.",
+      "source": "instructions"
+    },
+    {
+      "about": "A08",
+      "check": "land",
+      "level": "left_out",
+      "amount_cents": 50000000,
+      "effect_cents": 421878,
+      "what": "Land does not wear out, so it has no depreciation.",
+      "do": "Leave it out.",
+      "source": "instructions"
+    },
+    {
+      "about": "X06",
+      "check": "not_a_care_cost",
+      "level": "left_out",
+      "amount_cents": 41000000,
+      "effect_cents": 345940,
+      "what": "\"Bad debt expense\" is not a cost of giving care.",
+      "do": "Leave it out.",
+      "source": "ours"
+    },
+    {
+      "about": "E108",
+      "check": "share_missing",
+      "level": "left_out",
+      "amount_cents": 8534300,
+      "effect_cents": 72009,
+      "what": "Nothing says how much of this belongs to the ambulance service.",
+      "do": "Enter the share. For something used only for ambulance care it is 10000.",
+      "source": "instructions"
+    },
+    {
+      "about": "A09",
+      "check": "too_small",
+      "level": "left_out",
+      "amount_cents": 320000,
+      "effect_cents": 2700,
+      "what": "It cost less than $5,000, so it is not depreciated.",
+      "do": "Enter it as a cost in the year it was bought.",
+      "source": "instructions"
+    },
+    {
+      "about": "E007",
+      "check": "federal_money",
+      "level": "note",
+      "amount_cents": 2000000,
+      "effect_cents": 16875,
+      "what": "$20,000.00 was paid with federal money and is taken off.",
+      "do": "Nothing to do.",
+      "source": "instructions"
+    },
+    {
+      "about": "E005",
+      "check": "payroll_tax_high",
+      "level": "note",
+      "amount_cents": 474300,
+      "effect_cents": 4002,
+      "what": "Payroll tax of $9,486.00 is more than 7.65% of the wages. Only $4,743.00 is counted.",
+      "do": "Check that the employee's own share is not in it.",
+      "source": "instructions"
+    },
+    {
+      "about": "A11",
+      "check": "life_too_short",
+      "level": "note",
+      "amount_cents": 0,
+      "effect_cents": 0,
+      "what": "A life of 20 years is under the least allowed. 30 years is used.",
+      "do": "Correct the life in your records too.",
+      "source": "training"
+    },
+    {
+      "about": "A11",
+      "check": "salvage_too_low",
+      "level": "note",
+      "amount_cents": 0,
+      "effect_cents": 0,
+      "what": "A building keeps at least 10% of its cost as salvage value. $150,000.00 is used.",
+      "do": "Correct it in your records too.",
+      "source": "instructions"
+    }
+  ],
+  "worth_a_charity_check": {
+    "trips": 6,
+    "charge_cents": 896800,
+    "could_add_cents": 22819377,
+    "words": "6 trips to uninsured patients were never looked at for charity care. If every one of them met the policy, the unpaid cost would grow by about $228,193.77. Offer each patient the application. Do not write anything off without one.",
+    "trip_ids": [
+      "PIN-00034",
+      "PIN-00002",
+      "PIN-00047",
+      "PIN-00014",
+      "PIN-00009",
+      "PIN-00060"
+    ],
+    "trips_without_a_coverage_check": 3
+  },
+  "deadlines": [
+    {
+      "date": "2027-03-29",
+      "what": "The report, by the state's instructions: 180 days after the year ends",
+      "source": "instructions"
+    },
+    {
+      "date": "2027-03-30",
+      "what": "Last day to be sure a written request for up to 30 more days arrives before the due date",
+      "source": "rule"
+    },
+    {
+      "date": "2027-03-31",
+      "what": "The report, by the state's rule: March 31, or the next working day. State holidays are not checked here. A late report gets nothing for the year",
+      "source": "rule"
+    }
+  ],
+  "ask_the_state": [
+    "Which minutes count as direct medical care. The public instructions name dispatch records but give no formula.",
+    "Whether a partly discounted trip reports its full charge or only the free part. This report uses the free part and takes off every payment, which claims less.",
+    "The due date. The rule says March 31, and the instructions say 180 days after September 30. Both are shown, and the earlier one is safer.",
+    "Whether the 2025 instructions changed any of this. They could not be read when this was built, and the state has moved to a new filing system."
+  ]
+}

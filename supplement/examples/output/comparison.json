@@ -1,0 +1,28 @@
+{
+  "same": false,
+  "words": "Do not sign yet. 2 lines changed, and the unpaid cost goes from $29,531.86 to $44,404.46. Ask the state about each one.",
+  "differences": [
+    {
+      "key": "medicare",
+      "label": "Medicare",
+      "ours_cents": 3239200,
+      "theirs_cents": 339200,
+      "changes_net_cost_by_cents": 1487260,
+      "looks_like_a_typing_slip": "A digit seems to be missing: $32,392.00 became $3,392.00."
+    },
+    {
+      "key": "total_billed",
+      "label": "Total billed",
+      "ours_cents": 8658400,
+      "theirs_cents": 5758400,
+      "changes_net_cost_by_cents": 0,
+      "looks_like_a_typing_slip": ""
+    }
+  ],
+  "arithmetic_that_does_not_add_up": [
+    "Unpaid cost of free care: it says $29,531.86, and its own lines give $44,404.46."
+  ],
+  "lines_the_state_did_not_send": [],
+  "net_cost_ours_cents": 2953186,
+  "net_cost_from_their_lines_cents": 4440446
+}

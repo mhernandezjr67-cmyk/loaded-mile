@@ -1,0 +1,28 @@
+{
+  "made_up_data": true,
+  "lines": {
+    "uninsured_charity": 116060,
+    "medicaid_ffs": 117000,
+    "medicaid_mco": 1220600,
+    "medicare": 339200,
+    "other_third_party": 1307600,
+    "self_pay": 1767740,
+    "county_city_indigent": 890200,
+    "other": 0,
+    "total_billed": 5758400,
+    "charity_payments": 0,
+    "staff": 269266855,
+    "medical_supplies": 31000000,
+    "non_medical_supplies": 18500000,
+    "medical_equipment": 2400000,
+    "non_medical_equipment": 0,
+    "support_services": 14200000,
+    "depreciation": 18137783,
+    "reductions": -3500000,
+    "total_allowable": 350004638,
+    "charity_cost": 2953186,
+    "payments": 0,
+    "net_cost": 2953186,
+    "federal": 1771911
+  }
+}
