@@ -65,6 +65,13 @@ func (r *Run) audit(ctx context.Context) error {
 		return err
 	}
 	line("What the agencies' monthly statements say is what the books say, to the cent", wrong, fmt.Sprintf("%d statements to %s", n, r.LastMonth))
+	list, err := r.readers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, x := range list {
+		line(x.name, x.wrong, x.good)
+	}
 	lost := []string{}
 	for id, l := range r.Front.letters {
 		if !r.Front.arrived[id] {

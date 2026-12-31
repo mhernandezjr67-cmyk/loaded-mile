@@ -47,6 +47,7 @@ Everything `app prove` checks, and between the parts:
 
 - Every deposit the bank booked is in `gateway` and in `app`, to the cent.
 - The agencies' monthly statements add up to `app`'s books, to the cent, and each month begins where the last one ended.
+- `reports` works out its numbers a second way on these books, and `ledger` closes every month and ends where the books end, account by account.
 - Every letter reached its reader, once.
 - The mailroom tied no paper to a wrong trip.
 - The payers understood every question.
