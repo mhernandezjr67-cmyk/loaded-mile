@@ -19,6 +19,7 @@ const usage = `learn <command> [flags]
   run       predict, find lost money, update rules, write daily briefs
                                                 -in book.json -rules rules.json -out out
   month     write monthly reports               -in book.json -rules rules.json -out out -month 2026-11
+  contracts each payer next to Medicare         -in book.json -out out
   accuracy  test on claims it has not seen      -in book.json -train-to 2026-07-31 -out out
   approve   turn a proposed rule on             -rules rules.json -id rule-... -by "Name" -date YYYY-MM-DD
   close     reject a rule or switch it off      -rules rules.json -id rule-... -by "Name" -date YYYY-MM-DD -why "..."
@@ -72,6 +73,17 @@ func do(args []string) error {
 		}
 		for _, m := range l {
 			if err := write(filepath.Join(*out, "monthly", m.AgencyID+"-"+m.Month), m, m.Markdown()); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "contracts":
+		b, err := learning.ReadFile(*in)
+		if err != nil {
+			return err
+		}
+		for _, x := range learning.CompareContracts(b) {
+			if err := write(filepath.Join(*out, "contracts", x.AgencyID+"-"+x.To), x, x.Markdown()); err != nil {
 				return err
 			}
 		}

@@ -6,6 +6,7 @@ This part studies past trips, claims, denials, payments and biller decisions, an
 - finds money that never came in, and puts denials in the order that has brought back the most
 - notices when a payer starts denying more, answering slower or paying less
 - forecasts what payers will send over the next four weeks
+- puts each payer next to Medicare, so an agency knows which contract to talk about, and spots prices set too low
 - turns repeated biller decisions into rules a person can approve
 - writes a daily brief and a monthly report for each agency
 
@@ -84,6 +85,17 @@ The range is meant to hold 8 times in 10. In one `world/` agency the simple gues
 
 It learns how much money came back when people worked each kind of denial, and sorts by the amount times that share. On six histories the first 30% of the list held 51% of the money that came back. Sorted by amount alone it held 47%. In `world/`, where denials are random, it made no difference. It only sets an order. It never says to drop a denial, and deadlines always come first.
 
+### Contracts and prices
+
+`contracts` writes a page for each agency. It learns what Medicare allows that agency for each level and mile, then says what every other payer allows for the same trips: 166% of Medicare, or 83%. It adds how often the payer denies first, how long it takes, and what 1% more would bring in a year.
+
+- **Tested against known prices:** in 5 made-up histories with 3 agencies each, all 60 ratios were within 2 points of the truth. In year 4 of `world/`, two plans built to pay 160% and 125% of Medicare came out as 160% and 125%.
+- **It matches trips by level and miles only.** A payer that often pays for a lower level than was billed also looks low here, and so does one with many rural trips if Medicare's are in town.
+- **With under 20 payments** from Medicare for a level, or from the payer, it says there are too few.
+- **Prices set too low:** Medicare pays the smaller of the charge and its own fee ([42 CFR 414.610(a)](https://www.ecfr.gov/current/title-42/section-414.610)), and many contracts do the same. Where a payer allowed the whole charge and the expected price was higher, the difference was never asked for. The page adds it up for each code. It needs `expected_allowed_cents`.
+
+It is a set of numbers for a person to take into a talk. It proposes no price and compares no agency with another.
+
 ## Run it
 
 From this folder:
@@ -91,6 +103,7 @@ From this folder:
     go run ./cmd/learn sample   -out book.json
     go run ./cmd/learn run      -in book.json -rules rules.json -out out
     go run ./cmd/learn month    -in book.json -rules rules.json -out out -month 2026-11
+    go run ./cmd/learn contracts -in book.json -out out
     go run ./cmd/learn accuracy -in book.json -out out
     go run ./cmd/learn approve  -rules rules.json -id rule-... -by "Pat Sample" -date 2026-12-18
     go run ./cmd/learn close    -rules rules.json -id rule-... -by "Pat Sample" -date 2026-12-18 -why "We check each one"
@@ -98,7 +111,7 @@ From this folder:
 
 Run `run` once a day. Keep `rules.json` between runs, because it holds the approvals. `close` rejects a proposed rule or switches off one that is on.
 
-Go code can call the package directly: `ReadFile`, `Train`, `Predict`, `FindLost`, `UpdateRules`, `AnswerQuestions`, `DailyBriefs`, `AddForecasts`, `MonthlyReports`, `Measure`, `WatchPayers`, `ForecastCash`.
+Go code can call the package directly: `ReadFile`, `Train`, `Predict`, `FindLost`, `UpdateRules`, `AnswerQuestions`, `DailyBriefs`, `AddForecasts`, `MonthlyReports`, `Measure`, `WatchPayers`, `ForecastCash`, `CompareContracts`.
 
 ## Shared rules
 
@@ -188,7 +201,7 @@ The limits come from you. This package does not know any payer's real rules.
 
 ## Output
 
-`predictions.json`, `lost_money.json`, `answers.json`, `payer_watch.json`, `forecast.json` and `rules.json` hold every agency, so they are for the billing company. The files in `daily` and `monthly` hold one agency each and are safe to send to it.
+`predictions.json`, `lost_money.json`, `answers.json`, `payer_watch.json`, `forecast.json` and `rules.json` hold every agency, so they are for the billing company. The files in `daily`, `monthly` and `contracts` hold one agency each and are safe to send to it.
 
 ### `predictions.json`
 
@@ -323,6 +336,12 @@ It covers payments from payers only. With under 100 answered claims `weeks` is e
 `agency_id`, `name`, `month`, `through`, `month_not_over`, `this_month`, `month_before`, `denials_by_reason`, `lost_money_cents_by_kind`, `lost_money_trips_by_kind`, `lost_money_still_collectible_cents`, `rules`.
 
 `this_month` and `month_before` have `trips`, `claims_sent`, `billed_cents`, `paid_cents`, `claims_answered`, `claims_denied` and `middle_days_from_trip_to_payment`. A claim counts in the month its first answer came. A finished month never changes when later data arrives.
+
+### `contracts/<agency_id>-<date>.json` and `.md`
+
+`agency_id`, `name`, `from`, `to`, `note`, `payers` and `prices_set_too_low`.
+
+Each payer has `payer_id`, `name`, `kind`, `claims_paid`, `claims_denied_first`, `allowed_cents`, `middle_days_to_pay`, `of_medicare` (1.25 is a quarter more than Medicare; `null` with too few payments), `of_medicare_low`, `of_medicare_high`, `payments_compared` and `one_percent_more_is_cents_a_year`. Each price has `base_code`, `trips`, `lost_cents` and `what`.
 
 ### `accuracy.json`
 

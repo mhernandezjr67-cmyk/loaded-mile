@@ -1,0 +1,80 @@
+{
+  "agency_id": "NLM",
+  "name": "Northline Medical Transport",
+  "from": "2025-12-19",
+  "to": "2026-12-18",
+  "note": "Measured from this agency's own payments. The trips are matched by level of service and miles, and by nothing else.",
+  "payers": [
+    {
+      "payer_id": "medicare",
+      "name": "Medicare Part B",
+      "kind": "medicare",
+      "claims_paid": 1099,
+      "claims_denied_first": 213,
+      "allowed_cents": 43411915,
+      "middle_days_to_pay": 30,
+      "of_medicare": 0.997,
+      "of_medicare_low": 0.996,
+      "of_medicare_high": 0.999,
+      "payments_compared": 1099,
+      "one_percent_more_is_cents_a_year": 434119
+    },
+    {
+      "payer_id": "meridian",
+      "name": "Meridian Health Plan",
+      "kind": "commercial",
+      "claims_paid": 411,
+      "claims_denied_first": 99,
+      "allowed_cents": 27108935,
+      "middle_days_to_pay": 30,
+      "of_medicare": 1.688,
+      "of_medicare_low": 1.673,
+      "of_medicare_high": 1.703,
+      "payments_compared": 411,
+      "one_percent_more_is_cents_a_year": 271089
+    },
+    {
+      "payer_id": "gulfstar",
+      "name": "Gulfstar Advantage",
+      "kind": "medicare_advantage",
+      "claims_paid": 477,
+      "claims_denied_first": 205,
+      "allowed_cents": 19019702,
+      "middle_days_to_pay": 29,
+      "of_medicare": 0.997,
+      "of_medicare_low": 0.994,
+      "of_medicare_high": 0.999,
+      "payments_compared": 477,
+      "one_percent_more_is_cents_a_year": 190197
+    },
+    {
+      "payer_id": "txmedicaid",
+      "name": "Texas Medicaid",
+      "kind": "medicaid",
+      "claims_paid": 534,
+      "claims_denied_first": 167,
+      "allowed_cents": 17673799,
+      "middle_days_to_pay": 29,
+      "of_medicare": 0.837,
+      "of_medicare_low": 0.834,
+      "of_medicare_high": 0.84,
+      "payments_compared": 534,
+      "one_percent_more_is_cents_a_year": 176738
+    },
+    {
+      "payer_id": "harbor",
+      "name": "Harborstone Health",
+      "kind": "commercial",
+      "claims_paid": 249,
+      "claims_denied_first": 109,
+      "allowed_cents": 16409365,
+      "middle_days_to_pay": 31,
+      "of_medicare": 1.67,
+      "of_medicare_low": 1.651,
+      "of_medicare_high": 1.69,
+      "payments_compared": 249,
+      "one_percent_more_is_cents_a_year": 164094
+    }
+  ],
+  "prices_set_too_low": []
+}
