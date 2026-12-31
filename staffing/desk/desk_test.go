@@ -27,6 +27,7 @@ import (
 	"loadedmile/staffing/door"
 	"loadedmile/staffing/load"
 	"loadedmile/staffing/pass"
+	"loadedmile/staffing/stand"
 )
 
 var ctx = context.Background()
@@ -156,6 +157,106 @@ func TestTheTrialIsFair(t *testing.T) {
 	}
 }
 
+func TestTheLists(t *testing.T) {
+	d := desk(t, "")
+	p, err := d.Stand(ctx, "BAY", "AMB", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Parts) != 2 || p.Parts[0].From != 7 || p.Parts[0].To != 19 || p.Parts[1].From != 19 || p.Parts[1].To != 7 || !p.MadeUp || p.TryFrom != "2026-11-01" || p.Unknown != 0 {
+		t.Errorf("%+v", p)
+	}
+	calls := 0
+	for _, x := range p.Parts {
+		calls += x.Calls
+		last := Place{Often: 10001}
+		for _, y := range x.Places {
+			if y.Reached < last.Reached || y.Often > last.Often || y.Name == "" || y.Lat == 0 {
+				t.Errorf("%+v after %+v", y, last)
+			}
+			last = y
+		}
+		if len(x.Places) < 3 || last.Reached < 9000 {
+			t.Error(x)
+		}
+	}
+	all, shown := 0, 0
+	for _, w := range d.past["BAY"].work {
+		if w.Emergency {
+			all++
+		}
+	}
+	for _, c := range p.Cells {
+		if shown += c.Calls; c.Calls < 3 {
+			t.Error("a square that could be a home:", c)
+		}
+	}
+	if calls != all || shown > all || shown < all*8/10 {
+		t.Error(calls, shown, all)
+	}
+	if p.Fill.Reached <= p.Now.Reached || p.Move.Reached <= p.Fill.Reached || p.Fill.Moves != 0 || p.Move.Moves == 0 || p.Now.Emergencies != p.Move.Emergencies || p.Real.Emergencies != p.Now.Emergencies {
+		t.Errorf("%+v %+v %+v", p.Now, p.Fill, p.Move)
+	}
+	// One more ambulance on one single night is no reason for a longer list.
+	x := d.past["BAY"]
+	night := slices.IndexFunc(x.duty, func(y duty) bool { return y.From.In(d.Set.Agencies[0].zone).Hour() == 19 })
+	x.duty = append(x.duty, x.duty[night])
+	if q, err := d.Stand(ctx, "BAY", "AMB", nil, false); err != nil || len(q.Parts[1].Places) != len(p.Parts[1].Places) {
+		t.Errorf("%v %+v", err, q.Parts[1])
+	}
+	x.duty = x.duty[:len(x.duty)-1]
+	// The list that is tried does not know the weeks it is tried on: then all calls suddenly come from a far place, where one could
+	// wait too. The list for tomorrow does know.
+	cut, _ := time.ParseInLocation(time.DateOnly, p.TryFrom, d.Set.Agencies[0].zone)
+	far := stand.Point{Lat: x.spots[0].Lat + .4, Lon: x.spots[0].Lon}
+	x.spots = append(x.spots, stand.Spot{ID: "FAR", Name: "Far", Kind: "post", Point: far})
+	for i := range x.work {
+		if x.work[i].From.After(cut) {
+			x.work[i].from, x.work[i].to = far, far
+		}
+	}
+	x.work[0].Emergency, x.work[0].known = true, false
+	has := func(q *Posts) bool {
+		return slices.ContainsFunc(q.Parts, func(p DayPart) bool {
+			return slices.ContainsFunc(p.Places, func(y Place) bool { return y.ID == "FAR" })
+		})
+	}
+	if q, err := d.Stand(ctx, "BAY", "AMB", nil, false); err != nil || q.Fill.Reached > q.Now.Emergencies*35/100 || !has(q) || has(p) || q.Unknown != 1 {
+		t.Errorf("%v %+v", err, q.Fill)
+	}
+	for range 12 { // many more ambulances: the list stays short, and holds only what happens
+		for _, y := range x.duty[:len(x.duty):len(x.duty)] {
+			if y.level == "ALS" && len(x.duty) < 12000 {
+				x.duty = append(x.duty, y)
+			}
+		}
+	}
+	if q, err := d.Stand(ctx, "BAY", "AMB", nil, false); err != nil || len(q.Parts[0].Places) != longest || len(q.Parts[1].Places) != longest {
+		t.Errorf("%v %+v", err, q.Parts)
+	}
+	for _, x := range p.Parts {
+		if len(x.Places) > longest || x.Places[len(x.Places)-1].Often < 100 {
+			t.Error(x)
+		}
+	}
+	r := *d.Set.Agencies[0].Fleets[0].Wait
+	r.Starts, r.Reach = []int{0}, 30
+	d.past = nil
+	if q, err := d.Stand(ctx, "BAY", "AMB", &r, false); err != nil || len(q.Parts) != 1 || q.Parts[0].Calls != all || q.Parts[0].Places[0].Reached != 10000 || q.Now.ReachedPart <= p.Move.ReachedPart {
+		t.Errorf("%v %+v", err, q.Parts)
+	}
+	x = d.past["BAY"]
+	x.duty = nil
+	var n *No
+	if _, err := d.Stand(ctx, "BAY", "AMB", &r, false); !errors.As(err, &n) || n.Code != "no_shifts" {
+		t.Error(err)
+	}
+	x.spots = x.spots[:1]
+	if _, err := d.Stand(ctx, "BAY", "AMB", &r, false); !errors.As(err, &n) || n.Code != "no_places" {
+		t.Error(err)
+	}
+}
+
 func TestWhatATripAsksOfAnAmbulance(t *testing.T) {
 	at := func(m int) *time.Time { x := time.Date(2026, 5, 5, 12, m, 0, 0, time.UTC); return &x }
 	for what, x := range map[string]struct {
@@ -177,6 +278,23 @@ func TestWhatATripAsksOfAnAmbulance(t *testing.T) {
 		"called off in the same second as it was sent": {trip{Priority: "emergency", Status: "cancelled", Created: *at(0), Confirmed: at(3), Cancelled: at(3)}, false, false, 0, 0},
 	} {
 		j, ok := x.t.job()
+		x.t.FromLat, x.t.FromLon, x.t.ToLat, x.t.ToLon, x.t.OnScene = 31, -98, 32, -99, at(20)
+		if ok {
+			x.t.place(&j)
+		}
+		if ok && !j.gap {
+			want := where{known: true, from: stand.Point{Lat: 31, Lon: -98}, to: stand.Point{Lat: 32, Lon: -99}}
+			if x.t.Status == "cancelled" {
+				want.to = want.from
+			} else if want.rest = x.t.Completed.Sub(*at(20)); j.Emergency {
+				want.came = at(20).Sub(*at(x.from))
+			}
+			if j.where != want {
+				t.Errorf("%s: %+v, want %+v", what, j.where, want)
+			}
+		} else if j.known {
+			t.Errorf("%s: %+v", what, j.where)
+		}
 		if ok != x.ok || j.gap != x.gap || ok && !j.gap && (!j.From.Equal(*at(x.from)) || !j.To.Equal(*at(x.to))) {
 			t.Errorf("%s: %v %+v", what, ok, j)
 		}
@@ -189,7 +307,8 @@ func TestRules(t *testing.T) {
 		"there twice": {`"agency_id": "BAY"`, `"agency_id": ""`}, "time_zone": {"America/Chicago", "Local"}, "its own fleet_id": {`"fleet_id": "ALS"`, `"fleet_id": "AMB"`}, "needs its own": {`["ALS", "CCT"]`, `[]`},
 		"shift_starts needs": {"[6, 7, 18, 19]", "[6, 7, 18, 24]"}, "each once": {"[6, 7, 18, 19]", "[6, 6, 18]"}, "shift_hours needs": {"[12]", "[25]"}, "is on duty at": {"[6, 7, 18, 19]", "[6, 7]"},
 		"different_shifts": {`"different_shifts": 6`, `"different_shifts": 0`}, "at_least": {`"at_least": 2`, `"at_least": -1`}, "wait_percent": {`"wait_percent": 5`, `"wait_percent": 0`}, "ready_minutes": {`"ready_minutes": 30`, `"ready_minutes": 121`},
-		"crew_hour_cents": {`6200`, `-1`}, "weeks must be": {`"weeks": 26`, `"weeks": 7`}, "try_weeks must": {`"try_weeks": 8`, `"try_weeks": 23`}, "unknown field": {`"made_up_data"`, `"real_data"`}, "has no fleets": {`"fleets": [`, `"fleets": []}, {"agency_id": "B2", "name": "x", "time_zone": "UTC", "fleets": [`},
+		"crew_hour_cents": {`6200`, `-1`}, "weeks must be": {`"weeks": 26`, `"weeks": 7`}, "try_weeks must": {`"try_weeks": 8`, `"try_weeks": 23`}, "unknown field": {`"made_up_data"`, `"real_data"`}, "minutes must": {`"minutes": 9`, `"minutes": 2`}, "turnout_seconds must": {`"turnout_seconds": 60`, `"turnout_seconds": 500`}, "lights_percent": {`"lights_percent": 80`, `"lights_percent": 10`}, "parts_of_the_day_begin": {`[7, 19]}`, `[7, 7]}`},
+		"post \"A\"": {`"time_zone": "America/Chicago",`, `"time_zone": "America/Chicago", "posts": [{"place_id": "A", "name": "A", "lat": 0, "lon": 0}],`}, "has no fleets": {`"fleets": [`, `"fleets": []}, {"agency_id": "B2", "name": "x", "time_zone": "UTC", "fleets": [`},
 	} {
 		if !strings.Contains(Sample, x[0]) {
 			t.Fatal("the sample has no", x[0])
@@ -207,7 +326,8 @@ func TestRules(t *testing.T) {
 	}
 	const plan = "/v1/plan?agency_id=BAY&fleet_id=AMB"
 	for path, want := range map[string]int{"/healthz": 200, "/v1/fleets": 200, "/": 200, "/v1/plan?agency_id=BAY&fleet_id=NO": 404, "/v1/plan?agency_id=NO&fleet_id=AMB": 404, plan + "&wait_percent=x": 400, plan + "&wait_percent=0": 400, plan + "&shift_hours=8,,10": 400,
-		plan + "&shift_starts=7": 400, plan + "&shift_starts=19,7&shift_hours=12&at_least=3&different_shifts=2&weeks=12&try_weeks=4&ready_minutes=0&wait_percent=9": 200, "/v1/plan.csv?agency_id=BAY&fleet_id=ALS": 200, "/v1/plan.csv?agency_id=BAY&fleet_id=NO": 404} {
+		plan + "&shift_starts=7": 400, plan + "&shift_starts=19,7&shift_hours=12&at_least=3&different_shifts=2&weeks=12&try_weeks=4&ready_minutes=0&wait_percent=9": 200, "/v1/plan.csv?agency_id=BAY&fleet_id=ALS": 200, "/v1/plan.csv?agency_id=BAY&fleet_id=NO": 404,
+		"/v1/posts?agency_id=BAY&fleet_id=AMB": 200, "/v1/posts?agency_id=BAY&fleet_id=ALS": 409, "/v1/posts?agency_id=BAY&fleet_id=AMB&minutes=NaN": 400, "/v1/posts?agency_id=BAY&fleet_id=AMB&minutes=2": 400, "/v1/posts?agency_id=BAY&fleet_id=AMB&minutes=8.98&parts_of_the_day_begin=0&turnout_seconds=30&lights_percent=100": 200, "/v1/posts?agency_id=NO&fleet_id=AMB": 404} {
 		if got, body := get(path); got != want {
 			t.Errorf("%s: %d, want %d: %.200s", path, got, want, body)
 		}
@@ -217,7 +337,7 @@ func TestRules(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &p); err != nil || !slices.Equal(p.Rules.Starts, []int{7, 19}) || p.Rules.Least != 3 || p.Weeks != 12 || p.TryWeeks != 4 || p.Best.Wait != 9 || p.Best.Paid != float64(p.Best.Hours) {
 		t.Errorf("%v %+v", err, p.Rules)
 	}
-	if !slices.Equal(d.Set.Agencies[0].Fleets[0].Starts, []int{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}) || d.Set.Agencies[0].Fleets[0].Least != 2 {
+	if !slices.Equal(d.Set.Agencies[0].Fleets[0].Starts, []int{5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19}) || d.Set.Agencies[0].Fleets[0].Least != 2 || d.Set.Agencies[0].Fleets[0].Wait.Reach != 9 || d.Set.Agencies[0].Fleets[0].Wait.Lights != 80 {
 		t.Error("the setup was changed by a question")
 	}
 	r := httptest.NewRequest("GET", "http://evil.example/v1/fleets", nil)
@@ -256,7 +376,7 @@ func TestTheDoor(t *testing.T) {
 		may  []string
 		want int
 	}{{plan + "BAY", nil, 401}, {"/", nil, 401}, {"/healthz", nil, 200}, {plan + "BAY", []string{"mail.look"}, 403}, {plan + "BAY", []string{"dispatch.look"}, 200}, {plan + "CFA", []string{"dispatch.look"}, 403},
-		{"/v1/plan.csv?fleet_id=ALS&agency_id=CFA", []string{"dispatch.work"}, 403}, {plan + "NO", []string{"dispatch.look"}, 403}, {plan + "CFA", []string{"program"}, 200}} {
+		{"/v1/plan.csv?fleet_id=ALS&agency_id=CFA", []string{"dispatch.work"}, 403}, {plan + "NO", []string{"dispatch.look"}, 403}, {plan + "CFA", []string{"program"}, 200}, {"/v1/posts?fleet_id=AMB&agency_id=BAY", nil, 401}, {"/v1/posts?fleet_id=AMB&agency_id=CFA", []string{"dispatch.look"}, 403}, {"/v1/posts?fleet_id=AMB&agency_id=BAY", []string{"dispatch.look"}, 200}} {
 		if got, _ := ask(x.path, x.may...); got != x.want {
 			t.Errorf("%s with %v: %d, want %d", x.path, x.may, got, x.want)
 		}
@@ -287,7 +407,7 @@ func TestWithTheRealDispatch(t *testing.T) {
 	for _, id := range []string{"AGY", "ELSE"} {
 		do(`INSERT INTO agencies (agency_id,name,timezone) VALUES ($1,$1,'America/Chicago')`, id)
 		do(`INSERT INTO staff (staff_id,agency_id,name,role,cert) VALUES ($1||'-D',$1,'Dee','dispatcher','NONE')`, id)
-		do(`INSERT INTO places (place_id,agency_id,name,kind,lat,lon) VALUES ('B',$1,'Base','base',31,-98),('H',$1,'Hospital','hospital',31.1,-98)`, id)
+		do(`INSERT INTO places (place_id,agency_id,name,kind,lat,lon) VALUES ('B',$1,'Base','base',31,-98),('H',$1,'Hospital','hospital',31.1,-98),('P',$1,'Home of a patient','residence',31.02,-98)`, id)
 		do(`INSERT INTO vehicles (vehicle_id,agency_id,name,level,max_weight_lb,base_id) VALUES ($1||'-V1',$1,'Medic 1','ALS',500,'B'),($1||'-V2',$1,'Van 2','WC',500,'B')`, id)
 	}
 	zone, _ := time.LoadLocation("America/Chicago")
@@ -369,6 +489,34 @@ func TestWithTheRealDispatch(t *testing.T) {
 	if p.Now.WeekHours != 84 || p.Now.Emergencies != 28 || p.Now.Rides != 56 || p.Now.Waited != 0 || p.Now.Late != 56 { // the ride at half past nine waits an hour, the one at 23:30 until eight
 		t.Errorf("%+v", p.Now)
 	}
+	var n *No
+	if _, err := d.Stand(ctx, "BAY", "AMB", nil, false); !errors.As(err, &n) || n.Code != "too_little" { // no arrival is written down anywhere
+		t.Error(err)
+	}
+	do(`UPDATE trips SET on_scene_at=enroute_at+interval '10 minutes', transporting_at=enroute_at+interval '15 minutes', arrived_at=enroute_at+interval '30 minutes' WHERE status='completed'`)
+	do(`INSERT INTO trips (trip_id,agency_id,service_date,priority,level,origin_id,destination_id,pickup_at,miles_estimated_tenths,quote_cents,status,shift_id,assigned_by,confirmed_by,confirmed_at,enroute_at,on_scene_at,completed_at,created_at)
+		SELECT trip_id||'b', agency_id, service_date, priority, level, 'H', 'B', pickup_at, 10, 100, status, shift_id, assigned_by, confirmed_by, confirmed_at+interval '4 hours', enroute_at+interval '4 hours', on_scene_at+interval '4 hours', completed_at+interval '4 hours', created_at+interval '4 hours' FROM trips WHERE priority='emergency' AND agency_id='AGY'`)
+	d.Set.Agencies[0].Posts = []Post{{"LOT", "Parking lot", 31.05, -98}}
+	s, err := d.Stand(ctx, "BAY", "AMB", nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One ambulance is on duty from eight to eight. At nine a call comes from the base, at one from the hospital, seven miles away.
+	// From the base it reaches the first only. The parking lot is in the middle, and from there it reaches both.
+	if len(s.Spots) != 3 || s.Spots[2].Kind != "post" || s.Unknown != 0 || s.Real == nil || s.Real.Emergencies != 56 || s.Real.Reached != 0 || s.Real.Middle != 10 || s.Speed != stand.Assumed {
+		t.Errorf("%+v %+v", s, s.Real)
+	}
+	if b := d.past["BAY"].duty[0].base; b == nil || b.Lat != 31 {
+		t.Error("the base of a shift:", b)
+	}
+	if s.Now.Emergencies != 56 || s.Now.Reached != 28 || s.Now.NoneFree != 0 || s.Fill.Reached != 56 || len(s.Parts) != 2 || s.Parts[0].Calls != 140 || len(s.Parts[0].Places) != 1 || s.Parts[0].Places[0].ID != "LOT" || s.Parts[0].Places[0].Reached != 10000 || s.Parts[1].Calls != 0 || len(s.Parts[1].Places) != 0 {
+		t.Errorf("%+v %+v %+v", s.Now, s.Fill, s.Parts)
+	}
+	short := *d.Set.Agencies[0].Fleets[0].Wait
+	short.Reach = 8.2 // half a minute too short from the parking lot, but only with the time until they roll
+	if s, err = d.Stand(ctx, "BAY", "AMB", &short, false); err != nil || s.Parts[0].Places[0].Reached != 5000 {
+		t.Errorf("%v %+v", err, s.Parts)
+	}
 	before := asked
 	if _, err := d.Make(ctx, "BAY", "ALS", nil, false); err != nil || asked != before {
 		t.Error("it asked dispatch again", err)
@@ -381,11 +529,11 @@ func TestWithTheRealDispatch(t *testing.T) {
 	e.Set.DispatchKey, e.Now, e.Set.Agencies[0].DispatchID = "a key", d.Now, "AGY"
 	ten := d.Set.Agencies[0].Fleets[0].Rules
 	ten.Weeks = 10
-	if p, err := e.Make(ctx, "BAY", "AMB", &ten, false); err != nil || p.Weeks != 10 || p.Trips != 211 {
+	if p, err := e.Make(ctx, "BAY", "AMB", &ten, false); err != nil || p.Weeks != 10 || p.Trips != 281 {
 		t.Errorf("%v %+v", err, p)
 	}
 	ten.Weeks, before = 14, asked
-	if p, err := e.Make(ctx, "BAY", "AMB", &ten, false); err != nil || p.Trips != 211 || asked == before {
+	if p, err := e.Make(ctx, "BAY", "AMB", &ten, false); err != nil || p.Trips != 281 || asked == before {
 		t.Errorf("%v %+v", err, p)
 	}
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { // a dispatch that mixes agencies up
@@ -398,7 +546,6 @@ func TestWithTheRealDispatch(t *testing.T) {
 		t.Error("the trips of another agency were taken")
 	}
 	broken = true
-	var n *No
 	if _, err := d.Make(ctx, "BAY", "ALS", nil, false); err != nil {
 		t.Error("what was read an instant ago is still good:", err)
 	}

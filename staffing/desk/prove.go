@@ -25,8 +25,21 @@ type Report struct {
 		After  float64 `json:"waited_percent_after"`
 		Better int     `json:"cities_where_fewer_waited"`
 	} `json:"same_hours_at_better_times"`
-	OffBy float64 `json:"busy_ambulances_off_by"` // against the truth, the usual size of a mistake in one hour
-	Gap   float64 `json:"paid_hours_above_the_fewest_possible_percent"`
+	Places Towns   `json:"places_to_wait"`
+	OffBy  float64 `json:"busy_ambulances_off_by"` // against the truth, the usual size of a mistake in one hour
+	Gap    float64 `json:"paid_hours_above_the_fewest_possible_percent"`
+}
+
+// Towns says how the lists of waiting places did on 20 weeks they had not seen, made from the 20 before.
+type Towns struct {
+	Towns  int     `json:"towns"`
+	Home   float64 `json:"reached_percent_from_the_bases"`
+	Fill   float64 `json:"reached_percent_first_empty_place"`
+	Move   float64 `json:"reached_percent_others_move_up"`
+	Better int     `json:"towns_where_first_empty_place_is_better"`
+	Best   int     `json:"towns_where_moving_up_is_better_still"`
+	Known  float64 `json:"reached_percent_if_the_future_had_been_known"` // first empty place, with the list of the weeks it is tried on
+	Slower float64 `json:"minutes_a_mile_off_by_percent"`
 }
 
 type Promise struct {
@@ -125,12 +138,15 @@ func Prove(ctx context.Context, cities int) (*Report, error) {
 			rep.Same.Better++
 		}
 	}
+	if err := rep.Places.prove(ctx, cities); err != nil {
+		return nil, err
+	}
 	two := func(x *float64) { *x = math.Round(*x*100) / 100 }
 	if n := float64(rep.Same.Cities); n > 0 {
 		rep.Same.Hours, rep.Same.Before, rep.Same.After = hours/n, rep.Same.Before/n, rep.Same.After/n
 	}
 	rep.OffBy = math.Sqrt(off / float64(cities) / load.Hours)
-	for _, x := range []*float64{&rep.Same.Hours, &rep.Same.Before, &rep.Same.After, &rep.OffBy, &rep.Gap} {
+	for _, x := range []*float64{&rep.Same.Hours, &rep.Same.Before, &rep.Same.After, &rep.OffBy, &rep.Gap, &rep.Places.Home, &rep.Places.Fill, &rep.Places.Move, &rep.Places.Known, &rep.Places.Slower} {
 		two(x)
 	}
 	for i := range rep.Promises {
@@ -143,4 +159,51 @@ func Prove(ctx context.Context, cities int) (*Report, error) {
 		}
 	}
 	return rep, nil
+}
+
+func (r *Towns) prove(ctx context.Context, towns int) error {
+	r.Towns = towns
+	n := float64(towns)
+	for i := range towns {
+		set, err := Parse([]byte(Sample))
+		if err != nil {
+			return err
+		}
+		id := fmt.Sprintf("TOWN%d", i)
+		set.Agencies[0].AgencyID = id
+		set.Agencies[0].Fleets[0].Weeks, set.Agencies[0].Fleets[0].Try = 40, 20
+		d := &Desk{Set: set, Now: func() time.Time { return time.Date(2026, 12, 31, 15, 0, 0, 0, time.UTC) }}
+		p, err := d.Stand(ctx, id, "AMB", nil, false)
+		if err != nil {
+			return err
+		}
+		// The same trial, with a list that was made from the very weeks it is tried on.
+		x := d.past[id]
+		cut := x.from.AddDate(0, 0, 7*20)
+		later := *x
+		later.work, later.duty = nil, nil
+		for _, w := range x.work {
+			if !w.From.Before(cut) {
+				later.work = append(later.work, w)
+				w.From, w.To = w.From.AddDate(0, 0, -140), w.To.AddDate(0, 0, -140)
+				later.work = append(later.work, w)
+			}
+		}
+		later.duty = x.duty
+		d.past[id] = &later
+		q, err := d.Stand(ctx, id, "AMB", nil, false)
+		if err != nil {
+			return err
+		}
+		home, fill, move := float64(p.Now.ReachedPart)/100, float64(p.Fill.ReachedPart)/100, float64(p.Move.ReachedPart)/100
+		r.Home, r.Fill, r.Move, r.Known = r.Home+home/n, r.Fill+fill/n, r.Move+move/n, r.Known+float64(q.Fill.ReachedPart)/100/n
+		if fill > home {
+			r.Better++
+		}
+		if move > fill {
+			r.Best++
+		}
+		r.Slower += math.Abs(p.Speed.PerMile/x.truth.PerMile-1) * 100 / n
+	}
+	return nil
 }

@@ -3,6 +3,7 @@ package desk
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -31,6 +32,7 @@ type Agency struct {
 	Name       string  `json:"name"`
 	TimeZone   string  `json:"time_zone"`
 	Fleets     []Fleet `json:"fleets"`
+	Posts      []Post  `json:"posts,omitempty"` // places where an ambulance may wait, besides the bases and hospitals in dispatch
 
 	zone *time.Location
 }
@@ -41,6 +43,41 @@ type Fleet struct {
 	Name    string   `json:"name"`
 	Levels  []string `json:"levels"` // the levels of trips and of vehicles in dispatch that belong to it
 	Rules
+	Wait *Wait `json:"reach,omitempty"` // left out: no list of waiting places
+}
+
+// Post is a place where an ambulance may wait.
+type Post struct {
+	PlaceID string  `json:"place_id"`
+	Name    string  `json:"name"`
+	Lat     float64 `json:"lat"`
+	Lon     float64 `json:"lon"`
+}
+
+// Wait says what a good list of waiting places is.
+type Wait struct {
+	Reach   float64 `json:"minutes"`                // an ambulance should be there so soon after the call
+	Turnout int     `json:"turnout_seconds"`        // from the call until the crew rolls
+	Lights  int     `json:"lights_percent"`         // with lights a way takes so many percent of the usual time
+	Starts  []int   `json:"parts_of_the_day_begin"` // each part has a list of its own
+}
+
+func (w *Wait) check() error {
+	if w == nil {
+		return nil
+	}
+	slices.Sort(w.Starts)
+	switch {
+	case w.Reach < 3 || w.Reach > 60:
+		return fmt.Errorf("minutes must be from 3 to 60")
+	case w.Turnout < 0 || float64(w.Turnout) > w.Reach*60-60:
+		return fmt.Errorf("turnout_seconds must leave at least a minute to drive")
+	case w.Lights < 30 || w.Lights > 100:
+		return fmt.Errorf("lights_percent must be from 30 to 100")
+	case len(w.Starts) == 0 || len(w.Starts) > 6 || w.Starts[0] < 0 || w.Starts[len(w.Starts)-1] > 23 || len(slices.Compact(slices.Clone(w.Starts))) != len(w.Starts):
+		return fmt.Errorf("parts_of_the_day_begin needs one to six hours from 0 to 23, each once")
+	}
+	return nil
 }
 
 // Rules say which shifts are possible and what a good plan is.
@@ -128,8 +165,13 @@ func Parse(raw []byte) (*Setup, error) {
 				return nil, fmt.Errorf("setup: agency %s: fleet %q needs its own fleet_id, a name and levels", a.AgencyID, f.FleetID)
 			}
 			there[f.FleetID] = true
-			if err := f.check(); err != nil {
+			if err := cmp.Or(f.check(), f.Wait.check()); err != nil {
 				return nil, fmt.Errorf("setup: agency %s, fleet %s: %w", a.AgencyID, f.FleetID, err)
+			}
+		}
+		for i, x := range a.Posts {
+			if !idText.MatchString(x.PlaceID) || strings.TrimSpace(x.Name) == "" || x.Lat < -90 || x.Lat > 90 || x.Lon < -180 || x.Lon > 180 || x.Lat == 0 && x.Lon == 0 || slices.ContainsFunc(a.Posts[:i], func(y Post) bool { return y.PlaceID == x.PlaceID }) {
+				return nil, fmt.Errorf("setup: agency %s: post %q needs its own place_id, a name, lat and lon", a.AgencyID, x.PlaceID)
 			}
 		}
 		if len(a.Fleets) == 0 {
@@ -180,7 +222,8 @@ const Sample = `{
   "agencies": [
     {"agency_id": "BAY", "name": "Bayou Sample EMS", "time_zone": "America/Chicago", "fleets": [
       {"fleet_id": "AMB", "name": "Ambulances", "levels": ["BLS", "ALS", "CCT"], "shift_starts": [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
-       "shift_hours": [8, 10, 12], "different_shifts": 6, "at_least": 2, "wait_percent": 5, "ready_minutes": 30, "crew_hour_cents": 6200, "weeks": 26, "try_weeks": 8},
+       "shift_hours": [8, 10, 12], "different_shifts": 6, "at_least": 2, "wait_percent": 5, "ready_minutes": 30, "crew_hour_cents": 6200, "weeks": 26, "try_weeks": 8,
+       "reach": {"minutes": 9, "turnout_seconds": 60, "lights_percent": 80, "parts_of_the_day_begin": [7, 19]}},
       {"fleet_id": "ALS", "name": "Of these, with a paramedic", "levels": ["ALS", "CCT"], "shift_starts": [6, 7, 18, 19],
        "shift_hours": [12], "different_shifts": 4, "at_least": 1, "wait_percent": 5, "ready_minutes": 30, "crew_hour_cents": 7000, "weeks": 26, "try_weeks": 8}
     ]}

@@ -51,6 +51,16 @@
     "waited_percent_after": 6.97,
     "cities_where_fewer_waited": 40
   },
+  "places_to_wait": {
+    "towns": 40,
+    "reached_percent_from_the_bases": 39.61,
+    "reached_percent_first_empty_place": 55.14,
+    "reached_percent_others_move_up": 61.19,
+    "towns_where_first_empty_place_is_better": 40,
+    "towns_where_moving_up_is_better_still": 40,
+    "reached_percent_if_the_future_had_been_known": 55.24,
+    "minutes_a_mile_off_by_percent": 0.39
+  },
   "busy_ambulances_off_by": 0.23,
   "paid_hours_above_the_fewest_possible_percent": 5.04
 }

@@ -3,6 +3,7 @@ package desk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"loadedmile/staffing/cover"
 	"loadedmile/staffing/load"
 	"loadedmile/staffing/pretend"
+	"loadedmile/staffing/stand"
 )
 
 // Desk answers questions about shifts.
@@ -34,17 +36,30 @@ type past struct {
 	weeks int
 	work  []work
 	duty  []duty
+	spots []stand.Spot // where an ambulance could wait
+	truth stand.Speed  // of a made-up town
+	ways  []stand.Way  // rides with a patient, to learn how fast one drives
 }
 
 type work struct {
 	load.Job
 	level string
 	gap   bool // its times are missing, so it cannot be counted
+	where
+}
+
+// where is what the list of waiting places needs to know of a trip.
+type where struct {
+	known    bool
+	from, to stand.Point
+	rest     time.Duration // from the arrival at the patient until free
+	came     time.Duration // from the call until the arrival. 0: not known
 }
 
 type duty struct {
 	load.Duty
 	level string
+	base  *stand.Point
 }
 
 var client = &http.Client{Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -66,7 +81,7 @@ func (d *Desk) history(ctx context.Context, a *Agency, weeks int, again bool) (*
 	var err error
 	if d.Set.Dispatch == "" {
 		p.pretend(a)
-	} else {
+	} else if err = d.places(ctx, a, p); err == nil {
 		for w := 0; w < weeks && err == nil; w += 4 {
 			first := from.AddDate(0, 0, 7*w)
 			if w == 0 { // the evening before, for work that went on after midnight
@@ -96,6 +111,41 @@ type trip struct {
 	Enroute   *time.Time `json:"enroute_at"`
 	Completed *time.Time `json:"completed_at"`
 	Cancelled *time.Time `json:"cancelled_at"`
+
+	OnScene *time.Time `json:"on_scene_at"`
+	Left    *time.Time `json:"transporting_at"`
+	Arrived *time.Time `json:"arrived_at"`
+	FromLat float64    `json:"origin_lat"`
+	FromLon float64    `json:"origin_lon"`
+	ToLat   float64    `json:"destination_lat"`
+	ToLon   float64    `json:"destination_lon"`
+}
+
+// place says where a trip was. A trip without a known arrival has none.
+func (t trip) place(j *work) {
+	w := where{from: stand.Point{Lat: t.FromLat, Lon: t.FromLon}, to: stand.Point{Lat: t.ToLat, Lon: t.ToLon}}
+	none := stand.Point{}
+	if j.gap || w.from == none {
+		return
+	}
+	switch {
+	case t.Status == "cancelled": // somebody drove there or part of the way
+		w.known, w.to = true, w.from
+	case t.OnScene != nil && w.to != none && t.Completed.After(*t.OnScene):
+		w.known, w.rest = true, t.Completed.Sub(*t.OnScene)
+		if came := t.OnScene.Sub(j.From); j.Emergency && came > 0 {
+			w.came = came
+		}
+	}
+	j.where = w
+}
+
+func (t trip) way() (w stand.Way, ok bool) {
+	a, b := stand.Point{Lat: t.FromLat, Lon: t.FromLon}, stand.Point{Lat: t.ToLat, Lon: t.ToLon}
+	if t.Left == nil || t.Arrived == nil || !t.Arrived.After(*t.Left) || a == (stand.Point{}) || b == (stand.Point{}) {
+		return w, false
+	}
+	return stand.Way{Miles: stand.Miles(a, b), Minutes: t.Arrived.Sub(*t.Left).Minutes()}, true
 }
 
 // job is what a trip asked of an ambulance. ok is false when none went.
@@ -125,6 +175,57 @@ func (t trip) job() (j work, ok bool) {
 	return j, true
 }
 
+func (d *Desk) get(ctx context.Context, a *Agency, path string, q url.Values, into any) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimSuffix(d.Set.Dispatch, "/")+"/api/agencies/"+url.PathEscape(a.DispatchID)+"/"+path+"?"+q.Encode(), nil)
+	if err != nil {
+		return err
+	}
+	if d.Set.DispatchKey != "" {
+		req.SetBasicAuth("staffing", d.Set.DispatchKey)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 256<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("%s answered %d", path, resp.StatusCode)
+	}
+	if err := json.Unmarshal(raw, into); err != nil {
+		return fmt.Errorf("%s cannot be read: %w", path, err)
+	}
+	return nil
+}
+
+// places reads the bases and hospitals, and adds what the setup names. The homes of patients are never among them.
+func (d *Desk) places(ctx context.Context, a *Agency, p *past) error {
+	var out struct {
+		Places []struct {
+			ID   string  `json:"id"`
+			Name string  `json:"name"`
+			Kind string  `json:"kind"`
+			Lat  float64 `json:"lat"`
+			Lon  float64 `json:"lon"`
+		} `json:"places"`
+	}
+	if err := d.get(ctx, a, "setup", url.Values{"patients": {"no"}}, &out); err != nil {
+		return err
+	}
+	for _, x := range out.Places {
+		if x.Kind == "base" || x.Kind == "hospital" {
+			p.spots = append(p.spots, stand.Spot{ID: x.ID, Name: x.Name, Kind: x.Kind, Point: stand.Point{Lat: x.Lat, Lon: x.Lon}})
+		}
+	}
+	for _, x := range a.Posts {
+		p.spots = append(p.spots, stand.Spot{ID: x.PlaceID, Name: x.Name, Kind: "post", Point: stand.Point{Lat: x.Lat, Lon: x.Lon}})
+	}
+	return nil
+}
+
 func (d *Desk) ask(ctx context.Context, a *Agency, p *past, from, to time.Time) error {
 	var feed struct {
 		AgencyID string `json:"agency_id"`
@@ -134,48 +235,36 @@ func (d *Desk) ask(ctx context.Context, a *Agency, p *past, from, to time.Time) 
 		AgencyID string `json:"agency_id"`
 		Shifts   []struct {
 			Level  string    `json:"vehicle_level"`
+			Base   string    `json:"base_id"`
 			Start  time.Time `json:"start_at"`
 			End    time.Time `json:"end_at"`
 			Status string    `json:"status"`
 			Held   string    `json:"held_for"`
 		} `json:"shifts"`
 	}
-	for path, into := range map[string]any{"billing": &feed, "shifts": &list} {
-		q := url.Values{"from": {from.Format(time.DateOnly)}, "to": {to.Format(time.DateOnly)}}
-		req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimSuffix(d.Set.Dispatch, "/")+"/api/agencies/"+url.PathEscape(a.DispatchID)+"/"+path+"?"+q.Encode(), nil)
-		if err != nil {
-			return err
-		}
-		if d.Set.DispatchKey != "" {
-			req.SetBasicAuth("staffing", d.Set.DispatchKey)
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			return err
-		}
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, 256<<20))
-		resp.Body.Close()
-		if err != nil {
-			return err
-		}
-		if resp.StatusCode != 200 {
-			return fmt.Errorf("%s answered %d", path, resp.StatusCode)
-		}
-		if err := json.Unmarshal(raw, into); err != nil {
-			return fmt.Errorf("%s cannot be read: %w", path, err)
-		}
+	q := url.Values{"from": {from.Format(time.DateOnly)}, "to": {to.Format(time.DateOnly)}}
+	if err := errors.Join(d.get(ctx, a, "billing", q, &feed), d.get(ctx, a, "shifts", q, &list)); err != nil {
+		return err
 	}
 	if feed.AgencyID != a.DispatchID || list.AgencyID != a.DispatchID {
 		return fmt.Errorf("dispatch answered for another agency")
 	}
 	for _, t := range feed.Trips {
+		if w, ok := t.way(); ok {
+			p.ways = append(p.ways, w)
+		}
 		if j, ok := t.job(); ok {
+			t.place(&j)
 			p.work = append(p.work, j)
 		}
 	}
 	for _, s := range list.Shifts {
 		if s.Status == "ready" && s.Held == "" && s.End.After(s.Start) {
-			p.duty = append(p.duty, duty{load.Duty{From: s.Start, To: s.End}, s.Level})
+			x := duty{Duty: load.Duty{From: s.Start, To: s.End}, level: s.Level}
+			if i := slices.IndexFunc(p.spots, func(x stand.Spot) bool { return x.ID == s.Base }); i >= 0 {
+				x.base = &p.spots[i].Point
+			}
+			p.duty = append(p.duty, x)
 		}
 	}
 	return nil
@@ -187,11 +276,24 @@ func (p *past) pretend(a *Agency) {
 	for _, c := range a.AgencyID {
 		seed = seed*31 + uint64(c)
 	}
-	city := pretend.New(seed, 420, a.zone)
+	city, town := pretend.New(seed, 420, a.zone), pretend.NewTown(seed)
 	for i, j := range city.Work(p.from, p.weeks) {
 		level := []string{"BLS", "ALS", "BLS", "BLS", "ALS"}[i%5]
-		p.work = append(p.work, work{Job: j, level: level})
+		x := work{Job: j, level: level, where: where{known: true, to: town.Hospital()}}
+		hour := j.From.In(a.zone).Hour()
+		if x.from = town.Call(hour); !j.Emergency { // booked rides go to a hospital and come from one
+			x.from, x.to = town.Hospital(), x.from
+		}
+		way := town.Drive(town.Bases[i%2].Point, x.from)
+		there := time.Minute + way*8/10
+		x.rest = max(10*time.Minute, j.To.Sub(j.From)-there)
+		if j.Emergency {
+			x.came = there
+		}
+		p.work = append(p.work, x)
+		p.ways = append(p.ways, stand.Way{Miles: stand.Miles(x.from, x.to), Minutes: town.Drive(x.from, x.to).Minutes()})
 	}
+	p.spots, p.truth = town.Spots(), town.Speed
 	for _, s := range []struct {
 		start, long, n int
 		level          string
@@ -201,8 +303,8 @@ func (p *past) pretend(a *Agency) {
 		for day := range 7 {
 			list, n = append(list, cover.Shift{Start: day*24 + s.start, Long: s.long}), append(n, s.n)
 		}
-		for _, x := range load.Duties(list, n, p.from, p.from.AddDate(0, 0, 7*p.weeks), a.zone) {
-			p.duty = append(p.duty, duty{x, s.level})
+		for i, x := range load.Duties(list, n, p.from, p.from.AddDate(0, 0, 7*p.weeks), a.zone) {
+			p.duty = append(p.duty, duty{x, s.level, &town.Bases[i%2].Point})
 		}
 	}
 }
