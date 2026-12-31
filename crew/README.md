@@ -173,7 +173,7 @@ The body is a JPEG, up to 8 MB. The phone makes it smaller first, which also dro
 {"agency_id": "AGY-CEDAR", "trip_id": "TRP-ABCDEFGHJKLM", "steps": [{"trip_id": "TRP-ABCDEFGHJKLM", "shift_id": "SHF-000012", "step": "transporting", "at": "2027-03-01T09:24:10-06:00", "staff_id": "CRW-CEDAR-01", "odometer_tenths": 451339, "state": "sent", "detail": "", "sent_at": "2027-03-01T11:02:44-06:00"}]}
 ```
 
-`GET /api/v1/vehicle-log?after=0` is for a program such as `fleet`, not a person. It needs the key in `LM_CREW_KEY`, sent as the password of HTTP Basic sign-in. It gives finished checks and breakdowns, 500 at a time, and each vehicle's newest odometer reading:
+`GET /api/v1/vehicle-log?after=0` is for a program such as `fleet`, not a person. It needs the key in `LM_CREW_KEY`, sent as the password of HTTP Basic sign-in. Without that setting nobody gets it, except with `-sample`, where everybody is made up. It gives finished checks and breakdowns, 500 at a time, and each vehicle's newest odometer reading:
 
 ```json
 {"notes": [{"seq": 41, "note_id": "5b0e...", "kind": "check", "agency_id": "AGY-CEDAR", "vehicle_id": "VEH-CEDAR-03", "staff_id": "CRW-CEDAR-01", "at": "2027-03-01T08:59:00-06:00", "odometer_tenths": 451339,

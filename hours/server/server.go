@@ -232,16 +232,34 @@ func keys(k []Kind) (out []string) {
 	return out
 }
 
+// at gives the program with the clock of one agency: its workweeks and days begin when
+// they do there. An agency without a time zone of its own has the program's.
+func (s *Server) at(ctx context.Context, agency string) (*Server, error) {
+	var name string
+	if err := s.DB.QueryRow(ctx, `SELECT timezone FROM hours.agencies WHERE agency_id=$1`, agency).Scan(&name); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	zone, err := time.LoadLocation(name)
+	if name == "" || err != nil {
+		return s, nil
+	}
+	return &Server{DB: s.DB, Dispatch: s.Dispatch, Crews: s.Crews, Gated: s.Gated, Now: s.Now, Zone: zone, Log: s.Log, files: s.files}, nil
+}
+
 // AddAgency makes sure an agency is known here.
-func (s *Server) AddAgency(ctx context.Context, id, name string) error {
+func (s *Server) AddAgency(ctx context.Context, id, name, timezone string) error {
 	if id == "" || len(id) > 60 {
 		return no(400, "bad_agency", "An agency needs an ID of up to 60 characters.")
+	}
+	if _, err := time.LoadLocation(timezone); err != nil || timezone == "Local" {
+		return no(400, "bad_zone", "A time zone has to look like America/Chicago.")
 	}
 	b, err := json.Marshal(Usual())
 	if err != nil {
 		return err
 	}
-	_, err = s.DB.Exec(ctx, `INSERT INTO hours.agencies (agency_id, name, settings) VALUES ($1,$2,$3) ON CONFLICT (agency_id) DO UPDATE SET name=EXCLUDED.name WHERE EXCLUDED.name NOT IN ('', hours.agencies.name)`, id, name, b)
+	_, err = s.DB.Exec(ctx, `INSERT INTO hours.agencies (agency_id, name, settings, timezone) VALUES ($1,$2,$3,$4) ON CONFLICT (agency_id) DO UPDATE SET name=coalesce(nullif(EXCLUDED.name,''),hours.agencies.name), timezone=coalesce(nullif(EXCLUDED.timezone,''),hours.agencies.timezone)
+		WHERE EXCLUDED.name NOT IN ('', hours.agencies.name) OR EXCLUDED.timezone NOT IN ('', hours.agencies.timezone)`, id, name, b, timezone)
 	return err
 }
 

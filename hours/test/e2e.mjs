@@ -49,7 +49,7 @@ const alert = (p) => p.locator("[role=alert]").innerText();
 
 const field = (x, label) => x.locator(`xpath=.//label[text()[normalize-space()="${label}"]]//*[self::input or self::select]`).first();
 const form = (x) => x.locator("form.sheet").first();
-const today = (await (await fetch(URL_ + "/api/agencies")).json()).today;
+const today = (await (await fetch(URL_ + "/api/agencies")).json()).agencies[0].today;
 
 // ---- this week ----
 const p = await page();

@@ -707,6 +707,7 @@ func TestTheVehicleLogForAnotherProgram(t *testing.T) {
 		json.Unmarshal(w.Body.Bytes(), &out)
 		return w.Code, out
 	}
+	r.s.Sample = false
 	code, _ := ask("", "0")
 	r.want("no key is set up", code, 401)
 	r.s.ProgramKey = "a long made-up key"
@@ -766,4 +767,10 @@ func TestTheTimeLogForAnotherProgram(t *testing.T) {
 	}
 	ask(now, now, 400)
 	ask(now, now.AddDate(0, 6, 0), 400)
+	r.s.ProgramKey = "another key"
+	ask(now, now.Add(time.Hour), 401)
+	r.s.ProgramKey, r.s.Sample = "", false
+	ask(now, now.Add(time.Hour), 401)
+	r.s.Sample = true // made-up people only
+	ask(now, now.Add(time.Hour), 200)
 }

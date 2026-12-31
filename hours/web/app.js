@@ -24,11 +24,12 @@ const post = (path, body) => api("POST", at(path), body);
 const put = (path, body) => api("PUT", at(path), body);
 const link = (...parts) => `#/${[S.agency, ...parts].map(id).join("/")}`;
 const here = () => S.me?.agencies.find((a) => a.agency_id === S.agency);
-const zone = () => S.me.zone;
+const zone = () => here().zone;
+const today = () => here().today;
 
 // ---------- words ----------
 
-const day = (d) => dayName(d, d.slice(0, 4) === S.me.today.slice(0, 4) ? undefined : { month: "short", day: "numeric", year: "numeric" });
+const day = (d) => dayName(d, d.slice(0, 4) === today().slice(0, 4) ? undefined : { month: "short", day: "numeric", year: "numeric" });
 const when = (t) => `${dayAt(t, zone())}, ${clockAt(t, zone())}`;
 const span = (a, z, forgot) => (z ? (dayAt(a, zone()) === dayAt(z, zone()) ? `${dayAt(a, zone())}, ${clockAt(a, zone())} to ${clockAt(z, zone())}` : `${when(a)} to ${when(z)}`) : `${when(a)}, ${forgot ? "with no end" : "and still on"}`);
 const error = () => (S.error ? `<div class="alert" role="alert"><p>${esc(S.error)}</p></div>` : "");
@@ -158,12 +159,12 @@ function slipRow(s, sh, others) {
     ${open ? `<tr data-k="h-${esc(s.staff_id)}"><td colspan="6" class="long"><div class="sheet">${linesHTML(s, others)}${weeksHTML(s)}<p><a href="${link("time", s.staff_id, sh.start_date + "_" + sh.end_date)}">Every time on duty</a></p></div></td></tr>` : ""}`;
 }
 
-const otherForm = (d, sh) => `<form class="sheet" data-do="other" data-k="f-other"><div class="fields"><label>Who<select name="staff_id" required><option value="">Choose</option>${Object.entries(d.names).sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => option(k, n)).join("")}</select></label><label>What<select name="kind" data-do="otherkind">${d.kinds.map((k) => option(k.key, k.name, S.typed.kind)).join("")}</select></label>${input("on_date", "Paid with the period of", 'type="date" required', S.me.today < sh.end_date ? S.me.today : sh.end_date)}
+const otherForm = (d, sh) => `<form class="sheet" data-do="other" data-k="f-other"><div class="fields"><label>Who<select name="staff_id" required><option value="">Choose</option>${Object.entries(d.names).sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => option(k, n)).join("")}</select></label><label>What<select name="kind" data-do="otherkind">${d.kinds.map((k) => option(k.key, k.name, S.typed.kind)).join("")}</select></label>${input("on_date", "Paid with the period of", 'type="date" required', today() < sh.end_date ? today() : sh.end_date)}
   ${d.kinds.find((k) => k.key === (S.typed.kind || "leave")).in_hours ? input("hours", "Hours", 'inputmode="decimal" required placeholder="8 or 7:30"') : input("amount", "Dollars", 'inputmode="decimal" required')}${S.typed.kind === "bonus" ? input("from_date", "Earned from", 'type="date" required') + input("to_date", "to", 'type="date" required') : ""}${input("note", "Note", `maxlength="300"${S.typed.kind === "deduction" ? " required" : ""}`)}</div><p class="mute">${esc(d.kinds.find((k) => k.key === (S.typed.kind || "leave")).why)}</p><div class="buttons">${doing("Add it")}${cancel}</div></form>`;
 
 // ---------- people ----------
 
-const rateNow = (p, set) => { const k = p.kind || set.kinds[0].key; return p.rates.find((r) => r.kind === k && r.from_date <= S.me.today); };
+const rateNow = (p, set) => { const k = p.kind || set.kinds[0].key; return p.rates.find((r) => r.kind === k && r.from_date <= today()); };
 
 function peoplePage() {
   const d = S.data;
@@ -176,7 +177,7 @@ function peoplePage() {
       <form data-do="person" data-id="${esc(p.staff_id || "")}" data-k="f-person-${esc(p.staff_id || "new")}"><div class="fields">${p.in_dispatch ? "" : input("name", "Name", "required", p.name)}${p.staff_id ? "" : input("staff_id", "Staff ID", 'maxlength="60" placeholder="Leave empty for a new one"')}${input("payroll_id", "Number at the payroll company", 'maxlength="40"', p.payroll_id)}<label>Usual work<select name="kind">${set.kinds.map((k, i) => option(i ? k.key : "", k.name, p.kind)).join("")}</select></label>
         ${input("agreed_on", "Agreed to leave sleep out, from", 'type="date"', p.agreed_on || "")}${input("agreed_until", "Until", 'type="date"', p.agreed_until || "")}<label class="wide">Note<input name="note" maxlength="1000" value="${esc(p.note)}"></label></div>
         <label class="tick"><input type="checkbox" name="exempt"${p.exempt ? " checked" : ""}> Gets no overtime, because of the job</label><p class="mute">Only a few jobs are free of overtime. A title or a salary alone does not make it so. Paramedics and EMTs are owed overtime (29 CFR 541.3(b)). Ask a lawyer before you tick this. It counts from the first pay period that is not approved yet.</p><label class="tick"><input type="checkbox" name="active"${p.active ? " checked" : ""}> Works here</label><div class="buttons">${doing("Save")}</div></form>
-      ${p.staff_id ? `<section><h2>Hourly rates</h2><form data-do="rate" data-id="${esc(p.staff_id)}" data-k="f-rate-${esc(p.staff_id)}"><div class="fields"><label>Work<select name="kind">${set.kinds.map((k) => option(k.key, k.name, p.kind || set.kinds[0].key)).join("")}</select></label>${input("rate", "Dollars an hour", 'inputmode="decimal" required')}${input("from_date", "From", 'type="date" required', S.me.today)}</div><div class="buttons">${doing("Set the rate")}</div></form>
+      ${p.staff_id ? `<section><h2>Hourly rates</h2><form data-do="rate" data-id="${esc(p.staff_id)}" data-k="f-rate-${esc(p.staff_id)}"><div class="fields"><label>Work<select name="kind">${set.kinds.map((k) => option(k.key, k.name, p.kind || set.kinds[0].key)).join("")}</select></label>${input("rate", "Dollars an hour", 'inputmode="decimal" required')}${input("from_date", "From", 'type="date" required', today())}</div><div class="buttons">${doing("Set the rate")}</div></form>
         ${p.rates.length ? `<table><thead><tr><th>Work</th><th>From</th><th class="n">An hour</th></tr></thead><tbody>${p.rates.map((r) => `<tr><th scope="row">${esc(kindName(set, r.kind))}</th><td>${day(r.from_date)}</td><td class="n">${dollars(r.cents)}</td></tr>`).join("")}</tbody></table>` : `<p>None yet. Without a rate for a kind of work, the one for their usual work counts.</p>`}<p class="mute">A rate from an earlier day changes what was worked since. When that was approved already, the difference comes with the next pay.</p></section>` : ""}`;
   }
   return `<div class="title"><h1>${plural(d.people.filter((p) => p.active).length, "person works", "people work")} here</h1><div class="buttons"><a class="main" href="${link("people", "new")}">Add a person</a></div></div>${error()}<p>Crews come from dispatch by themselves. Add office staff here.</p>
@@ -228,7 +229,7 @@ const TITLE = { week: "This week", fix: "To settle", time: "Times", pay: "Pay", 
 function draw() {
   const app = $("#app");
   if (!S.me) return morph(app, error() || `<p class="wait">Opening…</p>`);
-  if (!here()) return morph(app, `<main id="main"><h1>Hours</h1>${error()}${S.me.gated ? `<p>Your sign-in does not include this for any agency. Ask your manager.</p>` : `<p>Give the agency that this is for. With dispatch running, agencies come from there.</p><form class="sheet" data-do="agencynew" data-k="f-agency"><div class="fields">${input("agency_id", "Agency ID", 'required maxlength="60"')}${input("name", "Name", 'required maxlength="100"')}</div><div class="buttons">${doing("Start")}</div></form>`}</main>`);
+  if (!here()) return morph(app, `<main id="main"><h1>Hours</h1>${error()}${S.me.gated ? `<p>Your sign-in does not include this for any agency. Ask your manager.</p>` : `<p>Give the agency that this is for. With dispatch running, agencies come from there.</p><form class="sheet" data-do="agencynew" data-k="f-agency"><div class="fields">${input("agency_id", "Agency ID", 'required maxlength="60"')}${input("name", "Name", 'required maxlength="100"')}${input("timezone", "Time zone", 'required maxlength="60"', "America/Chicago")}</div><div class="buttons">${doing("Start")}</div></form>`}</main>`);
   morph(app, frame(PAGES[S.page]?.() || ""));
   const tab = $("nav [aria-current]"), nav = tab?.parentElement;
   if (nav && S.shown !== S.page) { nav.scrollLeft = tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2; S.shown = S.page; }
@@ -241,7 +242,7 @@ const get = (path) => api("GET", at(path));
 const LOAD = {
   week: async () => { const [w, s] = await Promise.all([get(`/week${S.arg ? `?day=${id(S.arg)}` : ""}`), get("/settings")]); return { ...w, other_parts: s.other_parts }; },
   fix: async () => { const f = await get("/fix"); S.bad = f.issues.filter((i) => i.blocking).length; return f; },
-  time: () => { const [a, z] = S.more ? S.more.split("_") : [addDays(S.me.today, -13), S.me.today]; return get(`/time?from=${id(a)}&to=${id(z)}&staff_id=${id(S.arg)}`); },
+  time: () => { const [a, z] = S.more ? S.more.split("_") : [addDays(today(), -13), today()]; return get(`/time?from=${id(a)}&to=${id(z)}&staff_id=${id(S.arg)}`); },
   pay: async () => {
     const { periods } = await get("/periods"), first = S.arg || (periods.findLast((p) => p.ended && !p.approved_by) || periods[0]).start_date;
     const [sheet, people] = await Promise.all([get(`/periods/${id(first)}`), get("/people")]), o = await get(`/others?from=${sheet.start_date}&to=${sheet.end_date}`);
@@ -315,7 +316,7 @@ const clicks = {
 };
 
 const forms = {
-  agencynew: (f) => act(async () => { await api("POST", "/agencies", { agency_id: val(f, "agency_id"), name: val(f, "name") }); await boot(); }),
+  agencynew: (f) => act(async () => { await api("POST", "/agencies", { agency_id: val(f, "agency_id"), name: val(f, "name"), timezone: val(f, "timezone") }); await boot(); }),
   change: (f) => act(async () => {
     const a = val(f, "off_from"), z = val(f, "off_to");
     if (!a !== !z) throw new Error("Give both ends of the time off.");

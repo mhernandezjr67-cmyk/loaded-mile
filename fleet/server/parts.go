@@ -501,7 +501,7 @@ func (s *Server) soon() {
 
 // Run works until the program ends.
 func (s *Server) Run(ctx context.Context, every time.Duration) {
-	said := ""
+	said, soon := "", 2*time.Second // the parts start together, so the first tries may come too early
 	for {
 		err := s.Work(ctx)
 		if ctx.Err() != nil {
@@ -513,11 +513,17 @@ func (s *Server) Run(ctx context.Context, every time.Duration) {
 		} else if err == nil {
 			said = ""
 		}
+		wait := every
+		if err != nil && soon < every {
+			wait, soon = soon, 2*soon
+		} else if err == nil {
+			soon = 2 * time.Second
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-s.wake:
-		case <-time.After(every):
+		case <-time.After(wait):
 		}
 	}
 }

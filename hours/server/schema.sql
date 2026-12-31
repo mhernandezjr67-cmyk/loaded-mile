@@ -1,7 +1,7 @@
 CREATE SCHEMA IF NOT EXISTS hours;
 
 CREATE TABLE IF NOT EXISTS hours.agencies (
-  agency_id text PRIMARY KEY, name text NOT NULL, settings jsonb NOT NULL, version int NOT NULL DEFAULT 0, dispatch_at timestamptz, crew_at timestamptz, trouble text NOT NULL DEFAULT '');
+  agency_id text PRIMARY KEY, name text NOT NULL, timezone text NOT NULL DEFAULT '', settings jsonb NOT NULL, version int NOT NULL DEFAULT 0, dispatch_at timestamptz, crew_at timestamptz, trouble text NOT NULL DEFAULT '');
 
 CREATE TABLE IF NOT EXISTS hours.people (
   agency_id text NOT NULL REFERENCES hours.agencies, staff_id text NOT NULL, name text NOT NULL, in_dispatch boolean NOT NULL DEFAULT false, active boolean NOT NULL DEFAULT true,

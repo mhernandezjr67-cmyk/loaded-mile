@@ -112,6 +112,7 @@ func (s *Server) fromDispatch(ctx context.Context, back, ahead int) error {
 		Agencies []struct {
 			AgencyID string `json:"agency_id"`
 			Name     string `json:"name"`
+			Zone     string `json:"timezone"`
 		} `json:"agencies"`
 	}
 	if err := s.Dispatch.get(ctx, "/api/agencies", &all); err != nil {
@@ -119,15 +120,20 @@ func (s *Server) fromDispatch(ctx context.Context, back, ahead int) error {
 	}
 	var errs []error
 	for _, a := range all.Agencies {
-		errs = append(errs, s.agencyShifts(ctx, a.AgencyID, a.Name, back, ahead))
+		if err := s.AddAgency(ctx, a.AgencyID, a.Name, a.Zone); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		one, err := s.at(ctx, a.AgencyID)
+		if err != nil {
+			return err
+		}
+		errs = append(errs, one.agencyShifts(ctx, a.AgencyID, back, ahead))
 	}
 	return errors.Join(errs...)
 }
 
-func (s *Server) agencyShifts(ctx context.Context, agency, name string, back, ahead int) error {
-	if err := s.AddAgency(ctx, agency, name); err != nil {
-		return err
-	}
+func (s *Server) agencyShifts(ctx context.Context, agency string, back, ahead int) error {
 	var setup struct {
 		Staff []struct {
 			ID   string `json:"id"`
@@ -288,7 +294,7 @@ func (s *Server) TakeTimes(ctx context.Context, clocks []Clocked, calls []Called
 // Run works until the program ends: the days around now each time, and ten weeks once
 // an hour, because a phone can come back late.
 func (s *Server) Run(ctx context.Context, every time.Duration) {
-	said := ""
+	said, soon := "", 2*time.Second // the parts start together, so the first tries may come too early
 	var far time.Time
 	for {
 		all := time.Since(far) > time.Hour
@@ -305,10 +311,16 @@ func (s *Server) Run(ctx context.Context, every time.Duration) {
 		} else if err == nil {
 			said = ""
 		}
+		wait := every
+		if err != nil && soon < every {
+			wait, soon = soon, 2*soon
+		} else if err == nil {
+			soon = 2 * time.Second
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(every):
+		case <-time.After(wait):
 		}
 	}
 }

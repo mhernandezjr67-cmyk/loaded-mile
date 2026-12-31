@@ -18,7 +18,7 @@ Then open http://127.0.0.1:8093. The sample is one agency with 14 people and ten
 | `ADDR` or `-addr` | Where to listen; 127.0.0.1:8093 unless said |
 | `DISPATCH_URL`, `LM_DISPATCH_KEY` | The `dispatch` part. Agencies, people and planned shifts come from there |
 | `CREW_URL`, `LM_CREW_KEY` | The `crew` part. Clock times and the times of calls come from there |
-| `LM_TIMEZONE` | America/Chicago unless said. One time zone for all agencies |
+| `LM_TIMEZONE` | America/Chicago unless said. For agencies that have no time zone of their own; dispatch gives one for each |
 | `LM_ACCESS_KEYS` | The shared sign-in. Without it, only this computer can open the program |
 
 It asks the other parts every minute for the days around now, and on each start for the last ten weeks. When one of them is away, the page says so and what it has stays.
@@ -89,10 +89,10 @@ A refusal is `{"code": "blocked", "error": "There are still 2 things to settle f
 |---|---|
 | `GET /healthz` | `{"ok": true, "part": "hours"}` |
 | `GET /api/agencies` | below |
-| `POST /api/agencies` | `{"agency_id": "AGY-CEDAR", "name": "Cedar Fork EMS (sample)"}`. With dispatch running, agencies come by themselves |
+| `POST /api/agencies` | `{"agency_id": "AGY-CEDAR", "name": "Cedar Fork EMS (sample)", "timezone": "America/Chicago"}`. With dispatch running, agencies come by themselves |
 
 ```json
-{"agencies": [{"agency_id": "AGY-CEDAR", "name": "Cedar Fork EMS (sample)", "may_work": true, "may_manage": true}], "gated": false, "today": "2026-12-31", "user_id": "HR-1", "zone": "America/Chicago"}
+{"agencies": [{"agency_id": "AGY-CEDAR", "name": "Cedar Fork EMS (sample)", "may_work": true, "may_manage": true, "zone": "America/Chicago", "today": "2026-12-31"}], "gated": false, "user_id": "HR-1"}
 ```
 
 ### This week

@@ -31,8 +31,8 @@ type rig struct {
 func start(t *testing.T) *rig {
 	r := &rig{T: t, s: open(t), now: time.Date(2026, 6, 19, 17, 0, 0, 0, time.UTC)}
 	r.s.Now = func() time.Time { return r.now }
-	r.ok(r.s.AddAgency(t.Context(), "A", "Agency A"))
-	r.ok(r.s.AddAgency(t.Context(), "B", "Agency B"))
+	r.ok(r.s.AddAgency(t.Context(), "A", "Agency A", ""))
+	r.ok(r.s.AddAgency(t.Context(), "B", "Agency B", "America/Los_Angeles"))
 	r.web = httptest.NewServer(r.s.Handler())
 	t.Cleanup(r.web.Close)
 	set := server.Usual()
@@ -335,7 +335,7 @@ func TestOtherParts(t *testing.T) {
 		}
 		switch {
 		case q.URL.Path == "/api/agencies":
-			io.WriteString(w, `{"agencies":[{"agency_id":"A","name":"Agency A"}]}`)
+			io.WriteString(w, `{"agencies":[{"agency_id":"A","name":"Agency A","timezone":"America/Denver"}]}`)
 		case strings.HasSuffix(q.URL.Path, "/setup"):
 			io.WriteString(w, `{"staff":[{"id":"P1","name":"New Name","kind":"EMT"},{"id":"P7","name":"Seven","kind":"EMT"}]}`)
 		default:
@@ -369,6 +369,11 @@ func TestOtherParts(t *testing.T) {
 	}
 	r.want("GET", "/people", nil, 200, "New Name")
 	r.want("GET", "/time?from=2026-06-18&to=2026-06-18", nil, 200, `"work_minutes":721`)
+	// The agency's own clock: half past midnight in Texas is still Saturday, and the old period, in Denver.
+	z := r.at("06-21 00:30")
+	r.now = r.at("06-21 12:00")
+	r.want("POST", "/duties", j{"staff_id": "P1", "from": r.at("06-20 20:30"), "to": z, "why": "test", "kind": "", "long": false, "off": []j{}, "shift_id": ""}, 200, "")
+	r.want("GET", "/periods/2026-06-07", nil, 200, `{"date":"2026-06-20","minutes":240}`)
 	down = true
 	if err := r.s.Work(ctx, false); err == nil {
 		t.Fatal("a silence went unseen")

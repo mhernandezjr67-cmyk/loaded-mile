@@ -43,7 +43,7 @@ func Fill(ctx context.Context, s *server.Server, weeks int, seed uint64) (c Coun
 	defer func() { s.Now = real }()
 	now := real().In(s.Zone)
 	const who = "HR-1"
-	if err := s.AddAgency(ctx, Agency, "Cedar Fork EMS (sample)"); err != nil {
+	if err := s.AddAgency(ctx, Agency, "Cedar Fork EMS (sample)", s.Zone.String()); err != nil {
 		return c, err
 	}
 	set := server.Usual()

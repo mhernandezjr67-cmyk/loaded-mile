@@ -97,8 +97,12 @@ func (s *Server) VehicleLog(ctx context.Context, after int64) (notes []VehicleNo
 	return notes, readings, err
 }
 
-// program refuses anyone without the key in ProgramKey.
+// program refuses anyone without the key in ProgramKey. With made-up people only and no
+// key set, there is nothing to protect.
 func (s *Server) program(r *http.Request) error {
+	if s.ProgramKey == "" && s.Sample {
+		return nil
+	}
 	_, key, _ := r.BasicAuth()
 	if s.ProgramKey == "" || subtle.ConstantTimeCompare([]byte(key), []byte(s.ProgramKey)) != 1 {
 		return problem{401, "program_key", "This address is for a program with the key in LM_CREW_KEY."}
