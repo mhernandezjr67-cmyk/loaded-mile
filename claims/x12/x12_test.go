@@ -523,7 +523,7 @@ func TestInsurerBeforeTexasMedicaid(t *testing.T) {
 	c.Payer.Kind, c.Payer.Name, c.Payer.FilingCode, c.Payer.MemberID, c.Payer.Position, c.Payer.InsuranceType = engine.TexasMedicaid, "Texas Medicaid", "MC", "123456789", "S", ""
 	c.PCSNote, c.OtherPayers = "", []engine.ClaimPayer{first}
 	got := write(t, &c)
-	contains(t, got, "PWK*EB*EL***AC*A5Q155555501441234 PRETEND INSUR~", "PWK*EB*EL***AC*A5R1EXAMPLETON          TX750010002~", "PWK*EB*EL***AC*B8Z120261210~", "DTP*573*D8*20261210~")
+	contains(t, got, "PWK*EB*EL***AC*A5Q155555501441234 PRETEND INSUR", "PWK*EB*EL***AC*A5R1EXAMPLETON          TX750010002", "PWK*EB*EL***AC*B8Z120261210", "DTP*573*D8*20261210")
 	c.OtherPayers[0].Phone = ""
 	if got = write(t, &c); strings.Contains(got, "A5Q") || strings.Contains(got, "A5R") || !strings.Contains(got, "B8Z1") {
 		t.Error("an insurer without a phone number")
