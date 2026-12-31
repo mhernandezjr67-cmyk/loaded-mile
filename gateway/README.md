@@ -61,7 +61,7 @@ An unknown field is an error, so a password cannot be left here by mistake.
 | --- | --- |
 | `skip_control_sums` | BAI2: this bank leaves its sums at zero. The record counts are still checked |
 | `ids_change` | OFX and CSV: the bank gives a line a new number in every download |
-| `date_column`, `amount_column` or `credit_column` and `debit_column`, `text_column`, `reference_column`, `check_column`, `account_column`, `date_format` | CSV: which column is which |
+| `date_column`, `amount_column` (add `direction_column` when the amounts have no sign and a column says `CREDIT` or `DEBIT`) or `credit_column` and `debit_column`, `text_column`, `reference_column`, `check_column`, `account_column`, `date_format` | CSV: which column is which. Lines above the column names are skipped, and commas too many at the end of a row are harmless. A file with a column that says the opposite of an amount's sign is refused |
 | `no_last_newline` | CSV: this bank does not end its last row. Otherwise such a file is refused, because it may be cut off |
 
 ## JSON in and out
@@ -150,6 +150,7 @@ The same `deposit_id` again, with a higher `seq`, **replaces** the earlier amoun
 - **No sign-in of its own.** Alone, it answers everyone on this computer, and typed names are not checked. For real people put it behind [`access`](../access): set `LM_ACCESS_KEYS` to that program's `data/keys/public.txt`. Then people need its pass and see only their own agencies, names come from the sign-in, and bank files need the right at every agency. `app` and the other programs then need `LM_GATEWAY_KEY`, 24 letters or more, as the password in the address: `http://app:KEY@127.0.0.1:8960`.
 - **No real bank's files have been read.** BAI2 and OFX follow the public descriptions. Banks differ, above all in type codes and where they put the payment number. Try a month of a bank's real files before trusting it.
 - **Files are not fetched.** Somebody or something has to hand them over. There is no SFTP.
+- **"RETURN" in a bank text.** A returned check is taken off when its number and whole amount fit a deposit. Tax returns and fees are the agency's own bills and ask nobody. A returned item without a number is a question only when a deposit of the same amount came in during the 60 days before.
 - **A spreadsheet cut exactly between two rows looks whole.** Its missing rows come with the next download. BAI2 and OFX show such a cut.
 - **No money is sent.** A refund letter is only a letter.
 - Whether faxes and this cover page meet privacy law, and how long letters and bank files must be kept, is for a health care lawyer.

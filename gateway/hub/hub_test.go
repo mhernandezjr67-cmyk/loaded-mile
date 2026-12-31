@@ -282,6 +282,28 @@ func TestASpreadsheetCutInItsLastRow(t *testing.T) {
 	same(t, b.money("A"), map[string]int64{"11": 1000, "12": 421575})
 }
 
+// "Return" is a word for a check that bounced, for a tax return and for a fee. Only the first is money of a payer.
+func TestWhatReturnMeans(t *testing.T) {
+	b := start(t)
+	b.load([]byte("Check No,Withdrawal,Posted,Details,Deposit\n11,,03/02/2026,CHECK,10.00\n12,,03/02/2026,CHECK,75.00\n13,,03/02/2026,CHECK,12.00\n14,,03/02/2026,CHECK,99.00\n"), "333", "read")
+	b.load([]byte("Check No,Withdrawal,Posted,Details,Deposit\n"+
+		",941.00,03/09/2026,941 TAX RETURN PAYMENT,\n"+
+		"11,10.00,03/09/2026,RETURNED DEPOSITED ITEM,\n"+ // the check, with its number
+		"11,12.00,03/09/2026,RETURNED ITEM FEE,\n"+
+		"14,40.00,03/09/2026,RETURNED DEPOSITED ITEM,\n"+ // the right number and another amount
+		",5.00,03/09/2026,MERCHANDISE RETURN LABELS,\n"), "333", "read")
+	want := map[string]int64{"11": 0, "12": 7500, "13": 1200, "14": 9900}
+	same(t, b.money("A"), want)
+	if q := b.open("A"); len(q) != 1 || !strings.Contains(q[0].Text, "$40.00") {
+		t.Fatalf("%+v", q)
+	}
+	b.load([]byte("Check No,Withdrawal,Posted,Details,Deposit\n,75.00,03/10/2026,RETURNED ITEM,\n"), "333", "read") // no number, but the amount of a deposit
+	same(t, b.money("A"), want)
+	if q := b.open("A"); len(q) != 2 || !strings.Contains(q[1].Text, "came in on 2026-03-02") {
+		t.Fatalf("%+v", q)
+	}
+}
+
 // Many files at once, and a reader who only ever asks for what is new. It must not miss one deposit.
 func TestTheReaderMissesNothing(t *testing.T) {
 	b := start(t)

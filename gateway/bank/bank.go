@@ -36,6 +36,7 @@ type Rules struct {
 	AmountColumn  string `json:"amount_column"` // signed, or use the next two
 	CreditColumn  string `json:"credit_column"`
 	DebitColumn   string `json:"debit_column"`
+	WayColumn     string `json:"direction_column"` // with amount_column: says CREDIT or DEBIT, and the amounts have no sign
 	TextColumn    string `json:"text_column"`
 	RefColumn     string `json:"reference_column"`
 	CheckColumn   string `json:"check_column"`
@@ -92,8 +93,9 @@ func RefID(account, ref string) string {
 	return IDs([]Line{{Account: account, Ref: ref, stable: true}})[0]
 }
 
-// Payers put the number of their payment file into the bank transfer as a TRN segment.
-var trn = regexp.MustCompile(`(?i)TRN\s*\*\s*1\s*\*\s*([A-Za-z0-9 .\-]{1,50}?)\s*\*\s*1?[A-Za-z0-9]{3,}`)
+// Payers put the number of their payment file into the bank transfer as a TRN segment. The number is whole only when
+// something ends it: banks cut long texts anywhere, and half a number would name another payment.
+var trn = regexp.MustCompile(`(?i)TRN\s*\*\s*1\s*\*\s*([^*~\\]{1,50}?)\s*[*~\\]`)
 
 // Trace finds the payment number that ties a deposit to a payment file: the TRN of an electronic payment, or the check number.
 func (l Line) Trace() string {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -131,6 +132,9 @@ func (h *Hub) LoadBank(ctx context.Context, name string, raw []byte, account str
 
 func last4(s string) string { return s[max(0, len(s)-4):] }
 
+// ownBill finds what the agency itself pays, such as a tax return or the fee for a returned item.
+var ownBill = regexp.MustCompile(`\b(TAX|TAXES|FEE|FEES)\b`)
+
 func (h *Hub) bankLine(ctx context.Context, tx pgx.Tx, rep *Import, l bank.Line, id string) error {
 	ag, acc := h.Set.account(l.Account)
 	trace := l.Trace()
@@ -142,7 +146,8 @@ func (h *Hub) bankLine(ctx context.Context, tx pgx.Tx, rep *Import, l bank.Line,
 	use, dep := "deposit", id
 	text := strings.ToUpper(l.Text)
 	notPayer := slices.ContainsFunc(acc.NotPayers, func(w string) bool { return w != "" && strings.Contains(text, strings.ToUpper(w)) })
-	takesBack := l.Cents < 0 && (strings.Contains(text, "REVERS") || strings.Contains(text, "RETURN") || strings.Contains(strings.ToUpper(l.Text), "TRN*1*"))
+	takesBack := l.Cents < 0 && (strings.Contains(text, "REVERS") || strings.Contains(text, "TRN*1*"))
+	returned := l.Cents < 0 && !takesBack && strings.Contains(text, "RETURN") && !ownBill.MatchString(text) // a payer's check that bounced
 	put := func(amount int64, date, tr string) error {
 		_, err := tx.Exec(ctx, `INSERT INTO deposits (deposit_id, agency_id, date, amount_cents, trace, made_by) VALUES ($1,$2,$3,$4,$5,$6)`, dep, ag.AgencyID, date, amount, tr, id)
 		return err
@@ -193,10 +198,28 @@ func (h *Hub) bankLine(ctx context.Context, tx pgx.Tx, rep *Import, l bank.Line,
 			return err
 		}
 		rep.Deposits++
-	case takesBack:
+	case takesBack, returned:
 		d, date, left, err := h.undoes(ctx, tx, ag.AgencyID, trace, -l.Cents)
 		if err != nil {
 			return err
+		}
+		if returned && (left != 0 || d == "" && trace == "") { // a check goes back whole. Without its number, is there one of just this amount?
+			var like string
+			err := tx.QueryRow(ctx, `SELECT coalesce(max(date)::text,'') FROM bank_lines WHERE agency_id=$1 AND use='deposit' AND cents=$2 AND date BETWEEN $3::date-60 AND $3::date`, ag.AgencyID, -l.Cents, l.Date).Scan(&like)
+			if err != nil {
+				return err
+			}
+			if d = ""; like == "" && trace == "" {
+				use, dep = "money_out", ""
+				break
+			}
+			if like != "" {
+				use, dep = "question", ""
+				if err := ask("The bank took out %s on %s with the words %q. A deposit of just this amount came in on %s. If this is that one going back, take the money off by hand in the billing program.", money, l.Date, l.Text, like); err != nil {
+					return err
+				}
+				break
+			}
 		}
 		if d == "" {
 			use, dep = "question", ""

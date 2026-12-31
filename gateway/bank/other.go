@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"html"
+	"slices"
 	"strings"
 	"time"
 )
@@ -96,6 +97,31 @@ func readOFX(s string, rules func(string) Rules) ([]Line, error) {
 	return out, nil
 }
 
+// way gives an amount the sign that a word such as CREDIT or DEBIT asks for. Without named, the amounts are known to have
+// signs, and it only looks whether the two agree.
+func way(cents int64, word string, named bool) (int64, error) {
+	in, out := false, false
+	switch strings.ToUpper(word) {
+	case "CREDIT", "CR", "CREDITS", "DEPOSIT":
+		in = true
+	case "DEBIT", "DR", "DEBITS", "WITHDRAWAL":
+		out = true
+	case "C", "+", "IN":
+		in = named
+	case "D", "-", "OUT", "CHECK":
+		out = named
+	}
+	switch {
+	case !in && !out && named && cents != 0:
+		return 0, fmt.Errorf("%q does not say whether money came in or went out", word)
+	case in && cents < 0, out && cents > 0 && !named:
+		return 0, fmt.Errorf("the amount and the word %s do not agree", word)
+	case out && cents > 0:
+		return -cents, nil
+	}
+	return cents, nil
+}
+
 func readCSV(s, account string, r Rules) ([]Line, error) {
 	if r.DateColumn == "" || r.AmountColumn == "" && r.CreditColumn == "" {
 		return nil, fmt.Errorf("this looks like a spreadsheet, and nobody has told us which column is which for this bank")
@@ -105,10 +131,22 @@ func readCSV(s, account string, r Rules) ([]Line, error) {
 	}
 	rd := csv.NewReader(strings.NewReader(s))
 	rd.TrimLeadingSpace = true
+	rd.FieldsPerRecord = -1 // rows are counted below
 	rows, err := rd.ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("the spreadsheet cannot be read: %w", err)
 	}
+	named := []string{r.DateColumn, r.AmountColumn, r.CreditColumn, r.DebitColumn, r.WayColumn, r.TextColumn, r.RefColumn, r.CheckColumn, r.AccountColumn}
+	above := 0
+	for i, row := range rows[:min(len(rows), 30)] { // some banks write a few lines about the account above the names of the columns
+		if !slices.ContainsFunc(named, func(n string) bool {
+			return n != "" && !slices.ContainsFunc(row, func(h string) bool { return strings.EqualFold(strings.TrimSpace(h), n) })
+		}) {
+			above = i
+			break
+		}
+	}
+	rows = rows[above:]
 	col := map[string]int{}
 	for i, h := range rows[0] {
 		h = strings.ToLower(strings.TrimSpace(h))
@@ -117,7 +155,7 @@ func readCSV(s, account string, r Rules) ([]Line, error) {
 		}
 		col[h] = i
 	}
-	for _, need := range []string{r.DateColumn, r.AmountColumn, r.CreditColumn, r.DebitColumn, r.TextColumn, r.RefColumn, r.CheckColumn, r.AccountColumn} {
+	for _, need := range named {
 		if _, ok := col[strings.ToLower(need)]; need != "" && !ok {
 			return nil, fmt.Errorf("there is no column called %q", need)
 		}
@@ -137,6 +175,10 @@ func readCSV(s, account string, r Rules) ([]Line, error) {
 		if strings.Join(row, "") == "" {
 			continue
 		}
+		n += above
+		if len(row) < len(rows[0]) || strings.TrimSpace(strings.Join(row[len(rows[0]):], "")) != "" { // commas too many at the end are harmless
+			return nil, fmt.Errorf("row %d has %d fields and there are %d columns", n+2, len(row), len(rows[0]))
+		}
 		d, err := time.Parse(layout, get(r.DateColumn))
 		if err != nil {
 			return nil, fmt.Errorf("row %d has no date we can read", n+2)
@@ -147,7 +189,16 @@ func readCSV(s, account string, r Rules) ([]Line, error) {
 		}
 		l.stable = l.Ref != "" && !r.ChangingIDs
 		if r.AmountColumn != "" {
-			l.Cents, err = cents(get(r.AmountColumn))
+			if l.Cents, err = cents(get(r.AmountColumn)); err == nil {
+				l.Cents, err = way(l.Cents, get(r.WayColumn), r.WayColumn != "")
+			}
+			for i, h := range rows[0] { // a column that nobody told us about must not say the opposite
+				if err == nil && r.WayColumn == "" && !strings.EqualFold(strings.TrimSpace(h), r.TextColumn) {
+					if _, other := way(l.Cents, strings.TrimSpace(row[i]), false); other != nil {
+						return nil, fmt.Errorf("row %d has the amount %s, and its column %q says %s. Name that column as direction_column in the setup", n+2, get(r.AmountColumn), strings.TrimSpace(h), strings.TrimSpace(row[i]))
+					}
+				}
+			}
 		} else {
 			in, out := get(r.CreditColumn), get(r.DebitColumn)
 			switch {
