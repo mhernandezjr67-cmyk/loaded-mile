@@ -261,8 +261,15 @@ func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
 		}
 		p.put("11c", f.words("payer's name", x.Name, "&"))
 	case medicaid:
-		if len(before) > 0 {
-			p.put("11", f.words("payer's name", before[0].Name, "&"))
+		if len(before) > 0 { // who paid, and when
+			who, on := f.words("payer's name", before[0].Name, "&"), ""
+			if a := before[0].Adjudication; a != nil && len(a.Date) == 10 {
+				on = " " + string(a.Date[5:7]+a.Date[8:10]+a.Date[:4])
+			}
+			if len(who+on) > spots["11"].width && len(on) > 0 {
+				who = strings.TrimSpace(who[:spots["11"].width-len(on)])
+			}
+			p.put("11", who+on)
 		}
 	default:
 		if e := c.Payer.Employer; e != nil {
@@ -427,7 +434,11 @@ func (f *Form) lines(p *page, c *engine.Claim, sheet int) {
 		l, at := c.Lines[k], fmt.Sprintf("24.%d ", i+1)
 		f.day(p, at+"from", c.DateOfService, false)
 		f.day(p, at+"to", c.DateOfService, false)
-		p.put(at+"B", "41") // an ambulance on land
+		if c.Payer.Kind == engine.TexasMedicaid {
+			p.put(at+"B", "9") // on paper it does not take the national code (ambulance handbook, 2.4.4.1)
+		} else {
+			p.put(at+"B", "41") // an ambulance on land
+		}
 		p.put(at+"D", l.HCPCS)
 		if len(l.Modifiers) > 4 {
 			f.fail("Line %d has more than four modifiers.", k+1)
@@ -503,6 +514,9 @@ func (f *Form) bottom(p *page, c *engine.Claim, o *Office, filed engine.Date, me
 		z, start := digits(x.Zip), f.words(what, x.City, "")+" "+x.State+" "
 		if len(start+z) > spots[box].width && len(z) == 9 {
 			z = z[:5] // the last four digits are left out before anything else is
+			if box == "33 city" && c.Payer.Kind == engine.TexasMedicaid {
+				f.hand("Box 33: Texas Medicaid wants all nine digits of the agency's ZIP code (%s), and the line has no room. Write them in.", x.Zip)
+			}
 		}
 		return start + z
 	}

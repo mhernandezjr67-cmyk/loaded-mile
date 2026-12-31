@@ -161,8 +161,9 @@ func TestTexasMedicaid(t *testing.T) {
 		t.Error(f.ByHand)
 	}
 	c.Note = "NOTE"
+	c.OtherPayers[0].Adjudication.Date = "2026-12-10"
 	_, b = fill(t, c)
-	want(t, b, "19 first line", "", "19", "NTEADDNOTE")
+	want(t, b, "19 first line", "", "19", "NTEADDNOTE", "24.1 B", "9", "11", "MEDICARE PART B 12102026")
 	c.Note = strings.Repeat("LONG ", 20)
 	if f := Fill(c, office(t), today); !has(f.Errors, "box 19") {
 		t.Error(f.Errors)
