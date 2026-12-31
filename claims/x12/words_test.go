@@ -56,3 +56,26 @@ func TestEveryWordReadsWell(t *testing.T) {
 		t.Errorf("found only %d codes that lead to a correction", n)
 	}
 }
+
+func TestFormatErrorsInWords(t *testing.T) {
+	for want, e := range map[string]FieldError{
+		"the policy holder's city, state or ZIP code has a code that is not allowed (N4 element 3 in loop 2010BA)": {Segment: "N4", Position: "17", Loop: "2010BA", Element: "3", Code: "7", Value: "7700"},
+		"the pickup's street address is missing (N3 in loop 2310E)":                                                {Segment: "N3", Loop: "2310E", Code: "3"},
+		"the claim's own line has a value that this field may not have (CLM element 5 part 3 in loop 2300)":        {Segment: "CLM", Loop: "2300", Element: "5:3", Code: "I6"},
+		"a part of the file was refused with code Z9 (XYZ)":                                                        {Segment: "XYZ", Code: "Z9"},
+	} {
+		if got := e.Words(); got != want {
+			t.Errorf("%s\nwant %s", got, want)
+		}
+	}
+	if s := faults([]FieldError{{Segment: "N3", Code: "3"}, {Segment: "N4", Code: "3"}, {Segment: "HI", Code: "3"}, {Segment: "SV1", Code: "3"}}); strings.Count(s, ";") != 2 {
+		t.Error(s)
+	}
+	for _, m := range []map[string]string{segmentFaults, elementFaults, segmentHolds, loopOwner} {
+		for k, w := range m {
+			if w == "" || strings.HasSuffix(w, ".") {
+				t.Errorf("%s: %q", k, w)
+			}
+		}
+	}
+}

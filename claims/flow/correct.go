@@ -82,7 +82,7 @@ func (r *Runner) correct(b *engine.Batch, rec *Record) (*outgoing, string) {
 			continue
 		}
 		if a.Kind == "999" {
-			return nil, "The 999 found a format problem at " + where(a.Errors) + ". That points to the software, not to the trip."
+			return nil, "That points to the software, not to the trip."
 		}
 		for _, c := range a.Codes {
 			switch {
@@ -318,18 +318,6 @@ func (r *Runner) fresh(b *engine.Batch, rec *Record) *engine.Result {
 		keepNumbers(last.Claim, res.Claim)
 	}
 	return res
-}
-
-func where(es []x12.FieldError) string {
-	if len(es) == 0 {
-		return "an unnamed place"
-	}
-	e := es[0]
-	s := e.Loop + " " + e.Segment
-	if e.Element != "" {
-		s += fmt.Sprintf(", element %s", e.Element)
-	}
-	return strings.TrimSpace(s)
 }
 
 // onTrip is the front of a field that belongs to one of several trips on a claim.

@@ -178,9 +178,9 @@ func (r *Reply) read999(t Transaction) {
 			case "A":
 				o.Status, o.Message = Received, "The claim's format was accepted."
 			case "E":
-				o.Status, o.Message = Received, "The claim's format was accepted, with errors noted."
+				o.Status, o.Message = Received, "The claim's format was accepted, with errors noted"+faults(o.Errors)+"."
 			case "R", "M", "W", "X":
-				o.Status, o.Message = Rejected, "The claim's format was refused."
+				o.Status, o.Message = Rejected, "The claim's format was refused"+faults(o.Errors)+"."
 			}
 		case "AK9":
 			group9 = s.At(1)

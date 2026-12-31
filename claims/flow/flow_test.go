@@ -267,7 +267,7 @@ func TestFormatRefusalStops(t *testing.T) {
 	if _, err := w.Poll(only(sample.Batch(), "2001")); err != nil {
 		t.Fatal(err)
 	}
-	w.want("2001", NeedsPerson, "2010BA N4, element 3", 1)
+	w.want("2001", NeedsPerson, "ZIP code has a code that is not allowed (N4 element 3 in loop 2010BA). That points to the software", 1)
 }
 
 func TestReusedFileNumberGoesAgain(t *testing.T) {
