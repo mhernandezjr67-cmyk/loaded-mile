@@ -1,3 +1,216 @@
-# Access (being built now)
+# Access
 
-TAKEN: one sign-in for all of Loaded Mile, with roles, two-step codes, a log of who looked at which patient record, and a gate the other parts sit behind. The chat that built `claims` and `workspace` is building this folder. The full README replaces this note when the work lands.
+One sign-in for all of Loaded Mile, and a gate that the other parts stand behind. It decides who may open what, and writes down who looked at every patient record.
+
+**Made-up data only, and no live mode.** Letters such as sign-in links are written to a table and never sent. Read [Before real patients](#before-real-patients).
+
+## Try it
+
+Needs Go 1.26 or later and PostgreSQL 16 or later. Start the parts you want behind the gate, then:
+
+    cd access
+    export DATABASE_URL=postgres://...            # an empty database, owner login with CREATEROLE
+    go run . serve -sample -part workspace=http://127.0.0.1:8790 -part dispatch=http://127.0.0.1:8090
+
+Open http://127.0.0.1:8300. `-sample` adds seven made-up people and prints their password. http://127.0.0.1:8300/letters shows the codes their phones would show. It refuses to run on a database that holds anyone else.
+
+| Command | What it does |
+|---|---|
+| `serve [-addr 127.0.0.1:8300] [-data data] [-part name=url] [-site name=url] [-behind addresses] [-sample]` | The sign-in and the gate. It updates its own tables first |
+| `migrate` | Builds or updates the tables |
+| `first-owner USER_ID EMAIL "NAME"` | Adds the first owner and prints their link. It works once |
+| `service-key PART` | Makes a key for another part. Shown once |
+| `check-log [-keys public.txt] [seals.jsonl ...]` | Reads the whole log again and compares it with the seals |
+| `letters [EMAIL]` | The newest letters |
+| `health` | Asks a running copy how it is |
+
+## What each job may do
+
+| Job | Work screen | Papers | Patient bills | Dispatch | People | Log and alerts | Emergency |
+|---|---|---|---|---|---|---|---|
+| Billing company owner | All | All | All | All | Everyone | Every agency | Not needed |
+| Biller | All | All | All | None | None | None | Yes |
+| Agency manager | Reads | None | Reads | Reads | Their dispatchers and crews | Their agency | Yes |
+| Dispatcher | None | None | None | All | None | None | Yes |
+| Crew | None | None | None | Steps of a trip | None | None | No |
+| Auditor | Reads | Reads | Reads | Reads | None | Reads every line | No |
+
+- A job is given at one agency or at every agency. A person can have several.
+- Nobody changes their own jobs. There is always at least one owner.
+- The mailroom, the agency totals and the `ops` page mix every agency, so they open only to someone who has that job at every agency.
+
+## How it behaves
+
+- **Signing in** takes an email, a password and a code from an authenticator app. A code works once. Ten spare codes cover a lost phone.
+- **Guessing.** Five wrong tries lock that email for 15 minutes, whether or not it exists. A browser that signed in before has its own count, so a stranger cannot lock the real person out. One address gets 30 tries.
+- **Leaving a desk.** After 15 minutes without a key or a mouse move, the person is signed out and every open page is covered. A page that refreshes itself does not count as use. After 12 hours everyone signs in again.
+- **Forgotten password.** The link alone is not enough. It also takes a code.
+- **Removing someone** counts from their next click, everywhere.
+- **Changing people** needs a code typed in the last 10 minutes.
+- **Emergency access** lets a biller, dispatcher or manager read one other agency for an hour. It needs a reason. It never allows a change, and the owners are told at once.
+- **Alerts** come for: 60 records opened in 10 minutes, 2,000 patients paged through in lists, 10 records an hour at night (22:00 to 05:00 in the agency's time, dispatch left out), five refusals, a sign-in after many wrong ones, guessing at many people, a new owner, a new phone, emergency access and a changed log. Nobody can close an alert about themself.
+
+### The log
+
+- **Nothing is shown before it is written down.** If the log cannot take the line, the page is refused.
+- **Changes are written down twice:** when asked for, and when done or refused.
+- **Lists count too.** The log keeps which trips a list showed. The same list again within 5 minutes is one line.
+- **Every line carries the fingerprint of the line before.** The database refuses to change a line, even for the owner of the tables.
+- **Every minute the end of the log is sealed** with a signature. A copy goes to `data/seals.jsonl`. Keep copies of that file and of `data/keys/public.txt` somewhere the database's keeper cannot reach. With them, `check-log` finds a changed, missing or rewritten line. Without them, someone with full control of this computer could rewrite everything.
+- A line younger than the last seal could still be cut off unseen, for up to a minute.
+
+## Connecting the parts
+
+The gate reads [gate/parts.json](gate/parts.json): every address of every part, what it needs, and what to write in the log. **An address that is not on the list is refused.** `go test ./gate` compares the list with the parts' own code and fails when a part gains an address nobody decided on.
+
+| Part | Works behind the gate now | Still to do in that part |
+|---|---|---|
+| `workspace` | Yes. Set `LM_ACCESS_KEYS` to the path of `data/keys/public.txt`. It then takes the person from the pass and shows only their agencies | Nothing |
+| `dispatch` | Yes. Give each person their `staff_id` under **People > Names in other parts** | Accept the pass, and drop its own "Signed in as" list, which no longer counts |
+| `mailroom` | Yes, for people with every agency. The gate fills in who decided | Accept the pass. Filter by agency, so that a biller for one agency can use it |
+| `core`, `patients` | Yes, but each still asks for its own sign-in after ours | Accept the pass in place of their own sign-in |
+| `app` | Yes. It wants a person's own key for each agency: `data/keys/parts.json`, as `{"app": {"BAY": {"msalinas": "key"}}}` | Accept the pass, so that an approver can use the work screen |
+| `ops` | Yes, reading only | Nothing |
+| `charting` | No. Tablets must work with no network, so crews keep their PIN | Ask `POST /v1/may` when a crew signs in, so that someone removed here is out there too. Send `POST /v1/seen` when a chart is opened |
+
+**Until a part accepts the pass, someone on the same computer can still go around the gate** to that part's own port.
+
+To accept the pass in Go, copy `pass/pass.go` (it uses only Go's own library) and wrap the part's handler:
+
+```go
+keys, err := pass.ReadKeys(os.Getenv("LM_ACCESS_KEYS"))   // stop if this fails
+handler = pass.Guard("dispatch", keys, []string{"/healthz"}, handler)
+
+p := pass.From(r.Context())                 // in a handler
+if !p.Can("dispatch.work", agencyID) { ... } // p.UserID is the name this part knows
+```
+
+A pass is good for 30 seconds, one part and one request.
+
+### Settings for `ops`
+
+```json
+{
+  "access": {
+    "processes": [{"package": ".", "ports": 8, "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
+  }
+}
+```
+
+`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL` and `OPS_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
+
+The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
+
+### On a real address
+
+Put a web server with HTTPS in front, and give each part its own name:
+
+    access serve -behind 127.0.0.1 -site hub=https://signin.example.com -site workspace=https://work.example.com ...
+
+It refuses a site without HTTPS, and refuses to listen on anything but this computer.
+
+## The JSON service
+
+`agency_id` and `trip_id` are text. Times are UTC. Every call but `/v1/keys` and `/healthz` needs `Authorization: Bearer <key from service-key>`. Unknown fields are refused. Errors are `{"code": "...", "error": "words for a person"}` with 400, 401, 403, 404, 409, 429, or 503 for "try again".
+
+### GET /healthz
+
+```json
+{"ok": true, "part": "access"}
+```
+
+### GET /v1/keys
+
+The public keys that passes and seals are signed with, by name.
+
+```json
+{"keys": {"MZXW6YTB": "zN0c0Xh3o1b0m9m0Jr1mYxq3m0b7m1l8w2n4u6k8r0A="}}
+```
+
+### POST /v1/may
+
+May this person do this, right now? Someone who was removed, and someone who never was, both get `false`.
+
+```json
+{"user_id": "tnguyen", "permission": "dispatch.work", "agency_id": "AGY-CEDAR"}
+```
+
+```json
+{"allowed": true, "emergency": ""}
+```
+
+`emergency` holds an ID when emergency access is the only reason. Permissions: `trips.look`, `trips.work`, `bills.look`, `bills.work`, `mail.look`, `mail.work`, `dispatch.look`, `dispatch.work`, `dispatch.step`, `people.manage`, `log.look`, `system.look`, `emergency.open`.
+
+### POST /v1/seen
+
+Writes a look or a change in the log, for a part that does not stand behind the gate. Up to 5,000 `trip_ids`.
+
+```json
+{"user_id": "cbell", "agency_id": "BAY", "trip_ids": ["700001"], "changed": false, "what": "Opened the chart on a tablet"}
+```
+
+```json
+{"written": true}
+```
+
+### POST /v1/check
+
+Checks a pass, for a part that is not written in Go. `method` and `path` are those of the request it came with.
+
+```json
+{"pass": "loaded-mile-pass-1.MZXW6YTB.eyJ...", "method": "GET", "path": "/api/agencies/BAY/board"}
+```
+
+```json
+{
+  "part": "dispatch",
+  "user_id": "DSP-CEDAR-1",
+  "name": "T. Nguyen",
+  "session_id": "S-J5QXE3DFMQ2TK",
+  "may": {"AGY-CEDAR": ["dispatch.look", "dispatch.work", "emergency.open"]},
+  "emergency": "",
+  "method": "GET",
+  "path": "/api/agencies/BAY/board",
+  "expires": 1798689630
+}
+```
+
+`"*"` in `may` is every agency.
+
+### GET /v1/people?agency_id=BAY
+
+Who works at an agency, for a part that lets people hand work to each other. No email addresses.
+
+```json
+{"people": [{"user_id": "kpham", "name": "K. Pham", "roles": ["biller"]}]}
+```
+
+### Files
+
+`data/seals.jsonl` has one seal on each line:
+
+```json
+{"seq": 1204, "hash": "9f2c...", "at": "2026-12-30T18:00:00Z", "key_id": "MZXW6YTB", "signature": "k3v..."}
+```
+
+**Log > Save as a file** gives up to 50,000 lines as CSV: `line`, `at_utc`, `user_id`, `name`, `action`, `what`, `part`, `agency_id`, `trip_id`, `trips_in_list`, `emergency`, `address`.
+
+## Tests
+
+    TEST_DATABASE_URL=postgres://.../access_test go test ./...
+    DATABASE_URL=.../access_test DISPATCH_DATABASE_URL=.../dispatch_test node test/open.js
+
+The names of the databases must end in `test`: tables are dropped. `attack/` breaks in, against real pages, the real gate and a real database: guessing, used codes, old cookies, forged names, other agencies, raised jobs, other web sites, borrowed links and a rewritten log. `test/open.js` puts the real work screen and the real dispatch behind the gate in a real browser.
+
+## Before real patients
+
+An outside security firm has to test this. It was attacked only by its own maker. They should look first at:
+
+1. **The parts that do not accept the pass yet**, and whether anyone can reach their ports.
+2. **The database's administrator.** Row rules and triggers bind the program, not the person who runs the server. Send the seals to a place that person cannot change.
+3. **Phishing.** A person can still be talked into typing a password and a code on a false page. Passkeys would stop that and are not built.
+4. **The keys** are files on the server. Real use needs a key service or a hardware module.
+5. **What the parts themselves log and cache**, and what they do with addresses the gate lets through.
+6. **Letters.** A real mail service has to be connected and tested, or nobody can set a password.
+
+Also not built: signing in with a company account (SSO), a list of a person's own browsers, and blocking someone automatically after an alert. How long to keep the log, what counts as odd, and who may use emergency access are choices for a health care lawyer and your compliance person.

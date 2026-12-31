@@ -221,7 +221,8 @@ func (d *Door) OpenEmergency(ctx context.Context, who *Who, agencyID, reason str
 	e.EndsAt = ends.UTC().Format(time.RFC3339)
 	return e, d.in(ctx, func(tx pgx.Tx) error {
 		var name string
-		err := tx.QueryRow(ctx, "SELECT name FROM agencies WHERE agency_id = $1", agencyID).Scan(&name)
+		var until string // in that agency's own time
+		err := tx.QueryRow(ctx, "SELECT name, to_char($2::timestamptz AT TIME ZONE timezone, 'FMHH12:MI AM') FROM agencies WHERE agency_id = $1", agencyID, ends).Scan(&name, &until)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return bad("agency", "There is no such agency.")
 		}
@@ -234,6 +235,6 @@ func (d *Door) OpenEmergency(ctx context.Context, who *Who, agencyID, reason str
 		if err := logIn(ctx, tx, now, Line{UserID: who.UserID, SessionID: who.SessionID, AgencyID: agencyID, Part: "access", Action: "emergency", What: reason, Emergency: e.EmergencyID, Address: who.Address}); err != nil {
 			return err
 		}
-		return d.alert(ctx, tx, "emergency "+e.EmergencyID, Alert{Kind: "emergency", UserID: who.UserID, AgencyID: agencyID, What: fmt.Sprintf("%s opened %s with emergency access until %s. Reason given: %s", who.Name, name, ends.UTC().Format("15:04 MST"), short(reason, 1000))})
+		return d.alert(ctx, tx, "emergency "+e.EmergencyID, Alert{Kind: "emergency", UserID: who.UserID, AgencyID: agencyID, What: fmt.Sprintf("%s opened %s with emergency access until %s, their time. Reason given: %s", who.Name, name, until, short(reason, 1000))})
 	})
 }

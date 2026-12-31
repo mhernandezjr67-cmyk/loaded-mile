@@ -7,6 +7,7 @@
   /* Its own little corner, so its looks and the page's never mix. */
   const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' });
   Object.assign(host.style, { position: 'fixed', left: '10px', bottom: '8px', zIndex: '2147483000', colorScheme: 'light dark' });
+  host.setAttribute('role', 'region'); host.setAttribute('aria-label', 'Your sign-in');
   const font = '600 13px/1.4 "Atkinson Hyperlegible Next","Segoe UI",system-ui,sans-serif';
   const pill = say('div', '', { display: 'flex', gap: '10px', alignItems: 'center', font, background: 'light-dark(#fff,#101317)', color: 'light-dark(#14181d,#eceef0)', border: '1px solid light-dark(#7c838a,#7a838d)', borderRadius: '8px', padding: '5px 10px' });
   const name = say('span', ''), link = { font, border: '0', background: 'none', padding: '4px 0', color: 'light-dark(#0b48a0,#8bb8ff)', textDecoration: 'underline', cursor: 'pointer' };
