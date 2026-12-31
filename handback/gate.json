@@ -1,0 +1,19 @@
+{
+  "handback": {
+    "group": "Agencies", "name": "An agency's data", "text": "Everything that is held for an agency, in plain files, at any time and when it leaves.", "opens": "bills.look",
+    "knows": "/v1/me", "waits": [{"get": "/v1/agencies/{agency_id}", "count": ["waits"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "GET /v1/agencies/{agency_id}", "act": "look", "need": "bills.look", "say": "Packages of an agency's data"},
+      {"on": "GET /v1/agencies/{agency_id}/packages/{package_id}", "act": "look", "need": "bills.look", "say": "Looked at a package"},
+      {"on": "GET /v1/agencies/{agency_id}/letter", "act": "look", "need": "bills.look", "say": "Letter for the last package"},
+      {"on": "GET /v1/agencies/{agency_id}/log", "act": "look", "need": "bills.look", "say": "Who took packages"},
+      {"on": "POST /v1/agencies/{agency_id}/packages", "act": "change", "need": "people.manage", "say": "Had all data of an agency packed"},
+      {"on": "GET /v1/agencies/{agency_id}/packages/{package_id}/file", "act": "look", "need": "people.manage", "say": "Took all data of an agency"},
+      {"on": "DELETE /v1/agencies/{agency_id}/packages/{package_id}/file", "act": "change", "need": "people.manage", "say": "Deleted the file of a package"},
+      {"on": "PUT /v1/agencies/{agency_id}/leaving", "act": "change", "need": "people.manage", "say": "Changed what is agreed about an agency that leaves"}
+    ]
+  }
+}

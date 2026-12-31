@@ -1,0 +1,11 @@
+{
+  "programKey": "LM_HANDBACK_KEY",
+  "processes": [
+    {
+      "package": ".",
+      "args": ["serve", "-addr", "{addr}"],
+      "env": {"APP_DATABASE_URL": "{read:app}", "APP_SETUP": "{data:app}/setup.json", "DATA_DIR": "{data}"},
+      "health": "/healthz"
+    }
+  ]
+}
