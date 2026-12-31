@@ -124,7 +124,7 @@ A `doubt_id` changes when the paper changes, so "I compared them" never covers a
 - **Appeals leave with an empty signature line.** `payments` ends each letter with "Name and signature of the person approving this appeal". The approval is recorded in `app`, but nobody signs the paper.
 - **Added papers are not read.** The program trusts the person about what stands on a scan. `mailroom` can read scans, and is not connected here.
 - **No sign-in of its own.** Alone, it answers everyone on this computer, and typed names are not checked. For real people put it behind [`access`](../access): set `LM_ACCESS_KEYS` to that program's `data/keys/public.txt`. Then people need its pass with `mail.look` or `mail.work` at the agency, and names come from the sign-in. Programs need `LM_PACKETS_KEY`, 24 letters or more, as the password in the address. This part shows `LM_DISPATCH_KEY` and `LM_GATEWAY_KEY` to the other two. **`access/gate/parts.json` does not list this part yet,** so the gate does not lead here.
-- **No electronic attachments** (X12 275, or Medicare's esMD). Papers go by fax and mail only.
+- **Electronic attachments (X12 275, asked for with a 277): TAKEN here, being built** on 2026-12-31 in `packets/edi`. Until then papers go by fax and mail only. Medicare's esMD is not part of it.
 - Whether a payer accepts these printouts, how much of a record may be sent for one question, and how long all this must be kept, needs a health care lawyer and a certified coder.
 - Everything is kept forever.
 
