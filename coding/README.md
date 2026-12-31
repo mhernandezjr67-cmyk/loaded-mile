@@ -58,6 +58,8 @@ I wrote 190 made-up narratives with an answer for each, in many styles and with 
 
 **Read these numbers with care.** There was no impression on these charts, only words. On a real chart the crew's own choice comes first and this mostly makes it exact. The same author wrote the rules, the narratives and the answers, and is not a certified coder. Real crews will write things nobody thought of. Before it is used for real claims, a certified ambulance coder should score it on several hundred real charts.
 
+**On the made-up year of [`world`](../world)**, 18,599 finished charts with a truth to compare: places 18,599 right with the agency's list of homes; main diagnosis 18,222 right, 377 left to a person, none wrong; level and miles, nothing wrong. The first run there found two mistakes of mine, now fixed: a ride home from dialysis got the letter for the scene of an accident (`world/BUGS.md` 75), and a chart with a blank crew level was taken as a crew with no paramedic. World's charts are simpler than real ones, so this shows that the parts fit together and not how well it reads a real crew.
+
 Other tests: every code in the word list and every choice on the chart is checked against the official lists, random text cannot break it, and a chart takes about 4 thousandths of a second.
 
 ## Inputs and outputs
@@ -66,10 +68,12 @@ Other tests: every code in the word list and every choice on the chart is checke
 
 `chart` is the chart as `GET /api/v1/agencies/{agency_id}/trips/{trip_id}` gives it in `charting`. `agency` holds chart codes. A treatment on neither list goes to a person, because each state decides what is advanced care.
 
+`places` are the ones the agency goes to again and again, each with its letter on a claim: `D` tests or treatment, `E` a home that looks after people, `G` a dialysis unit in a hospital, `H` hospital, `I` a place to change ambulances, `J` a dialysis center of its own, `N` skilled nursing facility, `P` doctor's office, `R` private home, `X` a stop at a doctor's office. A chart says only "nursing home", so without this list the same home is asked about on every ride. Capital letters, commas and "The" make no difference in a name. When the list and the chart cannot both be right, a person is asked.
+
 ```json
 {
   "chart": {"agency_id": "AGY-CEDAR", "trip_id": "TRP-ABCDEFGHJKLM", "service_date": "2027-01-05", "narrative": {"text": "Pt c/o L hip pain after a fall. L leg shortened and rotated. Denies CP."}},
-  "agency": {"als_procedures": ["268400002"], "bls_procedures": ["371907003"], "als_calls": ["2301021"]}
+  "agency": {"als_procedures": ["268400002"], "bls_procedures": ["371907003"], "als_calls": ["2301021"], "places": [{"name": "Heron Lake Rehab", "letter": "N"}]}
 }
 ```
 

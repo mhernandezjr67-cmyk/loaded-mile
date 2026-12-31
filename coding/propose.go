@@ -118,6 +118,40 @@ type Agency struct {
 	BLSProcedures []string `json:"bls_procedures"`
 	// ALSCalls are the chart's dispatch reasons that call for an advanced assessment.
 	ALSCalls []string `json:"als_calls"`
+	// Places are the ones the agency goes to again and again, each with the letter that
+	// stands for it on a claim. Once a home or a dialysis unit is here, nobody is asked.
+	Places []Place `json:"places"`
+}
+
+// Place is one the agency knows.
+type Place struct {
+	Name   string `json:"name"`
+	Letter string `json:"letter"` // D, E, G, H, I, J, N, P, R or X, as on a claim
+}
+
+// placeKinds are the letters a claim has for where a trip begins or ends (Medicare Claims
+// Processing Manual, chapter 15, 30 A).
+var placeKinds = map[string]string{"D": "a place for tests or treatment that is no doctor's office and no hospital", "E": "a home that looks after people", "G": "a dialysis unit in a hospital", "H": "a hospital", "I": "a place to change ambulances",
+	"J": "a dialysis center of its own", "N": "a skilled nursing facility", "P": "a doctor's office or clinic", "R": "a private home", "S": "the scene of an accident or sudden illness", "X": "a stop at a doctor's office on the way to a hospital"}
+
+var notName = regexp.MustCompile(`[^a-z0-9]+`)
+
+func plainName(s string) string {
+	return strings.TrimPrefix(strings.Trim(notName.ReplaceAllString(strings.ReplaceAll(lower(s), "'", ""), " "), " "), "the ")
+}
+
+// known finds the letter of a place the agency has on its list, and the name there.
+func (a Agency) known(name string) (letter, listed string) {
+	n := plainName(name)
+	if n == "" {
+		return "", ""
+	}
+	for _, p := range a.Places {
+		if plainName(p.Name) == n {
+			return p.Letter, p.Name
+		}
+	}
+	return "", ""
 }
 
 type coded struct {
@@ -209,6 +243,11 @@ func (f *found) proof() Evidence {
 
 // Propose reads one finished chart as charting writes it.
 func Propose(raw []byte, a Agency) (*Proposal, error) {
+	for _, x := range a.Places {
+		if placeKinds[x.Letter] == "" || x.Letter == "S" || plainName(x.Name) == "" {
+			return nil, fmt.Errorf("the agency's place %q has %q as its letter; it needs a name and one of D, E, G, H, I, J, N, P, R or X", x.Name, x.Letter)
+		}
+	}
 	var c chart
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return nil, fmt.Errorf("this is not a chart from charting: %w", err)
@@ -255,7 +294,7 @@ func Propose(raw []byte, a Agency) (*Proposal, error) {
 	if carried {
 		p.level(&c, all, a, emergency)
 		p.miles(&c)
-		p.places(&c)
+		p.places(&c, a)
 	}
 	p.need(&c, all)
 	p.Ready = len(p.Questions) == 0 && len(p.Diagnoses) > 0
@@ -855,6 +894,24 @@ func (p *Proposal) level(c *chart, all []found, a Agency, emergency bool) {
 	case emergency:
 		l.HCPCS, l.Name = "A0429", "Basic life support, emergency"
 		l.Why = append(l.Why, "an emergency, and the chart lists no advanced care")
+		if len(c.Exams) > 0 && c.Trip.Reason != nil && slices.Contains(a.ALSCalls, c.Trip.Reason.Code) {
+			// The call needed an advanced assessment. Whether one was made hangs on who
+			// was there, and a blank level is no proof that nobody was advanced.
+			blank := []string{}
+			for _, m := range c.Crew {
+				if m.Level == nil {
+					blank = append(blank, m.ID)
+				}
+			}
+			if len(blank) > 0 || len(c.Crew) == 0 {
+				l.Settled = false
+				who := "the crew"
+				if len(blank) > 0 {
+					who = strings.Join(blank, " and ")
+				}
+				p.ask("level", fmt.Sprintf("The chart does not give a certification level for %s. What was it on that day?", who), []Evidence{field("trip/dispatch_reason", c.Trip.Reason)})
+			}
+		}
 	default:
 		l.HCPCS, l.Name = "A0428", "Basic life support"
 		l.Why = append(l.Why, "not an emergency, and the chart lists no advanced care")
@@ -988,7 +1045,7 @@ func (p *Proposal) miles(c *chart) {
 }
 
 var (
-	fromLetter = map[string]string{"Y92.23": "H", "Y92.531": "P", "Y92.1": "E", "Y92.09": "R", "Y92.03": "R", "Y92.02": "R", "Y92.0": "R"}
+	fromLetter = map[string]string{"Y92.23": "H", "Y92.531": "P", "Y92.532": "P", "Y92.1": "E", "Y92.09": "R", "Y92.03": "R", "Y92.02": "R", "Y92.0": "R"}
 	toLetter   = map[string]string{"4221001": "R", "4221003": "H", "4221005": "H", "4221023": "H", "4221007": "P", "4221021": "P", "4221025": "J", "4221027": "D", "4221029": "E", "4221041": "N"}
 	placeWords = []struct{ letter, words string }{
 		{"J", `dialysis(?: center| clinic| unit)?|davita|fresenius|kidney center`}, {"N", `nursing home|nursing facility|snf|skilled nursing(?: facility)?|rehab(?:ilitation)?(?: center| facility)?|nh`}, {"E", `assisted living(?: facility)?|alf|group home`},
@@ -1004,42 +1061,70 @@ func init() {
 	}
 }
 
-func (p *Proposal) places(c *chart) {
+// dialysisName is a name that says what the place is.
+var dialysisName = regexp.MustCompile(`\b(?:dialysis|davita|fresenius|kidney (?:center|care)|renal (?:center|care))\b`)
+
+func (p *Proposal) places(c *chart, a Agency) {
 	x := &Places{Settled: true, Evidence: []Evidence{}}
 	p.Places = x
 	home := func(name string) string {
 		return fmt.Sprintf("Is %q a skilled nursing facility or a home that only looks after people?", name)
 	}
-	switch t := c.Transport.Pickup; {
-	case t == nil:
-		p.ask("places", "The chart does not say what kind of place the patient was picked up from. What was it?", nil)
-	case t.is("Y92.12"):
-		p.ask("places", home(or(c.Transport.PickName, "the pickup place")), []Evidence{field("transport/pickup_type", t)})
-	default:
-		if x.Origin = fromLetter[t.Code]; x.Origin == "" {
-			x.Origin = "S" // the book's letter for the scene of an accident or sudden illness
+	words := lower(c.Narrative.Text)
+	// end finds the letter of one end of the trip. byChart is what the chart's own choice
+	// gives, or nothing when a claim has no letter for it.
+	end := func(t *coded, name, which, path, byChart string, nursing bool, re []*regexp.Regexp) string {
+		if l, listed := a.known(name); l != "" {
+			near := byChart == "" || byChart == l || nursing || strings.Contains("HGJ", byChart) && strings.Contains("HGJ", l) || strings.Contains("NER", byChart) && strings.Contains("NER", l) || strings.Contains("PDJ", byChart) && strings.Contains("PDJ", l) || byChart == "S"
+			ev := Evidence{Where: "agency/places", Words: listed}
+			if t != nil && !near {
+				x.Settled = false
+				p.ask("places", fmt.Sprintf("The chart says the %s was %q, and on the agency's list %q is %s. Which is right?", which, t.Label, listed, placeKinds[l]), []Evidence{field(path+"_type", t), ev})
+				return byChart
+			}
+			x.Evidence = append(x.Evidence, ev)
+			return l
 		}
-		x.Evidence = append(x.Evidence, field("transport/pickup_type", t))
-	}
-	switch t := c.Transport.Dest; {
-	case t == nil:
-		p.ask("places", "The chart does not say what kind of place the patient was taken to. What was it?", nil)
-	case t.is("4221033"):
-		p.ask("places", home(or(c.Transport.DestName, "the destination")), []Evidence{field("transport/destination_type", t)})
-	default:
-		if x.Destination = toLetter[t.Code]; x.Destination == "" {
-			p.ask("places", fmt.Sprintf("No letter on a claim fits the destination %q. Where was the patient taken?", t.Label), []Evidence{field("transport/destination_type", t)})
-		} else {
-			x.Evidence = append(x.Evidence, field("transport/destination_type", t))
+		switch {
+		case t == nil:
+			p.ask("places", fmt.Sprintf("The chart does not say what kind of place the %s was. What was it?", which), nil)
+			return ""
+		case nursing:
+			p.ask("places", home(or(name, "the "+which)), []Evidence{field(path+"_type", t)})
+			return ""
+		case byChart != "":
+			x.Evidence = append(x.Evidence, field(path+"_type", t))
+			return byChart
 		}
+		// The chart's choice covers many kinds of place. A name or the crew's words may say.
+		if m := dialysisName.FindString(lower(name)); m != "" {
+			x.Evidence = append(x.Evidence, field(path+"_type", t), Evidence{Where: path + "_name", Words: name})
+			return "J"
+		}
+		if m := re[0].FindStringIndex(words); m != nil {
+			x.Evidence = append(x.Evidence, field(path+"_type", t), Evidence{"narrative/text", c.Narrative.Text[m[0]:m[1]], &m[0], &m[1]})
+			return placeWords[0].letter
+		}
+		p.ask("places", fmt.Sprintf("The chart says the %s was %q, and a claim has no letter for that. What kind of place is %s?", which, t.Label, or(quoted(name), "it")), []Evidence{field(path+"_type", t)})
+		return ""
 	}
+	from := ""
+	if t := c.Transport.Pickup; t != nil && !t.is("Y92.538") { // "other ambulatory care" is a dialysis unit as often as not
+		from = or(fromLetter[t.Code], "S") // the book's letter for the scene of an accident or sudden illness
+	}
+	x.Origin = end(c.Transport.Pickup, c.Transport.PickName, "pickup place", "transport/pickup", from, c.Transport.Pickup.is("Y92.12"), fromRE)
+	to := ""
+	if t := c.Transport.Dest; t != nil {
+		to = toLetter[t.Code]
+	}
+	x.Destination = end(c.Transport.Dest, c.Transport.DestName, "destination", "transport/destination", to, c.Transport.Dest.is("4221033"), toRE)
 	if x.Origin != "" && x.Destination != "" {
 		x.Modifier = x.Origin + x.Destination
 	} else {
 		x.Settled = false
 	}
 	// The words should name the same kind of place.
-	t := lower(c.Narrative.Text)
+	t := words
 	check := func(re []*regexp.Regexp, letter, which string, chartSays *coded) {
 		best := -1
 		var at []int
@@ -1053,7 +1138,7 @@ func (p *Proposal) places(c *chart) {
 		}
 		said := placeWords[best].letter
 		ev := Evidence{"narrative/text", c.Narrative.Text[at[0]:at[1]], &at[0], &at[1]}
-		if said == letter || said == "N" && letter == "E" || said == "R" && (letter == "E" || letter == "N") || said == "J" && letter == "H" {
+		if said == letter || said == "N" && letter == "E" || said == "R" && (letter == "E" || letter == "N") || said == "J" && (letter == "H" || letter == "G") || said == "H" && letter == "G" || said == "P" && (letter == "J" || letter == "D") {
 			x.Evidence = append(x.Evidence, ev)
 			return
 		}
@@ -1062,6 +1147,13 @@ func (p *Proposal) places(c *chart) {
 	}
 	check(toRE, x.Destination, "destination", c.Transport.Dest)
 	check(fromRE, x.Origin, "pickup place", c.Transport.Pickup)
+}
+
+func quoted(name string) string {
+	if name == "" {
+		return ""
+	}
+	return fmt.Sprintf("%q", name)
 }
 
 func or(a, b string) string {
