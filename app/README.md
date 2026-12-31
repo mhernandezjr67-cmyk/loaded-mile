@@ -315,6 +315,10 @@ Nothing outside `app` was changed. The app translates all of these.
 - **Caught, and sent to a person:** where `core` picks a lower level or more miles than the `claims` rules allow (7, 8). The two must agree or the claim waits.
 - **Fixed since in `payments`, and used here:** a planned trip denied for a missing authorization the payer never asks for (5), and rural miles (14). `payments` now gets the official price of each line to the cent. Before, one price per mile was worked out by dividing, and a payer that had paid right could be told it was a few cents short.
 
+## Years of finished trips
+
+On 2026-12-31 a made-up season ran beside 49,600 finished trips of the same agency, about three years of 45 trips a day, with a million steps and 600,000 book entries. In a month of new trips no question to the database took longer than 8 thousandths of a second. Before, two had read every trip there ever was: the mailroom's trip list, 9 seconds each hour, and the search for claims a silent payer must be asked about, 1.4 seconds each round. The list now keeps one line for each trip (`mail_lines`) and reads only trips saved since. Reading the whole list, once an hour, takes 0.2 seconds, and the total of the books 0.1 seconds.
+
 ## What is not real yet
 
 - **No live connection exists,** and none can be switched on by a setting.

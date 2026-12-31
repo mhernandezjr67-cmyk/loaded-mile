@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS trips (
 CREATE INDEX IF NOT EXISTS trips_wake ON trips (agency_id, wake_at) WHERE wake_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS trips_person ON trips (agency_id, person, service_date);
 CREATE INDEX IF NOT EXISTS trips_day ON trips (agency_id, service_date);
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS saved_at timestamptz NOT NULL DEFAULT now(); -- by the server's own clock, for what must be told apart from old work
+CREATE INDEX IF NOT EXISTS trips_saved ON trips (agency_id, saved_at);
+CREATE INDEX IF NOT EXISTS trips_open ON trips (agency_id, stage) WHERE stage <> 'closed';
+CREATE INDEX IF NOT EXISTS trips_ask_stand ON trips (agency_id) WHERE record ? 'ask_stand';
 
 -- Every step of every trip, in order. Nobody edits it.
 CREATE TABLE IF NOT EXISTS steps (
@@ -88,6 +92,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS filings_one_live ON filings (agency_id, trip_i
   WHERE status IN ('queued','in_file','sent','received','at_payer','accepted','refused','needs_person','crossed_over');
 CREATE INDEX IF NOT EXISTS filings_status ON filings (agency_id, status);
 CREATE INDEX IF NOT EXISTS filings_trip ON filings (agency_id, trip_id);
+CREATE INDEX IF NOT EXISTS filings_core ON filings (agency_id, core_claim);
 
 -- Claim files, byte for byte, saved before the first byte leaves.
 CREATE TABLE IF NOT EXISTS files (
@@ -124,7 +129,11 @@ CREATE TABLE IF NOT EXISTS postings (
   PRIMARY KEY (agency_id, posting_id)
 );
 CREATE INDEX IF NOT EXISTS postings_claim ON postings (agency_id, claim_id);
-CREATE INDEX IF NOT EXISTS postings_payer_no ON postings (agency_id, (body->>'payer_claim_number'));
+CREATE INDEX IF NOT EXISTS postings_trip ON postings (agency_id, trip_id);
+-- A column of its own: with rows kept apart by agency, the database uses no index on something inside body.
+ALTER TABLE postings ADD COLUMN IF NOT EXISTS payer_no text GENERATED ALWAYS AS (body->>'payer_claim_number') STORED;
+DROP INDEX IF EXISTS postings_payer_no;
+CREATE INDEX IF NOT EXISTS postings_by_payer_no ON postings (agency_id, payer_no);
 CREATE INDEX IF NOT EXISTS postings_trace ON postings (agency_id, trace);
 CREATE TABLE IF NOT EXISTS payments (
   agency_id text NOT NULL, payment_id text NOT NULL, seq bigint GENERATED ALWAYS AS IDENTITY,
@@ -155,6 +164,7 @@ CREATE TABLE IF NOT EXISTS asks (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS asks_one_open ON asks (agency_id, trip_id, code, subject) WHERE closed_at IS NULL;
 CREATE INDEX IF NOT EXISTS asks_trip ON asks (agency_id, trip_id);
+CREATE INDEX IF NOT EXISTS asks_subject ON asks (agency_id, code, subject, closed_at);
 
 -- THE BOOKS: double entry. Every entry set adds up to zero. NEVER POST TWICE:
 -- once_key names the one event behind it.
@@ -204,6 +214,8 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_for_core ON events (agency_id, seq) WHERE NOT core_took_it;
 
 CREATE TABLE IF NOT EXISTS cursors (agency_id text NOT NULL, name text NOT NULL, value text NOT NULL, PRIMARY KEY (agency_id, name));
+-- One line for each trip of the list the mailroom ties papers to.
+CREATE TABLE IF NOT EXISTS mail_lines (agency_id text NOT NULL, trip_id text NOT NULL, service_date date NOT NULL, body jsonb NOT NULL, PRIMARY KEY (agency_id, trip_id));
 CREATE TABLE IF NOT EXISTS briefs (agency_id text NOT NULL, date date NOT NULL, body jsonb NOT NULL, PRIMARY KEY (agency_id, date));
 -- What people said about a plan's contract. A new answer is a new row.
 CREATE TABLE IF NOT EXISTS plan_terms (agency_id text NOT NULL, term_id bigint GENERATED ALWAYS AS IDENTITY, payer_id text NOT NULL, what text NOT NULL, body jsonb NOT NULL, at timestamptz NOT NULL, PRIMARY KEY (agency_id, term_id));
@@ -231,7 +243,7 @@ CREATE TRIGGER keep BEFORE UPDATE ON files FOR EACH ROW EXECUTE FUNCTION keep_by
 
 -- KEEP AGENCIES APART: the database itself shows each agency only its own rows.
 DO $$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['trips','steps','sends','filings','files','inbox','papers','postings','payments','deposits','asks','txns','entries','outbox','events','cursors','briefs','plan_terms','slips'] LOOP
+  FOREACH t IN ARRAY ARRAY['trips','steps','sends','filings','files','inbox','papers','postings','payments','deposits','asks','txns','entries','outbox','events','cursors','briefs','plan_terms','slips','mail_lines'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS own_agency ON %I', t);

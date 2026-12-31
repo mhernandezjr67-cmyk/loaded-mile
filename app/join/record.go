@@ -172,7 +172,7 @@ func (tr *Trip) save() error {
 	if tr.ServiceDate != "" {
 		day = tr.ServiceDate
 	}
-	return tr.t.exec(`UPDATE trips SET stage=$3, outcome=$4, service_date=$5, person=$6, record=$7, steps=$8, wake_at=$9,
+	return tr.t.exec(`UPDATE trips SET stage=$3, outcome=$4, service_date=$5, person=$6, record=$7, steps=$8, wake_at=$9, saved_at=now(),
 		closed_at = CASE WHEN $3='closed' THEN coalesce(closed_at, $10) END WHERE agency_id=$1 AND trip_id=$2`,
 		tr.t.Agency.AgencyID, tr.ID, tr.Stage, tr.Outcome, day, tr.Person, mustJSON(tr.Rec), tr.steps, tr.Wake, tr.t.Now)
 }

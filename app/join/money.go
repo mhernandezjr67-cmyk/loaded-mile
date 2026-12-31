@@ -475,7 +475,7 @@ func (t *Tx) post(name string, body []byte, put *placement) (string, error) {
 	for _, q := range []struct {
 		sql  string
 		args []any
-	}{{"SELECT DISTINCT trip_id FROM postings WHERE agency_id=$1 AND body->>'payer_claim_number' = ANY($2)", []any{theirs}},
+	}{{"SELECT DISTINCT trip_id FROM postings WHERE agency_id=$1 AND payer_no = ANY($2)", []any{theirs}},
 		{`SELECT trip_id FROM trips WHERE agency_id=$1 AND service_date = ANY($2::text[]::date[]) AND EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(record->'coverage'->'covers','[]') || coalesce(record->'added','[]')) c
 			WHERE upper(replace(replace(c->>'member_id','-',''),' ','')) = ANY($3))`, []any{days, members}}} {
 		more, err := rowsOf[string](t, q.sql, append([]any{agency}, q.args...)...)
