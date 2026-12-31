@@ -199,19 +199,21 @@ func (r *Record) stop(why string, src ...string) {
 }
 
 // History turns the state into the list the duplicate and repeating trip rules read.
-func (s *State) History() []engine.PriorClaim { return s.history(nil) }
-
-// history can be limited to the claims one trip's rules look at.
-func (s *State) history(matters func(*Record, *engine.Claim) bool) []engine.PriorClaim {
-	out := []engine.PriorClaim{}
+func (s *State) History() []engine.PriorClaim {
+	list := make([]*Record, 0, len(s.Claims))
 	for _, r := range s.Claims {
+		list = append(list, r)
+	}
+	return history(list)
+}
+
+func history(list []*Record) []engine.PriorClaim {
+	out := make([]engine.PriorClaim, 0, len(list))
+	for _, r := range list {
 		if len(r.Attempts) == 0 {
 			continue
 		}
 		c := r.last().Claim
-		if matters != nil && !matters(r, c) {
-			continue
-		}
 		p := engine.PriorClaim{ClaimID: r.ClaimID, AgencyID: r.AgencyID, TripID: r.TripID, MemberID: c.Payer.MemberID, NPI: c.Agency.NPI, DateOfService: c.DateOfService,
 			HCPCS: c.Lines[0].HCPCS, RouteModifier: c.Lines[0].Route(), TotalCents: c.TotalCents, Status: r.Status}
 		if r.Status == WasRejected {

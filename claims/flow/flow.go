@@ -34,13 +34,23 @@ type Runner struct {
 // sendings finds attempts by what replies call them, so that reading a reply
 // does not look through every claim ever sent.
 type sendings struct {
-	byFile, byBatch map[string][]*Attempt
+	of               *Store
+	byFile, byBatch  map[string][]*Attempt
+	byMember, byTrip map[string][]*Record // as each claim stands now
 }
 
 func (r *Runner) sent() *sendings {
-	if r.index == nil {
-		r.index = &sendings{map[string][]*Attempt{}, map[string][]*Attempt{}}
+	if r.index == nil || r.index.of != r.Store {
+		r.index = &sendings{r.Store, map[string][]*Attempt{}, map[string][]*Attempt{}, map[string][]*Record{}, map[string][]*Record{}}
 		for _, rec := range r.Store.Claims {
+			if len(rec.Attempts) > 0 {
+				c := rec.last().Claim
+				key := engine.MemberKey(c.Payer.MemberID)
+				r.index.byMember[key] = append(r.index.byMember[key], rec)
+				for _, id := range c.TripIDs() {
+					r.index.byTrip[rec.AgencyID+"\x00"+id] = append(r.index.byTrip[rec.AgencyID+"\x00"+id], rec)
+				}
+			}
 			for _, a := range rec.Attempts {
 				r.index.byFile[a.FileName] = append(r.index.byFile[a.FileName], a)
 				if a.BatchRef != "" {
@@ -64,28 +74,45 @@ func (r *Runner) now() time.Time {
 
 // check runs the engine with what we already sent added to the history.
 func (r *Runner) check(b *engine.Batch, except string) *engine.Report {
-	var matters func(*Record, *engine.Claim) bool
-	if len(b.Trips) == 1 { // the usual case when correcting: no need to list every claim
-		t, members := &b.Trips[0], map[string]bool{}
-		for _, p := range t.Payers {
-			members[engine.MemberKey(p.MemberID)] = true
-			if p.Eligibility != nil {
-				members[engine.MemberKey(p.Eligibility.MemberID)] = true
-			}
-		}
-		// The trip's own claims always count. Its member number may have changed since.
-		matters = func(rec *Record, c *engine.Claim) bool {
-			return members[engine.MemberKey(c.Payer.MemberID)] || (rec.AgencyID == t.AgencyID && slices.Contains(c.TripIDs(), t.TripID))
-		}
-	}
 	c := *b
 	c.History = append([]engine.PriorClaim(nil), b.History...)
-	for _, h := range r.Store.history(matters) {
+	var sent []engine.PriorClaim
+	if len(b.Trips) <= 10 { // the usual case when correcting: no need to list every claim
+		sent = history(r.about(b.Trips))
+	} else {
+		sent = r.Store.History()
+	}
+	for _, h := range sent {
 		if h.ClaimID != except {
 			c.History = append(c.History, h)
 		}
 	}
 	return c.Check()
+}
+
+// about finds the claims that the rules look at for a few trips: everything under the
+// patient's numbers, and the trips' own claims, whose number may have changed since.
+func (r *Runner) about(trips []engine.Trip) []*Record {
+	index, seen, out := r.sent(), map[*Record]bool{}, []*Record{}
+	add := func(list []*Record) {
+		for _, rec := range list {
+			if !seen[rec] {
+				seen[rec] = true
+				out = append(out, rec)
+			}
+		}
+	}
+	for i := range trips {
+		t := &trips[i]
+		add(index.byTrip[t.AgencyID+"\x00"+t.TripID])
+		for _, p := range t.Payers {
+			add(index.byMember[engine.MemberKey(p.MemberID)])
+			if p.Eligibility != nil {
+				add(index.byMember[engine.MemberKey(p.Eligibility.MemberID)])
+			}
+		}
+	}
+	return out
 }
 
 // SendResult is what Send reports.
@@ -119,7 +146,7 @@ type outgoing struct {
 }
 
 func (r *Runner) dispatch(all []outgoing, res *SendResult) error {
-	r.index = nil
+	defer func() { r.index = nil }() // what was sent is not what it was
 	sort.SliceStable(all, func(i, j int) bool { return all[i].claim.ClaimID < all[j].claim.ClaimID })
 	good := all[:0:0]
 	for _, o := range all {
