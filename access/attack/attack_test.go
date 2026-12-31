@@ -766,3 +766,26 @@ func TestAnAgencyAfterTheQuestionMark(t *testing.T) {
 		t.Errorf("the log has %d lines about that trip at that agency", n)
 	}
 }
+
+// Lines of the log are saved together. A stranger thing in one must not keep the pages of
+// everybody else shut.
+func TestLettersNoDatabaseCanKeep(t *testing.T) {
+	o := open(t)
+	a, b := o.into("biller", "workspace"), o.into("part-biller", "workspace")
+	at := o.sites["workspace"]
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Go(func() { a.data("POST", at+"/nothing/%00%ff%fe", "{}") })
+		wg.Go(func() {
+			if r := b.data("GET", at+"/api/trips/BAY/T1", ""); r.code != 200 {
+				t.Errorf("someone else's page: %d %s", r.code, r.body)
+			}
+		})
+	}
+	wg.Wait()
+	want(t, "a sign-in", o.browser().try("bil\x00ler", "x\x00", "0\x00"), 400, "cannot be kept")
+	want(t, "a passkey", o.browser().data("POST", o.hub+"/passkey/signin", `{"id":"\u0000"}`), 403)
+	if _, err := o.d.Verify(t.Context(), o.keys); err != nil {
+		t.Error("the log does not hold together:", err)
+	}
+}

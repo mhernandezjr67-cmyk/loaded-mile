@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgconn"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -210,6 +211,10 @@ func explain(err error) (int, string) {
 	var p *door.Problem
 	if errors.As(err, &p) {
 		return p.Status, p.Text
+	}
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && strings.HasPrefix(pg.Code, "22") {
+		return http.StatusBadRequest, "Something in it cannot be kept, such as a zero byte or broken letters."
 	}
 	slog.Error("request", "error", err)
 	return http.StatusServiceUnavailable, "Something went wrong here, and nothing was changed. Try again in a minute."

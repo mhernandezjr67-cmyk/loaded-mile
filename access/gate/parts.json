@@ -44,6 +44,7 @@
       {"on": "GET /api/agencies", "act": "open", "keep": {"list": "agencies", "need": "dispatch.look"}},
       {"on": "GET /api/agencies/{agency_id}/setup", "act": "look", "need": "dispatch.look", "say": "Staff, places and patients list"},
       {"on": "GET /api/agencies/{agency_id}/board", "act": "look", "need": "dispatch.look", "shows": ["trips[]"], "say": "Trip board"},
+      {"on": "GET /api/agencies/{agency_id}/patients", "act": "look", "need": "dispatch.look", "say": "Looked for a patient"},
       {"on": "GET /api/agencies/{agency_id}/repeats", "act": "look", "need": "dispatch.look", "say": "Repeat rides list"},
       {"on": "GET /api/agencies/{agency_id}/billing", "act": "look", "need": "dispatch.look|trips.look", "shows": ["trips[]"], "say": "Billing list"},
       {"on": "GET /api/agencies/{agency_id}/trips/{trip_id}", "act": "look", "need": "dispatch.look", "say": "Opened the trip"},
@@ -101,6 +102,7 @@
       {"on": "GET /static/{file}", "act": "open"},
       {"on": "GET /a/{agency}", "act": "look", "need": "trips.look", "say": "Trip board"},
       {"on": "GET /a/{agency}/queue", "act": "look", "need": "trips.look", "say": "Work list"},
+      {"on": "POST /a/{agency}/queue/again", "act": "change", "need": "trips.work", "say": "Started many trips again"},
       {"on": "GET /a/{agency}/find", "act": "look", "need": "trips.look", "say": "Trip search"},
       {"on": "GET /a/{agency}/audit", "act": "look", "need": "log.look", "say": "Billing engine's own log"},
       {"on": "GET /a/{agency}/trip/{trip}", "act": "look", "need": "trips.look", "say": "Opened the trip"},
@@ -122,6 +124,7 @@
       {"on": "POST /staff/signin", "act": "open"},
       {"on": "POST /signout", "act": "open"},
       {"on": "GET /staff/{agency}", "act": "look", "need": "bills.look", "say": "Patient bill questions"},
+      {"on": "GET /staff/{agency}/find", "act": "look", "need": "bills.look", "say": "Looked for a patient"},
       {"on": "GET /staff/{agency}/trip/{trip}", "act": "look", "need": "bills.look", "say": "Opened the patient's bill"},
       {"on": "GET /staff/{agency}/trip/{trip}/letter/{id}", "act": "look", "need": "bills.look", "say": "Opened a letter"},
       {"on": "POST /staff/{agency}/decide/{id}", "act": "change", "need": "bills.work", "say": "Decided a bill question"},
@@ -165,7 +168,8 @@
       {"on": "GET /status.json", "act": "open"}
     ],
     "closed": {
-      "POST /do/{what}": "Restarts and backups are asked for on the server itself."
+      "POST /do/{what}": "Restarts and backups are asked for on the server itself.",
+      "POST /run/{part}": "Only the server itself asks this, with a key."
     }
   },
   "gateway": {
