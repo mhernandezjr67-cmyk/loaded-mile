@@ -295,7 +295,8 @@ func TestStandingByAtAnEvent(t *testing.T) {
 		t.Fatal("a planned trip was given to the ambulance at the rodeo")
 	}
 	w.refuse(w.Assign(w.ctx, ag, dsp, x.TripID, held), "unit_cannot")
-	w.sql(`UPDATE vehicles SET base_id='H' WHERE vehicle_id='V1'`) // the free one stands further away
+	w.sql(`INSERT INTO places (place_id,agency_id,name,kind,lat,lon) VALUES ('FAR','AGY-T','Far','base',31.15,-98)`)
+	w.sql(`UPDATE vehicles SET base_id='FAR' WHERE vehicle_id='V1'`) // the free one stands further away
 	free := w.shift("V1", 8, "E1", "E2")
 	w.tick()
 	if got := w.trip(x.TripID); got.ShiftID == nil || *got.ShiftID != free {
