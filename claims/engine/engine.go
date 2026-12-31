@@ -117,6 +117,10 @@ func (x *run) earlier() []*PriorClaim {
 	return out
 }
 
+// PayerID is Office Ally's number for a payer as the claim file writes it. The same
+// number typed in small letters, or with a space, is the same payer.
+func PayerID(s string) string { return strings.ToUpper(strings.TrimSpace(s)) }
+
 // Check runs every rule on every trip. It does not change the batch.
 func (b *Batch) Check() *Report {
 	rep := &Report{AsOf: b.AsOf, Results: []Result{}}
@@ -131,6 +135,9 @@ func (b *Batch) Check() *Report {
 	for i := range b.Trips {
 		t := b.Trips[i] // a copy, so the caller's records stay as they were
 		t.Payers = append([]Payer(nil), t.Payers...)
+		for j := range t.Payers {
+			t.Payers[j].OfficeAllyID = PayerID(t.Payers[j].OfficeAllyID)
+		}
 		rep.Results = append(rep.Results, *checkTrip(b, past, &t, agency[t.AgencyID]))
 	}
 	holdTwins(b, rep)

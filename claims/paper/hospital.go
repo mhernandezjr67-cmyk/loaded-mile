@@ -201,7 +201,7 @@ func (f *Form) hospital(c *engine.Claim, o *Office) {
 	if c.Payer.Kind == engine.Medicare {
 		f.hand("Medicare takes paper only from hospitals that it lets off electronic claims, such as those with fewer than 25 full-time employees.")
 	}
-	if to, ok := o.Payers[c.Payer.OfficeAllyID]; ok && to.Name != "" && to.Street != "" {
+	if to, ok := o.Mail(c.Payer.OfficeAllyID); ok && to.Name != "" && to.Street != "" {
 		f.hand("Mail it to %s.", strings.Join(slices.DeleteFunc([]string{to.Name, to.Street, to.Second, to.City + ", " + to.State + " " + to.Zip}, func(s string) bool { return s == "" }), ", "))
 	} else {
 		f.fail("There is no full mailing address for paper claims to %s (%s).", c.Payer.Name, c.Payer.OfficeAllyID)

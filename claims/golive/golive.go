@@ -161,6 +161,7 @@ func agency(b *engine.Batch, a *engine.Agency) []Need {
 			continue
 		}
 		for _, p := range b.Trips[i].Payers {
+			p.OfficeAllyID = engine.PayerID(p.OfficeAllyID)
 			k := key{p.Kind, p.OfficeAllyID}
 			if _, ok := seen[k]; !ok {
 				seen[k] = p
@@ -326,8 +327,8 @@ func Paper(b *engine.Batch, o *paper.Office) []Need {
 	seen := map[string]bool{}
 	for i := range b.Trips {
 		for _, p := range b.Trips[i].Payers {
-			if a, ok := o.Payers[p.OfficeAllyID]; !seen[p.OfficeAllyID] && (!ok || a.Street == "" || a.City == "") {
-				seen[p.OfficeAllyID] = true
+			if a, ok := o.Mail(p.OfficeAllyID); !seen[engine.PayerID(p.OfficeAllyID)] && (!ok || a.Street == "" || a.City == "") {
+				seen[engine.PayerID(p.OfficeAllyID)] = true
 				out = append(out, Need{PayerID: p.OfficeAllyID, PayerName: p.Name, Stops: OnPaper, What: "There is no mailing address for paper claims to " + p.Name + " in the office file."})
 			}
 		}

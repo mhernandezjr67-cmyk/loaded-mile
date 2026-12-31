@@ -16,6 +16,16 @@ type Office struct {
 	Agencies map[string]Signer `json:"agencies"`
 }
 
+// Mail finds where a payer's paper claims go.
+func (o *Office) Mail(payerID string) (Address, bool) {
+	for id, a := range o.Payers {
+		if engine.PayerID(id) == engine.PayerID(payerID) {
+			return a, true
+		}
+	}
+	return Address{}, false
+}
+
 // Address is a payer's address for paper claims.
 type Address struct {
 	Name   string `json:"name"`
@@ -169,7 +179,7 @@ func (f *Form) finish() {
 }
 
 func (f *Form) top(p *page, c *engine.Claim, o *Office) {
-	a, ok := o.Payers[c.Payer.OfficeAllyID]
+	a, ok := o.Mail(c.Payer.OfficeAllyID)
 	if !ok || a.Name == "" || a.Street == "" || a.City == "" || len(a.State) != 2 || (len(digits(a.Zip)) != 5 && len(digits(a.Zip)) != 9) {
 		f.fail("There is no full mailing address for paper claims to %s (%s).", c.Payer.Name, c.Payer.OfficeAllyID)
 		return

@@ -18,7 +18,7 @@ func apply(b *engine.Batch, answers []*Answer) *engine.Batch {
 	terms, trips := map[payerKey][]*Answer{}, map[tripKey][]*Answer{}
 	for _, x := range answers {
 		if x.PayerID != "" {
-			k := payerKey{x.AgencyID, x.PayerID}
+			k := payerKey{x.AgencyID, engine.PayerID(x.PayerID)}
 			terms[k] = append(terms[k], x)
 		}
 		for _, id := range x.TripIDs {
@@ -35,7 +35,7 @@ func apply(b *engine.Batch, answers []*Answer) *engine.Batch {
 		}
 		copied := false
 		for j := range t.Payers {
-			for _, x := range terms[payerKey{t.AgencyID, t.Payers[j].OfficeAllyID}] {
+			for _, x := range terms[payerKey{t.AgencyID, engine.PayerID(t.Payers[j].OfficeAllyID)}] {
 				if (x.From != "" && t.DateOfService.Before(x.From)) || (x.To != "" && t.DateOfService.After(x.To)) {
 					continue
 				}

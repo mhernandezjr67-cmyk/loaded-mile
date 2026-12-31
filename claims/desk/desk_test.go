@@ -615,3 +615,34 @@ func TestDeadlinesComeFirst(t *testing.T) {
 		}
 	}
 }
+
+// A payer's number typed in small letters is the same payer: one question, one claim
+// number, and one answer for both.
+func TestOnePayerTypedTwoWays(t *testing.T) {
+	r := start(t)
+	b := batch()
+	b.Trips = []engine.Trip{trip("A", "2003", func(x *engine.Trip) { x.Payers = plan("TESTD", nil) }), trip("B", "2003", func(x *engine.Trip) {
+		x.Payers, x.DateOfService = plan(" testd", nil), "2026-12-18"
+		x.Payers[0].Name = "Plan TESTD"
+	})}
+	r.Load(b)
+	l := r.Questions(nil, "", 0, 100).Questions
+	if len(l) != 1 || l[0].Waiting != 2 || l[0].PayerID != "TESTD" {
+		t.Fatalf("%+v", l)
+	}
+	if e, err := r.Give(nil, quill, Given{QuestionID: l[0].QuestionID, Value: Value{Days: 180}, Basis: "contract, page 3"}); err != nil || len(e.Reasons) > 0 && strings.Contains(e.Reasons[0].Text, "filing limit") {
+		t.Error(e, err)
+	}
+	if b.Trips[1].Payers[0].OfficeAllyID != " testd" {
+		t.Error("the record itself was changed")
+	}
+	one := b.Trips[0]
+	two := one
+	two.Payers = plan("testd", nil)
+	same := func(x engine.Trip) string {
+		return (&engine.Batch{AsOf: b.AsOf, Agencies: b.Agencies, Trips: []engine.Trip{x}}).Check().Results[0].ClaimID
+	}
+	if same(one) != same(two) {
+		t.Error("two claim numbers")
+	}
+}
