@@ -67,10 +67,32 @@ type Contract struct {
 	ID, From, To, Method                             string
 	Rates                                            map[string]int64
 	Percent, Coinsurance, Sequestration, DialysisCut int64
+	Areas                                            []AreaRates
 }
 
-// Contracts lists them. A contract holds one price for a mile, so the higher
-// rural price of the first 17 miles does not fit in one.
+// AreaRates are the prices for trips that start in one ZIP code.
+type AreaRates struct {
+	Zip                    string
+	Rates                  map[string]int64
+	FirstTenths, FirstMile int64 // Medicare pays more for the first 17 miles from a rural place
+}
+
+// areas gives Medicare's prices for each place the agency works in.
+func (a *Agency) areas() (out []AreaRates) {
+	for _, t := range a.Towns {
+		x := AreaRates{Zip: t.zip, Rates: map[string]int64{"A0425": urbanMile}}
+		if t.area != "urban" {
+			x.Rates["A0425"], x.FirstTenths, x.FirstMile = ruralMile, 170, ruralFirst17
+		}
+		for code, fee := range medicareBase[t.key()] {
+			x.Rates[code] = fee
+		}
+		out = append(out, x)
+	}
+	return
+}
+
+// Contracts lists them.
 func (w *World) Contracts(p *Payer, a *Agency) []Contract {
 	c := Contract{ID: p.PayerID + "-" + a.AgencyID, From: "2025-01-01", Method: p.Method, Percent: p.PercentBps, Coinsurance: p.Coinsurance}
 	switch {
@@ -88,7 +110,7 @@ func (w *World) Contracts(p *Payer, a *Agency) []Contract {
 			c.Rates[code] = pct(fee, p.RateBps)
 		}
 		if p.RateBps == 10000 {
-			c.DialysisCut = dialysisCut
+			c.DialysisCut, c.Areas = dialysisCut, a.areas()
 		}
 		if p.Kind == "medicare" {
 			c.Sequestration = sequestration

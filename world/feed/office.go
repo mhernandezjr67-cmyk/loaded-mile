@@ -64,8 +64,8 @@ type office struct {
 	paying       map[string]int64 // patient checks in the mail
 	statuses     map[string]int   // what payers answered to questions about claims
 	asker        *status.Asker
-	review       map[string]int   // claims the payments part wanted looked at, by its reason
-	seen         map[string]int   // how many runs in a row it asked
+	review       map[string]int // claims the payments part wanted looked at, by its reason
+	seen         map[string]int // how many runs in a row it asked
 	patientMoney map[string]int64
 	billed       map[string]int64
 }
@@ -91,6 +91,8 @@ type file struct {
 	sentOn    string
 	firstSent string
 	lastClaim *engine.Claim
+	with      *file             // the trip whose claim carries this one
+	day       []*file           // the other trips this one's claim carries
 	twins     []string          // other trips of the same day a person has confirmed
 	numbers   map[string]string // the claim number each later payer knows
 }
@@ -313,12 +315,28 @@ func (o *office) bill() error {
 			groups[k] = append(groups[k], f)
 		}
 	}
+	split := []string{} // claims to a first payer may hold a whole Texas Medicaid day; what follows a first payer may not
 	for _, k := range order {
+		first, next := []*file{}, []*file{}
+		for _, f := range groups[k] {
+			if f.stage == 0 {
+				first = append(first, f)
+			} else {
+				next = append(next, f)
+			}
+		}
+		groups[k], groups[k+" next"] = first, next
+		split = append(split, k, k+" next")
+	}
+	for _, k := range split {
+		if len(groups[k]) == 0 {
+			continue
+		}
 		m, err := o.store(groups[k][0])
 		if err != nil {
 			return err
 		}
-		b := engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}}
+		b := engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, JoinTexasDays: groups[k][0].stage == 0}
 		inBatch, asked := map[string]bool{}, map[string]bool{}
 		for _, f := range groups[k] {
 			t, err := o.given(f)
@@ -333,7 +351,7 @@ func (o *office) bill() error {
 				if key := member(p.MemberID); !asked[key] {
 					asked[key] = true
 					for _, h := range o.past[key] {
-						if drawer(string(h.DateOfService)) != k || o.byHandNo[h.ClaimID] {
+						if drawer(string(h.DateOfService)) != strings.TrimSuffix(k, " next") || o.byHandNo[h.ClaimID] {
 							b.History = append(b.History, h)
 						}
 					}
@@ -360,6 +378,10 @@ func (o *office) bill() error {
 					o.structural(f, r.ClaimID, "the claim file could not be written")
 					continue
 				}
+				if r.BilledWith != "" { // on the claim of another trip of that day
+					o.joined(f, o.byID[r.BilledWith], r.ClaimID)
+					continue
+				}
 				o.sent(f, r)
 			case engine.NotBillable:
 				f.state, f.why = "closed", "not billable"
@@ -372,6 +394,22 @@ func (o *office) bill() error {
 		}
 	}
 	return nil
+}
+
+// joined notes that a trip went out on the claim of another trip of its day.
+func (o *office) joined(f, first *file, claimID string) {
+	f.state, f.sentOn, f.claimID, f.with = "sent", o.day, claimID, first
+	first.day = append(first.day, f)
+	if f.firstSent == "" {
+		f.firstSent = o.day
+	}
+	if _, ok := o.folder[f.t.TripID]; !ok {
+		o.folder[f.t.TripID] = len(o.pay.Trips)
+		o.pay.Trips = append(o.pay.Trips, o.moneyTrip(f))
+	}
+	if !f.t.Key.Payable {
+		o.mistake("billed_a_trip_nobody_owes_for", f.t.TripID)
+	}
 }
 
 func (o *office) sent(f *file, r *engine.Result) {
@@ -405,7 +443,7 @@ func (o *office) check(f *file, c *engine.Claim) {
 	if !slices.Equal(c.Lines[0].Modifiers, k.Lines[0].Mods) {
 		o.mistake("wrong_modifiers", k.TripID)
 	}
-	if len(c.Lines) != len(k.Lines) || len(c.Lines) > 1 && int64(c.Lines[1].Units)/100 != k.Lines[1].Tenths {
+	if len(c.Trips) == 0 && len(c.Lines) != len(k.Lines) || len(k.Lines) > 1 && len(c.Lines) > 1 && int64(c.Lines[1].Units)/100 != k.Lines[1].Tenths {
 		o.mistake("wrong_miles", k.TripID)
 	}
 	if c.Payer.OfficeAllyID != o.w.Payer(k.FirstPayer).ClearingID && !f.t.Has("old_coverage") {
@@ -476,6 +514,9 @@ func (o *office) held(f *file, r *engine.Result) {
 		}
 	}
 	if explained || waiting {
+		return
+	}
+	if strings.Contains(rules["duplicate"], "so this trip waits") { // for another trip of that day
 		return
 	}
 	// A copy of this ride in the same batch holds the good one too, until a person removes it.
@@ -657,17 +698,22 @@ func (o *office) replies() error {
 // today is the batch of current records a poll may need: the trips whose
 // claims are out in this store.
 func (o *office) today(m *month) (*engine.Batch, error) {
-	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}}
+	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, JoinTexasDays: true}
 	for _, id := range sortedKeys(m.run.Store.Claims) {
 		rec := m.run.Store.Claims[id]
 		if rec.Status == flow.PayerTook {
 			continue
 		}
-		t, err := o.given(o.byID[rec.TripID])
-		if err != nil {
-			return nil, err
+		for _, trip := range append([]string{rec.TripID}, rec.TripIDs...) {
+			if trip == rec.TripID && len(b.Trips) > 0 && b.Trips[len(b.Trips)-1].TripID == trip {
+				continue
+			}
+			t, err := o.given(o.byID[trip])
+			if err != nil {
+				return nil, err
+			}
+			b.Trips = append(b.Trips, *t)
 		}
-		b.Trips = append(b.Trips, *t)
 	}
 	return b, nil
 }

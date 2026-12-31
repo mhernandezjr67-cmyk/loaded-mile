@@ -2,6 +2,7 @@ package world
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -55,7 +56,8 @@ type House struct {
 type account struct {
 	c        *Filed
 	p        *Payer
-	t        *Trip
+	t        *Trip // the first, when the claim holds several
+	rides    []ride
 	place    int // the payer's true place in line for the trip
 	payerNo  string
 	received string
@@ -240,14 +242,14 @@ func (h *House) take(p *Payer, c *Filed) status {
 	case who.Sex != c.Sex:
 		return refuse("A7:157:IL")
 	}
-	t := h.match(p, c)
-	if t == nil {
+	rides := h.matchAll(p, c)
+	if rides == nil || len(rides) > 1 && p.Kind != "texas_medicaid" { // only Texas Medicaid takes a whole day on one claim
 		return refuse("A7:187") // no ride on that day, as far as the payer can tell
 	}
 	if old := h.accounts[accountKey(c.ClaimID, p)]; old != nil && old.answer == nil && old.state != "lost" {
 		return refuse("A3:54") // still working on the first copy
 	}
-	ac := h.open(p, c, t)
+	ac := h.open(p, c, rides)
 	if ac.trick == "refuse" && !ac.tricked {
 		ac.tricked = true
 		delete(h.accounts, accountKey(c.ClaimID, p))
@@ -265,11 +267,13 @@ func (h *House) take(p *Payer, c *Filed) status {
 
 // match finds the ride a claim is about, the way a payer could: by member, day,
 // route and miles. It prefers a ride nobody has billed yet.
-func (h *House) match(p *Payer, c *Filed) *Trip {
+func (h *House) match(p *Payer, c *Filed) *Trip { return h.matchBut(p, c, nil) }
+
+func (h *House) matchBut(p *Payer, c *Filed, used map[*Trip]bool) *Trip {
 	var best *Trip
 	top := -1
 	for _, t := range h.members[p.ClearingID+"|"+c.Member+"|"+c.Day] {
-		if t.CopyOf != nil || !t.transported() {
+		if t.CopyOf != nil || !t.transported() || used[t] {
 			continue
 		}
 		n := 0
@@ -296,9 +300,10 @@ func (h *House) match(p *Payer, c *Filed) *Trip {
 	return best
 }
 
-func (h *House) open(p *Payer, c *Filed, t *Trip) *account {
+func (h *House) open(p *Payer, c *Filed, rides []ride) *account {
 	h.serial++
-	ac := &account{c: c, p: p, t: t, place: -1, received: h.Day, payerNo: fmt.Sprintf("%s%09d", p.ClearingID[1:3], h.serial-700000000)}
+	t := rides[0].t
+	ac := &account{c: c, p: p, t: t, rides: rides, place: -1, received: h.Day, payerNo: fmt.Sprintf("%s%09d", p.ClearingID[1:3], h.serial-700000000)}
 	for i, x := range t.Covers {
 		if x.Payer == p {
 			ac.place = i
@@ -314,11 +319,17 @@ func (h *House) open(p *Payer, c *Filed, t *Trip) *account {
 	}
 	ac.trick = h.w.trick(t, p)
 	h.accounts[accountKey(c.ClaimID, p)] = ac
-	h.byTrip[t.TripID+"|"+p.PayerID] = append(mates, ac)
-	h.order = append(h.order, ac)
-	if h.First[t.TripID+"|"+p.PayerID] == "" {
-		h.First[t.TripID+"|"+p.PayerID] = h.Day
+	for _, r := range rides {
+		k := r.t.TripID + "|" + p.PayerID
+		h.byTrip[k] = append(h.byTrip[k], ac)
+		if h.First[k] == "" {
+			h.First[k] = h.Day
+		}
 	}
+	if len(rides) > 1 {
+		h.Log["claims_for_a_whole_day"]++
+	}
+	h.order = append(h.order, ac)
 	h.Log["claims_accepted"]++
 	return ac
 }
@@ -368,6 +379,14 @@ func deny(c *Filed, group, reason string, remarks ...string) remit {
 
 // right is the payment a correct payer would make for the claim as it was billed.
 func (h *House) right(ac *account, code string) remit {
+	if len(ac.rides) > 1 {
+		all := remit{}
+		for i, r := range ac.rides {
+			one := h.right(&account{c: r.c, p: ac.p, t: r.t, place: ac.place, rides: []ride{r}}, map[bool]string{true: code}[i == 0])
+			all.status, all.lines = one.status, append(all.lines, one.lines...)
+		}
+		return all
+	}
 	lines := append([]Line{}, ac.c.Lines...)
 	if code != "" {
 		lines[0].Code = code
@@ -419,7 +438,7 @@ func (h *House) decide(ac *account) {
 		ac.denial = "22 true"
 		say(deny(c, "CO", "22"), "denied_another_payer_first")
 		return
-	case ac.place == 0 && p.AuthNeeded && !t.emergency() && (t.Auth == nil || c.Auth != t.Auth.Number):
+	case ac.place == 0 && p.AuthNeeded && slices.ContainsFunc(ac.rides, func(r ride) bool { return !r.t.emergency() && (r.t.Auth == nil || r.c.Auth != r.t.Auth.Number) }):
 		ac.denial = "197 true"
 		say(deny(c, "CO", "197"), "denied_no_authorization")
 		return
@@ -517,7 +536,7 @@ func (h *House) settle(ac *account, what string) {
 					ac.twice = false
 					h.Log["second_payment_recovered"]++
 					h.extra[ac.p.PayerID] = append(h.extra[ac.p.PayerID], plb{"WO", ac.payerNo + "R " + ac.c.ClaimID, cents})
-					h.Got[ac.t.TripID+"|"+ac.p.PayerID] -= cents
+					h.credit(ac, ac.answer.lines, -1, "")
 				}
 			})
 		})
@@ -527,12 +546,14 @@ func (h *House) settle(ac *account, what string) {
 // repeated is true when this ride was already answered under another claim, or
 // this same claim was answered in a way that a new copy cannot change.
 func (h *House) repeated(ac *account) bool {
-	for _, m := range h.byTrip[ac.t.TripID+"|"+ac.p.PayerID] {
-		if m == ac {
-			break
-		}
-		if m.state == "waiting" || m.answer != nil && total(m.answer.lines) > 0 {
-			return true
+	for _, r := range ac.rides {
+		for _, m := range h.byTrip[r.t.TripID+"|"+ac.p.PayerID] {
+			if m == ac {
+				break
+			}
+			if m.state == "waiting" || m.answer != nil && total(m.answer.lines) > 0 {
+				return true
+			}
 		}
 	}
 	return false
@@ -600,12 +621,7 @@ func (h *House) pay(p *Payer) {
 		if ac == nil {
 			continue
 		}
-		k := ac.t.TripID + "|" + p.PayerID
-		h.Got[k] += r.paid()
-		if h.sentOut[k] == nil {
-			h.sentOut[k] = map[string]int64{}
-		}
-		h.sentOut[k][h.Day] += r.paid()
+		h.credit(ac, r.lines, r.sign, h.Day)
 		ac.paidOn, ac.trace = h.Day, trace
 		if r.passedTo != nil && r.sign > 0 {
 			h.passOn(ac, r)
@@ -644,7 +660,7 @@ func (h *House) passOn(ac *account, r remit) {
 		})
 		return
 	}
-	to := h.open(next.Payer, &c, ac.t)
+	to := h.open(next.Payer, &c, []ride{{c: &c, t: ac.t, to: len(c.Lines)}})
 	h.Log["claims_passed_on"]++
 	if to.trick == "lost" && !to.tricked {
 		to.tricked, to.state = true, "lost"

@@ -350,7 +350,9 @@ func (o *office) books(b *Books) {
 		f := o.byNo[c.ClaimID]
 		var real int64
 		for _, p := range o.w.Payers {
-			real += o.h.Got[f.t.TripID+"|"+p.PayerID] - o.h.InTransit(f.t, p.PayerID, o.day)
+			for _, x := range append([]*file{f}, f.day...) {
+				real += o.h.Got[x.t.TripID+"|"+p.PayerID] - o.h.InTransit(x.t, p.PayerID, o.day)
+			}
 		}
 		if c.PayerPaidCents == real {
 			b.Agree++

@@ -9,6 +9,7 @@ type Line struct {
 	Tenths int64    `json:"units_tenths"` // 10 is one unit or one mile
 	Charge int64    `json:"charge_cents"`
 	ID     string   `json:"line_id,omitempty"`
+	Trip   string   `json:"trip_id,omitempty"` // when a claim holds several trips
 }
 
 // Adj is one reduction a payer names.

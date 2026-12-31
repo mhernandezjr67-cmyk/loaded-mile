@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"loadedmile/claims/engine"
@@ -28,7 +29,11 @@ func (o *office) openPayments() {
 			x.FilingDays = 365
 		}
 		for _, c := range o.w.Contracts(p, o.a) {
-			x.Contracts = append(x.Contracts, payments.Contract{ContractID: c.ID, AgencyID: o.id, From: c.From, To: c.To, Method: c.Method, RatesCents: c.Rates, PercentBps: c.Percent, CoinsuranceBps: c.Coinsurance, SequestrationBps: c.Sequestration, DialysisCutBps: c.DialysisCut})
+			areas := []payments.Area{}
+			for _, z := range c.Areas {
+				areas = append(areas, payments.Area{Zips: []string{z.Zip}, RatesCents: z.Rates, FirstMilesTenth: z.FirstTenths, FirstMileCents: z.FirstMile})
+			}
+			x.Contracts = append(x.Contracts, payments.Contract{Areas: areas, Authorization: ptr(p.AuthNeeded), ContractID: c.ID, AgencyID: o.id, From: c.From, To: c.To, Method: c.Method, RatesCents: c.Rates, PercentBps: c.Percent, CoinsuranceBps: c.Coinsurance, SequestrationBps: c.Sequestration, DialysisCutBps: c.DialysisCut})
 		}
 		in.Payers = append(in.Payers, x)
 	}
@@ -38,7 +43,7 @@ func (o *office) openPayments() {
 func moneyLines(c *engine.Claim) []world.Line {
 	out := []world.Line{}
 	for i, l := range c.Lines {
-		out = append(out, world.Line{Code: l.HCPCS, Mods: l.Modifiers, Tenths: int64(l.Units) / 100, Charge: l.ChargeCents, ID: fmt.Sprintf("%s-%d", c.ClaimID, i+1)})
+		out = append(out, world.Line{Code: l.HCPCS, Mods: l.Modifiers, Tenths: int64(l.Units) / 100, Charge: l.ChargeCents, ID: fmt.Sprintf("%s-%d", c.ClaimID, i+1), Trip: l.TripID})
 	}
 	return out
 }
@@ -81,7 +86,11 @@ func (o *office) addMoney(f *file, lines []world.Line) {
 	}
 	c.Lines = nil
 	for _, l := range lines {
-		c.Lines = append(c.Lines, payments.ClaimLine{LineID: l.ID, TripID: t.TripID, Code: l.Code, Modifiers: l.Mods, UnitsTenths: l.Tenths, UnitChargeCents: o.a.Prices[l.Code], ChargeCents: l.Charge})
+		trip := t.TripID
+		if l.Trip != "" {
+			trip = l.Trip
+		}
+		c.Lines = append(c.Lines, payments.ClaimLine{LineID: l.ID, TripID: trip, Code: l.Code, Modifiers: l.Mods, UnitsTenths: l.Tenths, UnitChargeCents: o.a.Prices[l.Code], ChargeCents: l.Charge})
 	}
 }
 
@@ -141,6 +150,9 @@ func (o *office) moneyTrip(f *file) payments.Trip {
 
 // addPaper puts one more document in a trip's folder.
 func (o *office) addPaper(f *file, d payments.Document) {
+	for _, x := range f.day { // a paper about the claim is about each trip on it
+		o.addPaper(x, d)
+	}
 	if i, ok := o.folder[f.t.TripID]; ok {
 		x := &o.pay.Trips[i]
 		d.DocumentID = fmt.Sprintf("%s-D%d", x.TripID, len(x.Documents)+1)
@@ -485,6 +497,9 @@ func (o *office) sentNext(f *file) {
 		for i := range c.Coverages {
 			if c.Coverages[i].PayerID == p {
 				c.Coverages[i].SubmittedOn = o.day
+				if no := f.numbers[p]; no != "" && !slices.Contains(c.Coverages[i].ClaimNumbers, no) {
+					c.Coverages[i].ClaimNumbers = append(c.Coverages[i].ClaimNumbers, no)
+				}
 			}
 		}
 	}

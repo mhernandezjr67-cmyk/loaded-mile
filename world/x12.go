@@ -15,7 +15,8 @@ type Filed struct {
 	Diagnoses                   []string
 	Lines                       []Line
 	Total                       int64
-	Prior                       []Paid // what the payer before this one answered, line by line
+	Prior                       []Paid         // what the payer before this one answered, line by line
+	auths, zips                 map[int]string // a later ride's own, by its first line
 	batch, set                  string
 	errs                        []formatError
 }
@@ -111,7 +112,7 @@ func read837(raw string) (*claimFile, error) {
 			}
 			continue
 		case "ST":
-			c = &Filed{set: at(s, 2), Frequency: "1"}
+			c = &Filed{set: at(s, 2), Frequency: "1", auths: map[int]string{}, zips: map[int]string{}}
 			f.claims = append(f.claims, c)
 			n, who, other, line = 1, "", 0, -1
 			continue
@@ -151,7 +152,7 @@ func read837(raw string) (*claimFile, error) {
 		case "NM1":
 			who = at(s, 1)
 			switch {
-			case other > 0:
+			case other > 0 && line < 0:
 				who = "other"
 			case who == "85":
 				c.NPI = at(s, 9)
@@ -168,7 +169,9 @@ func read837(raw string) (*claimFile, error) {
 				c.Birth, c.Sex = dash(at(s, 2)), at(s, 3)
 			}
 		case "N4":
-			if who == "PW" {
+			if who == "PW" && line >= 0 {
+				c.zips[line] = at(s, 3)
+			} else if who == "PW" {
 				c.PickupZip = at(s, 3)
 			}
 		case "CLM":
@@ -181,7 +184,11 @@ func read837(raw string) (*claimFile, error) {
 		case "REF":
 			switch at(s, 1) {
 			case "G1":
-				c.Auth = at(s, 2)
+				if line >= 0 {
+					c.auths[line] = at(s, 2)
+				} else {
+					c.Auth = at(s, 2)
+				}
 			case "F8":
 				c.OriginalNo = at(s, 2)
 			case "6R":
