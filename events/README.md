@@ -88,7 +88,7 @@ Alone, it answers everyone on this computer. Behind [`access`](../access), set `
 - **With the real `dispatch`,** in the tests and in a browser: held, dropped for a sick crew, given back, held again. When this program dies right after dispatch said yes, the next try takes the same shift over and does not hold a second ambulance. When saving fails, the ambulance is given back.
 - **48 presses for 12 invoices at once,** with the program dying again and again: twelve invoices, numbers 1 to 12.
 - **Every event made again** from what people did, and the same.
-- **Do the tests notice?** 37 faults put in on purpose: 36 are caught, nine of them only after more tests. The last one only makes the program ask dispatch about shifts that are over.
+- **Do the tests notice?** 37 faults put in on purpose: 36 are caught, eight of them only after more tests. The last one only makes the program ask dispatch about shifts that are over.
 - **The page** in Chromium, from a computer in New York time: the hours stay those of the agency. An accessibility checker (axe) found nothing. At 320 pixels nothing sticks out.
 
 ## Where the terms come from
