@@ -1,0 +1,13 @@
+{
+  "programKey": "LM_ORDERS_KEY",
+  "usesKeysOf": ["dispatch"],
+  "processes": [
+    {
+      "package": "cmd/orders",
+      "setup": ["migrate"],
+      "args": ["serve", "-addr", "{addr}"],
+      "health": "/healthz",
+      "env": {"DISPATCH_URL": "{url:app+3}", "SITE_URL": "{url:orders}"}
+    }
+  ]
+}

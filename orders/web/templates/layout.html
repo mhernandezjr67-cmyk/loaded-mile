@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} · Loaded Mile</title>
+<link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<p class="test">Test system. Every patient and place here is made up.</p>
+<header>
+<strong>{{or .Head "Loaded Mile"}}</strong>
+{{with .P}}<a href="/">Rides</a>{{if .Leads}}<a href="/people">People</a>{{end}}<span class="who">{{.Name}}</span><form method="post" action="/signout"><button class="link">Sign out</button></form>{{end}}
+{{with .O}}<a href="/office">All agencies</a><span class="who">{{.Name}}</span>{{if $.Demo}}<form method="post" action="/office/person"><input type="hidden" name="id" value=""><button class="link">Change person</button></form>{{end}}{{end}}
+</header>
+<main id="main" class="{{if .Narrow}}alone{{else}}one{{end}}">
+{{if .Err}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}
+{{if .Done}}<p class="note good" role="status">{{.Done}}</p>{{end}}
+{{block "main" .}}{{end}}
+</main>
+</body>
+</html>
+{{define "status"}}{{if eq .Order.State "draft"}}<span class="tag bad">Not ordered yet</span>{{else if eq .Order.State "refused"}}<span class="tag bad">Not booked</span>{{else if eq .Order.State "cancelled"}}<span class="tag">Cancelled</span>{{else if eq .Order.State "cancelling"}}<span class="tag wait">Being cancelled</span>{{else if eq .Order.State "placed"}}<span class="tag wait">Goes to dispatch</span>{{else if .Ride}}<span class="tag {{if eq .Ride.Status "completed"}}good{{else}}wait{{end}}">{{ride .Ride.Status}}</span>{{else}}<span class="tag wait">Booked</span>{{end}}{{end}}
+{{define "cert"}}{{if eq . "open"}}<span class="tag bad">Signature missing</span>{{else if eq . "signed"}}<span class="tag good">Signed</span>{{else if eq . "refused"}}<span class="tag bad">Said it is not right</span>{{end}}{{end}}
+{{define "cards"}}<ul class="cards">{{$base := .Base}}{{range .L}}<li><span class="when">{{when .Order.Pickup}}</span><a href="{{$base}}{{.Order.ID}}">{{.Patient}}, {{.From}} to {{.To}}{{if .Order.Round}} and back{{end}}</a><span>{{template "status" .}} {{template "cert" .Statement}}{{with .Ride}}{{if .ETA}} <span class="quiet">Ambulance {{.Vehicle}} about {{clock .ETA}}</span>{{end}}{{end}}{{if .Order.Weekdays}} <span class="quiet">Repeats until {{day (deref .Order.Until)}}</span>{{end}}{{with .Order.Trouble}} <span class="quiet">{{.}}</span>{{end}}</span></li>{{end}}</ul>{{end}}

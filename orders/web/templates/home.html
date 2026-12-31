@@ -1,0 +1,4 @@
+{{define "main"}}{{with .D}}<div class="head"><div><h1>{{.Facility.Name}}</h1><p class="lede">Rides sooner than {{span .Agency.Notice}} from now, and every emergency: call {{.Agency.Phone}}.</p></div>{{if .Facility.Active}}<a class="button" href="/new">Order a ride</a>{{end}}</div>
+{{if .ToSign}}<h2>{{many (len .ToSign) "certification needs" "certifications need"}} a signature</h2>{{template "cards" (dict "L" .ToSign "Base" "/orders/")}}{{end}}
+<h2>Coming up</h2>{{if .Coming}}{{template "cards" (dict "L" .Coming "Base" "/orders/")}}{{else}}<p>No rides are ordered.</p>{{end}}
+{{if .Past}}<details><summary>{{many (len .Past) "ride" "rides"}} before</summary>{{template "cards" (dict "L" .Past "Base" "/orders/")}}</details>{{end}}{{end}}{{end}}

@@ -1,0 +1,1 @@
+{{define "main"}}<h1>Who are you?</h1><p class="lede">This is the made-up demo, so there is no password. The real system uses the Loaded Mile sign-in.</p>{{range .Demo}}<form method="post" action="/office/person"><input type="hidden" name="id" value="{{.ID}}"><p><button class="second">{{.Name}}</button></p></form>{{end}}<p><a href="/">The page for facilities</a></p>{{end}}
