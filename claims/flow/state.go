@@ -175,7 +175,17 @@ func (s *Store) Save() error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.Path)
+	if err = os.Rename(tmp, s.Path); err != nil {
+		return err
+	}
+	// The new name has to be on the disk too. Otherwise a power cut just after an
+	// upload could bring the old state back, and the claims would go a second time.
+	// Windows and some network drives cannot do this, and go without.
+	if d, err := os.Open(filepath.Dir(s.Path)); err == nil {
+		d.Sync()
+		d.Close()
+	}
+	return nil
 }
 
 // Close lets the next run in.
