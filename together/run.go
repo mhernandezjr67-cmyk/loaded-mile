@@ -1,0 +1,673 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math/rand/v2"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"loadedmile/app/prove"
+	"loadedmile/app/world"
+	gp "loadedmile/gateway/pretend"
+	"loadedmile/ops/pg"
+	"loadedmile/ops/proc"
+)
+
+// Plan says how large and how rough a run is.
+type Plan struct {
+	Dir       string
+	Repo      string
+	Trips     int
+	Days      int
+	Seed      uint64
+	Chaos     float64
+	KillEvery time.Duration
+	Helping   map[string]bool
+	Say       func(string, ...any)
+}
+
+// part is one real program, started again whenever it dies.
+type part struct {
+	name  string
+	args  []string
+	env   []string
+	log   string
+	mu    sync.Mutex
+	child *exec.Cmd
+	stop  atomic.Bool
+	gone  chan struct{}
+	Died  atomic.Int64
+	bad   atomic.Bool // it dies at every start
+}
+
+func (p *part) keep() {
+	defer close(p.gone)
+	out, err := os.OpenFile(p.log, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		slog.Error(p.name, "error", err)
+		return
+	}
+	defer out.Close()
+	quick := 0
+	for !p.stop.Load() {
+		c := exec.Command(p.args[0], p.args[1:]...)
+		c.Stdout, c.Stderr, c.Env = out, out, append(os.Environ(), p.env...)
+		proc.Group(c)
+		p.mu.Lock()
+		if p.stop.Load() {
+			p.mu.Unlock()
+			return
+		}
+		err := c.Start()
+		p.child = c
+		p.mu.Unlock()
+		if err != nil {
+			slog.Error(p.name, "error", err)
+			time.Sleep(time.Second)
+			continue
+		}
+		began := time.Now()
+		c.Wait() //nolint:errcheck // dying is part of the test
+		if p.stop.Load() {
+			return
+		}
+		p.Died.Add(1)
+		if quick++; time.Since(began) > 3*time.Second {
+			quick = 0
+		}
+		if quick > 25 {
+			p.bad.Store(true)
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func (p *part) kill() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.child == nil || p.child.Process == nil || p.stop.Load() {
+		return false
+	}
+	proc.Kill(p.child)
+	return true
+}
+
+func (p *part) halt() {
+	p.stop.Store(true)
+	p.mu.Lock()
+	c := p.child
+	p.mu.Unlock()
+	if c != nil && c.Process != nil {
+		proc.Stop(c, p.gone, 10*time.Second)
+	}
+}
+
+// Run is one season with every part as its own program.
+type Run struct {
+	Plan
+	World    *world.World
+	DB       *pg.Server
+	DSN      map[string]string // by part
+	Parts    map[string]*part
+	Payers   *payers
+	Front    *front
+	Carrier  *carrier
+	Gateway  string
+	Coverage string
+	Clock    string
+	SimDays  int
+	Took     time.Duration
+	Bank     bankBook
+	Desk     map[string]int // what people settled in the other parts
+
+	now   atomic.Int64
+	serve []*http.Server
+}
+
+func (r *Run) time() time.Time { return time.Unix(r.now.Load(), 0).UTC() }
+
+func (r *Run) set(t time.Time) error {
+	r.now.Store(t.Unix())
+	return replace(r.Clock, []byte(t.UTC().Format(time.RFC3339)))
+}
+
+func (r *Run) listen(h http.Handler) (string, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", err
+	}
+	s := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	r.serve = append(r.serve, s)
+	go s.Serve(l) //nolint:errcheck // it ends with the run
+	return "http://" + l.Addr().String(), nil
+}
+
+// ports finds n free ones in a row, below the range the system hands out itself.
+func ports(n int) (string, error) {
+	for range 300 {
+		from := 21000 + 10*rand.IntN(900)
+		ok := true
+		for i := range n {
+			l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", from+i))
+			if err != nil {
+				ok = false
+				break
+			}
+			l.Close()
+		}
+		if ok {
+			return fmt.Sprintf("127.0.0.1:%d", from), nil
+		}
+	}
+	return "", errors.New("no free ports")
+}
+
+func (r *Run) build(ctx context.Context, name, folder, pkg string) (string, error) {
+	out := filepath.Join(r.Dir, "bin", name)
+	c := exec.CommandContext(ctx, "go", "build", "-o", out, pkg)
+	c.Dir = filepath.Join(r.Repo, folder)
+	if raw, err := c.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("%s does not build: %s", folder, raw)
+	}
+	return out, nil
+}
+
+func (r *Run) start(name string, env []string, args ...string) {
+	p := &part{name: name, args: args, env: env, log: filepath.Join(r.Dir, name+".log"), gone: make(chan struct{})}
+	r.Parts[name] = p
+	go p.keep()
+}
+
+// Start builds every part, connects them, and waits until all of them answer.
+func Start(ctx context.Context, p Plan) (r *Run, err error) {
+	r = &Run{Plan: p, DSN: map[string]string{}, Parts: map[string]*part{}, Desk: map[string]int{}}
+	if r.Dir, err = filepath.Abs(p.Dir); err != nil {
+		return r, err
+	}
+	r.Clock = filepath.Join(r.Dir, "clock")
+	if err := os.MkdirAll(filepath.Join(r.Dir, "bin"), 0o755); err != nil {
+		return r, err
+	}
+	if err := r.set(prove.First); err != nil {
+		return r, err
+	}
+	r.Say("building the parts")
+	app, err := r.build(ctx, "app", "app", ".")
+	if err != nil {
+		return r, err
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return r, err
+	}
+	bin, err := pg.FindBin()
+	if err != nil {
+		return r, err
+	}
+	port, err := pg.FreePort(0)
+	if err != nil {
+		return r, err
+	}
+	if r.DB, err = pg.Local(bin, filepath.Join(r.Dir, "postgres"), port); err != nil {
+		return r, err
+	}
+	if err := r.DB.Start(ctx); err != nil {
+		return r, err
+	}
+	secret, err := pg.Secret(filepath.Join(r.Dir, "database-secret"))
+	if err != nil {
+		return r, err
+	}
+	for _, n := range []string{"app", "gateway"} {
+		if r.DSN[n], err = r.DB.Ensure(ctx, "together_"+n, secret); err != nil {
+			return r, err
+		}
+	}
+	if r.World, err = world.New(filepath.Join(r.Dir, "world"), p.Seed, p.Trips, p.Days, prove.First); err != nil {
+		return r, err
+	}
+	if err := r.World.Start(); err != nil {
+		return r, err
+	}
+	out := r.World.Connections()
+
+	const password = "made-up-password"
+	r.Payers = newPayers(r.World, password)
+	payersAt, err := r.listen(r.Payers)
+	if err != nil {
+		return r, err
+	}
+	r.Carrier = newCarrier(p.Seed, r.time)
+	carrierAt, err := r.listen(r.Carrier)
+	if err != nil {
+		return r, err
+	}
+	at, err := ports(8) // five for app, one each for gateway and coverage
+	if err != nil {
+		return r, err
+	}
+	host, first, _ := net.SplitHostPort(at)
+	n := 0
+	fmt.Sscan(first, &n)
+	gatewayAt, coverageAt := fmt.Sprintf("%s:%d", host, n+5), fmt.Sprintf("%s:%d", host, n+6)
+	r.Gateway, r.Coverage = "http://"+gatewayAt, "http://"+coverageAt
+	if r.Front, err = newFront(r.Gateway, out.Outside, p.Helping); err != nil {
+		return r, err
+	}
+	frontAt, err := r.listen(r.Front)
+	if err != nil {
+		return r, err
+	}
+	truth := out.Outside
+	out.Outside = frontAt // the one change: app's outside is the real gateway now
+	_ = truth
+	if r.World.At, err = prove.Sites(at); err != nil {
+		return r, err
+	}
+	cfg := prove.Config{Addr: at, DatabaseURL: r.DSN["app"], Data: filepath.Join(r.Dir, "data"), SetupFile: filepath.Join(r.Dir, "setup.json"), ClockFile: r.Clock, Chaos: p.Chaos, NoScreen: true, Outside: &out}
+	for path, v := range map[string]any{"setup.json": r.World.Set, "app.json": cfg, "coverage.json": forCoverage(r.World.Set, payersAt), "gateway/setup.json": forGateway(r.World.Set, r.Coverage, carrierAt)} {
+		if err := write(filepath.Join(r.Dir, path), v); err != nil {
+			return r, err
+		}
+	}
+	r.start("coverage", []string{passwordEnv + "=" + password}, self, "part-coverage", "-setup", filepath.Join(r.Dir, "coverage.json"), "-data", filepath.Join(r.Dir, "coverage"), "-addr", coverageAt, "-clock", r.Clock)
+	r.start("gateway", []string{"DATABASE_URL=" + r.DSN["gateway"]}, self, "part-gateway", "-setup", filepath.Join(r.Dir, "gateway", "setup.json"), "-addr", gatewayAt, "-clock", r.Clock)
+	r.start("app", []string{prove.PasswordEnv + "=" + r.World.Password()}, app, "serve", "-config", filepath.Join(r.Dir, "app.json"))
+	for name, u := range map[string]string{"coverage": r.Coverage, "gateway": r.Gateway} {
+		if err := r.healthy(ctx, name, u+"/healthz"); err != nil {
+			return r, err
+		}
+	}
+	return r, r.settle(ctx, prove.First)
+}
+
+func (r *Run) hopeless() error {
+	for n, p := range r.Parts {
+		if p.bad.Load() {
+			return fmt.Errorf("%s dies each time it starts. See %s", n, p.log)
+		}
+	}
+	return nil
+}
+
+func (r *Run) healthy(ctx context.Context, name, at string) error {
+	for limit := time.Now().Add(time.Minute); time.Now().Before(limit); time.Sleep(50 * time.Millisecond) {
+		if err := r.hopeless(); err != nil {
+			return err
+		}
+		if resp, err := http.Get(at); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == 200 {
+				return nil
+			}
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return fmt.Errorf("%s does not answer at %s. See %s", name, at, r.Parts[name].log)
+}
+
+// settle moves the clock and waits until app has nothing left to do then.
+func (r *Run) settle(ctx context.Context, now time.Time) error {
+	if err := r.set(now); err != nil {
+		return err
+	}
+	c := http.Client{Timeout: 10 * time.Second}
+	for limit := time.Now().Add(10 * time.Minute); time.Now().Before(limit); time.Sleep(20 * time.Millisecond) {
+		if resp, err := c.Get(r.World.At.App + "/v1/idle"); err == nil {
+			raw, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			var in struct{ Clock time.Time }
+			if json.Unmarshal(raw, &in) == nil && in.Clock.Equal(now) {
+				return nil
+			}
+		}
+		if err := r.hopeless(); err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return fmt.Errorf("app was still busy after 10 minutes at %s. See %s", now.Format(time.RFC3339), r.Parts["app"].log)
+}
+
+// Rough kills one part after the other at random moments.
+func (r *Run) Rough(ctx context.Context) {
+	if r.KillEvery <= 0 {
+		return
+	}
+	d := rand.New(rand.NewPCG(r.Seed, 31))
+	names := []string{"app", "gateway", "coverage"}
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Duration(float64(r.KillEvery) * (0.3 + 1.4*d.Float64()))):
+			}
+			r.Parts[names[d.IntN(len(names))]].kill()
+		}
+	}()
+}
+
+// again repeats a call until the part answers: it may have just been killed.
+func again(ctx context.Context, f func() error) error {
+	var err error
+	for range 240 {
+		if err = f(); err == nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	return err
+}
+
+// Season runs day after day until every trip is closed.
+func (r *Run) Season(ctx context.Context) error {
+	began := time.Now()
+	defer func() { r.Took = time.Since(began) }()
+	ids := []string{}
+	for _, a := range r.World.Set.Agencies {
+		ids = append(ids, a.AgencyID)
+	}
+	quiet := 0
+	for n := 0; ; n++ {
+		day := prove.First.AddDate(0, 0, n)
+		if n > r.Days+510 {
+			return fmt.Errorf("after %d days some trips are still open", n)
+		}
+		r.SimDays = n + 1
+		if err := r.settle(ctx, day.Add(22*time.Hour)); err != nil {
+			return err
+		}
+		if err := r.World.Day(ctx, day.Add(22*time.Hour)); err != nil {
+			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
+		}
+		if err := again(ctx, func() error { return r.bankDay(day) }); err != nil {
+			return fmt.Errorf("%s: the bank: %w", day.Format(time.DateOnly), err)
+		}
+		if err := again(ctx, func() error { _, err := r.Front.handOver(r.Gateway, ids); return err }); err != nil {
+			return fmt.Errorf("%s: the post: %w", day.Format(time.DateOnly), err)
+		}
+		if err := r.settle(ctx, day.Add(23*time.Hour)); err != nil {
+			return err
+		}
+		var facts int
+		if err := again(ctx, func() (err error) { facts, err = r.nursingHomes(ids); return }); err != nil {
+			return fmt.Errorf("%s: the clerk: %w", day.Format(time.DateOnly), err)
+		}
+		answered, err := r.World.Office(ctx)
+		if err != nil {
+			return fmt.Errorf("%s: the office: %w", day.Format(time.DateOnly), err)
+		}
+		var other int
+		if err := again(ctx, func() (err error) { other, err = r.desk(ids); return }); err != nil {
+			return fmt.Errorf("%s: the desk: %w", day.Format(time.DateOnly), err)
+		}
+		open, closed := 0, 0
+		for _, a := range ids {
+			s, err := r.World.Stages(ctx, a)
+			if err != nil {
+				return err
+			}
+			for k, c := range s {
+				if k == "closed" {
+					closed += c
+				} else {
+					open += c
+				}
+			}
+		}
+		if n%30 == 0 {
+			died := []string{}
+			for _, k := range []string{"app", "gateway", "coverage"} {
+				died = append(died, fmt.Sprintf("%s %d", k, r.Parts[k].Died.Load()))
+			}
+			r.Say("%s  %6d open  %6d closed  crashes: %s  %s", day.Format(time.DateOnly), open, closed, strings.Join(died, ", "), time.Since(began).Round(time.Second))
+		}
+		if open == 0 && answered+facts+other == 0 && !r.World.Busy() && !r.Bank.waiting(r.World) {
+			if quiet++; quiet > 14 {
+				return nil
+			}
+		} else {
+			quiet = 0
+		}
+	}
+}
+
+// Close ends everything this run started. The database stays readable until then.
+func (r *Run) Close() {
+	for _, p := range r.Parts {
+		p.halt()
+	}
+	for _, s := range r.serve {
+		s.Close()
+	}
+	if r.World != nil {
+		r.World.Close()
+	}
+	if r.DB != nil {
+		say("database", r.DB.Stop())
+	}
+}
+
+// ---- the bank ----
+
+// bankBook remembers what the bank has already put in a file.
+type bankBook struct {
+	sent  int              // how many of the world's movements
+	total map[string]int64 // by deposit, what our files add up to
+	Files int              `json:"files"`
+	Lines int              `json:"lines"`
+	Extra int              `json:"lines_that_are_not_from_payers"`
+}
+
+func (b *bankBook) waiting(w *world.World) bool { return b.sent < len(w.Deposits) }
+
+// bankDay writes one previous-day file for each agency, as a bank does, and
+// gives it to the gateway. A correction is a line of its own for the difference.
+func (r *Run) bankDay(day time.Time) error {
+	b := &r.Bank
+	if b.total == nil {
+		b.total = map[string]int64{}
+	}
+	list := r.World.Deposits[b.sent:]
+	date := day.Format(time.DateOnly)
+	d := rand.New(rand.NewPCG(r.Seed, uint64(day.Unix())))
+	totals := map[string]int64{}
+	for i, a := range r.World.Set.Agencies {
+		rows := []gp.Entry{}
+		for _, x := range list {
+			if x.AgencyID != a.AgencyID {
+				continue
+			}
+			had, ok := totals[x.DepositID]
+			if !ok {
+				had = b.total[x.DepositID]
+			}
+			diff := x.AmountCents - had
+			totals[x.DepositID] = x.AmountCents
+			if diff == 0 {
+				continue
+			}
+			words := "HCCLAIMPMT SAMPLE PAYER"
+			kind := "142"
+			if diff < 0 {
+				words, kind = "REVERSAL", "455"
+			}
+			rows = append(rows, gp.Entry{Cents: diff, Type: kind, Trace: x.Trace, Words: words})
+		}
+		extra := 0
+		if d.IntN(3) == 0 {
+			rows, extra = append(rows, gp.Entry{Cents: int64(1000 + d.IntN(90000)), Type: "165", Words: "CARD PROCESSOR BATCH"}), extra+1
+		}
+		if d.IntN(14) == 0 {
+			rows, extra = append(rows, gp.Entry{Cents: -int64(100000 + d.IntN(900000)), Type: "455", Words: "PAYROLL"}), extra+1
+		}
+		if len(rows) == 0 {
+			continue
+		}
+		var out struct{ Status, Why string }
+		if err := send(r.Gateway+"/bank/files", fmt.Sprintf("%s-%s.bai", a.AgencyID, date), gp.BAI2(account(i), date, rows), &out); err != nil {
+			return err
+		}
+		if out.Status == "refused" {
+			return fmt.Errorf("the gateway refused %s's file: %s", a.AgencyID, out.Why)
+		}
+		if out.Status == "read" {
+			b.Files++
+			b.Lines += len(rows)
+			b.Extra += extra
+		}
+	}
+	for k, v := range totals {
+		b.total[k] = v
+	}
+	b.sent += len(list)
+	return nil
+}
+
+func send(at, name string, body []byte, out any) error {
+	req, err := http.NewRequest("POST", at, strings.NewReader(string(body)))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-File-Name", name)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("%d: %s", resp.StatusCode, raw)
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// desk is the billing company's own person, who looks at the gateway's page.
+func (r *Run) desk(agencies []string) (n int, err error) {
+	if n, err = r.Front.settleCoverage(r.Coverage, r.time().Format(time.DateOnly), r.Desk); err != nil {
+		return n, err
+	}
+	for _, a := range append([]string{""}, agencies...) {
+		var got struct {
+			Questions []struct {
+				ID      int64  `json:"question_id"`
+				Kind    string `json:"kind"`
+				Subject string `json:"subject"`
+				Text    string `json:"text"`
+			} `json:"questions"`
+		}
+		if err := get(r.Gateway+"/questions?agency_id="+a, &got); err != nil {
+			return n, err
+		}
+		for _, q := range got.Questions {
+			n++
+			if q.Kind == "letter" {
+				id := strings.TrimPrefix(q.Subject, "letter:")
+				if err := post(r.Gateway+"/letters/"+id+"/resolve", map[string]any{"agency_id": a, "by": world.Biller, "action": "send", "note": "Called them. This is the right address.", "mail": []string{"Second Address", "1 Right Street", "Houston, TX 77001"}}, nil); err != nil {
+					return n, err
+				}
+				r.Desk["letter sent to another address"]++
+				continue
+			}
+			if err := post(fmt.Sprintf("%s/questions/%d/close", r.Gateway, q.ID), map[string]any{"agency_id": a, "by": world.Biller, "note": "Looked at the bank's site."}, nil); err != nil {
+				return n, err
+			}
+			r.Desk["bank: "+q.Text]++
+		}
+	}
+	return n, nil
+}
+
+// nursingHomes answers the one question of app that only the real coverage part
+// brings up: was Medicare Part A paying for the stay? Medicare says so only
+// after the nursing home has sent its own bill, so the clerk calls the home.
+func (r *Run) nursingHomes(agencies []string) (n int, err error) {
+	for _, a := range agencies {
+		var got struct {
+			Work []struct {
+				ID   string `json:"work_id"`
+				Trip string `json:"trip_id"`
+				Code string `json:"code"`
+				Why  string `json:"why"`
+			} `json:"work"`
+		}
+		at := r.World.At.App + "/v1/agencies/" + a + "/work"
+		if err := r.asBiller(a, "GET", at+"?limit=500", nil, &got); err != nil {
+			return n, err
+		}
+		for _, w := range got.Work {
+			if w.Code != "missing_facts" || !strings.Contains(w.Why, "Part A") {
+				continue
+			}
+			paid := false
+			for _, t := range r.World.Trips {
+				paid = paid || t.TripID == w.Trip && t.SNF
+			}
+			if err := r.asBiller(a, "POST", at+"/"+url.PathEscape(w.ID), map[string]any{"action": "fix", "words": "Called the nursing home.", "fix": map[string]any{"snf_stay": map[string]any{"part_a_covered": paid}}}, nil); err != nil {
+				return n, fmt.Errorf("trip %s: %w", w.Trip, err)
+			}
+			n++
+			r.Desk["app: asked the nursing home about Part A"]++
+		}
+	}
+	return n, nil
+}
+
+func (r *Run) asBiller(agency, method, at string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = strings.NewReader(string(raw))
+	}
+	req, err := http.NewRequest(method, at, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+world.Key(agency, "biller"))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("%d: %s", resp.StatusCode, raw)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(raw, out)
+}
