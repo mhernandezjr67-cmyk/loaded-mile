@@ -9,7 +9,7 @@ All people, places, plans and numbers are made up. Nothing here connects to anyt
 
 ## Run it
 
-Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tesseract` and poppler (`pdftotext`, `pdftoppm`). A part whose tools are missing is marked `not_run` with the reason.
+Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tesseract` and poppler (`pdftotext`, `pdftoppm`). A part whose tools are missing is marked `not_run` with the reason. The full year needs about 8 GB of memory. Do not run two at once.
 
     cd world/feed
     go run . -out out                      # the whole year against every part, about 25 minutes
@@ -29,7 +29,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
 | `-every`, `-pay-every` | `7`, `2` | Days between rounds in the billing office, and rounds between runs of payments |
-| `-work`, `-keep` | memory, off | Scratch folder, and whether to leave it behind |
+| `-work`, `-keep` | `/dev/shm`, off | Scratch folder, and whether to leave it behind |
 | `-repo` | found | The loaded-mile folder |
 | `-explain` | | One trip number |
 
@@ -181,7 +181,7 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
 
 ```json
 {
-  "seed": 1, "trips": 100000, "agencies": 6, "year": 2026, "until": "2027-06-30", "commit": "d3f323d",
+  "seed": 1, "trips": 100000, "agencies": 6, "year": 2026, "until": "2027-06-30", "commit": "4e7d521",
   "world_sha256": "…", "files_sha256": "…", "result_sha256": "…",
   "files": {"837": 4183, "835": 4177, "replies": 19853},
   "parts": {
