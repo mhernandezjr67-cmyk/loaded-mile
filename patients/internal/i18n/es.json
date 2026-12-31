@@ -20,6 +20,8 @@
  "bill.for": "Paciente: %s",
  "bill.number": "Número de viaje: %s",
  "bill.owe": "Usted debe",
+ "bill.anyins": "¿Tenía seguro ese día?",
+ "bill.anyins.how": "No sabemos de ninguno. Si tenía seguro, incluso Medicaid, díganos antes de pagar. Ponemos esta factura en pausa y les enviamos el reclamo.",
  "bill.due": "Pague o elija una opción antes del %s.",
  "bill.nodue": "Su primera carta está en camino.",
  "bill.zero": "No debe nada en esta factura.",

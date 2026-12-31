@@ -128,6 +128,7 @@ When a fact is missing, the rules take the reading that protects the patient, or
 Other rules the program follows:
 
 - Financial help is decided person by person and never as a routine: [OIG Advisory Opinion 12-16](https://www.oig.hhs.gov/documents/advisory-opinions/652/AO-12-16.pdf). The suggested discount uses the [2026 federal poverty guidelines](https://aspe.hhs.gov/topics/poverty-economic-mobility/poverty-guidelines); update `povertyFirstCents` in `internal/rules/rules.go` each January.
+- While no insurance is on file, the letter and the website ask about it before they ask for money.
 - Disputes stop billing: [Texas Finance Code 392.202](https://statutes.capitol.texas.gov/docs/FI/htm/FI.392.htm). That law is for outside debt collectors; we hold our own bills to it.
 - Money collected in error goes back quickly: [42 CFR 489.41](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-G/part-489/subpart-D/section-489.41). That rule is for Medicare providers with an agreement; we use it for everyone.
 - Texts stop on request and go out only from 9 a.m. to 8 p.m. local time: [FCC rule, 47 CFR 64.1200](https://www.federalregister.gov/documents/2026/10/26/2026-21821/enhancing-the-ability-of-consumers-to-control-the-robocalls).

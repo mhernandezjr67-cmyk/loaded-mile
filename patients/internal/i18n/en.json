@@ -20,6 +20,8 @@
  "bill.for": "Patient: %s",
  "bill.number": "Trip number: %s",
  "bill.owe": "You owe",
+ "bill.anyins": "Did you have insurance that day?",
+ "bill.anyins.how": "We do not know of any. If you had insurance, even Medicaid, tell us before you pay. We hold this bill and send them the claim.",
  "bill.due": "Please pay or choose an option by %s.",
  "bill.nodue": "Your first letter is on its way.",
  "bill.zero": "You owe nothing on this bill.",

@@ -18,6 +18,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"loadedmile/patients/internal/rules"
 )
 
 //go:embed schema.sql
@@ -289,6 +291,12 @@ type Account struct {
 	Pauses  []Pause
 	Plan    *Plan
 	Code    string // printed on the statement
+}
+
+// AskInsurance is true while we know of no insurance at all. The bill then asks
+// about it before it asks for money.
+func (a *Account) AskInsurance() bool {
+	return a.Source.Coverage.Type == rules.CovNone && a.BillTo != "estate" && a.Status != "collections"
 }
 
 func (a *Account) Paused() bool { return len(a.Pauses) > 0 }

@@ -9,7 +9,7 @@ h1{font-size:20pt;line-height:1.2;margin:1.5rem 0 .5rem}h2{font-size:14pt;margin
 .owe b{display:block;font-size:20pt;line-height:1.2}
 table{width:100%;border-collapse:collapse}td,th{padding:.35rem 0;border-bottom:1px solid #dddfe0;text-align:left;font-weight:400;vertical-align:top}
 td:last-child{text-align:right;white-space:nowrap;padding-left:1rem}tr.sum th,tr.sum td{font-weight:700;border:0}
-li{margin:.3rem 0}.final{border-left:4px solid #b93a08;padding-left:1rem}.code{font-size:16pt;font-weight:700;letter-spacing:.06em}
+li{margin:.3rem 0}.ask{background:#e8effa;border-radius:8px;padding:.75rem 1rem}.final{border-left:4px solid #b93a08;padding-left:1rem}.code{font-size:16pt;font-weight:700;letter-spacing:.06em}
 @media print{body{padding:0}@page{margin:.75in}}
 </style></head><body>
 <header><strong>{{.Agency.Name}}</strong><br>{{range lines .Agency.Address}}{{.}}<br>{{end}}{{.Agency.Phone}}</header>
@@ -18,6 +18,7 @@ li{margin:.3rem 0}.final{border-left:4px solid #b93a08;padding-left:1rem}.code{f
 <h1>{{t .L (printf "letter.subject.%s" .Page)}}</h1>
 {{if eq .Page "statement"}}
 {{if .Final}}<p class="final">{{t .L "letter.final"}}</p>{{end}}
+{{if .A.AskInsurance}}<p class="ask"><b>{{t .L "bill.anyins"}}</b><br>{{t .L "bill.anyins.how"}}</p>{{end}}
 <div class="owe"><div>{{t .L "bill.owe"}}<b>{{money .A.Balance}}</b></div><div>{{t .L "letter.due"}}<b>{{day .L .A.DueOn}}</b></div></div>
 {{if eq .A.BillTo "estate"}}<p>{{t .L "letter.estate_note"}}</p>{{end}}
 <h2>{{t .L "bill.how"}}</h2>

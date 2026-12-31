@@ -211,3 +211,36 @@ func TestMoreThan500Waiting(t *testing.T) {
 		t.Errorf("%+v %v", k, err)
 	}
 }
+
+// A bill with no insurance on file asks about it before the amount.
+func TestAskAboutInsuranceFirst(t *testing.T) {
+	w := setup(t)
+	letter := func(trip string) string {
+		t.Helper()
+		v, err := w.View(w.ctx, w.agency, trip)
+		w.ok(err)
+		if len(v.Letters) == 0 {
+			t.Fatalf("%s got no letter: %+v", trip, v.A)
+		}
+		body, err := w.Letter(w.ctx, w.agency, trip, v.Letters[0].ID)
+		w.ok(err)
+		return body
+	}
+	w.take("NONE", func(b *Balance) {
+		c, m := &b.Coverage, &b.Amounts
+		c.Type, c.ClaimStatus = "none", "none"
+		m.PatientResponsibility = m.Charge
+		m.InsurancePaid, m.Adjustment, m.Deductible, m.Coinsurance, m.Copay = 0, 0, 0, 0, 0
+		b.Patient.Language = "es"
+	})
+	w.take("PLAN", nil)
+	w.work()
+	none := letter("NONE")
+	ask, owe := strings.Index(none, "¿Tenía seguro ese día?"), strings.Index(none, `class="owe"`)
+	if ask < 0 || owe < 0 || ask > owe {
+		t.Errorf("asked at %d, the amount is at %d", ask, owe)
+	}
+	if strings.Contains(letter("PLAN"), `class="ask"`) {
+		t.Error("asked somebody whose plan has paid")
+	}
+}

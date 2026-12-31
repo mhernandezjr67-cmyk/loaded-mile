@@ -8,6 +8,7 @@
 {{end}}
 {{if gt $a.Balance 0}}
 {{if not $a.Paused}}
+{{if $a.AskInsurance}}<section class="hold"><h2>{{t .L "bill.anyins"}}</h2><p>{{t .L "bill.anyins.how"}}</p><a class="button second" href="/bill/insurance">{{t .L "do.insurance"}}</a></section>{{end}}
 <section class="owe"><p>{{t .L "bill.owe"}}</p><p class="big">{{money $a.Balance}}</p>
 {{if $a.Plan}}{{with $a.Plan.Next}}<p>{{t $l "plan.next" (money .Left) (day $l .DueOn)}}</p>{{end}}
 {{else if eq $a.Status "collections"}}<p>{{t .L "bill.collections"}}</p>
