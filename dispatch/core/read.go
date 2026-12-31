@@ -209,6 +209,34 @@ func (s *Service) SetAutopilot(ctx context.Context, agencyID, dispatcher string,
 	})
 }
 
+// ShiftSeen is a shift of any time, also a past one, without the people on it.
+type ShiftSeen struct {
+	ShiftID     string    `json:"shift_id" db:"shift_id"`
+	VehicleID   string    `json:"vehicle_id" db:"vehicle_id"`
+	VehicleName string    `json:"vehicle_name" db:"vehicle_name"`
+	Vehicle     string    `json:"vehicle_level" db:"vehicle_level"`
+	Date        string    `json:"service_date" db:"service_date"`
+	Start       time.Time `json:"start_at" db:"start_at"`
+	End         time.Time `json:"end_at" db:"end_at"`
+	Status      string    `json:"status" db:"status"`
+	DropReason  string    `json:"drop_reason" db:"drop_reason"`
+	HeldFor     string    `json:"held_for" db:"held_for"`
+}
+
+// Shifts lists the shifts that began in a range of dates, for planning.
+func (s *Service) Shifts(ctx context.Context, agencyID, from, to string) (list []ShiftSeen, err error) {
+	err = s.run(ctx, agencyID, false, func(o *op) error {
+		if from > to || from == "" {
+			return bad("bad_range", "Give a from date and a to date, YYYY-MM-DD.")
+		}
+		list, err = collect[ShiftSeen](o, `SELECT s.shift_id, s.vehicle_id, v.name AS vehicle_name, v.level AS vehicle_level, s.service_date::text AS service_date,
+			s.start_at, s.end_at, s.status, s.drop_reason, s.held_for FROM shifts s JOIN vehicles v USING (agency_id, vehicle_id)
+			WHERE s.agency_id=$1 AND s.service_date BETWEEN $2::date AND $3::date ORDER BY s.start_at, s.shift_id`, o.AgencyID, from, to)
+		return err
+	})
+	return
+}
+
 type BillingFeed struct {
 	AgencyID string         `json:"agency_id"`
 	From     string         `json:"from"`

@@ -374,6 +374,25 @@ func TestFindingAPatient(t *testing.T) {
 	}
 }
 
+func TestPastShifts(t *testing.T) {
+	w := setup(t, "2027-03-01 06:00")
+	w.shift("V1", 12, "E1", "E2")
+	w.sql(`INSERT INTO shifts (shift_id,agency_id,vehicle_id,service_date,start_at,end_at,status,drop_reason) VALUES ('OLD','AGY-T','V1','2027-01-05','2027-01-05 13:00Z','2027-01-06 01:00Z','dropped','Crew sick')`)
+	list, err := w.Shifts(w.ctx, ag, "2027-01-05", "2027-03-01")
+	w.ok(err)
+	if len(list) != 2 || list[0].ShiftID != "OLD" || list[0].Status != "dropped" || list[0].DropReason != "Crew sick" || list[0].Vehicle == "" || list[1].Status != "ready" || list[1].End.Sub(list[1].Start) != 12*time.Hour {
+		t.Errorf("%+v", list)
+	}
+	if list, err = w.Shifts(w.ctx, ag, "2027-01-06", "2027-02-28"); err != nil || list == nil || len(list) != 0 {
+		t.Error(list, err)
+	}
+	if list, err = w.Shifts(w.ctx, "AGY-OTHER", "2027-01-01", "2027-03-01"); err != nil || len(list) != 0 {
+		t.Error(list, err)
+	}
+	_, err = w.Shifts(w.ctx, ag, "2027-03-02", "2027-03-01")
+	w.refuse(err, "bad_range")
+}
+
 func TestPaperwork(t *testing.T) {
 	w := setup(t, "2027-03-01 06:00")
 	w.shift("V1", 12, "E1", "E2")
