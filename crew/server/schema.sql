@@ -63,3 +63,7 @@ CREATE TABLE IF NOT EXISTS crew.items (
 -- Texts and push messages that would have gone out. Nothing here is ever sent.
 CREATE TABLE IF NOT EXISTS crew.outbox (
   outbox_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agency_id text NOT NULL, to_staff text NOT NULL, at timestamptz NOT NULL, text text NOT NULL);
+-- Who was shown a patient's details, and when the shared sign-in part was told.
+CREATE TABLE IF NOT EXISTS crew.looks (
+  agency_id text NOT NULL, staff_id text NOT NULL, trip_id text NOT NULL, day date NOT NULL, at timestamptz NOT NULL, told_at timestamptz, PRIMARY KEY (agency_id, staff_id, trip_id, day));
+CREATE INDEX IF NOT EXISTS looks_new ON crew.looks (at) WHERE told_at IS NULL;

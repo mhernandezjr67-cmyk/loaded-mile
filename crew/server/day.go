@@ -263,6 +263,9 @@ func (s *Server) Day(ctx context.Context, p *Person) (*Day, error) {
 			return nil, err
 		}
 	}
+	if err := s.saw(ctx, p, d.Trips); err != nil {
+		return nil, err
+	}
 	if d.Messages, err = s.messages(ctx, p.AgencyID, p.StaffID); err != nil {
 		return nil, err
 	}

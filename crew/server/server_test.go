@@ -581,3 +581,51 @@ func TestTimesHoursAndPrivacy(t *testing.T) {
 	r.want("the crew's own times", v["steps"].([]any)[4].(map[string]any)["at"], "2027-03-01T09:40:00-06:00")
 	r.want("no text names a patient or a place", r.count(`crew.outbox WHERE text ~ 'Finley|Samplin|Residence|Kidney'`), 0)
 }
+
+func TestTheSharedSignIn(t *testing.T) {
+	r := start(t)
+	var mu sync.Mutex
+	yes, down := map[string]bool{"C1-A": true, "D-A": true}, false
+	var seen []string
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if down || q.Header.Get("Authorization") != "Bearer k" {
+			w.WriteHeader(503)
+			return
+		}
+		var in struct {
+			UserID  string   `json:"user_id"`
+			TripIDs []string `json:"trip_ids"`
+		}
+		json.NewDecoder(q.Body).Decode(&in)
+		if q.URL.Path == "/v1/seen" {
+			seen = append(seen, in.UserID+" "+in.TripIDs[0])
+			w.Write([]byte(`{"written":true}`))
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"allowed": yes[in.UserID], "emergency": ""})
+	}))
+	defer web.Close()
+	r.s.Access = &Access{URL: web.URL, Key: "k", HTTP: http.DefaultClient}
+	set := func(f func()) { mu.Lock(); f(); mu.Unlock() }
+	code, _ := r.call("POST", "/api/v1/sign-in", "", map[string]string{"staff_id": "C2-A", "pin": SamplePIN})
+	r.want("someone access does not know", code, 403)
+	a := r.signIn("C1-A")
+	r.sync(a)
+	r.tick()
+	r.want("access hears who saw which trip, once", strings.Join(seen, "; "), "C1-A T1; C1-A T2")
+	r.sync(a)
+	r.tick()
+	r.want("still once", len(seen), 2)
+	set(func() { down = true })
+	r.pass(2 * time.Minute)
+	got, _ := r.sync(a, r.press("T1", "enroute"))
+	r.want("a crew keeps working while access is down", got, "taken")
+	code, _ = r.call("POST", "/api/v1/sign-in", "", map[string]string{"staff_id": "C3-A", "pin": SamplePIN})
+	r.want("nobody new gets in while it is down", code, 503)
+	set(func() { down = false; yes["C1-A"] = false })
+	r.pass(2 * time.Minute)
+	code, _ = r.call("POST", "/api/v1/sync", a, map[string]any{})
+	r.want("removed there, out here within a minute", code, 401)
+}

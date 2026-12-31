@@ -44,6 +44,7 @@ func run() error {
 	cert := flag.String("tls-cert", "", "HTTPS certificate; phones need HTTPS for location, camera and working with no signal")
 	key := flag.String("tls-key", "", "HTTPS private key")
 	sample := flag.Bool("sample", false, "made-up people only: everyone's PIN is "+server.SamplePIN)
+	access := flag.String("access", "", "address of the shared sign-in part; its key goes in LM_ACCESS_KEY")
 	flag.Parse()
 	url := os.Getenv("DATABASE_URL")
 	if url == "" {
@@ -61,6 +62,13 @@ func run() error {
 		return err
 	}
 	s.ChartURL, s.Sample = strings.TrimRight(*charting, "/"), *sample
+	if *access != "" {
+		key := os.Getenv("LM_ACCESS_KEY")
+		if key == "" {
+			return errors.New("-access needs LM_ACCESS_KEY, made with: access service-key crew")
+		}
+		s.Access = &server.Access{URL: strings.TrimRight(*access, "/"), Key: key, HTTP: &http.Client{}}
+	}
 	if flag.Arg(0) == "setpin" {
 		if err := s.Refresh(ctx); err != nil {
 			return err

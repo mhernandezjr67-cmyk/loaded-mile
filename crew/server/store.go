@@ -35,12 +35,15 @@ type Server struct {
 	ChartURL string // the charting part, for opening a trip's chart
 	Sample   bool   // made-up people: everyone's PIN is SamplePIN
 	Kick     chan struct{}
+	Access   *Access // the shared sign-in part, if there is one
 
 	mu    sync.Mutex
 	view  map[string]*view // agency_id -> what dispatch last said
 	tries map[string][]time.Time
 	files map[string]asset
 	tick  sync.Mutex
+
+	allowed map[string]allowed
 }
 
 const SamplePIN = "246810"
@@ -65,7 +68,7 @@ func New(ctx context.Context, db *pgxpool.Pool, d *Dispatch) (*Server, error) {
 	if d.HTTP == nil {
 		d.HTTP = &http.Client{}
 	}
-	s := &Server{DB: db, Dispatch: d, Now: time.Now, view: map[string]*view{}, tries: map[string][]time.Time{}, Kick: make(chan struct{}, 1)}
+	s := &Server{DB: db, Dispatch: d, Now: time.Now, view: map[string]*view{}, tries: map[string][]time.Time{}, allowed: map[string]allowed{}, Kick: make(chan struct{}, 1)}
 	rows, err := db.Query(ctx, `SELECT agency_id, what, body, at FROM crew.seen`)
 	if err != nil {
 		return nil, err
@@ -213,7 +216,7 @@ func (s *Server) Tick(ctx context.Context) error {
 		}
 		errs = append(errs, s.watch(ctx, id))
 	}
-	return errors.Join(append(errs, fresh)...)
+	return errors.Join(append(errs, fresh, s.tellAccess(ctx))...)
 }
 
 func (s *Server) agencies() []string {
@@ -339,6 +342,11 @@ func (s *Server) signIn(ctx context.Context, staff, pin, phone string) (string, 
 	if !ok || p == nil {
 		return "", nil, nil
 	}
+	if ok, err := s.may(ctx, p); err != nil {
+		return "", nil, problem{503, "sign_in_away", "The sign-in service does not answer. Try again in a minute."}
+	} else if !ok {
+		return "", nil, problem{403, "not_allowed", "You no longer have access. Ask your manager."}
+	}
 	raw := make([]byte, 32)
 	rand.Read(raw)
 	token := base64.RawURLEncoding.EncodeToString(raw)
@@ -354,7 +362,14 @@ func (s *Server) session(ctx context.Context, token string) (*Person, error) {
 	} else if err != nil {
 		return nil, err
 	}
-	return s.person(agency, staff), nil
+	p := s.person(agency, staff)
+	if p == nil {
+		return nil, nil
+	}
+	if ok, err := s.may(ctx, p); err != nil || !ok {
+		return nil, err
+	}
+	return p, nil
 }
 
 // item puts something in front of a dispatcher, once.
