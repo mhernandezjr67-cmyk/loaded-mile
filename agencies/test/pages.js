@@ -15,7 +15,7 @@ const [site, shots] = process.argv.slice(2);
       const u = todo.shift(), kind = new URL(u).pathname.replace(/^\/a\/\w+/, '/a').replace(/\/(cases|liens|trips)\/[^/]+/, '/$1/one') + new URL(u).search.replace(/done=\w+/, '');
       if (seen.has(u) || (kinds[kind] = (kinds[kind] || 0) + 1) > (kind.includes('/one') ? 12 : 2)) continue;
       seen.add(u);
-      for (const [name, width] of [['desk', 1280], ['phone', 380]]) {
+      for (const [name, width] of [['desk', 1280], ['phone', 320]]) {
         await p.setViewportSize({ width, height: 850 });
         const r = await p.goto(u); pages++;
         if (r.status() !== 200) bad.push(`${who} ${u}: status ${r.status()}`);

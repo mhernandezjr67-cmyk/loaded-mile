@@ -24,7 +24,7 @@ const code = s => {
       const u = todo.shift(), kind = new URL(u).pathname.replace(/^\/a\/\w+/, '/a').replace(/\/(trips|papers|statements|invoices)\/[^/]+$/, '/$1/one') + (u.includes('?') ? '?' : '');
       if (seen.has(u) || (kinds[kind] = (kinds[kind] || 0) + 1) > 2) continue;
       seen.add(u);
-      for (const [name, width] of [['desk', 1280], ['phone', 380]]) {
+      for (const [name, width] of [['desk', 1280], ['phone', 320]]) {
         await p.setViewportSize({ width, height: 850 });
         const r = await p.goto(u); pages++;
         if (r.status() !== 200) bad.push(`${l.role} ${u}: status ${r.status()}`);
