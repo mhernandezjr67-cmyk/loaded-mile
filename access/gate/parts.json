@@ -804,5 +804,45 @@
       "/v1/": "The other parts call these on this computer, with a key.",
       "POST /person": "Only for trying it alone. The sign-in says who it is."
     }
+  },
+  "estates": {
+    "place": 33, "group": "Money", "name": "Deaths and bankruptcies", "text": "Money owed by patients who died or went bankrupt: claims, last days, and whom nobody may ask.", "opens": "bills.look",
+    "knows": "/v1/me",
+    "waits": [{"get": "/v1/agencies/{agency_id}", "count": ["total"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "GET /v1/agencies/{agency_id}", "act": "look", "need": "bills.look", "say": "Deaths and bankruptcies to do"},
+      {"on": "GET /v1/agencies/{agency_id}/matters", "act": "look", "need": "bills.look", "say": "List of deaths and bankruptcies"},
+      {"on": "GET /v1/agencies/{agency_id}/matters/{matter_id}", "act": "look", "need": "bills.look", "say": "Opened a death or a bankruptcy"},
+      {"on": "GET /v1/agencies/{agency_id}/patients/{patient_id}", "act": "look", "need": "bills.look", "say": "Asked what may be done about a patient's debts"},
+      {"on": "GET /v1/agencies/{agency_id}/news", "act": "look", "need": "bills.look", "say": "Read what changed for debts"},
+      {"on": "PUT /v1/agencies/{agency_id}/settings", "act": "change", "need": "bills.work", "say": "Changed the agency's name on claims"},
+      {"on": "POST /v1/agencies/{agency_id}/matters", "act": "change", "need": "bills.work", "say": "Wrote down a death or a bankruptcy"},
+      {"on": "PUT /v1/agencies/{agency_id}/matters/{matter_id}", "act": "change", "need": "bills.work", "say": "Changed what is known of a death or a bankruptcy"},
+      {"on": "POST /v1/agencies/{agency_id}/matters/{matter_id}/events", "act": "change", "need": "bills.work", "say": "Wrote down a claim, an answer or money"},
+      {"on": "POST /v1/agencies/{agency_id}/matters/{matter_id}/events/{event_id}/back", "act": "change", "need": "bills.work", "say": "Took back an entry"},
+      {"on": "PUT /v1/agencies/{agency_id}/patients/{patient_id}/debts", "act": "change", "need": "bills.work", "say": "Changed what a patient owes"}
+    ]
+  },
+  "veterans": {
+    "place": 34, "group": "Money", "name": "Veterans and VA", "text": "Trips VA may pay for: the 72 hours, each last day, and when a veteran may not be billed.", "opens": "bills.look",
+    "knows": "/v1/me",
+    "waits": [{"get": "/v1/agencies/{agency_id}", "count": ["total"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "GET /v1/agencies/{agency_id}", "act": "look", "need": "bills.look", "say": "Veterans' trips to do"},
+      {"on": "GET /v1/agencies/{agency_id}/trips", "act": "look", "need": "bills.look", "say": "List of veterans' trips"},
+      {"on": "GET /v1/agencies/{agency_id}/trips/{trip_id}", "act": "look", "need": "bills.look", "say": "Opened a veteran's trip"},
+      {"on": "GET /v1/agencies/{agency_id}/news", "act": "look", "need": "bills.look", "say": "Read what changed for veterans' trips"},
+      {"on": "POST /v1/agencies/{agency_id}/trips", "act": "change", "need": "bills.work", "say": "Sent trips to the veterans part"},
+      {"on": "PUT /v1/agencies/{agency_id}/trips/{trip_id}/stay", "act": "change", "need": "bills.work", "say": "Changed what is known of a hospital stay"},
+      {"on": "POST /v1/agencies/{agency_id}/trips/{trip_id}/events", "act": "change", "need": "bills.work", "say": "Wrote down what happened with VA"},
+      {"on": "POST /v1/agencies/{agency_id}/trips/{trip_id}/events/{event_id}/back", "act": "change", "need": "bills.work", "say": "Took back an entry about VA"},
+      {"on": "PUT /v1/agencies/{agency_id}/patients/{patient_id}", "act": "change", "need": "bills.work", "say": "Changed what is known of a veteran"}
+    ]
   }
 }
