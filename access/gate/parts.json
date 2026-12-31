@@ -1343,5 +1343,35 @@
       {"on": "POST /v1/roles/{role}", "act": "change", "need": "people.manage", "agency": "all", "say": "Wrote down whom we ask"},
       {"on": "POST /v1/again", "act": "change", "need": "people.manage", "agency": "all", "say": "Read the descriptions of all parts again"}
     ]
+  },
+  "hiring": {
+    "place": 53, "group": "Agencies", "name": "Hiring", "text": "From an application to the first shift alone, and the last day.", "opens": "people.manage",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/due", "count": ["due[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "people.manage", "agency": "pass", "say": "Agencies in hiring"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to hiring"},
+      {"on": "GET /api/agencies/{agency_id}/people", "act": "look", "need": "people.manage", "say": "People on the way"},
+      {"on": "GET /api/agencies/{agency_id}/due", "act": "look", "need": "people.manage", "say": "What is due in hiring"},
+      {"on": "POST /api/agencies/{agency_id}/people", "act": "change", "need": "people.manage", "say": "Added a person to hiring"},
+      {"on": "GET /api/agencies/{agency_id}/people/{id}", "act": "look", "need": "people.manage", "say": "Opened a person's page in hiring"},
+      {"on": "PUT /api/agencies/{agency_id}/people/{id}", "act": "change", "need": "people.manage", "say": "Changed a person's page in hiring"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/notes", "act": "change", "need": "people.manage", "say": "Wrote a note about a person"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/erase", "act": "change", "need": "people.manage", "say": "Erased a person's page"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/files", "act": "change", "need": "people.manage", "say": "Added a scan about a person"},
+      {"on": "GET /api/agencies/{agency_id}/files/{id}", "act": "look", "need": "people.manage", "say": "Opened a scan about a person"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/steps/{step}", "act": "change", "need": "people.manage", "say": "Marked a step in hiring"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/steps/{step}/undo", "act": "change", "need": "people.manage", "say": "Took a mark back in hiring"},
+      {"on": "POST /api/agencies/{agency_id}/openings", "act": "change", "need": "people.manage", "say": "Changed an opening"},
+      {"on": "GET /api/agencies/{agency_id}/numbers", "act": "look", "need": "people.manage", "say": "Numbers of hiring"},
+      {"on": "GET /api/agencies/{agency_id}/settings", "act": "look", "need": "people.manage", "say": "Setup of hiring"},
+      {"on": "PUT /api/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the setup of hiring"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of hiring"}
+    ]
   }
 }
