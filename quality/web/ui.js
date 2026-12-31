@@ -27,15 +27,29 @@ function children(old, next) {
   while (at) { const x = at.nextSibling; at.remove(); at = x; }
 }
 
+// What a person typed or chose is theirs. A box takes a value from the page only when the
+// page's own value for it has changed.
 function patch(o, n) {
   if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
-  const busy = o === document.activeElement;
-  for (const a of [...o.attributes]) if (!n.hasAttribute(a.name) && !(a.name === "open" && o.nodeName === "DETAILS")) o.removeAttribute(a.name);
+  const busy = o === document.activeElement, tag = o.nodeName, was = own(o), mine = o.value;
+  for (const a of [...o.attributes]) if (!n.hasAttribute(a.name) && !(a.name === "open" && tag === "DETAILS")) o.removeAttribute(a.name);
   for (const a of n.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
-  if (o.nodeName === "INPUT") { if (!busy && n.hasAttribute("value") && o.value !== n.value) o.value = n.value; return; } // a box with no stored value belongs to the person typing
-  if (o.nodeName === "TEXTAREA") { if (!busy && n.value && o.value !== n.value) { o.textContent = n.textContent; o.value = n.value; } return; }
+  const now = own(n), changed = was !== now;
+  if (tag === "INPUT") {
+    if (o.type === "checkbox" || o.type === "radio") { if (changed) o.checked = n.hasAttribute("checked"); } else if (changed && !busy && now !== null) o.value = now;
+    return;
+  }
+  if (tag === "TEXTAREA") { if (changed) { o.textContent = n.textContent; if (!busy) o.value = n.value; } return; }
   children(o, n);
-  if (o.nodeName === "SELECT" && !busy) o.value = n.value;
+  if (tag === "SELECT") { o.value = changed && !busy ? n.value : mine; if (o.selectedIndex < 0) o.value = n.value; }
+}
+
+// own is what the page itself says a box holds, whatever a person did to it since.
+function own(e) {
+  if (e.nodeName === "INPUT") return e.type === "checkbox" || e.type === "radio" ? e.hasAttribute("checked") : e.getAttribute("value");
+  if (e.nodeName === "TEXTAREA") return e.textContent;
+  if (e.nodeName === "SELECT") return [...e.options].find((x) => x.hasAttribute("selected"))?.value ?? e.options[0]?.value;
+  return undefined;
 }
 
 export function toast(text, action, run) {
