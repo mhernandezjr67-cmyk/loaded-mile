@@ -10,7 +10,7 @@ Only services run by a government with its own employees can file. A private com
 
 ## Run it
 
-Needs Go 1.26 or newer and nothing else. From this folder:
+Needs Go 1.26 or newer and nothing else. Only `pull` needs PostgreSQL. From this folder:
 
     go run ./cmd/supplement sample  -out book.json              # a made-up city, with mistakes planted
     go run ./cmd/supplement report  -in book.json -out out      # report.md, report.json, charity_detail.csv
@@ -92,6 +92,26 @@ Everything here is made up, so these numbers say nothing about real reports.
 - **Money:** free care, payments and total billed match a hidden answer key to the cent in all 12. One full result and four depreciation cases are worked out by hand in the tests.
 - **The detail sheet** adds up to the report to the cent.
 
+## With the joined program
+
+`pull` fills the trips from the books that `app` and `patients` keep. It only reads, and all of it from one moment.
+
+    cd pull
+    DATABASE_URL=postgres://… go run . -agency BAY -year 2026 -setup /path/to/app/data/setup.json -agency-file agency.json -out ../book.json
+
+`agency.json` holds what those books cannot know: whether the agency is eligible, its policies, staff, property, costs and the direct care share. `pull/agency.example.json` shows the form, which is the input below without trips.
+
+- **Free care** is a write-off a named person approved after the patient asked for financial help. Other write-offs do not count, and collections count as bad debt.
+- **Help for insured patients is brought over and then left out,** because it is not uninsured care.
+- **The day of a write-off** is the day in the agency's own time zone.
+- **A trip without a charge yet is not in it.** It says how many there are.
+- **A kind of money it does not know stops it** and is named.
+- The books do not tell Medicaid managed care from fee for service, and do not say which policy was used. All Medicaid goes on one line, and the policy in force on the trip day is taken.
+
+Checked on 1,456 billed trips of three agencies that went through the real joined program: billed, received and forgiven amounts matched separate SQL to the cent. The program had to be started with a one-word fix that `app` still needed that night (`together/FOUND.md` 13).
+
+Its tests need PostgreSQL: `TEST_DATABASE_URL=postgres://owner@localhost/supplement_test go test ./...` in `pull`. They drop the schemas `app` and `patients` there, so the name must end in `test`.
+
 ## Input
 
 One JSON object. `examples/input.json` is a small one: 60 trips against a whole city's costs, so its report rightly refuses the ratio. Money is whole cents. Dates are `YYYY-MM-DD`. Shares and rates are in hundredths of a percent, so 10000 is all of it. A share that is not known is `null`, never a guess.
@@ -159,4 +179,4 @@ Read on 2026-12-30. The keys are the ones in `source`. Check them again before r
 - Fire service staff are never counted in full without an answer.
 - The federal share has no default. A wrong one would make every estimate wrong.
 - Extra payments based on commercial rates (step 5B of the state's form) are not covered.
-- Nothing connects this to the other parts yet. The trips, payments and coverage checks it needs are kept by `app`, `patients` and `coverage`. None of them records a charity care approval in this form.
+- Every number in the detail sheet comes from the input. Nothing is looked up outside.
