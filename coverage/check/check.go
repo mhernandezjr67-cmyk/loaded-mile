@@ -398,7 +398,8 @@ func (r *run) hear(k ask, res *Asked, a *x12.Answer, byNumber bool) {
 	fill(&c.BirthDate, r.q.BirthDate)
 	fill(&c.Sex, r.q.Sex)
 	if a.Patient != nil {
-		c.Insured = &Insured{a.Member.LastName, a.Member.FirstName, a.Member.MemberID}
+		m := a.Member
+		c.Insured = &Insured{m.LastName, m.FirstName, m.MemberID, m.BirthDate, m.Sex, a.Patient.Relation, Address{m.Street, m.City, m.State, m.Zip}}
 	}
 	if who.DeathDate != "" {
 		r.out.DeathDate = who.DeathDate

@@ -173,7 +173,7 @@ func TestClaimQuestionOnTheWire(t *testing.T) {
 	q.PayerClaimNumber, q.ServiceEnd = "ICN 9", ""
 	q.PayerClaimNumber = "ICN9"
 	r.status(q)
-	s := r.house.Asked[0]
+	s := r.house.Heard()[0]
 	for _, want := range []string{"~ST*276*0001*005010X212~BHT*0010*13*LM", "NM1*41*2*PRETEND BILLING*****46*PRETENDBILL~HL*3*2*19*1~", "~HL*4*3*22*0~DMG*D8*19500505*F~NM1*IL*1*STOCKARD*NELL****MI*MH5510~TRN*1*LM",
 		"~REF*1K*ICN9~REF*EJ*LM00001~AMT*T3*1299.6~DTP*472*D8*20261020~SE*17*0001~"} {
 		if !strings.Contains(s, want) {

@@ -37,7 +37,7 @@ func (r *rig) auth(q auth.Request) (int, auth.Result) {
 }
 
 func (r *rig) sent() (n int) {
-	for _, s := range r.house.Asked {
+	for _, s := range r.house.Heard() {
 		if strings.Contains(s, "*278*") {
 			n++
 		}
@@ -51,7 +51,7 @@ func TestApprovalOnTheWire(t *testing.T) {
 	if code != 200 || out.Status != "approved" || out.Number == "" || out.ValidFrom != "2027-01-04" || out.ValidTo != "2027-02-26" {
 		t.Fatalf("%d %+v", code, out)
 	}
-	s := r.house.Asked[0]
+	s := r.house.Heard()[0]
 	for _, want := range []string{"~ST*278*0001*005010X217~BHT*0007*13*LM", "~NM1*X3*2*MERIDIAN HEALTH PLAN*****PI*COM01~", "~HL*4*3*EV*1~TRN*1*LM", "~UM*HS*I*56*41:B~DTP*AAH*RD8*20270104-20270226~HI*ABK:N186*ABF:Z992~CRC*07*Y*09*04*12~",
 		"~CR1***X**DH*13***HOME TO EXAMPLE DIALYSIS AND BACK*CANNOT SIT UP BECAUSE OF A SACRAL WOUND~NM1*PW*2*HOME~N3*1 EXAMPLE STREET~N4*HOUSTON*TX*77001~NM1*FS*2*EXAMPLE DIALYSIS~",
 		"~HL*5*4*SS*0~SV1*HC:A0428:RJ**UN*24~HL*6*4*SS*0~SV1*HC:A0428:JR**UN*24~SE*"} {
@@ -66,7 +66,7 @@ func TestOnlyWhatTheRecordsSay(t *testing.T) {
 	q := rides("A1")
 	q.Stretcher, q.BedConfined = false, false
 	r.auth(q)
-	if !strings.Contains(r.house.Asked[0], "~CRC*07*Y*09~") {
+	if !strings.Contains(r.house.Heard()[0], "~CRC*07*Y*09~") {
 		t.Error("claimed a condition nobody recorded")
 	}
 	for name, f := range map[string]func(*auth.Request){
@@ -191,7 +191,7 @@ func TestLostAnswers(t *testing.T) {
 	if out.Status != "unsure" {
 		t.Fatalf("%+v", out)
 	}
-	r.house.Fault = nil
+	r.house.SetFault(nil)
 	r.open() // a restart
 	if _, out = r.auth(rides("A1")); out.Status != "unsure" || r.sent() != 1 {
 		t.Errorf("%+v, %d sent", out, r.sent())
@@ -234,11 +234,11 @@ func TestMayHaveArrived(t *testing.T) {
 		},
 	} {
 		r := start(t)
-		r.house.Fault = f
+		r.house.SetFault(f)
 		if _, out := r.auth(rides("A1")); out.Status != "unsure" {
 			t.Errorf("%s: %+v", name, out)
 		}
-		r.house.Fault = nil
+		r.house.SetFault(nil)
 		if r.auth(rides("A1")); r.sent() != 1 {
 			t.Errorf("%s: sent %d times", name, r.sent())
 		}

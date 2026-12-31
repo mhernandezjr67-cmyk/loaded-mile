@@ -240,6 +240,8 @@ type Reject struct {
 
 type Person struct {
 	LastName, FirstName, MemberID, BirthDate, Sex, DeathDate string
+	Street, City, State, Zip                                 string
+	Relation                                                 string // INS02: the patient's relationship to the insured
 	Dates                                                    []Period
 }
 
@@ -499,7 +501,19 @@ func Read(raw []byte) (*Answer, error) {
 			inside = true
 		case "LE":
 			inside = false
-		case "N3", "N4", "PER", "PRV", "INS", "HI", "HSD", "III", "MPI":
+		case "N3":
+			if where == "patient" && eb == nil {
+				who.Street = strings.TrimSpace(at(e, 1) + " " + at(e, 2))
+			}
+		case "N4":
+			if where == "patient" && eb == nil {
+				who.City, who.State, who.Zip = at(e, 1), at(e, 2), at(e, 3)
+			}
+		case "INS":
+			if where == "patient" && eb == nil {
+				who.Relation = at(e, 2)
+			}
+		case "PER", "PRV", "HI", "HSD", "III", "MPI":
 			// Valid, and nothing here is needed from them.
 		default:
 			return nil, fmt.Errorf("segment %.12q is not known, so the answer may be damaged", e[0])

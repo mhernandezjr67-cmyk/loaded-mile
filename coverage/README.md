@@ -65,7 +65,7 @@ Shared rules: IDs are text (`agency_id`, `trip_id`). Dates are `YYYY-MM-DD`. The
 | `qmb` | The patient is a Qualified Medicare Beneficiary and cannot be billed Medicare's share |
 | `qmb_only` | Medicaid pays only Medicare's share |
 | `snf_part_a_stay` | `true` when a nursing home has billed Part A for that day. Left out otherwise, because the bill may not be in yet |
-| `insured` | Whose policy it is (`last_name`, `first_name`, `member_id`), when not the patient's |
+| `insured` | Whose policy it is, when not the patient's: `last_name`, `first_name`, `member_id`, `birth_date`, `sex`, `patient_relationship_code`, `address` (`street`, `city`, `state`, `zip`). The same names as `subscriber` in `claims`. **For `app` (world/BUGS.md 40):** its `Cover` does not read this yet |
 | `corrected` | Facts the payer spells differently from the chart |
 | `asked` | Each payer: `result` (`covered`, `not_covered`, `not_found`, `unsettled`), `why`, `because` (why it was asked), `tries`, `traces` |
 | `problems` | `problem_id`, `code`, `payer_id`, `why`, `try_again` |

@@ -36,6 +36,20 @@ type House struct {
 	Fault func(n int, w http.ResponseWriter, payer string) (handled bool, change func(string) string)
 }
 
+// SetFault changes how answers go wrong, also while questions are coming in.
+func (h *House) SetFault(f func(n int, w http.ResponseWriter, payer string) (handled bool, change func(string) string)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.Fault = f
+}
+
+// Heard returns every question so far.
+func (h *House) Heard() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]string(nil), h.Asked...)
+}
+
 func compact(s string) string { return strings.ReplaceAll(s, "-", "") }
 
 func (h *House) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +143,7 @@ func (h *House) answer(q string) (string, string) {
 	default:
 		if len(hit.Insured) == 2 {
 			body[6] = "HL*3*2*22*1"
-			add(who(hit.Insured[0], hit.Insured[1], hit.Number), "HL*4*3*23*0", "NM1*03*1*"+hit.Last+"*"+hit.First)
+			add(who(hit.Insured[0], hit.Insured[1], hit.Number), "N3*9 PARENT ROAD", "N4*HOUSTON*TX*77003", "DMG*D8*19850303*F", "HL*4*3*23*0", "NM1*03*1*"+hit.Last+"*"+hit.First, "INS*N*19")
 		} else {
 			add(who(hit.Last, hit.First, hit.Number))
 		}

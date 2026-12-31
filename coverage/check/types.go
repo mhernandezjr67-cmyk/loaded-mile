@@ -109,9 +109,20 @@ type Approval struct {
 }
 
 type Insured struct {
-	LastName  string `json:"last_name"`
-	FirstName string `json:"first_name"`
-	MemberID  string `json:"member_id"`
+	LastName     string  `json:"last_name"`
+	FirstName    string  `json:"first_name"`
+	MemberID     string  `json:"member_id"`
+	BirthDate    string  `json:"birth_date"`
+	Sex          string  `json:"sex"`
+	Relationship string  `json:"patient_relationship_code"` // the claim's code: 01 spouse, 19 child, and so on
+	Address      Address `json:"address"`
+}
+
+type Address struct {
+	Street string `json:"street"`
+	City   string `json:"city"`
+	State  string `json:"state"`
+	Zip    string `json:"zip"`
 }
 
 // Problem is something that keeps the search from being finished.

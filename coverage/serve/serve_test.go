@@ -151,7 +151,8 @@ func TestFactsOnTheCover(t *testing.T) {
 		t.Errorf("%+v", o.Covers)
 	}
 	o = r.check(ask("Marlowe", "Kit", "2015-06-06", "Meridian", ""))
-	if o.Covers[0].Insured == nil || o.Covers[0].Insured.FirstName != "ADA" || o.Covers[0].FirstName != "KIT" {
+	want := &check.Insured{LastName: "MARLOWE", FirstName: "ADA", MemberID: "MH9001", BirthDate: "1985-03-03", Sex: "F", Relationship: "19", Address: check.Address{Street: "9 PARENT ROAD", City: "HOUSTON", State: "TX", Zip: "77003"}}
+	if !reflect.DeepEqual(o.Covers[0].Insured, want) || o.Covers[0].FirstName != "KIT" {
 		t.Errorf("%+v", o.Covers[0])
 	}
 	o = r.check(ask("Irons", "Enid", "1940-01-10", "Medicare", "0EG4TE5MK76"))
@@ -163,7 +164,7 @@ func TestFactsOnTheCover(t *testing.T) {
 	if !o.Complete || o.Covers[0].BirthDate != "1944-07-15" || !reflect.DeepEqual(o.Covers[0].Corrected, []string{"birth_date"}) {
 		t.Errorf("%+v", o)
 	}
-	for _, s := range r.house.Asked { // Medicare refuses a question that carries these
+	for _, s := range r.house.Heard() { // Medicare refuses a question that carries these
 		if strings.Contains(s, "*CMS~") && strings.Contains(s, "DMG*D8*") && strings.Contains(s, "*F~") {
 			t.Error("sent the patient's sex to Medicare")
 		}
