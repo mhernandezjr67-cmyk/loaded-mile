@@ -8,12 +8,12 @@
   "claims_denied_yesterday": 1,
   "claims_waiting_to_go": 43,
   "claims_likely_to_be_denied": 15,
-  "lost_money_still_collectible_cents": 3596545,
+  "lost_money_still_collectible_cents": 3597715,
   "lost_money_cents_by_kind": {
-    "missed_deadline": 4670310,
-    "unbilled_trip": 1353600,
+    "missed_deadline": 4668870,
+    "unbilled_trip": 1353870,
     "underpayment": 179025,
-    "unworked_denial": 2063920
+    "unworked_denial": 2064820
   },
   "do_first": [
     {
@@ -22,7 +22,7 @@
       "claim_id": "C023129",
       "amount_cents": 60030,
       "due_on": "2026-12-24",
-      "what": "Denied 84 days ago (CO-252: Payer wants a document) and nobody has worked it.",
+      "what": "Denied 84 days ago (CO-252: Payer wants a document) and nobody has worked it. When denials like this were worked, 62% of the money came back.",
       "do": "Work it: correct and resend, or appeal."
     },
     {
@@ -40,7 +40,7 @@
       "claim_id": "C020344",
       "amount_cents": 35920,
       "due_on": "2026-12-28",
-      "what": "Denied 110 days ago (CO-50: Payer doubts the ambulance was needed) and nobody has worked it.",
+      "what": "Denied 110 days ago (CO-50: Payer doubts the ambulance was needed) and nobody has worked it. When denials like this were worked, 71% of the money came back.",
       "do": "Work it: correct and resend, or appeal."
     },
     {
@@ -58,7 +58,7 @@
       "claim_id": "C020523",
       "amount_cents": 33220,
       "due_on": "2026-12-29",
-      "what": "Denied 79 days ago (CO-50: Payer doubts the ambulance was needed) and nobody has worked it.",
+      "what": "Denied 79 days ago (CO-50: Payer doubts the ambulance was needed) and nobody has worked it. The usual fix has rarely worked for denials like this, so try something else.",
       "do": "Work it: correct and resend, or appeal."
     },
     {
@@ -67,7 +67,7 @@
       "claim_id": "C019931",
       "amount_cents": 34300,
       "due_on": "2026-12-31",
-      "what": "Denied 107 days ago (CO-197: No prior authorization) and nobody has worked it.",
+      "what": "Denied 107 days ago (CO-197: No prior authorization) and nobody has worked it. When denials like this were worked, 64% of the money came back.",
       "do": "Work it: correct and resend, or appeal."
     },
     {
@@ -76,20 +76,55 @@
       "claim_id": "C021956",
       "amount_cents": 32140,
       "due_on": "2026-12-31",
-      "what": "Denied 77 days ago (CO-197: No prior authorization) and nobody has worked it.",
+      "what": "Denied 77 days ago (CO-197: No prior authorization) and nobody has worked it. The usual fix has rarely worked for denials like this, so try something else.",
       "do": "Work it: correct and resend, or appeal."
     },
     {
-      "kind": "unworked_denial",
-      "trip_id": "T028883",
-      "claim_id": "C028884",
-      "amount_cents": 100800,
-      "due_on": "2027-03-09",
-      "what": "Denied 9 days ago (CO-197: No prior authorization) and nobody has worked it.",
-      "do": "Work it: correct and resend, or appeal."
+      "kind": "risky_claim",
+      "trip_id": "T011986",
+      "claim_id": "C011987",
+      "amount_cents": 75240,
+      "due_on": null,
+      "what": "38% chance of denial. Payer wants a document. The run report is not attached. Harborstone Health denies this more often than most. The authorization is on file, but these claims are still denied more than most.",
+      "do": "Attach the run report."
     }
   ],
   "more_tasks": 111,
+  "payer_changes": [],
+  "money_on_the_way": {
+    "agency_id": "NLM",
+    "as_of": "2026-12-18",
+    "note": "Payments from payers only, if they keep paying the way they have. It leaves out patient payments and money taken back.",
+    "weeks": [
+      {
+        "from": "2026-12-19",
+        "to": "2026-12-25",
+        "cents": 1716852
+      },
+      {
+        "from": "2026-12-26",
+        "to": "2027-01-01",
+        "cents": 1830868
+      },
+      {
+        "from": "2027-01-02",
+        "to": "2027-01-08",
+        "cents": 1849605
+      },
+      {
+        "from": "2027-01-09",
+        "to": "2027-01-15",
+        "cents": 1866153
+      }
+    ],
+    "total_cents": 7263478,
+    "low_cents": 6757625,
+    "high_cents": 7807196,
+    "from_claims_already_sent_cents": 6379244,
+    "from_claims_not_sent_yet_cents": 884234,
+    "usual_miss": 0.048,
+    "past_forecasts_checked": 12
+  },
   "rules_waiting_for_approval": [
     "When coverage is in doubt and eligibility names another payer, bill the other payer first.",
     "When coverage is in doubt and eligibility was not checked, run eligibility again.",

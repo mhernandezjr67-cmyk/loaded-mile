@@ -8,10 +8,10 @@
   "claims_denied_yesterday": 0,
   "claims_waiting_to_go": 57,
   "claims_likely_to_be_denied": 8,
-  "lost_money_still_collectible_cents": 4624265,
+  "lost_money_still_collectible_cents": 4624445,
   "lost_money_cents_by_kind": {
     "missed_deadline": 3225370,
-    "unbilled_trip": 2610810,
+    "unbilled_trip": 2610990,
     "underpayment": 602735,
     "unworked_denial": 1410720
   },
@@ -31,7 +31,7 @@
       "claim_id": "C022713",
       "amount_cents": 73340,
       "due_on": "2026-12-22",
-      "what": "Denied 86 days ago (CO-18: Payer sees a duplicate) and nobody has worked it.",
+      "what": "Denied 86 days ago (CO-18: Payer sees a duplicate) and nobody has worked it. When denials like this were worked, 76% of the money came back.",
       "do": "Work it: correct and resend, or appeal."
     },
     {
@@ -49,7 +49,7 @@
       "claim_id": "C023470",
       "amount_cents": 48330,
       "due_on": "2026-12-22",
-      "what": "Denied 86 days ago (CO-252: Payer wants a document) and nobody has worked it.",
+      "what": "Denied 86 days ago (CO-252: Payer wants a document) and nobody has worked it. When denials like this were worked, 69% of the money came back.",
       "do": "Work it: correct and resend, or appeal."
     },
     {
@@ -76,7 +76,7 @@
       "claim_id": "C019507",
       "amount_cents": 57510,
       "due_on": "2026-12-28",
-      "what": "Denied 80 days ago (CO-197: No prior authorization) and nobody has worked it.",
+      "what": "Denied 80 days ago (CO-197: No prior authorization) and nobody has worked it. The usual fix has rarely worked for denials like this, so try something else.",
       "do": "Work it: correct and resend, or appeal."
     },
     {
@@ -90,6 +90,58 @@
     }
   ],
   "more_tasks": 140,
+  "payer_changes": [
+    {
+      "agency_id": "BAY",
+      "payer_id": "gulfstar",
+      "kind": "more_denials",
+      "reason": "document",
+      "since_about": "2026-08-10",
+      "rate_before": 0,
+      "rate_now": 0.0934,
+      "claims_since": 267,
+      "events_since": 21,
+      "events_expected": 0,
+      "proof": 24,
+      "amount_cents": 965490,
+      "what": "Gulfstar Advantage denies more since about Aug 10: payer wants a document. 21 claims so far, where one or none would be usual. With the run report attached, 0 of 10 were denied for this. Without it, 21 of 257.",
+      "do": "Read a few of these denials and the payer's latest notices. Attach the run report."
+    }
+  ],
+  "money_on_the_way": {
+    "agency_id": "BAY",
+    "as_of": "2026-12-18",
+    "note": "Payments from payers only, if they keep paying the way they have. It leaves out patient payments and money taken back.",
+    "weeks": [
+      {
+        "from": "2026-12-19",
+        "to": "2026-12-25",
+        "cents": 2947549
+      },
+      {
+        "from": "2026-12-26",
+        "to": "2027-01-01",
+        "cents": 3081419
+      },
+      {
+        "from": "2027-01-02",
+        "to": "2027-01-08",
+        "cents": 3074072
+      },
+      {
+        "from": "2027-01-09",
+        "to": "2027-01-15",
+        "cents": 3164571
+      }
+    ],
+    "total_cents": 12267611,
+    "low_cents": 11578434,
+    "high_cents": 12997809,
+    "from_claims_already_sent_cents": 10720735,
+    "from_claims_not_sent_yet_cents": 1546876,
+    "usual_miss": 0.039,
+    "past_forecasts_checked": 12
+  },
   "rules_waiting_for_approval": [
     "When a claim has no authorization, ask the payer for a late authorization and hold the claim.",
     "When coverage is in doubt and eligibility was not checked, run eligibility again.",

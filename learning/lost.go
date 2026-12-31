@@ -30,8 +30,10 @@ type LostItem struct {
 	Estimated   bool    `json:"amount_is_estimate"`
 	Collectible bool    `json:"still_collectible"`
 	DueOn       *string `json:"due_on"`
-	What        string  `json:"what"`
-	Do          string  `json:"do"`
+	// Share is how much of the money came back when denials like this were worked. Null for anything else, or with too little history.
+	Share *float64 `json:"share_that_usually_comes_back"`
+	What  string   `json:"what"`
+	Do    string   `json:"do"`
 }
 
 // LostAgency totals one agency.
@@ -63,6 +65,7 @@ func FindLost(b *Book) LostMoney {
 			disputed[d.TripID] = true
 		}
 	}
+	back := b.recoveries(value)
 	at := map[string]int{}
 	for _, a := range b.Agencies {
 		at[a.AgencyID] = len(out.Agencies)
@@ -71,7 +74,7 @@ func FindLost(b *Book) LostMoney {
 	}
 	for i := range b.Trips {
 		t := &b.Trips[i]
-		it, unchecked := b.lostOn(t, value, disputed[t.TripID])
+		it, unchecked := b.lostOn(t, value, back, disputed[t.TripID])
 		if unchecked {
 			out.NotChecked++
 		}
@@ -104,7 +107,7 @@ func FindLost(b *Book) LostMoney {
 }
 
 // lostOn looks at one trip. unchecked is true when a paid claim had no expected amount to compare with.
-func (b *Book) lostOn(t *Trip, value func(*Trip, *Claim) (int64, bool), disputed bool) (it *LostItem, unchecked bool) {
+func (b *Book) lostOn(t *Trip, value func(*Trip, *Claim) (int64, bool), back func(*Denial) (float64, bool), disputed bool) (it *LostItem, unchecked bool) {
 	if t.NotBillableReason != "" {
 		return nil, false
 	}
@@ -184,7 +187,11 @@ func (b *Book) lostOn(t *Trip, value func(*Trip, *Claim) (int64, bool), disputed
 		if wait <= workWithinDays {
 			return nil, false
 		}
-		return item(UnworkedDenials, amount, true, due, what+".", "Work it: correct and resend, or appeal."), false
+		x := item(UnworkedDenials, amount, true, due, what+".", "Work it: correct and resend, or appeal.")
+		if s, ok := back(open); ok {
+			x.Share = &s
+		}
+		return x, false
 	}
 	if allowed <= 0 || disputed {
 		return nil, false

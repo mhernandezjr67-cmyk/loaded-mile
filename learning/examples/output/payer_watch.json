@@ -1,0 +1,22 @@
+{
+  "as_of": "2026-12-18",
+  "note": "A change in the numbers, not proof of a new rule. It has to show in the last 90 days.",
+  "changes": [
+    {
+      "agency_id": "",
+      "payer_id": "gulfstar",
+      "kind": "more_denials",
+      "reason": "document",
+      "since_about": "2026-08-10",
+      "rate_before": 0.0025,
+      "rate_now": 0.1092,
+      "claims_since": 692,
+      "events_since": 65,
+      "events_expected": 1.5,
+      "proof": 60.8,
+      "amount_cents": 2883360,
+      "what": "Gulfstar Advantage denies more since about Aug 10: payer wants a document. 65 claims so far, where about 2 would be usual. With the run report attached, 0 of 40 were denied for this. Without it, 65 of 652.",
+      "do": "Read a few of these denials and the payer's latest notices. Attach the run report."
+    }
+  ]
+}

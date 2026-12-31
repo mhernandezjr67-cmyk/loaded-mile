@@ -60,10 +60,10 @@
     }
   ],
   "lost_money_cents_by_kind": {
-    "missed_deadline": 4397240,
-    "unbilled_trip": 1276420,
+    "missed_deadline": 4396250,
+    "unbilled_trip": 1276690,
     "underpayment": 179025,
-    "unworked_denial": 1864470
+    "unworked_denial": 1865280
   },
   "lost_money_trips_by_kind": {
     "missed_deadline": 98,
@@ -71,6 +71,6 @@
     "underpayment": 25,
     "unworked_denial": 43
   },
-  "lost_money_still_collectible_cents": 3319915,
+  "lost_money_still_collectible_cents": 3320995,
   "rules": []
 }

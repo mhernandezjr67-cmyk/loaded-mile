@@ -1,0 +1,34 @@
+{
+  "agency_id": "",
+  "as_of": "2026-12-18",
+  "note": "Payments from payers only, if they keep paying the way they have. It leaves out patient payments and money taken back.",
+  "weeks": [
+    {
+      "from": "2026-12-19",
+      "to": "2026-12-25",
+      "cents": 5894451
+    },
+    {
+      "from": "2026-12-26",
+      "to": "2027-01-01",
+      "cents": 6249390
+    },
+    {
+      "from": "2027-01-02",
+      "to": "2027-01-08",
+      "cents": 6338215
+    },
+    {
+      "from": "2027-01-09",
+      "to": "2027-01-15",
+      "cents": 6477974
+    }
+  ],
+  "total_cents": 24960030,
+  "low_cents": 24226760,
+  "high_cents": 25715492,
+  "from_claims_already_sent_cents": 21846548,
+  "from_claims_not_sent_yet_cents": 3113482,
+  "usual_miss": 0.02,
+  "past_forecasts_checked": 12
+}

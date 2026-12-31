@@ -465,12 +465,13 @@ func (b *Book) words(field string, c *Claim) string {
 }
 
 // values returns what a trip should bring in. When the book does not say, it uses the
-// middle amount this payer allowed for the same level of service, and says it is an estimate.
+// middle amount this payer allowed the same agency for the same level of service, and says it is an
+// estimate. Another agency's amounts are never used: its contract prices are its own business.
 func (b *Book) values() func(*Trip, *Claim) (int64, bool) {
 	past := map[string][]int64{}
 	for _, p := range b.Payments {
 		if p.AllowedCents > 0 {
-			k := b.claims[p.ClaimID].PayerID + " " + b.trips[p.TripID].BaseCode
+			k := p.AgencyID + " " + b.claims[p.ClaimID].PayerID + " " + b.trips[p.TripID].BaseCode
 			past[k] = append(past[k], p.AllowedCents)
 		}
 	}
@@ -488,7 +489,7 @@ func (b *Book) values() func(*Trip, *Claim) (int64, bool) {
 		if t.ExpectedAllowedCents != nil && payer == t.PayerID {
 			return *t.ExpectedAllowedCents, false
 		}
-		if l := past[payer+" "+t.BaseCode]; len(l) >= 5 {
+		if l := past[t.AgencyID+" "+payer+" "+t.BaseCode]; len(l) >= 5 {
 			return l[len(l)/2], true
 		}
 		return 0, true

@@ -23,6 +23,8 @@ const usage = `learn <command> [flags]
   approve   turn a proposed rule on             -rules rules.json -id rule-... -by "Name" -date YYYY-MM-DD
   close     reject a rule or switch it off      -rules rules.json -id rule-... -by "Name" -date YYYY-MM-DD -why "..."
   trial     accuracy on fresh made-up histories -from 101 -to 110
+  trial-watch     changes noticed and false alarms, day by day      -from 101 -to 110
+  trial-forecast  past forecasts against what came in               -from 101 -to 110, or -in book.json
 `
 
 func main() {
@@ -104,6 +106,13 @@ func do(args []string) error {
 		return learning.WriteJSON(*rules, rb)
 	case "trial":
 		return trial(*from, *to, *trips)
+	case "trial-watch":
+		return watchTrial(*from, *to, *trips)
+	case "trial-forecast":
+		if *in == "book.json" { // only a book someone names
+			*in = ""
+		}
+		return forecastTrial(*from, *to, *trips, *in)
 	}
 	return fmt.Errorf("there is no command %q\n\n%s", args[0], usage)
 }
@@ -141,12 +150,14 @@ func run(b *learning.Book, rb *learning.RuleBook, rules, out string) error {
 	if err := learning.UpdateRules(b, rb); err != nil {
 		return err
 	}
-	for path, v := range map[string]any{filepath.Join(out, "predictions.json"): pred, filepath.Join(out, "lost_money.json"): lost, filepath.Join(out, "answers.json"): learning.AnswerQuestions(b, rb), rules: rb} {
+	for path, v := range map[string]any{filepath.Join(out, "predictions.json"): pred, filepath.Join(out, "lost_money.json"): lost, filepath.Join(out, "answers.json"): learning.AnswerQuestions(b, rb), filepath.Join(out, "payer_watch.json"): learning.WatchPayers(b, ""), filepath.Join(out, "forecast.json"): learning.ForecastCash(b, ""), rules: rb} {
 		if err := learning.WriteJSON(path, v); err != nil {
 			return err
 		}
 	}
-	for _, x := range learning.DailyBriefs(b, lost, pred, rb) {
+	briefs := learning.DailyBriefs(b, lost, pred, rb)
+	learning.AddForecasts(b, briefs)
+	for _, x := range briefs {
 		if err := write(filepath.Join(out, "daily", x.AgencyID+"-"+x.Date), x, x.Markdown()); err != nil {
 			return err
 		}

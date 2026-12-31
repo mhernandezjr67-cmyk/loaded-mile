@@ -8,12 +8,12 @@
   "claims_denied_yesterday": 0,
   "claims_waiting_to_go": 21,
   "claims_likely_to_be_denied": 4,
-  "lost_money_still_collectible_cents": 2440358,
+  "lost_money_still_collectible_cents": 2441394,
   "lost_money_cents_by_kind": {
     "missed_deadline": 1356570,
-    "unbilled_trip": 1335490,
+    "unbilled_trip": 1335670,
     "underpayment": 206368,
-    "unworked_denial": 898500
+    "unworked_denial": 899356
   },
   "do_first": [
     {
@@ -33,24 +33,6 @@
       "due_on": "2027-03-22",
       "what": "The claim was made but never sent. The chart was done 85 days ago.",
       "do": "Find out what is holding it, fix that and send it."
-    },
-    {
-      "kind": "unworked_denial",
-      "trip_id": "T018470",
-      "claim_id": "C018471",
-      "amount_cents": 116310,
-      "due_on": "2027-01-24",
-      "what": "Denied 143 days ago (CO-252: Payer wants a document) and nobody has worked it.",
-      "do": "Work it: correct and resend, or appeal."
-    },
-    {
-      "kind": "unworked_denial",
-      "trip_id": "T029330",
-      "claim_id": "C029331",
-      "amount_cents": 111000,
-      "due_on": "2027-03-09",
-      "what": "Denied 9 days ago (CO-252: Payer wants a document) and nobody has worked it.",
-      "do": "Work it: correct and resend, or appeal."
     },
     {
       "kind": "unbilled_trip",
@@ -80,16 +62,69 @@
       "do": "Find out what is holding it, fix that and send it."
     },
     {
+      "kind": "risky_claim",
+      "trip_id": "T031099",
+      "claim_id": "C031100",
+      "amount_cents": 83330,
+      "due_on": null,
+      "what": "35% chance of denial. Payer wants a document. The run report is not attached. Harborstone Health denies this more often than most.",
+      "do": "Attach the run report."
+    },
+    {
+      "kind": "risky_claim",
+      "trip_id": "T017506",
+      "claim_id": "C017507",
+      "amount_cents": 80720,
+      "due_on": null,
+      "what": "31% chance of denial. Payer wants a document. The run report is not attached. Harborstone Health denies this more often than most.",
+      "do": "Attach the run report."
+    },
+    {
       "kind": "unworked_denial",
-      "trip_id": "T028692",
-      "claim_id": "C028693",
-      "amount_cents": 88640,
-      "due_on": "2027-05-25",
-      "what": "Denied 22 days ago (CO-27: Wrong or inactive coverage) and nobody has worked it.",
+      "trip_id": "T018470",
+      "claim_id": "C018471",
+      "amount_cents": 116310,
+      "due_on": "2027-01-24",
+      "what": "Denied 143 days ago (CO-252: Payer wants a document) and nobody has worked it. When denials like this were worked, 65% of the money came back.",
       "do": "Work it: correct and resend, or appeal."
     }
   ],
   "more_tasks": 49,
+  "payer_changes": [],
+  "money_on_the_way": {
+    "agency_id": "CFA",
+    "as_of": "2026-12-18",
+    "note": "Payments from payers only, if they keep paying the way they have. It leaves out patient payments and money taken back.",
+    "weeks": [
+      {
+        "from": "2026-12-19",
+        "to": "2026-12-25",
+        "cents": 1314782
+      },
+      {
+        "from": "2026-12-26",
+        "to": "2027-01-01",
+        "cents": 1382438
+      },
+      {
+        "from": "2027-01-02",
+        "to": "2027-01-08",
+        "cents": 1456189
+      },
+      {
+        "from": "2027-01-09",
+        "to": "2027-01-15",
+        "cents": 1493554
+      }
+    ],
+    "total_cents": 5646963,
+    "low_cents": 5310370,
+    "high_cents": 6004890,
+    "from_claims_already_sent_cents": 4927417,
+    "from_claims_not_sent_yet_cents": 719546,
+    "usual_miss": 0.041,
+    "past_forecasts_checked": 12
+  },
   "rules_waiting_for_approval": [
     "When coverage is in doubt and eligibility names another payer, bill the other payer first.",
     "When coverage is in doubt and eligibility was not checked, run eligibility again."

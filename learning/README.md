@@ -3,7 +3,9 @@
 This part studies past trips, claims, denials, payments and biller decisions, and then:
 
 - predicts which unsent claims will be denied, and why
-- finds money that never came in
+- finds money that never came in, and puts denials in the order that has brought back the most
+- notices when a payer starts denying more, answering slower or paying less
+- forecasts what payers will send over the next four weeks
 - turns repeated biller decisions into rules a person can approve
 - writes a daily brief and a monthly report for each agency
 
@@ -47,6 +49,41 @@ If the third test fails, nothing is flagged, and the predictions, the accuracy r
 - **This has a cost.** Where denials do have causes, it now catches 43% to 44% of them, where it caught 48% before.
 - **With little history it is often quiet for no good reason.** With about 800 trips it stayed quiet in 6 of 10 histories that did have a pattern. With 1,500 trips or more that did not happen.
 
+### Payer changes
+
+Each day it compares a payer's claims with that payer's earlier ones, at the same age, so a busy month or a pile of new claims does not look like a change. Claims with our own paper missing are left out, so our mistakes are not blamed on the payer.
+
+Tested on 12 unseen histories (101 to 112), one change planted in each run, played every third day:
+
+| Planted change | All agencies together | The smallest agency alone |
+|---|---|---|
+| A payer starts denying 1 in 6 claims that lack a run report | 12 of 12, after about 27 days | 10 of 12, after about 66 days |
+| A payer pays 21 days later | 12 of 12, after about 9 days | 12 of 12, after about 18 days |
+| A payer pays 1 claim in 4 at 10% under the price | 12 of 12, after about 3 days | 12 of 12, after about 27 days |
+| False alarms in 14 years | 1 | 0 |
+
+It raised no alarm in three years of `world/`, where payers never change. Smaller changes than these take longer or go unseen. Looser settings were tried: they were a few days quicker and gave 10 to 20 times the false alarms.
+
+    go run ./cmd/learn trial-watch -from 101 -to 112
+
+### Cash forecast
+
+It follows how each payer's money arrives day by day after a claim is sent or denied, and makes the same forecast on up to 12 past days to see how far off it usually is. The range comes from that.
+
+| Four-week forecasts, not used while building it | Off by | "Same as the last four weeks" is off by | Landed inside its range |
+|---|---:|---:|---:|
+| 60 for all agencies together, histories 101 to 110 | 2.3% | 5.5% | 85% |
+| 180 for single agencies, same histories | 3.1% to 4.7% | 7.6% to 12.1% | 75% to 87% |
+| 108 for single agencies in `world/`, years 4 to 6 | 3.1% to 8.8% | 2.7% to 24.0% | 67% to 100% |
+
+The range is meant to hold 8 times in 10. In one `world/` agency the simple guess did better. It cannot see a holiday, a lost contract or a payer that stops paying until it shows in the numbers.
+
+    go run ./cmd/learn trial-forecast -from 101 -to 110
+
+### Which denials first
+
+It learns how much money came back when people worked each kind of denial, and sorts by the amount times that share. On six histories the first 30% of the list held 51% of the money that came back. Sorted by amount alone it held 47%. In `world/`, where denials are random, it made no difference. It only sets an order. It never says to drop a denial, and deadlines always come first.
+
 ## Run it
 
 From this folder:
@@ -61,7 +98,7 @@ From this folder:
 
 Run `run` once a day. Keep `rules.json` between runs, because it holds the approvals. `close` rejects a proposed rule or switches off one that is on.
 
-Go code can call the package directly: `ReadFile`, `Train`, `Predict`, `FindLost`, `UpdateRules`, `AnswerQuestions`, `DailyBriefs`, `MonthlyReports`, `Measure`.
+Go code can call the package directly: `ReadFile`, `Train`, `Predict`, `FindLost`, `UpdateRules`, `AnswerQuestions`, `DailyBriefs`, `AddForecasts`, `MonthlyReports`, `Measure`, `WatchPayers`, `ForecastCash`.
 
 ## Shared rules
 
@@ -151,7 +188,7 @@ The limits come from you. This package does not know any payer's real rules.
 
 ## Output
 
-`predictions.json`, `lost_money.json`, `answers.json` and `rules.json` hold every agency, so they are for the billing company. The files in `daily` and `monthly` hold one agency each and are safe to send to it.
+`predictions.json`, `lost_money.json`, `answers.json`, `payer_watch.json`, `forecast.json` and `rules.json` hold every agency, so they are for the billing company. The files in `daily` and `monthly` hold one agency each and are safe to send to it.
 
 ### `predictions.json`
 
@@ -196,7 +233,7 @@ When warnings cannot be trusted, every claim still has its `denial_chance`, none
       "items": [
         {
           "kind": "unworked_denial", "agency_id": "BAY", "trip_id": "T1", "claim_id": "C1", "payer_id": "meridian",
-          "amount_cents": 76580, "amount_is_estimate": false, "still_collectible": true, "due_on": "2027-05-19",
+          "amount_cents": 76580, "amount_is_estimate": false, "still_collectible": true, "due_on": "2027-05-19", "share_that_usually_comes_back": null,
           "what": "Denied 28 days ago (CO-252: Payer wants a document) and nobody has worked it.",
           "do": "Work it: correct and resend, or appeal."
         }
@@ -213,7 +250,9 @@ When warnings cannot be trusted, every claim still has its `denial_chance`, none
 | `underpayment` | allowed, or paid, more than $1 under what it should be |
 | `unworked_denial` | not worked after 7 days, with time left to appeal |
 
-A trip is counted once. Amounts are what the payer should allow, with the patient's share. When a trip has no expected amount, the middle amount that payer allowed for the same code is used and marked as an estimate. Estimates are never used to call a payment short.
+`share_that_usually_comes_back` is filled for unworked denials once 40 worked ones have had 90 days to pay. Like the denial chance, it is learned from every agency together. Prices never are.
+
+A trip is counted once. Amounts are what the payer should allow, with the patient's share. When a trip has no expected amount, the middle amount that payer allowed the same agency for the same code is used and marked as an estimate. Estimates are never used to call a payment short.
 
 ### `rules.json`
 
@@ -261,9 +300,23 @@ What the rules that are on say about today's `questions`. Your software carries 
 
 ### `daily/<agency_id>-<date>.json` and `.md`
 
-`agency_id`, `name`, `date`, `headline`, `paid_yesterday_cents`, `claims_paid_yesterday`, `claims_denied_yesterday`, `claims_waiting_to_go`, `claims_likely_to_be_denied`, `no_warnings_because` (only when there are none to trust), `lost_money_still_collectible_cents`, `lost_money_cents_by_kind`, `do_first`, `more_tasks`, `rules_waiting_for_approval`, `rules_switched_off`.
+`agency_id`, `name`, `date`, `headline`, `paid_yesterday_cents`, `claims_paid_yesterday`, `claims_denied_yesterday`, `claims_waiting_to_go`, `claims_likely_to_be_denied`, `no_warnings_because` (only when there are none to trust), `lost_money_still_collectible_cents`, `lost_money_cents_by_kind`, `do_first`, `more_tasks`, `payer_changes`, `money_on_the_way`, `rules_waiting_for_approval`, `rules_switched_off`.
 
 Each item in `do_first` has `kind` (`deadline`, `risky_claim`, `unbilled_trip`, `underpayment`, `unworked_denial`), `trip_id`, `claim_id`, `amount_cents`, `due_on`, `what` and `do`. Deadlines in the next 14 days come first, then the most money.
+
+`payer_changes` is a list like the one in `payer_watch.json`, and `money_on_the_way` is like `forecast.json`. Both use this agency's own claims only.
+
+### `payer_watch.json`
+
+`as_of`, `note` and `changes`. Each change has `agency_id` (empty: every agency together), `payer_id`, `kind` (`more_denials`, `slower_answers`, `pays_short`), `reason` (for `more_denials`, the words `likely_reason` uses), `since_about`, `rate_before`, `rate_now`, `claims_since`, `events_since`, `events_expected`, `proof`, `amount_cents`, `what` and `do`.
+
+An event is a denial, an answer or a short payment, by kind. `proof` is a log likelihood ratio, and nothing under 9 is shown. `amount_cents` is what was denied, is still waiting or was paid short since the change.
+
+### `forecast.json`
+
+`agency_id` (empty: every agency together), `as_of`, `note`, `weeks` (`from`, `to`, `cents`), `total_cents`, `low_cents`, `high_cents`, `from_claims_already_sent_cents`, `from_claims_not_sent_yet_cents`, `usual_miss` (0.03 is 3%) and `past_forecasts_checked`.
+
+It covers payments from payers only. With under 100 answered claims `weeks` is empty and `note` says so. With under 4 past forecasts to check, `usual_miss` is `null` and the range is 0.
 
 ### `monthly/<agency_id>-<month>.json` and `.md`
 

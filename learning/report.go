@@ -15,6 +15,7 @@ type Task struct {
 	DueOn       *string `json:"due_on"`
 	What        string  `json:"what"`
 	Do          string  `json:"do"`
+	likely      float64 // the amount, or for a denial what usually comes back; only used to put jobs in order
 }
 
 // Brief is one agency's morning page.
@@ -33,6 +34,8 @@ type Brief struct {
 	ByKind         map[string]int64 `json:"lost_money_cents_by_kind"`
 	Tasks          []Task           `json:"do_first"`
 	MoreTasks      int              `json:"more_tasks"`
+	PayerChanges   []PayerChange    `json:"payer_changes"`
+	Forecast       *Forecast        `json:"money_on_the_way,omitempty"` // filled by AddForecasts
 	RulesToApprove []string         `json:"rules_waiting_for_approval"`
 	RulesOff       []string         `json:"rules_switched_off"`
 }
@@ -67,7 +70,15 @@ func DailyBriefs(b *Book, lost LostMoney, pred *Predictions, rb *RuleBook) []Bri
 			if !l.Collectible {
 				continue
 			}
-			t := Task{l.Kind, l.TripID, l.ClaimID, l.AmountCents, l.DueOn, l.What, l.Do}
+			t := Task{l.Kind, l.TripID, l.ClaimID, l.AmountCents, l.DueOn, l.What, l.Do, float64(l.AmountCents)}
+			if l.Share != nil {
+				t.likely *= *l.Share
+				if *l.Share >= 0.2 {
+					t.What += fmt.Sprintf(" When denials like this were worked, %.0f%% of the money came back.", *l.Share*100)
+				} else { // a low share means the usual fix is wrong, not that the money is gone
+					t.What += " The usual fix has rarely worked for denials like this, so try something else."
+				}
+			}
 			if l.DueOn != nil && Days(b.AsOf, *l.DueOn) <= soonDays && l.Kind != Underpaid {
 				t.Kind = "deadline"
 				soon = append(soon, t)
@@ -88,15 +99,16 @@ func DailyBriefs(b *Book, lost LostMoney, pred *Predictions, rb *RuleBook) []Bri
 					if len(p.Because) > 0 {
 						why += ". " + strings.Join(p.Because, ". ")
 					}
-					rest = append(rest, Task{"risky_claim", p.TripID, p.ClaimID, p.ExpectedCents, nil, fmt.Sprintf("%.0f%% chance of denial. %s.", p.DenialChance*100, why), p.Fix})
+					rest = append(rest, Task{"risky_claim", p.TripID, p.ClaimID, p.ExpectedCents, nil, fmt.Sprintf("%.0f%% chance of denial. %s.", p.DenialChance*100, why), p.Fix, float64(p.ExpectedCents)})
 				}
 			}
 		}
 		sort.SliceStable(soon, func(i, j int) bool { return *soon[i].DueOn < *soon[j].DueOn })
-		sort.SliceStable(rest, func(i, j int) bool { return rest[i].AmountCents > rest[j].AmountCents })
+		sort.SliceStable(rest, func(i, j int) bool { return rest[i].likely > rest[j].likely })
 		all := append(soon, rest...)
 		x.Tasks = append(x.Tasks, all[:min(len(all), firstJobs)]...)
 		x.MoreTasks = len(all) - len(x.Tasks)
+		x.PayerChanges = WatchPayers(b, a.AgencyID).Changes // from this agency's own claims
 		for _, r := range rb.Rules {
 			if r.AgencyID != a.AgencyID {
 				continue
@@ -121,6 +133,14 @@ func DailyBriefs(b *Book, lost LostMoney, pred *Predictions, rb *RuleBook) []Bri
 		out = append(out, x)
 	}
 	return out
+}
+
+// AddForecasts puts each agency's cash forecast in its brief. It is separate because it looks back
+// over many past days, which takes a moment on a large book.
+func AddForecasts(b *Book, l []Brief) {
+	for i := range l {
+		l[i].Forecast = ForecastCash(b, l[i].AgencyID)
+	}
 }
 
 // Markdown is the brief as a page to read.
@@ -148,6 +168,30 @@ func (x Brief) Markdown() string {
 		}
 		p("\n")
 	}
+	if len(x.PayerChanges) > 0 {
+		p("## Payers doing something different\n\n")
+		for _, c := range x.PayerChanges {
+			p("- **%s** %s\n", c.What, c.Do)
+		}
+		p("\n")
+	}
+	if f := x.Forecast; f != nil && len(f.Weeks) > 0 {
+		p("## Money on the way\n\nPayers should send about %s over the next %d weeks", rough(f.TotalCents), len(f.Weeks))
+		if f.PastMiss != nil {
+			p(", most likely between %s and %s", rough(f.LowCents), rough(f.HighCents))
+		}
+		p(". It comes to")
+		for i, w := range f.Weeks {
+			sep := ","
+			if i == 0 {
+				sep = ""
+			} else if i == len(f.Weeks)-1 {
+				sep = " and"
+			}
+			p("%s %s in the week from %s", sep, rough(w.Cents), showDate(w.From))
+		}
+		p(".\n\n")
+	}
 	p("## Money not collected\n\n| | Amount |\n|---|---:|\n")
 	for _, k := range kindOrder {
 		p("| %s | %s |\n", kindWords[k], dollars(x.ByKind[k]))
@@ -166,6 +210,16 @@ func (x Brief) Markdown() string {
 		}
 	}
 	return s.String()
+}
+
+// rough rounds to three figures: a forecast that shows cents looks surer than it is.
+func rough(c int64) string {
+	step := int64(100)
+	for c/step >= 1000 {
+		step *= 10
+	}
+	s := dollars((c + step/2) / step * step)
+	return s[:len(s)-3]
 }
 
 func were(n int, one string) string {

@@ -394,6 +394,29 @@ func (w *world) note(t *learning.Trip, c *learning.Claim, on, topic, action stri
 		BillerID: fmt.Sprintf("%s-biller-%d", t.AgencyID, w.days(1, 3)), Topic: topic, Action: action, Facts: c.Facts})
 }
 
+// Shift makes one payer behave differently from a day on, so a test can see whether anyone notices.
+// "slow" pays 21 days later. "short" pays one claim in four 10% under the price.
+func Shift(b *learning.Book, kind, payer, from string, seed uint64) *learning.Book {
+	r, out, of := rand.New(rand.NewPCG(seed, 4)), *b, map[string]string{}
+	for _, c := range b.Claims {
+		of[c.ClaimID] = c.PayerID
+	}
+	out.Payments = nil
+	for _, p := range b.Payments {
+		if of[p.ClaimID] == payer && p.PaidOn >= from {
+			if kind == "slow" {
+				p.PaidOn = learning.AddDays(p.PaidOn, 21)
+			} else if r.Float64() < 0.25 {
+				p.AllowedCents, p.PaidCents, p.PatientCents, p.SequestrationCents = p.AllowedCents*9/10, p.PaidCents*9/10, p.PatientCents*9/10, p.SequestrationCents*9/10
+			}
+		}
+		if p.PaidOn <= b.AsOf {
+			out.Payments = append(out.Payments, p)
+		}
+	}
+	return &out
+}
+
 // AfterRule adds what happened once a rule was turned on: n trips it answered, sent over the next days,
 // of which about badRate were denied, and undone of which a person reversed. The book's date moves forward so they have answers.
 func AfterRule(b *learning.Book, r learning.Rule, n int, badRate float64, undone int, seed uint64) *learning.Book {
