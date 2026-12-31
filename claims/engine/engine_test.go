@@ -640,7 +640,7 @@ func TestSecondPayer(t *testing.T) {
 	trip.DateOfService, trip.Signature.SignedDate, trip.Mileage.Charted = "2026-06-01", "2026-06-01", q("10")
 	trip.Payers[0].Adjudication = &Adjudication{Date: "2026-12-10", Lines: []AdjudicatedLine{{"A0429", 115000, nil}, {"A0425", 22000, nil}}}
 	trip.Payers = append(trip.Payers, Payer{Kind: TexasMedicaid, Name: "Texas Medicaid", OfficeAllyID: "TESTTXM", MemberID: "012345678", Active: T()})
-	if r := check(t, trip); r.Status != Ready || r.FilingDeadline != "2027-03-15" {
+	if r := check(t, trip, func(b *Batch) { b.OnPaper = true }); r.Status != Ready || r.FilingDeadline != "2027-03-15" {
 		t.Errorf("%s %s", r.FilingDeadline, holds(r))
 	}
 }

@@ -60,6 +60,17 @@ func (r *Runner) Paper(b *engine.Batch, ids []string, notReceived bool) ([]*engi
 	return out, no
 }
 
+// PaperOnly lists the claims that wait for nothing but a printer.
+func (r *Runner) PaperOnly(b *engine.Batch) []string {
+	ids := []string{}
+	for _, x := range r.check(b, "").Results {
+		if rec := r.Store.Claims[x.ClaimID]; x.PaperOnly && (rec == nil || r.mayMail(rec, false) == nil) {
+			ids = append(ids, x.ClaimID)
+		}
+	}
+	return ids
+}
+
 func (r *Runner) mayMail(rec *Record, notReceived bool) error {
 	switch rec.Status {
 	case Mailed:

@@ -115,9 +115,10 @@ type Trip struct {
 
 // Questions a named person can settle, so the same hold does not come back.
 const (
-	SeparateTrips   = "separate_trips"     // these really were different trips
-	SignerIsNotCrew = "signer_is_not_crew" // the certification's signer only shares a name with the crew
-	CopyOf          = "copy_of"            // this trip is a second entry of the trip named, so it is not billed
+	SeparateTrips   = "separate_trips"           // these really were different trips
+	SignerIsNotCrew = "signer_is_not_crew"       // the certification's signer only shares a name with the crew
+	CopyOf          = "copy_of"                  // this trip is a second entry of the trip named, so it is not billed
+	DenialIsFinal   = "medicare_denial_is_final" // a judge has decided the appeal, or the denial was for no Part B or for the destination
 )
 
 // Answer is what a person found out, and what it rests on.
@@ -466,6 +467,7 @@ type Result struct {
 	Notes          []Note  `json:"notes"`
 	Claim          *Claim  `json:"claim,omitempty"`
 	BilledWith     string  `json:"billed_with_trip_id,omitempty"` // ready, and on the claim of this other trip
+	PaperOnly      bool    `json:"paper_only,omitempty"`          // held only because the payer wants it on paper. Print it
 
 	texasDay string // agency, member and day of a Texas Medicaid trip
 }

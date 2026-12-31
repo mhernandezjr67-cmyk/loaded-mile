@@ -19,7 +19,7 @@ const maxLines = 28
 
 // holdOn adds a hold after the trip had already passed.
 func (r *Result) holdOn(rule, why string, ask *Ask, src ...string) {
-	r.Status, r.Claim = Held, nil
+	r.Status, r.Claim, r.PaperOnly = Held, nil, false
 	r.Holds = append(r.Holds, Hold{rule, why, Src(src...), ask})
 	for i := range r.Checks {
 		if r.Checks[i].Rule == rule {

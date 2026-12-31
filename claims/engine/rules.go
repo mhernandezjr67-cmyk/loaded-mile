@@ -1050,7 +1050,7 @@ func (x *run) deadline() {
 			start, startWord = p.AddedDate, "the day Medicaid was added"
 		}
 		last, limit, src = start.Add(95), "95 days after "+startWord, "deadline-tx-medicaid"
-		if startWord == "the day Medicaid was added" && last.After(t.DateOfService.Add(365)) {
+		if last.After(t.DateOfService.Add(365)) { // whoever answered before, and whenever Medicaid was added
 			last, limit = t.DateOfService.Add(365), "365 days after the trip"
 		}
 		last = nextWorkday(last, false)

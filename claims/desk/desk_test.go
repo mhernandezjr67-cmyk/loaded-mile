@@ -483,3 +483,39 @@ func TestPlain(t *testing.T) {
 		}
 	}
 }
+
+// Medicare denied the trip. One answer about the appeal sends it on to Texas
+// Medicaid, on paper.
+func TestAFinalMedicareDenial(t *testing.T) {
+	r := start(t)
+	b := sample.Batch()
+	var medicaid engine.Payer
+	for _, x := range b.Trips {
+		for _, p := range x.Payers {
+			if p.Kind == engine.TexasMedicaid {
+				medicaid = p
+			}
+		}
+	}
+	b.Trips = []engine.Trip{trip("C1", "2001", func(t *engine.Trip) {
+		first := (&engine.Batch{AsOf: b.AsOf, TestData: true, Agencies: b.Agencies, Trips: []engine.Trip{*t}}).Check().Results[0].Claim
+		answer := &engine.Adjudication{Date: b.AsOf}
+		for _, l := range first.Lines {
+			answer.Lines = append(answer.Lines, engine.AdjudicatedLine{HCPCS: l.HCPCS, Adjustments: []engine.Adjustment{{Group: "CO", Reason: "50", AmountCents: l.ChargeCents}}})
+		}
+		t.Payers = []engine.Payer{t.Payers[0], medicaid}
+		t.Payers[0].Adjudication = answer
+	})}
+	r.Load(b)
+	q := r.q(engine.DenialIsFinal, "")
+	if q.Waiting != 1 || q.Only != 1 {
+		t.Fatalf("%+v %+v", q, r.report.Results[0].Holds)
+	}
+	if _, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Yes: no()}, Basis: "the letter"}); err == nil {
+		t.Error("no is not an answer here")
+	}
+	e, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Yes: yes()}, Basis: "the judge's letter"})
+	if err != nil || e.Paper != 1 || e.Held != 0 || !r.report.Results[0].PaperOnly {
+		t.Fatalf("%v %+v %+v", err, e, r.report.Results[0].Holds)
+	}
+}

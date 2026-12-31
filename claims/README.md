@@ -316,7 +316,7 @@ What a person found out, so the same question does not come back. An answer coun
 
 | Field | Type | Meaning |
 |---|---|---|
-| `question` | text | `separate_trips`: these really were different trips. `signer_is_not_crew`: the signer of the certification only shares a name with a crew member. `copy_of`: this trip is a second entry of the one trip named, so it is not billed |
+| `question` | text | `separate_trips`: these really were different trips. `signer_is_not_crew`: the signer of the certification only shares a name with a crew member. `copy_of`: this trip is a second entry of the one trip named, so it is not billed. `medicare_denial_is_final`: Medicare's denial stands, because a judge has decided the appeal, or because it was for no Part B or for the destination |
 | `trip_ids` | list of text | For `separate_trips`: the other trips |
 | `basis` | text | What the answer rests on, such as two run reports |
 | `answered_by`, `answered_on` | text, date | Who, and when |
@@ -415,6 +415,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 | `sources` | list | `id`, `title`, `section`, `url`. An ID such as `U02` means no official source was found |
 | `claim` | object | Only when ready |
 | `billed_with_trip_id` | text | On a ready trip without a `claim` of its own: it is on the claim of this other trip of the same day, and `claim_id` is that claim's |
+| `paper_only` | true or false | On a held trip: nothing is wrong with it, and the payer takes it only on paper. Texas Medicaid does this with claims that Original Medicare did not pass on. Print it with `claims print`; `-claim paper-only` prints all of these at once |
 
 A held trip, shortened:
 
@@ -569,6 +570,7 @@ The state file holds claim data. Keep it out of the repository. The `work` folde
 - **Nothing is cut to fit.** A claim with something too long for its box is listed under `not_printed`. Only the name of the pickup or drop-off place may be shortened. Its address may not.
 - **Medicare** wants the pickup ZIP code in box 23, so a claim that also has an authorization cannot go on paper, nor can trips from two ZIP codes together. Medicare takes paper only from agencies it lets off electronic claims, such as those with fewer than 10 full-time employees.
 - **Texas Medicaid** gets the agency's taxonomy code beside each line, at most 28 lines, and the hospital in box 32. Its NPI in 32a goes in by hand.
+- **Texas Medicaid after Original Medicare is always paper.** Medicare passes on by itself the claims it paid. Wait 45 days for that. What did not come through, and every trip Medicare denied, goes to Texas Medicaid on this form with Medicare's notice. Those trips are marked `paper_only`, and `print -claim paper-only` prints all that are not mailed yet. A trip Medicare denied as not needed waits until a judge has decided the appeal ([one question](#the-questions-screen) settles it). Texas Medicaid takes nothing after 365 days from the trip, and an appeal does not stop that clock. Claims after a Medicare Advantage plan still go by wire.
 - More than six lines take more sheets, each with its page number. The total is on the last one.
 - The payer's answer comes by mail or in a payment file. `status` counts mailed claims but does not chase them.
 
@@ -594,7 +596,7 @@ The `form` file holds the `claim` as printed, `errors` (empty), and `pages`. Eac
 
 ## The questions screen
 
-Only questions a billing office can answer are asked: a plan's terms, two trips or one, a signer who shares a crew member's name, a nearer facility, and what a first hospital lacked. **Facts about the ride are never filled in here.** They are listed apart, under Waiting on others, and belong on the trip record.
+Only questions a billing office can answer are asked: a plan's terms, two trips or one, a signer who shares a crew member's name, a nearer facility, what a first hospital lacked, and whether Medicare's denial is final. **Facts about the ride are never filled in here.** They are listed apart, under Waiting on others, and belong on the trip record.
 
 - An answer about a plan counts for every trip of that agency with that plan, between its two dates.
 - What the trip record or the contract already says is never overruled.
@@ -640,7 +642,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 | `filing_limit_days` | `days`: 1 to 1100 |
 | `claim_filing_code` | `text`: two letters or digits |
 | `separate_trips` | `yes`: true for two trips, or `keep_trip_id` for the one that stays |
-| `signer_is_not_crew` | `yes`: true |
+| `signer_is_not_crew`, `medicare_denial_is_final` | `yes`: true |
 | `nearest_facility` | `text`: its name, and `loaded_miles` |
 | `service_first_hospital_lacked` | `text` |
 
@@ -653,7 +655,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 | `question_id`, `agency_name` | The same question always has the same ID |
 | `answer_id`, `answered_by`, `user_id`, `answered_on`, `at` | Who answered, and when. `user_id` comes from the pass |
 | `withdrawn` | On an answer that was taken back: `by`, `user_id`, `at`, `why` |
-| `now_ready`, `now_closed`, `still_held`, `other_trips_changed` | What an answer did: trips that can be billed, trips with nothing to bill, trips that still wait, and trips outside the question that changed |
+| `now_ready`, `now_closed`, `now_on_paper`, `still_held`, `other_trips_changed` | What an answer did: trips that can be billed, trips with nothing to bill, trips that wait only for the printer, trips that still wait, and trips outside the question that changed |
 | `also_held_by` | In `trips`: the other reasons a trip waits. The rest of a trip is `agency_id`, `trip_id`, `date_of_service`, `patient`, `from`, `to`, `pickup_time`, `dropoff_time`, `miles`, `crew`, `file_by`, `status` |
 
 ### Answer file
@@ -868,6 +870,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tricare-policy` | [TRICARE Policy Manual 6010.60-M, chapter 8, section 1.1, change 130](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-08-02/AsOf/TP15/C8S1_1.html) | 3.5 |
 | `tricare-release` | [TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html) | 3.6.6 and 3.6.7 |
 | `tx-authorization` | [1 Tex. Admin. Code 354.1115](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115) | (3) |
+| `tx-crossover` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.12.1 and 6.12.2 |
 | `tx-death` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.13 |
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
 | `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |

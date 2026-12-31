@@ -65,8 +65,8 @@ func onTrip(t *engine.Trip, x *Answer) {
 		} else if x.Value.Keep != t.TripID {
 			say(engine.CopyOf, x.Value.Keep)
 		}
-	case engine.SignerIsNotCrew:
-		say(engine.SignerIsNotCrew)
+	case engine.SignerIsNotCrew, engine.DenialIsFinal:
+		say(x.What)
 	case engine.AskNearer:
 		if t.NearestFacility == nil && x.Value.Miles != nil {
 			t.NearestFacility = &engine.NearerPlace{Name: x.Value.Text, LoadedMiles: *x.Value.Miles, Basis: x.Basis, AnsweredBy: x.AnsweredBy, AnsweredOn: x.AnsweredOn}

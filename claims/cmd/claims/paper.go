@@ -48,7 +48,10 @@ func readOffice(path string) (*paper.Office, error) {
 func printForms(r *flow.Runner, b *engine.Batch, o *paper.Office, claims, dir string, notReceived bool) (*Printed, error) {
 	ids := strings.FieldsFunc(claims, func(c rune) bool { return c == ',' || c == ' ' })
 	if len(ids) == 0 || dir == "" {
-		return nil, fmt.Errorf("-claim and -out are both needed. -claim takes several, with commas")
+		return nil, fmt.Errorf("-claim and -out are both needed. -claim takes several, with commas, or paper-only")
+	}
+	if claims == "paper-only" {
+		ids = r.PaperOnly(b)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err

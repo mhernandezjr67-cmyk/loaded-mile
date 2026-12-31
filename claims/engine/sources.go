@@ -94,6 +94,7 @@ var sources = map[string]Source{
 	"signature-on-file":       {Title: "Medicare Claims Processing Manual, chapter 26", Section: "10.3, item 12", URL: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26pdf.pdf"},
 	"joint-response":          {Title: "Medicare Benefit Policy Manual, chapter 10", Section: "10.5 A", URL: urlCh10},
 	"ground-to-air":           {Title: "Medicare Benefit Policy Manual, chapter 10", Section: "10.5 B", URL: urlCh10},
+	"tx-crossover":            {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.12.1 and 6.12.2", URL: urlTMHP6},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},

@@ -145,7 +145,7 @@ func TestMedicaidAfterMedicareNeedsNoAuthorization(t *testing.T) {
 		return trip
 	}
 	for _, kind := range []string{Medicare, MedicareAdvantage} {
-		r := check(t, base(kind))
+		r := check(t, base(kind), func(b *Batch) { b.OnPaper = kind == Medicare })
 		if ready(t, r); !noted(r, "STAR+PLUS") {
 			t.Errorf("%s: %+v", kind, r.Notes)
 		}
@@ -293,7 +293,7 @@ func TestNextPayerGetsMedicaresMiles(t *testing.T) {
 		for _, next := range []Payer{{Kind: MedicareSupp, Name: "Plan G", OfficeAllyID: "TESTG", MemberID: "0G1", Active: T(), FilingCode: "MB", Contract: &Contract{Source: "x", FilingLimitDays: n(365)}}, medicaid(trip).Payers[0]} {
 			x := trip
 			x.Payers = append([]Payer{trip.Payers[0]}, next)
-			if got := ready(t, check(t, x)); got.Lines[1].Units.String() != c.billed || got.TotalCents != first.TotalCents {
+			if got := ready(t, check(t, x, func(b *Batch) { b.OnPaper = next.Kind == TexasMedicaid })); got.Lines[1].Units.String() != c.billed || got.TotalCents != first.TotalCents {
 				t.Errorf("%s after medicare, %s miles: %+v", next.Kind, c.charted, got.Lines)
 			}
 		}

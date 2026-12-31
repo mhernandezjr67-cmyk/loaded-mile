@@ -149,3 +149,47 @@ func TestNotForPaper(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Medicare did not pass the claim on to Texas Medicaid, so it goes by mail, once.
+func TestPaperOnlyList(t *testing.T) {
+	w := start(t)
+	b := sample.Batch()
+	first := w.check(b, claimID("2001")).Results[0].Claim
+	paid := &engine.Adjudication{Date: b.AsOf}
+	for _, l := range first.Lines {
+		paid.Lines = append(paid.Lines, engine.AdjudicatedLine{HCPCS: l.HCPCS, PaidCents: l.ChargeCents})
+	}
+	var next engine.Payer
+	for _, x := range b.Trips {
+		for _, p := range x.Payers {
+			if p.Kind == engine.TexasMedicaid {
+				next = p
+			}
+		}
+	}
+	for i := range b.Trips {
+		if x := &b.Trips[i]; x.TripID == "2001" {
+			x.Payers = []engine.Payer{x.Payers[0], next}
+			x.Payers[0].Adjudication = paid
+			b.Trips = []engine.Trip{*x}
+			break
+		}
+	}
+	ids := w.PaperOnly(b)
+	if len(ids) != 1 || ids[0] == first.ClaimID {
+		t.Fatalf("%v %+v", ids, b.Check().Results[0].Holds)
+	}
+	if sent := w.send(b).Files; len(sent) != 0 {
+		t.Fatalf("sent by wire: %+v", sent)
+	}
+	got, no := w.Paper(b, ids, false)
+	if len(got) != 1 || got[0].Payer.Kind != engine.TexasMedicaid {
+		t.Fatalf("%+v", no)
+	}
+	if err := w.Mailed(got[0], "Pat Example", false); err != nil {
+		t.Fatal(err)
+	}
+	if ids = w.PaperOnly(b); len(ids) != 0 {
+		t.Errorf("%v would be printed again", ids)
+	}
+}

@@ -51,6 +51,7 @@ type run struct {
 	repet bool
 	near  bool         // only the miles to a nearer facility are billed
 	inst  *Institution // set when this payer wants the institutional claim
+	paper string       // why this payer takes the claim only on paper
 }
 
 // Check runs every rule on every trip. It does not change the batch.
@@ -113,7 +114,15 @@ func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 	x.authorization()
 	x.duplicates()
 	x.deadline()
+	x.afterMedicare()
 	claim := x.claim()
+	if x.paper != "" && !b.OnPaper {
+		if x.r.PaperOnly = len(x.r.Holds) == 0; x.r.PaperOnly {
+			x.hold("claim_data", x.paper+" Print it (claims print).", "tx-crossover")
+		} else {
+			x.note("claim_data", x.paper, "tx-crossover")
+		}
+	}
 	x.finishChecks()
 	if len(x.r.Holds) > 0 || claim == nil {
 		x.r.Status = Held

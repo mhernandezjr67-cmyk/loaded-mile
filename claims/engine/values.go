@@ -141,8 +141,8 @@ func (b *Batch) validate() error {
 			}
 		}
 		for _, a := range t.Answers {
-			if !has([]string{SeparateTrips, SignerIsNotCrew, CopyOf}, a.Question) {
-				return fmt.Errorf("trip %q answers a question called %q. The questions are %s, %s and %s", t.TripID, a.Question, SeparateTrips, SignerIsNotCrew, CopyOf)
+			if !has([]string{SeparateTrips, SignerIsNotCrew, CopyOf, DenialIsFinal}, a.Question) {
+				return fmt.Errorf("trip %q answers a question called %q. The questions are %s, %s, %s and %s", t.TripID, a.Question, SeparateTrips, SignerIsNotCrew, CopyOf, DenialIsFinal)
 			}
 		}
 	}

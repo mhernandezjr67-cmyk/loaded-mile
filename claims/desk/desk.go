@@ -307,7 +307,8 @@ type Who struct{ UserID, Name string }
 type Effect struct {
 	Answer   *Answer  `json:"answer,omitempty"`
 	Ready    int      `json:"now_ready"`
-	Closed   int      `json:"now_closed"` // nothing to bill
+	Closed   int      `json:"now_closed"`   // nothing to bill
+	Paper    int      `json:"now_on_paper"` // wait for nothing but the printer
 	Held     int      `json:"still_held"`
 	Reasons  []Reason `json:"still_held_by"`
 	Loosened int      `json:"other_trips_changed"`
@@ -393,6 +394,11 @@ func (d *Desk) check(may May, who Who, g Given) (*Answer, error) {
 			return nil, bad("They cannot be two trips and one trip.")
 		}
 		a.Value.Yes, a.Value.Keep = g.Value.Yes, g.Value.Keep
+	case engine.DenialIsFinal:
+		if g.Value.Yes == nil || !*g.Value.Yes {
+			return nil, bad("Answer only when Medicare's denial is final. Until then, the appeal comes first.")
+		}
+		a.Value.Yes = g.Value.Yes
 	case engine.SignerIsNotCrew:
 		if g.Value.Yes == nil || !*g.Value.Yes {
 			return nil, bad("Confirm only when they are two people. If the crew signed, get a new certification.")
@@ -435,6 +441,10 @@ func (d *Desk) effect(q *Question, after *engine.Report) Effect {
 		case engine.NotBillable:
 			e.Closed++
 		default:
+			if r.PaperOnly {
+				e.Paper++
+				continue
+			}
 			e.Held++
 			tally(count, &r)
 		}
