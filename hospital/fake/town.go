@@ -60,7 +60,18 @@ type maker struct {
 	r    *rand.Rand
 	t    *Town
 	n    int // message numbers
+	used map[int]bool
 	zone *time.Location
+}
+
+// fresh is a number nobody else has. No hospital gives one number to two people.
+func (m *maker) fresh(from, n int) int {
+	for {
+		if x := from + m.r.IntN(n); !m.used[x] {
+			m.used[x] = true
+			return x
+		}
+	}
 }
 
 func (m *maker) one(l []string) string { return l[m.r.IntN(len(l))] }
@@ -94,7 +105,7 @@ func (m *maker) person() *person {
 	p.dob = time.Date(2026-age, time.Month(1+m.r.IntN(12)), 1+m.r.IntN(28), 0, 0, 0, 0, time.UTC)
 	p.street, p.city, p.zip = fmt.Sprintf("%d %s St", 100+m.r.IntN(9800), m.one(street)), "Fennmoor", fmt.Sprintf("770%02d", m.r.IntN(99))
 	p.phone = fmt.Sprintf("(713)555-%04d", m.r.IntN(10000))
-	p.mrn = fmt.Sprintf("%07d", 1000000+m.r.IntN(8999999))
+	p.mrn = fmt.Sprintf("%07d", m.fresh(1000000, 8999999))
 	num := func(pre string, n int) string { return pre + fmt.Sprint(m.r.IntN(9*pow(n-1))+pow(n-1)) }
 	switch x := m.r.Float64(); {
 	case age >= 65 && x < .5:
@@ -130,7 +141,7 @@ func pow(n int) int {
 // other patients.
 func Make(seed uint64, trips, others int, from time.Time, days int) *Town {
 	zone, _ := time.LoadLocation("America/Chicago")
-	m := &maker{r: rand.New(rand.NewPCG(seed, 77)), zone: zone, t: &Town{Truth: map[string]Truth{}, Hospitals: []visit.Hospital{
+	m := &maker{used: map[int]bool{}, r: rand.New(rand.NewPCG(seed, 77)), zone: zone, t: &Town{Truth: map[string]Truth{}, Hospitals: []visit.Hospital{
 		{HospitalID: "STB", Name: "St. Brendan Medical Center", Senders: []string{"EPIC|STB"}, Observation: []string{"OBV"}, Plans: map[string]visit.Plan{"MCRB": {Name: "Medicare Part B", Kind: "medicare"}}},
 		{HospitalID: "HPH", Name: "Harbor Point Heart Hospital", Senders: []string{"HPH"}, VisitNumber: "PID-18", MemberID: "IN1-49"},
 		{HospitalID: "LVG", Name: "Lavaca General", Senders: []string{"MEDITECH|LVG"}},
@@ -194,7 +205,7 @@ func (m *maker) trip(i int, at time.Time) {
 		if q.first == p.first {
 			q.first = "Morgan"
 		}
-		q.mrn, q.cards = fmt.Sprintf("%07d", 1000000+m.r.IntN(8999999)), nil
+		q.mrn, q.cards = fmt.Sprintf("%07d", m.fresh(1000000, 8999999)), nil
 		m.stay(h, &q, at.Add(time.Duration(m.r.IntN(30))*time.Minute), "", "")
 	case x < .22:
 		tr.Case = "back again the same evening"
@@ -256,7 +267,7 @@ func (m *maker) slip(s string) string {
 func (m *maker) stay(h int, p *person, at time.Time, _, how string) (number string, inpatient bool) {
 	m.t.Patients++
 	hos := m.t.Hospitals[h]
-	number = fmt.Sprintf("%s%08d", []string{"3", "H", "LG"}[h], m.r.IntN(100000000))
+	number = fmt.Sprintf("%s%08d", []string{"3", "H", "LG"}[h], m.fresh(10000000, 89999999))
 	stamp := func(t time.Time) string {
 		if h == 0 {
 			return t.In(m.zone).Format("20060102150405-0700")

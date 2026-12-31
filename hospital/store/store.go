@@ -173,7 +173,7 @@ func same(a, b any) bool {
 }
 
 // SaveHospital keeps how a hospital sends. version is the one the change was made from, 0
-// for a new one. Every trip at the hospital is looked at again.
+// for a new one. It counts for messages that come from now on.
 func (s *Store) SaveHospital(ctx context.Context, h *visit.Hospital, version int, by string) error {
 	h.HospitalID, h.Name = strings.TrimSpace(h.HospitalID), strings.TrimSpace(h.Name)
 	if h.HospitalID == "" || h.Name == "" || len(h.HospitalID) > 100 {
