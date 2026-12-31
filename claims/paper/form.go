@@ -288,11 +288,12 @@ func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
 			f.day(p, "11a", c.Payer.Subscriber.BirthDate, true)
 			f.sex(p, "11a", c.Payer.Subscriber.Sex)
 		}
-		p.put("11", f.number("group number", c.Payer.GroupNumber))
-		if n := f.number("insurer's claim number", c.Payer.ClaimNumber); n != "" {
-			if c.Payer.Kind == engine.WorkersComp { // Texas looks for it here
-				p.put("11", n)
-			}
+		n, group := f.number("insurer's claim number", c.Payer.ClaimNumber), f.number("group number", c.Payer.GroupNumber)
+		if c.Payer.Kind == engine.WorkersComp && n != "" { // Texas looks for it here
+			group = n
+		}
+		p.put("11", group)
+		if n != "" {
 			p.put("11b qualifier", "Y4")
 			p.put("11b", n)
 		}

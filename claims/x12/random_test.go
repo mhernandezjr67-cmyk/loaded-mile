@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -142,6 +144,63 @@ func scramble(r *rand.Rand, v reflect.Value, chance float64) {
 	}
 }
 
+// office knows where every payer in these tests gets its mail.
+var office = func() *paper.Office {
+	o := &paper.Office{Payers: map[string]paper.Address{}, Agencies: map[string]paper.Signer{"BAY": {Phone: "555-555-0100", SignatureOnFile: true}}}
+	for _, l := range [][]engine.Trip{sample.Batch().Trips} {
+		for _, t := range l {
+			for _, p := range t.Payers {
+				o.Payers[p.OfficeAllyID] = paper.Address{Name: "PRETEND PAYER", Street: "PO BOX 1", City: "AUSTIN", State: "TX", Zip: "787010001"}
+			}
+		}
+	}
+	for n := range 30 {
+		o.Payers[fmt.Sprintf("T%04d", n)] = paper.Address{Name: "PRETEND PAYER", Street: "PO BOX 1", City: "AUSTIN", State: "TX", Zip: "787010001"}
+	}
+	return o
+}()
+
+// wrongOnPaper compares a filled form with its claim: the charges add up, every line
+// is there, and nothing is printed on top of something else.
+func wrongOnPaper(c *engine.Claim, f *paper.Form) string {
+	if len(f.Errors) > 0 {
+		return ""
+	}
+	cents := func(s string) int64 {
+		n, err := strconv.ParseInt(strings.ReplaceAll(strings.TrimSpace(s), " ", ""), 10, 64)
+		if err != nil {
+			return -1 << 40
+		}
+		return n
+	}
+	sum, lines, total := int64(0), 0, int64(-1)
+	for _, p := range f.Pages {
+		taken := map[int]string{}
+		for _, b := range p.Boxes {
+			for k := range len(b.Value) {
+				at := b.Line*1000 + b.Col + k
+				if other := taken[at]; other != "" {
+					return fmt.Sprintf("box %s (%q) is printed over box %s", b.Box, b.Value, other)
+				}
+				if b.Value[k] != ' ' {
+					taken[at] = b.Box
+				}
+			}
+			switch {
+			case strings.HasPrefix(b.Box, "24.") && strings.HasSuffix(b.Box, " F"):
+				sum += cents(b.Value)
+				lines++
+			case b.Box == "28" && b.Value != "CONTINUE":
+				total = cents(b.Value)
+			}
+		}
+	}
+	if sum != c.TotalCents || total != c.TotalCents || lines != len(c.Lines) {
+		return fmt.Sprintf("%d lines for %d, total %d, claim %d with %d lines", lines, sum, total, c.TotalCents, len(c.Lines))
+	}
+	return ""
+}
+
 // Whatever a record says, the engine does not fall over, a held trip says why, and
 // a claim it calls ready can be written, adds up and passes our own reader.
 func TestRandomRecords(t *testing.T) {
@@ -212,7 +271,15 @@ func TestRandomRecords(t *testing.T) {
 			rep = b.Check()
 			for _, x := range rep.Results {
 				if x.Claim != nil {
-					paper.Fill(x.Claim, &paper.Office{}, b.AsOf)
+					f := paper.Fill(x.Claim, office, b.AsOf)
+					if why := wrongOnPaper(x.Claim, f); why != "" {
+						t.Errorf("round %d, on paper: %s\n%s", i, why, record())
+					}
+					if len(f.Errors) == 0 {
+						kinds["printed"]++
+					} else if os.Getenv("PAPER_ERRORS") != "" {
+						t.Log(f.Errors)
+					}
 				}
 			}
 		}()
