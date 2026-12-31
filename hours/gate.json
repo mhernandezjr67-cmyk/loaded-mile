@@ -1,0 +1,40 @@
+{
+  "hours": {
+    "group": "Agencies", "name": "Hours and pay", "text": "Time worked, overtime, and what each pay period owes.", "opens": "dispatch.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/fix", "count": ["issues[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "agency": "pass", "say": "Agencies in hours"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to hours"},
+      {"on": "GET /api/agencies/{agency_id}/week", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Hours of the week"},
+      {"on": "GET /api/agencies/{agency_id}/fix", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Times to look at"},
+      {"on": "GET /api/agencies/{agency_id}/time", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Time worked"},
+      {"on": "POST /api/agencies/{agency_id}/duties", "act": "change", "need": "dispatch.work|people.manage", "say": "Added time worked"},
+      {"on": "PUT /api/agencies/{agency_id}/duties/{id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed time worked"},
+      {"on": "GET /api/agencies/{agency_id}/duties/{id}/changes", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "What changed in a time worked"},
+      {"on": "POST /api/agencies/{agency_id}/duties/{id}/remove", "act": "change", "need": "dispatch.work|people.manage", "say": "Removed time worked"},
+      {"on": "POST /api/agencies/{agency_id}/duties/{id}/okay", "act": "change", "need": "dispatch.work|people.manage", "say": "Said that a time worked is right"},
+      {"on": "POST /api/agencies/{agency_id}/shifts/{id}/not-worked", "act": "change", "need": "dispatch.work|people.manage", "say": "Said that a shift was not worked"},
+      {"on": "POST /api/agencies/{agency_id}/classes/{id}/not-work", "act": "change", "need": "dispatch.work|people.manage", "say": "Said that a class was not work"},
+      {"on": "GET /api/agencies/{agency_id}/periods", "act": "look", "need": "people.manage", "say": "Pay periods"},
+      {"on": "GET /api/agencies/{agency_id}/periods/{day}", "act": "look", "need": "people.manage", "say": "Opened a pay period"},
+      {"on": "POST /api/agencies/{agency_id}/periods/{day}/approve", "act": "change", "need": "people.manage", "say": "Approved a pay period"},
+      {"on": "GET /api/agencies/{agency_id}/others", "act": "look", "need": "people.manage", "say": "Other pay"},
+      {"on": "POST /api/agencies/{agency_id}/others", "act": "change", "need": "people.manage", "say": "Added other pay"},
+      {"on": "POST /api/agencies/{agency_id}/others/{id}/undo", "act": "change", "need": "people.manage", "say": "Took other pay back"},
+      {"on": "GET /api/agencies/{agency_id}/staff-hours", "act": "look", "need": "people.manage", "say": "Hours for the staffing part"},
+      {"on": "GET /api/agencies/{agency_id}/people", "act": "look", "need": "people.manage", "say": "People and their pay"},
+      {"on": "POST /api/agencies/{agency_id}/people", "act": "change", "need": "people.manage", "say": "Added a person to hours"},
+      {"on": "PUT /api/agencies/{agency_id}/people/{id}", "act": "change", "need": "people.manage", "say": "Changed a person in hours"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/rates", "act": "change", "need": "people.manage", "say": "Changed a rate of pay"},
+      {"on": "GET /api/agencies/{agency_id}/settings", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Rules for hours and pay"},
+      {"on": "PUT /api/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the rules for hours and pay"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of hours"}
+    ]
+  }
+}

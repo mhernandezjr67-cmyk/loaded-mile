@@ -77,9 +77,9 @@ func read[T any](q ask) (v T, err error) {
 // Handler gives the screens and the JSON addresses.
 func (s *Server) Handler() http.Handler {
 	m := http.NewServeMux()
+	const a = "/api/agencies/{agency_id}"
 	on := func(pattern string, need []string, f func(*Server, ask) (any, error)) {
-		method, path, _ := strings.Cut(pattern, " ")
-		m.HandleFunc(method+" /api/agencies/{agency_id}"+path, func(w http.ResponseWriter, r *http.Request) {
+		m.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			agency := r.PathValue("agency_id")
 			if !allowed(r, agency, need) {
 				s.reply(w, r, nil, no(403, "not_allowed", "Your sign-in does not allow this."))
@@ -133,7 +133,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	// Reporting has to be easy, so everyone who works in dispatch may. What became of it is
 	// about somebody's health, and only for those who manage people.
-	on("GET /people", look, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/people", look, func(s *Server, q ask) (any, error) {
 		p, err := s.people(q.Context(), q.agency)
 		if err != nil {
 			return nil, err
@@ -147,7 +147,7 @@ func (s *Server) Handler() http.Handler {
 		Facts   law.Facts `json:"facts"`
 		Form    Form      `json:"form"`
 	}
-	on("POST /reports", look, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/reports", look, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			ReportID string    `json:"report_id"`
 			StaffID  string    `json:"staff_id"`
@@ -169,8 +169,8 @@ func (s *Server) Handler() http.Handler {
 		}
 		return map[string]any{"case_id": c.CaseID, "now": now}, nil
 	})
-	on("GET /today", manage, func(s *Server, q ask) (any, error) { return s.Today(q.Context(), q.agency) })
-	on("GET /cases", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/today", manage, func(s *Server, q ask) (any, error) { return s.Today(q.Context(), q.agency) })
+	on("GET "+a+"/cases", manage, func(s *Server, q ask) (any, error) {
 		y, err := strconv.Atoi(q.URL.Query().Get("year"))
 		if err != nil {
 			return nil, no(400, "bad_year", "A year has to look like 2026.")
@@ -178,21 +178,21 @@ func (s *Server) Handler() http.Handler {
 		l, err := s.cases(q.Context(), s.DB, q.agency, `AND extract(year FROM c.happened_on)=$2`, y)
 		return map[string]any{"cases": l, "year": y}, err
 	})
-	on("GET /cases/{id}", manage, func(s *Server, q ask) (any, error) { return s.One(q.Context(), q.agency, q.PathValue("id")) })
-	on("PUT /cases/{id}", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/cases/{id}", manage, func(s *Server, q ask) (any, error) { return s.One(q.Context(), q.agency, q.PathValue("id")) })
+	on("PUT "+a+"/cases/{id}", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[report](q)
 		if err != nil {
 			return nil, err
 		}
 		return ok, s.Save(q.Context(), q.agency, q.who, q.PathValue("id"), in.StaffID, in.Version, in.Facts, in.Form)
 	})
-	on("POST /cases/{id}/close", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/cases/{id}/close", manage, func(s *Server, q ask) (any, error) {
 		return ok, s.Close(q.Context(), q.agency, q.who, q.PathValue("id"), true)
 	})
-	on("POST /cases/{id}/reopen", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/cases/{id}/reopen", manage, func(s *Server, q ask) (any, error) {
 		return ok, s.Close(q.Context(), q.agency, q.who, q.PathValue("id"), false)
 	})
-	on("POST /steps/{of}/{step}", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/steps/{of}/{step}", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			At     time.Time `json:"done_at"`
 			Needed bool      `json:"needed"`
@@ -203,10 +203,10 @@ func (s *Server) Handler() http.Handler {
 		}
 		return ok, s.Did(q.Context(), q.agency, q.who, q.PathValue("of"), q.PathValue("step"), in.At, in.Needed, in.Note)
 	})
-	on("POST /steps/{of}/{step}/undo", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/steps/{of}/{step}/undo", manage, func(s *Server, q ask) (any, error) {
 		return ok, s.Undo(q.Context(), q.agency, q.who, q.PathValue("of"), q.PathValue("step"))
 	})
-	on("POST /cases/{id}/files", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/cases/{id}/files", manage, func(s *Server, q ask) (any, error) {
 		b, err := io.ReadAll(http.MaxBytesReader(nil, q.Body, biggest))
 		if err != nil {
 			return nil, no(413, "too_big", "A file may have up to 10 MB.")
@@ -214,14 +214,14 @@ func (s *Server) Handler() http.Handler {
 		id, err := s.NewFile(q.Context(), q.agency, q.who, q.PathValue("id"), q.URL.Query().Get("name"), b)
 		return map[string]any{"file_id": id}, err
 	})
-	on("GET /files/{id}", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/files/{id}", manage, func(s *Server, q ask) (any, error) {
 		f, err := s.file(q.Context(), q.agency, q.PathValue("id"))
 		if err != nil {
 			return nil, err
 		}
 		return f, nil
 	})
-	on("GET /log/{year}", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/log/{year}", manage, func(s *Server, q ask) (any, error) {
 		y, _ := strconv.Atoi(q.PathValue("year"))
 		l, err := s.YearLog(q.Context(), s.DB, q.agency, y)
 		if err != nil || q.URL.Query().Get("as") != "csv" {
@@ -229,7 +229,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return &scan{"osha-300-" + strconv.Itoa(y) + ".csv", "text/csv; charset=utf-8", l.CSV()}, nil
 	})
-	on("PUT /log/{year}", manage, func(s *Server, q ask) (any, error) {
+	on("PUT "+a+"/log/{year}", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			People    int    `json:"people"`
 			Hours     int64  `json:"hours"`
@@ -243,10 +243,10 @@ func (s *Server) Handler() http.Handler {
 		y, _ := strconv.Atoi(q.PathValue("year"))
 		return ok, s.SaveYear(q.Context(), q.agency, q.who, Log{Year: y, People: in.People, Hours: in.Hours, Executive: in.Executive, Title: in.Title, Phone: in.Phone})
 	})
-	on("GET /causes", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/causes", manage, func(s *Server, q ask) (any, error) {
 		return s.Causes(q.Context(), q.agency, q.URL.Query().Get("from"), q.URL.Query().Get("to"))
 	})
-	on("POST /people", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/people", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			StaffID string `json:"staff_id"`
 			Name    string `json:"name"`
@@ -258,11 +258,11 @@ func (s *Server) Handler() http.Handler {
 		id, err := s.NewPerson(q.Context(), q.agency, q.who, in.StaffID, in.Name, in.Job)
 		return map[string]any{"staff_id": id}, err
 	})
-	on("GET /settings", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/settings", manage, func(s *Server, q ask) (any, error) {
 		set, v, err := s.settings(q.Context(), s.DB, q.agency)
 		return map[string]any{"version": v, "settings": set, "dispatch": s.Dispatch != nil}, err
 	})
-	on("PUT /settings", manage, func(s *Server, q ask) (any, error) {
+	on("PUT "+a+"/settings", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			Version  int      `json:"version"`
 			Settings Settings `json:"settings"`
@@ -272,7 +272,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return map[string]any{"version": in.Version + 1}, s.SaveSettings(q.Context(), q.agency, q.who, in.Version, in.Settings)
 	})
-	on("GET /events", manage, (*Server).events)
+	on("GET "+a+"/events", manage, (*Server).events)
 
 	var h http.Handler = m
 	if s.Gated {

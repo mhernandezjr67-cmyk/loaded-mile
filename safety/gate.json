@@ -1,0 +1,35 @@
+{
+  "safety": {
+    "group": "Agencies", "name": "Safety", "text": "Injuries and exposures of the crews, each deadline, and the OSHA log.", "opens": "dispatch.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/today", "count": ["due[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "agency": "pass", "say": "Agencies in safety"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to safety"},
+      {"on": "GET /api/agencies/{agency_id}/people", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened the form for a report"},
+      {"on": "POST /api/agencies/{agency_id}/reports", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Reported an injury, an exposure or a close call"},
+      {"on": "GET /api/agencies/{agency_id}/today", "act": "look", "need": "people.manage", "say": "What is due after injuries"},
+      {"on": "GET /api/agencies/{agency_id}/cases", "act": "look", "need": "people.manage", "say": "Injuries and exposures of a year"},
+      {"on": "GET /api/agencies/{agency_id}/cases/{id}", "act": "look", "need": "people.manage", "say": "Opened an injury or exposure"},
+      {"on": "PUT /api/agencies/{agency_id}/cases/{id}", "act": "change", "need": "people.manage", "say": "Changed an injury or exposure"},
+      {"on": "POST /api/agencies/{agency_id}/cases/{id}/close", "act": "change", "need": "people.manage", "say": "Closed an injury or exposure"},
+      {"on": "POST /api/agencies/{agency_id}/cases/{id}/reopen", "act": "change", "need": "people.manage", "say": "Opened a closed injury or exposure again"},
+      {"on": "POST /api/agencies/{agency_id}/steps/{of}/{step}", "act": "change", "need": "people.manage", "say": "Marked a step after an injury"},
+      {"on": "POST /api/agencies/{agency_id}/steps/{of}/{step}/undo", "act": "change", "need": "people.manage", "say": "Took a mark back after an injury"},
+      {"on": "POST /api/agencies/{agency_id}/cases/{id}/files", "act": "change", "need": "people.manage", "say": "Added a scan to an injury or exposure"},
+      {"on": "GET /api/agencies/{agency_id}/files/{id}", "act": "look", "need": "people.manage", "say": "Opened a scan of an injury or exposure"},
+      {"on": "GET /api/agencies/{agency_id}/log/{year}", "act": "look", "need": "people.manage", "say": "OSHA log of a year"},
+      {"on": "PUT /api/agencies/{agency_id}/log/{year}", "act": "change", "need": "people.manage", "say": "Typed the numbers of a year's log"},
+      {"on": "GET /api/agencies/{agency_id}/causes", "act": "look", "need": "people.manage", "say": "Causes of injuries"},
+      {"on": "POST /api/agencies/{agency_id}/people", "act": "change", "need": "people.manage", "say": "Added a person to safety"},
+      {"on": "GET /api/agencies/{agency_id}/settings", "act": "look", "need": "people.manage", "say": "Setup of safety"},
+      {"on": "PUT /api/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the setup of safety"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of safety"}
+    ]
+  }
+}

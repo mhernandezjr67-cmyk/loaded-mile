@@ -1,0 +1,41 @@
+{
+  "training": {
+    "group": "Agencies", "name": "Training", "text": "Certificates, cards and classes, and who may not work.", "opens": "dispatch.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/today", "count": ["shifts[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "agency": "pass", "say": "Agencies in training"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to training"},
+      {"on": "GET /api/agencies/{agency_id}/today", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Who may work today"},
+      {"on": "GET /api/agencies/{agency_id}/people/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened a person's certificates"},
+      {"on": "POST /api/agencies/{agency_id}/people", "act": "change", "need": "people.manage", "say": "Added a person to training"},
+      {"on": "PUT /api/agencies/{agency_id}/people/{id}", "act": "change", "need": "people.manage", "say": "Changed a person in training"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/papers", "act": "change", "need": "people.manage", "say": "Put a certificate on file"},
+      {"on": "POST /api/agencies/{agency_id}/papers/{id}/checked", "act": "change", "need": "people.manage", "say": "Looked a certificate up"},
+      {"on": "POST /api/agencies/{agency_id}/papers/{id}/undo", "act": "change", "need": "people.manage", "say": "Took a certificate back"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/credits", "act": "change", "need": "people.manage", "say": "Added class hours"},
+      {"on": "POST /api/agencies/{agency_id}/credits/{id}/undo", "act": "change", "need": "people.manage", "say": "Took class hours back"},
+      {"on": "POST /api/agencies/{agency_id}/files/{of}", "act": "change", "need": "people.manage", "say": "Added a scan to training"},
+      {"on": "GET /api/agencies/{agency_id}/files/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened a scan of training"},
+      {"on": "GET /api/agencies/{agency_id}/classes", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Classes"},
+      {"on": "POST /api/agencies/{agency_id}/classes", "act": "change", "need": "people.manage", "say": "Planned a class"},
+      {"on": "PUT /api/agencies/{agency_id}/classes/{id}", "act": "change", "need": "people.manage", "say": "Changed a class"},
+      {"on": "POST /api/agencies/{agency_id}/classes/{id}/hold", "act": "change", "need": "people.manage", "say": "Said who came to a class"},
+      {"on": "POST /api/agencies/{agency_id}/classes/{id}/cancel", "act": "change", "need": "people.manage", "say": "Called a class off"},
+      {"on": "GET /api/agencies/{agency_id}/gaps", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Shifts of people who may not have worked"},
+      {"on": "GET /api/agencies/{agency_id}/current", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Who may work on a day"},
+      {"on": "GET /api/agencies/{agency_id}/staff-list", "act": "look", "need": "people.manage", "say": "List of state certificates"},
+      {"on": "POST /api/agencies/{agency_id}/kinds", "act": "change", "need": "people.manage", "say": "Added something people need"},
+      {"on": "PUT /api/agencies/{agency_id}/kinds/{id}", "act": "change", "need": "people.manage", "say": "Changed what people need"},
+      {"on": "POST /api/agencies/{agency_id}/import", "act": "change", "need": "people.manage", "say": "Read a pasted list of certificates"},
+      {"on": "POST /api/agencies/{agency_id}/from-dispatch", "act": "change", "need": "people.manage", "say": "Took certificates from dispatch"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of training"}
+    ],
+    "closed": {"GET /api/v1/attended": "Only for programs, with their key."}
+  }
+}

@@ -96,9 +96,9 @@ func (s *Server) own(q ask, duty, staff string) error {
 // Handler gives the screens and the JSON addresses.
 func (s *Server) Handler() http.Handler {
 	m := http.NewServeMux()
+	const a = "/api/agencies/{agency_id}"
 	on := func(pattern string, need []string, f func(*Server, ask) (any, error)) {
-		method, path, _ := strings.Cut(pattern, " ")
-		m.HandleFunc(method+" /api/agencies/{agency_id}"+path, func(w http.ResponseWriter, r *http.Request) {
+		m.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			agency := r.PathValue("agency_id")
 			if !allowed(r, agency, need) {
 				s.reply(w, r, nil, no(403, "not_allowed", "Your sign-in does not allow this."))
@@ -143,15 +143,15 @@ func (s *Server) Handler() http.Handler {
 		s.reply(w, r, ok, err)
 	})
 
-	on("GET /week", look, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/week", look, func(s *Server, q ask) (any, error) {
 		return s.Week(q.Context(), q.agency, q.URL.Query().Get("day"), allowed(q.Request, q.agency, manage))
 	})
-	on("GET /fix", look, func(s *Server, q ask) (any, error) { return s.Fix(q.Context(), q.agency) })
-	on("GET /time", look, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/fix", look, func(s *Server, q ask) (any, error) { return s.Fix(q.Context(), q.agency) })
+	on("GET "+a+"/time", look, func(s *Server, q ask) (any, error) {
 		v := q.URL.Query()
 		return s.Time(q.Context(), q.agency, v.Get("from"), v.Get("to"), v.Get("staff_id"))
 	})
-	on("POST /duties", change, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/duties", change, func(s *Server, q ask) (any, error) {
 		in, err := read[Change](q)
 		if err == nil {
 			err = s.own(q, "", in.StaffID)
@@ -162,7 +162,7 @@ func (s *Server) Handler() http.Handler {
 		id, err := s.NewDuty(q.Context(), q.agency, q.who, in)
 		return map[string]any{"duty_id": id}, err
 	})
-	on("PUT /duties/{id}", change, func(s *Server, q ask) (any, error) {
+	on("PUT "+a+"/duties/{id}", change, func(s *Server, q ask) (any, error) {
 		in, err := read[Change](q)
 		if err == nil {
 			err = s.own(q, q.PathValue("id"), "")
@@ -172,8 +172,8 @@ func (s *Server) Handler() http.Handler {
 		}
 		return ok, s.ChangeDuty(q.Context(), q.agency, q.who, q.PathValue("id"), in)
 	})
-	on("GET /duties/{id}/changes", look, func(s *Server, q ask) (any, error) { return s.fixes(q.Context(), q.agency, q.PathValue("id")) })
-	on("POST /duties/{id}/remove", change, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/duties/{id}/changes", look, func(s *Server, q ask) (any, error) { return s.fixes(q.Context(), q.agency, q.PathValue("id")) })
+	on("POST "+a+"/duties/{id}/remove", change, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			Why string `json:"why"`
 		}](q)
@@ -185,7 +185,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return ok, s.RemoveDuty(q.Context(), q.agency, q.who, q.PathValue("id"), in.Why)
 	})
-	on("POST /duties/{id}/okay", change, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/duties/{id}/okay", change, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			Code string `json:"code"`
 		}](q)
@@ -197,7 +197,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return ok, s.Okay(q.Context(), q.agency, q.who, q.PathValue("id"), in.Code)
 	})
-	on("POST /shifts/{id}/not-worked", change, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/shifts/{id}/not-worked", change, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			StaffID string `json:"staff_id"`
 		}](q)
@@ -207,7 +207,7 @@ func (s *Server) Handler() http.Handler {
 		return ok, s.NotWorked(q.Context(), q.agency, q.who, q.PathValue("id"), in.StaffID)
 	})
 
-	on("POST /classes/{id}/not-work", change, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/classes/{id}/not-work", change, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			StaffID string `json:"staff_id"`
 			Why     string `json:"why"`
@@ -221,11 +221,11 @@ func (s *Server) Handler() http.Handler {
 		return ok, s.NotWork(q.Context(), q.agency, q.who, q.PathValue("id"), in.StaffID, in.Why)
 	})
 
-	on("GET /periods", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/periods", manage, func(s *Server, q ask) (any, error) {
 		list, err := s.Periods(q.Context(), q.agency)
 		return map[string]any{"periods": list}, err
 	})
-	on("GET /periods/{day}", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/periods/{day}", manage, func(s *Server, q ask) (any, error) {
 		sh, err := s.PeriodSheet(q.Context(), s.DB, q.agency, q.PathValue("day"))
 		if err != nil || q.URL.Query().Get("as") != "csv" {
 			return sh, err
@@ -235,7 +235,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return &fileOut{"hours-" + sh.First + ".csv", sh.CSV()}, nil
 	})
-	on("POST /periods/{day}/approve", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/periods/{day}/approve", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			Cents int64 `json:"cents"`
 		}](q)
@@ -244,7 +244,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return ok, s.Approve(q.Context(), q.agency, q.who, q.PathValue("day"), in.Cents)
 	})
-	on("GET /others", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/others", manage, func(s *Server, q ask) (any, error) {
 		v := q.URL.Query()
 		if _, err := s.day(v.Get("from")); err != nil {
 			return nil, err
@@ -255,7 +255,7 @@ func (s *Server) Handler() http.Handler {
 		list, err := s.others(q.Context(), s.DB, q.agency, v.Get("from"), v.Get("to"))
 		return map[string]any{"others": list, "kinds": OtherKinds}, err
 	})
-	on("POST /others", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/others", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[Other](q)
 		if err == nil {
 			err = s.own(q, "", in.StaffID)
@@ -266,14 +266,14 @@ func (s *Server) Handler() http.Handler {
 		id, err := s.NewOther(q.Context(), q.agency, q.who, in)
 		return map[string]any{"other_id": id}, err
 	})
-	on("POST /others/{id}/undo", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/others/{id}/undo", manage, func(s *Server, q ask) (any, error) {
 		return ok, s.UndoOther(q.Context(), q.agency, q.who, q.PathValue("id"))
 	})
-	on("GET /staff-hours", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/staff-hours", manage, func(s *Server, q ask) (any, error) {
 		return s.StaffHours(q.Context(), q.agency, q.URL.Query().Get("from"), q.URL.Query().Get("to"))
 	})
 
-	on("GET /people", manage, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/people", manage, func(s *Server, q ask) (any, error) {
 		p, err := s.people(q.Context(), s.DB, q.agency)
 		return map[string]any{"people": p}, err
 	})
@@ -291,9 +291,9 @@ func (s *Server) Handler() http.Handler {
 		id, err := s.SavePerson(q.Context(), q.agency, q.who, in)
 		return map[string]any{"staff_id": id}, err
 	}
-	on("POST /people", manage, person)
-	on("PUT /people/{id}", manage, person)
-	on("POST /people/{id}/rates", manage, func(s *Server, q ask) (any, error) {
+	on("POST "+a+"/people", manage, person)
+	on("PUT "+a+"/people/{id}", manage, person)
+	on("POST "+a+"/people/{id}/rates", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[Rate](q)
 		if err == nil {
 			err = s.own(q, "", q.PathValue("id"))
@@ -303,7 +303,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return ok, s.SaveRate(q.Context(), q.agency, q.who, q.PathValue("id"), in)
 	})
-	on("GET /settings", look, func(s *Server, q ask) (any, error) {
+	on("GET "+a+"/settings", look, func(s *Server, q ask) (any, error) {
 		set, v, err := s.settings(q.Context(), s.DB, q.agency)
 		if err != nil {
 			return nil, err
@@ -313,7 +313,7 @@ func (s *Server) Handler() http.Handler {
 		err = s.DB.QueryRow(q.Context(), `SELECT trouble, dispatch_at, crew_at FROM hours.agencies WHERE agency_id=$1`, q.agency).Scan(&trouble, &d, &c)
 		return map[string]any{"version": v, "settings": set, "other_kinds": OtherKinds, "other_parts": map[string]any{"dispatch": s.Dispatch != nil, "crew": s.Crews != nil, "training": s.Training != nil, "dispatch_at": d, "crew_at": c, "trouble": trouble}}, err
 	})
-	on("PUT /settings", manage, func(s *Server, q ask) (any, error) {
+	on("PUT "+a+"/settings", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {
 			Version  int      `json:"version"`
 			Settings Settings `json:"settings"`
@@ -323,7 +323,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		return map[string]any{"version": in.Version + 1}, s.SaveSettings(q.Context(), q.agency, q.who, in.Version, in.Settings)
 	})
-	on("GET /events", manage, (*Server).events)
+	on("GET "+a+"/events", manage, (*Server).events)
 
 	var h http.Handler = m
 	if s.Gated {
