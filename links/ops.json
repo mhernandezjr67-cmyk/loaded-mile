@@ -1,0 +1,15 @@
+{
+  "programKey": "LM_LINKS_KEY",
+  "usesKeysOf": ["veterans", "hospital", "estates", "members"],
+  "processes": [
+    {
+      "package": ".",
+      "args": ["serve", "-addr", "{addr}"],
+      "env": {
+        "APP_DATABASE_URL": "{read:app}", "APP_SETUP": "{data:app}/setup.json",
+        "VETERANS_URL": "{url:veterans}", "HOSPITAL_URL": "{url:hospital}", "ESTATES_URL": "{url:estates}", "MEMBERS_URL": "{url:members}"
+      },
+      "health": "/healthz"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "links": {
+    "group": "Money", "name": "Between the programs", "text": "What one program knows and another one needs: bills that should stop, a death billing has not heard of, an insurance the hospital has on file.", "opens": "bills.look",
+    "knows": "/v1/me", "waits": [{"get": "/v1/agencies/{agency_id}", "count": ["total"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "GET /v1/agencies/{agency_id}", "act": "look", "need": "bills.look", "say": "How the programs keep in step"},
+      {"on": "GET /v1/agencies/{agency_id}/found", "act": "look", "need": "bills.look", "say": "List of what the programs do not agree about"},
+      {"on": "GET /v1/agencies/{agency_id}/trips/{trip_id}", "act": "look", "need": "bills.look", "say": "What each program said about a trip"},
+      {"on": "POST /v1/agencies/{agency_id}/trips/{trip_id}/found/{kind}/aside", "act": "change", "need": "bills.work", "say": "Set aside something the programs do not agree about"},
+      {"on": "POST /v1/agencies/{agency_id}/trips/{trip_id}/found/{kind}/back", "act": "change", "need": "bills.work", "say": "Put it back on the list"}
+    ]
+  }
+}
