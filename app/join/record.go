@@ -202,7 +202,7 @@ func (tr *Trip) facts() (*Facts, error) {
 	for _, p := range r.Papers {
 		on := engine.Date(p.Facts["signed_on"])
 		switch p.Kind {
-		case "pcs":
+		case "pcs": // a person read this page and said who signed
 			t.PCS = &engine.PCS{SignerName: p.Facts["signer_name"], SignerRole: p.Facts["signer_role"], SignerEmployer: "treating_facility", KnowsPatient: ptr(true),
 				PhysicianUnavailable: ptr(true), SignedDate: on, ObtainedDate: engine.Date(p.Date), CertifiesNecessity: ptr(true)}
 			if t.PCS.SignerRole == "attending_physician" {

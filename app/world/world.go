@@ -535,7 +535,7 @@ func (t *Truth) card(i int) string {
 func (w *World) chart(t *Truth) []chart.Event {
 	loc, _ := time.LoadLocation("America/Chicago")
 	d := at(t.Day)
-	start := time.Date(d.Year(), d.Month(), d.Day(), t.Slot, t.N%8, 0, 0, loc)
+	start := time.Date(d.Year(), d.Month(), d.Day(), t.hour(), t.N%8, 0, 0, loc)
 	when := func(min int) string { return start.Add(time.Duration(min) * time.Minute).Format(time.RFC3339) }
 	s := newScript(t.Agency, t.TripID, t.lead(), start)
 	p := t.Person
@@ -605,15 +605,14 @@ func (w *World) chart(t *Truth) []chart.Event {
 // paper puts a document in the mailroom's folder, as the mailroom part writes it.
 func (w *World) paper(t *Truth, kind string) {
 	h := hashed(t.TripID + kind)[:12]
-	title := "MD"
-	d := map[string]any{"schema": "made up", "doc_id": "d-" + h + "-1", "status": "clear", "kind": kind, "source": map[string]any{"channel": "fax", "received_on": w.today()},
-		"match":     map[string]any{"status": "trip", "agency_id": t.Agency, "trip_id": t.TripID},
-		"signature": map[string]any{"present": "yes", "signed_on": max(t.Day, w.now.AddDate(0, 0, -1).Format(time.DateOnly))},
-		"facts":     []map[string]any{{"name": "signer_name", "value": t.Person.First + " " + t.Person.Last}}}
+	signed := max(t.Day, w.now.AddDate(0, 0, -1).Format(time.DateOnly))
+	facts := []map[string]any{{"name": "patient_name", "value": t.Person.Last + ", " + t.Person.First}, {"name": "trip_id", "value": t.TripID}}
 	if kind == "pcs" {
-		d["facts"] = []map[string]any{{"name": "signer_name", "value": "Lola Oyelaran"}, {"name": "signer_title", "value": title}}
-		d["signature"] = map[string]any{"present": "yes", "signed_on": t.Day}
+		signed = t.Day
+		facts = append(facts, map[string]any{"name": "signer_name", "value": "Oyelaran, Lola"}, map[string]any{"name": "signature_date", "value": signed})
 	}
+	d := map[string]any{"schema": "loadedmile.mailroom.document/1", "doc_id": "d-" + h + "-1", "status": "clear", "kind": kind, "source": map[string]any{"channel": "fax", "received_on": w.today()},
+		"match": map[string]any{"status": "trip", "agency_id": t.Agency, "trip_id": t.TripID}, "facts": facts, "signature": map[string]any{"present": "yes", "how": "ink", "signed_on": signed}}
 	raw, _ := json.Marshal(d)
 	path := filepath.Join(w.Dir, "mail", "clear", "d-"+h+"-1.json")
 	if err := os.WriteFile(path+".tmp", raw, 0o600); err == nil {
@@ -762,4 +761,12 @@ func (w *World) Save(path string) error {
 		return err
 	}
 	return os.WriteFile(path, raw, 0o600)
+}
+
+// hour skips two o'clock, which does not exist on the day the clocks change.
+func (t *Truth) hour() int {
+	if t.Slot >= 2 {
+		return t.Slot + 1
+	}
+	return t.Slot
 }

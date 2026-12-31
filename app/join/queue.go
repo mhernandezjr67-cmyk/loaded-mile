@@ -267,6 +267,7 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			ClaimID    string `json:"claim_id"`
 			File       string `json:"file"`
 			Trace      string `json:"trace"`
+			DocID      string `json:"doc_id"`
 			Payer      string `json:"office_ally_payer_id"`
 		}
 		if err := json.Unmarshal(raw, &body); err != nil {
@@ -307,6 +308,10 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			}
 			tr.Rec.Decide = append(tr.Rec.Decide, payments.Decision{ApprovalID: body.ApprovalID, Decision: r.Action, Person: who.Name, Date: t.Today, AmountCents: cents, Note: r.Words})
 			tr.Rec.Money = true
+		case "attending_physician_signed", "allowed_staff_signed", "patient_signature_form":
+			if err := tr.confirmPaper(body.DocID, r.Action, r.Fields, who.Name); err != nil {
+				return err
+			}
 		case "accept":
 			tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "chart accepted"), true
 		case "fix", "resend":
@@ -353,8 +358,12 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 						return no("compliance", "Compliance holds it. %s", held)
 					}
 				}
-				if err := t.exec("UPDATE filings SET status='queued', flow=NULL, refusals='{}' WHERE agency_id=$1 AND filing_id=$2 AND status='needs_person'", agency, body.ClaimID); err != nil {
+				tag, err := t.Exec(t.ctx, "UPDATE filings SET status='queued', flow=NULL, refusals='{}', sent_on=NULL WHERE agency_id=$1 AND filing_id=$2 AND status='needs_person'", agency, body.ClaimID)
+				if err != nil {
 					return err
+				}
+				if tag.RowsAffected() != 1 {
+					return no("not_waiting", "Claim %s is not waiting for a person.", body.ClaimID)
 				}
 			}
 		case "let_it_go":

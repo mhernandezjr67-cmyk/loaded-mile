@@ -614,6 +614,34 @@ func (tr *Trip) guard(f *Facts, c *engine.Claim, id, replaces string) (string, e
 	return "", t.send("compliance_sent", n, tr.ID, sentClaim{t.Today, &x})
 }
 
+// gateShut keeps a claim here when compliance refuses it at the last gate:
+// something it learned after the first check, such as another trip with the same
+// crew at the same time, speaks against it.
+func (t *Tx) gateShut(trip string, body []byte, why string) error {
+	var m sentClaim
+	if err := json.Unmarshal(body, &m); err != nil {
+		return err
+	}
+	tr, err := t.trip(trip)
+	if err != nil || tr == nil {
+		return err
+	}
+	list, err := t.filings("filing_id=$2 AND status IN ('queued','in_file')", m.Claim.ClaimID)
+	if err != nil {
+		return err
+	}
+	for _, f := range list {
+		if err := t.exec("UPDATE files SET status='stuck', note='held by compliance', changed_at=$3 WHERE agency_id=$1 AND status='ready' AND claims=ARRAY[$2]", t.Agency.AgencyID, f.ID, t.Now); err != nil {
+			return err
+		}
+		f.Status = "needs_person"
+		if err := joinErr(t.saveFiling(f), tr.step("compliance", "claim.held", map[string]any{"claim_id": f.ID, "stop": []string{why}}), tr.filingAsk(f, "Compliance stopped it at the last gate. "+why)); err != nil {
+			return err
+		}
+	}
+	return tr.save()
+}
+
 // corrects helps a person with compliance's question about a corrected claim:
 // could the payer pay both? It says what our records know about the first one.
 func (tr *Trip) corrects(id string) (string, error) {

@@ -380,7 +380,7 @@ func (a *auditor) claims(ctx context.Context) error {
 	}
 	a.r.check("Every claim a payer took is one we meant to send", bad, "%d claims taken", taken)
 	a.r.check("No payer was billed twice and nobody got the wrong bill", a.w.Problems, "the payers, patients and mail carrier watched for it themselves")
-	if err := a.each(ctx, "SELECT name, status FROM app.files", func(_ string, scan func(...any) error) error {
+	if err := a.each(ctx, "SELECT name, status FROM app.files WHERE note <> 'held by compliance'", func(_ string, scan func(...any) error) error {
 		var n, s string
 		if err := scan(&n, &s); err != nil {
 			return err

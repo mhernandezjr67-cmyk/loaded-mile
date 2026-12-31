@@ -160,26 +160,66 @@ func (t *Tx) takePaper(p parts.Paper) error {
 	if tr == nil || p.Match.Status != "trip" {
 		return t.ask("", ask{Code: "paper_without_trip", Subject: p.DocID, Why: "The mailroom read a " + strings.ReplaceAll(p.Kind, "_", " ") + " and we have no trip " + p.Match.TripID + "."})
 	}
-	k := Paper{DocID: p.DocID, Kind: p.Kind, Date: p.Source.ReceivedOn, Facts: map[string]string{}}
-	switch {
-	case p.Kind == "pcs":
-		k.Facts["signer_name"], k.Facts["signer_role"], k.Facts["signed_on"] = p.Fact("signer_name"), signerRole(p.Fact("signer_title")), p.Fact("signature_date")
-	case p.Kind == "other" && p.Fact("form") == "signature_form", p.Kind == "face_sheet" && p.Signature != nil && p.Signature.Present == "yes":
-		k.Kind, k.Facts["signer_name"], k.Facts["signed_on"] = "signature", p.Fact("signer_name"), p.Fact("signature_date")
-	}
-	if p.Signature != nil && p.Signature.SignedOn != "" {
-		k.Facts["signed_on"] = p.Signature.SignedOn
-	}
-	if err := tr.step("mailroom", "paper."+k.Kind, map[string]any{"doc_id": p.DocID}); err != nil {
+	if err := tr.step("mailroom", "paper."+p.Kind, map[string]any{"doc_id": p.DocID}); err != nil {
 		return err
 	}
-	if k.Kind != "pcs" && k.Kind != "signature" {
-		// Denial letters, records requests and the rest: a person reads what the mailroom drafted.
-		return joinErr(tr.save(), t.ask(tr.ID, ask{Code: "paper_to_read", Subject: "paper:" + p.DocID, Why: "A " + strings.ReplaceAll(p.Kind, "_", " ") + " came in the mail for this trip."}))
+	// The mailroom reads names, dates and whether someone signed. It cannot say
+	// who the signer is, or what a form it has no name for stands for. Billing
+	// rests on both, so a person who has looked at the page says it.
+	signed := p.Signature != nil && p.Signature.Present == "yes"
+	q := ask{Code: "paper_to_read", Subject: "paper:" + p.DocID, Why: "A " + strings.ReplaceAll(p.Kind, "_", " ") + " came in the mail for this trip.", Body: map[string]any{"doc_id": p.DocID}}
+	switch {
+	case p.Kind == "pcs" && signed:
+		q.Code, q.Actions = "paper_to_confirm", []string{"attending_physician_signed", "allowed_staff_signed", "not_usable"}
+		q.Why = "A physician certification came, signed by " + signerName(p.Fact("signer_name")) + ". Who is that, and does the page say other transport was unsafe?"
+	case p.Kind == "other" && signed:
+		q.Code, q.Actions = "paper_to_confirm", []string{"patient_signature_form", "not_usable"}
+		q.Why = "A signed paper came that the mailroom has no name for. Is it the patient's signature form?"
+	}
+	return joinErr(tr.save(), t.ask(tr.ID, q))
+}
+
+var staffWhoMaySign = []string{"physician_assistant", "nurse_practitioner", "clinical_nurse_specialist", "registered_nurse", "licensed_practical_nurse", "social_worker", "case_manager", "discharge_planner"}
+
+// confirmPaper takes a paper into the trip in the words of the person who read it.
+func (tr *Trip) confirmPaper(docID, action string, fields map[string]string, who string) error {
+	t := tr.t
+	var raw []byte
+	if ok, err := t.one("SELECT body FROM papers WHERE agency_id=$1 AND doc_id=$2", []any{t.Agency.AgencyID, docID}, &raw); err != nil || !ok {
+		return joinErr(err, no("nothing_waiting", "There is no paper %s.", docID))
+	}
+	var p parts.Paper
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return err
+	}
+	k := Paper{DocID: docID, Kind: "pcs", Date: p.Source.ReceivedOn, Facts: map[string]string{"signer_name": signerName(p.Fact("signer_name")), "signed_on": p.Signature.SignedOn, "read_by": who}}
+	if k.Facts["signed_on"] == "" {
+		k.Facts["signed_on"] = p.Fact("signature_date")
+	}
+	switch action {
+	case "attending_physician_signed":
+		k.Facts["signer_role"] = "attending_physician"
+	case "allowed_staff_signed":
+		if k.Facts["signer_role"] = fields["role"]; !slices.Contains(staffWhoMaySign, fields["role"]) {
+			return no("need_role", "Say in \"role\" who signed: %s. Use this only when the page or the file shows that the physician could not sign and that the signer knew the patient.", strings.Join(staffWhoMaySign, ", "))
+		}
+	case "patient_signature_form":
+		k.Kind = "signature"
+		if k.Facts["signer_name"] == "" {
+			k.Facts["signer_name"] = signerName(p.Fact("patient_name"))
+		}
 	}
 	tr.Rec.Papers, tr.Rec.Changed = append(tr.Rec.Papers, k), true
-	tr.wake(t.Now)
-	return tr.save()
+	return nil
+}
+
+// signerName turns the mailroom's "Last, First Middle" around.
+func signerName(s string) string {
+	last, first, ok := strings.Cut(s, ",")
+	if !ok {
+		return strings.TrimSpace(s)
+	}
+	return strings.TrimSpace(first) + " " + strings.TrimSpace(last)
 }
 
 func joinErr(errs ...error) error {
@@ -189,28 +229,6 @@ func joinErr(errs ...error) error {
 		}
 	}
 	return nil
-}
-
-func signerRole(title string) string {
-	switch strings.ToUpper(strings.TrimSpace(title)) {
-	case "MD", "DO":
-		return "attending_physician"
-	case "NP":
-		return "nurse_practitioner"
-	case "PA":
-		return "physician_assistant"
-	case "CNS":
-		return "clinical_nurse_specialist"
-	case "LPN", "LVN":
-		return "licensed_practical_nurse"
-	case "SW":
-		return "social_worker"
-	case "CM":
-		return "case_manager"
-	case "DP":
-		return "discharge_planner"
-	}
-	return "registered_nurse"
 }
 
 // ---- getting a trip ready for core ----

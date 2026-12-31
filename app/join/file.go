@@ -125,6 +125,10 @@ func (t *Tx) lockTrips(ids []string) (map[string]*Trip, error) {
 
 const claimsInFile = 400
 
+// ready is a claim in line that compliance has passed at its last gate. That
+// answer comes after the claim is saved, so a claim waits here until it is in.
+const ready = "status='queued' AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.agency_id=filings.agency_id AND o.trip_id=filings.trip_id AND o.kind='compliance_sent' AND o.done_at IS NULL)"
+
 // file writes the next claim file for one agency from everything in line. The
 // file, its number and the claims in it are saved in one step, before a byte leaves.
 func (a *App) file(ctx context.Context, agency string) (did int, err error) {
@@ -138,10 +142,10 @@ func (a *App) file(ctx context.Context, agency string) (did int, err error) {
 			return nil
 		}
 		waiting := 0
-		if err := t.QueryRow(ctx, "SELECT count(*) FROM filings WHERE agency_id=$1 AND status='queued'", agency).Scan(&waiting); err != nil || waiting == 0 {
+		if err := t.QueryRow(ctx, "SELECT count(*) FROM filings WHERE agency_id=$1 AND "+ready, agency).Scan(&waiting); err != nil || waiting == 0 {
 			return err
 		}
-		list, err := t.filings(fmt.Sprintf("status='queued' AND filing_id IN (SELECT filing_id FROM filings WHERE agency_id=$1 AND status='queued' ORDER BY queued_at, filing_id LIMIT %d)", claimsInFile))
+		list, err := t.filings(fmt.Sprintf("status='queued' AND filing_id IN (SELECT filing_id FROM filings WHERE agency_id=$1 AND "+ready+" ORDER BY queued_at, filing_id LIMIT %d)", claimsInFile))
 		if err != nil {
 			return err
 		}
@@ -327,7 +331,8 @@ func (a *App) upload(ctx context.Context, agency string) (did int, err error) {
 		if err := t.unsure(); err != nil {
 			return err
 		}
-		rows, err := t.Query(ctx, "SELECT name, body FROM files WHERE agency_id=$1 AND status='ready' ORDER BY control", agency)
+		rows, err := t.Query(ctx, `SELECT name, body FROM files WHERE agency_id=$1 AND status='ready' AND NOT EXISTS (SELECT 1 FROM outbox o JOIN filings x ON x.agency_id=o.agency_id AND x.trip_id=o.trip_id
+			WHERE o.agency_id=files.agency_id AND o.kind='compliance_sent' AND o.done_at IS NULL AND x.filing_id=ANY(files.claims)) ORDER BY control`, agency)
 		if err != nil {
 			return err
 		}
@@ -744,7 +749,7 @@ func (t *Tx) judge(list []*filing, trips map[string]*Trip, replies map[string][]
 		f.Rec = r.Store.Claims[id]
 		status := map[string]string{flow.Sending: "in_file", flow.Sent: "sent", flow.Received: "received", flow.ClearingTook: "at_payer", flow.PayerTook: "accepted", flow.WasRejected: "refused", flow.NeedsPerson: "needs_person"}[f.Rec.Status]
 		tr := trips[f.Trip]
-		if slices.Contains([]string{"answered", "replaced", "given_up"}, before[id]) || before[id] == "refused" && b == nil {
+		if slices.Contains([]string{"answered", "replaced", "given_up"}, before[id]) || (before[id] == "refused" || before[id] == "needs_person") && b == nil {
 			status = before[id] // its story is over, or another note about a claim already refused
 		}
 		last := f.Rec.Attempts[len(f.Rec.Attempts)-1]

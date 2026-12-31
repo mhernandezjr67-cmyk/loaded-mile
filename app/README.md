@@ -130,7 +130,7 @@ Each stand-in sits behind a Go interface in `parts/`. Write another type with th
 | `Eligibility` | A made-up service over HTTP (`POST /eligibility`) | A 270/271 connection |
 | `Bank` | A made-up list (`GET /bank/deposits`) | The bank's file or connection |
 | `Post` | A made-up mail service (`POST /letters`): appeals, refunds, questions, paper requests | A mail or fax service |
-| `Mail` | The mailroom's `clear` folder | The mailroom part writing to that folder |
+| `Mail` | The mailroom's `clear` folder. In the proof the made-up world writes the files, in the mailroom's own format | The mailroom part writing to that folder |
 | `Bookings`, `Charts` | `dispatch` and `charting`, run inside this program | Give their addresses instead |
 | `Guard` | `compliance` | `BasicGuard` is there for when it is off |
 | `Rules` | `rulebook` | |
@@ -140,7 +140,38 @@ Each stand-in sits behind a Go interface in `parts/`. Write another type with th
 
 Nothing outside `app` was changed. The app translates all of these.
 
-MISMATCHES
+| What | One side | Other side | What the app does |
+| --- | --- | --- | --- |
+| `claim_id` | `claims` makes one for each trip and payer, always the same | `core` makes a new random one for every claim; `payments`, `patients` and our books use one for the whole trip | Payers see core's. Numbers are swapped in the 837, every reply and the 835 |
+| Length of `claim_id` | `core` allows 64 letters | Text status reports cut at 14 | All are 14 or shorter |
+| Payer kinds | `claims`, `core`, `compliance`: `texas_medicaid`, `medicare_supplement` | `payments`, `patients`, `dispatch`, `learning` and `workspace` each have their own words | Tables in `parts/` and `join/` |
+| Payer numbers | `claims`: Office Ally's payer ID | 835 files: the payer's own remit ID. `core` has only a name when a patient types one in | The setup lists all of them |
+| Miles and units | `claims`: thousandths. `payments`: tenths. `core`, `workspace`: text | `charting`: decimal numbers | Exact conversion, never through rounding twice |
+| Places | `claims`, `core`: words. `rulebook`, `payments`: letters | `charting`: NEMSIS codes. `dispatch`: its own words | Tables. "Nursing home" in a chart does not say skilled or custodial, so the agency's own list of places decides |
+| Dates and times | Most: `YYYY-MM-DD` and `HH:MM` | `charting`: full times with a zone. X12: `YYYYMMDD` | Turned into the agency's local day |
+| Weight | `charting`: kilograms | `claims`, `dispatch`: pounds | Converted |
+| Names | `dispatch`: one field | Others: first and last | The chart's name wins |
+| Emergency | `core`: `immediate_response` | `charting`: two codes, type of service and response | Both must say so |
+| Who signed | `charting`: "Physician" | `claims`: `attending_physician` | Taken as the attending physician, whom the chart names. For any other signer the chart does not say why the physician could not sign, so a person does |
+| `qmb_only` | `core`: is in the QMB group | `claims`: has only QMB and no full Medicaid | Kept apart |
+| Level of service | `core` has a short coder of its own | `claims` has the full rules | The care section is shaped so both reach the same code. If not, a person decides. ALS 2 and specialty care always do |
+| Authorization | `core` asks for every planned trip | Some payers need none | The house answers `NOT-NEEDED` |
+| Corrected claims | `core` and `payments` send a replacement, frequency 7 | `claims` writes and checks only first claims | The app adds the mark and the payer's number to the finished file |
+| Same question again | `compliance` has a person confirm every corrected claim | `claims` corrects some by itself, such as a new member number | `compliance` wins. The question shows what our records say |
+| Payer's answer | `payments`: by line and reason code | `core`: one total and one reason for each claim | Added up. The bank must have the money first |
+| "The patient owes all" (PR-27, PR-31) | `payments` lists it as the patient's share | `core` needs a denial to look for other coverage | Told to core as a denial |
+| Second payer | `core` always bills it | The first payer may already have passed the claim on | Core is told yes, and nothing more is sent |
+| Late change by a payer | `payments` works it out at any time | `core` is finished after the bill | The app sends `patients` the new balance itself |
+| `status` of a bill | `patients`: `collections` | `core` does not know the word and would ask forever | Told as `closed` |
+| Events | `patients` hands each one out once | Both `core` and the books need them | The app takes them and keeps a copy for core |
+| Write-offs and refunds | Asked in `core`, `payments` and `patients` | Each has its own list and its own people | One list, one set of people. `payments` insists on a named approver, whom core's message leaves out, so the name comes from core's log |
+| Silent payer | `core` stops looking once it asks a person | The answer may still come | The app gives core the late answer |
+| Mail | `mailroom`: files with random names, no order | Others: events in order | The database remembers each file |
+| Papers | `mailroom` reads a signer's name but not who they are, and has no kind for a patient's signature form | `claims` needs the signer's role, and a signature that allows billing | A person who has read the page says it, under their own name |
+| Chart date of a trip | `charting` and `dispatch` name trips themselves | | A ride booked in dispatch must be charted under dispatch's `trip_id` |
+| Tables | `dispatch`: no schema name. `charting`: SQLite | Others: PostgreSQL with a schema | A schema of its own, and a file in the data folder. The `ops` backup covers both |
+| Address | `charting`, `dispatch` and `core` all want port 8090 | | The app gives each its own |
+| Errors | `dispatch`: nested under `error`. `core`: `error` | Others: `code` | Read either way |
 
 ## What is not real yet
 
@@ -150,7 +181,7 @@ MISMATCHES
 - `compliance` also offers monthly samples, patterns, overpayment deadlines and audit packets. Its log here has what they need, but nobody is asked to run them yet. Its patient bill check is not used; `patients` applies the same laws itself.
 - A payer's lump adjustments other than interest are booked and shown, but not split by trip.
 - Money a payment file gives for a patient we cannot match stays in the books as unmatched, with a question. Posting it to the right trip by hand is not built.
-- The `world` folder and the `mailroom` README were still being written when this was made. The proof has a world of its own because it needs one that talks through every real door.
+- The proof does not use the `world` folder's year. It needed crews, desks and patients that work through each part's own address, so it has a smaller world of its own. Playing the `world` year through this program would be a good second check.
 - One bad fact cannot be undone: a closed trip reopens when a payer sends more, never because someone edits an old chart.
 
 ## Tests

@@ -133,7 +133,7 @@ var typedField = map[string]string{"miles": "miles", "level": "level", "authoriz
 
 // queueOf sorts our questions into the screen's queues.
 var queueOf = map[string]string{
-	"missing_paper": "papers", "paper_to_read": "papers", "paper_without_trip": "papers", "no_chart": "papers",
+	"missing_paper": "papers", "paper_to_read": "papers", "paper_without_trip": "papers", "no_chart": "papers", "paper_to_confirm": "papers",
 	"payer_order": "coverage", "coverage_refused": "coverage", "insurance": "coverage", "authorization_denied": "coverage", "authorization_slow": "coverage",
 	"missing_facts": "details", "check_level": "coding", "miles_disagree": "coding", "possible_duplicate": "coding", "check_outcome": "coding", "no_price": "coding", "chart_changed": "coding",
 	"claim_rejected": "sentback", "claim_stopped": "sentback", "compliance_question": "sentback", "service_refused": "sentback", "kept_failing": "sentback", "too_late_to_file": "sentback", "already_billed": "sentback",

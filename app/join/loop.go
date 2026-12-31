@@ -403,6 +403,8 @@ func (a *App) deliver(ctx context.Context, agency string) (did int, err error) {
 			switch {
 			case err == nil:
 				return t.exec("UPDATE outbox SET done_at=$3 WHERE agency_id=$1 AND message_id=$2", agency, m.id, t.Now)
+			case refused && m.kind == "compliance_sent":
+				return joinErr(t.exec("UPDATE outbox SET done_at=$3, error=$4 WHERE agency_id=$1 AND message_id=$2", agency, m.id, t.Now, no.Text), t.gateShut(m.trip, m.body, no.Text))
 			case refused:
 				return joinErr(t.exec("UPDATE outbox SET done_at=$3, error=$4 WHERE agency_id=$1 AND message_id=$2", agency, m.id, t.Now, no.Text),
 					t.ask(m.trip, ask{Code: "message_refused", Subject: "message:" + m.id, Why: "A " + m.kind + " message was refused: " + no.Text}))

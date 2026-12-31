@@ -602,15 +602,15 @@ func (w *World) letter(r *http.Request) (any, error) {
 		if t == nil {
 			return nil, fmt.Errorf("no trip %s", l.ClaimNumber)
 		}
-		kind := map[string]string{"signature": "signature", "physician_certification": "pcs"}[l.Text]
+		kind := map[string]string{"signature": "other", "physician_certification": "pcs"}[l.Text]
 		asked := 0
 		for _, x := range w.Letters {
 			if x.Kind == l.Kind && x.ClaimNumber == l.ClaimNumber && x.Text == l.Text {
 				asked++
 			}
 		}
-		if kind == "signature" && (t.Paper != "signature_very_late" || asked > 1) {
-			w.later(3+w.r.IntN(3), func() { w.paper(t, "signature") })
+		if kind == "other" && (t.Paper != "signature_very_late" || asked > 1) {
+			w.later(3+w.r.IntN(3), func() { w.paper(t, "other") })
 		}
 	case "appeal", "question":
 		ref, ok := w.byClaim[l.ClaimNumber]

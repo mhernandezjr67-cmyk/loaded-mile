@@ -508,10 +508,9 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 	if tr.PCS.is("9922005") && tr.PCSType != nil {
 		// The chart says a signed statement is on hand, which says other transport was unsafe.
 		t.PCS = &engine.PCS{SignerName: strings.TrimSpace(tr.PCSFirst + " " + tr.PCSLast), SignerRole: pcsRoles[tr.PCSType.Code], SignerEmployer: "treating_facility",
-			KnowsPatient: ptr(true), SignedDate: engine.Date(tr.PCSDate), ObtainedDate: engine.Date(tr.PCSDate), CertifiesNecessity: ptr(true)}
-		if t.PCS.SignerRole != "attending_physician" {
-			t.PCS.PhysicianUnavailable = ptr(true)
-		}
+			SignedDate: engine.Date(tr.PCSDate), ObtainedDate: engine.Date(tr.PCSDate), CertifiesNecessity: ptr(true)}
+		// When someone else signed, the chart does not say why the physician could
+		// not, or whether the signer knew the patient. A person must.
 	}
 	for _, s := range d.Signatures {
 		if !anyCode(s.Reasons, "4513005") || !s.Status.is("4515031", "4515033", "4515027") {
