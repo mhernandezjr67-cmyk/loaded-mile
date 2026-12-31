@@ -59,6 +59,11 @@ var sources = map[string]Source{
 	"signature":            {Title: "42 CFR 424.36, Signature requirements", Section: "(a) and (b)", URL: cfr("424.36")},
 	"signature-crew":       {Title: "42 CFR 424.36, Signature requirements", Section: "(b)(6)", URL: cfr("424.36")},
 	"rsnat":                {Title: "CMS MLN6805343, Repetitive Scheduled Non-Emergent Ambulance Transport Prior Authorization Model, January 2026", Section: "all", URL: urlRSNAT},
+	"form":                 {Title: "NUCC, 1500 Claim Form Reference Instruction Manual, version 12.0, July 2024", Section: "Items 1 to 33", URL: "https://www.nucc.org/images/stories/PDF/1500_claim_form_instruction_manual_2024_07-v12.pdf"},
+	"form-medicare":        {Title: "Medicare Claims Processing Manual, chapter 26", Section: "10.2 to 10.4 and 30", URL: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26pdf.pdf"},
+	"form-pickup-zip":      {Title: "Medicare Claims Processing Manual, chapter 15", Section: "30.1.2", URL: urlCh15},
+	"form-texas":           {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.5", URL: urlTMHP6},
+	"paper-medicare":       {Title: "Medicare Claims Processing Manual, chapter 24", Section: "90", URL: "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c24.pdf"},
 	"tx-authorization":     {Title: "1 Tex. Admin. Code 354.1115", Section: "(3)", URL: "https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115"},
 	"tx-handbook":          {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2 to 2.4", URL: urlTMHP},
 	"tx-duplicate":         {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.4.2.8.1 (28 lines) and the duplicate claim edit", URL: urlTMHP6},
@@ -155,4 +160,5 @@ var Unverified = []UnverifiedItem{
 	{"U23", "Order among auto, liability and workers' compensation when more than one applies.", "Holds unless payer_order_proof says how the order was confirmed."},
 	{"U24", "A patient signature dated before the trip that is meant to cover later trips.", "Holds the trip."},
 	{"U25", "Whether Texas Medicaid ever wants its own authorization after Medicare or a Medicare Advantage plan has covered the trip. The handbook asks for one in case Medicare denies, and has a separate line for STAR+PLUS.", "Does not ask once the first payer has covered every line, unless star_plus is marked. Asks after a denial."},
+	{"U26", "What each commercial, auto, liability and workers' compensation payer wants on its paper forms beyond the national instructions, and where it wants them mailed.", "Follows the national instructions. Prints nothing without a mailing address that a person entered."},
 }

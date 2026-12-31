@@ -357,7 +357,7 @@ func (r *Runner) find(rep *x12.Reply, o x12.Outcome) []*Attempt {
 			}
 		}
 	}
-	if known || len(rec.Attempts) != 1 {
+	if known || len(rec.Attempts) != 1 || rec.Status == Mailed {
 		return nil
 	}
 	return rec.Attempts

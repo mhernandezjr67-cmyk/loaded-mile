@@ -1,0 +1,10 @@
+{
+  "offset": {"right_hundredths": 0, "down_hundredths": 0},
+  "payers": {
+    "T0001": {"name": "Medicare Part B", "street": "100 Pretend Way", "city": "Exampleton", "state": "TX", "zip": "75001"},
+    "T0002": {"name": "Texas Medicaid", "street": "200 Pretend Way", "second_line": "Suite 5", "city": "Exampleton", "state": "TX", "zip": "75001-0002"}
+  },
+  "agencies": {
+    "BAY": {"phone": "555-555-0100", "signature_on_file": true}
+  }
+}

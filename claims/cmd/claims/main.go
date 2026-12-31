@@ -21,6 +21,7 @@ import (
 	"loadedmile/claims/engine"
 	"loadedmile/claims/flow"
 	"loadedmile/claims/oa"
+	"loadedmile/claims/paper"
 	"loadedmile/claims/pass"
 	"loadedmile/claims/pretend"
 	"loadedmile/claims/sample"
@@ -39,6 +40,11 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
                                                         send a whole file again that never arrived
   claims correct -in batch.json -settings s.json -corrected c.json -approved-by NAME
                                                         send claims that payments corrected after a denial
+  claims print   -in batch.json -settings s.json -office office.json -claim ID,ID -out DIR
+                                                        fill in the paper form, CMS-1500, for these claims
+  claims print   -align -office office.json -out DIR    a test sheet, to line the printer up
+  claims mailed  -settings s.json -file DIR/ID.json -approved-by NAME
+                                                        write down that a printed claim was mailed
   claims desk    -in batch.json -answers answers.jsonl [-addr 127.0.0.1:8795]
                                                         open the screen that asks people what holds up claims
   claims status  -settings s.json                       list where every claim stands
@@ -48,8 +54,8 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
   claims sample                                         print the made-up batch
   claims rules                                          list every source and everything unverified
 
-Add -answers answers.jsonl to check, write, send, poll, release or correct, and
-the answers people gave on the screen count.
+Add -answers answers.jsonl to check, write, send, poll, release, correct or
+print, and the answers people gave on the screen count.
 
 Use -in - to read from standard input.`
 
@@ -79,6 +85,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	claim, dir := fs.String("claim", "", ""), fs.String("dir", "", "")
 	corrected, approvedBy := fs.String("corrected", "", ""), fs.String("approved-by", "", "")
 	answers, addr := fs.String("answers", "", ""), fs.String("addr", "127.0.0.1:8795", "")
+	office, align := fs.String("office", "", ""), fs.Bool("align", false, "")
 	notReceived, port := fs.Bool("not-received", false, ""), fs.Int("port", 2222, "")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
 		return fmt.Errorf("could not understand the options for %q. Run \"claims help\"", args[0])
@@ -156,7 +163,27 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 		return show(o)
-	case "send", "poll", "release", "correct", "status":
+	case "send", "poll", "release", "correct", "status", "print", "mailed":
+		var forms *paper.Office
+		if args[0] == "print" {
+			var err error
+			if forms, err = readOffice(*office); err != nil {
+				return err
+			}
+			if *align {
+				if *outDir == "" {
+					return fmt.Errorf("-out is missing")
+				}
+				name := filepath.Join(*outDir, "align.pdf")
+				if err := os.MkdirAll(*outDir, 0o700); err != nil {
+					return err
+				}
+				if err := os.WriteFile(name, paper.PDF([]paper.Page{paper.Aligner()}, forms.Offset), 0o600); err != nil {
+					return err
+				}
+				return show(map[string]string{"pdf": name})
+			}
+		}
 		s, err := readSettings(*settings)
 		if err != nil {
 			return err
@@ -173,9 +200,22 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		if args[0] == "status" {
 			return show(r.Summary())
 		}
+		if args[0] == "mailed" {
+			if err := mailed(r, *file, *approvedBy, *notReceived); err != nil {
+				return err
+			}
+			return show(r.Summary())
+		}
 		b, err := batch()
 		if err != nil {
 			return err
+		}
+		if args[0] == "print" {
+			p, err := printForms(r, b, forms, *claim, *outDir, *notReceived)
+			if err != nil {
+				return err
+			}
+			return show(p)
 		}
 		var fixes []flow.Correction
 		if args[0] == "correct" {

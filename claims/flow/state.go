@@ -24,6 +24,7 @@ const (
 	PayerTook    = "accepted"     // the payer accepted it for processing
 	WasRejected  = "rejected"     // refused, and a correction is about to be tried
 	NeedsPerson  = "needs_person" // stopped, with a reason
+	Mailed       = "mailed"       // on paper, so no reply file will come
 )
 
 // State is everything remembered between runs, kept in one JSON file.

@@ -12,6 +12,7 @@ import (
 	"loadedmile/claims/desk"
 	"loadedmile/claims/engine"
 	"loadedmile/claims/flow"
+	"loadedmile/claims/paper"
 	"loadedmile/claims/pretend"
 	"loadedmile/claims/sample"
 	"loadedmile/claims/x12"
@@ -82,6 +83,53 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+// Print, line up, mail, and never send it again.
+func TestPaper(t *testing.T) {
+	dir := t.TempDir()
+	settings := filepath.Join(dir, "settings.json")
+	raw, _ := json.Marshal(map[string]any{"state_file": filepath.Join(dir, "state.json")})
+	os.WriteFile(settings, raw, 0o600)
+	var rep engine.Report
+	call(t, &rep, "check", "-in", "-")
+	ids := []string{}
+	for _, r := range rep.Results {
+		ids = append(ids, r.ClaimID)
+	}
+	const office = "../../paper/office.example.json"
+	var p Printed
+	call(t, &p, "print", "-in", "-", "-settings", settings, "-office", office, "-claim", strings.Join(ids, ","), "-out", dir)
+	if len(p.Forms) != 4 || len(p.NotPrinted) != 1 {
+		t.Fatalf("%+v", p)
+	}
+	for _, f := range p.Forms {
+		if b, err := os.ReadFile(f.PDF); err != nil || !strings.HasPrefix(string(b), "%PDF") || f.Sheets != 1 {
+			t.Error(f, err)
+		}
+	}
+	call(t, nil, "print", "-align", "-office", office, "-out", dir)
+	if _, err := os.Stat(filepath.Join(dir, "align.pdf")); err != nil {
+		t.Error(err)
+	}
+	var s flow.Summary
+	call(t, &s, "mailed", "-settings", settings, "-file", p.Forms[0].Form, "-approved-by", "Pat Example")
+	if s.Counts[flow.Mailed] != 1 {
+		t.Errorf("%+v", s)
+	}
+	call(t, &p, "print", "-in", "-", "-settings", settings, "-office", office, "-claim", p.Forms[0].ClaimID, "-out", dir)
+	if len(p.Forms) != 0 || !strings.Contains(p.NotPrinted[0].Reason, "mailed on") {
+		t.Errorf("printed again: %+v", p)
+	}
+	for _, a := range [][]string{
+		{"print", "-in", "-", "-settings", settings, "-office", office, "-out", dir}, {"print", "-in", "-", "-settings", settings, "-claim", "X", "-out", dir},
+		{"print", "-in", "-", "-settings", settings, "-office", office, "-claim", "X"}, {"print", "-in", "-", "-office", office, "-claim", "X", "-out", dir},
+		{"print", "-align", "-office", office}, {"mailed", "-settings", settings, "-file", settings, "-approved-by", "Pat"}, {"mailed", "-settings", settings, "-file", "/nope", "-approved-by", "Pat"},
+	} {
+		if err := run(a, bytes.NewReader(sample.JSON()), &bytes.Buffer{}); err == nil {
+			t.Errorf("%v worked", a)
+		}
+	}
+}
+
 func TestBadCommands(t *testing.T) {
 	for _, a := range [][]string{{"nope"}, {"check"}, {"check", "-in", "/nope"}, {"check", "-wat"}, {"send", "-in", "-"}, {"write", "-in", "-"}, {"pretend"}, {"read", "-file", "/nope"}, {"check", "-in", "-", "extra"}} {
 		if err := run(a, bytes.NewReader(sample.JSON()), &bytes.Buffer{}); err == nil {
@@ -117,7 +165,7 @@ func TestReadmeIsComplete(t *testing.T) {
 			walk(f.Type)
 		}
 	}
-	for _, v := range []any{engine.Batch{}, engine.Report{}, x12.Reply{}, x12.Output{}, flow.State{}, flow.SendResult{}, flow.PollResult{}, flow.FileResult{}, flow.CorrectResult{}, desk.Page{}, desk.Detail{}, desk.Effect{}, Settings{}} {
+	for _, v := range []any{engine.Batch{}, engine.Report{}, x12.Reply{}, x12.Output{}, flow.State{}, flow.SendResult{}, flow.PollResult{}, flow.FileResult{}, flow.CorrectResult{}, desk.Page{}, desk.Detail{}, desk.Effect{}, Settings{}, Printed{}, paper.Office{}, paper.Form{}} {
 		walk(reflect.TypeOf(v))
 	}
 	for _, s := range engine.AllSources() {

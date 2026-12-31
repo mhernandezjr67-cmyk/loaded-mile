@@ -170,26 +170,9 @@ func (r *Runner) Release(b *engine.Batch, claimID string, notReceived bool) (*Se
 	if rec.Status != NeedsPerson && !(notReceived && rec.Status == Sent) {
 		return nil, fmt.Errorf("claim %s is marked %s, so it is not waiting for a person", claimID, rec.Status)
 	}
-	if notReceived && len(last.Answers) == 0 && last.SentAt != "never" {
-		if err := r.lost(last.FileName, rec.Status == Sent); err != nil {
-			return nil, err
-		}
-	}
-	refused := last.SentAt == "never"
-	if len(last.Answers) > 0 {
-		status, _, _ := judge(last)
-		refused = status == WasRejected
-		notReceived = false // it was answered, so it did arrive
-	}
-	for _, a := range rec.round() {
-		for _, n := range a.Answers {
-			if n.Status == x12.Accepted && n.From == x12.FromPayer {
-				return nil, fmt.Errorf("the payer accepted claim %s at some point, so sending it again could bill twice", claimID)
-			}
-		}
-	}
-	if !refused && !notReceived {
-		return nil, fmt.Errorf("claim %s was not refused. Send it again only if Office Ally says the file never came", claimID)
+	refused, err := r.goAgain(rec, notReceived)
+	if err != nil {
+		return nil, err
 	}
 	now := r.fresh(b, rec)
 	if now == nil {

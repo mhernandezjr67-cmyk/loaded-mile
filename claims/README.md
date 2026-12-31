@@ -37,13 +37,15 @@ Every command prints JSON. Errors go to standard error, and the exit code is 1.
 | `release -in batch.json -settings s.json -claim ID` | Sends a stopped claim again after a person fixed it. Add `-not-received` when Office Ally says the file never came | Batch, Settings | Send result |
 | `release -in batch.json -settings s.json -file NAME -not-received` | Sends every claim of a file again after Office Ally said the file never came. It refuses if any reply shows that it did arrive, or if the file is less than a day old | Batch, Settings | [File sent again](#file-sent-again) |
 | `correct -in batch.json -settings s.json -corrected c.json -approved-by NAME` | Sends claims that `payments` corrected after a denial | Batch, Settings, [Corrected claims](#corrected-claims) | [Correct result](#correct-result) |
+| `print -in batch.json -settings s.json -office office.json -claim ID,ID -out DIR` | Fills in the paper form for these claims. `-align` prints a test sheet instead. See [Claims on paper](#claims-on-paper) | Batch, Settings, [Office](#office) | [Printed](#printed) |
+| `mailed -settings s.json -file DIR/ID.json -approved-by NAME` | Writes down that a printed claim was mailed, so it is not sent again | Settings, a printed claim | [Summary](#poll-result) |
 | `desk -in batch.json -answers answers.jsonl` | Opens the questions screen until stopped. `-addr` changes the address, which must be on this computer. Batch file changes are picked up by themselves | Batch, [Answer file](#answer-file) | A web page and its [addresses](#its-addresses) |
 | `status -settings s.json` | Lists where every claim stands | Settings | [Summary](#poll-result) |
 | `read -file REPLY` | Turns one reply file into JSON | A 999, 277CA, TA1 or text report | [Reply](#reply) |
 | `pretend -dir DIR` | Runs the pretend clearinghouse until stopped. Its password comes from `CLAIMS_PRETEND_PASSWORD` | none | Connector settings |
 | `demo`, `sample`, `rules` | The demo, the sample batch, and the lists of sources and unverified items | none | JSON |
 
-Use `-in -` to read the batch from standard input. `check`, `write`, `send`, `poll`, `release` and `correct` take `-answers answers.jsonl`, also while the screen is open.
+Use `-in -` to read the batch from standard input. `check`, `write`, `send`, `poll`, `release`, `correct` and `print` take `-answers answers.jsonl`, also while the screen is open.
 
 ## Shared rules
 
@@ -519,7 +521,7 @@ A send result, plus `not_sent`: a list of `corrected_claim_id`, `claim_id` and `
 |---|---|---|
 | `next_control` | whole number | The next file number |
 | `claims` | map | By `claim_id`: `status`, `reason`, `sources` and `attempts` |
-| `status` | text | `sending`, `sent`, `received`, `at_payer`, `accepted`, `rejected` or `needs_person` |
+| `status` | text | `sending`, `sent`, `received`, `at_payer`, `accepted`, `rejected`, `needs_person` or `mailed` |
 | `trip_ids` | list | On a claim that holds several trips. `trip_id` is the first |
 | `attempts` | list | `file_name`, `set_control`, `batch_ref`, `sent_at`, `why`, `changes` (`field`, `before`, `after`), `corrected_claim_id` and `approved_by` when it corrects a claim the payer had decided, `answers` (`reply_file`, `kind`, `from`, `status`, `codes`, `errors`, `message`) and the `claim` as sent |
 | `files` | map | By file name: `control_number`, `office_ally_file_id`, `claim_ids` |
@@ -529,6 +531,45 @@ A send result, plus `not_sent`: a list of `corrected_claim_id`, `claim_id` and `
 The state is saved before each upload and once at the end of each `poll`, not after every reply. Replies stay in the mailbox, so a poll that dies is simply read again.
 
 The state file holds claim data. Keep it out of the repository. The `work` folder is already ignored.
+
+## Claims on paper
+
+`print` fills in the CMS-1500 (02/12). It prints only what goes in the boxes. **Print it on the red forms you buy, at 100% size.** Payers' scanners cannot read a copy of the form.
+
+    go run ./cmd/claims print -align -office paper/office.example.json -out work/paper
+    go run ./cmd/claims print -in batch.json -settings s.json -office paper/office.example.json -claim ID -out work/paper
+    go run ./cmd/claims mailed -settings s.json -file work/paper/ID.json -approved-by "Pat Example"
+
+1. Print `align.pdf` on one form. If it sits too far left or high, set `offset`.
+2. Print the claim. Do by hand what `by_hand` lists: signatures, attachments, facts the record lacks.
+3. Mail it, then run `mailed`. From then on `send` leaves the claim alone. Until then nothing is written down.
+
+- **A claim already on its way is not printed.** One that was refused, or that waits for a person after a refusal, can be. If the payer says the mail never came, or Office Ally says the file never came, add `-not-received` to both commands.
+- **Nothing is cut to fit.** A claim with something too long for its box is listed under `not_printed`. Only the name of the pickup or drop-off place may be shortened. Its address may not.
+- **Medicare** wants the pickup ZIP code in box 23, so a claim that also has an authorization cannot go on paper, nor can trips from two ZIP codes together. Medicare takes paper only from agencies it lets off electronic claims, such as those with fewer than 10 full-time employees.
+- **Texas Medicaid** gets the agency's taxonomy code beside each line, at most 28 lines, and the hospital in box 32. Its NPI in 32a goes in by hand.
+- More than six lines take more sheets, each with its page number. The total is on the last one.
+- The payer's answer comes by mail or in a payment file. `status` counts mailed claims but does not chase them.
+
+### Office
+
+The file given to `-office`. [An example](paper/office.example.json).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `offset` | object | `right_hundredths` and `down_hundredths` move the print, in hundredths of an inch. Less than zero moves it left or up |
+| `payers` | map | By `office_ally_payer_id`: where paper claims go. `name`, `street`, `second_line` (may be left out), `city`, `state`, `zip` |
+| `agencies` | map | By `agency_id`: `phone`, and `signature_on_file`, which is `true` only when the billing office keeps the agency's signed letter that allows it |
+
+### Printed
+
+| Field | Type | Meaning |
+|---|---|---|
+| `forms` | list | `claim_id`, `trip_id`, `sheets` (how many), `pdf` (the file to print), `form` (the file for `mailed`) and `by_hand` |
+| `by_hand` | list of text | What a person must still write, sign or attach |
+| `not_printed` | list | `claim_id` and `reason` |
+
+The `form` file holds the `claim` as printed, `errors` (empty), and `pages`. Each page has `boxes`: the `box`, its `value`, and the `line` and `column` where it starts.
 
 ## The questions screen
 
@@ -679,6 +720,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U23 | Order among auto, liability and workers' compensation when more than one applies. | Holds unless payer_order_proof says how the order was confirmed. |
 | U24 | A patient signature dated before the trip that is meant to cover later trips. | Holds the trip. |
 | U25 | Whether Texas Medicaid ever wants its own authorization after Medicare or a Medicare Advantage plan has covered the trip. The handbook asks for one in case Medicare denies, and has a separate line for STAR+PLUS. | Does not ask once the first payer has covered every line, unless star_plus is marked. Asks after a denial. |
+| U26 | What each commercial, auto, liability and workers' compensation payer wants on its paper forms beyond the national instructions, and where it wants them mailed. | Follows the national instructions. Prints nothing without a mailing address that a person entered. |
 
 ## Still open
 
@@ -702,6 +744,10 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `diagnosis` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (diagnosis code) |
 | `duplicates` | [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf) | 120.2 B and 120.3 |
 | `edits` | [CMS Transmittal 1947, 837P 005010X222A1 edits](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r1947otn.pdf) | the edit for this field |
+| `form` | [NUCC, 1500 Claim Form Reference Instruction Manual, version 12.0, July 2024](https://www.nucc.org/images/stories/PDF/1500_claim_form_instruction_manual_2024_07-v12.pdf) | Items 1 to 33 |
+| `form-medicare` | [Medicare Claims Processing Manual, chapter 26](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26pdf.pdf) | 10.2 to 10.4 and 30 |
+| `form-pickup-zip` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 |
+| `form-texas` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.5 |
 | `inpatient` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.4 |
 | `institutional` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 and 30.2 |
 | `level-definitions` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | ALS assessment, ALS intervention, ALS1, ALS2, BLS, emergency response, SCT |
@@ -718,6 +764,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `note-field` | [CMS Medicare Billing training for the CMS-1500 and 837P](https://www.cms.gov/Outreach-and-Education/MLN/WBT/MLN4462429-MLN-WBT-1500/1500/lesson05/03/index.html) | Key Fields in Loop 2300, loop 2300 NTE and item 19 |
 | `npi` | [45 CFR 162.406, Standard unique health identifier for health care providers](https://www.ecfr.gov/current/title-45/section-162.406) | (a) |
 | `office-ally` | [Office Ally 837P Companion Guide, revised 01/25/2023](https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf) | 3 to 9 and appendices A to C |
+| `paper-medicare` | [Medicare Claims Processing Manual, chapter 24](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c24.pdf) | 90 |
 | `payer-order` | [42 CFR 411.20 and 411.32, Medicare as secondary payer](https://www.ecfr.gov/current/title-42/section-411.20) | 411.20(a), 411.32(a) |
 | `payer-order-age` | [42 CFR 411.172, group health plans and age](https://www.ecfr.gov/current/title-42/section-411.172) | (a) |
 | `payer-order-disabled` | [42 CFR 411.101 and 411.206, large group health plans and disability](https://www.ecfr.gov/current/title-42/section-411.206) | 411.101, 411.206(a) |
@@ -736,12 +783,12 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `transport-only` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10 and 10.2.6 |
 | `tx-authorization` | [1 Tex. Admin. Code 354.1115](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115) | (3) |
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
+| `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
 | `tx-handbook` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2 to 2.4 |
 | `tx-nearest` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.1 |
-| `tx-shared` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.1 |
-| `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
 | `tx-no-transport` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.10 and 2.4.13 |
 | `tx-one-claim` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.4.2 (reminder) |
+| `tx-shared` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.1 |
 
 ## Checking the files with another tool
 
@@ -758,6 +805,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `oa` | The SFTP connector |
 | `pretend` | The pretend clearinghouse |
 | `flow` | Sending, reading replies, correcting, and the state file |
+| `paper` | The CMS-1500 form on paper |
 | `desk`, `test` | The questions screen, and its browser test |
 | `pass` | A copy of the sign-in part's pass reader |
 | `sample` | The made-up batch |
