@@ -57,6 +57,7 @@ type writer struct {
 	count int
 	err   error
 	kind  string // the version of the file
+	texas bool   // this claim goes to Texas Medicaid
 }
 
 func (w *writer) seg(parts ...string) {
@@ -186,6 +187,10 @@ func (w *writer) ride(amb engine.Ambulance) {
 
 // places writes the pickup and drop-off, for the claim or for one line.
 func (w *writer) places(amb engine.Ambulance) {
+	if at := amb.Destination; w.texas && amb.Transported && at.Kind == "hospital" && engine.NPIValid(at.NPI) && len(zip(at.Address.Zip)) == 9 {
+		w.seg("NM1", "77", "2", w.text("hospital's name", at.Name, 60), "", "", "", "", "XX", at.NPI)
+		w.address("hospital", at.Address)
+	}
 	w.seg("NM1", "PW", "2")
 	w.address("pickup", amb.Origin.Address)
 	if amb.Transported {
@@ -326,7 +331,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 	if c.Accident != nil {
 		w.seg("DTP", "439", "D8", c.Accident.Date.Compact())
 	}
-	if c.Payer.Kind == engine.TexasMedicaid {
+	if w.texas = c.Payer.Kind == engine.TexasMedicaid; w.texas {
 		w.insurersForTexas(c)
 	}
 	if c.Authorization != "" {

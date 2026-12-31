@@ -151,6 +151,15 @@ func TestTexasMedicaid(t *testing.T) {
 	if !has(f.ByHand, "Attach the payment statement or denial from Medicare Part B.") {
 		t.Error(f.ByHand)
 	}
+	if !strings.Contains(strings.Join(f.ByHand, " "), "Box 32a") {
+		t.Error(f.ByHand)
+	}
+	c.Ambulance.Destination.Kind, c.Ambulance.Destination.NPI = "hospital", c.Agency.NPI
+	f, b = fill(t, c)
+	want(t, b, "32a", c.Agency.NPI)
+	if strings.Contains(strings.Join(f.ByHand, " "), "Box 32a") {
+		t.Error(f.ByHand)
+	}
 	c.Note = "NOTE"
 	_, b = fill(t, c)
 	want(t, b, "19 first line", "", "19", "NTEADDNOTE")

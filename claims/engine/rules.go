@@ -63,6 +63,9 @@ func (x *run) places() {
 	x.route = o + d
 	words := letterWord[o] + " to " + letterWord[d]
 	if !x.medicare() {
+		if x.texas() || x.texasPlan() {
+			x.inpatient(rule, "tx-inpatient")
+		}
 		if x.payer != nil && !x.texas() {
 			x.note(rule, "Only the letters were checked. This payer's list of covered places was not confirmed.", x.planSource())
 		}
@@ -219,9 +222,7 @@ func (x *run) nearer(rule, who, src string) bool {
 // partA holds trips that a hospital or nursing facility has to pay for.
 func (x *run) partA(o, d, rule string) {
 	t := x.t
-	if s := t.InpatientStay; s != nil && s.Admitted != "" && t.DateOfService.After(s.Admitted) && (s.Discharged == "" || t.DateOfService.Before(s.Discharged)) {
-		x.hold(rule, "The patient was a hospital inpatient that day. The hospital pays for ambulance trips between the admission and discharge days.", "inpatient")
-	}
+	x.inpatient(rule, "inpatient")
 	if o != "N" && d != "N" {
 		return
 	}
@@ -237,6 +238,14 @@ func (x *run) partA(o, d, rule string) {
 	case e == "admission_day" && d == "N", e == "discharge_home" && o == "N" && (d == "R" || d == "E"), e == "excluded_hospital_service" && (o == "H" || d == "H"):
 	default:
 		x.hold(rule, "The patient was in a nursing facility stay covered by Part A. Record which exception lets this trip be billed to Part B, or bill the facility.", "snf")
+	}
+}
+
+// inpatient holds a trip in the middle of a hospital stay.
+func (x *run) inpatient(rule, src string) {
+	t := x.t
+	if s := t.InpatientStay; s != nil && s.Admitted != "" && t.DateOfService.After(s.Admitted) && (s.Discharged == "" || t.DateOfService.Before(s.Discharged)) {
+		x.hold(rule, "The patient was a hospital inpatient that day. The hospital pays for ambulance trips between the admission and discharge days.", src)
 	}
 }
 
@@ -843,6 +852,8 @@ func (x *run) crewSignature(rule string, s *Signature) {
 	x.pass(rule, "The patient could not sign ("+s.WhyPatientCouldNot+"). The crew statement and "+strings.ReplaceAll(s.FacilityProof, "_", " ")+" are on file.")
 }
 
+const nursingOwes = " When the nursing facility asked for the ride without one, bill the nursing facility."
+
 func (x *run) authorization() {
 	const rule = "authorization"
 	t := x.t
@@ -896,6 +907,10 @@ func (x *run) authorization() {
 		if a == nil {
 			if bad == "" {
 				bad = "Texas Medicaid needs a prior authorization number for a non-emergency trip, and none is on file."
+			}
+			if t.Origin.Kind == "skilled_nursing" {
+				x.hold(rule, bad+nursingOwes, "tx-authorization", "tx-handbook", "tx-nursing")
+				return
 			}
 			x.hold(rule, bad, "tx-authorization", "tx-handbook")
 			return
@@ -1384,6 +1399,19 @@ func (x *run) texasFile(c *Claim) {
 	}
 	if len(short) > 0 {
 		x.note(rule, "Texas Medicaid asks for the nine-digit ZIP code of the "+strings.Join(short, " and ")+". The record has five digits. The post office's website gives the other four.", "tx-file")
+	}
+	if at := x.t.Destination; at.Kind == "hospital" && !x.nobodyRides() {
+		switch {
+		case blank(at.NPI):
+			x.note(rule, "Texas Medicaid asks for the hospital's NPI. Add it to the drop-off place.", "tx-hospital-npi")
+		case !NPIValid(at.NPI):
+			x.note(rule, "The hospital's NPI "+at.NPI+" fails its check digit, so it is left off the claim. Texas Medicaid asks for it.", "tx-hospital-npi", "npi")
+		case len(onlyDigits(at.Address.Zip)) != 9:
+			x.note(rule, "The hospital's NPI can go on the claim only with the hospital's nine-digit ZIP code.", "tx-hospital-npi")
+		}
+	}
+	if yes(x.t.Necessity.Restrained) {
+		x.note(rule, "The patient was restrained. Texas Medicaid wants the chart to say what kind of restraint, from when to when, and the patient's condition.", "tx-restraint")
 	}
 	for _, p := range c.OtherPayers {
 		switch {

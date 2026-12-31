@@ -604,3 +604,31 @@ func TestHospitalFile(t *testing.T) {
 		t.Error("a planned trip without its physician")
 	}
 }
+
+// Texas Medicaid wants the hospital's NPI. Each trip on the claim names its own.
+func TestHospitalNPIForTexasMedicaid(t *testing.T) {
+	c := day(t)
+	npi := c.Agency.NPI
+	give := func(p *engine.Place) {
+		p.Kind, p.NPI = "hospital", npi
+		p.Address.Zip = "77034-1234"
+	}
+	give(&c.Ambulance.Destination)
+	give(&c.Trips[0].Ambulance.Destination)
+	give(&c.Trips[1].Ambulance.Destination)
+	body := write(t, c)
+	if n := strings.Count(body, "NM1*77*2*"); n != 3 || strings.Index(body, "NM1*77*2*") > strings.Index(body, "NM1*PW*2~") {
+		t.Errorf("%d in %s", n, strings.ReplaceAll(body, "~", "~\n"))
+	}
+	f, err := x12.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bad := x12.CheckSet(f, f.Transactions()[0]); len(bad) > 0 {
+		t.Errorf("%+v", bad)
+	}
+	c.Payer.Kind = engine.Medicare
+	if strings.Contains(write(t, c), "NM1*77*") {
+		t.Error("Medicare got it too")
+	}
+}

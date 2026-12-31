@@ -42,7 +42,7 @@ var spots = map[string]spot{
 	"25": {51, 1, 15}, "25 EIN": {51, 19, 1}, "26": {51, 23, 14}, "27 YES": {51, 38, 1}, "27 NO": {51, 43, 1}, "28": {51, 51, 9}, "29": {51, 62, 8},
 	"33 area code": {52, 66, 3}, "33 phone": {52, 70, 9},
 	"32 name": {53, 23, 26}, "32 street": {54, 23, 26}, "32 city": {55, 23, 26}, "33 name": {53, 50, 29}, "33 street": {54, 50, 29}, "33 city": {55, 50, 29},
-	"31": {55, 1, 21}, "31 date": {56, 13, 8}, "33a": {56, 51, 10}, "33b": {56, 62, 17},
+	"31": {55, 1, 21}, "31 date": {56, 13, 8}, "32a": {56, 24, 10}, "33a": {56, 51, 10}, "33b": {56, 62, 17},
 	// The payer's address and the page number sit above the alignment mark.
 	"payer name": {4 - down, 38, 41}, "payer street": {5 - down, 38, 41}, "payer second line": {6 - down, 38, 41}, "payer city": {7 - down, 38, 41}, "page": {8 - down, 32, 14},
 }

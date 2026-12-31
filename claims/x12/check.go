@@ -56,7 +56,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			oneOf(i, 3, "20 22 23")
 			oneOf(i, 4, "0 1")
 		case "NM1":
-			names := map[string]string{"41": "1000A", "40": "1000B", "85": "2010AA", "IL": "2010BA", "PR": "2010BB", "QC": "2010CA", "PW": "2310E", "45": "2310F"}
+			names := map[string]string{"41": "1000A", "40": "1000B", "85": "2010AA", "IL": "2010BA", "PR": "2010BB", "QC": "2010CA", "PW": "2310E", "45": "2310F", "77": "2310C"}
 			if hospital {
 				names = map[string]string{"41": "1000A", "40": "1000B", "85": "2010AA", "IL": "2010BA", "PR": "2010BB", "QC": "2010CA", "71": "2310A"}
 				if names[s.At(1)] == "" {
@@ -69,7 +69,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			} else if claimAt >= 0 && s.At(1) == "PR" {
 				loop = "2330B"
 			}
-			oneOf(i, 1, "41 40 85 IL PR QC PW 45 71")
+			oneOf(i, 1, "41 40 85 IL PR QC PW 45 71 77")
 			oneOf(i, 2, "1 2")
 			seen[loop]++
 			switch loop {
@@ -95,6 +95,11 @@ func CheckSet(f *File, t Transaction) []FieldError {
 				}
 			case "2310F":
 				size(i, 3, 60)
+			case "2310C":
+				oneOf(i, 2, "2")
+				size(i, 3, 60)
+				oneOf(i, 8, "XX")
+				match(i, 9, reNPI)
 			case "2310A":
 				size(i, 3, 60)
 				size(i, 4, 35)
@@ -107,7 +112,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			size(i, 1, 30)
 			match(i, 2, reState)
 			match(i, 3, reZip)
-			if loop == "2010AA" && len(s.At(3)) != 9 {
+			if (loop == "2010AA" || loop == "2310C") && len(s.At(3)) != 9 {
 				bad(i, 3, "4")
 			}
 		case "DMG":

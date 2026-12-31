@@ -32,6 +32,10 @@ func (x *run) authorizationPlan(rule string) {
 			x.askTrip(AskLacked, rule, bad+" None is needed when the first hospital lacked a service that the patient had to have. If so, say which.", "plan-emergency", "plan-authorization")
 			return
 		}
+		if x.t.Origin.Kind == "skilled_nursing" {
+			x.hold(rule, bad+nursingOwes, "plan-authorization", "tx-nursing", "U34")
+			return
+		}
 		x.hold(rule, bad, "plan-authorization", "U34")
 	}
 }

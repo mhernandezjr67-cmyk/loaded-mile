@@ -217,6 +217,7 @@ type Place struct {
 	Name           string  `json:"name"`
 	Address        Address `json:"address"`
 	IsPatientsHome *bool   `json:"is_patients_home,omitempty"`
+	NPI            string  `json:"npi,omitempty"` // of a hospital. Texas Medicaid asks for it
 
 	MilitaryHospital *bool `json:"military_hospital,omitempty"`
 }

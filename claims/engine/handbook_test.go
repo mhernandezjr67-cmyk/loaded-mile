@@ -1,0 +1,44 @@
+package engine
+
+import "testing"
+
+func TestTheHospitalsNPI(t *testing.T) {
+	x := medicaid(emergency())
+	x.Mileage = Mileage{Charted: q("9.3")}
+	if r := check(t, x); !noted(r, "asks for the hospital's NPI") {
+		t.Errorf("%+v", r.Notes)
+	}
+	x.Destination.NPI = "9999999999"
+	if r := check(t, x); !noted(r, "fails its check digit") {
+		t.Errorf("%+v", r.Notes)
+	}
+	x.Destination.NPI, x.Destination.Address.Zip = sampleAgency().NPI, "77034"
+	if r := check(t, x); !noted(r, "nine-digit ZIP") {
+		t.Errorf("%+v", r.Notes)
+	}
+	if r := check(t, emergency()); noted(r, "hospital's NPI") {
+		t.Error("Medicare does not ask")
+	}
+	x.Necessity.Restrained = T()
+	if r := check(t, x); !noted(r, "what kind of restraint") {
+		t.Errorf("%+v", r.Notes)
+	}
+}
+
+// The hospital pays for rides in the middle of a stay, and the nursing facility for
+// a ride it ordered without approval.
+func TestWhoElseOwesInTexas(t *testing.T) {
+	for name, make := range map[string]func(Trip) Trip{"state": medicaid, "plan": star} {
+		x := make(emergency())
+		x.Mileage = Mileage{Charted: q("9.3")}
+		x.InpatientStay = &InpatientStay{Admitted: x.DateOfService.Add(-2), Discharged: x.DateOfService.Add(3)}
+		stops(t, check(t, x), "origin_destination", "The hospital pays")
+		x.InpatientStay.Discharged = x.DateOfService
+		if r := check(t, x); r.Status != Ready {
+			t.Errorf("%s: the day of discharge: %s", name, holds(r))
+		}
+		y := make(discharge())
+		y.Origin.Kind, y.Destination.Kind = "skilled_nursing", "physician_office"
+		stops(t, check(t, y), "authorization", "bill the nursing facility")
+	}
+}
