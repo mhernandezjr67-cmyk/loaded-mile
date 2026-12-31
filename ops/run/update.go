@@ -342,8 +342,9 @@ func (r *Runner) sweep(ctx context.Context) error {
 			r.say("%s could not be deleted: %s", dir, plain(err))
 		}
 	}
-	half, _ := filepath.Glob(filepath.Join(r.Backups, "partial-*"))
-	for _, f := range half { // a backup that was being made
+	half, _ := filepath.Glob(filepath.Join(r.Backups, "partial-*")) // a backup that was being made
+	were, _ := filepath.Glob(r.path("secrets", oldKeys+"*"))        // passwords that were being replaced
+	for _, f := range append(half, were...) {
 		_ = os.RemoveAll(f)
 	}
 	if err := r.srv.Open(ctx); err != nil {

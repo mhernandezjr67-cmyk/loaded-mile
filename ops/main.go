@@ -45,6 +45,7 @@ Every day
 Data
   backup         make an encrypted backup now
   backups        list the backups
+  new-keys       give every part a new database password and new keys
   restore-test   restore the newest backup on an empty server and compare every row
   restore <id>   put a backup in place of the live data (the live data is set aside)
   keygen <file>  make a backup key; keep the file away from the server
@@ -139,7 +140,7 @@ func cli(args []string) error {
 			return errors.New("say which part and which command, for example: run access letters")
 		}
 		return runCommand(ctx, repo, args[0], args[1:])
-	case "status", "backup", "backups", "restore-test", "restore", "update":
+	case "status", "backup", "backups", "restore-test", "restore", "update", "new-keys":
 		return ask(ctx, repo, cmd, args)
 	case "help", "-h", "--help":
 		fmt.Print(help)

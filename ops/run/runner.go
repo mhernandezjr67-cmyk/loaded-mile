@@ -67,6 +67,7 @@ type saved struct {
 	Previous  string          `json:"previous,omitempty"`
 	Ports     map[string]int  `json:"ports"`
 	Updating  *updating       `json:"updating,omitempty"`
+	KeysAt    time.Time       `json:"keysMade,omitzero"`
 	Restoring string          `json:"restoring,omitempty"` // the backup that is being put back
 	Updates   []Update        `json:"updates,omitempty"`
 	Tests     []backup.Result `json:"restoreTests,omitempty"`

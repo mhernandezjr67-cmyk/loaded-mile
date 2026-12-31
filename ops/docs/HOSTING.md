@@ -53,7 +53,7 @@ Paying a year ahead for the server and database lowers this by about $50 a month
 | Charts taken in and carried to a pretend payer | 214 a second. 10,000 trips a month is one every 4 minutes |
 | Crew phones reporting | 1,500 a second. 800 phones that report every 5 seconds need 160, and use a fifth of one processor |
 | Mail read from scans | 243 papers in 3 minutes, which keeps both processors busy |
-| Memory with everything running and nothing to do | About 1.5 GB |
+| Memory with 48 programs and the database running | 1.4 GB with nothing to do, 2.9 GB after an hour of attacks by the test |
 | Disk for one trip in the billing core | 12 KB, before scans |
 
 So processors are not the limit at this size. Scanned mail is the heaviest work, and scans fill the disk first, at 200 to 500 KB each. How the measuring is done: [stress](../../stress/README.md).

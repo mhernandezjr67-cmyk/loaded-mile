@@ -48,6 +48,7 @@ var drills = []drill{
 	{"bad-updates", "Install versions that crash, do not build, or break their tables", badUpdates},
 	{"update-that-fails-later", "Install a version that passes its trial and fails once live", lateFailure},
 	{"update-that-breaks-the-data", "Install a version whose table change the old version cannot use, and that then fails", dataUndo},
+	{"new-keys", "Give every part a new password and new keys while claims are being entered", newKeys},
 	{"private-details", "Make a part log a password and a patient, and put a secret in an update", privateDetails},
 }
 

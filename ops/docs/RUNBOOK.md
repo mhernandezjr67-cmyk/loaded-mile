@@ -31,6 +31,16 @@ Start with the status page, http://127.0.0.1:7070, or `go run . status`. The log
 
 It asks you to type `restore`. The parts stop, each backup is checked and restored beside the live data, and only then swapped in. The old data stays, in databases named `..._replaced_...` and in the `aside` folder. Remove them by hand once you are sure.
 
+## A password or key got out, or somebody who ran the server left
+
+1. Run `ops new-keys`. Every part gets a new database password and new keys for the calls between parts. The old ones open nothing. Work stops for some seconds.
+2. In the sign-in, close the person's account. That ends their sessions at once.
+3. Change what this program cannot: the server's own logins and SSH keys, the cloud account, the database administrator's password at the cloud provider, and every key in the `.env` files in `ops/.run/secrets`.
+4. If the private backup key was seen, run `ops keygen` on another computer and put the new `.pub` file in place of the old one. Old backups can still be opened with the old key, so move or delete them once new ones exist.
+5. Write down what happened and when. A lawyer decides whether it counts as a breach that patients have to hear about.
+
+Run the first step once a year in any case.
+
 ## Move to a newer PostgreSQL
 
 A newer PostgreSQL cannot open the files of an older one. When a system update puts a new version beside the old one, nothing changes here: the version that made the data goes on being used. Keep the old one installed until the move is done.

@@ -7,12 +7,15 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"loadedmile/ops/backup"
 	"loadedmile/ops/parts"
@@ -943,4 +946,60 @@ func takeAddress(f *field) (string, error) {
 		}
 	}
 	return fmt.Sprintf("It held the address of a part and answered every question with a yes. The start noticed, gave the part a new address, and all %d claims were there.", len(c.saved)), nil
+}
+
+// newKeys changes every password while people work, and checks that the old one opens nothing.
+func newKeys(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	c := f.hire()
+	pause(300 * time.Millisecond)
+	file := filepath.Join(f.conf.Dir, "secrets", "lm_frontdesk.secret")
+	was, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	srv, err := f.server()
+	if err != nil {
+		return "", err
+	}
+	admin, err := url.Parse(srv.Admin)
+	if err != nil {
+		return "", err
+	}
+	open := func(pass []byte) error {
+		c, err := pgx.Connect(f.ctx, (&url.URL{Scheme: "postgres", User: url.UserPassword("lm_frontdesk", strings.TrimSpace(string(pass))), Host: admin.Host, Path: "/lm_frontdesk", RawQuery: "sslmode=disable"}).String())
+		if err == nil {
+			_ = c.Close(f.ctx)
+		}
+		return err
+	}
+	if err := open(was); err != nil {
+		return "", fmt.Errorf("the password did not work before: %w", err)
+	}
+	start := time.Now()
+	if err := f.r.NewKeys(f.ctx); err != nil {
+		return "", err
+	}
+	took := time.Since(start)
+	pause(300 * time.Millisecond)
+	n, err := c.leave()
+	if err != nil {
+		return "", err
+	}
+	now, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	if open(was) == nil {
+		return "", errors.New("the old password still opens the database")
+	}
+	if err := open(now); err != nil {
+		return "", fmt.Errorf("the new password does not: %w", err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(f.conf.Dir, "secrets", "old-*")); len(left) > 0 {
+		return "", errors.New("the old passwords were kept")
+	}
+	return fmt.Sprintf("The parts were back with new ones in %s, and the old password opened nothing. All %d claims saved around it were there once.", short(took), n), nil
 }

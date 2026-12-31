@@ -34,6 +34,7 @@ type Status struct {
 	Version  string         `json:"version"`
 	Previous string         `json:"previous,omitempty"`
 	Doing    string         `json:"doing,omitempty"`
+	KeysMade time.Time      `json:"keysMade,omitzero"` // when the parts last got new passwords and keys
 	Database string         `json:"database"`
 	DBStarts int            `json:"databaseRestarts"`
 	Parts    []PartStatus   `json:"parts"`
@@ -74,7 +75,7 @@ func (r *Runner) Status() Status {
 	s := Status{At: time.Now(), Since: r.started, Testing: r.Testing, Open: r.desk.Open(), Recent: r.desk.Recent(12), AlertsTo: r.desk.Senders(), AlertsNo: r.desk.Trouble(), Backups: len(list), Parts: []PartStatus{}}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s.Version, s.Previous, s.Doing, s.DBStarts, s.Room, s.Backup, s.Second, s.Updates, s.Hidden = r.st.Current, r.st.Previous, r.doing, r.rests, r.room, r.st.Backup, r.st.Second, slices.Clone(r.st.Updates), r.hidden
+	s.KeysMade, s.Version, s.Previous, s.Doing, s.DBStarts, s.Room, s.Backup, s.Second, s.Updates, s.Hidden = r.st.KeysAt, r.st.Current, r.st.Previous, r.doing, r.rests, r.room, r.st.Backup, r.st.Second, slices.Clone(r.st.Updates), r.hidden
 	s.Sites = slices.Clone(r.doors)
 	s.Database = "working"
 	if r.dbWhy != "" {
@@ -247,6 +248,8 @@ func (r *Runner) handler(addr, token string) http.Handler {
 			}
 		case "restore":
 			err = r.Restore(r.ctx, arg)
+		case "new-keys":
+			err = r.NewKeys(r.ctx)
 		default:
 			http.NotFound(w, req)
 			return

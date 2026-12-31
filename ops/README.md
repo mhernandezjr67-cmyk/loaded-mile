@@ -32,6 +32,7 @@ Run these in the `ops` folder, for example `go run . status`.
 | `backup`, `backups` | Makes a backup now, or lists them |
 | `restore-test` | Restores the newest backup on an empty server and compares every row |
 | `restore ID` | Puts a backup in place of the live data. The live data is set aside, not deleted |
+| `new-keys` | Gives every part a new database password and new keys, and ends the old ones. 7 seconds with 48 programs |
 | `keygen FILE` | Makes a backup key pair |
 | `update REF` | Installs a version from Git, and undoes it if it fails |
 | `serve` | Starts the installed version without building. For a server |
