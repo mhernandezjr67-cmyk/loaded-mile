@@ -32,7 +32,7 @@ The page shows for each event what a person has to do next, and by when.
 - Time counts from arrival to release, in steps (`step_minutes`). A begun step counts.
 - Under `least_minutes`, that much is charged.
 - **Time away for an emergency is not charged,** also when that brings it under the least hours.
-- A cancelled event is free until `free_cancel_hours` before the start of each row. After that the host owes the least hours (`least`), the whole price (`all`) or nothing (`none`). When the agency cancels, the host owes nothing.
+- A cancelled event is free until `free_cancel_hours` before the start of each row. After that the host owes the least hours (`least`), the whole price (`all`) or nothing (`none`). When the agency cancels, the host owes nothing. What the host signed counts, not a later change that nobody signed.
 - Every row is rounded by itself to the cent.
 
 `data/setup.json` (the first start writes a made-up one):

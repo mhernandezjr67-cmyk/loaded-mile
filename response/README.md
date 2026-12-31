@@ -27,6 +27,7 @@ Without `TEST_DATABASE_URL` the tests that need a database are **skipped**, and 
 **Nothing makes the share better in silence:**
 
 - A call without an arrival, or with times that contradict each other, is "not clear". **It counts as late** until a person settles it, with the proof.
+- An arrival more than two days after the call is a mistake in the file, so it is not clear either. The years 1900 and 9999 mean "no time". Rows of one call that disagree about a change of category are not taken.
 - When nobody can say which limit a call has, no report can be made.
 - Shares are never rounded up: 89.996% is not 90%.
 - What a file said stays beside each correction. The report lists every call that was corrected by hand.

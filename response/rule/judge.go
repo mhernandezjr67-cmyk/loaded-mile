@@ -60,6 +60,9 @@ func (v *Verdict) Counts() bool { return v.State == OnTime || v.State == Late ||
 // stillOut is how long a call without an arrival may simply be under way.
 const stillOut = 6 * time.Hour
 
+// tooLong is what no emergency takes. Such a time is a mistake in the file, not a late ambulance.
+const tooLong = 48 * time.Hour
+
 // Judge holds one call against the contract.
 func (c *Contract) Judge(x *Call, g Grant, now time.Time) Verdict {
 	v := Verdict{Call: x, Line: -1, Category: x.Category, Start: map[string]time.Time{"received": x.Received, "complete": x.Complete, "dispatched": x.Dispatched}[c.Clock]}
@@ -113,6 +116,9 @@ func (c *Contract) Judge(x *Call, g Grant, now time.Time) Verdict {
 	}
 	if end.Before(v.Start) {
 		return unclear("It arrived before it began.")
+	}
+	if end.Sub(v.Start) > tooLong {
+		return unclear("It ended more than two days after it began. One of the times must be wrong.")
 	}
 	// An upgrade gives the shorter of two limits: the time so far and the new limit, or the old limit. After a downgrade
 	// the new limit counts, unless the old one had passed by then and the contract says so.

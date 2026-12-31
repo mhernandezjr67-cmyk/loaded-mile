@@ -149,6 +149,7 @@ type State struct {
 	Version   int               `json:"version"`
 	Papers    []Paper           `json:"papers"`
 	Agreed    *Agreed           `json:"agreed"`
+	Signed    *Facts            `json:"signed,omitempty"` // what was asked for when it was agreed. A later change is not agreed yet
 	Holds     map[string]Hold   `json:"holds"`
 	Worked    map[string]Worked `json:"worked"`
 	Payments  []Payment         `json:"payments"`
@@ -382,8 +383,12 @@ func (s *State) Invoice(number, on, until, note string) (*Paper, error) {
 	p := &Paper{Number: number, Kind: "invoice", Version: q.Version, On: on, Until: until, Lines: []Line{}, Note: note}
 	if c := s.Cancelled; c != nil {
 		if c.By == "host" && q.Terms.Cancel != "none" {
-			for _, u := range s.Facts.Units() {
-				x := s.Facts.Post(u)
+			signed := &s.Facts
+			if s.Signed != nil {
+				signed = s.Signed
+			}
+			for _, u := range signed.Units() {
+				x := signed.Post(u)
 				k := PriceOf(q.Prices, x.PriceID)
 				if k == nil || !x.Start.Before(c.At.Add(time.Duration(q.Terms.FreeCancel)*time.Hour)) {
 					continue // early enough
@@ -395,7 +400,7 @@ func (s *State) Invoice(number, on, until, note string) (*Paper, error) {
 					}
 					span = 0
 				}
-				l := k.charge(u+" "+k.Name+", cancelled too late", span, 0, q.Terms.Step, s.Facts.Host.Nonprofit)
+				l := k.charge(u+" "+k.Name+", cancelled too late", span, 0, q.Terms.Step, signed.Host.Nonprofit)
 				if l.Cents > 0 {
 					p.Lines = append(p.Lines, l)
 				}
@@ -498,7 +503,8 @@ func (s State) Do(a Act) (State, error) {
 		case a.Agreed.On > q.Until && strings.TrimSpace(a.Why) == "":
 			return s, no("why", "The quote was good until %s. Say why it still holds.", q.Until)
 		}
-		s.Agreed = a.Agreed
+		facts := s.Facts
+		s.Agreed, s.Signed = a.Agreed, &facts
 	case "decline":
 		if over || s.Agreed != nil {
 			return s, no("too_late", "What was agreed can only be cancelled.")

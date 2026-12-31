@@ -88,6 +88,8 @@ func TestOneCall(t *testing.T) {
 		{"nobody arrived", seconds, func(x *Call) {}, Grant{}, Unclear, 0, "0:00", "0:00", false},
 		{"nobody arrived, left out", seconds, func(x *Call) {}, Grant{LeaveOut: true}, LeftOut, 0, "0:00", "0:00", false},
 		{"arrived before it began", seconds, arrives("11:59:59"), Grant{}, Unclear, 0, "0:00", "0:00", false},
+		{"arrived in the year 9999", seconds, func(x *Call) { x.Arrived = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC) }, Grant{}, Unclear, 0, "0:00", "0:00", false},
+		{"arrived three days later", seconds, func(x *Call) { x.Arrived = at("12:00:00").AddDate(0, 0, 3) }, Grant{}, Unclear, 0, "0:00", "0:00", false},
 		{"two ways to read it", seconds, func(x *Call) { x.Arrived, x.Doubt = at("12:05:00"), "The clocks changed." }, Grant{}, Unclear, 0, "0:00", "0:00", false},
 		{"no such category", seconds, func(x *Call) { x.Arrived, x.Category = at("12:05:00"), "P9" }, Grant{}, Unclear, -1, "0:00", "0:00", false},
 		{"no such zone", seconds, func(x *Call) { x.Arrived, x.Zone = at("12:05:00"), "X" }, Grant{}, Unclear, -1, "0:00", "0:00", false},

@@ -170,15 +170,17 @@ func TestFiles(t *testing.T) {
 		}
 	}
 	for cells, says := range map[string]string{
-		",2026-07-01 12:00:00,2026-07-01 12:00:00,,,,P1,,,":                                               "no call number",
-		"1,,2026-07-01 12:00:00,,,,P1,,,":                                                                 "when the call came in",
-		"1,2026-07-01 12:00,2026-07-01 12:00:00,,,,P1,,,":                                                 "no seconds",
-		"1,yesterday,2026-07-01 12:00:00,,,,P1,,,":                                                        "not a time",
-		"1,2026-03-08 02:30:00,2026-03-08 03:00:00,,,,P1,,,":                                              "does not exist",
-		"1,2026-07-01 12:00:00,2026-07-01 12:00:00,,,,P1,P2 at noon,,":                                    "is not written like",
-		"1,2026-07-01 12:00:00,,,,,P1,,A,Yes\n1,2026-07-01 12:00:01,,,,,P1,,B,Yes":                        "disagree",
-		"1,2026-07-01 12:00:00,,,,,P1,,A,Yes\n1,2026-07-01 12:00:00,,,,,P2,,B,Yes":                        "disagree",
-		"1,2026-07-01 12:00:00,,,2026-07-01 12:05:00,,P1,,A,Yes\n1,2026-07-01 12:00:00,,,soon,,P1,,B,Yes": "not a time", // half a call is worse than none
+		",2026-07-01 12:00:00,2026-07-01 12:00:00,,,,P1,,,":                                                                    "no call number",
+		"1,,2026-07-01 12:00:00,,,,P1,,,":                                                                                      "when the call came in",
+		"1,2026-07-01 12:00,2026-07-01 12:00:00,,,,P1,,,":                                                                      "no seconds",
+		"1,yesterday,2026-07-01 12:00:00,,,,P1,,,":                                                                             "not a time",
+		"1,2026-03-08 02:30:00,2026-03-08 03:00:00,,,,P1,,,":                                                                   "does not exist",
+		"1,2026-07-01 12:00:00,2026-07-01 12:00:00,,,,P1,P2 at noon,,":                                                         "is not written like",
+		"1,2026-07-01 12:00:00,,,,,P1,,A,Yes\n1,2026-07-01 12:00:01,,,,,P1,,B,Yes":                                             "disagree",
+		"1,2026-07-01 12:00:00,,,,,P1,P2@2026-07-01 12:01:00,A,Yes\n1,2026-07-01 12:00:00,,,,,P1,P2@2026-07-01 12:02:00,B,Yes": "disagree about when",
+		"1,9999-12-31 23:59:59,,,,,P1,,A,Yes":                                                                                  "when the call came in",
+		"1,2026-07-01 12:00:00,,,,,P1,,A,Yes\n1,2026-07-01 12:00:00,,,,,P2,,B,Yes":                                             "disagree",
+		"1,2026-07-01 12:00:00,,,2026-07-01 12:05:00,,P1,,A,Yes\n1,2026-07-01 12:00:00,,,soon,,P1,,B,Yes":                      "not a time", // half a call is worse than none
 	} {
 		list, refused, err := book.ReadFile([]byte(head+cells), c)
 		if err != nil || len(list) != 0 || len(refused) != 1 || !strings.Contains(refused[0].Why, says) {
@@ -195,6 +197,11 @@ func TestFiles(t *testing.T) {
 	}
 	if f := list[0]; f.Unit != "M2" || f.Cancelled != nil || f.Arrived.Format(time.TimeOnly) != "17:09:00" || f.Dispatched.Format(time.TimeOnly) != "17:00:50" {
 		t.Errorf("%+v", f)
+	}
+	// One row knows one change, the other both. And the end of time means that nobody came.
+	list, refused, _ = book.ReadFile([]byte(head+"9,2026-07-01 12:00:00,2026-07-01 12:00:00,,9999-12-31 23:59:59,1900-01-01 00:00:00,P1,P2@2026-07-01 12:01:00,M1,Yes\n9,2026-07-01 12:00:00,2026-07-01 12:00:00,,,,P1,P2@2026-07-01 12:01:00; P1@2026-07-01 12:02:00,M2,Yes"), c)
+	if len(refused) != 0 || len(list[0].Changes) != 2 || list[0].Arrived != nil || list[0].Cancelled != nil {
+		t.Errorf("%+v %+v", refused, list)
 	}
 	// Only the car was there, and the ambulance was sent back: the call was cancelled.
 	list, _, _ = book.ReadFile([]byte(head+"8,2026-07-01 12:00:00,2026-07-01 12:00:00,,2026-07-01 12:03:00,,P1,,CAR,No\n8,2026-07-01 12:00:00,2026-07-01 12:00:00,,,2026-07-01 12:04:00,P1,,M1,Yes"), c)

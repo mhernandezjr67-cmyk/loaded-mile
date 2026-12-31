@@ -68,10 +68,12 @@ type row struct {
 	n     int
 	cells map[string]string
 	times [5][]time.Time
-	moves []struct {
-		at []time.Time
-		to string
-	}
+	moves []move
+}
+
+type move struct {
+	at []time.Time
+	to string
 }
 
 // ReadFile reads a spreadsheet of calls. A call may stand in several rows, one for each unit that went.
@@ -171,7 +173,9 @@ func (x *row) read(c *rule.Contract) string {
 			if err != nil {
 				return strings.ToUpper(col[:1]) + col[1:] + ": " + err.Error() + "."
 			}
-			x.times[i] = t
+			if y := t[0].In(c.Zone()).Year(); y != 9999 && y > 1900 { // many systems write the end or the beginning of time for "no time"
+				x.times[i] = t
+			}
 		}
 	}
 	if x.times[0] == nil {
@@ -186,10 +190,7 @@ func (x *row) read(c *rule.Contract) string {
 		if !ok || err != nil {
 			return fmt.Sprintf("The change %q is not written like P1@2026-12-31 14:05:09.", s)
 		}
-		x.moves = append(x.moves, struct {
-			at []time.Time
-			to string
-		}{t, strings.TrimSpace(to)})
+		x.moves = append(x.moves, move{t, strings.TrimSpace(to)})
 	}
 	return ""
 }
@@ -211,13 +212,22 @@ func join(id string, rows []*row, c *rule.Contract) (Facts, string) {
 	}
 	all[3], all[4] = nil, nil
 	some := slices.ContainsFunc(rows, carries)
+	for _, x := range rows { // a row may know fewer changes than another, but not other ones
+		if len(x.moves) > len(moves) {
+			moves = x.moves
+		}
+	}
+	for _, x := range rows {
+		for _, m := range x.moves {
+			if !slices.ContainsFunc(moves, func(o move) bool { return o.to == m.to && slices.EqualFunc(o.at, m.at, time.Time.Equal) }) {
+				return f, "Its rows disagree about when its category changed."
+			}
+		}
+	}
 	gone, going := 0, 0
 	for _, x := range rows {
 		if !x.times[0][0].Equal(all[0][0]) || x.cells["category"] != f.Category || x.cells["zone"] != f.Zone {
 			return f, "Its rows disagree about when it came in, its category or its zone."
-		}
-		if len(x.moves) > len(moves) {
-			moves = x.moves
 		}
 		first(&all[1], x.times[1])
 		first(&all[2], x.times[2])

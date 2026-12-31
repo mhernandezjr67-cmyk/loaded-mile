@@ -157,7 +157,14 @@ func TestCancelling(t *testing.T) {
 			t.Errorf("%s: %+v %v", x.what, p, err)
 		}
 	}
-	e := &event{t: t}
+	// They ask for much more, nobody signs that, and then they cancel: what they signed counts.
+	e := agreed(t, facts(Post{"A", "ALS", 1, h(0), h(5)}), all)
+	e.do(Act{Kind: "change", Why: "A larger crowd", Facts: facts(Post{"A", "ALS", 4, h(0), h(9)})})
+	e.do(Act{Kind: "cancel", Cancelled: &Cancelled{"host", h(-1), "Rain"}})
+	if p, err := e.Invoice("", "", "", ""); err != nil || p.Cents != 5*18500 || len(p.Lines) != 1 {
+		t.Errorf("%+v %v", p, err)
+	}
+	e = &event{t: t}
 	e.do(Act{Kind: "ask", Facts: facts()})
 	e.do(Act{Kind: "cancel", Cancelled: &Cancelled{"host", h(-1), "Rain"}})
 	if _, err := e.Invoice("", "", "", ""); code(err) != "not_agreed" {
