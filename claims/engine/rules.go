@@ -364,6 +364,10 @@ func (x *run) necessity() {
 		x.notNeeded(rule, "The patient died before loading.")
 		return
 	}
+	if x.code == noRideCode {
+		x.pass(rule, "The chart shows the care that was given.")
+		return
+	}
 	if blank(x.t.Necessity.Reason) {
 		x.hold(rule, "The chart does not say why another way of travelling was unsafe.", "necessity")
 		return
@@ -889,7 +893,7 @@ func holdTwins(b *Batch, rep *Report) {
 		if c == nil {
 			continue
 		}
-		k := strings.Join([]string{c.Payer.MemberID, string(c.DateOfService), c.Lines[0].HCPCS, c.Lines[0].Modifiers[0]}, "|")
+		k := strings.Join([]string{c.Payer.MemberID, string(c.DateOfService), c.Lines[0].HCPCS, c.Lines[0].Route()}, "|")
 		if c.Payer.Kind == TexasMedicaid {
 			if b.JoinTexasDays {
 				continue // already on one claim
@@ -986,7 +990,7 @@ var reasonCode = map[string]string{"nearest_facility": "A", "preferred_physician
 func (x *run) claim() *Claim {
 	const rule = "claim_data"
 	t, a, p := x.t, x.a, x.payer
-	if p == nil || x.code == "" || len(x.mods) == 0 {
+	if p == nil || x.code == "" || (len(x.mods) == 0 && x.code != noRideCode) {
 		return nil
 	}
 	edit := func(why string) { x.hold(rule, why, "edits") }
@@ -1012,7 +1016,7 @@ func (x *run) claim() *Claim {
 	if blank(a.Name) {
 		edit("The agency's name is missing.")
 	}
-	if !x.neverLoaded() {
+	if !x.nobodyRides() {
 		address("pickup", t.Origin.Address, "pickup-zip")
 		address("drop-off", t.Destination.Address, "pickup-zip")
 	} else {
@@ -1051,7 +1055,7 @@ func (x *run) claim() *Claim {
 		return v
 	}
 	c.Lines = []ClaimLine{{HCPCS: x.code, Modifiers: x.mods, Units: 1000, ChargeCents: price(x.code)}}
-	if !x.neverLoaded() && x.miles > 0 {
+	if !x.nobodyRides() && x.miles > 0 {
 		c.Lines = append(c.Lines, ClaimLine{HCPCS: "A0425", Modifiers: x.mods, Units: x.miles, ChargeCents: (price("A0425")*int64(x.miles) + 500) / 1000})
 	}
 	for _, l := range c.Lines {
@@ -1107,7 +1111,7 @@ func (x *run) claim() *Claim {
 	}
 
 	// Ambulance details
-	amb := Ambulance{Origin: t.Origin, Destination: t.Destination, Miles: x.miles, WeightLb: t.Patient.WeightLb, PatientsOnBoard: t.PatientsOnBoard, Transported: !x.neverLoaded(), ConditionCodes: []string{}}
+	amb := Ambulance{Origin: t.Origin, Destination: t.Destination, Miles: x.miles, WeightLb: t.Patient.WeightLb, PatientsOnBoard: t.PatientsOnBoard, Transported: !x.nobodyRides(), ConditionCodes: []string{}}
 	if amb.Transported {
 		amb.TransportCode = reasonCode[t.TransportReason]
 		if no(t.NearestAppropriate) && t.TransportReason == "nearest_facility" { // whoever pays, the claim must not say so

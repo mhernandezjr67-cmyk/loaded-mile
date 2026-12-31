@@ -304,34 +304,6 @@ func (x *run) nothingToBill() {
 	}
 }
 
-// nobodyRode holds a call without a transport for the payers' terms, and for
-// nothing else: the other checks are about a ride.
-func (x *run) nobodyRode() {
-	const rule = "record"
-	x.payerOrder()
-	if x.payer != nil {
-		x.r.ClaimID = ClaimID(x.t.AgencyID, x.t.TripID, x.payerKey())
-	}
-	x.r.Holds, x.r.Fixes, x.r.Checks = []Hold{}, []Fix{}, []Check{}
-	open := x.mayPayNoTransport()
-	for _, p := range open {
-		if p.Kind == Tricare {
-			x.hold(rule, treatAndRelease, "tricare-release", "U29")
-			continue
-		}
-		if c := p.Contract.sourced(); c != nil && yes(c.PaysNoTransport) {
-			x.hold(rule, "Nobody was transported. "+p.Name+" pays for some calls like that, per "+c.Per(AskNoTransport)+". This engine does not write that kind of claim, so a person must.", x.planSourceOf(p.Kind))
-			continue
-		}
-		x.ask(Ask{What: AskNoTransport, PayerID: p.OfficeAllyID, PayerName: p.Name}, rule, "Nobody was transported. Whether "+p.Name+" pays for that is not on file. One answer from the plan's contract settles the later trips too.", x.planSourceOf(p.Kind))
-	}
-	if len(open) == 0 {
-		x.hold(rule, "Nobody was transported, and no payer is on file.", "U03")
-	}
-	x.r.Status = Held
-	x.finishChecks()
-}
-
 // mayPayNoTransport lists the payers whose terms for a call without a transport
 // are not settled. One answer on the plan's contract settles every later trip.
 func (x *run) mayPayNoTransport() (open []*Payer) {
@@ -341,6 +313,7 @@ func (x *run) mayPayNoTransport() (open []*Payer) {
 		case p.Kind == Medicare || p.Kind == MedicareSupp || p.Kind == TexasMedicaid || p.Kind == VA:
 		case p.Kind == Tricare && (x.t.Outcome == DiedBeforeCall || !x.t.Care.given()):
 		case p.Contract != nil && no(p.Contract.sourced().PaysNoTransport):
+		case p.Contract != nil && yes(p.Contract.sourced().PaysNoTransport) && !x.t.Care.given(): // it pays for care, and there was none
 		default:
 			open = append(open, p)
 		}
@@ -360,7 +333,7 @@ func (x *run) basics() {
 		x.hold(rule, "This engine bills ground ambulances only. The record says the vehicle was \""+t.Vehicle+"\".", "level-definitions")
 	}
 	switch t.Outcome {
-	case Transported, DiedBeforeLoading, DiedAfterLoading:
+	case Transported, DiedBeforeLoading, DiedAfterLoading, NoTransport:
 	default:
 		x.hold(rule, "The record does not say how the trip ended.", "loaded-mileage")
 	}

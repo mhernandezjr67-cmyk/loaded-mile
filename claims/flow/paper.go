@@ -83,7 +83,7 @@ func (r *Runner) Mailed(c *engine.Claim, by string, notReceived bool) error {
 	if by == "" {
 		return fmt.Errorf("it needs the name of the person who mailed it")
 	}
-	if c == nil || c.ClaimID == "" || c.TripID == "" || len(c.Lines) == 0 || len(c.Lines[0].Modifiers) == 0 {
+	if c == nil || c.ClaimID == "" || c.TripID == "" || len(c.Lines) == 0 {
 		return fmt.Errorf("this file does not hold a printed claim")
 	}
 	a := &Attempt{SentAt: r.now().UTC().Format(time.RFC3339), Why: "mailed on paper", ApprovedBy: by, Answers: []Answer{}, Claim: c}

@@ -163,7 +163,7 @@ func TestMilitaryWithoutATransport(t *testing.T) {
 	x := military(emergency())
 	x.Outcome = NoTransport
 	r := check(t, x)
-	stops(t, r, "record", "A0998")
+	stops(t, r, "level_of_service", "refused the ride")
 	x.Care = Care{}
 	if r = check(t, x); r.Status != NotBillable || !strings.Contains(r.Notes[0].Text, "TRICARE West does not pay for that") {
 		t.Errorf("%+v", r)

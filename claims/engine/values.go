@@ -132,6 +132,11 @@ func (b *Batch) validate() error {
 		if !agencies[t.AgencyID] {
 			return fmt.Errorf("trip %q names agency_id %q, which is not in the batch", t.TripID, t.AgencyID)
 		}
+		for _, p := range t.Payers {
+			if p.Contract != nil && !validLetters(p.Contract.LettersNoTransport) {
+				return fmt.Errorf("trip %q has letters_without_transport %q. It is %s or %s", t.TripID, p.Contract.LettersNoTransport, NoLetters, PickupTwice)
+			}
+		}
 		for _, a := range t.Answers {
 			if !has([]string{SeparateTrips, SignerIsNotCrew, CopyOf}, a.Question) {
 				return fmt.Errorf("trip %q answers a question called %q. The questions are %s, %s and %s", t.TripID, a.Question, SeparateTrips, SignerIsNotCrew, CopyOf)

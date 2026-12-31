@@ -39,6 +39,8 @@ type Agency struct {
 	BLSProcedures     []string         `json:"bls_procedures"`
 	PricesCents       map[string]int64 `json:"prices_cents"`
 	MapTolerancePct   *int             `json:"map_tolerance_percent,omitempty"`
+
+	BillsEveryoneForCare *bool `json:"bills_everyone_for_care_without_transport,omitempty"`
 }
 
 type Trip struct {
@@ -49,6 +51,7 @@ type Trip struct {
 	DropoffTime        string          `json:"dropoff_time,omitempty"`
 	Vehicle            string          `json:"vehicle"`
 	Outcome            string          `json:"outcome"`
+	NoTransportReason  string          `json:"no_transport_reason,omitempty"`
 	Patient            Patient         `json:"patient"`
 	PatientsOnBoard    int             `json:"patients_on_board"`
 	OtherPatients      []OtherPatient  `json:"other_patients,omitempty"`
@@ -308,6 +311,7 @@ type Contract struct {
 	PCSForNonEmergency  *bool  `json:"pcs_for_non_emergency,omitempty"`
 	PCSRepeatDays       *int   `json:"pcs_days_for_repeating_trips,omitempty"`
 	PaysNoTransport     *bool  `json:"pays_without_transport,omitempty"`
+	LettersNoTransport  string `json:"letters_without_transport,omitempty"` // none or pickup_twice
 
 	TermSources map[string]string `json:"term_sources,omitempty"` // where one term was read, by its field name, when not in source
 }
@@ -340,6 +344,9 @@ func (c *Contract) sourced() *Contract {
 	}
 	if !blank(c.Per(AskNoTransport)) {
 		x.PaysNoTransport = c.PaysNoTransport
+	}
+	if !blank(c.Per(AskLetters)) {
+		x.LettersNoTransport = c.LettersNoTransport
 	}
 	return &x
 }
@@ -454,6 +461,7 @@ type Ask struct {
 // What a plan's contract can be asked for.
 const (
 	AskNoTransport = "pays_without_transport"
+	AskLetters     = "letters_without_transport"
 	AskAuth        = "authorization_for_non_emergency"
 	AskPCS         = "pcs_for_non_emergency"
 	AskDeadline    = "filing_limit_days"

@@ -163,5 +163,3 @@ func yearAfter(d Date) Date {
 func (c Care) given() bool {
 	return !blank(c.ALSAssessmentBy) || len(c.Procedures) > 0 || len(c.Medications) > 0 || c.SpecialtyCare != nil
 }
-
-const treatAndRelease = "Nobody was transported, but the crew gave care. TRICARE pays for that when the care was needed and the patient was stable or refused the ride: one line, A0998, at the rate of a basic non-emergency trip and without miles. It pays only an agency that bills every patient for such calls. This engine does not write that kind of claim, so a person must."

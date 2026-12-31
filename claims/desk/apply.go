@@ -97,6 +97,11 @@ func onPlan(p *engine.Payer, x *Answer) {
 			return
 		}
 		c.PaysNoTransport = x.Value.Yes
+	case engine.AskLetters:
+		if known(c.LettersNoTransport != "") {
+			return
+		}
+		c.LettersNoTransport = x.Value.Text
 	case engine.AskAuth:
 		if known(c.AuthForNonEmergency != nil) {
 			return

@@ -151,6 +151,27 @@ func TestOneAnswerSettlesEveryTripOfAPlan(t *testing.T) {
 	}
 }
 
+// A plan that pays is asked about once more: how it wants the letters.
+func TestAPlanThatPaysWithoutATransport(t *testing.T) {
+	r := start(t)
+	yes := true
+	if _, err := r.Give(nil, quill, Given{QuestionID: r.q(engine.AskNoTransport, "BAY").QuestionID, Value: Value{Yes: &yes}, Basis: "amendment 2"}); err != nil {
+		t.Fatal(err)
+	}
+	q := r.q(engine.AskLetters, "BAY")
+	if _, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Text: "RR"}, Basis: "amendment 2"}); err == nil {
+		t.Error("took letters nobody offered")
+	}
+	if _, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Text: engine.PickupTwice}, Basis: "amendment 2"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range r.Questions(nil, "BAY", 0, 50).Questions {
+		if q.What == engine.AskLetters || q.What == engine.AskNoTransport {
+			t.Errorf("still asked: %+v", q)
+		}
+	}
+}
+
 func TestAPlanWithNoContractAtAll(t *testing.T) {
 	r := start(t)
 	for range 5 { // each answer brings the next question

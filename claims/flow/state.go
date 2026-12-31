@@ -213,7 +213,7 @@ func (s *State) history(matters func(*Record, *engine.Claim) bool) []engine.Prio
 			continue
 		}
 		p := engine.PriorClaim{ClaimID: r.ClaimID, AgencyID: r.AgencyID, TripID: r.TripID, MemberID: c.Payer.MemberID, NPI: c.Agency.NPI, DateOfService: c.DateOfService,
-			HCPCS: c.Lines[0].HCPCS, RouteModifier: c.Lines[0].Modifiers[0], TotalCents: c.TotalCents, Status: r.Status}
+			HCPCS: c.Lines[0].HCPCS, RouteModifier: c.Lines[0].Route(), TotalCents: c.TotalCents, Status: r.Status}
 		if r.Status == WasRejected {
 			p.Status = "being_corrected" // Poll owns it, so Send must leave it alone
 		}
@@ -231,7 +231,7 @@ func (s *State) history(matters func(*Record, *engine.Claim) bool) []engine.Prio
 func lineOf(c *engine.Claim, tripID string) (code, route string) {
 	for _, l := range c.Lines {
 		if l.TripID == tripID {
-			return l.HCPCS, l.Modifiers[0]
+			return l.HCPCS, l.Route()
 		}
 	}
 	return "", ""

@@ -363,6 +363,11 @@ func (d *Desk) check(may May, who Who, g Given) (*Answer, error) {
 			return nil, bad("Choose yes or no.")
 		}
 		a.Value.Yes = g.Value.Yes
+	case engine.AskLetters:
+		if text != engine.NoLetters && text != engine.PickupTwice {
+			return nil, bad("Choose how the payer wants the letters.")
+		}
+		a.Value.Text = text
 	case engine.AskDeadline:
 		if g.Value.Days < 1 || g.Value.Days > 1100 {
 			return nil, bad("Enter the number of days, from 1 to 1100.")

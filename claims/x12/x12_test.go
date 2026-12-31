@@ -497,3 +497,15 @@ func TestVAAndTricareFiles(t *testing.T) {
 		}
 	}
 }
+
+// Care without a transport: one line, no letters, no ride and no drop-off.
+func TestNoTransportFile(t *testing.T) {
+	c := *claims(t)[0]
+	c.Payer.Kind, c.Payer.FilingCode, c.Payer.Name = engine.Tricare, "CH", "Pretend CH"
+	c.Lines, c.TotalCents = []engine.ClaimLine{{HCPCS: "A0998", Units: 1000, ChargeCents: 35000}}, 35000
+	c.Ambulance.Transported, c.PCSNote, c.Note = false, "", ""
+	got := write(t, &c)
+	if !strings.Contains(got, "SV1*HC:A0998*350*UN*1***1") || strings.Contains(got, "CR1*") || strings.Contains(got, "NM1*45*") || !strings.Contains(got, "NM1*PW*2~") {
+		t.Error(strings.ReplaceAll(got, "~", "~\n"))
+	}
+}

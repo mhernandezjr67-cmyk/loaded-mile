@@ -194,6 +194,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `als_procedures`, `bls_procedures` | list of text | Which procedures your State reserves for ALS staff, and which it does not |
 | `prices_cents` | map | Your price for each code, in cents. A0425 is per mile |
 | `map_tolerance_percent` | whole number | Optional. Your own limit for charted miles against the map |
+| `bills_everyone_for_care_without_transport` | yes/no | The agency bills every patient it treats and does not transport. TRICARE pays only such agencies |
 
 ### Trip
 
@@ -204,6 +205,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `pickup_time`, `dropoff_time` | time | Used for the 48-hour certification limit |
 | `vehicle` | text | Only `ground` is billed |
 | `outcome` | text | `transported`, `died_before_dispatch`, `died_before_loading`, `died_after_loading` or `no_transport` |
+| `no_transport_reason` | text | Only with `no_transport`: `refused_after_care` or `stable_after_care`. Anything else, such as a cancelled call, is not billed |
 | `patients_on_board` | whole number | Everyone carried at the same time |
 | `other_patients` | list | For Texas Medicaid when more than one was on board: `name` and `medicaid_number`, or `not_a_medicaid_client`. They go in the claim note |
 | `nearest_appropriate` | yes/no | Was this the nearest facility able to give the care, or one whose usual area covers the pickup point? For a trip home, answer for the facility the patient left |
@@ -294,7 +296,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `star_plus` | yes/no | The Texas Medicaid patient is in STAR+PLUS, so its own authorization is asked for even after Medicare paid |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
-| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once as `false`, and calls without a transport stop going to a person. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
+| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
 | `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`). `line_dates` gives a date for each line when they were answered on different days |
 
 ### Answers
@@ -615,6 +617,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 | `what` | `value` |
 |---|---|
 | `pays_without_transport`, `authorization_for_non_emergency`, `pcs_for_non_emergency` | `yes`: true or false |
+| `letters_without_transport` | `text`: `none` or `pickup_twice` |
 | `filing_limit_days` | `days`: 1 to 1100 |
 | `claim_filing_code` | `text`: two letters or digits |
 | `separate_trips` | `yes`: true for two trips, or `keep_trip_id` for the one that stays |
@@ -674,7 +677,20 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 - It pays after every other payer except Medicaid, and nothing for a work injury that workers' compensation covers.
 - It follows Medicare on miles, and pays only as far as the closest hospital able to give the care, unless the trip went to a military hospital.
 - Whether a non-emergency trip needs approval comes from the contractor's list, entered under `contract` as for any plan.
-- **It pays for care without a transport** (A0998), which Medicare does not. Those trips go to a person, who writes the claim. If no care was given there is nothing to bill.
+- **It pays for [care without a transport](#care-without-a-transport)**, which Medicare does not.
+
+## Care without a transport
+
+The crew treats the patient, and nobody is taken anywhere. Medicare, Texas Medicaid and VA pay only for rides. TRICARE and some plans pay for this. The engine writes one line, A0998, at the agency's own price and without miles, when:
+
+- the payer is TRICARE, or its contract says `pays_without_transport`;
+- the chart shows care, and `no_transport_reason` says that the patient refused the ride or was stable;
+- for TRICARE, the agency bills every patient for such calls, not only those with TRICARE;
+- `letters_without_transport` says how the payer wants the origin and destination letters. Some refuse the claim with them, others without. It is asked once for each plan.
+
+Medicare and the others that pay for rides alone are passed over. When another plan comes first and does not pay, or one has already answered, a person bills it.
+
+`lines[].modifiers` can be empty on these claims. **Programs that read a claim must not expect one.**
 
 ## Sending, replies and corrections
 
@@ -742,6 +758,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U27 | Which of VA and the patient's other coverage to bill first when VA did not approve the trip. It depends on whether VA treats the condition as service-connected. | Holds unless payer_order_proof says how the order was confirmed. The payer listed first is then billed first. |
 | U28 | Whether the 180 days the law gives for care that VA approved also cover ambulance trips, and how VA wants miles rounded. | Uses 180 days and says so. Sends the recorded miles when they have at most one decimal. |
 | U29 | The newest TRICARE ambulance pages. TRICARE's manual site refused our reader, so older editions were read through a search service. | Uses the federal regulation for payer order, deadline and the closest facility. Uses the older manuals for miles, military hospitals and care without a transport. |
+| U30 | How each payer wants a call without a transport billed (A0998): with which letters, and whether it wants an earlier payer's refusal first. Published policies disagree. | Asks for the letters once per plan. Passes over Medicare, Texas Medicaid and VA, which pay for rides only. Holds when any other payer comes first. |
 
 ## Still open
 
