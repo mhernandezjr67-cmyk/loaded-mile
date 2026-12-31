@@ -243,7 +243,7 @@ func (o *office) compare(ctx context.Context, last string) (wrong []string, mont
 				return err
 			}
 			// Money that only moves between the bank and what payers owe us is no business of a trip.
-			rows, err := tx.Query(ctx, `SELECT CASE WHEN x.kind='refund_to_payer' AND e.account='bank' THEN 'payer_cash_due' ELSE e.account END, sum(e.cents)::bigint
+			rows, err := tx.Query(ctx, `SELECT CASE WHEN x.kind IN ('refund_to_payer','refund_after_review') AND e.account='bank' THEN 'payer_cash_due' ELSE e.account END, sum(e.cents)::bigint
 				FROM app.entries e JOIN app.txns x USING (agency_id, txn_id) WHERE e.agency_id=$1 AND e.trip_id <> '' AND x.date < ($2 || '-01')::date + interval '1 month' GROUP BY 1`, a, last)
 			if err != nil {
 				return err

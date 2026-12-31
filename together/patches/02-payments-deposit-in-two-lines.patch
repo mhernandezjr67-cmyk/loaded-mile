@@ -1,0 +1,35 @@
+diff --git a/payments/run.go b/payments/run.go
+index e5c863e..d1f3991 100644
+--- a/payments/run.go
++++ b/payments/run.go
+@@ -106,8 +106,30 @@ func (e *engine) bank() {
+ 			bare[k] = append(bare[k], d)
+ 		}
+ 	}
++	payers := map[string]int{} // how many payers used one trace number
++	for _, k := range order {
++		payers[groups[k][0].AgencyID+"|"+groups[k][0].Trace]++
++	}
+ 	for _, k := range order {
+ 		r := groups[k][0]
++		if ds := traced[r.AgencyID+"|"+r.Trace]; len(ds) > 1 && payers[r.AgencyID+"|"+r.Trace] == 1 {
++			var all *Deposit // the bank corrects a deposit with a second line under the same number
++			for _, d := range ds {
++				if d.PayerID != "" && d.PayerID != r.PayerID {
++					continue
++				}
++				if used[d.DepositID] = true; all == nil {
++					one := *d
++					all = &one
++				} else {
++					all.AmountCents += d.AmountCents
++				}
++			}
++			if all != nil {
++				match([]string{k}, all, "trace")
++			}
++			continue
++		}
+ 		for _, d := range traced[r.AgencyID+"|"+r.Trace] {
+ 			if !used[d.DepositID] && (d.PayerID == "" || d.PayerID == r.PayerID) {
+ 				match([]string{k}, d, "trace")

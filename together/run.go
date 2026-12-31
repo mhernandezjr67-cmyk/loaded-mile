@@ -33,6 +33,7 @@ type Plan struct {
 	Trips     int
 	Days      int
 	Seed      uint64
+	Patched   bool
 	Chaos     float64
 	KillEvery time.Duration
 	Helping   map[string]bool
@@ -179,6 +180,52 @@ func ports(n int) (string, error) {
 	return "", errors.New("no free ports")
 }
 
+// patch works on a copy of the repository with our proposals for faults that wait
+// for their owners (patches/, numbered as in FOUND.md). A proposal that is already
+// in the owner's code is left out by itself.
+func (r *Run) patch(ctx context.Context) error {
+	src := filepath.Join(r.Dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		return err
+	}
+	c := exec.CommandContext(ctx, "sh", "-c", `git archive HEAD -- . ':(exclude)Loaded*' ':(exclude)dist' ':(exclude)docs' | tar -x -C "$0"`, src)
+	c.Dir = r.Repo
+	if raw, err := c.CombinedOutput(); err != nil {
+		return fmt.Errorf("copying the repository: %w: %s", err, raw)
+	}
+	list, err := filepath.Glob(filepath.Join(r.Repo, "together", "patches", "*.patch"))
+	if err != nil {
+		return err
+	}
+	for _, p := range list {
+		if p, err = filepath.Abs(p); err != nil {
+			return err
+		}
+		git := func(more ...string) error {
+			c := exec.CommandContext(ctx, "git", append(append([]string{"apply"}, more...), p)...)
+			c.Dir, c.Env = src, append(os.Environ(), "GIT_CEILING_DIRECTORIES="+r.Dir)
+			raw, err := c.CombinedOutput()
+			if err != nil {
+				err = fmt.Errorf("%w: %s", err, raw)
+			}
+			return err
+		}
+		name := filepath.Base(p)
+		if git("--check") == nil {
+			if err := git(); err != nil {
+				return err
+			}
+			r.Say("with our proposal %s", name)
+		} else if git("--check", "-R") == nil {
+			r.Say("the owner has taken %s", name)
+		} else {
+			r.Say("left out, because the code has changed: %s", name)
+		}
+	}
+	r.Repo = src
+	return nil
+}
+
 func (r *Run) build(ctx context.Context, name, folder, pkg string) (string, error) {
 	out := filepath.Join(r.Dir, "bin", name)
 	c := exec.CommandContext(ctx, "go", "build", "-o", out, pkg)
@@ -207,6 +254,11 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	}
 	if err := r.set(prove.First); err != nil {
 		return r, err
+	}
+	if p.Patched {
+		if err := r.patch(ctx); err != nil {
+			return r, err
+		}
 	}
 	r.Say("building the parts")
 	app, err := r.build(ctx, "app", "app", ".")
@@ -497,6 +549,13 @@ func (r *Run) monthEnd(ctx context.Context, day time.Time) error {
 	}
 	return again(ctx, func() error {
 		_, err := r.Office.statement(r.Office.agencies[len(r.Office.agencies)-1], r.LastMonth)
+		if err != nil {
+			return err
+		}
+		n, err := r.World.Office(ctx) // the new month brings its own questions
+		if err == nil && n > 0 {
+			err = errors.New("people were still answering")
+		}
 		return err
 	})
 }

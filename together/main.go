@@ -61,6 +61,7 @@ func proveIt(ctx context.Context, args []string) error {
 	fs.Uint64Var(&p.Seed, "seed", 1, "the same number makes the same trips")
 	fs.Float64Var(&p.Chaos, "chaos", 0, "app's own chance of dying at each of its worst moments")
 	fs.DurationVar(&p.KillEvery, "kill-every", 0, "about how often one of the parts is killed; 0 for never")
+	fs.BoolVar(&p.Patched, "patched", false, "with our proposals for faults that wait for their owners")
 	help := fs.String("help-with", "supplement,authorization,qmb_only,signature_form", "facts the made-up world adds because no part can find them out yet")
 	if err := fs.Parse(args); err != nil {
 		return err
