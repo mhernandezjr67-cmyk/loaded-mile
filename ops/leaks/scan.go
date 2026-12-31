@@ -174,7 +174,7 @@ func ScanFile(name string, body []byte, allow []Allowed) []Finding {
 			}
 		}
 		for _, m := range codeMBI.FindAllStringSubmatch(line, -1) {
-			if n := strings.ReplaceAll(m[1], "-", ""); !slices.Contains(publicMBI, n) && !sampleMBI.MatchString(n) {
+			if id := strings.ReplaceAll(m[1], "-", ""); !slices.Contains(publicMBI, id) && !sampleMBI.MatchString(id) {
 				add(n, "medicare-number", Patient, m[1])
 			}
 		}
