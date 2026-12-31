@@ -7,7 +7,7 @@
   "claims_paid_yesterday": 1,
   "claims_denied_yesterday": 0,
   "claims_waiting_to_go": 21,
-  "claims_likely_to_be_denied": 5,
+  "claims_likely_to_be_denied": 4,
   "lost_money_still_collectible_cents": 2440358,
   "lost_money_cents_by_kind": {
     "missed_deadline": 1356570,
@@ -89,7 +89,7 @@
       "do": "Work it: correct and resend, or appeal."
     }
   ],
-  "more_tasks": 50,
+  "more_tasks": 49,
   "rules_waiting_for_approval": [
     "When coverage is in doubt and eligibility names another payer, bill the other payer first.",
     "When coverage is in doubt and eligibility was not checked, run eligibility again."

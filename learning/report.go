@@ -28,6 +28,7 @@ type Brief struct {
 	Denied         int              `json:"claims_denied_yesterday"`
 	Waiting        int              `json:"claims_waiting_to_go"`
 	Risky          int              `json:"claims_likely_to_be_denied"`
+	Quiet          string           `json:"no_warnings_because,omitempty"`
 	Collectible    int64            `json:"lost_money_still_collectible_cents"`
 	ByKind         map[string]int64 `json:"lost_money_cents_by_kind"`
 	Tasks          []Task           `json:"do_first"`
@@ -75,6 +76,7 @@ func DailyBriefs(b *Book, lost LostMoney, pred *Predictions, rb *RuleBook) []Bri
 			}
 		}
 		if pred != nil {
+			x.Quiet = pred.Quiet
 			for _, p := range pred.Claims {
 				if p.AgencyID != a.AgencyID {
 					continue
@@ -127,7 +129,11 @@ func (x Brief) Markdown() string {
 	p := func(f string, a ...any) { fmt.Fprintf(&s, f, a...) }
 	p("# %s, %s\n\n**%s.**\n\n", x.Name, toTime(x.Date).Format("January 2, 2006"), x.Headline)
 	p("Yesterday %s paid %s and %s denied. ", were(x.Paid, "claim"), dollars(x.PaidCents), were(x.Denied, "claim"))
-	p("%s waiting to go, and %d of them look likely to be denied.\n\n", isAre(x.Waiting, "claim"), x.Risky)
+	if x.Quiet != "" && x.Waiting > 0 {
+		p("%s waiting to go. %s\n\n", isAre(x.Waiting, "claim"), x.Quiet)
+	} else {
+		p("%s waiting to go, and %d of them look likely to be denied.\n\n", isAre(x.Waiting, "claim"), x.Risky)
+	}
 	if len(x.Tasks) > 0 {
 		p("## Do first\n\n")
 		for i, t := range x.Tasks {

@@ -17,6 +17,11 @@ const (
 	minDenials   = 40
 	minOfReason  = 15 // denials for one reason before that reason gets its own model
 	minOfFeature = 15 // claims that must share a feature before it is used
+
+	// A warning costs a person's time, so it has to earn its place.
+	minChance = 0.20  // never warn below 1 in 5: people stop reading warnings that are mostly wrong
+	minLift   = 1.5   // nor when the chance is close to what this payer denies anyway
+	maxLuck   = 0.001 // how often luck alone may do as well as the warnings did on claims held back
 )
 
 // outcome says what happened to a sent claim within its first `window` days.
@@ -90,10 +95,12 @@ func (b *Book) features(c *Claim) []feature {
 
 // Model predicts denials. Train it again whenever new answers arrive.
 type Model struct {
-	TrainedTo string  // the last day it knows about
-	Claims    int     // answered claims it learned from
-	Denied    int     // of those, denied
-	Cutoff    float64 // flag a claim at or above this chance
+	TrainedTo string             // the last day it knows about
+	Claims    int                // answered claims it learned from
+	Denied    int                // of those, denied
+	Cutoff    float64            // flag a claim at or above this chance
+	Quiet     string             // why no claim is flagged at all; empty when warnings are proven
+	usual     map[string]float64 // the share of claims each payer denies anyway
 	vocab     map[feature]int
 	names     []feature
 	any       *logit
@@ -147,12 +154,15 @@ func train(b *Book, use func(*Claim) bool) (*Model, error) {
 	}
 	// The strength of the penalty and the cutoff are chosen on the newest fifth of the history, which the trial fits have not seen.
 	at := len(ex) * 4 / 5
-	bestRidge, bestLoss, cutoff := 3.0, math.Inf(1), 0.5
+	old, held := ex[:at], ex[at:]
+	usual := usualRates(old)
+	bestRidge, bestLoss := 3.0, math.Inf(1)
+	var chances []float64
 	for _, ridge := range []float64{1, 3, 10, 30} {
-		m := fit(ex[:at], ridge)
+		m := fit(old, ridge)
 		loss := 0.0
-		p := make([]float64, 0, len(ex)-at)
-		for _, e := range ex[at:] {
+		p := make([]float64, 0, len(held))
+		for _, e := range held {
 			c := m.any.chance(m.index(e.x))
 			p = append(p, c)
 			if !e.denied {
@@ -161,35 +171,90 @@ func train(b *Book, use func(*Claim) bool) (*Model, error) {
 			loss -= math.Log(math.Max(c, 1e-9))
 		}
 		if loss < bestLoss {
-			bestRidge, bestLoss, cutoff = ridge, loss, bestCutoff(p, ex[at:])
+			bestRidge, bestLoss, chances = ridge, loss, p
 		}
 	}
 	m := fit(ex, bestRidge)
-	m.TrainedTo, m.Claims, m.Denied, m.Cutoff = b.AsOf, len(ex), denied, cutoff
+	m.TrainedTo, m.Claims, m.Denied, m.usual = b.AsOf, len(ex), denied, usualRates(ex)
+	m.Cutoff, m.Quiet = bestCutoff(chances, held, usual)
 	return m, nil
 }
 
-// bestCutoff balances denials caught against false alarms (the F1 score).
-func bestCutoff(p []float64, ex []example) float64 {
-	best, at := -1.0, 0.5
-	for c := 0.05; c < 0.9; c += 0.01 {
-		var hit, flag, all float64
+// usualRates is the share of claims each payer denies whatever is on them. A payer
+// with few claims is pulled toward the average; "" holds the average itself.
+func usualRates(ex []example) map[string]float64 {
+	n, bad, all := map[string]float64{}, map[string]float64{}, 0.0
+	for _, e := range ex {
+		n[e.c.PayerID]++
+		if e.denied {
+			bad[e.c.PayerID]++
+			all++
+		}
+	}
+	avg := all / float64(len(ex))
+	out := map[string]float64{"": avg}
+	for p := range n {
+		out[p] = (bad[p] + 20*avg) / (n[p] + 20)
+	}
+	return out
+}
+
+func usualOf(usual map[string]float64, payer string) float64 {
+	if r, ok := usual[payer]; ok {
+		return r
+	}
+	return usual[""]
+}
+
+func worthIt(p, cutoff, usual float64) bool { return p >= cutoff && p >= minLift*usual }
+
+// flag says whether a claim deserves a warning.
+func (m *Model) flag(p float64, payer string) bool {
+	return m.Quiet == "" && worthIt(p, m.Cutoff, usualOf(m.usual, payer))
+}
+
+// bestCutoff balances denials caught against false alarms (the F1 score) on claims
+// the trial model never saw. Then the warnings have to prove themselves: if knowing
+// only the payer would do about as well, it says why and nothing is flagged.
+func bestCutoff(p []float64, ex []example, usual map[string]float64) (float64, string) {
+	best, at, hits, flags, luck := 0.0, minChance, 0, 0, 0.0
+	for c := minChance; c < 0.9; c += 0.01 {
+		hit, flag, all, by := 0, 0, 0, 0.0
 		for i, e := range ex {
 			if e.denied {
 				all++
 			}
-			if p[i] >= c {
+			if u := usualOf(usual, e.c.PayerID); worthIt(p[i], c, u) {
 				flag++
+				by += u
 				if e.denied {
 					hit++
 				}
 			}
 		}
-		if f := 2 * hit / math.Max(flag+all, 1); f > best {
-			best, at = f, c
+		if f := 2 * float64(hit) / float64(max(flag+all, 1)); f > best {
+			best, at, hits, flags, luck = f, c, hit, flag, by
 		}
 	}
-	return math.Round(at*100) / 100
+	at = math.Round(at*100) / 100
+	if float64(hits) >= minChance*float64(flags) && atLeast(hits, luck) < maxLuck {
+		return at, ""
+	}
+	why := "No claim is flagged. On claims held back to check it, nothing known before sending told denied claims from paid ones"
+	if flags > 0 {
+		why = fmt.Sprintf("No claim is flagged. On claims held back to check it, %d of %d warnings were right, and that is too close to luck to trust", hits, flags)
+	}
+	return at, why + ". This does not mean the claims are safe: " + fmt.Sprintf("about %.0f in 100 are denied.", usual[""]*100)
+}
+
+// atLeast is the chance of k or more when `mean` are expected (Poisson).
+func atLeast(k int, mean float64) float64 {
+	below, term := 0.0, math.Exp(-mean)
+	for i := 0; i < k; i++ {
+		below += term
+		term *= mean / float64(i+1)
+	}
+	return math.Max(0, 1-below)
 }
 
 func fit(ex []example, ridge float64) *Model {
@@ -283,13 +348,14 @@ type Predictions struct {
 	TrainedDenied int          `json:"trained_on_denials"`
 	Cutoff        float64      `json:"flag_at_or_above"`
 	Note          string       `json:"note"`
+	Quiet         string       `json:"no_warnings_because,omitempty"`
 	Claims        []Prediction `json:"claims"`
 }
 
 // Predict looks at every claim that has not been sent, the riskiest first.
 func (m *Model) Predict(b *Book) Predictions {
 	out := Predictions{AsOf: b.AsOf, TrainedClaims: m.Claims, TrainedDenied: m.Denied, Cutoff: m.Cutoff, Claims: []Prediction{},
-		Note: "A chance, not a verdict. It never holds, sends or changes a claim."}
+		Note: "A chance, not a verdict. It never holds, sends or changes a claim.", Quiet: m.Quiet}
 	value := b.values()
 	for i := range b.Claims {
 		c := &b.Claims[i]
@@ -302,7 +368,7 @@ func (m *Model) Predict(b *Book) Predictions {
 		r := reasonByKey(m.likely(x))
 		cents, est := value(b.trips[c.TripID], c)
 		out.Claims = append(out.Claims, Prediction{ClaimID: c.ClaimID, TripID: c.TripID, AgencyID: c.AgencyID, PayerID: c.PayerID, DenialChance: math.Round(p*1000) / 1000,
-			Flagged: p >= m.Cutoff, LikelyReason: r.Key, ReasonWords: r.Words, Because: m.because(b, c, x, r.Key), Fix: r.Fix, ExpectedCents: cents, Estimated: est})
+			Flagged: m.flag(p, c.PayerID), LikelyReason: r.Key, ReasonWords: r.Words, Because: m.because(b, c, x, r.Key), Fix: r.Fix, ExpectedCents: cents, Estimated: est})
 	}
 	sort.SliceStable(out.Claims, func(i, j int) bool { return out.Claims[i].DenialChance > out.Claims[j].DenialChance })
 	return out

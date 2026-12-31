@@ -8,16 +8,16 @@
   "test_claims_never_answered": 21,
   "flag_at_or_above": 0.26,
   "model": {
-    "flagged": 246,
-    "denials_caught": 138,
-    "share_of_flags_that_were_right": 0.561,
-    "share_of_denials_caught": 0.404
+    "flagged": 213,
+    "denials_caught": 127,
+    "share_of_flags_that_were_right": 0.596,
+    "share_of_denials_caught": 0.371
   },
   "model_95_percent_range": [
-    0.502,
-    0.622,
-    0.352,
-    0.456
+    0.535,
+    0.665,
+    0.32,
+    0.423
   ],
   "simple_checklist": {
     "flagged": 236,
@@ -29,7 +29,7 @@
   "checklist_ranking_score_auc": 0.6737,
   "brier_error": 0.1118,
   "brier_error_if_always_guessing_the_average": 0.1375,
-  "caught_denials_with_the_right_reason": 122,
+  "caught_denials_with_the_right_reason": 113,
   "predicted_against_actual": [
     {
       "from": 0,
@@ -86,28 +86,28 @@
       "name": "BAY",
       "claims": 759,
       "denied": 79,
-      "flagged": 27,
-      "denials_caught": 19,
-      "share_of_flags_that_were_right": 0.704,
-      "share_of_denials_caught": 0.241
+      "flagged": 25,
+      "denials_caught": 18,
+      "share_of_flags_that_were_right": 0.72,
+      "share_of_denials_caught": 0.228
     },
     {
       "name": "CFA",
       "claims": 423,
       "denied": 60,
-      "flagged": 23,
+      "flagged": 22,
       "denials_caught": 6,
-      "share_of_flags_that_were_right": 0.261,
+      "share_of_flags_that_were_right": 0.273,
       "share_of_denials_caught": 0.1
     },
     {
       "name": "NLM",
       "claims": 904,
       "denied": 203,
-      "flagged": 196,
-      "denials_caught": 113,
-      "share_of_flags_that_were_right": 0.577,
-      "share_of_denials_caught": 0.557
+      "flagged": 166,
+      "denials_caught": 103,
+      "share_of_flags_that_were_right": 0.62,
+      "share_of_denials_caught": 0.507
     }
   ],
   "by_payer": [
@@ -115,19 +115,19 @@
       "name": "gulfstar",
       "claims": 447,
       "denied": 120,
-      "flagged": 70,
-      "denials_caught": 41,
-      "share_of_flags_that_were_right": 0.586,
-      "share_of_denials_caught": 0.342
+      "flagged": 56,
+      "denials_caught": 37,
+      "share_of_flags_that_were_right": 0.661,
+      "share_of_denials_caught": 0.308
     },
     {
       "name": "harbor",
       "claims": 204,
       "denied": 35,
-      "flagged": 56,
-      "denials_caught": 23,
-      "share_of_flags_that_were_right": 0.411,
-      "share_of_denials_caught": 0.657
+      "flagged": 37,
+      "denials_caught": 16,
+      "share_of_flags_that_were_right": 0.432,
+      "share_of_denials_caught": 0.457
     },
     {
       "name": "medicare",
@@ -157,5 +157,5 @@
       "share_of_denials_caught": 0.54
     }
   ],
-  "words": "Trained on 4304 answered claims known by 2026-07-31, then tested on 2086 claims sent later. 342 of those were denied. It flagged 246 claims, was right on 138, and missed 204 denials. It named the right reason for 122 of the 138 it caught. A simple checklist of missing papers flags 236 and catches 138."
+  "words": "Trained on 4304 answered claims known by 2026-07-31, then tested on 2086 claims sent later. 342 of those were denied. It flagged 213 claims, was right on 127, and missed 215 denials. It named the right reason for 113 of the 127 it caught. A simple checklist of missing papers flags 236 and catches 138."
 }

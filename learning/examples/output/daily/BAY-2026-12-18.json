@@ -7,7 +7,7 @@
   "claims_paid_yesterday": 12,
   "claims_denied_yesterday": 0,
   "claims_waiting_to_go": 57,
-  "claims_likely_to_be_denied": 11,
+  "claims_likely_to_be_denied": 8,
   "lost_money_still_collectible_cents": 4624265,
   "lost_money_cents_by_kind": {
     "missed_deadline": 3225370,
@@ -89,7 +89,7 @@
       "do": "Attach the run report."
     }
   ],
-  "more_tasks": 143,
+  "more_tasks": 140,
   "rules_waiting_for_approval": [
     "When a claim has no authorization, ask the payer for a late authorization and hold the claim.",
     "When coverage is in doubt and eligibility was not checked, run eligibility again.",

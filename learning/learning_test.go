@@ -3,6 +3,7 @@ package learning_test
 import (
 	"encoding/json"
 	"math"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -221,6 +222,112 @@ func TestLabelsWithNoPatternTeachNothing(t *testing.T) {
 	}
 	if math.Abs(a.AUC-0.5) > 0.05 {
 		t.Errorf("AUC is %.3f on random denials", a.AUC)
+	}
+}
+
+// luck deals answers out at random. With an empty payer, each payer's answers are shuffled
+// among its own claims, so only the payer still tells anything. Otherwise that one payer
+// denies 3 in 10 whatever is on the claim, and the others keep their pattern.
+func luck(b *Book, seed uint64, payer string) *Book {
+	r := rand.New(rand.NewPCG(seed, 5))
+	denied, answered := map[string]bool{}, map[string]bool{}
+	for _, x := range b.Payments {
+		answered[x.ClaimID] = true
+	}
+	for _, d := range b.Denials {
+		denied[d.ClaimID], answered[d.ClaimID] = true, true
+	}
+	c, dealt := *b, map[string]bool{}
+	c.Payments, c.Denials = nil, nil
+	for _, p := range b.Payers {
+		if payer != "" && p.PayerID != payer {
+			continue
+		}
+		var l []Claim
+		var bad []bool
+		for _, x := range b.Claims {
+			if x.PayerID == p.PayerID && answered[x.ClaimID] {
+				l, dealt[x.ClaimID] = append(l, x), true
+				bad = append(bad, payer == "" && denied[x.ClaimID] || payer != "" && r.Float64() < 0.3)
+			}
+		}
+		r.Shuffle(len(bad), func(i, j int) { bad[i], bad[j] = bad[j], bad[i] })
+		for i, x := range l {
+			on := AddDays(*x.SentOn, 20)
+			if bad[i] {
+				c.Denials = append(c.Denials, Denial{DenialID: "R" + x.ClaimID, ClaimID: x.ClaimID, TripID: x.TripID, AgencyID: x.AgencyID, DeniedOn: on, ReasonCode: "CO-16"})
+			} else {
+				c.Payments = append(c.Payments, Payment{PaymentID: "R" + x.ClaimID, ClaimID: x.ClaimID, TripID: x.TripID, AgencyID: x.AgencyID, PaidOn: on, AllowedCents: 1})
+			}
+		}
+	}
+	for _, d := range b.Denials {
+		if !dealt[d.ClaimID] {
+			c.Denials = append(c.Denials, d)
+		}
+	}
+	for _, x := range b.Payments {
+		if !dealt[x.ClaimID] {
+			c.Payments = append(c.Payments, x)
+		}
+	}
+	return cut(&c)
+}
+
+func TestItStaysQuietWhenDenialsAreLuck(t *testing.T) {
+	for s := uint64(1); s <= 6; s++ {
+		b, _ := book(t, s, 5000)
+		l := luck(b, s, "")
+		m, err := Train(l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pred := m.Predict(l)
+		for _, x := range pred.Claims {
+			if x.Flagged {
+				t.Fatalf("year %d: claim %s is flagged, and the denials are random", s, x.ClaimID)
+			}
+		}
+		if pred.Quiet == "" || !strings.Contains(pred.Quiet, "does not mean the claims are safe") {
+			t.Errorf("year %d: quiet without saying why: %q", s, pred.Quiet)
+		}
+		for _, x := range DailyBriefs(l, FindLost(l), &pred, &RuleBook{}) {
+			if x.Waiting > 0 && !strings.Contains(x.Markdown(), pred.Quiet) {
+				t.Errorf("the brief for %s does not say why there are no warnings", x.AgencyID)
+			}
+		}
+		a, err := Measure(l, "2026-07-31")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a.Model.Flagged > 0 || !strings.Contains(a.Words, "It raised no warnings") {
+			t.Errorf("year %d: %s", s, a.Words)
+		}
+	}
+}
+
+func TestAPayerThatDeniesAtRandomDoesNotFloodTheList(t *testing.T) {
+	var random, claims, flags, right int
+	for s := uint64(1); s <= 3; s++ {
+		b, _ := book(t, s, 9000)
+		a, err := Measure(luck(b, s, "gulfstar"), "2026-07-31")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range a.ByPayer {
+			if x.Name == "gulfstar" {
+				random, claims = random+x.Flagged, claims+x.Claims
+			} else {
+				flags, right = flags+x.Flagged, right+x.Caught
+			}
+		}
+	}
+	t.Logf("random payer: %d of %d claims flagged; the others: %d of %d warnings right", random, claims, right, flags)
+	if random*10 > claims {
+		t.Errorf("%d of %d claims flagged for a payer that denies at random", random, claims)
+	}
+	if flags < 300 || right*2 < flags {
+		t.Errorf("the other payers have a pattern, and only %d of %d warnings were right", right, flags)
 	}
 }
 

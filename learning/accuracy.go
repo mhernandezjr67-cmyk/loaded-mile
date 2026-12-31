@@ -42,6 +42,7 @@ type Accuracy struct {
 	TestDenied   int        `json:"test_denied"`
 	Unanswered   int        `json:"test_claims_never_answered"`
 	Cutoff       float64    `json:"flag_at_or_above"`
+	Quiet        string     `json:"no_warnings_because,omitempty"`
 	Model        Score      `json:"model"`
 	Range        [4]float64 `json:"model_95_percent_range"` // precision low, high, recall low, high
 	Checklist    Score      `json:"simple_checklist"`
@@ -133,7 +134,7 @@ func measure(b *Book, trainTo string, learnFrom, testOn func(*Claim) bool) (*Acc
 	if err != nil {
 		return nil, err
 	}
-	a := &Accuracy{TrainedTo: trainTo, TrainClaims: m.Claims, Cutoff: m.Cutoff, chances: map[string]float64{}, Bands: []Band{}, ByAgency: []Slice{}, ByPayer: []Slice{}}
+	a := &Accuracy{TrainedTo: trainTo, TrainClaims: m.Claims, Cutoff: m.Cutoff, Quiet: m.Quiet, chances: map[string]float64{}, Bands: []Band{}, ByAgency: []Slice{}, ByPayer: []Slice{}}
 	later := func(c *Claim) bool { return *c.SentOn > trainTo && (testOn == nil || testOn(c)) }
 	for i := range b.Claims {
 		c := &b.Claims[i]
@@ -148,7 +149,7 @@ func measure(b *Book, trainTo string, learnFrom, testOn func(*Claim) bool) (*Acc
 	for _, e := range b.examples(func(c *Claim) bool { return c.SentOn != nil && later(c) }) {
 		x := m.index(e.x)
 		p := m.any.chance(x)
-		l = append(l, tested{e, p, p >= m.Cutoff, checklist(e.c.Facts), m.likely(x)})
+		l = append(l, tested{e, p, m.flag(p, e.c.PayerID), checklist(e.c.Facts), m.likely(x)})
 		a.chances[e.c.ClaimID] = p
 	}
 	if len(l) == 0 {
@@ -238,8 +239,12 @@ func measure(b *Book, trainTo string, learnFrom, testOn func(*Claim) bool) (*Acc
 	}
 	a.ByAgency = split(func(c *Claim) string { return c.AgencyID })
 	a.ByPayer = split(func(c *Claim) string { return c.PayerID })
-	a.Words = fmt.Sprintf("Trained on %d answered claims known by %s, then tested on %d claims sent later. %d of those were denied. It flagged %d claims, was right on %d, and missed %d denials. It named the right reason for %d of the %d it caught. A simple checklist of missing papers flags %d and catches %d.",
-		a.TrainClaims, trainTo, a.TestClaims, a.TestDenied, a.Model.Flagged, a.Model.Caught, a.TestDenied-a.Model.Caught, a.ReasonRight, a.Model.Caught, a.Checklist.Flagged, a.Checklist.Caught)
+	did := fmt.Sprintf("It flagged %d claims, was right on %d, and missed %d denials. It named the right reason for %d of the %d it caught.", a.Model.Flagged, a.Model.Caught, a.TestDenied-a.Model.Caught, a.ReasonRight, a.Model.Caught)
+	if a.Quiet != "" {
+		did = "It raised no warnings, because they could not be trusted. " + a.Quiet
+	}
+	a.Words = fmt.Sprintf("Trained on %d answered claims known by %s, then tested on %d claims sent later. %d of those were denied. %s A simple checklist of missing papers flags %d and catches %d.",
+		a.TrainClaims, trainTo, a.TestClaims, a.TestDenied, did, a.Checklist.Flagged, a.Checklist.Caught)
 	return a, nil
 }
 

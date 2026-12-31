@@ -13,23 +13,39 @@ It reads and writes JSON files. It never sends a claim, moves money or turns a r
 
 ## How accurate is it?
 
-Tested on 10 made-up histories that were not used while building it. Each time it learned from claims answered by July 31 and was tested on about 2,000 claims sent after that.
+Tested on 20 made-up histories, 101 to 110 and 201 to 210. Each time it learned from claims answered by July 31 and was tested on about 2,000 claims sent after that.
 
 | | This model | Simple checklist |
 |---|---:|---:|
-| When it flags a claim, how often it is right | 56% | 59% |
-| Share of all denials it catches | 48% | 41% |
+| When it flags a claim, how often it is right | 59% | 59% |
+| Share of all denials it catches | 43% | 41% |
 | Ranking score (0.5 is a coin flip, 1 is perfect) | 0.77 | 0.68 |
-| Names the right reason, when it catches one | 82% | it gives none |
+| Names the right reason, when it catches one | 83% | it gives none |
 
 The checklist flags any claim with a missing paper, an incomplete pickup address, or coverage that is not active.
 
-- **It misses about half of all denials.** Many come from things nobody can see before sending. A perfect predictor would score about 0.82 on this data.
-- **It is only a little better than the checklist at picking claims.** What it adds is a chance for each claim, a reason and an order to work in. Keep the checklist too.
-- **For an agency it has never seen, it does worse.** It is right 55% of the time and catches 27%, and the checklist catches 32%. Use the checklist alone until a new agency has its own history.
+- **It misses more than half of all denials.** Many come from things nobody can see before sending. A perfect predictor would score about 0.82 on this data.
+- **At picking claims, it is about as good as the checklist.** What it adds is a chance for each claim, a reason and an order to work in. Keep the checklist too.
+- **For an agency it has never seen, it does worse.** It is right 53% of the time and catches 22%, and the checklist catches 32%. Use the checklist alone until a new agency has its own history.
 - **These numbers say nothing about real claims.** The history is made up, so the causes of denials are too. Measure it again on real, properly protected data before anyone relies on it.
 
-Run `go run ./cmd/learn trial -from 101 -to 110` to get the table again. The full report for one history is in `examples/output/accuracy.json`.
+Run `go run ./cmd/learn trial -from 101 -to 110` to get half of the table again. The full report for one history is in `examples/output/accuracy.json`.
+
+### When it stays quiet
+
+A warning costs a person's time, so it has to earn its place. A claim is flagged only when all of this is true:
+
+1. Its chance of denial is at least 20%.
+2. That is at least 1.5 times what its payer denies anyway.
+3. On the newest fifth of the history, held back from training, the warnings beat the payer's usual rate by more than luck explains (less than 1 chance in 1,000).
+
+If the third test fails, nothing is flagged, and the predictions, the accuracy report and the daily brief say why. Quiet does not mean the claims are safe.
+
+- **When denials are luck, it says nothing.** The year in `world/` denies clean claims by mistake, at random. Before this rule, only 5% to 8% of warnings there were right. On six of those years (20,000 trips each) it now raises none. It also catches none, because there is nothing to see before sending.
+- **Luck did not fool it.** With each payer's answers shuffled, it raised no warning in 40 of 40 tries.
+- **One payer that denies at random does not flood the list.** With a payer that denies 30% of everything, it made 118 warnings about that payer over six histories. Without the second test it made 882.
+- **This has a cost.** Where denials do have causes, it now catches 43% to 44% of them, where it caught 48% before.
+- **With little history it is often quiet for no good reason.** With about 800 trips it stayed quiet in 6 of 10 histories that did have a pattern. With 1,500 trips or more that did not happen.
 
 ## Run it
 
@@ -144,7 +160,7 @@ The limits come from you. This package does not know any payer's real rules.
   "as_of": "2026-12-18",
   "trained_on_claims": 7842,
   "trained_on_denials": 1166,
-  "flag_at_or_above": 0.21,
+  "flag_at_or_above": 0.2,
   "note": "A chance, not a verdict. It never holds, sends or changes a claim.",
   "claims": [
     {
@@ -160,6 +176,8 @@ The limits come from you. This package does not know any payer's real rules.
 ```
 
 `likely_reason` is `authorization`, `coverage`, `information`, `necessity`, `document`, `late`, `duplicate` or `other`. With under 300 answered claims or 40 denials, `claims` is empty and `note` says why.
+
+When warnings cannot be trusted, every claim still has its `denial_chance`, none is `flagged`, and `no_warnings_because` says why. The field is left out otherwise.
 
 ### `lost_money.json`
 
@@ -243,7 +261,7 @@ What the rules that are on say about today's `questions`. Your software carries 
 
 ### `daily/<agency_id>-<date>.json` and `.md`
 
-`agency_id`, `name`, `date`, `headline`, `paid_yesterday_cents`, `claims_paid_yesterday`, `claims_denied_yesterday`, `claims_waiting_to_go`, `claims_likely_to_be_denied`, `lost_money_still_collectible_cents`, `lost_money_cents_by_kind`, `do_first`, `more_tasks`, `rules_waiting_for_approval`, `rules_switched_off`.
+`agency_id`, `name`, `date`, `headline`, `paid_yesterday_cents`, `claims_paid_yesterday`, `claims_denied_yesterday`, `claims_waiting_to_go`, `claims_likely_to_be_denied`, `no_warnings_because` (only when there are none to trust), `lost_money_still_collectible_cents`, `lost_money_cents_by_kind`, `do_first`, `more_tasks`, `rules_waiting_for_approval`, `rules_switched_off`.
 
 Each item in `do_first` has `kind` (`deadline`, `risky_claim`, `unbilled_trip`, `underpayment`, `unworked_denial`), `trip_id`, `claim_id`, `amount_cents`, `due_on`, `what` and `do`. Deadlines in the next 14 days come first, then the most money.
 
@@ -255,11 +273,11 @@ Each item in `do_first` has `kind` (`deadline`, `risky_claim`, `unbilled_trip`, 
 
 ### `accuracy.json`
 
-`trained_to`, `test_from`, `test_to`, `trained_on_claims`, `test_claims`, `test_denied`, `test_claims_never_answered`, `flag_at_or_above`, `model`, `model_95_percent_range`, `simple_checklist`, `ranking_score_auc`, `checklist_ranking_score_auc`, `brier_error`, `brier_error_if_always_guessing_the_average`, `caught_denials_with_the_right_reason`, `predicted_against_actual`, `by_agency`, `by_payer`, `words`.
+`trained_to`, `test_from`, `test_to`, `trained_on_claims`, `test_claims`, `test_denied`, `test_claims_never_answered`, `flag_at_or_above`, `no_warnings_because` (only when it raised none), `model`, `model_95_percent_range`, `simple_checklist`, `ranking_score_auc`, `checklist_ranking_score_auc`, `brier_error`, `brier_error_if_always_guessing_the_average`, `caught_denials_with_the_right_reason`, `predicted_against_actual`, `by_agency`, `by_payer`, `words`.
 
 `model`, `simple_checklist` and each agency and payer hold `flagged`, `denials_caught`, `share_of_flags_that_were_right` and `share_of_denials_caught`. Each row of `predicted_against_actual` has `from`, `to`, `claims`, `average_predicted` and `actually_denied`.
 
-`model_95_percent_range` is low and high for how often a flag is right, then low and high for the share of denials caught.
+`model_95_percent_range` is low and high for how often a flag is right, then low and high for the share of denials caught. When `no_warnings_because` is there, `share_of_flags_that_were_right` is 0 because there were no flags, not because they were wrong. Show `words` instead.
 
 ## Rules
 
