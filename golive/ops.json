@@ -1,0 +1,10 @@
+{
+  "programKey": "LM_GOLIVE_KEY",
+  "processes": [
+    {
+      "package": ".",
+      "args": ["serve", "-addr", "{addr}"],
+      "health": "/healthz"
+    }
+  ]
+}
