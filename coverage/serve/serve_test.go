@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,7 +132,7 @@ func TestWhoCovers(t *testing.T) {
 		{"Medicaid nobody mentioned", ask("Kettle", "Jude", "1990-09-09", "", ""), "MCD:502000002|"},
 		{"nobody", ask("Fairbank", "Ada", "1985-01-01", "", ""), "|"},
 		{"65 with no Medicare number", ask("Pickering", "Dale", "1944-07-15", "", ""), "|number_needed"},
-		{"no birth date", ask("Kettle", "Jude", "", "", ""), "|number_needed,facts_missing"},
+		{"no birth date", ask("Kettle", "Jude", "", "", ""), "|facts_missing,number_needed"},
 		{"a card we have no setup for", ask("Fairbank", "Ada", "1985-01-01", "Acme Mutual", "77"), "|unknown_payer"},
 		{"a card the payer does not know", ask("Fairbank", "Ada", "1985-01-01", "Meridian", "77"), "|card_not_found"},
 		{"a mistyped number found by name", ask("Stockard", "Nell", "1950-05-05", "Meridian", "MH5511"), "COM:MH5510|number_needed"},
@@ -167,6 +168,118 @@ func TestFactsOnTheCover(t *testing.T) {
 	for _, s := range r.house.Heard() { // Medicare refuses a question that carries these
 		if strings.Contains(s, "*CMS~") && strings.Contains(s, "DMG*D8*") && strings.Contains(s, "*F~") {
 			t.Error("sent the patient's sex to Medicare")
+		}
+	}
+}
+
+// world/BUGS.md 48. The plan pays in Medicare's place, so nobody has to look for
+// the Medicare number. That Medicare could not say if there is a hospice is told.
+func TestPlanCardWithoutTheMedicareNumber(t *testing.T) {
+	r := start(t)
+	o := r.check(ask("Ravenel", "Otis", "1939-11-20", "Gulfstar", "GA7781"))
+	if short(o) != "ADV:GA7781|" || !o.Complete || !o.HospiceUnknown {
+		t.Errorf("%+v", o)
+	}
+	if x := o.Asked[len(o.Asked)-1]; !strings.Contains(fmt.Sprint(o.Asked), "not needed, because") {
+		t.Errorf("%+v", x)
+	}
+	// Another plan's card does not stand in for Medicare.
+	o = r.check(ask("Stockard", "Nell", "1950-05-05", "Meridian", "MH5510"))
+	if short(o) != "COM:MH5510|number_needed" || o.HospiceUnknown {
+		t.Errorf("%+v", o)
+	}
+	// Nor does a Medicare Advantage plan that had ended.
+	for i := range r.house.Policies {
+		if p := &r.house.Policies[i]; p.Payer == "ADV01" {
+			p.To = "2026-06-30"
+		}
+	}
+	if o = r.check(ask("Ravenel", "Otis", "1939-11-20", "Gulfstar", "GA7781")); short(o) != "|number_needed" || o.HospiceUnknown {
+		t.Errorf("%+v", o)
+	}
+	// With the number, Medicare is asked and the doubt is gone.
+	r = start(t)
+	if o = r.check(ask("Ravenel", "Otis", "1939-11-20", "Gulfstar", "0EG4TE5MK73")); short(o) != "ADV:GA7781|" || o.HospiceUnknown {
+		t.Errorf("%+v", o)
+	}
+}
+
+// world/BUGS.md 49. Medicare corrects the birth date, and Medicaid must be asked
+// with the right one, in whichever order they come.
+func TestCorrectedFactsReachTheOthers(t *testing.T) {
+	for _, first := range []string{"MCR", "MCD"} {
+		r := start(t)
+		slices.SortStableFunc(r.c.Config.Payers, func(a, b check.Payer) int {
+			return map[bool]int{true: 0, false: 1}[a.PayerID == first] - map[bool]int{true: 0, false: 1}[b.PayerID == first]
+		})
+		q := ask("Quillen", "Pearl", "1941-03-12", "", "0EG4TE5MK72") // the chart has the wrong day
+		o := r.check(q)
+		if !o.Complete || len(o.Covers) != 2 || !strings.Contains(short(o), "MCD:501000001") {
+			t.Fatalf("%s first: %s %+v", first, short(o), o)
+		}
+		for _, c := range o.Covers {
+			if c.BirthDate != "1941-03-02" || !reflect.DeepEqual(c.Corrected, []string{"birth_date"}) {
+				t.Errorf("%s first: %+v", first, c)
+			}
+		}
+		if len(o.Asked) != 2 {
+			t.Errorf("%s first: a payer is listed twice: %+v", first, o.Asked)
+		}
+	}
+}
+
+// A father's card in the son's hand: same name, same number, another man.
+func TestFatherAndSon(t *testing.T) {
+	r := start(t)
+	r.house.Policies = append(r.house.Policies, pretend.Policy{Payer: "MCD01", Last: "PICKERING", First: "DALE", Birth: "1944-07-15", Sex: "M", Number: "503000001", From: "2026-01-01"})
+	for birth, want := range map[string]string{
+		"1972-07-15": "|different_person", // born on the same day of the year
+		"1972-03-08": "|different_person",
+		"1944-07-16": "MCR:0EG4TE5MK71,MCD:503000001|",
+		"1945-07-15": "MCR:0EG4TE5MK71,MCD:503000001|",
+		"1944-08-16": "|different_person",
+	} {
+		if got := short(r.check(ask("Pickering", "Dale", birth, "Medicare", "0EG4TE5MK71"))); got != want {
+			t.Errorf("born %s: %s, want %s", birth, got, want)
+		}
+	}
+	for _, x := range [][2]string{{"1944-07-05", "1944-05-07"}} {
+		r = start(t)
+		r.house.Policies[0].Birth = x[0]
+		if got := short(r.check(ask("Pickering", "Dale", x[1], "Medicare", "0EG4TE5MK71"))); got != "MCR:0EG4TE5MK71|" {
+			t.Errorf("month and day swapped: %s", got)
+		}
+	}
+}
+
+// Medicare says the patient is a QMB, so some Medicaid must know the patient.
+func TestLostMedicaid(t *testing.T) {
+	r := start(t)
+	r.house.Policies = slices.DeleteFunc(r.house.Policies, func(p pretend.Policy) bool { return p.Number == "501000001" })
+	if got := short(r.check(ask("Quillen", "Pearl", "1941-03-02", "Medicare", "0EG4TE5MK72"))); got != "MCR:0EG4TE5MK72|payers_disagree" {
+		t.Error(got)
+	}
+}
+
+// world/BUGS.md 50. "Inactive" with nothing but the day it ended.
+func TestInactiveWithItsLastDay(t *testing.T) {
+	for _, x := range []struct {
+		name, service, want string
+		lines               []string
+	}{
+		{"ended before", "2026-12-20", "|", []string{"EB*6**30", "DTP*347*D8*20260115"}},
+		{"ended the day before", "2026-01-16", "|", []string{"EB*6**30", "DTP*347*D8*20260115"}},
+		{"trip on its last day", "2026-01-15", "|unclear", []string{"EB*6**30", "DTP*347*D8*20260115"}},
+		{"other word for the end", "2026-12-20", "|", []string{"EB*6**30", "DTP*357*D8*20260115"}},
+		{"inactive now, active then", "2026-01-10", "COM:MH1|", []string{"EB*1**30", "DTP*291*RD8*20250101-20260115", "EB*6**30", "DTP*347*D8*20260115"}},
+		{"inactive for a while", "2026-01-10", "|", []string{"EB*6**30", "DTP*291*RD8*20260101-20260131"}},
+	} {
+		r := start(t)
+		r.house.Policies = []pretend.Policy{{Payer: "COM01", Last: "VESPER", First: "ROY", Birth: "1980-01-01", Sex: "M", Number: "MH1", Bare: true, Lines: x.lines}}
+		q := ask("Vesper", "Roy", "1980-01-01", "Meridian", "MH1")
+		q.ServiceDate = x.service
+		if got := short(r.check(q)); got != x.want {
+			t.Errorf("%s: %s, want %s", x.name, got, x.want)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package check
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,7 +74,14 @@ type run struct {
 	plan     bool
 	qmb      bool
 	basis    string
+	people   []person // the patient as payers know them, found by member number
+	noNumber string   // Medicare could not be asked: its number is not known
 }
+
+// person is the patient's name and birth date, as one side writes them.
+type person struct{ last, first, birth string }
+
+func (r *run) chart() person { return person{r.q.LastName, r.q.FirstName, r.q.BirthDate} }
 
 // NewTrace makes a trace number no other question has, and a control number.
 func NewTrace() (string, int) {
@@ -108,6 +117,7 @@ func (c *Checker) Check(ctx context.Context, q Question) (*Result, error) {
 	r.plan65()
 	for i := 0; i < len(r.queue); i++ {
 		r.one(ctx, r.queue[i])
+		r.again(ctx, i)
 	}
 	r.finish()
 	return r.out, nil
@@ -197,7 +207,32 @@ func (r *run) problem(code, payer, about, why string, again bool) {
 	r.out.Problems = append(r.out.Problems, p)
 }
 
-func (r *run) fact(name string, number bool) string {
+// again goes back to payers that did not know the patient, once a later payer has
+// corrected the name or birth date they were asked with.
+func (r *run) again(ctx context.Context, last int) {
+	for i := 0; i <= last; i++ {
+		k := r.queue[i]
+		id := k.p.PayerID
+		res := r.results[id]
+		if res.known == len(r.people) || res.Result != "not_found" && !res.wrong {
+			continue
+		}
+		kept := r.out.Problems[:0]
+		for _, p := range r.out.Problems {
+			if p.PayerID != id {
+				kept = append(kept, p)
+			}
+		}
+		r.out.Problems = kept
+		n := len(r.people)
+		r.one(ctx, k)
+		if len(r.people) > n {
+			i = -1 // this payer corrected something too
+		}
+	}
+}
+
+func (r *run) fact(name string, number bool, who person) string {
 	switch name {
 	case "member_id":
 		if number {
@@ -205,19 +240,23 @@ func (r *run) fact(name string, number bool) string {
 		}
 		return ""
 	case "last_name":
-		return r.q.LastName
+		return who.last
 	case "first_name":
-		return x12.Clean(r.q.FirstName)
+		return x12.Clean(who.first)
 	}
-	return r.q.BirthDate
+	return who.birth
 }
 
 // one asks one payer, trying each search the payer accepts until one settles it.
 func (r *run) one(ctx context.Context, k ask) {
 	p := k.p
-	res := &Asked{PayerID: p.PayerID, Because: k.because, Result: "unsettled", Traces: []string{}}
-	r.results[p.PayerID] = res
-	r.order = append(r.order, p.PayerID)
+	res := r.results[p.PayerID]
+	if res == nil {
+		res = &Asked{PayerID: p.PayerID, Because: k.because, Traces: []string{}}
+		r.results[p.PayerID] = res
+		r.order = append(r.order, p.PayerID)
+	}
+	res.Result, res.Why, res.wrong, res.known = "unsettled", "", false, len(r.people)
 	stuck := func(code, why string, again bool) {
 		res.Result, res.Why = "unsettled", why
 		r.problem(code, p.PayerID, "", p.Name+": "+why, again)
@@ -234,39 +273,46 @@ func (r *run) one(ctx context.Context, k ask) {
 	missing, fewest, last := "", len(facts)+1, refusal{}
 	lastCodes := ""
 	asked := map[string]bool{}
-	for _, search := range p.Searches {
-		use, gap, gaps := map[string]string{}, "", 0
-		for _, f := range search {
-			if use[f] = r.fact(f, k.number); use[f] == "" {
-				gap = f
-				gaps++
+	unknown := "" // it looked for the person and has nobody
+	// The patient as another payer has them on file comes before the chart.
+people:
+	for _, who := range append(slices.Clone(r.people), r.chart()) {
+		for _, search := range p.Searches {
+			use, gap, gaps := map[string]string{}, "", 0
+			for _, f := range search {
+				if use[f] = r.fact(f, k.number, who); use[f] == "" {
+					gap = f
+					gaps++
+				}
 			}
-		}
-		if gap != "" {
-			if gaps < fewest { // name the fact that is closest to being enough
-				missing, fewest = gap, gaps
+			if gap != "" {
+				if gaps < fewest { // name the fact that is closest to being enough
+					missing, fewest = gap, gaps
+				}
+				continue
 			}
-			continue
-		}
-		if s := fmt.Sprint(use); asked[s] {
-			continue
-		} else {
-			asked[s] = true
-		}
-		a, err := r.send(ctx, p, res, use)
-		if err != nil {
-			if errors.Is(err, ErrSetup) {
-				stuck("not_set_up", err.Error(), false)
+			if s := fmt.Sprint(use); asked[s] {
+				continue
 			} else {
-				stuck("no_answer", err.Error(), true)
+				asked[s] = true
 			}
-			return
-		}
-		if a.Kind != "271" {
-			stuck("question_refused", "its system refused the question itself ("+a.Kind+")", false)
-			return
-		}
-		if len(a.Rejects) > 0 {
+			a, err := r.send(ctx, p, res, use)
+			if err != nil {
+				if errors.Is(err, ErrSetup) {
+					stuck("not_set_up", err.Error(), false)
+				} else {
+					stuck("no_answer", err.Error(), true)
+				}
+				return
+			}
+			if a.Kind != "271" {
+				stuck("question_refused", "its system refused the question itself ("+a.Kind+")", false)
+				return
+			}
+			if len(a.Rejects) == 0 {
+				r.hear(k, res, a, use["member_id"] != "", who)
+				return
+			}
 			last, lastCodes = refused(a.Rejects)
 			switch last.kind {
 			case "later":
@@ -277,27 +323,27 @@ func (r *run) one(ctx context.Context, k ask) {
 				return
 			case "not_found":
 				if use["member_id"] == "" { // it looked for the person, not for a number that may be mistyped
-					if k.card {
-						stuck("card_not_found", last.why+", though the patient's card names it; check the card", false)
-						return
-					}
-					res.Result, res.Why = "not_found", last.why
-					if k.expect {
-						r.problem("payers_disagree", p.PayerID, "", k.because+", and "+p.Name+" says: "+last.why, false)
-					}
-					return
+					unknown = last.why
+					continue people
 				}
 			}
-			continue
 		}
-		r.hear(k, res, a, use["member_id"] != "")
-		return
 	}
 	switch {
+	case unknown != "" && k.card:
+		stuck("card_not_found", unknown+", though the patient's card names it; check the card", false)
+		res.wrong = true
+	case unknown != "":
+		res.Result, res.Why = "not_found", unknown
+		if k.expect {
+			r.problem("payers_disagree", p.PayerID, "", k.because+", and "+p.Name+" says: "+unknown, false)
+		}
 	case last.kind != "":
 		stuck("details_wrong", last.why+" (code "+lastCodes+"); check the card", false)
+		res.wrong = true
 	case missing == "member_id" && p.Kind == "medicare":
-		stuck("number_needed", "it answers only with the patient's Medicare number", false)
+		res.Why = "it answers only with the patient's Medicare number"
+		r.noNumber = p.PayerID // whether that matters is decided at the end
 	default:
 		stuck("facts_missing", "the question needs the patient's "+strings.ReplaceAll(missing, "_", " "), false)
 	}
@@ -355,7 +401,10 @@ func (r *run) send(ctx context.Context, p *Payer, res *Asked, use map[string]str
 }
 
 // hear takes one readable answer into the result.
-func (r *run) hear(k ask, res *Asked, a *x12.Answer, byNumber bool) {
+//
+// The answer must be about the person asked for, whom another payer may have on
+// file with another name or birth date than the chart.
+func (r *run) hear(k ask, res *Asked, a *x12.Answer, byNumber bool, me person) {
 	p, who := k.p, a.Person()
 	stuck := func(code, about, why string) {
 		res.Result, res.Why = "unsettled", why
@@ -367,10 +416,13 @@ func (r *run) hear(k ask, res *Asked, a *x12.Answer, byNumber bool) {
 			*v = chart
 		}
 	}
-	lastOff := who.LastName != "" && key(who.LastName) != key(r.q.LastName)
-	fn, qn := key(who.FirstName), key(r.q.FirstName)
-	firstOff := fn != "" && qn != "" && fn != qn
-	birthOff := who.BirthDate != "" && r.q.BirthDate != "" && who.BirthDate != r.q.BirthDate
+	differs := func(me person) (last, first, birth bool) {
+		fn, qn := key(who.FirstName), key(me.first)
+		return who.LastName != "" && key(who.LastName) != key(me.last), fn != "" && qn != "" && fn != qn,
+			who.BirthDate != "" && me.birth != "" && who.BirthDate != me.birth
+	}
+	lastOff, firstOff, birthOff := differs(me)
+	fn, qn := key(who.FirstName), key(me.first)
 	n := 0
 	for _, off := range []bool{lastOff, firstOff && fn[0] != qn[0], birthOff} {
 		if off {
@@ -378,10 +430,12 @@ func (r *run) hear(k ask, res *Asked, a *x12.Answer, byNumber bool) {
 		}
 	}
 	// A twin shares the last name and the birth date, so a different first name is never waved through.
-	if n > 1 || n == 1 && !byNumber || firstOff && fn[0] != qn[0] || who.LastName == "" && who.MemberID == "" {
+	// Nor is a birth date a generation away: a father and son can share a name.
+	if n > 1 || n == 1 && !byNumber || birthOff && !slip(who.BirthDate, me.birth) || firstOff && fn[0] != qn[0] || who.LastName == "" && who.MemberID == "" {
 		stuck("different_person", "", fmt.Sprintf("the answer is about %s %s, born %s; check that this is the patient", who.FirstName, who.LastName, who.BirthDate))
 		return
 	}
+	lastOff, firstOff, birthOff = differs(r.chart())
 	for _, x := range []struct {
 		off  bool
 		name string
@@ -397,6 +451,11 @@ func (r *run) hear(k ask, res *Asked, a *x12.Answer, byNumber bool) {
 	fill(&c.FirstName, r.q.FirstName)
 	fill(&c.BirthDate, r.q.BirthDate)
 	fill(&c.Sex, r.q.Sex)
+	// Found by number, so this payer means our patient. Others may have them on
+	// file the same way.
+	if seen := (person{cmp.Or(who.LastName, me.last), cmp.Or(who.FirstName, me.first), cmp.Or(who.BirthDate, me.birth)}); byNumber && (lastOff || firstOff || birthOff) && !slices.Contains(r.people, seen) {
+		r.people = append(r.people, seen)
+	}
 	if a.Patient != nil {
 		m := a.Member
 		c.Insured = &Insured{m.LastName, m.FirstName, m.MemberID, m.BirthDate, m.Sex, a.Patient.Relation, Address{m.Street, m.City, m.State, m.Zip}}
@@ -446,6 +505,24 @@ func (r *run) hear(k ask, res *Asked, a *x12.Answer, byNumber bool) {
 	for _, o := range m.others {
 		r.follow(p, &c, o)
 	}
+}
+
+// slip reports whether two birth dates differ the way a typing mistake does: in
+// one part of the date, or with month and day the other way round, and by less
+// than a generation.
+func slip(a, b string) bool {
+	if len(a) != 10 || len(b) != 10 {
+		return false
+	}
+	same := 0
+	for _, x := range [][2]int{{0, 4}, {5, 7}, {8, 10}} {
+		if a[x[0]:x[1]] == b[x[0]:x[1]] {
+			same++
+		}
+	}
+	swapped := a[:4] == b[:4] && a[5:7] == b[8:] && a[8:] == b[5:7]
+	apart := days(a, b)
+	return (same == 2 || swapped) && max(apart, -apart) < 14*365
 }
 
 // follow goes after another payer that an answer names.
@@ -513,6 +590,16 @@ func (r *run) cardIs(p *Payer) bool {
 }
 
 func (r *run) finish() {
+	if r.noNumber != "" {
+		if r.plan {
+			// The plan pays in Medicare's place. Only Medicare knows of a hospice.
+			r.out.HospiceUnknown = true
+			r.results[r.noNumber].Why += "; not needed, because a Medicare Advantage plan covers the patient that day"
+		} else {
+			r.problem("number_needed", r.noNumber, "", r.name(r.noNumber)+": "+r.results[r.noNumber].Why, false)
+		}
+	}
+	r.lostMedicaid()
 	for _, id := range r.order {
 		r.out.Asked = append(r.out.Asked, *r.results[id])
 		c := r.covers[id]
@@ -533,6 +620,37 @@ func (r *run) finish() {
 		r.out.Covers = append(r.out.Covers, *c)
 	}
 	r.out.Complete = len(r.out.Problems) == 0
+}
+
+func (r *run) name(id string) string {
+	for _, p := range r.c.Config.Payers {
+		if p.PayerID == id {
+			return p.Name
+		}
+	}
+	return id
+}
+
+// lostMedicaid: a Qualified Medicare Beneficiary always has Medicaid. When no
+// Medicaid knows one, somebody has a fact wrong.
+func (r *run) lostMedicaid() {
+	if !r.qmb {
+		return
+	}
+	for _, p := range r.c.Config.Payers {
+		if p.Kind != "texas_medicaid" && p.Kind != "other_medicaid" {
+			continue
+		}
+		if r.covers[p.PayerID] != nil {
+			return
+		}
+		for _, x := range r.out.Problems {
+			if x.PayerID == p.PayerID {
+				return // already somebody's question
+			}
+		}
+	}
+	r.problem("payers_disagree", "", "qmb", "Medicare says Medicaid pays this patient's share (QMB), and no Medicaid we asked covers the patient; find out which state's Medicaid it is, or which fact is wrong", false)
 }
 
 func days(from, to string) int {

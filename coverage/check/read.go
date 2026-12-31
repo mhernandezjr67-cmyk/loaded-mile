@@ -41,6 +41,19 @@ func covers(ps []x12.Period, day string) (dated, hit bool) {
 	return
 }
 
+// ended is the last day, when that is all the dates say.
+func ended(ps []x12.Period) (end string) {
+	for _, p := range ps {
+		if has(inForce, p.Kind) {
+			return ""
+		}
+		if has(ends, p.Kind) {
+			end = p.From
+		}
+	}
+	return end
+}
+
 type verdict struct {
 	state string // yes, no, unclear, silent
 	why   string
@@ -57,6 +70,14 @@ func policy(a *x12.Answer, day string, pick func(*x12.Benefit) bool, types []str
 			about = about || has(types, t)
 		}
 		if !about || !pick(b) {
+			continue
+		}
+		e := ended(b.Dates)
+		if e == "" && len(b.Dates) == 0 {
+			e = ended(a.Person().Dates)
+		}
+		if has([]string{"6", "7", "8"}, b.Info) && e != "" {
+			no = no || day > e // "inactive, ended on that day". Before it, this says nothing
 			continue
 		}
 		dated, hit := covers(b.Dates, day)

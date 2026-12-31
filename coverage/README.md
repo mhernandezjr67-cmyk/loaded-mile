@@ -70,6 +70,9 @@ Shared rules: IDs are text (`agency_id`, `trip_id`). Dates are `YYYY-MM-DD`. The
 | `asked` | Each payer: `result` (`covered`, `not_covered`, `not_found`, `unsettled`), `why`, `because` (why it was asked), `tries`, `traces` |
 | `problems` | `problem_id`, `code`, `payer_id`, `why`, `try_again` |
 | `death_date`, `hospice` | Said by a payer. A hospice patient's trip may be the hospice's to pay |
+| `hospice_unknown` | `true` when a Medicare Advantage plan covers the patient, and Medicare could not be asked because its number is not known. The check is finished, since the plan pays in Medicare's place. But only Medicare tells of a hospice, and then some trips are Medicare's to pay after all |
+
+When a payer finds the patient by member number, a birth date that differs like a typing mistake is taken as one: only the day, the month or the year is off, or day and month are swapped, by less than 14 years. Anything else is `different_person`, because a father and son can share a name. The other payers are asked with that too, including those that already said they do not know the patient.
 
 Errors from `/eligibility` are `{"code", "message", "result"}`, with the same `result` as above.
 

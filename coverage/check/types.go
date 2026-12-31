@@ -142,6 +142,9 @@ type Asked struct {
 	Because string   `json:"because"` // why this payer was asked
 	Tries   int      `json:"tries"`
 	Traces  []string `json:"traces"`
+
+	wrong bool // it refused the patient's details, and better ones may help
+	known int  // how many corrected versions of the patient it was asked with
 }
 
 type Result struct {
@@ -152,6 +155,10 @@ type Result struct {
 	Problems  []Problem `json:"problems"`
 	DeathDate string    `json:"death_date,omitempty"`
 	Hospice   bool      `json:"hospice,omitempty"`
+
+	// True when Medicare could not be asked, because only the card of the
+	// patient's Medicare Advantage plan is known.
+	HospiceUnknown bool `json:"hospice_unknown,omitempty"`
 }
 
 // Ruling is a person's word on one problem, such as "she has no Medicare".
