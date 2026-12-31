@@ -30,7 +30,7 @@ func (w *server) settings(rw http.ResponseWriter, r *http.Request, p page, statu
 }
 
 var saved = map[string]string{"agency": "The agency is saved.", "prices": "The prices are saved. Claims already made keep theirs.",
-	"skills": "Both lists are saved.", "role": "What this person may do is changed.", "remove": "This person can no longer work here.", "end-key": "That key no longer works."}
+	"skills": "Both lists are saved.", "role": "What this person may do is changed.", "remove": "This person can no longer work here.", "plan": "The contract is saved. It counts from now on, for trips on file too.", "end-plan": "The contract is taken away. The ordinary rules count again.", "end-key": "That key no longer works."}
 
 func (w *server) change(rw http.ResponseWriter, r *http.Request, p page) {
 	if err := r.ParseForm(); err != nil {
@@ -56,6 +56,14 @@ func (w *server) change(rw http.ResponseWriter, r *http.Request, p page) {
 		err = w.s.SavePrices(ctx, id, p.Who, f.Get("seen"), prices)
 	case "skills":
 		err = w.s.SaveSkills(ctx, id, p.Who, f.Get("seen"), f.Get("als"), f.Get("bls"))
+	case "plan":
+		form := flow.Form{}
+		for k := range f {
+			form[k] = f.Get(k)
+		}
+		err = w.s.SavePlan(ctx, id, p.Who, f.Get("seen"), f.Get("plan"), form)
+	case "end-plan":
+		err = w.s.EndPlan(ctx, id, p.Who, f.Get("seen"), f.Get("plan"))
 	case "invite":
 		if p.Link, err = w.s.Invite(ctx, id, p.Who, f.Get("email"), f.Get("person"), f.Get("role")); err == nil {
 			if p.Link == "" {

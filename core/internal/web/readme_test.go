@@ -65,6 +65,9 @@ func typeFields(ty reflect.Type, path string, set map[string]bool) {
 		return
 	}
 	for i := range ty.NumField() {
+		if !ty.Field(i).IsExported() {
+			continue // JSON never reads it
+		}
 		n, _, _ := strings.Cut(ty.Field(i).Tag.Get("json"), ",")
 		if !strings.HasPrefix(n, "core_") {
 			set[path+n] = true

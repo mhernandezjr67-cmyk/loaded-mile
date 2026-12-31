@@ -20,6 +20,15 @@
 <label for="bls">Basic staff may do these</label><textarea id="bls" name="bls" rows="8">{{if .F.Has "als"}}{{.F.Get "bls"}}{{else}}{{lines $s.BLS}}{{end}}</textarea>
 <button>Save both lists</button></form>
 
+<h2>Contracts with insurance plans</h2>
+<p>What a contract says counts for every chart that names the plan. Without one, the ordinary rules count: 95 days to file, a year for Medicare Advantage, and authorization for planned trips. What Medicare and Texas Medicaid want is law, and is here already.</p>
+{{range $s.Plans}}{{$mine := eq ($p.F.Get "plan") .ID}}<details{{if and $p.Err $mine}} open{{end}}><summary>{{index .Names 0}}</summary><form method="post" action="{{$at}}/plan" class="narrow"><input type="hidden" name="seen" value="{{$s.Seen}}"><input type="hidden" name="plan" value="{{.ID}}">
+{{if and $p.Err $mine}}{{template "plan" (dict "At" .ID "Names" ($p.F.Get "names") "Kind" ($p.F.Get "kind") "PayerID" ($p.F.Get "payer_id") "Filing" ($p.F.Get "filing") "Appeal" ($p.F.Get "appeal") "Auth" ($p.F.Get "authorization") "PCS" ($p.F.Get "certification") "Source" ($p.F.Get "source"))}}{{else}}{{template "plan" (dict "At" .ID "Names" (lines .Names) "Kind" .Kind "PayerID" .PayerID "Filing" (num .FilingLimitDays) "Appeal" (num .AppealLimitDays) "Auth" (yesno .AuthNonEmerg) "PCS" (yesno .PCSNonEmerg) "Source" .Source)}}{{end}}
+<button>Save this contract</button></form><form method="post" action="{{$at}}/end-plan"><input type="hidden" name="seen" value="{{$s.Seen}}"><input type="hidden" name="plan" value="{{.ID}}"><button class="second">Take this contract away</button></form></details>{{end}}
+{{$new := and .Err (.F.Has "names") (not (.F.Get "plan"))}}<details{{if $new}} open{{end}}><summary>Add a contract</summary><form method="post" action="{{$at}}/plan" class="narrow"><input type="hidden" name="seen" value="{{$s.Seen}}">
+{{if $new}}{{template "plan" (dict "At" "new" "Names" (.F.Get "names") "Kind" (.F.Get "kind") "PayerID" (.F.Get "payer_id") "Filing" (.F.Get "filing") "Appeal" (.F.Get "appeal") "Auth" (.F.Get "authorization") "PCS" (.F.Get "certification") "Source" (.F.Get "source"))}}{{else}}{{template "plan" (dict "At" "new" "Names" "" "Kind" "commercial" "PayerID" "" "Filing" "" "Appeal" "" "Auth" "" "PCS" "" "Source" "")}}{{end}}
+<button>Add this contract</button></form></details>
+
 {{if not .Gate}}<h2>People</h2>
 <ul class="work">{{range $s.People}}<li><div><b>{{.Name}}</b><br><span class="quiet">{{.Email}}{{if .Waiting}}. Has not used the link yet{{end}}{{if .Elsewhere}}. Works at another agency too{{end}}</span></div>
 <div>{{if eq .ID $p.Who.ID}}<p>You, a manager.</p>{{else}}{{$m := .}}<form method="post" action="{{$at}}/role"><input type="hidden" name="who" value="{{.ID}}"><label for="r{{.ID}}">May do</label><select id="r{{.ID}}" name="role">{{range roles}}<option value="{{index . 0}}"{{if eq (index . 0) $m.Role}} selected{{end}}>{{short (index . 1)}}</option>{{end}}</select><button class="second">Change</button></form>
@@ -37,3 +46,12 @@
 {{if $s.Keys}}<ul class="work">{{range $s.Keys}}<li><div><b>{{.Label}}</b></div><div><form method="post" action="{{$at}}/end-key"><input type="hidden" name="key" value="{{.ID}}"><button class="second" aria-label="End the key of {{.Label}}">End this key</button></form></div></li>{{end}}</ul>{{end}}
 <form method="post" action="{{$at}}/key" class="narrow"><label for="label">Which program?</label><input id="label" name="label" required maxlength="60" autocomplete="off"><button>Make a key</button></form>
 {{if .Owner}}<h2>Another agency</h2><p><a href="/new-agency">Add an agency</a></p>{{end}}{{end}}
+{{define "plan"}}{{$x := .}}<label for="names{{.At}}">Names of the plan</label><p class="hint" id="namesh{{.At}}">As your charts write it, one to a line.</p><textarea id="names{{.At}}" name="names" rows="2" required aria-describedby="namesh{{.At}}">{{.Names}}</textarea>
+<label for="kind{{.At}}">Kind of insurance</label><select id="kind{{.At}}" name="kind">{{range plankinds}}<option value="{{index . 0}}"{{if eq (index . 0) $x.Kind}} selected{{end}}>{{index . 1}}</option>{{end}}</select>
+<label for="payer{{.At}}">Payer number at Office Ally, if you have it</label><input id="payer{{.At}}" name="payer_id" maxlength="40" autocomplete="off" value="{{.PayerID}}">
+<label for="filing{{.At}}">Days to file a claim</label><p class="hint" id="filingh{{.At}}">Counted from the trip, or from the first payer's answer. Leave it empty when the contract does not say.</p><input id="filing{{.At}}" name="filing" inputmode="numeric" autocomplete="off" aria-describedby="filingh{{.At}}" value="{{.Filing}}">
+<label for="appeal{{.At}}">Days to appeal, from the plan's answer</label><input id="appeal{{.At}}" name="appeal" inputmode="numeric" autocomplete="off" value="{{.Appeal}}">
+<label for="auth{{.At}}">Does a planned trip need the plan's authorization?</label>{{template "said" (dict "ID" (printf "auth%s" .At) "Name" "authorization" "Is" .Auth)}}
+<label for="pcs{{.At}}">Does a planned trip need a physician's certification?</label>{{template "said" (dict "ID" (printf "pcs%s" .At) "Name" "certification" "Is" .PCS)}}
+<label for="source{{.At}}">Where is this written?</label><input id="source{{.At}}" name="source" required maxlength="200" autocomplete="off" placeholder="Contract of 2026-01-01, page 12" value="{{.Source}}">{{end}}
+{{define "said"}}<select id="{{.ID}}" name="{{.Name}}"><option value="">The contract does not say</option><option value="yes"{{if eq .Is "yes"}} selected{{end}}>Yes</option><option value="no"{{if eq .Is "no"}} selected{{end}}>No</option></select>{{end}}

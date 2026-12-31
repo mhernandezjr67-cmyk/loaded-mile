@@ -253,7 +253,7 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
     "authorizations": [{"kind": "medicare", "number": "AUTH1", "decision": "approved", "valid_from": "2026-12-01", "valid_to": "2026-12-31"}],
     "payers": [{"kind": "medicare", "name": "Medicare Part B", "office_ally_payer_id": "TEST", "member_id": "TEST-PAID-1", "group_number": "",
       "active_on_date_of_service": true, "qmb_only": false, "texas_medicaid_plan": false, "texas_regulated_plan": false, "in_network": true, "eligibility_added_date": "",
-      "contract": {"source": "", "filing_limit_days": null, "authorization_for_non_emergency": null, "pcs_for_non_emergency": null},
+      "contract": {"source": "", "term_sources": {}, "filing_limit_days": null, "appeal_limit_days": null, "authorization_for_non_emergency": null, "pcs_for_non_emergency": null},
       "group_plan": {"from_current_employment": null, "employer_size": null, "multi_employer": null}}],
     "payer_order_proof": ""
   }
@@ -277,7 +277,7 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
 | `kind` of place | `residence`, `scene`, `hospital`, `skilled_nursing`, `custodial_facility`, `dialysis_center`, `hospital_dialysis`, `physician_office`, `diagnostic_site`, `transfer_point`, `physician_stop` |
 | `charted_miles` | With the patient on board. If empty, the odometer is used |
 | `kind` of payer | `medicare`, `medicare_advantage`, `medicare_supplement`, `texas_medicaid`, `other_medicaid`, `commercial`, `auto_no_fault`, `liability`, `workers_comp`, `va` |
-| `contract` | What the agency's contract with the plan says, and in `source` where that is written. Without a `source` it is not used. It never overrules Medicare or Texas Medicaid. `authorization_for_non_emergency` and `pcs_for_non_emergency` decide whether planned trips need those |
+| `contract` | What the agency's contract with the plan says, and in `source` where that is written. Without a `source` it is not used, except for a single term that `term_sources` gives a source for. What it says comes before what [Settings](#settings) has on file for the plan. It never overrules Medicare or Texas Medicaid. `appeal_limit_days` counts from the plan's answer. `authorization_for_non_emergency` and `pcs_for_non_emergency` decide whether planned trips need those |
 | `medicare_basis`, `esrd_medicare_start` | Why the patient has Medicare: `age`, `disability` or `esrd` (kidney failure), and the first month of Medicare for kidney failure |
 | `group_plan` | On a job plan: `from_current_employment`, `employer_size` and `multi_employer`. These decide [who pays first](#coding-rules) |
 | `eligibility_added_date` | The day Medicaid was given, when that was after the trip |
@@ -401,6 +401,7 @@ Needs no key.
 
 A manager opens **Settings** to change the agency's name, NPI, time zone, prices and both lists of procedures, to let people in, and to make or end the keys of other programs. The audit log shows each change, before and after.
 
+- **Contracts with plans are kept once.** The manager writes down what a contract says: days to file and to appeal, whether planned trips need authorization or a physician's certification, and where that is written. It counts for every chart that names the plan, by one of its names or by its Office Ally number, also for trips already on file. The last days of trips that wait for a person are worked out again. After a change, press "Try again" on trips that were too late to file.
 - **A price can be missing.** Then a trip that needs it waits for a person. Claims already made keep their price.
 - **Two managers at once.** If somebody saved after you opened the page, yours is not saved, and you see what is there now.
 - **People set their own password.** The manager gets a link to hand over, because core sends no email. It works once, for three days, and the person needs an authenticator app. Nobody else sees the password. A new link, for a lost phone or password, ends the old password once it is used.
@@ -433,4 +434,4 @@ The gate in `access` refuses addresses it does not know. These are the new ones:
 - A real clearinghouse.
 - A page for a company owner to add an agency without the shared sign-in. Use `add-agency`.
 - After a new agency is added, patient billing needs its key: put it in `PATIENT_KEYS` and start core again.
-- Deadlines for payers outside Texas and Medicare.
+- Appeal deadlines of plans whose contract is not on file. The task says to look at the payer's letter.

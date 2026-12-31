@@ -109,6 +109,9 @@ let began, clock = () => Date.now(); // sign-in uses core's clock
     await m.goto(CORE + '/a/pecan-ems'); await m.click('nav a:has-text("Settings")'); await look(m, 'settings');
     await m.fill('#A0434', '2,450'); await m.click('text=Save the prices'); await m.waitForURL('**saved=prices'); ok(await m.inputValue('#A0434') === '2,450.00', 'a price is saved');
     await m.fill('#bls', 'Oxygen\nSplint'); await m.click('text=Save both lists'); await m.waitForURL('**saved=skills'); ok(!/second list is empty/.test(await text(m)), 'and the procedures');
+    await m.click('summary:has-text("Add a contract")'); await m.fill('#namesnew', 'Example Health Plan\nExample HP'); await m.fill('#appealnew', '6'); await m.fill('#sourcenew', 'Contract of 2026, page 4'); await m.click('button:has-text("Add this contract")');
+    ok(/from 15 to 1500/.test(await text(m)) && await m.inputValue('#namesnew') === 'Example Health Plan\nExample HP', 'a mistake keeps what was typed'); await look(m, 'settings-contract');
+    await m.fill('#appealnew', '60'); await m.selectOption('#authnew', 'no'); await m.click('button:has-text("Add this contract")'); await m.waitForURL('**saved=plan'); ok(await m.$('summary:has-text("Example Health Plan")'), 'the contract is on file');
     await m.fill('#person', 'Nia New'); await m.fill('#email', 'nia@example.com'); await m.selectOption('#role', 'biller'); await m.click('button:has-text("Add this person")'); await m.waitForSelector('#link');
     const link = await m.innerText('#link'); ok(link.startsWith(CORE + '/join?link=') && /Has not used the link yet/.test(await text(m)), 'a link for the new person'); await look(m, 'settings-link');
     const nia = await (await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true })).newPage(); await nia.goto(link); await look(nia, 'phone-join');

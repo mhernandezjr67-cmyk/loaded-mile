@@ -528,6 +528,9 @@ func (t *Tx) actBy(tr *Trip, reason string) (*time.Time, error) {
 		if reason == "denied" && c.ID == tr.State.ClaimID && c.Payer.Kind == Medicare && c.AnsweredOn != nil {
 			return ptr(c.AnsweredOn.AddDate(0, 0, appealDays)), nil
 		}
+		if reason == "denied" && c.ID == tr.State.ClaimID {
+			return tr.appealBy(&c), nil
+		}
 		if c.Status == "paid" {
 			answered = c.AnsweredOn
 		}
@@ -876,6 +879,8 @@ func (t *Tx) appeal(tr *Trip) (Next, error) {
 	by := "Check the payer's letter for the last day to appeal."
 	if c.Payer.Kind == Medicare && c.AnsweredOn != nil {
 		by = "Medicare takes appeals until " + c.AnsweredOn.AddDate(0, 0, appealDays).Format(time.DateOnly) + "."
+	} else if last := tr.appealBy(c); last != nil {
+		by = "By the contract, appeals are taken until " + last.Format(time.DateOnly) + "."
 	}
 	return stuck("denied", "%s denied %s: %s (%s). %s", c.Payer.Name, Dollars(c.Charge), c.DenialText, words(c.DenialReason), by), nil
 }

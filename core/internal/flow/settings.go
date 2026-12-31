@@ -83,13 +83,13 @@ func (s *Service) change(ctx context.Context, agencyID string, who User, seen, a
 	defer s.rest.end(agencyID)
 	return s.In(ctx, agencyID, func(t *Tx) error {
 		// Hold the row, then read it again: it may have changed while we waited.
-		var prices, als, bls []byte
+		var prices, als, bls, plans []byte
 		a := Agency{ID: agencyID}
-		if err := t.QueryRow(ctx, "SELECT name, timezone, npi, prices_cents, als_procedures, bls_procedures FROM agencies WHERE agency_id=$1 FOR UPDATE", agencyID).
-			Scan(&a.Name, &a.Timezone, &a.NPI, &prices, &als, &bls); err != nil {
+		if err := t.QueryRow(ctx, "SELECT name, timezone, npi, prices_cents, als_procedures, bls_procedures, plans FROM agencies WHERE agency_id=$1 FOR UPDATE", agencyID).
+			Scan(&a.Name, &a.Timezone, &a.NPI, &prices, &als, &bls, &plans); err != nil {
 			return err
 		}
-		if err := errors.Join(json.Unmarshal(prices, &a.Prices), json.Unmarshal(als, &a.ALS), json.Unmarshal(bls, &a.BLS)); err != nil {
+		if err := errors.Join(json.Unmarshal(prices, &a.Prices), json.Unmarshal(als, &a.ALS), json.Unmarshal(bls, &a.BLS), json.Unmarshal(plans, &a.Plans)); err != nil {
 			return err
 		}
 		if a.seen() != seen {
@@ -105,8 +105,9 @@ func (s *Service) change(ctx context.Context, agencyID string, who User, seen, a
 		prices, _ = json.Marshal(a.Prices)
 		als, _ = json.Marshal(append([]string{}, a.ALS...))
 		bls, _ = json.Marshal(append([]string{}, a.BLS...))
-		if err := t.exec("UPDATE agencies SET name=$2, timezone=$3, npi=$4, prices_cents=$5, als_procedures=$6, bls_procedures=$7 WHERE agency_id=$1",
-			agencyID, a.Name, a.Timezone, a.NPI, prices, als, bls); err != nil {
+		plans, _ = json.Marshal(append([]Plan{}, a.Plans...))
+		if err := t.exec("UPDATE agencies SET name=$2, timezone=$3, npi=$4, prices_cents=$5, als_procedures=$6, bls_procedures=$7, plans=$8 WHERE agency_id=$1",
+			agencyID, a.Name, a.Timezone, a.NPI, prices, als, bls, plans); err != nil {
 			return err
 		}
 		return t.audit("", who.ID, action, map[string]any{"before": from, "after": to})

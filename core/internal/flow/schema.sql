@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS agencies (
   bls_procedures jsonb NOT NULL DEFAULT '[]'  -- the rest. When filled in, a procedure on neither list goes to a person
 );
 ALTER TABLE agencies ADD COLUMN IF NOT EXISTS bls_procedures jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE agencies ADD COLUMN IF NOT EXISTS plans jsonb NOT NULL DEFAULT '[]'; -- what its contracts say, once for every chart
 
 CREATE TABLE IF NOT EXISTS users (
   user_id text PRIMARY KEY,

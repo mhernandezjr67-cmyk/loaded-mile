@@ -75,7 +75,7 @@ var Reasons = map[string]struct {
 	"check_level":          {"Choose the level of service", []string{"level", "close"}},
 	"no_price":             {"The agency has no price", []string{"retry", "close"}},
 	"already_billed":       {"This payer already has a claim", []string{"to_patient", "close"}},
-	"too_late_to_file":     {"Too late to file", []string{"file_anyway", "close"}},
+	"too_late_to_file":     {"Too late to file", []string{"file_anyway", "retry", "close"}},
 	"claim_rejected":       {"The claim was refused", []string{"insurance", "resend", "close"}},
 	"payer_silent":         {"The payer has not answered", []string{"wait", "enter_answer", "close"}},
 	"forwarded_silent":     {"A forwarded claim was never answered", []string{"wait", "enter_answer", "bill_it", "close"}},

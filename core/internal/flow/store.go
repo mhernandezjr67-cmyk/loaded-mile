@@ -125,6 +125,7 @@ func Open(ctx context.Context, dsn string) (*Service, error) {
 type Agency struct {
 	ID, Name, Timezone, NPI string
 	Prices                  map[string]int64
+	Plans                   []Plan   // what its contracts say
 	ALS, BLS                []string // the skills its State reserves for ALS staff, and those it does not
 }
 
@@ -156,11 +157,11 @@ func (s *Service) in(ctx context.Context, agencyID string, f func(*Tx) error) er
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		t := &Tx{Tx: tx, ctx: ctx, svc: s}
 		a := &t.Agency
-		var prices, als, bls []byte
+		var prices, als, bls, plans []byte
 		// One round trip: name the agency for row security and read its settings.
-		err := tx.QueryRow(ctx, `SELECT a.agency_id, a.name, a.timezone, a.npi, a.prices_cents, a.als_procedures, a.bls_procedures
+		err := tx.QueryRow(ctx, `SELECT a.agency_id, a.name, a.timezone, a.npi, a.prices_cents, a.als_procedures, a.bls_procedures, a.plans
 			FROM (SELECT set_config('app.agency_id', $1, true)) x, agencies a WHERE a.agency_id = $1`, agencyID).
-			Scan(&a.ID, &a.Name, &a.Timezone, &a.NPI, &prices, &als, &bls)
+			Scan(&a.ID, &a.Name, &a.Timezone, &a.NPI, &prices, &als, &bls, &plans)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return notFound("agency")
 		}
@@ -168,7 +169,7 @@ func (s *Service) in(ctx context.Context, agencyID string, f func(*Tx) error) er
 			return err
 		}
 		loc, err := time.LoadLocation(a.Timezone)
-		if err := errors.Join(err, json.Unmarshal(prices, &a.Prices), json.Unmarshal(als, &a.ALS), json.Unmarshal(bls, &a.BLS)); err != nil {
+		if err := errors.Join(err, json.Unmarshal(prices, &a.Prices), json.Unmarshal(als, &a.ALS), json.Unmarshal(bls, &a.BLS), json.Unmarshal(plans, &a.Plans)); err != nil {
 			return err
 		}
 		t.Now = s.Now().In(loc)

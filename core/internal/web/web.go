@@ -108,6 +108,21 @@ func New(s *flow.Service) http.Handler {
 			}
 			return b.String()
 		},
+		"plankinds": func() [][2]string {
+			return slices.DeleteFunc(slices.Clone(kindNames), func(k [2]string) bool { return !slices.Contains(flow.PlanKinds, k[0]) })
+		},
+		"num": func(n *int) string {
+			if n == nil {
+				return ""
+			}
+			return strconv.Itoa(*n)
+		},
+		"yesno": func(b *bool) string {
+			if b == nil {
+				return ""
+			}
+			return map[bool]string{true: "yes", false: "no"}[*b]
+		},
 		"lines": func(l []string) string { return strings.Join(l, "\n") },
 		"short": func(s string) string { s, _, _ = strings.Cut(s, ":"); return s },
 		"zones": pick(zoneNames), "roles": pick(roleNames),

@@ -184,24 +184,8 @@ type Payer struct {
 	InNetwork      *bool      `json:"in_network,omitempty"`
 	AddedDate      string     `json:"eligibility_added_date,omitempty"` // when Medicaid was given after the trip
 	Contract       *Terms     `json:"contract,omitempty"`
+	agreed         *Terms     // what the agency has on file for this plan
 	GroupPlan      *GroupPlan `json:"group_plan,omitempty"`
-}
-
-// Terms is what the agency's contract with a plan says. It never overrules
-// Medicare or Texas Medicaid, whose terms are law.
-type Terms struct {
-	Source          string `json:"source"`
-	FilingLimitDays *int   `json:"filing_limit_days,omitempty"`
-	AuthNonEmerg    *bool  `json:"authorization_for_non_emergency,omitempty"`
-	PCSNonEmerg     *bool  `json:"pcs_for_non_emergency,omitempty"`
-}
-
-// terms gives the contract, if there is one that says where it comes from.
-func (p *Payer) terms() Terms {
-	if p.Contract == nil || strings.TrimSpace(p.Contract.Source) == "" || oneOf(p.Kind, Medicare, TexasMedicaid) {
-		return Terms{}
-	}
-	return *p.Contract
 }
 
 func (p Payer) key() string { return p.Kind + ":" + strings.ToUpper(strings.TrimSpace(p.MemberID)) }
@@ -260,6 +244,7 @@ type Trip struct {
 	Attempts, Dropped          int
 	Token                      int64
 	Leased                     bool
+	plans                      []Plan // the agency's contracts
 	StageSince                 time.Time
 }
 
@@ -271,7 +256,11 @@ func (tr *Trip) overlay() error {
 		return err
 	}
 	tr.Chart = Chart{}
-	return json.Unmarshal(j, &tr.Chart)
+	if err := json.Unmarshal(j, &tr.Chart); err != nil {
+		return err
+	}
+	tr.agree()
+	return nil
 }
 
 // fix lays a value over one top-level part of the chart.
@@ -297,8 +286,8 @@ func (tr *Trip) payer() *Payer {
 const tripColumns = `trip_id, stage, status, outcome, chart, fixes, state, chart_hash, person_key, patient_name,
 	date_of_service, next_at, attempts, dropped, lease_token, lease_until > clock_timestamp(), stage_since`
 
-func scanTrip(row pgx.Row) (*Trip, error) {
-	tr := &Trip{}
+func (t *Tx) scanTrip(row pgx.Row) (*Trip, error) {
+	tr := &Trip{plans: t.Agency.Plans}
 	var chart, fixes, state []byte
 	err := row.Scan(&tr.ID, &tr.Stage, &tr.Status, &tr.Outcome, &chart, &fixes, &state, &tr.ChartHash, &tr.PersonKey, &tr.Name,
 		&tr.ServiceDate, &tr.NextAt, &tr.Attempts, &tr.Dropped, &tr.Token, &tr.Leased, &tr.StageSince)
@@ -316,7 +305,7 @@ func scanTrip(row pgx.Row) (*Trip, error) {
 
 // Trip loads a trip and locks it until the transaction ends.
 func (t *Tx) Trip(id string) (*Trip, error) {
-	return scanTrip(t.QueryRow(t.ctx, "SELECT "+tripColumns+" FROM trips WHERE agency_id=$1 AND trip_id=$2 FOR UPDATE", t.Agency.ID, id))
+	return t.scanTrip(t.QueryRow(t.ctx, "SELECT "+tripColumns+" FROM trips WHERE agency_id=$1 AND trip_id=$2 FOR UPDATE", t.Agency.ID, id))
 }
 
 func (t *Tx) save(tr *Trip) error {

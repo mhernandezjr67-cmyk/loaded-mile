@@ -222,7 +222,7 @@ func (s *Service) Step(ctx context.Context, agencyID string) (worked bool, err e
 	err = s.In(ctx, agencyID, func(t *Tx) error {
 		id, call = "", nil
 		args[1] = t.Now
-		tr, err := scanTrip(t.QueryRow(ctx, due, args...))
+		tr, err := t.scanTrip(t.QueryRow(ctx, due, args...))
 		if isNotFound(err) {
 			return nil
 		}
