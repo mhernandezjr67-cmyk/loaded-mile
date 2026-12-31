@@ -138,6 +138,7 @@ What the real list looks like:
 
 | Status | Meaning |
 |---|---|
+| 403 | The caller is a web page, or used a name other than this computer's |
 | 400, 415 | Not the JSON described here |
 | 422 | No cases, or more than 5000 |
 

@@ -524,3 +524,23 @@ func TestReadme(t *testing.T) {
 		}
 	}
 }
+
+// A web page that points its own name at this computer gets nothing.
+func TestOnlyThisComputer(t *testing.T) {
+	h := Handler(time.Now)
+	for _, c := range []struct {
+		host, origin string
+		want         int
+	}{{"127.0.0.1:9", "", 200}, {"localhost", "", 200}, {"[::1]:9", "", 200}, {"evil.example:9", "", 403}, {"127.0.0.1.evil.example", "", 403}, {"10.0.0.5:9", "", 403}, {"", "", 403}, {"127.0.0.1:9", "http://evil.example", 403}} {
+		q := httptest.NewRequest("GET", "/healthz", nil)
+		q.Host = c.host
+		if c.origin != "" {
+			q.Header.Set("Origin", c.origin)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, q)
+		if w.Code != c.want {
+			t.Errorf("%q from %q: %d, want %d", c.host, c.origin, w.Code, c.want)
+		}
+	}
+}

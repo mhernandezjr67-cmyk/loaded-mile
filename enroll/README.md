@@ -148,6 +148,7 @@ Notes: `stay_restored`, `filing_limit_unknown`, `revalidation_missed`. A reason 
 
 | Status | Meaning |
 |---|---|
+| 403 | The caller is a web page, or used a name other than this computer's |
 | 400, 415 | Not the JSON described here |
 | 404 | No record for this agency |
 | 409 | Somebody saved first |

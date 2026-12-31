@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 	_ "time/tzdata"
 )
@@ -130,5 +132,24 @@ func Handler(t *Table, now func() time.Time) http.Handler {
 		}
 		send(w, http.StatusOK, t.Answer(q, now().In(texas).Format(time.DateOnly)))
 	})
-	return mux
+	return local(mux)
+}
+
+// local refuses callers that are not programs on this computer. Without it a web
+// page could point its own name at 127.0.0.1 and read the answers in a browser here.
+func local(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		ip := net.ParseIP(strings.Trim(host, "[]"))
+		if host != "localhost" && (ip == nil || !ip.IsLoopback()) || r.Header.Get("Origin") != "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			io.WriteString(w, `{"error":"this answers programs on this computer only"}`+"\n")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

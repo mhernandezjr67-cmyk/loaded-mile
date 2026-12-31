@@ -103,6 +103,7 @@ The outer `work` holds all patients' work in one list, by date, with `agency_id`
 
 | Status | Meaning |
 |---|---|
+| 403 | The caller is a web page, or used a name other than this computer's |
 | 400, 415 | Not the JSON described here |
 | 422 | No cases, or more than 2000 |
 
