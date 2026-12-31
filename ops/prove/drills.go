@@ -284,6 +284,15 @@ func killWatchdog(f *field) (string, error) {
 	if resp, err := http.Post(s.Parts[0].Page+"claims/LM-WATCHDOG", "", nil); err != nil || resp.StatusCode != http.StatusCreated {
 		return "", errors.New("the claim was not saved")
 	}
+	// Somebody starts it a second time by mistake.
+	again := exec.Command(self, "up", "--root", f.repo)
+	again.Env = append(os.Environ(), "LM_REPO="+f.repo, "LM_DIR="+dir, "LM_PAGE=127.0.0.1:0", "LM_BACKUP_EVERY=0s")
+	if b, err := again.CombinedOutput(); err == nil || !strings.Contains(string(b), "already runs") {
+		return "", fmt.Errorf("a second one started on the same data: %s", b)
+	}
+	if resp, err := http.Post(s.Parts[0].Page+"claims/LM-WATCHDOG-2", "", nil); err != nil || resp.StatusCode != http.StatusCreated {
+		return "", errors.New("the second start disturbed the first")
+	}
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
 	pause(300 * time.Millisecond)
@@ -309,10 +318,10 @@ func killWatchdog(f *field) (string, error) {
 	resp.Body.Close()
 	_ = cmd.Process.Signal(os.Interrupt)
 	_ = cmd.Wait()
-	if err != nil || len(ids) != 1 {
-		return "", fmt.Errorf("the saved claim is gone: %v", ids)
+	if err != nil || len(ids) != 2 {
+		return "", fmt.Errorf("a saved claim is gone: %v", ids)
 	}
-	return fmt.Sprintf("Its parts stopped with it, so none ran unwatched. Starting it again took %s with the data intact. On a server the system starts it again by itself.", short(took)), nil
+	return fmt.Sprintf("A second one, started by mistake on the same data, was turned away first. When the first was killed, its parts stopped with it, so none ran unwatched. Starting it again took %s with the data intact. On a server the system starts it again by itself.", short(took)), nil
 }
 
 func fillDisk(f *field) (string, error) {

@@ -24,11 +24,13 @@ import (
 	"loadedmile/ops/leaks"
 	"loadedmile/ops/parts"
 	"loadedmile/ops/pg"
+	"loadedmile/ops/proc"
 )
 
 // Runner is one running copy of the whole system.
 type Runner struct {
-	doors []Site // pages with a name of their own
+	only  *os.File // held for as long as this runs
+	doors []Site   // pages with a name of their own
 	Config
 	desk   *alert.Desk
 	srv    *pg.Server
@@ -107,7 +109,7 @@ func (r *Runner) save() error {
 }
 
 // Open gets everything ready except the parts: folders, keys, alerts and the database.
-func Open(ctx context.Context, c Config) (*Runner, error) {
+func Open(ctx context.Context, c Config) (out *Runner, err error) {
 	dir, err := filepath.Abs(c.Dir)
 	if err != nil {
 		return nil, err
@@ -116,6 +118,19 @@ func Open(ctx context.Context, c Config) (*Runner, error) {
 	if err := os.MkdirAll(dir, 0o711); err != nil {
 		return nil, err
 	}
+	// Two of these on the same data would restart each other's parts and stop each other's database.
+	only, err := proc.Only(filepath.Join(dir, "only-one"))
+	if errors.Is(err, proc.ErrHeld) {
+		return nil, fmt.Errorf("this already runs with the data in %s. Look at its status page, or stop it first", dir)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if out == nil {
+			_ = only.Close()
+		}
+	}()
 	if c.PG == "" {
 		find := pg.FindBin
 		if c.AdminDB == "" {
@@ -125,7 +140,7 @@ func Open(ctx context.Context, c Config) (*Runner, error) {
 			return nil, err
 		}
 	}
-	r := &Runner{Config: c, store: backup.Store{Dir: c.Backups, Keep: c.Keep}, logs: map[string]*leaks.Log{}, told: map[string]time.Time{}, broken: map[string]string{}, started: time.Now(), st: saved{Ports: map[string]int{}}}
+	r := &Runner{Config: c, only: only, store: backup.Store{Dir: c.Backups, Keep: c.Keep}, logs: map[string]*leaks.Log{}, told: map[string]time.Time{}, broken: map[string]string{}, started: time.Now(), st: saved{Ports: map[string]int{}}}
 	if err := os.MkdirAll(r.path("logs"), 0o700); err != nil {
 		return nil, err
 	}
@@ -215,6 +230,7 @@ func (r *Runner) Close() error {
 	}
 	r.mu.Unlock()
 	_ = r.log.Close()
+	_ = r.only.Close()
 	return err
 }
 
