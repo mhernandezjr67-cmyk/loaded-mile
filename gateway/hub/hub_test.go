@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -224,6 +225,71 @@ func TestDownloadsThatOverlap(t *testing.T) {
 	b.load(pretend.OFX("222", ofx), "", "read")
 	if m := b.money("A"); m["O1"] != 950 || m["O2"] != 0 {
 		t.Fatal(m)
+	}
+}
+
+// Some banks leave the control sums at zero. Then the record counts still show that a line is missing.
+func TestABankWithoutSums(t *testing.T) {
+	b := start(t)
+	b.Set.Agencies[0].Accounts[0].Rules.SkipSums = true
+	raw := string(pretend.BAI2("111", "2026-03-02", []pretend.Entry{{Cents: 1000, Type: "142", Trace: "T1"}, {Cents: 2000, Type: "142", Trace: "T2"}}))
+	i := strings.Index(raw, "16,142,2000")
+	b.load([]byte(raw[:i]+raw[i+strings.Index(raw[i:], "\n")+1:]), "", "refused")
+	b.load([]byte(raw), "", "read")
+	same(t, b.money("A"), map[string]int64{"T1": 1000, "T2": 2000})
+}
+
+// Half a last row looks whole when the bank uses no quotes. Tomorrow's file would bring it again as another deposit.
+func TestASpreadsheetCutInItsLastRow(t *testing.T) {
+	b := start(t)
+	raw := "Check No,Withdrawal,Posted,Details,Deposit\n11,,03/02/2026,CHECK,10.00\n12,,03/02/2026,CHECK,4215.75\n"
+	b.load([]byte(raw[:len(raw)-4]), "333", "refused")
+	b.load([]byte(raw), "333", "read")
+	same(t, b.money("A"), map[string]int64{"11": 1000, "12": 421575})
+}
+
+// Many files at once, and a reader who only ever asks for what is new. It must not miss one deposit.
+func TestTheReaderMissesNothing(t *testing.T) {
+	b := start(t)
+	ctx := context.Background()
+	const files, lines = 60, 40
+	var wg sync.WaitGroup
+	for f := range files {
+		wg.Go(func() {
+			var list []pretend.Entry
+			for n := range lines {
+				list = append(list, pretend.Entry{Cents: 100, Type: "142", Trace: fmt.Sprintf("T%d-%d", f, n)})
+			}
+			if _, err := b.LoadBank(ctx, "f", pretend.BAI2("111", "2026-03-02", list), ""); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	seen, at := map[string]bool{}, int64(0)
+	read := func() {
+		list, err := b.Deposits(ctx, "A", at)
+		if err != nil {
+			t.Error(err)
+		}
+		for _, d := range list {
+			seen[d.DepositID], at = true, d.Seq
+		}
+	}
+	for busy := true; busy; {
+		select {
+		case <-done:
+			busy = false
+		default:
+		}
+		read()
+	}
+	for range 5 {
+		read()
+	}
+	if len(seen) != files*lines {
+		t.Fatalf("the reader saw %d of %d deposits", len(seen), files*lines)
 	}
 }
 

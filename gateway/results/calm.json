@@ -1,0 +1,22 @@
+{
+  "seed": 1,
+  "days": 90,
+  "crashes": 0,
+  "bank_files_sent": 270,
+  "of_those_damaged": 0,
+  "of_those_sent_again": 0,
+  "of_those_late": 0,
+  "bank_lines": 2872,
+  "deposits": 1825,
+  "deposited_cents": 357814509,
+  "taken_back": 382,
+  "corrected": 77,
+  "unclear_take_backs": 57,
+  "letters": 1620,
+  "jobs_at_the_carrier": 1620,
+  "delivered": 1620,
+  "after_the_fax_failed": 0,
+  "needed_a_person": 127,
+  "letters_handed_over_more_than_once": 0,
+  "wrong": []
+}
