@@ -82,10 +82,12 @@ func learn(w *world.World, offices []*office) (*learnScore, error) {
 			var charge int64
 			if c := o.claim(f.claimID); c != nil {
 				for _, l := range c.Lines {
-					charge += l.ChargeCents
+					if l.TripID == t.TripID || l.TripID == "" && f.with == nil {
+						charge += l.ChargeCents
+					}
 				}
 			}
-			b.Claims = append(b.Claims, learning.Claim{ClaimID: f.claimID, TripID: t.TripID, AgencyID: o.id, PayerID: x.PayerID, CreatedOn: f.firstSent, SentOn: strp(f.firstSent), ChargeCents: charge, ExpectedAllowedCents: x.ExpectedAllowedCents, Facts: facts})
+			b.Claims = append(b.Claims, learning.Claim{ClaimID: f.ticket(f.claimID), TripID: t.TripID, AgencyID: o.id, PayerID: x.PayerID, CreatedOn: f.firstSent, SentOn: strp(f.firstSent), ChargeCents: charge, ExpectedAllowedCents: x.ExpectedAllowedCents, Facts: facts})
 		}
 		o.answers(b, short)
 	}
@@ -154,10 +156,20 @@ func learn(w *world.World, offices []*office) (*learnScore, error) {
 	return s, nil
 }
 
+// ticket is a claim's number here. The learning part takes one trip for each
+// claim, so the second ride of a Texas Medicaid day gets a number of its own.
+func (f *file) ticket(claimID string) string {
+	if f.with != nil {
+		return claimID + "/" + f.t.TripID
+	}
+	return claimID
+}
+
 // answers reads the payments software's ledger: every payment and denial of a
 // first payer, on the day it came.
 func (o *office) answers(b *learning.Book, short map[string]string) {
 	type sum struct {
+		f                               *file
 		date, claim, reason             string
 		paid, allowed, share, seq, open int64
 		undone                          bool
@@ -171,14 +183,18 @@ func (o *office) answers(b *learning.Book, short map[string]string) {
 	}
 	for _, p := range o.last.State.Postings {
 		f := o.byNo[p.ClaimID]
+		if g := o.byID[p.TripID]; g != nil && g.with != nil { // a ride on the claim of its day
+			f = g
+		}
 		if p.Reverses != "" || f == nil || len(f.t.Covers) == 0 || p.PayerID != f.t.Covers[0].Payer.PayerID {
 			continue
 		}
-		x := by[p.AnswerID]
+		key := p.AnswerID + "|" + p.TripID
+		x := by[key]
 		if x == nil {
-			x = &sum{date: p.Date, claim: p.ClaimID, undone: undone[p.AnswerID]}
-			by[p.AnswerID] = x
-			order = append(order, p.AnswerID)
+			x = &sum{f: f, date: p.Date, claim: f.ticket(p.ClaimID), undone: undone[p.AnswerID]}
+			by[key] = x
+			order = append(order, key)
 		}
 		x.paid += p.PaidCents
 		allowed := p.ChargeCents
@@ -201,7 +217,7 @@ func (o *office) answers(b *learning.Book, short map[string]string) {
 	paid := map[string]bool{}
 	for i, id := range order {
 		x := by[id]
-		f := o.byNo[x.claim]
+		f := x.f
 		if x.reason != "" {
 			worked := world.AddDays(x.date, 14)
 			b.Denials = append(b.Denials, learning.Denial{DenialID: fmt.Sprintf("%s-N%d", o.id, i), ClaimID: x.claim, TripID: f.t.TripID, AgencyID: o.id, DeniedOn: x.date, ReasonCode: x.reason, AmountCents: x.open, WorkedOn: &worked})
@@ -224,7 +240,9 @@ func (l *learnScore) line() string {
 		real, found, extra = real+x.Real, found+x.Found, extra+x.Extra
 	}
 	out := fmt.Sprintf("Found %s of %s places where money was lost, %d false", n(found), n(real), extra)
-	if a := l.Accuracy; a != nil {
+	if a := l.Accuracy; a != nil && a.Model.Caught == 0 {
+		out += ". It flagged no claim as likely to be denied, because nothing known before sending told denied claims from paid ones"
+	} else if a != nil {
 		out += fmt.Sprintf(". Its denial flags caught %d of %d, and %.1f%% of flags were right", a.Model.Caught, a.TestDenied, a.Model.Precision*100)
 	}
 	return out

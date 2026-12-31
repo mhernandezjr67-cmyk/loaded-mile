@@ -119,6 +119,10 @@ By running other seeds and by using what the parts can do since the first list. 
 | 59 | `app` | **A Texas Medicaid ride found after the other ride of that day was billed is closed unpaid.** `claims` can add it now (`add-trips`), and `app` offers nobody the button | 14 trips of 1,342. `BRC-26-001785` |
 | 60 | `app` | **A blank crew level bills the lower level and nobody is asked.** The paramedic's level is missing on the chart. The setup's `crew` list has it | `PRR-26-003959`: A0429 billed for A0427, $85.44 less |
 | 61 | `claims`, `payments` | **Adding a ride found late can stop the payments of the whole agency.** `add-trips` puts the rides in the order of the day. When the late ride was the first one, the lines get new numbers: `…-1` was the return trip and is now the way there. Payments already posted point at the old lines, so `payments` refuses its whole input: "posting … needs claim … line …-1, which the input no longer has". When the late ride came later in the day it works: 17 tried, 15 already paid were replaced, and the books matched to the cent. Keeping the numbers of lines already sent, and numbering new ones after them, cures it | 21 of 38 late rides in a 20,000-trip year. `HBR-26-003930` |
+| 62 | `gateway` | **A tax payment is taken for a payer taking money back.** Any money out whose text holds "RETURN" counts as a take-back. So `941 TAX RETURN PAYMENT` and `RETURNED ITEM FEE` open a question that tells a person: "Take the money off by hand in the billing program". Doing so would be wrong. Banks write `REVERSAL` for a payment taken back, and a returned item that was a payer's carries its amount and number | 112 of 179 questions in a made-up year of six agencies. Everything else was right: 5,066 of 5,066 payments, 32 of 32 take-backs, 21 of 21 damaged files refused |
+| 63 | `gateway` | **A spreadsheet that says in or out in a column of its own turns withdrawals into deposits.** Some banks write every amount without a sign and put `CREDIT` or `DEBIT` beside it. The setup has no field for that column. With `amount_column` alone, `FUEL, DEBIT, 100.00` is passed on as a payer's $100.00, and nobody is told. Take the column's name in the setup, and refuse a file that has such a column when the setup does not name it | `Posting Date,Description,Debit/Credit,Amount` |
+| 64 | `gateway` | **Two common kinds of bank spreadsheet cannot be read at all.** Both are refused with "wrong number of fields": one that starts with lines about the balance before the column names, and one whose rows end in one comma more than the first line | `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #`, then rows ending `,,` |
+| 65 | `gateway` | The payment number is lost when the bank cuts the text right after it (`TRN*1*8260302001~`), or when it holds `_`, `/` or `#`, which the payment file allows. The money still arrives, under a name starting `BANK-`, and a person has to match it | |
 
 ## Smaller things
 
@@ -134,6 +138,7 @@ By running other seeds and by using what the parts can do since the first list. 
 | 29 | `mailroom` | **Fixed since, in `4c4c5e4`.** It had no README |
 | 30 | `app` | **Fixed since.** Its own test fails on GitHub at `092116f`: `TestSeason` in `app/prove` gets a 404 for trip `NLM/TRP-IUX2G4NBLT3D`. The two runs before it that finished failed too |
 | 31 | - | Nothing turns a finished chart from `charting` into the trip that `claims` and `core` read. The world makes both itself |
+| 66 | `learning` | It takes one trip for each claim, and says "claim … appears twice" to anything else. `claims` now bills two or three Texas Medicaid rides of one day on one claim. The world gives the second ride a claim number of its own to get past it. 778 claims in 100,000 trips |
 
 ## No fault found
 
@@ -141,5 +146,5 @@ By running other seeds and by using what the parts can do since the first list. 
 - **`dispatch`**: 487 calls, none missing, no wrong miles, every missing paper listed.
 - **`workspace`**: 100,000 trips and 45,004 items. Every search, change and question came out right.
 - **`compliance`**: held all 684 false claims and let all 3,194 true ones through.
-- **`learning`**: found all 642 places where money was lost, with nothing false. Few of its denial warnings are right (7.4%), but most denials here are random mistakes by payers, which nobody could predict.
+- **`learning`**: found all 642 places where money was lost, with nothing false. It gives no denial warnings now, and says why: most denials here are random mistakes by payers, which nobody could predict.
 - **`ops`**: started, backed up, restored and stopped everything.

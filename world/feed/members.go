@@ -158,43 +158,56 @@ func startCoverage(ctx context.Context, repo, work string, w *world.World) (at s
 		web.Close()
 		return "", nil, nil, err
 	}
-	c := exec.Command(bin, "serve", "-setup", set, "-data", filepath.Join(dir, "data"), "-addr", addr)
-	var said bytes.Buffer
-	c.Dir, c.Env, c.Stderr = dir, append(os.Environ(), "WORLD_PAYERS_PASSWORD=made-up-password"), &said
-	if err := c.Start(); err != nil {
+	end, err := launch(ctx, "coverage", dir, addr, []string{"WORLD_PAYERS_PASSWORD=made-up-password"}, bin, "serve", "-setup", set, "-data", filepath.Join(dir, "data"), "-addr", addr)
+	if err != nil {
 		web.Close()
 		return "", nil, nil, err
 	}
-	gone := make(chan error, 1)
-	go func() { gone <- c.Wait() }()
-	stop = func() {
+	return "http://" + addr, line, func() { end(false); web.Close() }, nil
+}
+
+// launch starts a part's own program and waits until it answers. end(true) pulls the plug.
+func launch(ctx context.Context, part, dir, addr string, env []string, bin string, args ...string) (end func(now bool), err error) {
+	c := exec.Command(bin, args...)
+	var said bytes.Buffer
+	c.Dir, c.Env, c.Stderr = dir, append(os.Environ(), env...), &said
+	if err := c.Start(); err != nil {
+		return nil, err
+	}
+	gone := make(chan struct{})
+	go func() { c.Wait(); close(gone) }()
+	end = func(now bool) {
+		if now {
+			c.Process.Kill()
+			<-gone
+			return
+		}
 		c.Process.Signal(syscall.SIGTERM)
 		select {
 		case <-gone:
 		case <-time.After(15 * time.Second):
 			c.Process.Kill()
+			<-gone
 		}
-		web.Close()
 	}
 	for limit := time.Now().Add(20 * time.Second); time.Now().Before(limit); time.Sleep(30 * time.Millisecond) {
 		if p, err := http.Get("http://" + addr + "/healthz"); err == nil {
 			p.Body.Close()
 			if p.StatusCode == 200 {
-				return "http://" + addr, line, stop, nil
+				return end, nil
 			}
 		}
 		select {
 		case <-gone:
-			web.Close()
-			return "", nil, nil, fmt.Errorf("the coverage part stopped: %s", lastLines(said.String(), 3))
+			return nil, fmt.Errorf("the %s part stopped: %s", part, lastLines(said.String(), 3))
 		case <-ctx.Done():
-			stop()
-			return "", nil, nil, ctx.Err()
+			end(false)
+			return nil, ctx.Err()
 		default:
 		}
 	}
-	stop()
-	return "", nil, nil, fmt.Errorf("the coverage part did not start: %s", lastLines(said.String(), 3))
+	end(true)
+	return nil, fmt.Errorf("the %s part did not start: %s", part, lastLines(said.String(), 3))
 }
 
 // fromJob says whether a plan comes from a job, so that Medicare knows about it.
