@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
-	"os"
 	"slices"
 
 	"loadedmile/dispatch/core"
@@ -26,7 +25,7 @@ type handler func(r *http.Request, agency, user string) (any, error)
 // X-User-Id. With LM_ACCESS_KEYS it believes only the gate in the access folder.
 func Handler(s *core.Service) http.Handler {
 	mux := http.NewServeMux()
-	door := doorFrom(os.Getenv)
+	door := doorFrom()
 	on := func(route string, h handler) {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			user := r.Header.Get("X-User-Id")

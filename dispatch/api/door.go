@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 
 	"loadedmile/dispatch/pass"
@@ -11,38 +12,29 @@ import (
 
 const look, work, step = "dispatch.look", "dispatch.work", "dispatch.step"
 
-// door decides who gets in. Without keys, everyone on this computer does.
+// door decides who gets in. Without the gate, everyone on this computer does.
 type door struct {
-	keys pass.Keys
+	gate *pass.File
 	key  string // what another program, such as the crew part, says instead of a pass
 }
 
 // doorFrom reads two settings. LM_ACCESS_KEYS names the gate's public.txt: from then on
 // a request needs a pass the gate signed. LM_DISPATCH_KEY is for programs, which have
 // none: they send it as a password, in the address http://crew:KEY@127.0.0.1:8090.
-func doorFrom(getenv func(string) string) door {
-	file := getenv("LM_ACCESS_KEYS")
-	if file == "" {
-		return door{}
-	}
-	k, err := pass.ReadKeys(file)
-	if err != nil {
-		log.Printf("nothing is shown until the gate's keys can be read: %v", err)
-		k = pass.Keys{}
-	}
-	key := getenv("LM_DISPATCH_KEY")
-	if key != "" && len(key) < 24 {
+func doorFrom() door {
+	d := door{gate: pass.FromEnv("dispatch"), key: os.Getenv("LM_DISPATCH_KEY")}
+	if d.key != "" && len(d.key) < 24 {
 		log.Print("LM_DISPATCH_KEY is shorter than 24 letters, so it is not used")
-		key = ""
+		d.key = ""
 	}
-	return door{k, key}
+	return d
 }
 
 func (d door) guard(next http.Handler) http.Handler {
-	if d.keys == nil {
+	if d.gate == nil {
 		return next
 	}
-	people := pass.Guard("dispatch", d.keys, []string{"/healthz"}, next)
+	people := d.gate.Guard([]string{"/healthz"}, next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, key, ok := r.BasicAuth()
 		if ok && d.key != "" && r.Header.Get(pass.Header) == "" && subtle.ConstantTimeCompare([]byte(key), []byte(d.key)) == 1 {

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -170,11 +171,33 @@ func TestOnlyLooksAreLooks(t *testing.T) {
 	}
 }
 
-func TestKeysThatCannotBeReadShutEverything(t *testing.T) {
-	d := doorFrom(func(k string) string {
-		return map[string]string{"LM_ACCESS_KEYS": filepath.Join(t.TempDir(), "none"), "LM_DISPATCH_KEY": "short"}[k]
-	})
-	if d.keys == nil || len(d.keys) != 0 || d.key != "" {
-		t.Error("without the gate's keys, or with a short key, nobody may come in")
+// The gate may start after dispatch, and may change its key. Until its keys are there,
+// nobody comes in.
+func TestKeysThatComeLater(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "public.txt")
+	t.Setenv("LM_ACCESS_KEYS", file)
+	t.Setenv("LM_DISPATCH_KEY", "short")
+	pub, key, _ := ed25519.GenerateKey(nil)
+	h := doorFrom().guard(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	ask := func(basic string) int {
+		r := httptest.NewRequest("GET", "/api/agencies", nil)
+		if basic != "" {
+			r.SetBasicAuth("crew", basic)
+		} else {
+			r.Header.Set(pass.Header, pass.Sign(pass.Pass{Part: "dispatch", UserID: "x", Method: "GET", Path: "/api/agencies", Expires: time.Now().Add(pass.Life).Unix()}, "K1", key))
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if a, b := ask(""), ask("short"); a != 401 || b != 401 {
+		t.Errorf("without the gate's keys, or with a short key: %d %d", a, b)
+	}
+	if err := os.WriteFile(file, []byte("K1 "+base64.StdEncoding.EncodeToString(pub)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond) // it looks at most once a second
+	if code := ask(""); code != 200 {
+		t.Errorf("once the keys are there: %d", code)
 	}
 }
