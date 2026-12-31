@@ -39,7 +39,11 @@ func (w *World) NeedOf(t *Trip) *Need {
 		return nil
 	}
 	d := Roll(w.Seed, "need", t.TripID)
-	if !d.Chance(2500) {
+	often := 2500
+	if t.Added != "" { // so that some are forgiven the bill, and insured by the state afterwards
+		often = 6000
+	}
+	if !d.Chance(often) {
 		return nil
 	}
 	n := &Need{Household: d.Between(1, 6), Days: d.Between(2, 25)}
