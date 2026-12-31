@@ -1051,5 +1051,60 @@
       "POST /v1/owed": "Only for programs.",
       "POST /v1/takebacks": "Only for programs."
     }
+  },
+  "checkup": {
+    "place": 43, "group": "Agencies", "name": "Check-up", "text": "An agency's old claim and payment files: what was left unpaid, and what can still be claimed.", "opens": "bills.work", "everywhere": true,
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "POST /v1/looks", "act": "change", "need": "bills.work", "agency": "all", "say": "Looked through an agency's old claims and payments"},
+      {"on": "POST /v1/looks/sample", "act": "change", "need": "bills.work", "agency": "all", "say": "Tried the check-up with a made-up year"},
+      {"on": "GET /v1/looks/{look_id}", "act": "look", "need": "bills.work", "agency": "all", "say": "Read a check-up"},
+      {"on": "GET /v1/looks/{look_id}/report", "act": "look", "need": "bills.work", "agency": "all", "say": "Opened the report of a check-up"},
+      {"on": "GET /v1/looks/{look_id}/list", "act": "look", "need": "bills.work", "agency": "all", "say": "Saved the list of a check-up, with claim numbers"},
+      {"on": "DELETE /v1/looks/{look_id}", "act": "change", "need": "bills.work", "agency": "all", "say": "Threw a check-up away"}
+    ]
+  },
+  "protocols": {
+    "place": 44, "group": "Agencies", "name": "Protocols", "text": "The medical director's protocols and the agency's policies, and who has read them.", "opens": "dispatch.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/work", "count": ["drafts[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "agency": "pass", "say": "Agencies in protocols"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to protocols"},
+      {"on": "GET /api/agencies/{agency_id}/book", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened the book of protocols"},
+      {"on": "GET /api/agencies/{agency_id}/documents/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Every version of a protocol"},
+      {"on": "POST /api/agencies/{agency_id}/documents", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Began a protocol or policy"},
+      {"on": "PUT /api/agencies/{agency_id}/documents/{id}", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Changed the cover of a protocol"},
+      {"on": "POST /api/agencies/{agency_id}/documents/{id}/draft", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Saved a draft of a protocol"},
+      {"on": "POST /api/agencies/{agency_id}/documents/{id}/draft/file", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Put a PDF to a draft"},
+      {"on": "POST /api/agencies/{agency_id}/documents/{id}/draft/file/remove", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Took the PDF off a draft"},
+      {"on": "POST /api/agencies/{agency_id}/documents/{id}/draft/drop", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Threw a draft away"},
+      {"on": "POST /api/agencies/{agency_id}/documents/{id}/draft/sign", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Signed a protocol or policy"},
+      {"on": "POST /api/agencies/{agency_id}/documents/{id}/end", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Took a page out of the book"},
+      {"on": "POST /api/agencies/{agency_id}/versions/{id}/reviewed", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Looked at a protocol again"},
+      {"on": "POST /api/agencies/{agency_id}/versions/{id}/read", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Confirmed reading a protocol"},
+      {"on": "GET /api/agencies/{agency_id}/files/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened the PDF of a protocol"},
+      {"on": "GET /api/agencies/{agency_id}/work", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "What waits in protocols"},
+      {"on": "GET /api/agencies/{agency_id}/readers", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Who has read the protocols"},
+      {"on": "POST /api/agencies/{agency_id}/import", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Pasted a book of protocols"},
+      {"on": "GET /api/agencies/{agency_id}/people", "act": "look", "need": "people.manage", "say": "People in protocols"},
+      {"on": "POST /api/agencies/{agency_id}/people", "act": "change", "need": "people.manage", "say": "Added a person to protocols"},
+      {"on": "PUT /api/agencies/{agency_id}/people/{id}", "act": "change", "need": "people.manage", "say": "Changed a person in protocols"},
+      {"on": "GET /api/agencies/{agency_id}/settings", "act": "look", "need": "people.manage", "say": "Setup of protocols"},
+      {"on": "PUT /api/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the setup of protocols"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of protocols"}
+    ],
+    "closed": {
+      "GET /api/v1/book": "Only for programs, with their key.",
+      "GET /api/v1/file": "Only for programs, with their key.",
+      "POST /api/v1/read": "Only for programs, with their key."
+    }
   }
 }
