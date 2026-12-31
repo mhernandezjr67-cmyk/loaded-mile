@@ -13,11 +13,12 @@ import (
 )
 
 type Config struct {
-	Test      bool     `json:"test"` // marks every question as a test
-	SenderID  string   `json:"sender_id"`
-	Agencies  []Agency `json:"agencies"`
-	Payers    []Payer  `json:"payers"`
-	Connector any      `json:"connector,omitempty"` // read by package link
+	Test       bool     `json:"test"` // marks every question as a test
+	SenderID   string   `json:"sender_id"`
+	SenderName string   `json:"sender_name,omitempty"` // for claim status questions
+	Agencies   []Agency `json:"agencies"`
+	Payers     []Payer  `json:"payers"`
+	Connector  any      `json:"connector,omitempty"` // read by package link
 }
 
 type Agency struct {
@@ -42,6 +43,17 @@ type Payer struct {
 	ServiceTypes []string       `json:"service_types,omitempty"`
 	Contracts    []string       `json:"contract_numbers,omitempty"` // Medicare Advantage, such as H1234
 	Separators   x12.Separators `json:"separators,omitzero"`
+	Status       *StatusSetup   `json:"claim_status,omitempty"` // left out: this payer cannot be asked about claims
+}
+
+// StatusSetup is how a payer takes questions about claims.
+type StatusSetup struct {
+	AskAs      string `json:"status_payer_id"`
+	ReceiverID string `json:"receiver_id"`
+	WaitDays   int    `json:"wait_days"`  // how long after sending before asking
+	AgainDays  int    `json:"again_days"` // how long before asking again
+	SlowDays   int    `json:"slow_days"`  // when a claim has waited too long; 0 for never
+	PastDays   int    `json:"past_days"`
 }
 
 // Question has the same fields as the coverage question of the app folder.
@@ -179,6 +191,9 @@ func (c *Config) Check() error {
 			if !has(s, "last_name") || !has(s, "member_id") && !(has(s, "first_name") && has(s, "birth_date")) {
 				bad("payer %s: a search needs a last name, and a member number or first name and birth date", p.PayerID)
 			}
+		}
+		if x := p.Status; x != nil && (x.AskAs == "" || x.ReceiverID == "" || x.WaitDays < 0 || x.AgainDays < 1 || x.SlowDays < 0 || x.PastDays < 1 || c.SenderName == "") {
+			bad("payer %s: claim_status needs status_payer_id, receiver_id, again_days and past_days, and the setup needs sender_name", p.PayerID)
 		}
 		if err := p.Separators.Check(); err != nil {
 			bad("payer %s: %v", p.PayerID, err)

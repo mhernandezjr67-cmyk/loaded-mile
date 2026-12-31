@@ -21,6 +21,11 @@ type Carrier interface {
 	Exchange(ctx context.Context, p *Payer, question []byte) ([]byte, error)
 }
 
+// StatusCarrier does the same for questions about claims.
+type StatusCarrier interface {
+	ExchangeStatus(ctx context.Context, p *Payer, question []byte) ([]byte, error)
+}
+
 // ErrSetup marks an error that trying again will not cure.
 var ErrSetup = errors.New("setup")
 
@@ -60,7 +65,8 @@ type run struct {
 	basis    string
 }
 
-func newTrace() (string, int) {
+// NewTrace makes a trace number no other question has, and a control number.
+func NewTrace() (string, int) {
 	const letters = "ABCDEFGHJKMNPQRSTVWXYZ0123456789"
 	b := make([]byte, 16)
 	rand.Read(b)
@@ -297,7 +303,7 @@ func (r *run) send(ctx context.Context, p *Payer, res *Asked, use map[string]str
 		}
 		next := r.c.Trace
 		if next == nil {
-			next = newTrace
+			next = NewTrace
 		}
 		trace, control := next()
 		sex := ""

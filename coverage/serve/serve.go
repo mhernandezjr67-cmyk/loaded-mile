@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"loadedmile/coverage/check"
+	"loadedmile/coverage/status"
 )
 
 // Store keeps every question, answer and ruling in a private folder.
@@ -99,12 +100,22 @@ func (s *Store) write(name string, v any) error {
 	return errors.Join(err, f.Sync(), f.Close())
 }
 
-// Keep saves the raw question and answer under their trace number.
+// Keep saves the raw question and answer under their trace number. The names end
+// in 270 and 271 for coverage, 276 and 277 for claims.
 func (s *Store) Keep(trace string, question, answer []byte) error {
+	return s.keep(trace, ".270", ".271", question, answer)
+}
+
+// KeepStatus does the same for questions about claims.
+func (s *Store) KeepStatus(trace string, question, answer []byte) error {
+	return s.keep(trace, ".276", ".277", question, answer)
+}
+
+func (s *Store) keep(trace, asked, told string, question, answer []byte) error {
 	base := filepath.Join(s.dir, "files", trace)
-	err := os.WriteFile(base+".270", question, 0o600)
+	err := os.WriteFile(base+asked, question, 0o600)
 	if len(answer) > 0 {
-		err = errors.Join(err, os.WriteFile(base+".271", answer, 0o600))
+		err = errors.Join(err, os.WriteFile(base+told, answer, 0o600))
 	}
 	return err
 }
@@ -158,6 +169,17 @@ func (s *Store) checked(q check.Question, r *check.Result, now time.Time) error 
 	return nil
 }
 
+// asked logs a question about a claim and its answer.
+func (s *Store) asked(q status.Question, r *status.Result, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.write("claims.jsonl", struct {
+		At       string          `json:"at"`
+		Question status.Question `json:"question"`
+		Result   *status.Result  `json:"result"`
+	}{now.UTC().Format(time.RFC3339), q, r})
+}
+
 type failure struct {
 	Code    string        `json:"code"`
 	Message string        `json:"message"`
@@ -165,7 +187,7 @@ type failure struct {
 }
 
 // Handler is the whole service. It has no sign-in, so it answers this computer only.
-func Handler(c *check.Checker, s *Store) http.Handler {
+func Handler(c *check.Checker, claims *status.Asker, s *Store) http.Handler {
 	mux := http.NewServeMux()
 	send := func(w http.ResponseWriter, status int, v any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -232,6 +254,22 @@ func Handler(c *check.Checker, s *Store) http.Handler {
 		if out := look(w, r); out != nil {
 			send(w, 200, out)
 		}
+	})
+	mux.HandleFunc("POST /v1/claim-status", func(w http.ResponseWriter, r *http.Request) {
+		var q status.Question
+		if !read(w, r, &q) {
+			return
+		}
+		out, err := claims.Ask(r.Context(), q)
+		if err != nil {
+			send(w, 400, failure{Code: "bad_question", Message: err.Error()})
+			return
+		}
+		if err := s.asked(q, out, c.Now()); err != nil {
+			send(w, 503, failure{Code: "not_saved", Message: "the answer could not be saved, so it does not count"})
+			return
+		}
+		send(w, 200, out)
 	})
 	mux.HandleFunc("POST /v1/rulings", func(w http.ResponseWriter, r *http.Request) {
 		var x check.Ruling

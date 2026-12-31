@@ -80,18 +80,26 @@ func New(s Settings, sender string, test bool) (*Core, error) {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("the payer's address moved") }}}, nil
 }
 
-const PayloadType = "X12_270_Request_005010X279A1"
-
+// Exchange carries a coverage question.
 func (c *Core) Exchange(ctx context.Context, p *check.Payer, question []byte) ([]byte, error) {
+	return c.carry(ctx, "X12_270_Request_005010X279A1", p.ReceiverID, question)
+}
+
+// ExchangeStatus carries a question about a claim.
+func (c *Core) ExchangeStatus(ctx context.Context, p *check.Payer, question []byte) ([]byte, error) {
+	return c.carry(ctx, "X12_276_Request_005010X212", p.Status.ReceiverID, question)
+}
+
+func (c *Core) carry(ctx context.Context, kind, receiver string, question []byte) ([]byte, error) {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	id := make([]byte, 16)
 	rand.Read(id)
 	id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80
 	for _, f := range [][2]string{
-		{"PayloadType", PayloadType}, {"ProcessingMode", "RealTime"}, {"PayloadID", fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])},
+		{"PayloadType", kind}, {"ProcessingMode", "RealTime"}, {"PayloadID", fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])},
 		{"TimeStamp", time.Now().UTC().Format("2006-01-02T15:04:05Z")}, {"UserName", c.set.Username}, {"Password", c.pass},
-		{"SenderID", c.sender}, {"ReceiverID", p.ReceiverID}, {"CORERuleVersion", "2.2.0"}, {"Payload", string(question)},
+		{"SenderID", c.sender}, {"ReceiverID", receiver}, {"CORERuleVersion", "2.2.0"}, {"Payload", string(question)},
 	} {
 		if err := w.WriteField(f[0], f[1]); err != nil {
 			return nil, err

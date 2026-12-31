@@ -1,8 +1,10 @@
 # Coverage
 
-Finds out who covered a patient on the day of a trip. It writes the X12 270 question, reads the 271 answer, follows one payer's answer to the next payer, and says "nobody" only when every payer really answered.
+Asks payers two things: who covered a patient on the day of a trip, and [what became of a claim](#what-became-of-a-claim).
 
-TAKEN here, in this folder only: claim status (276/277) and prior authorization (278), over the same payer connection.
+For coverage it writes the X12 270 question, reads the 271 answer, follows one payer's answer to the next payer, and says "nobody" only when every payer really answered.
+
+TAKEN here, in this folder only: prior authorization (278), over the same payer connection. Claim status is done.
 
 **Made-up data only.** It has never spoken to a real payer. Read [Not verified](#not-verified) first.
 
@@ -95,6 +97,46 @@ A person settles one problem, such as "he never had Medicare". It counts for tha
 
 Answer: `{"saved": true}`, or `422` with the reason. `GET /healthz` answers `{"ok": true, "test": true}`.
 
+## What became of a claim
+
+`POST /v1/claim-status` asks the payer (276/277), so nobody has to phone about a silent one. It never sends a claim again. When a payer "does not have it", a second copy could be a duplicate, so a person decides.
+
+```json
+{"agency_id": "BAY", "trip_id": "T1", "claim_id": "LM00001", "payer_id": "COM", "payer_claim_number": "", "last_name": "Stockard", "first_name": "Nell", "birth_date": "1950-05-05", "sex": "F", "member_id": "MH5510",
+ "service_date": "2026-10-20", "service_end": "", "charge_cents": 129960, "sent_on": "2026-11-20", "accepted_on": "2026-11-21", "file_by": "2027-04-18"}
+```
+
+`claim_id` is the number exactly as the payer got it. `accepted_on` is the day its front door took the claim (277CA). `payer_claim_number`, `service_end`, `accepted_on` and `file_by` may be empty. `charge_cents` is whole cents.
+
+```json
+{"asked_on": "2026-12-30", "status": "paid", "why": "Meridian Health Plan says it paid $644.60 on 2026-12-12", "next": "find_payment", "look_again_on": "", "slow": false,
+ "payer_claim_number": "ICN1", "paid_cents": 64460, "decided_on": "2026-12-10", "paid_on": "2026-12-12", "check_number": "EFT77", "codes": ["F1:65"], "copies": 1, "notes": [], "traces": ["LM5K64JXWWKTZ70W6V"]}
+```
+
+| `next` | Do this |
+| --- | --- |
+| `wait` | Ask again on `look_again_on` |
+| `find_payment` | Look for `check_number` in the payment files and at the bank |
+| `get_remittance` | Decided without money. The payment file holds the reasons |
+| `person` | Somebody has to act. `why` says on what, and `act_by` is the last day to file when that matters |
+
+| `status` | |
+| --- | --- |
+| `too_early` | Sent less than `wait_days` ago, so it was not asked |
+| `received`, `pending` | The payer has it. `slow` is `true`, and a person is asked, after `slow_days` |
+| `paid`, `denied`, `finished` | Decided. `paid` with `wait` means the money is not out yet |
+| `needs_records`, `needs_patient` | The payer waits for papers, or for the patient |
+| `returned` | Sent back undecided. It does not count as filed |
+| `forwarded` | Passed on to another payer |
+| `not_found` | The payer says it does not have it |
+| `no_answer` | Nothing usable came back. Ask again tomorrow |
+| `cannot_ask`, `unclear` | Call them |
+
+- **"Not found" is checked twice.** A payer may say it and then show the claim it found another way. That counts only when it shows our number, or no number and the same date and amount.
+- **Copies.** When a payer holds several copies, a paid one wins over a denied one. Two paid ones go to a person.
+- **Two statuses at once** give the one that needs something from us. Decided and undecided together go to a person.
+- `paid_cents` is `null` when the payer did not say. The money is real only when the bank has it, so nothing here posts a payment.
+
 ## In: the setup file
 
 `testdata/setup.json` is a whole one.
@@ -103,6 +145,7 @@ Answer: `{"saved": true}`, or `422` with the reason. `GET /healthz` answers `{"o
 | --- | --- |
 | `test` | Marks every question as a test |
 | `sender_id` | Your number at the clearinghouse or payer |
+| `sender_name` | Your company's name, for questions about claims |
 | `agencies` | `agency_id`, `name`, `npi` |
 | `payers` | `payer_id`, `name`, `other_names`, `kind`, `office_ally_payer_id`, and the rows below |
 | `eligibility_payer_id`, `receiver_id` | How the question names the payer, and where it goes |
@@ -112,6 +155,9 @@ Answer: `{"saved": true}`, or `422` with the reason. `GET /healthz` answers `{"o
 | `past_days`, `future_days` | How far the payer answers |
 | `service_types` | What to ask about. `30` is the whole plan, `45` hospice |
 | `contract_numbers` | A Medicare Advantage plan's, such as `H1234` |
+| `claim_status` | How the payer takes questions about claims. Left out: it cannot be asked |
+| `status_payer_id`, `receiver_id` | How that question names the payer, and where it goes |
+| `wait_days`, `again_days`, `slow_days`, `past_days` | When to ask first, when to ask again, when a claim has waited too long (0 for never), how far back the payer answers |
 | `separators` | `element`, `component`, `segment`, `repeat`, when a payer wants its own |
 | `connector` | `url`, `username`, `password_env` (the *name* of the variable), `timeout_seconds`, `allow_live`. Without `allow_live` only this computer can be reached |
 
@@ -133,6 +179,7 @@ Answer: `{"saved": true}`, or `422` with the reason. `GET /healthz` answers `{"o
 - **No real payer or clearinghouse.** The message form follows the CAQH CORE rule, from general knowledge of it. Office Ally's own requirements were not read.
 - **X12's guide for the 270 and 271 is sold and was not read.** The reader follows Medicare's published guide and sample answer. The open-source checker used for `claims` has no map for these files.
 - **Texas Medicaid's guide was not read here.** Its separators, dates and managed care plans follow notes left by the chat that built `gateway`, which read it. How it shows QMB, and that ambulance claims go to the plan, must be checked with TMHP.
+- **The 276 and 277** follow Medicare's and CGS's public guides, X12's public code list and its answers to questions. X12's own guide was not read. Some payers want other facts first.
 - Medicare's rules here (number required, no sex or middle name, dates, bill options) come from its [270/271 guide, version 14.0](https://www.cms.gov/files/document/hets2025-4-hets-270-271-companion-guide-v14-0.pdf), November 2025.
 
 ## Not done

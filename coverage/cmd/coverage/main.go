@@ -27,6 +27,7 @@ import (
 	"loadedmile/coverage/link"
 	"loadedmile/coverage/pretend"
 	"loadedmile/coverage/serve"
+	"loadedmile/coverage/status"
 )
 
 func main() {
@@ -55,7 +56,7 @@ func main() {
 			if pass == "" {
 				err = errors.New("COVERAGE_PRETEND_PASSWORD is empty")
 			} else {
-				err = listen(*addr, &pretend.House{User: "pretend", Password: pass, Policies: pretend.People(), Medicare: "CMS"})
+				err = listen(*addr, &pretend.House{User: "pretend", Password: pass, Policies: pretend.People(), Claims: pretend.Claims(), Medicare: "CMS"})
 			}
 		}
 	}
@@ -140,7 +141,7 @@ func managed(addr string) error {
 	if err != nil {
 		return err
 	}
-	go http.Serve(l, &pretend.House{User: "pretend", Password: pass, Policies: pretend.People(), Medicare: "CMS"})
+	go http.Serve(l, &pretend.House{User: "pretend", Password: pass, Policies: pretend.People(), Claims: pretend.Claims(), Medicare: "CMS"})
 	os.Setenv("COVERAGE_PRETEND_PASSWORD", pass)
 	k, err := link.New(link.Settings{URL: "http://" + l.Addr().String() + "/", Username: "pretend", PasswordEnv: "COVERAGE_PRETEND_PASSWORD"}, c.SenderID, true)
 	if err != nil {
@@ -151,7 +152,7 @@ func managed(addr string) error {
 		return err
 	}
 	who := &check.Checker{Config: c, Carrier: k, Now: time.Now, Keep: s.Keep, Rulings: s.Rulings}
-	return listen(addr, serve.Handler(who, s))
+	return listen(addr, serve.Handler(who, claims(who, s), s))
 }
 
 func service(setup, data, addr string) error {
@@ -167,7 +168,12 @@ func service(setup, data, addr string) error {
 		return err
 	}
 	c.Keep, c.Rulings = s.Keep, s.Rulings
-	return listen(addr, serve.Handler(c, s))
+	return listen(addr, serve.Handler(c, claims(c, s), s))
+}
+
+// claims asks about claims over the same connection.
+func claims(c *check.Checker, s *serve.Store) *status.Asker {
+	return &status.Asker{Config: c.Config, Carrier: c.Carrier.(*link.Core), Now: c.Now, Keep: s.KeepStatus}
 }
 
 func listen(addr string, h http.Handler) error {

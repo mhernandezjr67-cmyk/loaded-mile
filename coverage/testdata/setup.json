@@ -1,6 +1,7 @@
 {
  "test": true,
  "sender_id": "PRETENDBILL",
+ "sender_name": "Pretend Billing",
  "agencies": [
   {
    "agency_id": "BAY",
@@ -56,6 +57,14 @@
     "component": "|",
     "segment": "~",
     "repeat": "^"
+   },
+   "claim_status": {
+    "status_payer_id": "CMS",
+    "receiver_id": "CMS",
+    "wait_days": 14,
+    "again_days": 7,
+    "slow_days": 60,
+    "past_days": 700
    }
   },
   {
@@ -90,6 +99,14 @@
     "component": ":",
     "segment": "~",
     "repeat": "|"
+   },
+   "claim_status": {
+    "status_payer_id": "MCD01",
+    "receiver_id": "PRETENDMCD",
+    "wait_days": 14,
+    "again_days": 7,
+    "slow_days": 60,
+    "past_days": 700
    }
   },
   {
@@ -148,7 +165,15 @@
    ],
    "past_days": 700,
    "future_days": 30,
-   "send_sex": true
+   "send_sex": true,
+   "claim_status": {
+    "status_payer_id": "COM01",
+    "receiver_id": "PRETENDHUB",
+    "wait_days": 14,
+    "again_days": 7,
+    "slow_days": 60,
+    "past_days": 700
+   }
   },
   {
    "payer_id": "STAR",

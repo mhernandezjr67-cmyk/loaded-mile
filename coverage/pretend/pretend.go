@@ -27,6 +27,7 @@ type Policy struct {
 type House struct {
 	User, Password string
 	Policies       []Policy
+	Claims         []Claim
 	Medicare       string // this payer needs a number and never searches by name
 
 	mu    sync.Mutex
@@ -51,7 +52,12 @@ func (h *House) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Asked = append(h.Asked, q)
 	n, fault := len(h.Asked), h.Fault
 	h.mu.Unlock()
-	raw, payer := h.answer(q)
+	var raw, payer string
+	if strings.HasPrefix(f("PayloadType"), "X12_276") {
+		raw, payer = h.status(q)
+	} else {
+		raw, payer = h.answer(q)
+	}
 	if fault != nil {
 		done, change := fault(n, w, payer)
 		if done {
@@ -63,7 +69,7 @@ func (h *House) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	m := multipart.NewWriter(w)
 	w.Header().Set("Content-Type", m.FormDataContentType())
-	for _, x := range [][2]string{{"PayloadType", "X12_271_Response_005010X279A1"}, {"ProcessingMode", "RealTime"}, {"PayloadID", f("PayloadID")}, {"TimeStamp", time.Now().UTC().Format("2006-01-02T15:04:05Z")},
+	for _, x := range [][2]string{{"PayloadType", map[bool]string{true: "X12_277_Response_005010X212", false: "X12_271_Response_005010X279A1"}[strings.HasPrefix(f("PayloadType"), "X12_276")]}, {"ProcessingMode", "RealTime"}, {"PayloadID", f("PayloadID")}, {"TimeStamp", time.Now().UTC().Format("2006-01-02T15:04:05Z")},
 		{"SenderID", f("ReceiverID")}, {"ReceiverID", f("SenderID")}, {"CORERuleVersion", "2.2.0"}, {"ErrorCode", "Success"}, {"ErrorMessage", ""}, {"Payload", raw}} {
 		m.WriteField(x[0], x[1])
 	}
@@ -71,23 +77,7 @@ func (h *House) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *House) answer(q string) (string, string) {
-	e, term := q[3:4], q[105:106]
-	repeat := q[82:83]
-	get := map[string][]string{}
-	for _, s := range strings.Split(q, term) {
-		p := strings.Split(s, e)
-		k := p[0]
-		if k == "NM1" || k == "DTP" {
-			k += p[1]
-		}
-		get[k] = p
-	}
-	at := func(k string, i int) string {
-		if i < len(get[k]) {
-			return strings.TrimSpace(get[k][i])
-		}
-		return ""
-	}
+	at := parts(q)
 	payer, trace := at("NM1PR", 9), at("TRN", 2)
 	last, first, number, birth := at("NM1IL", 3), at("NM1IL", 4), at("NM1IL", 9), at("DMG", 2)
 	var body []string
@@ -154,10 +144,35 @@ func (h *House) answer(q string) (string, string) {
 		}
 		add(hit.Lines...)
 	}
-	out := []string{fmt.Sprintf("ISA*00*          *00*          *ZZ*%-15s*ZZ*%-15s*261230*0900*^*00501*%s*0*T*:", "PRETEND", at("ISA", 6), at("ISA", 13)), "GS*HB*PRETEND*" + at("ISA", 6) + "*20261230*0900*1*X*005010X279A1"}
+	return seal(q, "HB", "005010X279A1", body), payer
+}
+
+// parts reads a question into its segments. NM1, DTP and REF are named with their first element.
+func parts(q string) func(k string, i int) string {
+	get := map[string][]string{}
+	for _, s := range strings.Split(q, q[105:106]) {
+		p := strings.Split(s, q[3:4])
+		k := p[0]
+		if k == "NM1" || k == "DTP" || k == "REF" {
+			k += p[1]
+		}
+		get[k] = p
+	}
+	return func(k string, i int) string {
+		if i < len(get[k]) {
+			return strings.TrimSpace(get[k][i])
+		}
+		return ""
+	}
+}
+
+// seal puts the envelope around an answer, in the separators the question used.
+func seal(q, group, version string, body []string) string {
+	at := parts(q)
+	out := []string{fmt.Sprintf("ISA*00*          *00*          *ZZ*%-15s*ZZ*%-15s*261230*0900*^*00501*%s*0*T*:", "PRETEND", at("ISA", 6), at("ISA", 13)), "GS*" + group + "*PRETEND*" + at("ISA", 6) + "*20261230*0900*1*X*" + version}
 	out = append(append(out, body...), fmt.Sprintf("SE*%d*0001", len(body)+1), "GE*1*1", "IEA*1*"+at("ISA", 13))
 	for i, s := range out {
-		out[i] = strings.NewReplacer("*", e, "^", repeat).Replace(s)
+		out[i] = strings.NewReplacer("*", q[3:4], "^", q[82:83], ":", q[104:105]).Replace(s)
 	}
-	return strings.Join(out, term) + term, payer
+	return strings.Join(out, q[105:106]) + q[105:106]
 }

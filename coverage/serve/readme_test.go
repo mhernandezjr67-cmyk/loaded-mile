@@ -9,6 +9,7 @@ import (
 
 	"loadedmile/coverage/check"
 	"loadedmile/coverage/link"
+	"loadedmile/coverage/status"
 )
 
 // Every field and every problem code must be in the README.
@@ -36,8 +37,17 @@ func TestReadme(t *testing.T) {
 			walk(x.Field(i).Type)
 		}
 	}
-	for _, v := range []any{check.Config{}, check.Question{}, check.Result{}, check.Ruling{}, link.Settings{}} {
+	for _, v := range []any{check.Config{}, check.Question{}, check.Result{}, check.Ruling{}, link.Settings{}, status.Question{}, status.Result{}} {
 		walk(reflect.TypeOf(v))
+	}
+	st, err := os.ReadFile("../status/status.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`(?:set|person)\("([a-z_]+)"`).FindAllStringSubmatch(string(st), -1) {
+		if !strings.Contains(doc, "`"+m[1]+"`") {
+			t.Errorf("status %s is not in the README", m[1])
+		}
 	}
 	src, err := os.ReadFile("../check/check.go")
 	if err != nil {

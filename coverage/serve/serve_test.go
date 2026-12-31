@@ -22,6 +22,7 @@ import (
 	"loadedmile/coverage/link"
 	"loadedmile/coverage/pretend"
 	"loadedmile/coverage/serve"
+	"loadedmile/coverage/status"
 )
 
 type rig struct {
@@ -62,7 +63,7 @@ func (r *rig) open() {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.s, r.c.Keep, r.c.Rulings, r.h = s, s.Keep, s.Rulings, serve.Handler(r.c, s)
+	r.s, r.c.Keep, r.c.Rulings, r.h = s, s.Keep, s.Rulings, serve.Handler(r.c, &status.Asker{Config: r.c.Config, Carrier: r.c.Carrier.(*link.Core), Now: r.c.Now, Keep: s.KeepStatus}, s)
 }
 
 func (r *rig) post(path string, v any) (int, map[string]any) {
