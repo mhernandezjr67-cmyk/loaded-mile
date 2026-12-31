@@ -1,0 +1,3 @@
+# Drugs (being built now)
+
+TAKEN by the chat that built `dispatch`, `gateway`, `packets`, `reports` and `collections`: the log of controlled drugs (such as fentanyl, ketamine and midazolam) that the DEA's rule for ambulance agencies of February 5, 2026 asks for. Every vial from the supplier to the safe, the ambulance and the patient or the waste; counts at each change of shift; every dose held against the crew's chart; what is missing and who had it; the inventory every two years; and the page an inspector asks for. Everything stays in `drugs/`. It only reads `charting`. Made-up data only. The full README replaces this note when the work lands.
