@@ -31,6 +31,7 @@ const (
 	urlEdits = "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r1947otn.pdf"
 	urlRSNAT = "https://www.cms.gov/files/document/mln6805343-repetitive-scheduled-non-emergent-ambulance-transport-prior-authorization-model.pdf"
 	urlTMHP  = "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf"
+	urlTMHP6 = "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf"
 	urlOA    = "https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf"
 )
 
@@ -60,6 +61,7 @@ var sources = map[string]Source{
 	"rsnat":                {Title: "CMS MLN6805343, Repetitive Scheduled Non-Emergent Ambulance Transport Prior Authorization Model, January 2026", Section: "all", URL: urlRSNAT},
 	"tx-authorization":     {Title: "1 Tex. Admin. Code 354.1115", Section: "(3)", URL: "https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115"},
 	"tx-handbook":          {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2 to 2.4", URL: urlTMHP},
+	"tx-duplicate":         {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.4.2.8.1 (28 lines) and the duplicate claim edit", URL: urlTMHP6},
 	"tx-no-transport":      {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2.6.10 and 2.4.13", URL: urlTMHP},
 	"tx-nearest":           {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2.1", URL: urlTMHP},
 	"tx-dual":              {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.4.3", URL: urlTMHP},

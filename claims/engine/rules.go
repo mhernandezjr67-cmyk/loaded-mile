@@ -789,6 +789,15 @@ func (x *run) duplicates() {
 	if len(x.mods) > 0 && x.mods[0] == "QL" {
 		route = "QL"
 	}
+	if x.texas() {
+		for _, h := range x.b.History { // on the claim of another trip of that day
+			if h.Status != "rejected" && h.ClaimID != x.r.ClaimID && h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID && MemberKey(h.MemberID) == MemberKey(x.payer.MemberID) {
+				x.hold(rule, "This trip was already sent on claim "+h.ClaimID+", which holds the trips of that day, and is marked "+h.Status+".", "duplicates")
+				return
+			}
+		}
+		x.r.texasDay = strings.Join([]string{x.t.AgencyID, MemberKey(x.payer.MemberID), string(x.t.DateOfService)}, "|")
+	}
 	for _, h := range x.b.History {
 		if h.Status == "rejected" {
 			continue // it never entered the payer's system
@@ -801,6 +810,9 @@ func (x *run) duplicates() {
 			continue
 		}
 		if x.texas() {
+			if h.AgencyID != x.t.AgencyID {
+				continue // another agency bills its own trips
+			}
 			x.hold(rule, "Trip "+h.TripID+" carried the same patient that day and was already billed. Texas Medicaid wants every trip of one day on one claim.", "tx-one-claim")
 			return
 		}
@@ -822,19 +834,20 @@ func twoTrips(other string, a *Answer) string {
 
 // holdTwins catches two trips in the same batch that look like one.
 func holdTwins(b *Batch, rep *Report) {
+	if b.JoinTexasDays {
+		joinDays(b, rep)
+	}
 	first := map[string][]int{}
 	// Either trip's record may carry the answer.
-	apart := func(i, j int) bool {
-		for _, p := range [][2]int{{i, j}, {j, i}} {
-			if a := b.Trips[p[0]].answered(SeparateTrips, b.Trips[p[1]].TripID, b.AsOf); a != nil {
-				for _, k := range p {
-					other := rep.Results[i+j-k].TripID
-					rep.Results[k].Notes = append(rep.Results[k].Notes, Note{"duplicate", twoTrips(other, a), Src("duplicates")})
-				}
-				return true
+	separate := func(i, j int) bool {
+		a := apart(b, rep, i, j)
+		if a != nil {
+			for _, k := range []int{i, j} {
+				other := rep.Results[i+j-k].TripID
+				rep.Results[k].Notes = append(rep.Results[k].Notes, Note{"duplicate", twoTrips(other, a), Src("duplicates")})
 			}
 		}
-		return false
+		return a != nil
 	}
 	mark := func(i, j int) {
 		r := &rep.Results[i]
@@ -846,13 +859,7 @@ func holdTwins(b *Batch, rep *Report) {
 		if src == "tx-one-claim" {
 			ask = nil
 		}
-		r.Status, r.Claim = Held, nil
-		r.Holds = append(r.Holds, Hold{"duplicate", why, Src(src), ask})
-		for k := range r.Checks {
-			if r.Checks[k].Rule == "duplicate" {
-				r.Checks[k] = Check{"duplicate", "held", why}
-			}
-		}
+		r.holdOn("duplicate", why, ask, src)
 	}
 	for i := range rep.Results {
 		c := rep.Results[i].Claim
@@ -861,10 +868,13 @@ func holdTwins(b *Batch, rep *Report) {
 		}
 		k := strings.Join([]string{c.Payer.MemberID, string(c.DateOfService), c.Lines[0].HCPCS, c.Lines[0].Modifiers[0]}, "|")
 		if c.Payer.Kind == TexasMedicaid {
-			k = c.Payer.MemberID + "|" + string(c.DateOfService)
+			if b.JoinTexasDays {
+				continue // already on one claim
+			}
+			k = rep.Results[i].texasDay
 		}
 		for _, j := range first[k] {
-			if c.Payer.Kind != TexasMedicaid && apart(i, j) {
+			if c.Payer.Kind != TexasMedicaid && separate(i, j) {
 				continue
 			}
 			mark(i, j)
@@ -1005,9 +1015,9 @@ func (x *run) claim() *Claim {
 		}
 		return v
 	}
-	c.Lines = []ClaimLine{{x.code, x.mods, 1000, price(x.code)}}
+	c.Lines = []ClaimLine{{HCPCS: x.code, Modifiers: x.mods, Units: 1000, ChargeCents: price(x.code)}}
 	if !x.neverLoaded() && x.miles > 0 {
-		c.Lines = append(c.Lines, ClaimLine{"A0425", x.mods, x.miles, (price("A0425")*int64(x.miles) + 500) / 1000})
+		c.Lines = append(c.Lines, ClaimLine{HCPCS: "A0425", Modifiers: x.mods, Units: x.miles, ChargeCents: (price("A0425")*int64(x.miles) + 500) / 1000})
 	}
 	for _, l := range c.Lines {
 		c.TotalCents += l.ChargeCents

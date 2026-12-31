@@ -421,3 +421,65 @@ func TestReplacementsAndNotes(t *testing.T) {
 		}
 	}
 }
+
+// day is a morning ride and the ride home on one Texas Medicaid claim.
+func day(t *testing.T) *engine.Claim {
+	t.Helper()
+	b := sample.Batch()
+	yes, no := true, false
+	for _, out := range b.Trips {
+		if out.TripID != "2005" {
+			continue
+		}
+		out.Origin.Kind, out.Destination.Kind, out.ServiceLacked, out.PickupTime = "hospital", "hospital", "mri", "08:00"
+		out.Call = engine.Call{EmergencyLine: &no, Scheduled: &yes, Repetitive: &no}
+		out.Authorizations = []engine.Authorization{{Kind: "texas_medicaid", Number: "PAN1", Decision: "approved", ValidFrom: "2026-01-01", ValidTo: "2027-12-31", RequestedBy: "facility"}}
+		back := out
+		back.TripID, back.PickupTime, back.PatientsOnBoard = "2005R", "11:00", 1
+		back.Origin, back.Destination = out.Destination, out.Origin
+		back.Destination.Kind, back.TransportReason, back.ServiceLacked = "skilled_nursing", "nearest_facility", ""
+		back.Authorizations = []engine.Authorization{out.Authorizations[0]}
+		back.Authorizations[0].Number = "PAN2"
+		back.Diagnoses = append([]string{"Z99.89"}, out.Diagnoses...)
+		b.Trips, b.JoinTexasDays = []engine.Trip{back, out}, true
+		r := b.Check().Results
+		if r[1].Claim == nil || len(r[1].Claim.Trips) != 2 {
+			t.Fatalf("%+v %+v", r[0].Holds, r[1].Holds)
+		}
+		return r[1].Claim
+	}
+	t.Fatal("no trip 2005")
+	return nil
+}
+
+func TestSeveralTripsOnOneClaim(t *testing.T) {
+	c := day(t)
+	body := write(t, c)
+	contains(t, body, "REF*G1*PAN1", "NTE*ADD*FIRST HOSPITAL LACKED MRI", "LX*4", "REF*G1*PAN2", "REF*6R*"+c.ClaimID+"-3")
+	lines := strings.Split(body[strings.Index(body, "LX*1~"):], "LX*")[1:]
+	if len(lines) != 4 {
+		t.Fatalf("%d lines", len(lines))
+	}
+	for i, l := range lines {
+		second := i >= 2
+		if strings.Contains(l, "CR1*") != second || strings.Contains(l, "NM1*PW*2~") != second || strings.Contains(l, "NM1*45*2*") != second || strings.Contains(l, "REF*G1*PAN2~") != second {
+			t.Errorf("line %d: %s", i+1, l)
+		}
+	}
+	if !strings.Contains(lines[0], "**1~") && !strings.Contains(lines[0], "***1") || !strings.Contains(lines[2], ":HN*") {
+		t.Errorf("%s\n%s", lines[0], lines[2])
+	}
+	f, err := x12.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bad := x12.CheckSet(f, f.Transactions()[0]); len(bad) > 0 {
+		t.Errorf("%+v", bad)
+	}
+	broken := *c
+	broken.Lines = append([]engine.ClaimLine(nil), c.Lines...)
+	broken.Lines[1].TripID = "nobody"
+	if _, err := x12.Write(envelope(), []*engine.Claim{&broken}); err == nil {
+		t.Error("a line of no trip was written")
+	}
+}

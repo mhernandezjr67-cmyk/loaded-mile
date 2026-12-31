@@ -3,6 +3,7 @@ package flow
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -74,7 +75,7 @@ func (r *Runner) check(b *engine.Batch, except string) *engine.Report {
 		}
 		// The trip's own claims always count. Its member number may have changed since.
 		matters = func(rec *Record, c *engine.Claim) bool {
-			return members[engine.MemberKey(c.Payer.MemberID)] || (rec.AgencyID == t.AgencyID && rec.TripID == t.TripID)
+			return members[engine.MemberKey(c.Payer.MemberID)] || (rec.AgencyID == t.AgencyID && slices.Contains(c.TripIDs(), t.TripID))
 		}
 	}
 	c := *b
@@ -146,6 +147,9 @@ func (r *Runner) record(c *engine.Claim) *Record {
 	rec := r.Store.Claims[c.ClaimID]
 	if rec == nil {
 		rec = &Record{ClaimID: c.ClaimID, AgencyID: c.AgencyID, TripID: c.TripID}
+		if len(c.Trips) > 0 {
+			rec.TripIDs = c.TripIDs()
+		}
 		r.Store.Claims[c.ClaimID] = rec
 	}
 	return rec
@@ -462,6 +466,7 @@ type Summary struct {
 type Waiting struct {
 	AgencyID string          `json:"agency_id"`
 	TripID   string          `json:"trip_id"`
+	TripIDs  []string        `json:"trip_ids,omitempty"`
 	ClaimID  string          `json:"claim_id"`
 	Reason   string          `json:"reason"`
 	Sources  []engine.Source `json:"sources"`
@@ -479,12 +484,12 @@ func (r *Runner) Summary() *Summary {
 		c := r.Store.Claims[id]
 		s.Counts[c.Status]++
 		if c.Status == NeedsPerson {
-			s.NeedsPerson = append(s.NeedsPerson, Waiting{c.AgencyID, c.TripID, id, c.Reason, c.Sources})
+			s.NeedsPerson = append(s.NeedsPerson, Waiting{c.AgencyID, c.TripID, c.TripIDs, id, c.Reason, c.Sources})
 		}
 		if c.Status == Sent || c.Status == Received || c.Status == ClearingTook {
 			if at, err := time.Parse(time.RFC3339, c.last().SentAt); err == nil && r.now().Sub(at) > OverdueAfter {
 				why := map[string]string{Sent: "No reply at all since it was sent.", Received: "The format passed, but the clearinghouse has not said whether it took the claim.", ClearingTook: "The clearinghouse passed it on. The payer has not answered, and some payers never do."}[c.Status]
-				s.NoAnswerYet = append(s.NoAnswerYet, Waiting{c.AgencyID, c.TripID, id, why, engine.Src("office-ally")})
+				s.NoAnswerYet = append(s.NoAnswerYet, Waiting{c.AgencyID, c.TripID, c.TripIDs, id, why, engine.Src("office-ally")})
 			}
 		}
 	}

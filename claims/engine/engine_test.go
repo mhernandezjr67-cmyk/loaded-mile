@@ -601,7 +601,7 @@ func secondary() Trip {
 	t.Mileage.Charted = q("10")
 	size := 50
 	t.Payers = append([]Payer{{Kind: Commercial, Name: "Job Plan", OfficeAllyID: "TESTJOB", MemberID: "0JOB1", Active: T(), GroupPlan: &GroupPlan{T(), &size, F()},
-		Adjudication: &Adjudication{"2026-12-10", []AdjudicatedLine{{"A0429", 60000, []Adjustment{{"CO", "45", 40000}, {"PR", "2", 15000}}}, {"A0425", 12000, []Adjustment{{"CO", "45", 10000}}}}}}}, t.Payers...)
+		Adjudication: &Adjudication{Date: "2026-12-10", Lines: []AdjudicatedLine{{"A0429", 60000, []Adjustment{{"CO", "45", 40000}, {"PR", "2", 15000}}}, {"A0425", 12000, []Adjustment{{"CO", "45", 10000}}}}}}}, t.Payers...)
 	return t
 }
 
@@ -638,7 +638,7 @@ func TestSecondPayer(t *testing.T) {
 	// Texas Medicaid after Medicare: 95 days from Medicare's answer, not from the trip.
 	trip := emergency()
 	trip.DateOfService, trip.Signature.SignedDate, trip.Mileage.Charted = "2026-06-01", "2026-06-01", q("10")
-	trip.Payers[0].Adjudication = &Adjudication{"2026-12-10", []AdjudicatedLine{{"A0429", 115000, nil}, {"A0425", 22000, nil}}}
+	trip.Payers[0].Adjudication = &Adjudication{Date: "2026-12-10", Lines: []AdjudicatedLine{{"A0429", 115000, nil}, {"A0425", 22000, nil}}}
 	trip.Payers = append(trip.Payers, Payer{Kind: TexasMedicaid, Name: "Texas Medicaid", OfficeAllyID: "TESTTXM", MemberID: "012345678", Active: T()})
 	if r := check(t, trip); r.Status != Ready || r.FilingDeadline != "2027-03-15" {
 		t.Errorf("%s %s", r.FilingDeadline, holds(r))

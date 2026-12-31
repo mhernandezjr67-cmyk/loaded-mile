@@ -3,6 +3,7 @@ package flow
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -270,7 +271,7 @@ func (r *Runner) ReleaseFile(b *engine.Batch, name string) (*FileResult, error) 
 		}
 		if why != "" {
 			rec.stop(why, "office-ally")
-			res.Kept = append(res.Kept, Waiting{rec.AgencyID, rec.TripID, id, rec.Reason, rec.Sources})
+			res.Kept = append(res.Kept, Waiting{rec.AgencyID, rec.TripID, rec.TripIDs, id, rec.Reason, rec.Sources})
 			r.Store.note(r.now(), id, "stopped for a person: "+why)
 			continue
 		}
@@ -291,16 +292,34 @@ func (r *Runner) fresh(b *engine.Batch, rec *Record) *engine.Result {
 		c.Refile = map[string]engine.Date{rec.TripID: last.Claim.FilingDeadline}
 	}
 	c.Trips = nil
+	ids := last.Claim.TripIDs()
 	for _, t := range b.Trips {
-		if t.AgencyID == rec.AgencyID && t.TripID == rec.TripID {
+		if t.AgencyID == rec.AgencyID && slices.Contains(ids, t.TripID) {
 			c.Trips = append(c.Trips, t)
 		}
 	}
-	if len(c.Trips) != 1 {
+	if len(c.Trips) != len(ids) {
 		return nil
 	}
+	c.JoinTexasDays = len(ids) > 1
 	c.History = slices.DeleteFunc(slices.Clone(b.History), func(h engine.PriorClaim) bool { return h.ClaimID == rec.ClaimID })
-	res := &r.check(&c, rec.ClaimID).Results[0]
+	all := r.check(&c, rec.ClaimID).Results
+	res := &all[0]
+	for i := range all { // the one that carries the claim, or else the one that stops it
+		if all[i].Claim != nil {
+			res = &all[i]
+			break
+		}
+		if all[i].Status == engine.Held && res.Status != engine.Held {
+			res = &all[i]
+		}
+	}
+	if res.Claim != nil && !slices.Equal(res.Claim.TripIDs(), ids) {
+		stopped := *res
+		stopped.Claim, stopped.Status = nil, engine.Held
+		stopped.Holds = append(stopped.Holds, engine.Hold{Rule: "duplicate", Reason: "The trips on this claim were " + strings.Join(ids, " and ") + ", and today's records would put different ones on it.", Sources: engine.Src("tx-one-claim")})
+		return &stopped
+	}
 	if res.Claim != nil && res.Claim.ClaimID == rec.ClaimID { // a refused replacement is still a replacement
 		res.Claim.Frequency, res.Claim.OriginalNumber = last.Claim.Frequency, last.Claim.OriginalNumber
 	}
@@ -319,7 +338,13 @@ func where(es []x12.FieldError) string {
 	return strings.TrimSpace(s)
 }
 
+// onTrip is the front of a field that belongs to one of several trips on a claim.
+var onTrip = regexp.MustCompile(`^trips\[\d+\]\.`)
+
 func within(field string, allowed []string) bool {
+	if onTrip.MatchString(field) { // the same facts, said for that trip
+		field = strings.Replace(onTrip.ReplaceAllString(field, ""), "diagnosis_pointers", "diagnoses", 1)
+	}
 	for _, a := range allowed {
 		if field == a || strings.HasPrefix(field, a+".") || strings.HasPrefix(field, a+"[") {
 			return true

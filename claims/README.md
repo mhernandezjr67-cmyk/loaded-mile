@@ -179,6 +179,8 @@ A trip that passes looks like this:
 }
 ```
 
+A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid patient took on one day with one agency then goes on one claim, as its handbook asks. **Turn it on only when whatever reads the claims expects several trips on one**: see `trips` under [Claim](#claim). Without it those trips are held, as before.
+
 ### Agency
 
 | Field | Type | Meaning |
@@ -289,7 +291,7 @@ A trip that passes looks like this:
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
 | `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once as `false`, and calls without a transport stop going to a person. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
-| `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`) |
+| `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`). `line_dates` gives a date for each line when they were answered on different days |
 
 ### Answers
 
@@ -394,6 +396,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 | `notes` | list | `rule`, `text`, `sources`. They do not stop the claim |
 | `sources` | list | `id`, `title`, `section`, `url`. An ID such as `U02` means no official source was found |
 | `claim` | object | Only when ready |
+| `billed_with_trip_id` | text | On a ready trip without a `claim` of its own: it is on the claim of this other trip of the same day, and `claim_id` is that claim's |
 
 A held trip, shortened:
 
@@ -458,6 +461,7 @@ Everything the 837P carries, so it can be compared and sent again.
 | `payer`, `other_payers` |  | Each has `position` (`P`, `S`, `T`), `insurance_type_code` when Medicare is second, and `subscriber` |
 | `lines` | list | `hcpcs`, `modifiers`, `units`, `charge_cents` |
 | `total_cents` | whole number |  |
+| `trips` | list | Only when the claim holds several trips, first ride first: `trip_id`, `ambulance`, `authorization`, `claim_note` and `diagnosis_pointers` (places in `diagnoses`, from 1). Each of the `lines` then has a `trip_id`. The claim's own `trip_id` and `ambulance` are the first trip's |
 | `diagnoses`, `authorization`, `pcs_note`, `accident` |  |  |
 | `claim_note` | text | The one free note a claim carries. Never set together with `pcs_note` |
 | `frequency_code`, `original_payer_claim_number` | text | `7` and the payer's number on a replacement. Left out on an original |
@@ -515,6 +519,7 @@ A send result, plus `not_sent`: a list of `corrected_claim_id`, `claim_id` and `
 | `next_control` | whole number | The next file number |
 | `claims` | map | By `claim_id`: `status`, `reason`, `sources` and `attempts` |
 | `status` | text | `sending`, `sent`, `received`, `at_payer`, `accepted`, `rejected` or `needs_person` |
+| `trip_ids` | list | On a claim that holds several trips. `trip_id` is the first |
 | `attempts` | list | `file_name`, `set_control`, `batch_ref`, `sent_at`, `why`, `changes` (`field`, `before`, `after`), `corrected_claim_id` and `approved_by` when it corrects a claim the payer had decided, `answers` (`reply_file`, `kind`, `from`, `status`, `codes`, `errors`, `message`) and the `claim` as sent |
 | `files` | map | By file name: `control_number`, `office_ally_file_id`, `claim_ids` |
 | `replies` | map | Reply files already read |
@@ -607,7 +612,7 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 | `pcs` | Who signed the physician certification, when, and what to do when nobody would. Medicare Advantage plans that want one are held to the same 60 days for repeating trips, unless the contract gives another number. |
 | `signature` | Patient, representative, or the crew's statement with all of its proof. |
 | `authorization` | Medicare's repeating trips, Texas Medicaid's non-emergency trips, and the plan's own terms. |
-| `duplicate` | Stops a claim already sent, and two trips that look like one. |
+| `duplicate` | Stops a claim already sent, and two trips that look like one. With `join_texas_days`, puts a Texas Medicaid day on one claim: the trips wait for each other until 14 days before the filing deadline, and go to a person if they disagree on the patient, policy or signature. |
 | `filing_deadline` | Medicare one calendar year, Texas Medicaid 95 days, Texas plans 95 days, or the plan's contract. |
 | `claim_data` | Everything else the 837P needs, including an earlier payer's payment that must add up. |
 
@@ -676,7 +681,7 @@ These could not be confirmed from an official page. The engine takes the careful
 
 ## Still open
 
-- **Two Texas Medicaid trips on one day** go to a person, because Texas Medicaid wants one claim for the whole day and this engine makes one claim for each trip. It needs a claim that can hold several trips, which also changes how `app`, `payments` and `core` count claims. This is the open half of item 13 in `world/BUGS.md`.
+- **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent goes to a person. A correction of miles or level on such a claim is still done by hand.
 - **A death before loading, Texas Medicaid.** The handbook covers it and asks for the time of death and the miles to the pickup point. The record has neither, so it goes to a person.
 - **A shared ride, Texas Medicaid.** The names and numbers of the other patients on board still have to be added by hand.
 - **The questions screen stands by itself.** `app` does not show it or use its answers yet, and the sign-in part does not list its addresses. `desk.Routes()` lists them, and `(*desk.Answers).Apply` puts the answers on a batch.
@@ -733,6 +738,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
 | `tx-handbook` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2 to 2.4 |
 | `tx-nearest` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.1 |
+| `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
 | `tx-no-transport` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.10 and 2.4.13 |
 | `tx-one-claim` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.4.2 (reminder) |
 

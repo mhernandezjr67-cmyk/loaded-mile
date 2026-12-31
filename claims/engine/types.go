@@ -9,6 +9,11 @@ type Batch struct {
 	Trips    []Trip       `json:"trips"`
 	History  []PriorClaim `json:"history,omitempty"`
 
+	// JoinTexasDays puts every trip a Texas Medicaid patient took on one day on one
+	// claim, as the handbook asks. Whoever reads the claims must then expect more
+	// than one trip on a claim. Without it such trips are held.
+	JoinTexasDays bool `json:"join_texas_days,omitempty"`
+
 	// Refile gives a trip a different last day to file, by trip_id. A payer that
 	// denied a claim sets its own day for the corrected one.
 	Refile map[string]Date `json:"-"`
@@ -332,6 +337,7 @@ func (c *Contract) sourced() *Contract {
 type Adjudication struct {
 	Date  Date              `json:"date"`
 	Lines []AdjudicatedLine `json:"lines"`
+	Dates []Date            `json:"line_dates,omitempty"` // when the lines were answered on different days: one for each line
 }
 
 type AdjudicatedLine struct {
@@ -399,6 +405,9 @@ type Result struct {
 	Holds          []Hold  `json:"holds"`
 	Notes          []Note  `json:"notes"`
 	Claim          *Claim  `json:"claim,omitempty"`
+	BilledWith     string  `json:"billed_with_trip_id,omitempty"` // ready, and on the claim of this other trip
+
+	texasDay string // agency, member and day of a Texas Medicaid trip
 }
 
 type Check struct {
@@ -479,6 +488,16 @@ type Claim struct {
 	ReleaseCode    string       `json:"release_code"`
 	Accident       *Accident    `json:"accident,omitempty"`
 	Ambulance      Ambulance    `json:"ambulance"`
+	Trips          []ClaimTrip  `json:"trips,omitempty"` // only when the claim holds several: each trip, the first one included
+}
+
+// ClaimTrip is one of several trips on a claim. Its lines carry its trip_id.
+type ClaimTrip struct {
+	TripID        string    `json:"trip_id"`
+	Ambulance     Ambulance `json:"ambulance"`
+	Authorization string    `json:"authorization,omitempty"`
+	Note          string    `json:"claim_note,omitempty"`
+	Diagnoses     []int     `json:"diagnosis_pointers"` // places in the claim's diagnoses, from 1
 }
 
 type ClaimAgency struct {
@@ -514,6 +533,7 @@ type ClaimPayer struct {
 }
 
 type ClaimLine struct {
+	TripID      string   `json:"trip_id,omitempty"` // only when the claim holds several trips
 	HCPCS       string   `json:"hcpcs"`
 	Modifiers   []string `json:"modifiers"`
 	Units       Quantity `json:"units"`

@@ -42,6 +42,7 @@ type Record struct {
 	ClaimID  string          `json:"claim_id"`
 	AgencyID string          `json:"agency_id"`
 	TripID   string          `json:"trip_id"`
+	TripIDs  []string        `json:"trip_ids,omitempty"` // when the claim holds several
 	Status   string          `json:"status"`
 	Reason   string          `json:"reason,omitempty"`
 	Sources  []engine.Source `json:"sources,omitempty"`
@@ -215,7 +216,22 @@ func (s *State) history(matters func(*Record, *engine.Claim) bool) []engine.Prio
 		if r.Status == WasRejected {
 			p.Status = "being_corrected" // Poll owns it, so Send must leave it alone
 		}
-		out = append(out, p)
+		for i, id := range c.TripIDs() { // every trip on a claim has been billed
+			p.TripID = id
+			if i > 0 {
+				p.HCPCS, p.RouteModifier = lineOf(c, id)
+			}
+			out = append(out, p)
+		}
 	}
 	return out
+}
+
+func lineOf(c *engine.Claim, tripID string) (code, route string) {
+	for _, l := range c.Lines {
+		if l.TripID == tripID {
+			return l.HCPCS, l.Modifiers[0]
+		}
+	}
+	return "", ""
 }

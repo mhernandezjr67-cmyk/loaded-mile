@@ -137,6 +137,13 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 		}
 	}
 	last := rec.last()
+	if len(last.Claim.Trips) > 0 {
+		for _, ch := range c.Changes {
+			if ch.Field != "member_id" {
+				return nil, nil, "This claim holds several trips, and the correction does not say in a way we can check which one it changes. Correct it by hand."
+			}
+		}
+	}
 	frequency, number := "", ""
 	switch c.Submission {
 	case "new_claim":

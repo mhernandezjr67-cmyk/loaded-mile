@@ -139,7 +139,7 @@ func TestMedicaidAfterMedicareNeedsNoAuthorization(t *testing.T) {
 		if kind == Medicare {
 			trip.Payers[0].FilingCode = "MB"
 		}
-		trip.Payers[0].Adjudication = &Adjudication{"2026-12-10", []AdjudicatedLine{
+		trip.Payers[0].Adjudication = &Adjudication{Date: "2026-12-10", Lines: []AdjudicatedLine{
 			{"A0428", 70000, []Adjustment{{"PR", "2", 17500}}}, {"A0425", 0, []Adjustment{{"PR", "1", 20460}}}}}
 		trip.Payers = append(trip.Payers, medicaid(discharge()).Payers...)
 		return trip
@@ -289,7 +289,7 @@ func TestNextPayerGetsMedicaresMiles(t *testing.T) {
 		if got := first.Lines[1].Units.String(); got != c.billed {
 			t.Fatalf("medicare %s: %s", c.charted, got)
 		}
-		trip.Payers[0].Adjudication = &Adjudication{"2026-12-10", []AdjudicatedLine{{"A0429", first.Lines[0].ChargeCents, nil}, {"A0425", first.Lines[1].ChargeCents, nil}}}
+		trip.Payers[0].Adjudication = &Adjudication{Date: "2026-12-10", Lines: []AdjudicatedLine{{"A0429", first.Lines[0].ChargeCents, nil}, {"A0425", first.Lines[1].ChargeCents, nil}}}
 		for _, next := range []Payer{{Kind: MedicareSupp, Name: "Plan G", OfficeAllyID: "TESTG", MemberID: "0G1", Active: T(), FilingCode: "MB", Contract: &Contract{Source: "x", FilingLimitDays: n(365)}}, medicaid(trip).Payers[0]} {
 			x := trip
 			x.Payers = append([]Payer{trip.Payers[0]}, next)

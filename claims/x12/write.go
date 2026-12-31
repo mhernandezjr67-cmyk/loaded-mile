@@ -158,6 +158,39 @@ func Write(e Envelope, claims []*engine.Claim) (*Output, error) {
 	return out, nil
 }
 
+// ride writes how far and why, for the claim or for one line.
+func (w *writer) ride(amb engine.Ambulance) {
+	if !amb.Transported {
+		return
+	}
+	unit, weight := "", ""
+	if amb.WeightLb > 0 {
+		unit, weight = "LB", fmt.Sprint(amb.WeightLb)
+	}
+	w.seg("CR1", unit, weight, "", amb.TransportCode, "DH", amb.Miles.String())
+	if len(amb.ConditionCodes) > 0 {
+		w.seg(append([]string{"CRC", "07", "Y"}, amb.ConditionCodes...)...)
+	}
+}
+
+// places writes the pickup and drop-off, for the claim or for one line.
+func (w *writer) places(amb engine.Ambulance) {
+	w.seg("NM1", "PW", "2")
+	w.address("pickup", amb.Origin.Address)
+	if amb.Transported {
+		w.seg("NM1", "45", "2", w.text("drop-off name", amb.Destination.Name, 60))
+		w.address("drop-off", amb.Destination.Address)
+	}
+}
+
+func joinInts(l []int) string {
+	s := []string{}
+	for _, n := range l {
+		s = append(s, fmt.Sprint(n))
+	}
+	return strings.Join(s, ":")
+}
+
 func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 	w.seg("ST", "837", s.SetControl, Version)
 	w.seg("BHT", "0019", "00", s.BatchRef, day, clock, "CH")
@@ -257,16 +290,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		w.seg("NTE", "ADD", w.text("claim note", c.Note, 80))
 	}
 	amb := c.Ambulance
-	if amb.Transported {
-		unit, weight := "", ""
-		if amb.WeightLb > 0 {
-			unit, weight = "LB", fmt.Sprint(amb.WeightLb)
-		}
-		w.seg("CR1", unit, weight, "", amb.TransportCode, "DH", amb.Miles.String())
-		if len(amb.ConditionCodes) > 0 {
-			w.seg(append([]string{"CRC", "07", "Y"}, amb.ConditionCodes...)...)
-		}
-	}
+	w.ride(amb)
 	hi := []string{"HI"}
 	for i, d := range c.Diagnoses {
 		k := "ABF:"
@@ -276,12 +300,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		hi = append(hi, k+d)
 	}
 	w.seg(hi...)
-	w.seg("NM1", "PW", "2")
-	w.address("pickup", amb.Origin.Address)
-	if amb.Transported {
-		w.seg("NM1", "45", "2", w.text("drop-off name", amb.Destination.Name, 60))
-		w.address("drop-off", amb.Destination.Address)
-	}
+	w.places(amb)
 
 	// Other payers
 	for _, o := range c.OtherPayers {
@@ -308,15 +327,43 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 	for i := 2; i <= len(c.Diagnoses) && i <= 4; i++ {
 		point += fmt.Sprintf(":%d", i)
 	}
+	trips, noted := map[string]*engine.ClaimTrip{}, map[string]bool{}
+	for i := range c.Trips {
+		trips[c.Trips[i].TripID] = &c.Trips[i]
+	}
 	for i, l := range c.Lines {
+		// The claim speaks for its first trip. Lines of the others say for themselves
+		// where, how far and why.
+		var other *engine.ClaimTrip
+		if t := trips[l.TripID]; t != nil {
+			amb, point = t.Ambulance, joinInts(t.Diagnoses)
+			if l.TripID != c.TripID {
+				other = t
+			}
+		} else if len(c.Trips) > 0 && w.err == nil {
+			w.err = fmt.Errorf("line %d of claim %s belongs to no trip on it", i+1, c.ClaimID)
+		}
 		code := "HC:" + strings.Join(append([]string{l.HCPCS}, l.Modifiers...), ":")
 		w.seg("LX", fmt.Sprint(i+1))
 		w.seg("SV1", code, engine.Dollars(l.ChargeCents), "UN", l.Units.String(), "", "", point)
+		if other != nil {
+			w.ride(amb)
+		}
 		w.seg("DTP", "472", "D8", c.DateOfService.Compact())
 		if amb.PatientsOnBoard > 1 {
 			w.seg("QTY", "PT", fmt.Sprint(amb.PatientsOnBoard))
 		}
+		if other != nil && other.Authorization != "" && other.Authorization != c.Authorization {
+			w.seg("REF", "G1", w.text("authorization number", other.Authorization, 50))
+		}
 		w.seg("REF", "6R", fmt.Sprintf("%s-%d", c.ClaimID, i+1))
+		if other != nil {
+			if other.Note != "" && !noted[l.TripID] {
+				w.seg("NTE", "ADD", w.text("line note", other.Note, 80))
+				noted[l.TripID] = true
+			}
+			w.places(amb)
+		}
 		for _, o := range c.OtherPayers {
 			if o.Adjudication == nil {
 				continue
@@ -338,7 +385,11 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 			for _, g := range groups {
 				w.seg(append([]string{"CAS", g}, by[g]...)...)
 			}
-			w.seg("DTP", "573", "D8", o.Adjudication.Date.Compact())
+			on := o.Adjudication.Date
+			if len(o.Adjudication.Dates) > i {
+				on = o.Adjudication.Dates[i]
+			}
+			w.seg("DTP", "573", "D8", on.Compact())
 		}
 	}
 	w.seg("SE", fmt.Sprint(w.count+1), s.SetControl)
