@@ -36,11 +36,11 @@ If `app` starts booking a kind of money this program does not know, `pull` stops
 
 ## Test it
 
-    TEST_DATABASE_URL=postgres://owner:password@localhost/any_test go test -race ./...
+    TEST_DATABASE_URL=postgres://owner:password@localhost/clients_test go test -race ./...
     ./clients demo > demo.txt; ./clients serve & node test/pages.js http://127.0.0.1:8100 demo.txt
     DATABASE_URL=postgres://owner:password@localhost/empty_test ./clients prove -dir /tmp/proof
 
-1. **Tests.** Each makes its own database and drops it, so the login needs CREATEDB and CREATEROLE. Without `TEST_DATABASE_URL` the database tests are skipped, or fail when `CI` is set.
+1. **Tests.** They wipe that database, so its name must end in "test". The login needs CREATEROLE. Without `TEST_DATABASE_URL` the database tests are skipped, or fail when `CI` is set.
 2. **Pages.** Opens every page as each role at desktop and phone width. Needs Node with Playwright.
 3. **Proof.** Plays a made-up year against the real program over HTTP. It repeats messages, sends some twice at once and kills the program at random. People sign in and approve contracts and invoices through the real pages. Then it compares every row with sums worked out separately from the program.
 
