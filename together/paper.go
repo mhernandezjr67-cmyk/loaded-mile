@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"loadedmile/demo/payments/edi835"
 )
 
@@ -24,17 +26,18 @@ const paperPayer = "T0005" // Harbor Union Plan
 
 // typist is that clerk.
 type typist struct {
-	at    string              // paperpay
-	Typed int                 `json:"notices"`
-	Trips int                 `json:"trips"`
-	Found int                 `json:"trips_found_by_name_and_day"`
-	Whole int                 `json:"trips_with_one_sum"`
-	Slips int                 `json:"deposit_slips"`
-	Empty int                 `json:"notices_without_money"`
-	Total int64               `json:"cents"`
-	Lost  []string            `json:"could_not_be_entered"`
-	bank  map[string][]string // checks not yet on a slip, by agency
-	empty map[string]string   // notices without money, by the number the payer gave them
+	at     string              // paperpay
+	Typed  int                 `json:"notices"`
+	Trips  int                 `json:"trips"`
+	Found  int                 `json:"trips_found_by_name_and_day"`
+	Whole  int                 `json:"trips_with_one_sum"`
+	Slips  int                 `json:"deposit_slips"`
+	Empty  int                 `json:"notices_without_money"`
+	Total  int64               `json:"cents"`
+	Faster int                 `json:"files_app_took_before_the_clerk"`
+	Lost   []string            `json:"could_not_be_entered"`
+	bank   map[string][]string // checks not yet on a slip, by agency
+	empty  map[string]string   // notices without money, by the number the payer gave them
 }
 
 type paperWhy struct {
@@ -133,6 +136,12 @@ func (r *Run) mail(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if had, err := r.has(ctx, name); err != nil {
+			return err
+		} else if had { // app looked in the moment between; this one came the usual way
+			r.Paper.Faster++
+			continue
+		}
 		for _, x := range edi835.Parse(string(raw)).Transactions {
 			var file string
 			var made []byte
@@ -162,6 +171,17 @@ func (r *Run) mail(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// has says whether app has a file already. It may be reading it this very moment.
+func (r *Run) has(ctx context.Context, name string) (had bool, err error) {
+	time.Sleep(50 * time.Millisecond)
+	c, err := pgx.Connect(ctx, r.DSN["app"])
+	if err != nil {
+		return false, err
+	}
+	defer c.Close(ctx) //nolint:errcheck // it only read
+	return had, c.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM app.seen WHERE name=$1)", name).Scan(&had)
 }
 
 // unclear is what a clerk cannot enter at all.
@@ -295,6 +315,9 @@ func (p *typist) entry(agency, payer string, c *edi835.Claim) (e *paperEntry, by
 		}
 		if list, err = ask(c.Last + " " + c.First + " " + day); err != nil {
 			return nil, 0, 0, err
+		}
+		if len(list) > 1 { // there and back on one day: the charge tells them apart, mostly
+			list = slices.DeleteFunc(list, func(x paperClaim) bool { return x.Cents != max(c.Charge, -c.Charge) })
 		}
 		if len(list) != 1 {
 			return nil, 0, 0, &unclear{fmt.Sprintf("%d trips fit %s, %s on %s", len(list), c.Last, c.First, day)}

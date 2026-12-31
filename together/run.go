@@ -622,6 +622,9 @@ func (r *Run) Season(ctx context.Context) error {
 		if err := r.World.Day(ctx, day.Add(22*time.Hour)); err != nil {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 		}
+		if err := r.mail(ctx); err != nil {
+			return fmt.Errorf("%s: the mail: %w", day.Format(time.DateOnly), err)
+		}
 		r.Papers.leave = r.Stop > 0 && n >= r.Stop-3
 		if err := r.Papers.day(ctx, day.Format(time.DateOnly)); err != nil {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
