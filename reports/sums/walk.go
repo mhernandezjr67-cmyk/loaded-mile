@@ -58,7 +58,7 @@ const Window = 60
 type state struct {
 	owed   int64
 	closed bool
-	where  string // payer:MCR, patient or us; empty when nothing is owed
+	where  string // payer:MCR, patient, bank or us; empty when nothing is owed
 }
 
 func at(t *facts.Trip, d Day) (s state) {
@@ -89,14 +89,33 @@ func at(t *facts.Trip, d Day) (s state) {
 				}
 			}
 		}
-		if sent == facts.None || sent > d || c.Withdrawn != facts.None && c.Withdrawn <= d || c.Refused != facts.None && c.Refused <= d {
+		// A claim that was sent back stays with us until it is accepted, also under the same number.
+		back := c.Refused != facts.None && c.Refused <= d && (c.Accepted == facts.None || c.Accepted > d || c.Accepted < c.Refused)
+		if sent == facts.None || sent > d || c.Withdrawn != facts.None && c.Withdrawn <= d || back {
 			continue
 		}
-		if !slices.ContainsFunc(t.Answers, func(x facts.Answer) bool { return x.Payer == c.Payer && x.Day >= sent && x.Day <= d }) {
+		if silent(t, c.Payer, sent, d) {
 			s.where = "payer:" + c.Payer
 		}
 	}
+	for _, x := range t.Appeals {
+		if x.Day <= d && x.Payer != "" && silent(t, x.Payer, x.Day, d) {
+			s.where = "payer:" + x.Payer
+		}
+	}
+	if s.where == "us" { // the payer said that it paid, and the next bill waits for that money
+		for _, x := range t.Answers {
+			if x.Day <= d && x.Paid > 0 && !x.Undone && (x.Banked == facts.None || x.Banked > d) {
+				s.where = "bank"
+			}
+		}
+	}
 	return
+}
+
+// silent says whether a payer has said nothing since a day.
+func silent(t *facts.Trip, payer string, since, d Day) bool {
+	return !slices.ContainsFunc(t.Answers, func(x facts.Answer) bool { return x.Payer == payer && x.Day >= since && x.Day <= d })
 }
 
 // rode says whether the patient was carried, as far as was known on a day. Until a trip is closed as "no ride", it counts.
@@ -210,6 +229,13 @@ func Walk(a *facts.Agency, f Filter, add func(cell string, t *facts.Trip, cents 
 						add("first_time/"+p, t, 0)
 					}
 				}
+			}
+		}
+		// What payers say they paid, and the bank has not seen.
+		for _, x := range t.Answers {
+			if x.Day <= f.AsOf && x.Paid > 0 && !x.Undone && (x.Banked == facts.None || x.Banked > f.AsOf) {
+				add("announced", t, x.Paid)
+				add("announced/"+x.Payer, t, x.Paid)
 			}
 		}
 		// Denials: every payer's first answer.
@@ -332,7 +358,7 @@ func Where(a *facts.Agency, w string) string {
 	if id, ok := strings.CutPrefix(w, "payer:"); ok {
 		return a.Payer(id)
 	}
-	return map[string]string{"patient": "The patient", "us": "The billing company"}[w]
+	return map[string]string{"patient": "The patient", "us": "The billing company", "bank": "The bank: a payer's money is on its way"}[w]
 }
 
 // Levels in words.

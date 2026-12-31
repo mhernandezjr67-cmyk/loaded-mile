@@ -33,6 +33,7 @@ type Report struct {
 	Agencies   Num    `json:"to_collections"`
 	Open       Num    `json:"open"`
 	Credits    Num    `json:"credits"`   // more was paid than was owed
+	Announced  Num    `json:"announced"` // payers say they paid it, and the bank has not seen it
 	DaysOpen   *int   `json:"days_open"` // open money, counted in days of charging
 	Decided    *Share `json:"collected_of_decided"`
 	FirstTime  *Rate  `json:"paid_first_time"`
@@ -163,7 +164,7 @@ func Make(a *facts.Agency, f Filter) *Report {
 	minus := func(cell string) Num { x := n(cell); x.Cents = -x.Cents; return x } // money that lowers what is owed is shown above zero
 	r := &Report{AgencyID: a.AgencyID, Agency: a.Name, ReadOn: a.Read, Filter: f, Rides: c["rides"].Trips,
 		Charged: n("total/charge"), Taken: minus("total/contractual"), ByPayers: minus("total/payer"), ByPatients: minus("total/patient"), WrittenOff: minus("total/written_off"), Agencies: minus("total/collections"),
-		Open: n("open"), Credits: minus("credit"), FirstTime: rate(c["first_time"].Trips, c["decided"].Trips), SentBack: rate(c["sent_back"].Trips, c["sent"].Trips), Denied: rate(c["denied"].Trips, c["answered"].Trips), Papers: rate(c["charts_missing"].Trips, c["charts"].Trips),
+		Open: n("open"), Credits: minus("credit"), Announced: n("announced"), FirstTime: rate(c["first_time"].Trips, c["decided"].Trips), SentBack: rate(c["sent_back"].Trips, c["sent"].Trips), Denied: rate(c["denied"].Trips, c["answered"].Trips), Papers: rate(c["charts_missing"].Trips, c["charts"].Trips),
 		Months: []Month{}, Booked: []Booked{}, Ages: []Aged{}, Payers: []ByPayer{}, Reasons: []Reason{}, After: []Num{}, Waiting: []Wait{}, Crew: []Member{}}
 	r.Collected = r.ByPayers.Cents + r.ByPatients.Cents
 	r.Decided = share(r.Collected, r.Collected+r.WrittenOff.Cents+r.Agencies.Cents)
@@ -233,7 +234,7 @@ func Make(a *facts.Agency, f Filter) *Report {
 		r.After = append(r.After, n("denied_then/"+k))
 	}
 	oldest := waited(a, f)
-	for _, w := range []struct{ cell, name string }{{"waits/chart", "The crew's report is missing"}, {"waits/charge", "Not charged yet"}, {"waits/us", "Charged, and nobody has the bill"}} {
+	for _, w := range []struct{ cell, name string }{{"waits/chart", "The crew's report is missing"}, {"waits/charge", "Not charged yet"}, {"waits/us", "The next step is ours"}} {
 		if x := n(w.cell); x.Trips > 0 {
 			r.Waiting = append(r.Waiting, Wait{strings.TrimPrefix(w.cell, "waits/"), w.name, x, oldest[w.cell]})
 		}
@@ -282,8 +283,28 @@ func waited(a *facts.Agency, f Filter) map[string]int {
 			since = t.Service
 		case cell == "waits/charge":
 			since = t.Chart
-		case cell == "waits/us":
+		case cell == "waits/us": // since the last thing that happened
 			since = t.Charged
+			last := func(d Day) {
+				if d != facts.None && d <= f.AsOf {
+					since = max(since, d)
+				}
+			}
+			for _, c := range t.Claims {
+				last(c.Sent)
+				last(c.Refused)
+				last(c.Accepted)
+			}
+			for _, x := range t.Answers {
+				last(x.Day)
+				last(x.Banked)
+			}
+			for _, x := range t.Appeals {
+				last(x.Day)
+			}
+			for _, m := range t.Money {
+				last(m.Day)
+			}
 		case strings.HasPrefix(cell, "asked/"):
 			for _, q := range t.Questions {
 				if "asked/"+q.Code == cell && q.Opened <= f.AsOf && (q.Closed == facts.None || q.Closed > f.AsOf) && (since == facts.None || q.Opened < since) {

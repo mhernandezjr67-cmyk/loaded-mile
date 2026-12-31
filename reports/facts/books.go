@@ -135,17 +135,22 @@ func Books(ctx context.Context, db *pgx.Conn, set *Setup, agency string) (*Agenc
 	}
 	steps, err := collect(ctx, tx, func(r pgx.CollectableRow) (s step, err error) { return s, r.Scan(&s.trip, &s.what, &s.at, &s.detail) },
 		`SELECT trip_id, what, at, detail FROM app.steps WHERE agency_id=$1 AND what = ANY($2) ORDER BY trip_id, seq`, agency,
-		[]string{"trip.started", "chart.finished", "charged", "patient.billed", "document.needed", "claim.refused", "closed", "reopened"})
+		[]string{"trip.started", "chart.finished", "charged", "patient.billed", "document.needed", "claim.refused", "claim.sent", "appeal.mailed", "closed", "reopened"})
 	if err != nil {
 		return nil, err
 	}
-	refused := map[string]Day{} // by claim number
+	refused, sent := map[string]Day{}, map[string]Day{} // by claim number: the first time
+	byName := map[string]string{}
+	for _, p := range a.Payers {
+		byName[p.Name] = p.PayerID
+	}
 	closed := map[string]Day{}
 	for _, s := range steps {
 		t, d := trip(s.trip), day(s.at)
 		var det struct {
 			Document string `json:"document"`
 			ClaimID  string `json:"claim_id"`
+			Payer    string `json:"payer"`
 		}
 		if err := json.Unmarshal(s.detail, &det); err != nil {
 			return nil, fmt.Errorf("trip %s: %w", s.trip, err)
@@ -170,6 +175,12 @@ func Books(ctx context.Context, db *pgx.Conn, set *Setup, agency string) (*Agenc
 			if refused[det.ClaimID] == None {
 				refused[det.ClaimID] = d
 			}
+		case "claim.sent": // sent again under the same number, the books keep only the last day
+			if sent[det.ClaimID] == None {
+				sent[det.ClaimID] = d
+			}
+		case "appeal.mailed":
+			t.Appeals = append(t.Appeals, Appeal{d, byName[det.Payer]})
 		case "closed":
 			closed[s.trip] = d
 		case "reopened":
@@ -192,7 +203,7 @@ func Books(ctx context.Context, db *pgx.Conn, set *Setup, agency string) (*Agenc
 	}
 	for i, f := range filings {
 		c := Claim{ClaimID: f.id, Payer: f.payer, Cover: f.cover, Attempt: f.attempt, Correct: f.freq == "7", Refused: refused[f.id], Crossed: f.status == "crossed_over"}
-		if f.sent != nil {
+		if c.Sent = sent[f.id]; c.Sent == None && f.sent != nil {
 			c.Sent = Of(*f.sent)
 		}
 		if f.accepted != nil {
@@ -209,15 +220,28 @@ func Books(ctx context.Context, db *pgx.Conn, set *Setup, agency string) (*Agenc
 	}
 
 	type posting struct {
-		trip, payer, answer, status, day string
-		paid                             int64
-		adj                              []byte
+		trip, payer, answer, status, day, trace string
+		paid                                    int64
+		adj                                     []byte
 	}
 	postings, err := collect(ctx, tx, func(r pgx.CollectableRow) (p posting, err error) {
-		return p, r.Scan(&p.trip, &p.payer, &p.answer, &p.status, &p.day, &p.paid, &p.adj)
-	}, `SELECT trip_id, payer_id, body->>'answer_id', coalesce(body->>'claim_status',''), coalesce(body->>'date',''), paid_cents, coalesce(body->'adjustments','[]') FROM app.postings WHERE agency_id=$1 ORDER BY seq`, agency)
+		return p, r.Scan(&p.trip, &p.payer, &p.answer, &p.status, &p.day, &p.trace, &p.paid, &p.adj)
+	}, `SELECT trip_id, payer_id, body->>'answer_id', coalesce(body->>'claim_status',''), coalesce(body->>'date',''), trace, paid_cents, coalesce(body->'adjustments','[]') FROM app.postings WHERE agency_id=$1 ORDER BY seq`, agency)
 	if err != nil {
 		return nil, err
+	}
+	type deposit struct {
+		trace string
+		day   time.Time
+	}
+	deposits, err := collect(ctx, tx, func(r pgx.CollectableRow) (d deposit, err error) { return d, r.Scan(&d.trace, &d.day) },
+		`SELECT trace, min(date)::timestamp FROM app.deposits WHERE agency_id=$1 AND trace<>'' AND amount_cents>0 GROUP BY trace`, agency)
+	if err != nil {
+		return nil, err
+	}
+	banked := map[string]Day{}
+	for _, x := range deposits {
+		banked[x.trace] = Of(x.day)
 	}
 	which := map[string]int{}
 	for _, p := range postings {
@@ -234,7 +258,7 @@ func Books(ctx context.Context, db *pgx.Conn, set *Setup, agency string) (*Agenc
 		if !ok {
 			i = len(t.Answers)
 			which[key] = i
-			t.Answers = append(t.Answers, Answer{Day: d, Payer: p.payer, Denied: p.status == "4", Undone: p.status == "22"})
+			t.Answers = append(t.Answers, Answer{Day: d, Payer: p.payer, Denied: p.status == "4", Undone: p.status == "22", Banked: banked[p.trace]})
 		}
 		x := &t.Answers[i]
 		x.Paid += p.paid

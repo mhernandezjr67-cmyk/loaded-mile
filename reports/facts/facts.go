@@ -90,6 +90,13 @@ type Answer struct {
 	Denied  bool     `json:"denied"`
 	Undone  bool     `json:"undone,omitempty"` // it takes back an earlier answer
 	Reasons []string `json:"reasons,omitempty"`
+	Banked  Day      `json:"banked"` // when the money of this answer was at the bank
+}
+
+// Appeal is a letter that asked a payer to look again.
+type Appeal struct {
+	Day   Day    `json:"day"`
+	Payer string `json:"payer_id"`
 }
 
 // Question is something a person had to look at.
@@ -117,6 +124,7 @@ type Trip struct {
 	Papers    []Asked    `json:"papers_asked,omitempty"`
 	Claims    []Claim    `json:"claims,omitempty"`
 	Answers   []Answer   `json:"answers,omitempty"`
+	Appeals   []Appeal   `json:"appeals,omitempty"`
 	Money     []Money    `json:"money,omitempty"`
 	Questions []Question `json:"questions,omitempty"`
 	Reopened  []Span     `json:"was_closed,omitempty"` // closed before, and opened again

@@ -74,11 +74,11 @@ func hand() *facts.Agency {
 	a.Trips = []facts.Trip{
 		{TripID: "1", Service: d("2026-01-10"), Level: "A0429", Payers: []string{"MCR"}, Chart: d("2026-01-10"), Charged: d("2026-01-11"), Closed: d("2026-03-01"), Outcome: "paid", Crew: []string{"x"},
 			Claims:  []facts.Claim{{ClaimID: "c1", Payer: "MCR", Attempt: 1, Sent: d("2026-01-12"), Accepted: d("2026-01-13")}},
-			Answers: []facts.Answer{{Day: d("2026-01-26"), Payer: "MCR", Paid: 40000}},
+			Answers: []facts.Answer{{Day: d("2026-01-26"), Payer: "MCR", Paid: 40000, Banked: d("2026-01-28")}},
 			Money:   []facts.Money{pay("2026-01-11", facts.Charge, "", 100000), pay("2026-01-26", facts.Payer, "MCR", -40000), pay("2026-01-26", facts.Contractual, "", -50000), pay("2026-02-20", facts.Patient, "", -10000)}, Billed: d("2026-01-28")},
 		{TripID: "2", Service: d("2026-01-20"), Level: "A0428", Payers: []string{"ADV"}, Chart: d("2026-01-20"), Charged: d("2026-01-21"), Crew: []string{"x", "y"}, Papers: []facts.Asked{{Day: d("2026-01-21"), What: "signature"}},
 			Claims:  []facts.Claim{{ClaimID: "c2", Payer: "ADV", Attempt: 1, Sent: d("2026-01-25"), Accepted: d("2026-01-26")}},
-			Answers: []facts.Answer{{Day: d("2026-02-24"), Payer: "ADV", Denied: true, Reasons: []string{"50"}}, {Day: d("2026-04-10"), Payer: "ADV", Paid: 30000}},
+			Answers: []facts.Answer{{Day: d("2026-02-24"), Payer: "ADV", Denied: true, Reasons: []string{"50"}}, {Day: d("2026-04-10"), Payer: "ADV", Paid: 30000, Banked: d("2026-04-12")}},
 			Money:   []facts.Money{pay("2026-01-21", facts.Charge, "", 80000), pay("2026-04-10", facts.Payer, "ADV", -30000), pay("2026-04-10", facts.Contractual, "", -45000)}},
 		{TripID: "3", Service: d("2026-02-05"), Level: "A0429", Payers: []string{"MCR"}, Chart: d("2026-02-05"), Charged: d("2026-02-06"), Closed: d("2026-05-01"), Outcome: "written_off",
 			Claims: []facts.Claim{{ClaimID: "c3", Payer: "MCR", Attempt: 1, Sent: d("2026-02-07"), Refused: d("2026-02-08"), Withdrawn: d("2026-02-10")}, {ClaimID: "c4", Payer: "MCR", Attempt: 2, Sent: d("2026-02-10")}},
@@ -147,9 +147,12 @@ func random(seed uint64, n int) *facts.Agency {
 		t.Payers = [][]string{{}, {"MCR"}, {"MCR", "MCD"}, {"ADV"}}[r.IntN(4)]
 		t.Chart, t.Charged, t.Billed, t.Closed = some(t.Service, 5), some(t.Service, 9), some(t.Service, 90), some(t.Service+30, 200)
 		for k, p := range t.Payers {
-			t.Claims = append(t.Claims, facts.Claim{ClaimID: "c", Payer: p, Cover: k, Attempt: 1, Sent: some(t.Service, 20), Refused: some(t.Service, 900), Withdrawn: some(t.Service+40, 900), Crossed: k == 1 && r.IntN(2) == 0})
+			t.Claims = append(t.Claims, facts.Claim{ClaimID: "c", Payer: p, Cover: k, Attempt: 1, Sent: some(t.Service, 20), Refused: some(t.Service, 900), Withdrawn: some(t.Service+40, 900), Accepted: some(t.Service, 900), Crossed: k == 1 && r.IntN(2) == 0})
 			for range r.IntN(3) {
-				t.Answers = append(t.Answers, facts.Answer{Day: t.Service + Day(r.IntN(120)), Payer: p, Denied: r.IntN(3) == 0, Undone: r.IntN(9) == 0, Reasons: []string{"50", "197"}[:1+r.IntN(2)]})
+				t.Answers = append(t.Answers, facts.Answer{Day: t.Service + Day(r.IntN(120)), Payer: p, Denied: r.IntN(3) == 0, Undone: r.IntN(9) == 0, Paid: r.Int64N(50000), Banked: some(t.Service, 200), Reasons: []string{"50", "197"}[:1+r.IntN(2)]})
+				if r.IntN(3) == 0 {
+					t.Appeals = append(t.Appeals, facts.Appeal{Day: t.Service + Day(r.IntN(200)), Payer: p})
+				}
 			}
 		}
 		if t.Charged != facts.None {
@@ -270,7 +273,7 @@ func TestThePastStaysTheSame(t *testing.T) {
 			t.Claims, t.Answers, t.Money, t.Questions, t.Papers = append([]facts.Claim{}, t.Claims...), nil, nil, append([]facts.Question{}, t.Questions...), nil
 			for i := range t.Claims {
 				c := &t.Claims[i]
-				c.Sent, c.Refused, c.Withdrawn = cut(c.Sent), cut(c.Refused), cut(c.Withdrawn)
+				c.Sent, c.Refused, c.Withdrawn, c.Accepted = cut(c.Sent), cut(c.Refused), cut(c.Withdrawn), cut(c.Accepted)
 			}
 			for i := range t.Questions {
 				t.Questions[i].Closed = cut(t.Questions[i].Closed)
@@ -281,8 +284,14 @@ func TestThePastStaysTheSame(t *testing.T) {
 					orig = x
 				}
 			}
-			for _, x := range orig.Answers {
+			t.Appeals = nil
+			for _, x := range orig.Appeals {
 				if x.Day <= day {
+					t.Appeals = append(t.Appeals, x)
+				}
+			}
+			for _, x := range orig.Answers {
+				if x.Banked = cut(x.Banked); x.Day <= day {
 					t.Answers = append(t.Answers, x)
 				}
 			}

@@ -36,6 +36,7 @@ type Paper struct {
 	glyphs  *sfnt.Font
 	buf     sfnt.Buffer
 	size    float64
+	Right   int // tables: from this column on, cells stand at the right, as numbers do. 0 means none
 }
 
 // New starts a document. head is printed on top of every page, note at the bottom.
@@ -328,7 +329,11 @@ func (p *Paper) Table(names []string, rows [][]string) {
 				for j := range n {
 					if at+j < len(lines[k]) {
 						p.f.SetXY(x, y+0.4+float64(j)*h)
-						p.f.CellFormat(w[k], h, lines[k][at+j], "", 0, "L", false, 0, "")
+						side := "L"
+						if p.Right > 0 && keep[k] >= p.Right {
+							side = "R"
+						}
+						p.f.CellFormat(w[k], h, lines[k][at+j], "", 0, side, false, 0, "")
 					}
 				}
 				x += w[k]
