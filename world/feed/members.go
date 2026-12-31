@@ -320,11 +320,12 @@ func members(ctx context.Context, repo, work string, w *world.World, most int) (
 		if wrong {
 			r.Cards++
 		}
+		more := []world.M{} // the other cards, once a person has asked for them
 		ask := func(c world.Card) (*memberResult, error) {
 			var out memberResult
 			for try := 0; ; try++ {
 				out = memberResult{}
-				if err := postJSON(at+"/v1/checks", world.M{"agency_id": t.Agency.AgencyID, "trip_id": t.TripID, "last_name": c.Last, "first_name": c.First, "birth_date": c.Birth, "sex": c.Sex, "service_date": t.Date, "payer_name": c.PayerName, "member_id": c.Member}, &out); err != nil {
+				if err := postJSON(at+"/v1/checks", world.M{"agency_id": t.Agency.AgencyID, "trip_id": t.TripID, "last_name": c.Last, "first_name": c.First, "birth_date": c.Birth, "sex": c.Sex, "service_date": t.Date, "payer_name": c.PayerName, "member_id": c.Member, "other_cards": more}, &out); err != nil {
 					return nil, err
 				}
 				again := false
@@ -359,7 +360,12 @@ func members(ctx context.Context, repo, work string, w *world.World, most int) (
 					first[k] = t.TripID
 				}
 			}
-			right := w.TrueCard(t) // a person looks at the card again, or asks for it
+			right := w.TrueCard(t) // a person looks at the card again, or asks for it, and for every other card
+			for _, id := range sortedKeys(all) {
+				if p := w.Payer(id); p.Name != right.PayerName {
+					more = append(more, world.M{"payer_name": p.Name, "member_id": all[id]})
+				}
+			}
 			if wrong || t.Has("coverage_unknown") || t.Has("old_coverage") {
 				if got, err = ask(right); err != nil {
 					return nil, err

@@ -239,7 +239,11 @@ func desk(ctx context.Context, repo, work string, offices []*office) (*deskScore
 			if _, err := call("GET", "/api/trips?limit=5&q="+url.QueryEscape(q), nil, &trips); err != nil {
 				return nil, err
 			}
-			if len(trips.Rows) > 0 && trips.Rows[0].TripID == p.t.TripID {
+			hit := len(trips.Rows) > 0 && trips.Rows[0].TripID == p.t.TripID
+			for _, x := range trips.Rows[:min(3, len(trips.Rows))] { // one claim can hold the rides of a whole day
+				hit = hit || q != p.t.TripID && x.TripID == p.t.TripID
+			}
+			if hit {
 				r.Found++
 			} else if r.Examples["not found"] == "" {
 				r.Examples["not found"] = q
