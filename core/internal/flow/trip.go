@@ -98,9 +98,10 @@ type Chart struct {
 		} `json:"medications"`
 		SpecialtyCare json.RawMessage `json:"specialty_care"`
 	} `json:"care"`
-	Origin      Place `json:"origin"`
-	Destination Place `json:"destination"`
-	Nearest     *bool `json:"nearest_appropriate"`
+	Origin      Place  `json:"origin"`
+	Destination Place  `json:"destination"`
+	Nearest     *bool  `json:"nearest_appropriate"`
+	Lacked      string `json:"service_first_hospital_lacked"` // why a patient was moved from one hospital to another
 	Mileage     struct {
 		Pickup  json.Number `json:"odometer_at_pickup"`
 		Dropoff json.Number `json:"odometer_at_destination"`
@@ -178,6 +179,7 @@ type Payer struct {
 	GroupNumber    string     `json:"group_number,omitempty"`
 	Active         *bool      `json:"active_on_date_of_service,omitempty"`
 	QMB            bool       `json:"qmb_only,omitempty"`
+	TexasPlan      *bool      `json:"texas_medicaid_plan,omitempty"` // other_medicaid: a health plan runs this Texas Medicaid or CHIP
 	TexasRegulated *bool      `json:"texas_regulated_plan,omitempty"`
 	InNetwork      *bool      `json:"in_network,omitempty"`
 	AddedDate      string     `json:"eligibility_added_date,omitempty"` // when Medicaid was given after the trip

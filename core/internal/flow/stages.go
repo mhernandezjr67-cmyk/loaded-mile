@@ -191,6 +191,12 @@ func needsAuth(c *Chart, p *Payer) bool {
 	if by := p.terms().AuthNonEmerg; by != nil {
 		return *by
 	}
+	// The State counts a move to another hospital as an emergency when the first one
+	// lacked the care, and a Medicaid plan may not ask for approval then (1 TAC
+	// 353.4(c)(2)(C)).
+	if c.moveOnTexasPlan(p) && strings.TrimSpace(c.Lacked) != "" {
+		return false
+	}
 	switch p.Kind {
 	case Medicare:
 		return isTrue(c.Call.Repetitive)
@@ -228,7 +234,11 @@ func (t *Tx) authorization(tr *Trip) (Next, *Call, error) {
 				}
 				return goTo(InsuranceReview, "authorization "+got.Number), nil
 			case "denied":
-				return stuck("authorization_denied", "%s refused to authorize the trip: %s", ask.Payer.Name, got.Reason), nil
+				why := fmt.Sprintf("%s refused to authorize the trip: %s", ask.Payer.Name, got.Reason)
+				if tr.Chart.moveOnTexasPlan(&ask.Payer) {
+					why = strings.TrimRight(why, ". ") + ". None is needed if the first hospital lacked the care. If so, say which."
+				}
+				return stuck("authorization_denied", "%s", why), nil
 			}
 			// The wait starts when the payer has really been reached, so days when
 			// nobody could be reached do not count against it.
@@ -354,7 +364,14 @@ func (t *Tx) coding(tr *Trip) (Next, error) {
 		}
 	}
 	if why := c.tooFar(tr.payer()); why != "" {
-		return stuck("miles_disagree", "%s", why), nil
+		all, err := t.claims(tr.ID)
+		if err != nil {
+			return Next{}, err
+		}
+		// Texas Medicaid's claim must show the miles that an earlier payer answered.
+		if tr.payer().Kind != TexasMedicaid || !slices.ContainsFunc(all, func(k Claim) bool { return k.Status == "paid" }) {
+			return stuck("miles_disagree", "%s", why), nil
+		}
 	}
 	from, to := placeLetter[c.Origin.Kind], placeLetter[c.Destination.Kind]
 	if from == "" || to == "" {
@@ -447,7 +464,7 @@ func FileBy(p *Payer, service time.Time, firstAnswer *time.Time) (last time.Time
 	if firstAnswer != nil && p.Kind != WorkersComp {
 		from, since = *firstAnswer, "the first payer's answer"
 	}
-	if d, ok := day(p.AddedDate); ok && p.Kind == TexasMedicaid && firstAnswer == nil && d.After(from) {
+	if d, ok := day(p.AddedDate); ok && (p.Kind == TexasMedicaid || p.isTexasPlan()) && firstAnswer == nil && d.After(from) {
 		last, why = d.AddDate(0, 0, 95), "95 days after Medicaid was added"
 		if most := service.AddDate(0, 0, 365); last.After(most) {
 			last, why = most, "365 days after the trip"

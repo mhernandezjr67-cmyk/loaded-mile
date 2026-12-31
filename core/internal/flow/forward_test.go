@@ -21,7 +21,7 @@ func TestForwardedClaimIsNotBilledAgain(t *testing.T) {
 	w.take("NOT", "", two("PAID"))
 	w.take("LOST", "", two("FORGETS"))
 	w.take("PUSHED", "", two("SILENT"))
-	w.days(25)
+	w.days(21) // Medicare answers within 17 days, and the supplement 20 days after that
 	// Medicare paid and passed the claim on. We wait, and send nothing.
 	st := w.at("PASSED", "awaiting_payment")
 	if len(st.Claims) != 2 || st.Claims[1].Payer != "Example Supplement" || st.Claims[1].From != st.Claims[0].ClaimID || st.Claims[1].Status != "sent" {

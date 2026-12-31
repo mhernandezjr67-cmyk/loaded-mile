@@ -142,9 +142,12 @@ func (a *Agency) levelOf(c *Chart) (code, ask string) {
 	return pick("A0429", "A0428"), ""
 }
 
-// tooFar says why Medicare may not pay all the miles. It pays only as far as
-// the nearest place able to give the care.
+// tooFar says why a payer may not pay all the miles. Medicare pays only as far as
+// the nearest place able to give the care, and so does Texas Medicaid.
 func (c *Chart) tooFar(p *Payer) string {
+	if p != nil && p.Kind == TexasMedicaid && c.Nearest != nil && !*c.Nearest && !c.NearestOK {
+		return "A nearer place could have given this care, and Texas Medicaid pays the miles only that far. Enter the miles to the nearer one."
+	}
 	switch {
 	case p == nil || p.Kind != Medicare || c.NearestOK || isTrue(c.Nearest):
 		return ""

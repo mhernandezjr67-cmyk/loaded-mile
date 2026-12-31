@@ -108,7 +108,8 @@ These follow the [`claims`](../claims/README.md) folder, which names the officia
 - **ALS level 1:** a procedure on the agency's ALS list, or an ALS assessment that the reported problem called for. "IV access" and `iv_access` are the same name.
 - **The agency's lists:** `set-skills AGENCY_ID als NAME...` and `set-skills AGENCY_ID bls NAME...`. Each State decides which skills are reserved for ALS staff, so `add-agency` puts in only two examples. **Fill in both lists.** While the `bls` list is empty, a procedure on neither list counts as basic, which can bill too little. Once it is filled in, such a procedure goes to a person.
 - **Miles:** when the crew's miles and the odometer differ by even a tenth, a person is asked. Parts of a tenth go up. Medicare takes whole miles from 100 up, and the next payer's claim then shows the same miles.
-- **Miles for Medicare:** Medicare pays only as far as the nearest place able to give the care. If `nearest_appropriate` is `false` or missing, a person enters the miles that count.
+- **Miles past a nearer place:** Medicare pays only as far as the nearest place able to give the care. If `nearest_appropriate` is `false` or missing, a person enters the miles that count. Texas Medicaid pays the same way, so a person is asked when it is `false`, unless an earlier payer has already answered for all the miles.
+- **Texas Medicaid in a health plan** (`other_medicaid` with `texas_medicaid_plan`): a planned trip needs the plan's approval. An emergency does not, and the State counts a move to another hospital as one when the first hospital lacked the care (`service_first_hospital_lacked`): [1 TAC 353.4(c)(2)(C)](https://law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-353-4). The filing days are those of Texas Medicaid.
 - **Physician certification,** for planned Medicare and Medicare Advantage trips: who signed, who they work for, and when are all checked. A repeating trip needs the attending physician's own signature from the 60 days before. Whether every Advantage plan wants the same is not confirmed; we use the stricter reading.
 - **Signature:** a crew member may sign for a patient who cannot, when the file also shows why, that nobody else could, and the hospital's proof. Nobody has to sign for a patient who has died.
 
@@ -130,7 +131,7 @@ Otherwise Medicare pays first. When the chart leaves out a fact this needs, or a
 | --- | --- | --- |
 | Any plan with a `contract` that names a limit | That many days after the trip, or after the first payer's answer | The contract |
 | Medicare, Medicare Advantage | 1 calendar year after the trip | [42 CFR 424.44](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-424/subpart-C/section-424.44) (Original Medicare; we use the same for Advantage) |
-| Texas Medicaid | 95 days after the trip, the first payer's answer, or the day Medicaid was added (then at most 365 days after the trip) | [1 TAC 354.1003](https://law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1003) |
+| Texas Medicaid, also in a health plan | 95 days after the trip, the first payer's answer, or the day Medicaid was added (then at most 365 days after the trip) | [1 TAC 354.1003](https://law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1003) |
 | Commercial plans | 95 days, with or without a contract | [Texas Department of Insurance](https://tdi.texas.gov/hprovider/ppsb418faq.html) |
 | Workers' compensation | 95 days after the trip | Labor Code 408.027, quoted in a [Texas Department of Insurance decision](https://www.tdi.texas.gov/medcases/medfee25/m4251441.pdf) |
 | Everyone else | 95 days, so a person looks in time | Our choice |
@@ -233,7 +234,7 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
     },
     "origin": {"kind": "residence", "name": "Residence", "address": {"street": "10 Example Street", "city": "Pecan", "state": "TX", "zip": "75000"}},
     "destination": {"kind": "hospital", "name": "Example Medical Center", "address": {"street": "1 Example Way", "city": "Pecan", "state": "TX", "zip": "75000"}},
-    "nearest_appropriate": true,
+    "nearest_appropriate": true, "service_first_hospital_lacked": "",
     "mileage": {"odometer_at_pickup": 48210.2, "odometer_at_destination": 48219.6, "charted_miles": 9.4},
     "necessity": {"why_other_transport_unsafe": "hip pain after a fall, unable to stand"},
     "pcs": {"signer_name": "A. Example", "signer_role": "registered_nurse", "signer_employer": "treating_facility", "signer_knows_patient": true,
@@ -243,7 +244,7 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
       "facility_proof": "", "facility_proof_date": ""},
     "authorizations": [{"kind": "medicare", "number": "AUTH1", "decision": "approved", "valid_from": "2026-12-01", "valid_to": "2026-12-31"}],
     "payers": [{"kind": "medicare", "name": "Medicare Part B", "office_ally_payer_id": "TEST", "member_id": "TEST-PAID-1", "group_number": "",
-      "active_on_date_of_service": true, "qmb_only": false, "texas_regulated_plan": false, "in_network": true, "eligibility_added_date": "",
+      "active_on_date_of_service": true, "qmb_only": false, "texas_medicaid_plan": false, "texas_regulated_plan": false, "in_network": true, "eligibility_added_date": "",
       "contract": {"source": "", "filing_limit_days": null, "authorization_for_non_emergency": null, "pcs_for_non_emergency": null},
       "group_plan": {"from_current_employment": null, "employer_size": null, "multi_employer": null}}],
     "payer_order_proof": ""

@@ -281,7 +281,8 @@ func (h *House) answer(w http.ResponseWriter, r *http.Request) {
 	}
 	a.Forwarded = a.Result == "paid" && (has(&s.Payer, "FORWARD") || has(&s.Payer, "FORGETS"))
 	if by := r.URL.Query().Get("by"); by != "" { // the payer it was passed on to
-		later := sent.AddDate(0, 0, 40).Format(time.DateOnly)
+		first, _ := time.Parse(time.DateOnly, ready)
+		later := first.AddDate(0, 0, 20).Format(time.DateOnly)
 		if !a.Forwarded || has(&s.Payer, "FORGETS") || r.URL.Query().Get("on") < later {
 			reply(w, out)
 			return

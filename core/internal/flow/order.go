@@ -13,6 +13,15 @@ type GroupPlan struct {
 	MultiEmployer *bool `json:"multi_employer,omitempty"`
 }
 
+// isTexasPlan: a health plan runs this patient's Texas Medicaid or CHIP, on terms
+// that the State sets.
+func (p *Payer) isTexasPlan() bool { return p.Kind == OtherMedicaid && isTrue(p.TexasPlan) }
+
+// moveOnTexasPlan is a move between two hospitals that such a plan pays for.
+func (c *Chart) moveOnTexasPlan(p *Payer) bool {
+	return p != nil && p.isTexasPlan() && c.Origin.Kind == "hospital" && c.Destination.Kind == "hospital"
+}
+
 // Who pays first. Two payers with the same rank need a rule or proof.
 var payRank = map[string]int{WorkersComp: 0, VA: 0, Auto: 1, Liability: 1, Medicare: 2, Advantage: 2, Commercial: 2, Supplement: 3, OtherMedicaid: 4, TexasMedicaid: 4}
 

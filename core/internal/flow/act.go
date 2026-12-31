@@ -69,7 +69,7 @@ var Reasons = map[string]struct {
 	"missing_facts":        {"The chart is missing facts", []string{"facts", "close"}},
 	"miles_disagree":       {"Which miles count?", []string{"miles", "close"}},
 	"missing_paper":        {"A paper never came", []string{"paper", "retry", "close"}},
-	"authorization_denied": {"Authorization refused", []string{"authorization", "close"}},
+	"authorization_denied": {"Authorization refused", []string{"authorization", "lacked", "close"}},
 	"authorization_slow":   {"Authorization is slow", []string{"authorization", "retry", "close"}},
 	"payer_order":          {"Which insurance pays first?", []string{"first_payer", "close"}},
 	"check_level":          {"Choose the level of service", []string{"level", "close"}},
@@ -256,6 +256,19 @@ func (t *Tx) act(tr *Trip, k *Task, who User, action string, f Form) (Next, stri
 			return fail(bad("need_paper", "Tick the paper you have."))
 		}
 		return here, w, nil
+
+	case "lacked":
+		if !tr.Chart.moveOnTexasPlan(tr.payer()) {
+			return fail(bad("not_a_move", "This is only for a Texas Medicaid patient in a health plan who was moved from one hospital to another."))
+		}
+		w := strings.TrimSpace(f["lacked"])
+		if w == "" || len(w) > 100 {
+			return fail(bad("need_words", "Say which care the first hospital lacked, such as cardiac surgery."))
+		}
+		if err := tr.fix("service_first_hospital_lacked", w); err != nil {
+			return fail(err)
+		}
+		return Next{Stage: InsuranceReview}, "the first hospital lacked " + w, nil
 
 	case "authorization":
 		num := strings.TrimSpace(f["number"])
@@ -588,6 +601,7 @@ type Detail struct {
 	Log    []Entry
 	Miles  string
 	Notes  []Entry  // newest first
+	Move   bool     // moved between hospitals on a Texas Medicaid plan: no approval if the first lacked the care
 	Added  []string // insurance the patient added, waiting for this trip to be free
 }
 
@@ -606,6 +620,7 @@ func (s *Service) Detail(ctx context.Context, agencyID, trip string) (d Detail, 
 		if n, _ := d.Trip.Chart.miles(); n > 0 {
 			d.Miles = miles(n)
 		}
+		d.Move = d.Trip.Chart.moveOnTexasPlan(d.Trip.payer())
 		rows, err := t.Query(ctx, "SELECT coalesce(body->'insurance'->>'payer_name','') FROM held_events WHERE agency_id=$1 AND trip_id=$2 AND done_at IS NULL AND body->>'type'='claim.refile_requested' ORDER BY seq", agencyID, trip)
 		if err != nil {
 			return err
