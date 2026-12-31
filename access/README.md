@@ -37,7 +37,7 @@ Open http://127.0.0.1:8300. `-sample` adds seven made-up people and prints their
 
 - A job is given at one agency or at every agency. A person can have several.
 - Nobody changes their own jobs. There is always at least one owner.
-- The mailroom, the agency totals and the `ops` page mix every agency, so they open only to someone who has that job at every agency.
+- The agency totals, the bank and letter part and the `ops` page mix every agency, so they open only to someone who has that job at every agency.
 
 ## How it behaves
 
@@ -66,11 +66,14 @@ The gate reads [gate/parts.json](gate/parts.json): every address of every part, 
 | Part | Works behind the gate now | Still to do in that part |
 |---|---|---|
 | `workspace` | Yes. Set `LM_ACCESS_KEYS` to the path of `data/keys/public.txt`. It then takes the person from the pass and shows only their agencies | Nothing |
-| `dispatch` | Yes. Give each person their `staff_id` under **People > Names in other parts** | Accept the pass, and drop its own "Signed in as" list, which no longer counts |
-| `mailroom` | Yes, for people with every agency. The gate fills in who decided | Accept the pass. Filter by agency, so that a biller for one agency can use it |
+| `dispatch` | Yes. Set `LM_ACCESS_KEYS`. Give each person their `staff_id` under **People > Names in other parts** | Nothing. The `crew` part needs `LM_DISPATCH_KEY`, see the dispatch README |
+| `mailroom` | Yes. Set `LM_ACCESS_KEYS`. A person sees the papers of their own agencies. One that names another agency's trip, or nobody's yet, needs every agency | Nothing |
 | `core`, `patients` | Yes, but each still asks for its own sign-in after ours | Accept the pass in place of their own sign-in |
 | `app` | Yes. It wants a person's own key for each agency: `data/keys/parts.json`, as `{"app": {"BAY": {"msalinas": "key"}}}` | Accept the pass, so that an approver can use the work screen |
 | `ops` | Yes, reading only | Nothing |
+| `gateway` | Yes, for people with every agency. The gate fills in who decided | Accept the pass, and keep to its agencies |
+| `clients` | Yes, but it still asks for its own sign-in after ours. Agencies themselves sign in there, at its own address | Accept the pass for the billing company's people |
+| `crew` | No. Crews sign in with a PIN on a phone that may have no signal | The dispatcher's page at `/desk` could accept the pass |
 | `charting` | No. Tablets must work with no network, so crews keep their PIN | Ask `POST /v1/may` when a crew signs in, so that someone removed here is out there too. Send `POST /v1/seen` when a chart is opened |
 
 **Until a part accepts the pass, someone on the same computer can still go around the gate** to that part's own port.
@@ -97,9 +100,9 @@ A pass is good for 30 seconds, one part and one request.
 }
 ```
 
-`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL` and `OPS_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
+`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL`, `OPS_URL`, `GATEWAY_URL` and `CLIENTS_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
 
-The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
+The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. `gateway` and `clients` come next, on fixed ports only when `-site` names them. Otherwise they take any free port, and the first page links to it. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
 
 ### On a real address
 

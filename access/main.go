@@ -44,7 +44,11 @@ import (
 var web embed.FS
 
 // order gives each part its port: the first after the sign-in, the second after it, and so on.
-var order = []string{"workspace", "dispatch", "mailroom", "core", "patients", "app", "ops"}
+var order = []string{"workspace", "dispatch", "mailroom", "core", "patients", "app", "ops", "gateway", "clients"}
+
+// inRow is how many ports the ops folder keeps free for us. A part after those gets its
+// fixed port only when -site promises people an address for it, and any free port if not.
+const inRow = 8
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -261,7 +265,11 @@ func serve(ctx context.Context, args []string) error {
 		if err != nil || u.Host == "" {
 			return fmt.Errorf("the address of %s is not one", id)
 		}
-		l, err := listen(first + 1 + i)
+		port := first + 1 + i
+		if port >= first+inRow && sites[id] == "" {
+			port = 0
+		}
+		l, err := listen(port)
 		if err != nil && sites[id] == "" { // the port is taken, and nobody was promised it
 			l, err = listen(0)
 		}

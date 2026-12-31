@@ -7,7 +7,7 @@
 const { chromium } = (() => { for (const p of ['playwright', '/opt/npm-tools/node_modules/playwright']) try { return require(p); } catch { /* try the next */ } throw new Error('Install playwright first.'); })();
 const { spawn, execFileSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const root = path.join(__dirname, '..', '..'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'access-')), shots = path.join(__dirname, '..', 'shots');
-const db = process.env.DATABASE_URL, db2 = process.env.DISPATCH_DATABASE_URL, hub = 'http://127.0.0.1:8310', work = 'http://127.0.0.1:8311', disp = 'http://127.0.0.1:8312';
+const db = process.env.DATABASE_URL, db2 = process.env.DISPATCH_DATABASE_URL, hub = 'http://127.0.0.1:8310', work = 'http://127.0.0.1:8311', disp = 'http://127.0.0.1:8312', mail = 'http://127.0.0.1:8313';
 if (![db, db2].every(d => /test$/.test(d ?? ''))) throw new Error('Name two databases that end in test.');
 let bad = 0, count = 0; const running = [];
 const ok = (name, good, more = '') => { count++; if (!good) bad++; console.log(`${good ? 'ok  ' : 'FAIL'} ${name}${good ? '' : '  ' + String(typeof more === 'string' ? more : JSON.stringify(more)).slice(0, 400)}`); };
@@ -15,15 +15,17 @@ const run = (bin, args, env = {}) => { const p = spawn(path.join(tmp, bin), args
 const up = async u => { for (let i = 0; i < 200; i++) { try { if ((await fetch(u)).status < 500) return; } catch { /* not yet */ } await new Promise(r => setTimeout(r, 100)); } throw new Error(u + ' did not start: ' + fs.readdirSync(tmp).filter(f => f.endsWith('.log')).map(f => fs.readFileSync(path.join(tmp, f), 'utf8').slice(-600)).join('\n')); };
 
 (async () => {
-  for (const [part, bin] of [['access', 'access'], ['workspace', 'workspace'], ['dispatch', 'dispatch']]) execFileSync('go', ['build', '-o', path.join(tmp, bin), '.'], { cwd: path.join(root, part) });
+  for (const [part, bin] of [['access', 'access'], ['workspace', 'workspace'], ['dispatch', 'dispatch'], ['mailroom', 'mailroom']]) execFileSync('go', ['build', '-o', path.join(tmp, bin), '.'], { cwd: path.join(root, part) });
   execFileSync('psql', [db, '-qc', 'DROP SCHEMA IF EXISTS access CASCADE']);
-  try { execFileSync(path.join(tmp, 'dispatch'), ['seed'], { env: { ...process.env, DATABASE_URL: db2 }, stdio: 'ignore' }); } catch { /* it was filled by an earlier run */ }
-  run('dispatch', ['serve', '-addr', '127.0.0.1:8322'], { DATABASE_URL: db2 });
-  /* The work screen needs the gate's public key, which the gate makes on its first start. */
-  const data = path.join(tmp, 'data'), gate = ['serve', '-addr', '127.0.0.1:8310', '-data', data, '-sample', '-part', 'workspace=http://127.0.0.1:8321', '-part', 'dispatch=http://127.0.0.1:8322'];
+  execFileSync('psql', [db2, '-qc', 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'], { stdio: 'ignore' }); execFileSync(path.join(tmp, 'dispatch'), ['seed'], { env: { ...process.env, DATABASE_URL: db2 }, stdio: 'ignore' });
+  /* Twelve made-up papers for several agencies, read before the start. */
+  const post = path.join(tmp, 'post'); execFileSync(path.join(tmp, 'mailroom'), ['samples', '-out', post, '-n', '12'], { stdio: 'ignore' }); execFileSync(path.join(tmp, 'mailroom'), ['run', '-in', path.join(post, 'inbox'), '-trips', path.join(post, 'trips.json'), '-out', path.join(post, 'out')], { stdio: 'ignore' });
+  /* The parts need the gate's public key, which the gate makes on its first start. */
+  const data = path.join(tmp, 'data'), gate = ['serve', '-addr', '127.0.0.1:8310', '-data', data, '-sample', '-part', 'workspace=http://127.0.0.1:8321', '-part', 'dispatch=http://127.0.0.1:8322', '-part', 'mailroom=http://127.0.0.1:8323'], known = { LM_ACCESS_KEYS: path.join(data, 'keys', 'public.txt') };
   run('access', gate); await up(hub + '/healthz');
-  run('workspace', ['serve', '-addr', '127.0.0.1:8321', '-trips', '20000', '-state', path.join(tmp, 'state')], { LM_ACCESS_KEYS: path.join(data, 'keys', 'public.txt') });
-  await up('http://127.0.0.1:8321/healthz'); await up('http://127.0.0.1:8322/');
+  run('workspace', ['serve', '-addr', '127.0.0.1:8321', '-trips', '20000', '-state', path.join(tmp, 'state')], known);
+  run('dispatch', ['serve', '-addr', '127.0.0.1:8322'], { DATABASE_URL: db2, ...known }); run('mailroom', ['serve', '-addr', '127.0.0.1:8323', '-trips', path.join(post, 'trips.json'), '-out', path.join(post, 'out')], known);
+  await up('http://127.0.0.1:8321/healthz'); await up('http://127.0.0.1:8322/healthz'); await up('http://127.0.0.1:8323/healthz');
   const password = fs.readFileSync(path.join(data, 'sample-password.txt'), 'utf8').trim(), axe = process.env.AXE && fs.readFileSync(process.env.AXE, 'utf8');
 
   const browser = await chromium.launch(), errors = [];
@@ -62,16 +64,23 @@ const up = async u => { for (let i = 0; i < 200; i++) { try { if ((await fetch(u
   const r = await p.evaluate(async () => (await fetch('/api/trips/GUL/700001')).status); ok('a trip of another agency is refused', r === 404 || r === 403, r);
   await p.goto(disp + '/'); ok('dispatch is not part of a biller\'s job', /Not part of your job/.test(await p.innerText('h1')), p.url()); await check(p, 'refusal');
 
+  /* ---- the real mailroom ---- */
+  const papers = async q => q.evaluate(async () => (await (await fetch('/api/documents')).json()).documents.map(x => x.match.agency_id));
+  await p.goto(mail + '/'); await p.waitForSelector('#tabs button'); await p.waitForTimeout(400); await shot(p, 'mailroom');
+  const got = await papers(p); ok('a biller sees the papers of their two agencies, and no other', got.length > 0 && got.every(a => ['BAY', 'CFA'].includes(a)), got);
+  for (const [port, at] of [[8322, '/api/agencies/AGY-CEDAR/board'], [8323, '/api/documents']]) { const s = (await fetch(`http://127.0.0.1:${port}${at}`, { headers: { 'X-User-Id': 'msalinas' } })).status; ok(`going around the gate to port ${port} gets nothing`, s === 401, s); }
+
   /* ---- a dispatcher, in the real dispatch ---- */
   const d = await person(); await d.goto(disp + '/'); await fill(d, 'tnguyen'); await d.waitForURL(disp + '/**'); await d.waitForTimeout(1200); await shot(d, 'dispatch');
-  const boards = await d.evaluate(async () => (await (await fetch('/api/agencies')).json()).agencies.map(a => a.agency_id)); ok('a dispatcher sees one agency of two', boards.join() === 'AGY-CEDAR', boards);
+  const boards = await d.evaluate(async () => (await (await fetch('/api/agencies')).json()).agencies.map(a => a.agency_id)); ok('dispatch shows who is signed in, with nothing to pick', await d.evaluate(() => document.querySelector('#user').hidden && document.querySelector('.who').innerText.includes('T. Nguyen')), await d.innerText('.who')); ok('a dispatcher sees one agency of two', boards.join() === 'AGY-CEDAR', boards);
   ok('the board opens', await d.evaluate(async () => (await fetch('/api/agencies/AGY-CEDAR/board')).status) === 200); ok('the other agency\'s does not', await d.evaluate(async () => (await fetch('/api/agencies/AGY-MESA/board')).status) === 403);
   const auto = await d.evaluate(async () => { const r = await fetch('/api/agencies/AGY-CEDAR/autopilot', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-User-Id': 'somebody else' }, body: '{"on":true}' }); return [r.status, await r.text()]; });
   ok('a change goes through under the name dispatch knows', auto[0] === 200, auto);
 
   /* ---- the owner ---- */
   const o = await person(); await o.goto(hub + '/'); await fill(o, 'msalinas'); await o.waitForSelector('.cards'); await shot(o, 'home'); await check(o, 'first page');
-  ok('the owner sees both parts, running', await o.locator('.card .good').count() === 2);
+  ok('the owner sees three parts, running', await o.locator('.card .good').count() === 3);
+  await o.goto(mail + '/'); await o.waitForSelector('#tabs button'); const every = await papers(o); ok('someone with every agency sees every paper', every.length > got.length, every);
   await o.goto(hub + '/log?agency_id=' + trip.split('/')[0] + '&trip_id=' + trip.split('/')[1]); await shot(o, 'log'); await check(o, 'log');
   ok('the log says who opened that trip', /K\. Pham/.test(await o.innerText('tbody')) && /Opened the trip/.test(await o.innerText('tbody')), await o.innerText('tbody'));
   await o.goto(hub + '/log'); await o.getByRole('button', { name: 'Check the whole log' }).click(); await o.waitForSelector('.ok,.err'); ok('the log is as it was written', /as they were written/.test(await o.innerText('main')), await o.innerText('main'));

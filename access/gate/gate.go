@@ -216,6 +216,9 @@ func (g *Gate) trouble(w http.ResponseWriter, r *http.Request, err error) {
 // Ours are the names of headers only the gate may set.
 var ours = []string{pass.Header, "X-User-Id", "Authorization", "Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Real-Ip", "X-Http-Method-Override", "X-Original-Url", "X-Rewrite-Url"}
 
+// ownCookie matches the sign-in's cookies. lm_clients belongs to the clients part.
+var ownCookie = regexp.MustCompile(`^(__Host-)?lm_(in|state|device)(_|$)`)
+
 var goodValue = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.@~-]{0,127}$`)
 
 func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -396,7 +399,7 @@ func (g *Gate) rewrite(p *httputil.ProxyRequest) {
 	// Our cookies stay here. A part never sees them.
 	keep := []string{}
 	for _, c := range p.In.Cookies() {
-		if !strings.HasPrefix(strings.TrimPrefix(c.Name, "__Host-"), "lm_") {
+		if !ownCookie.MatchString(c.Name) {
 			keep = append(keep, c.Name+"="+c.Value)
 		}
 	}
@@ -428,6 +431,13 @@ func (g *Gate) answer(res *http.Response) error {
 	a := res.Request.Context().Value(inContext{}).(*asking)
 	h := res.Header
 	h.Del("Server")
+	// Nor may a part write one of ours.
+	if set := h["Set-Cookie"]; len(set) > 0 {
+		h["Set-Cookie"] = slices.DeleteFunc(set, func(v string) bool {
+			name, _, _ := strings.Cut(v, "=")
+			return ownCookie.MatchString(strings.TrimSpace(name))
+		})
+	}
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
 		g.redirect(h)
 	}

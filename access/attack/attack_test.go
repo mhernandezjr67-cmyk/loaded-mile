@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"errors"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -181,7 +182,7 @@ func TestAnotherAgency(t *testing.T) {
 func TestAPartThatMixesAgencies(t *testing.T) {
 	o := open(t)
 	b := o.in("part-biller")
-	want(t, "the mailroom holds everyone's papers", b.page(o.sites["mailroom"]+"/"), 403, "Not part of your job")
+	want(t, "the bank and letter part holds everyone's", b.page(o.sites["gateway"]+"/"), 403, "Not part of your job")
 	want(t, "the work screen, which keeps to the pass", o.into("part-biller", "workspace").data("GET", o.sites["workspace"]+"/api/inbox", ""), 200)
 	if ids, all := must(pass.Check(o.last().Header.Get(pass.Header), "workspace", o.last(), o.keys, o.clock())).Agencies("trips.look"); all || !slices.Equal(ids, []string{"BAY"}) {
 		t.Errorf("the pass says %v %v", ids, all)
@@ -193,7 +194,33 @@ func TestAPartThatMixesAgencies(t *testing.T) {
 	o.keeps = false
 	b = o.into("part-biller", "workspace")
 	want(t, "a work screen that would show everything", b.data("GET", o.sites["workspace"]+"/api/inbox", ""), 403)
+	want(t, "a mailroom that would show everything", o.into("part-biller", "mailroom").data("GET", o.sites["mailroom"]+"/api/documents", ""), 403)
 	want(t, "to someone with every agency it is fine", o.into("biller", "workspace").data("GET", o.sites["workspace"]+"/api/inbox", ""), 200)
+}
+
+func TestCookiesOfTheSignInStayOurs(t *testing.T) {
+	o := open(t)
+	b := o.into("biller", "workspace")
+	u, _ := url.Parse(o.sites["workspace"])
+	before := map[string]string{}
+	for _, c := range b.c.Jar.Cookies(u) {
+		before[c.Name] = c.Value
+	}
+	want(t, "a part that plants cookies", b.data("GET", o.sites["workspace"]+"/", ""), 200)
+	got := map[string]string{}
+	for _, c := range b.c.Jar.Cookies(u) {
+		got[c.Name] = c.Value
+	}
+	if got["lm_clients"] != "planted" {
+		t.Error("a part may keep a cookie of its own")
+	}
+	if maps.Copy(before, map[string]string{"lm_clients": "planted"}); !maps.Equal(before, got) || got["lm_in"] == "planted" {
+		t.Errorf("the sign-in's cookies changed from %v to %v", before, got)
+	}
+	want(t, "and still works after", b.data("GET", o.sites["workspace"]+"/api/inbox", ""), 200)
+	if c := o.last().Header.Get("Cookie"); c != "lm_clients=planted" {
+		t.Errorf("the part was sent %q", c)
+	}
 }
 
 func must(p *pass.Pass, err error) *pass.Pass {
@@ -215,7 +242,7 @@ func TestForgedNames(t *testing.T) {
 	if got := must(pass.Check(h.Get(pass.Header), "dispatch", o.last(), o.keys, o.clock())); got.UserID != "DSP-1" || got.Name != "The dispatcher" {
 		t.Errorf("the pass says %+v", got)
 	}
-	if c := h.Get("Cookie"); strings.Contains(c, "lm_") {
+	if c := h.Get("Cookie"); c != "lm_clients=planted" {
 		t.Errorf("our cookies went to the part: %s", c)
 	}
 	want(t, "no cookie at all", o.browser().data("GET", o.sites["dispatch"]+"/api/agencies/BAY/board", "", "X-User-Id", "owner", pass.Header, p), 401)
@@ -264,12 +291,16 @@ func TestPasses(t *testing.T) {
 	}
 	_, err = pass.Check(text, "workspace", r, pass.Keys{}, now)
 	ok("without a key", false, err)
-	copied, err := os.ReadFile("../../workspace/pass/pass.go")
-	if errors.Is(err, os.ErrNotExist) {
-		return
+	mine, err := os.ReadFile("../pass/pass.go")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if mine, _ := os.ReadFile("../pass/pass.go"); string(mine) != string(copied) {
-		t.Error("the copy of pass.go in workspace is not the same any more")
+	copies, _ := filepath.Glob("../../*/pass/pass.go")
+	inside, _ := filepath.Glob("../../*/internal/pass/pass.go")
+	for _, file := range append(copies, inside...) {
+		if copied, err := os.ReadFile(file); err != nil || string(mine) != string(copied) {
+			t.Errorf("%s is not the same as pass/pass.go any more: %v", file, err)
+		}
 	}
 }
 

@@ -152,7 +152,7 @@ func open(t *testing.T) *office {
 	front := httptest.NewUnstartedServer(nil)
 	h.Site = "http://" + front.Listener.Addr().String()
 	o.hub, o.d.Hub = h.Site, h.Site
-	for _, id := range []string{"workspace", "dispatch", "mailroom"} {
+	for _, id := range []string{"workspace", "dispatch", "mailroom", "gateway"} {
 		behind := httptest.NewServer(o.pretend(id))
 		t.Cleanup(behind.Close)
 		u, _ := url.Parse(behind.URL)
@@ -192,7 +192,13 @@ func (o *office) pretend(id string) http.Handler {
 	row := func(a, t string) map[string]string {
 		return map[string]string{"agency_id": a, "trip_id": t, "patient_name": "Secret, Patient"}
 	}
-	m.HandleFunc("GET /{$}", html)
+	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		// A part that was broken into tries to set the sign-in's cookies.
+		for _, name := range []string{"lm_in_" + id, "lm_in", "lm_device", "__Host-lm_state_x", "lm_clients"} {
+			w.Header().Add("Set-Cookie", name+"=planted; Path=/")
+		}
+		html(w, r)
+	})
 	switch id {
 	case "workspace":
 		m.HandleFunc("GET /api/inbox", js(map[string]any{"rows": []any{row("BAY", "T1"), row("BAY", "T2")}}))
@@ -218,7 +224,7 @@ func (o *office) pretend(id string) http.Handler {
 		o.mu.Lock()
 		keeps := o.keeps
 		o.mu.Unlock()
-		if id == "workspace" && keeps && r.URL.Path != "/healthz" {
+		if (id == "workspace" || id == "mailroom") && keeps && r.URL.Path != "/healthz" {
 			if _, err := pass.Check(r.Header.Get(pass.Header), id, r, o.keys, o.clock()); err != nil {
 				w.WriteHeader(401)
 				io.WriteString(w, `{"code":"no_pass"}`)

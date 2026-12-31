@@ -18,9 +18,11 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 	sources := map[string][]string{
 		"workspace": {"../../workspace/api/api.go"}, "dispatch": {"../../dispatch/api/api.go"}, "mailroom": {"../../mailroom/internal/web/web.go"},
 		"core": {"../../core/internal/web/web.go"}, "patients": {"../../patients/internal/web/web.go", "../../patients/internal/web/staff.go"}, "app": {"../../app/join/web.go"}, "ops": {"../../ops/run/page.go"},
+		"gateway": {"../../gateway/hub/web.go"}, "clients": {"../../clients/internal/web/web.go"},
 	}
 	// The first argument of m.HandleFunc(...) or on(...), which may be put together from pieces.
 	call := regexp.MustCompile(`(?:\bHandleFunc|\bHandle|\bon)\(((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*),`)
+	inMap := regexp.MustCompile(`("(?:GET|POST|PUT|PATCH|DELETE) /[^"]*"):`) // {"GET /a": f}
 	constant := regexp.MustCompile(`const (\w+) = ((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*)`)
 	piece := regexp.MustCompile(`"([^"]*)"|(\w+)`)
 	name := regexp.MustCompile(`\{[^}]*\}`)
@@ -58,7 +60,7 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 					known[m[1]] = v
 				}
 			}
-			for _, m := range call.FindAllStringSubmatch(src, -1) {
+			for _, m := range append(call.FindAllStringSubmatch(src, -1), inMap.FindAllStringSubmatch(src, -1)...) {
 				route, ok := join(m[1])
 				if !ok || !strings.Contains(route, "/") {
 					continue
