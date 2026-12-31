@@ -1,0 +1,4 @@
+{
+  "programKey": "LM_EVENTS_KEY",
+  "usesKeysOf": ["dispatch"]
+}
