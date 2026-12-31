@@ -52,6 +52,7 @@ type memberScore struct {
 type payerLine struct {
 	seed   uint64
 	desk   *world.Desk
+	rides  *world.Approvals // set when payers are asked to approve rides
 	mu     sync.Mutex
 	asked  map[string]int
 	faults map[string]int
@@ -70,7 +71,11 @@ func (l *payerLine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	q := r.FormValue("Payload")
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	raw, err := l.desk.Answer(q)
+	kind, answer := "X12_271_Response_005010X279A1", l.desk.Answer
+	if t := r.FormValue("PayloadType"); strings.HasPrefix(t, "X12_278") && l.rides != nil {
+		kind, answer = strings.Replace(t, "Request", "Response", 1), l.rides.Answer
+	}
+	raw, err := answer(q)
 	if err != nil {
 		l.broken = err
 		http.Error(w, err.Error(), 400)
@@ -98,7 +103,7 @@ func (l *payerLine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	m := multipart.NewWriter(w)
 	w.Header().Set("Content-Type", m.FormDataContentType())
-	for _, x := range [][2]string{{"PayloadType", "X12_271_Response_005010X279A1"}, {"ProcessingMode", "RealTime"}, {"PayloadID", r.FormValue("PayloadID")}, {"SenderID", r.FormValue("ReceiverID")}, {"ReceiverID", r.FormValue("SenderID")},
+	for _, x := range [][2]string{{"PayloadType", kind}, {"ProcessingMode", "RealTime"}, {"PayloadID", r.FormValue("PayloadID")}, {"SenderID", r.FormValue("ReceiverID")}, {"ReceiverID", r.FormValue("SenderID")},
 		{"CORERuleVersion", "2.2.0"}, {"ErrorCode", "Success"}, {"ErrorMessage", ""}, {"Payload", raw}} {
 		m.WriteField(x[0], x[1])
 	}
@@ -126,6 +131,15 @@ func memberSetup(w *world.World, url string) world.M {
 			continue // they answer no such questions
 		}
 		payers = append(payers, x)
+	}
+	for i, x := range payers { // plans that approve rides; the last one takes no questions about a request
+		if k := x["kind"]; k == "commercial" || k == "medicare_advantage" {
+			auth := world.M{"auth_payer_id": x["eligibility_payer_id"], "receiver_id": "WORLDPAYERS", "date_code": []string{"AAH", "472"}[i%2]}
+			if x["payer_id"] != "CAPROCK" {
+				auth["inquiry"] = []string{"28", "51"}[i%2]
+			}
+			x["authorization_requests"] = auth
+		}
 	}
 	return world.M{"test": true, "sender_id": "LOADEDMILE", "sender_name": "Loaded Mile Billing", "agencies": agencies, "payers": payers,
 		"connector": world.M{"url": url, "username": "loadedmile", "password_env": "WORLD_PAYERS_PASSWORD", "timeout_seconds": 20, "allow_live": false}}

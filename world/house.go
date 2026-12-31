@@ -916,6 +916,7 @@ func (h *House) Truth(t *Trip, place int, claim string, prior []Paid) *Filed {
 
 // ByNumber finds the claim that a payer keeps under its own number.
 func (h *House) ByNumber(no string) (claim string) {
+	no = strings.TrimSuffix(no, "R") // a second payment by mistake has the same number with a letter
 	for _, ac := range h.order {
 		if ac.payerNo == no {
 			return ac.c.ClaimID

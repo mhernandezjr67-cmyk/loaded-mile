@@ -113,9 +113,13 @@ type mailScore struct {
 }
 
 func dollars(c int64) string {
-	s := fmt.Sprintf("%d.%02d", c/100, c%100)
-	if n := len(s) - 6; n > 0 {
-		s = s[:n] + "," + s[n:]
+	n := max(c, -c)
+	s := fmt.Sprintf("%d.%02d", n/100, n%100)
+	for i := len(s) - 6; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	if c < 0 {
+		return "-$" + s
 	}
 	return "$" + s
 }

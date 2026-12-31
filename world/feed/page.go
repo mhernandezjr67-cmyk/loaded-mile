@@ -207,6 +207,15 @@ func (c *Card) markdown() string {
 		p.counts("The move stopped for|Times|Example", append(x.Stops, x.Refused...), 8)
 		p.counts("Lost without a word when a person only answers what is asked|Records in one agency|Example", x.Unnoticed, 8)
 	}
+	if x := got[approveScore](c, "approvals"); x != nil {
+		p.f("## Approval of planned rides\n")
+		p.counts("Wrong|Requests|Example", x.Wrong, 8)
+		p.counts("Why a person was needed|Requests|Example", x.Why, 12)
+	}
+	if x := got[crashScore](c, "accidents"); x != nil && len(x.Wrong) > 0 {
+		p.f("## After an accident\n")
+		p.counts("Wrong|Trips|Example", x.Wrong, 8)
+	}
 	if x := got[owedScore](c, "owed"); x != nil {
 		p.f("## What private plans still owe\n")
 		p.counts("Judged another way than by our count|Trips|Example", x.Mistakes, 8)
@@ -314,6 +323,12 @@ func (c *Card) line(name string) string {
 			all, right = all+v, right+s.Right[k]
 		}
 		return fmt.Sprintf("Moved %s records of an old billing program, %s right. Owed before %s, after %s. %d of %d people typed in twice joined, %d asked about, %d mixed up. %d of %d columns understood, %d left out without a word", n(all), n(right), cash(s.OldOwed), cash(s.Owed), s.Joined, s.Alike, s.Asked, s.Mixed, s.Columns.Right, s.Columns.All, len(s.Columns.Silent))
+	case "approvals":
+		s := got[approveScore](c, name)
+		return fmt.Sprintf("Asked private plans to approve %s rides in %s requests. %s settled without a person. %d decisions misread, %d rides asked about twice", n(s.Rides), n(s.Asked), n(s.AtOnce), howMany(s.Wrong), s.Twice)
+	case "accidents":
+		s := got[crashScore](c, name)
+		return fmt.Sprintf("%s trips, %s of people who were hurt. %s of those held until the facts were known, %d other trips held. The right payers in the right order for %s", n(s.Trips), n(s.Hurt), n(s.Held), s.Needless, n(s.Right))
 	case "owed":
 		s := got[owedScore](c, name)
 		return fmt.Sprintf("Judged %s trips of private plans. Found %d of %d paid too little, %d named wrongly. The right penalty for %s of %s paid late, and one for %d paid in time", n(s.Asked), s.Found, s.Short, s.False, n(s.LateHit), n(s.Late), s.LateNot)

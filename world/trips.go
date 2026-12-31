@@ -58,6 +58,21 @@ type problem struct {
 func (p *problem) Words() string { return p.words }
 func (p *problem) Why() string   { return p.why }
 
+// Hurt says whether somebody was injured, and Cause how, in the chart's own codes.
+func (p *problem) Hurt() bool { return p.injury }
+
+func (p *problem) Cause() []string {
+	switch {
+	case p.crash:
+		return []string{"V49.9"} // in a car, in traffic
+	case p.work:
+		return []string{"W20"} // struck by a falling object
+	case p.injury:
+		return []string{"W10.9"} // on the stairs
+	}
+	return nil
+}
+
 // Symptom is the code the crew charted for what it saw.
 func (p *problem) Symptom() string { return p.symptom }
 

@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `gateway`, `series`, `facilities`, `owed`, `migrate`, `joined`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `approvals`, `gateway`, `series`, `facilities`, `accidents`, `owed`, `migrate`, `joined`, `ops` |
 | `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
@@ -75,16 +75,18 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `workspace` | The whole year as one book | Items, searches, changes, questions |
 | `compliance` | Three months of one agency's claims, one in six made false on purpose, and a crew member on the exclusion list | False claims held; true ones let through |
 | `coverage` | Up to 4,000 patients as the crew copied their cards. The world's payers read its 270 questions and answer with 271 files; about 3 in 100 answers are lost, cut off or someone else's | Who covers each patient, and how often a person was needed |
+| `approvals` (the part `coverage`) | 1,500 requests to private plans to approve planned rides, one for a dialysis patient's whole series. The world's plans read its 278 requests and answer yes, no, wait, only in part, only for some days, or call us, and say later where a request stands. About 3 in 100 answers are lost, cut off or somebody else's | Every yes, number and day against the plan's own file, and that no plan is asked twice |
 | `gateway` | A year of files from six banks, one for each agency: BAI2 (two kinds), OFX (old and XML) and CSV (two kinds). Paper checks, card payouts, payroll and taxes are mixed in. Files come late, twice, cut off or with a digit changed, and the plug is pulled while some are read | Each payment's day, amount and number, payments taken back, and questions to people |
 | `series` | Every dialysis patient whose first payer is Medicare: the year's rides, the doctor's statements and Medicare's approvals, asked on December 31 and again as of July 1 | Which rides may be billed and with which number, rides counted before, and reminders of a statement that runs out |
 | `facilities` | Up to 20,000 rides with where they went, what for, and hospital and nursing home stays | Whether it finds the rides a nursing home owes for, and never names a facility that does not owe |
 | `migrate` | Each agency's year as its former billing program exports it: seven CSV reports with headings, words and habits of the world's own, some people typed in twice, twins and namesakes, and the program's own totals. One person answers for every column, another only what is asked | Every patient, trip, claim and cent after the move, who was joined with whom, the bills and trips handed to the other parts, and facts lost without a word |
+| `accidents` | Three months of one agency's trips, each on its day: first what the chart says, three days later the facts, then what each payer did | Who had to be held, who pays first and next, and that nobody protected is billed |
 | `owed` | What `payments` knew about every trip of a private plan, in October and at the end, with the plans' own receipts | Missing money found, and penalties against a count of our own: each part of the money, from the day it first came |
 | `joined` | The charts of two agencies for 30 days, sent from the crews' tablets to the whole program in `app`; then replies, payment files, deposits, mail, patients' card payments and people's answers until every trip is closed | Money, mistakes, deadlines, questions, and whether its books match the payers |
 | `ledger`, `reports` (inside `joined`) | The joined program's database while it runs. Each month is closed on the third of the next, and reports are printed on the 20th and asked for again at the end | The bank's own deposits, the patients' card payments, what each payer paid, and whether a past day's report still says the same |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 
-Not scored: the demo program at the top of the repository, which takes no input, and the folders begun on the evening of 2026-12-30 or later that are not in the table above (`access`, `accidents`, `approvals`, `audits`, `clients`, `crew`, `ledger`, `owed`, `packets`, `stress` and others).
+Not scored: the demo program at the top of the repository, which takes no input, and the folders begun on the evening of 2026-12-30 or later that are not in the table above (`access`, `approvals`, `audits`, `clients`, `crew`, `packets`, `stress` and others).
 
 ### How the joined program is played
 
@@ -280,6 +282,17 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
         "lost_when_a_person_only_answers_what_is_asked": [{"what": "payments with no date", "count": 3373, "example": "[Receipts_Adj.csv:5]; …"}]
       }
     },
+    "approvals": {
+      "status": "scored",
+      "score": {"requests": 1500, "rides_asked_for": 3111, "approved": 1131, "denied": 160, "plan_wants_no_approval": 208, "decided_without_a_person": 1352, "read_from_a_letter_or_heard_on_the_phone": 147, "still_open": 1,
+                "the_plan_showed_the_request_and_it_was_not_recognized": 35, "wrong": [{"what": "never decided", "count": 1, "example": "HBR-26-008854"}], "why_a_person_was_needed": [], "rides_a_plan_was_asked_about_twice": 0,
+                "answers_that_went_wrong_on_the_way": {"cut off": 21}, "what_the_plans_did": {"first said A1": 834}}
+    },
+    "accidents": {
+      "status": "scored",
+      "score": {"trips": 3594, "trips_of_people_who_were_hurt": 695, "of_those_held_until_the_facts_are_known": 695, "accidents_it_let_through": 0, "trips_held_and_nobody_was_hurt": 0,
+                "accidents_with_the_right_payers_in_the_right_order": 695, "accidents_settled_in_the_end": 695, "patients_to_be_billed_who_may_not_be": 0, "wrong": []}
+    },
     "owed": {
       "status": "scored",
       "score": {
@@ -318,6 +331,7 @@ Not played: three or more patients in one ambulance, air ambulances, trips outsi
 | `key.go` | What each trip should pay |
 | `given.go`, `chart.go` | What the software is shown |
 | `member.go` | The payers' member files: 270 in, 271 out |
+| `approve.go` | Plans approving planned rides: 278 in and out |
 | `status.go` | What became of a claim: 276 in, 277 out |
 | `old.go` | An agency's former billing program and its reports |
 | `x12.go`, `house.go` | Reading claim files, and the clearinghouse, payers and bank |

@@ -144,7 +144,7 @@ func (w *World) Chart(t *Trip) []M {
 	}
 	enter("situation/complaint", "Called for "+pr.words, "situation/onset", t.at(t.Minute-20), "situation/symptom", symptom, "situation/impression", pr.dx, "situation/acuity", "2813005", "situation/possible_injury", injury, "situation/cardiac_arrest", arrest, "situation/patients_at_scene", "2707005")
 	if pr.injury {
-		enter("situation/injury_cause", []string{"W10.9"})
+		enter("situation/injury_cause", pr.Cause())
 	}
 	if arrest == "3001003" {
 		enter("arrest/cause", "3002001", "arrest/attempted", []string{"3003003"}, "arrest/witnessed", []string{"3004003"}, "arrest/rosc", []string{"3012005"}, "arrest/ended", "3018007")

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"loadedmile/charting/chart"
@@ -38,6 +39,18 @@ func codes(w *world.World) (*codeScore, error) {
 	r := &codeScore{Difference: map[string]string{}}
 	als, bls := world.ChartSkills()
 	a := coding.Agency{ALSProcedures: als, BLSProcedures: bls, ALSCalls: append(world.AssessmentCalls(), urgentCall)}
+	homes := map[string][]coding.Place{} // the agency knows once and for all what its usual places are
+	for _, t := range w.Trips {
+		for _, p := range []*world.Place{t.Origin, t.Dest} {
+			if p == nil || p.Kind == "residence" || p.Kind == "scene" {
+				continue
+			}
+			x := coding.Place{Name: p.Name, Letter: p.Letter()}
+			if !slices.Contains(homes[t.Agency.AgencyID], x) {
+				homes[t.Agency.AgencyID] = append(homes[t.Agency.AgencyID], x)
+			}
+		}
+	}
 	now := time.Date(w.Year+1, 1, 15, 0, 0, 0, 0, time.UTC)
 	wrong, first, asked, firstAsked := map[string]int{}, map[string]string{}, map[string]int{}, map[string]string{}
 	for _, t := range w.Trips {
@@ -56,6 +69,7 @@ func codes(w *world.World) (*codeScore, error) {
 		if err != nil {
 			return nil, err
 		}
+		a.Places = homes[t.Agency.AgencyID]
 		p, err := coding.Propose(raw, a)
 		if err != nil {
 			return nil, fmt.Errorf("trip %s: %w", t.TripID, err)

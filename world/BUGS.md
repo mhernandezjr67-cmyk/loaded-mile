@@ -36,6 +36,8 @@ Each was played again after the fix. "Seen" means the world no longer finds it i
 | 61 | `claims` | Seen, since `039529d`. All 38 late rides of a 20,000-trip year join the claim of their day, and the books still match |
 | 67, 69 | `claims` | Seen, since `f82d290`, with `name_on_form` and the contract's `shared_ride`. Trips filed by hand in a 20,000-trip year: 156, now 16 |
 | 62, 63, 64, 65 | `gateway` | Seen, since `623c60c`. 21 questions instead of 179, all needed, also in two other worlds (seeds 2 and 3) |
+| 75, 76 | `coding` | Seen, since `7cb046d`, with the agency's list of places. 18,599 charts: 0 wrong in diagnosis, level, miles or places. 452 needless questions (1,677 before) |
+| 80 | `core` | Seen, since `3efb9d0`. 421 claims, none wrong |
 | 71 | `claims` | Its half is seen: with `symptoms` on the trip, 389 fewer questions in 20,000 trips. `app` still has to hand the symptoms over |
 
 ## Fix first: money or compliance
@@ -162,11 +164,17 @@ By running other seeds and by using what the parts can do since the first list. 
 | 31 | - | Nothing turns a finished chart from `charting` into the trip that `claims` and `core` read. The world makes both itself |
 | 66 | `learning` | It takes one trip for each claim, and says "claim … appears twice" to anything else. `claims` now bills two or three Texas Medicaid rides of one day on one claim. The world gives the second ride a claim number of its own to get past it. 778 claims in 100,000 trips |
 | 87 | `payments` | When several checks go to the bank in one deposit and the file of one is lost, it says "the bank received $368.63 more than the payer's files say". The deposit's own `traces` name the check nobody has a file for. Say that number, and list it under `missing_payments`, so somebody asks for the file. Seed 5, `BRC-26-002016`: a won appeal was offered for a write-off while its money was in the bank |
+| 88 | `charting` | The chart has no field for "hurt at work" (NEMSIS eSituation.14). The crew hears it at the scene, and it decides who pays: the employer's insurance first, and the patient never. Today only the dispatcher's word "industrial accident" says so. `accidents` would take it as a code (`Y99.0`) |
+| 89 | `reports` | "The past stays the same" is not quite so when a chart or a payer's file comes in days later. The report for March 19, printed on the 20th and printed again in December, counted 222 rides instead of 216 and $832.26 less that payers had announced. Say on the page that late papers change it, or leave out what was not known on that day |
+| 90 | `coverage` | When the answer to a request for approval is lost and the plan is asked where it stands, a plan that approved the rides for longer than was asked is not recognized: "shows nothing for these days and rides. Call". `same` in `auth/again.go` compares the days the approval is good for (DTP 007) with the days asked for. The plan also sends the day of the ride (DTP AAH). 21 to 35 calls for 1,500 requests |
+| 91 | `coverage` | Two transfers of one patient on one day, from the first hospital to a second and from there to a third, count as the same ride, because only the letters are compared (`HH` and `HH`). The second request is refused with "already asks about these rides", and nobody can ask. Compare the addresses too. `HBR-26-008854` of the 60,000-trip year |
 
 ## No fault found
 
 - **`facilities`**: asked who owes for 17,040 rides. It found all 5 that a nursing home owes for, named no facility wrongly, and left nothing to a person.
 - **`migrate`**, when a person gives every column its meaning: six agencies' old books, with headings the program had never seen. Every trip, claim and payment right, what is owed the same to the cent, nobody mixed up with a twin or a parent of the same name, no Social Security number written down, every patient's balance handed over and none of a protected patient. See 81 for the person who only answers what is asked.
+- **`coverage`, approvals**: 1,500 requests to private plans in real 278 files, three seeds. Answers were lost, cut off, somebody else's, for fewer rides or fewer days, or "call us". It never took anything for an approval that was none, never got a number wrong, and never asked a plan twice for the same rides. Nine in ten were settled without a person. See 90 and 91.
+- **`accidents`**: 695 people hurt in falls, crashes and at work in three months of one agency, among 3,594 trips. Every one held until the facts were known, no other trip held, and every bill to the right payer in the right order until it was settled.
 - **`ledger`**: every month of an agency closed on the third of the next one, on accrual and on cash, while the joined program was running. Bank deposits and card payments in the journals are the bank's and the patients' own, month by month and to the cent. No file names a patient.
 - **`series`**: 9,104 standing rides of 50 dialysis patients. Every one judged right, with the right approval number, and all 37 patients whose doctor's statement was running out were listed.
 - **`patients`**: 10,002 balances, all billed right. None of 2,761 protected patients was billed.
