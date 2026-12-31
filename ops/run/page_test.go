@@ -2,6 +2,7 @@ package run
 
 import (
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -128,5 +129,28 @@ func TestPortsInARow(t *testing.T) {
 	c, err := freePort(38100, 1, taken)
 	if err != nil || b < 38103 || a == c || c == 38102 || (c >= b && c < b+5) {
 		t.Fatalf("%d, %d to %d, %d: %v", a, b, b+4, c, err)
+	}
+}
+
+func TestSettingsBelongToTheRelease(t *testing.T) {
+	d := t.TempDir()
+	r := &Runner{Config: Config{Repo: d, Settings: filepath.Join(d, "ops", "parts.json")}}
+	rel := filepath.Join(d, "releases", "abc")
+	if got := r.settings(rel); got != r.Settings {
+		t.Errorf("a release without settings of its own reads %s", got)
+	}
+	its := filepath.Join(rel, "src", "ops", "parts.json")
+	if err := os.MkdirAll(filepath.Dir(its), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(its, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.settings(rel); got != its {
+		t.Errorf("it reads %s and not its own", got)
+	}
+	r.Settings = filepath.Join(t.TempDir(), "elsewhere.json") // set on purpose
+	if got := r.settings(rel); got != r.Settings {
+		t.Errorf("settings kept elsewhere were passed over for %s", got)
 	}
 }

@@ -718,7 +718,7 @@ func (r *Runner) Serve(ctx context.Context) error {
 
 func (r *Runner) release(ctx context.Context, id string, srv *pg.Server, trial bool) ([]*unit, []parts.Part, error) {
 	rel := r.path("releases", id)
-	set, err := parts.Settings(r.Settings)
+	set, err := parts.Settings(r.settings(rel))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -730,6 +730,24 @@ func (r *Runner) release(ctx context.Context, id string, srv *pg.Server, trial b
 	u, err := r.make(ctx, rel, found, srv, trial)
 	return u, found, err
 }
+
+// settings is the parts.json that belongs to a release. The one in the checkout
+// can be older than the version that is installed from it, or newer.
+func (r *Runner) settings(rel string) string { return r.own(rel, r.Settings) }
+
+// own gives a file of ours as the release has it, or else as the checkout has it.
+func (r *Runner) own(rel, file string) string {
+	in, err := filepath.Rel(r.Repo, file)
+	if err != nil || !filepath.IsLocal(in) {
+		return file
+	}
+	if f := filepath.Join(rel, "src", in); isFile(f) {
+		return f
+	}
+	return file
+}
+
+func isFile(p string) bool { st, err := os.Stat(p); return err == nil && st.Mode().IsRegular() }
 
 // tidy keeps the running release, the one before it and nothing else.
 func (r *Runner) tidy() {

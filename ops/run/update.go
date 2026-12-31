@@ -89,7 +89,7 @@ func (r *Runner) Update(ctx context.Context, ref string) (u Update, err error) {
 	}
 	rel := r.path("releases", id)
 	r.say("Checking %s for passwords and patient details", id)
-	allow, err := leaks.ReadAllowed(filepath.Join(r.Repo, "ops", "scan-allow.json"))
+	allow, err := leaks.ReadAllowed(r.own(rel, filepath.Join(r.Repo, "ops", "scan-allow.json")))
 	if err != nil {
 		return u, err
 	}
@@ -101,7 +101,7 @@ func (r *Runner) Update(ctx context.Context, ref string) (u Update, err error) {
 		return u, fmt.Errorf("the code holds %d things that look private, the first in %s", len(bad), bad[0])
 	}
 	r.say("Building %s", id)
-	set, err := parts.Settings(r.Settings)
+	set, err := parts.Settings(r.settings(rel))
 	if err != nil {
 		return u, err
 	}
