@@ -327,6 +327,12 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			for i, a := range u.Setup {
 				u.Setup[i] = fill(a, u.port, dbs[p.Database], data, urls)
 			}
+			if r.Local && !trial && len(q.Sample) > 0 {
+				u.sampled = filepath.Join(data, "loaded-mile-sample.txt")
+				for _, a := range q.Sample {
+					u.Sample = append(u.Sample[:len(u.Sample):len(u.Sample)], fill(a, u.port, dbs[p.Database], data, urls))
+				}
+			}
 			u.log = r.logFor(q.Name)
 			out = append(out, u)
 		}

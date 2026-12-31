@@ -59,6 +59,7 @@ type unit struct {
 	fails    []time.Time
 	stop     context.CancelFunc
 	done     chan struct{}
+	sampled  string // the file that says made-up data is in; empty when none is wanted
 }
 
 func (u *unit) set(s State, why string) {
@@ -116,26 +117,44 @@ func partEnv(p parts.Process, port int, db, data string, urls map[string]string,
 	return env
 }
 
-// prepare runs the part's setup command, if it has one.
+// prepare runs the part's setup command, if it has one, and once in its life
+// the command that fills it with made-up data.
 func (u *unit) prepare(ctx context.Context, longest time.Duration) error {
-	if len(u.Setup) == 0 {
-		return nil
-	}
 	ctx, cancel := context.WithTimeout(ctx, longest)
 	defer cancel()
-	setup := func() error {
-		cmd := exec.CommandContext(ctx, u.bin, u.Setup...)
-		cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = u.dir, u.env, u.log, u.log, 2*time.Second
-		return cmd.Run()
+	run := func(args []string) error {
+		once := func() error {
+			cmd := exec.CommandContext(ctx, u.bin, args...)
+			cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = u.dir, u.env, u.log, u.log, 2*time.Second
+			return cmd.Run()
+		}
+		err := once()
+		if err != nil && u.share != nil && u.share(ctx) == nil {
+			err = once() // it may have needed a role that another part made first
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w. Its log has the reason", strings.Join(args, " "), err)
+		}
+		return nil
 	}
-	err := setup()
-	if err != nil && u.share != nil && u.share(ctx) == nil {
-		err = setup() // it may have needed a role that another part made first
+	if len(u.Setup) > 0 {
+		if err := run(u.Setup); err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return fmt.Errorf("%s: %w. Its log has the reason", strings.Join(u.Setup, " "), err)
+	if u.sampled == "" {
+		return nil
 	}
-	return nil
+	if _, err := os.Stat(u.sampled); err == nil {
+		return nil
+	}
+	// Without the made-up data the part still works, so a failure here is only in its log.
+	words := "Made-up data was added when this part first started for testing.\n"
+	if err := run(u.Sample); err != nil {
+		fmt.Fprintln(u.log, "the made-up data was not added:", err)
+		words = "Made-up data could not be added. The log has the reason. Delete this file to try again.\n"
+	}
+	return os.WriteFile(u.sampled, []byte(words), 0o600)
 }
 
 // launch starts the program once. The returned channel closes when it has ended.

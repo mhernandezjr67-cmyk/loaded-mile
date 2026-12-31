@@ -108,9 +108,12 @@ func TestServerValueNeedsAServeCommand(t *testing.T) {
 
 func TestFilesAreLaidOnce(t *testing.T) {
 	dir := t.TempDir()
-	f := Files{"trips.json": []byte(`{"trips": []}`)}
+	f := Files{"trips.json": []byte(`{"trips": []}`), "in/old.json": []byte("{}")}
 	if err := f.Lay(dir); err != nil {
 		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "in", "old.json")); err != nil || string(b) != "{}\n" {
+		t.Errorf("a file in a folder of its own: %q %v", b, err)
 	}
 	at := filepath.Join(dir, "trips.json")
 	if err := os.WriteFile(at, []byte("changed by the part"), 0o600); err != nil {

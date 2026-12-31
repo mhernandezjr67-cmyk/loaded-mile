@@ -25,18 +25,19 @@ const Unfinished = "it has Go code but no program to start yet"
 
 // Process is one program to keep running.
 type Process struct {
-	Name    string            `json:"name"`                // core, or core-worker when a folder holds several
-	Part    string            `json:"part"`                // the top-level folder
-	Package string            `json:"package"`             // folder with func main, relative to the repository
-	Module  string            `json:"module"`              // folder with go.mod, relative to the repository
-	Args    []string          `json:"args,omitempty"`      // placeholders: {port} {addr} {db} {data} {url:part}
-	Setup   []string          `json:"setup,omitempty"`     // arguments for a first run that prepares the database, such as migrate
-	Env     map[string]string `json:"env,omitempty"`       // same placeholders
-	Health  string            `json:"health,omitempty"`    // page that answers 200 when well; empty means try the usual ones
-	Ports   int               `json:"ports,omitempty"`     // how many ports in a row it uses, when more than one
-	Local   []string          `json:"localArgs,omitempty"` // more arguments when started for testing with the up command
-	Worker  bool              `json:"worker,omitempty"`    // no web page, so only the process is watched
-	NoTrial bool              `json:"noTrial,omitempty"`   // left out when an update is tried on a copy of the data
+	Name    string            `json:"name"`                 // core, or core-worker when a folder holds several
+	Part    string            `json:"part"`                 // the top-level folder
+	Package string            `json:"package"`              // folder with func main, relative to the repository
+	Module  string            `json:"module"`               // folder with go.mod, relative to the repository
+	Args    []string          `json:"args,omitempty"`       // placeholders: {port} {addr} {db} {data} {url:part}
+	Setup   []string          `json:"setup,omitempty"`      // arguments for a first run that prepares the database, such as migrate
+	Env     map[string]string `json:"env,omitempty"`        // same placeholders
+	Health  string            `json:"health,omitempty"`     // page that answers 200 when well; empty means try the usual ones
+	Ports   int               `json:"ports,omitempty"`      // how many ports in a row it uses, when more than one
+	Local   []string          `json:"localArgs,omitempty"`  // more arguments when started for testing with the up command
+	Sample  []string          `json:"localSetup,omitempty"` // run once, after Setup, when started with the up command: puts made-up data in an empty database
+	Worker  bool              `json:"worker,omitempty"`     // no web page, so only the process is watched
+	NoTrial bool              `json:"noTrial,omitempty"`    // left out when an update is tried on a copy of the data
 }
 
 // Part is one top-level folder.
@@ -79,6 +80,9 @@ func (f Files) Lay(dir string) error {
 	for name, body := range f {
 		if !filepath.IsLocal(name) {
 			return fmt.Errorf("parts.json names a file outside the data folder: %s", name)
+		}
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700); err != nil {
+			return err
 		}
 		h, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if errors.Is(err, fs.ErrExist) {

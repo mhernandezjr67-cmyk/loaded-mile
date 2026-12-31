@@ -18,6 +18,12 @@
       {"package": "cmd/core", "setup": ["migrate"], "args": ["serve"], "env": {"HOUSE_URL": "{url:core-pretend-payers}", "PATIENTS_URL": ""}, "health": "/v1/health"}
     ]
   },
+  "crew": {
+    "processes": [{"package": ".", "args": ["-addr", "{addr}", "-dispatch", "{url:dispatch}", "-charting", "{url:charting}"], "localArgs": ["-sample"], "health": "/api/v1/hello"}]
+  },
+  "dispatch": {
+    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}"], "localSetup": ["seed"], "health": "/healthz"}]
+  },
   "gateway": {
     "processes": [{"package": ".", "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
   },
@@ -25,6 +31,10 @@
     "needs": ["tesseract", "pdftoppm"],
     "files": {"trips.json": {"agencies": [], "trips": []}},
     "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}", "-in", "{data}/inbox", "-out", "{data}/out", "-trips", "{data}/trips.json"], "health": "/healthz"}]
+  },
+  "migrate": {
+    "files": {"in/the-old-files-go-here.json": {}},
+    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}", "-in", "{data}/in", "-work", "{data}/work"], "health": "/healthz"}]
   },
   "patients": {
     "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "env": {"SITE_URL": "{url:patients}"}, "health": "/v1/health"}]
