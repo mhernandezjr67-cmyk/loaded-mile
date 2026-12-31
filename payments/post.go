@@ -19,6 +19,7 @@ type engine struct {
 	patient  map[string]*Patient
 	trip     map[string]*Trip
 	claim    map[string]*Claim
+	byRef    map[string]*Claim   // by payer and the number sent to that payer
 	round    map[string][]*Claim // round_trip_id to its claims
 	posted   map[string]int      // posting id to its place in the ledger
 	answers  map[string][]int    // answer id to its postings
@@ -39,7 +40,7 @@ type heldSum struct{ cents int64 }
 func payKey(agency, payer, trace string) string { return agency + "|" + payer + "|" + trace }
 
 func newEngine(in *Input) *engine {
-	e := &engine{in: in, agency: map[string]*Agency{}, payer: map[string]*Payer{}, patient: map[string]*Patient{}, trip: map[string]*Trip{}, claim: map[string]*Claim{},
+	e := &engine{in: in, agency: map[string]*Agency{}, payer: map[string]*Payer{}, patient: map[string]*Patient{}, trip: map[string]*Trip{}, claim: map[string]*Claim{}, byRef: map[string]*Claim{},
 		round: map[string][]*Claim{}, posted: map[string]int{}, answers: map[string][]int{}, byClaim: map[string][]int{}, reversed: map[string]bool{},
 		byTrace: map[string][]int{}, payments: map[string][]int{}, paidIn: map[string]int64{}}
 	for _, p := range in.PatientPayments {
@@ -60,6 +61,11 @@ func newEngine(in *Input) *engine {
 	for i := range in.Claims {
 		c := &in.Claims[i]
 		e.claim[c.ClaimID] = c
+		for _, v := range c.Coverages {
+			for _, n := range v.ClaimRefs {
+				e.byRef[v.PayerID+"|"+n] = c
+			}
+		}
 		done := map[string]bool{}
 		for _, l := range c.Lines {
 			if r := e.trip[l.TripID].RoundTripID; r != "" && !done[r] {
@@ -345,6 +351,9 @@ func (e *engine) claimByReference(agency, payer, ref string) string {
 		return ""
 	}
 	for _, part := range append(strings.Fields(ref), ref) {
+		if c := e.byRef[payer+"|"+part]; c != nil && c.AgencyID == agency {
+			return c.ClaimID
+		}
 		if c := e.claim[part]; c != nil && c.AgencyID == agency {
 			return part
 		}
@@ -408,7 +417,11 @@ func alnum(s string) string {
 
 func (p *poster) find() (code, why string) {
 	e, c := p.e, p.c
-	if x := e.claim[c.ID]; x != nil {
+	x := e.byRef[p.rec.PayerID+"|"+c.ID]
+	if x == nil {
+		x = e.claim[c.ID]
+	}
+	if x != nil {
 		if x.AgencyID != p.rec.AgencyID {
 			return "other_agency", fmt.Sprintf("claim %s belongs to another agency", c.ID)
 		}
@@ -421,14 +434,33 @@ func (p *poster) find() (code, why string) {
 		return "", ""
 	}
 	// The payer lost our number. Accept only one claim that agrees on everything else.
+	// A reversal carries the charge with the sign changed.
+	charge := c.Charge
+	if c.Status == "22" {
+		charge = -charge
+	}
 	var hits []*Claim
 	for i := range e.in.Claims {
 		x := &e.in.Claims[i]
 		_, v := x.coverage(p.rec.PayerID)
-		if x.AgencyID != p.rec.AgencyID || v == nil || c.MemberID == "" || alnum(c.MemberID) != alnum(v.MemberID) || x.charge() != c.Charge || c.Charge == 0 || letters(c.Last) != letters(e.patient[x.PatientID].LastName) || !p.sameDay(x, p.date()) {
+		if x.AgencyID != p.rec.AgencyID || v == nil || c.MemberID == "" || alnum(c.MemberID) != alnum(v.MemberID) || x.charge() != charge || charge == 0 || letters(c.Last) != letters(e.patient[x.PatientID].LastName) || !p.sameDay(x, p.date()) {
 			continue
 		}
 		hits = append(hits, x)
+	}
+	if len(hits) > 1 && c.PayerControl != "" { // the payer's own number, seen on an earlier answer, settles which
+		var known []*Claim
+		for _, x := range hits {
+			for _, k := range e.byClaim[x.ClaimID] {
+				if q := e.st.Postings[k]; q.PayerID == p.rec.PayerID && q.PayerClaimNo == c.PayerControl {
+					known = append(known, x)
+					break
+				}
+			}
+		}
+		if len(known) == 1 {
+			hits = known
+		}
 	}
 	switch len(hits) {
 	case 1:

@@ -34,15 +34,15 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **payers**: `payer_id`, `name`, `kind` (`medicare`, `medicare_advantage`, `medicaid`, `commercial`, `auto`, `supplement`, `workers_comp`), `remit_ids` (numbers in the 835 that name this payer), `pay_days` (usual days to pay), `appeal_days`, `filing_days`, `correction_days`, `takeback_dispute_days`, `accepts_replacement` (takes frequency code 7), `contracts`.
 
-**contracts**: `contract_id`, `agency_id` (empty for all), `from`, `to`, `method`, `rates_cents` (by code; A0425 is per mile), `percent_bps`, `coinsurance_bps`, `sequestration_bps`, `dialysis_cut_bps`. Methods: `fee_schedule`, `percent_of_charge`, `patient_share` (a supplement that pays the first payer's coinsurance and copay).
+**contracts**: `contract_id`, `agency_id` (empty for all), `from`, `to`, `method`, `rates_cents` (by code; A0425 is per mile), `percent_bps`, `coinsurance_bps`, `sequestration_bps`, `dialysis_cut_bps`, `areas` (prices for one kind of pickup area, by name: `rates_cents`, and `first_mile_cents` for the first `first_miles_tenths`, as Medicare pays rural miles). Methods: `fee_schedule`, `percent_of_charge`, `patient_share` (a supplement that pays the first payer's coinsurance and copay).
 
 **patients**: `patient_id`, `last_name`, `first_name`, `birth_date`, `guarantor_name`, `deceased`, `coverage_checked_on` (last look for Medicaid, QMB and other coverage), `protections` (`kind`, `from`, `to`; kinds `qmb`, `medicaid`, `workers_comp`, `bankruptcy`, `hardship`, `accident_claim`, `in_custody`, `membership`). Keep a protection on file after it ends: a closed bankruptcy still stops bills for older trips.
 
-**trips**: `trip_id`, `agency_id`, `patient_id`, `service_date`, `round_trip_id` (the same on both legs), `origin_type` and `destination_type` (one modifier letter each), `pickup_zip`, `loaded_miles_tenths`, `emergency`, `documents`.
+**trips**: `trip_id`, `agency_id`, `patient_id`, `service_date`, `round_trip_id` (the same on both legs), `origin_type` and `destination_type` (one modifier letter each), `pickup_zip`, `pickup_area` (one of the contract's `areas`; left out, the ordinary prices apply), `loaded_miles_tenths`, `emergency`, `documents`.
 
-**documents**: `document_id`, `kind`, `date`, `payer_id`, `member_id`, `reference`, `from`, `to`, `level_code` (the level a run report supports), `primary` (eligibility: this payer was first), `no_coverage_found`, `signed`, `supports` and `contradicts` (denial causes), `facts` (the record's own words; appeals quote only these). Kinds: `run_report`, `dispatch_record`, `physician_certification`, `signature`, `prior_authorization`, `filing_acceptance`, `eligibility`, `abn`.
+**documents**: `document_id`, `kind`, `date`, `payer_id`, `member_id`, `reference`, `from`, `to`, `level_code` (the level a run report supports), `primary` (eligibility: this payer was first), `no_coverage_found`, `signed`, `supports` and `contradicts` (denial causes), `facts` (the record's own words; appeals quote only these). Kinds: `run_report`, `dispatch_record`, `physician_certification`, `signature`, `prior_authorization`, `filing_acceptance`, `eligibility`, `abn`, `authorization_not_required` (the payer's own word, for a trip date between `from` and `to`; it turns a "no authorization" denial into an appeal).
 
-**claims**: `claim_id`, `agency_id`, `patient_id`, `coverages` (in billing order: `payer_id`, `member_id`, `authorization`, `submitted_on`; empty means self-pay), `pickup_zip`, `lines` (`line_id`, `trip_id`, `code`, `modifiers`, `units_tenths`, `unit_charge_cents`, `charge_cents`), `frequency_code`, `original_payer_claim_number`.
+**claims**: `claim_id`, `agency_id`, `patient_id`, `coverages` (in billing order: `payer_id`, `member_id`, `authorization`, `submitted_on`, `claim_refs`; empty means self-pay), `pickup_zip`, `lines` (`line_id`, `trip_id`, `code`, `modifiers`, `units_tenths`, `unit_charge_cents`, `charge_cents`), `frequency_code`, `original_payer_claim_number`. `claim_refs` lists the other numbers the claim was sent to that payer under, such as the second payer's own. Without it the engine matches by patient, date and charge, and holds the money when two claims fit.
 
 **deposits**: `deposit_id`, `agency_id`, `date`, `amount_cents`, `trace`, `payer_id`. When one deposit holds several payments, such as a stack of checks, leave `trace` out and list them all in `traces`.
 
@@ -81,7 +81,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
     deposit_cents = posted_cents + held_cents - provider_adjustment_cents + file_off_by_cents + bank_off_by_cents
 
-**claims**: `claim_id`, `agency_id`, `charge_cents`, `payer_paid_cents`, `contractual_cents`, `patient_paid_cents`, `written_off_cents`, `open_payer_cents`, `open_denied_cents`, `open_patient_cents`, `payer_credit_cents`, `patient_credit_cents`, `next` (`wait_for_payer`, `work_denial`, `bill_next_payer`, `bill_patient`, `refund_review`, `person_review`, `done`). This always holds:
+**claims**: `claim_id`, `agency_id`, `charge_cents`, `payer_paid_cents`, `contractual_cents`, `patient_paid_cents`, `written_off_cents`, `open_payer_cents`, `open_denied_cents`, `open_patient_cents`, `payer_credit_cents`, `patient_credit_cents`, `next` (`wait_for_payer`, `work_denial`, `bill_next_payer`, `bill_patient`, `refund_review`, `wait_for_deposit`, `person_review`, `done`). This always holds:
 
     charge + payer_credit + patient_credit =
       payer_paid + contractual + patient_paid + written_off + open_payer + open_denied + open_patient
@@ -121,6 +121,8 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 **Posting.** A line posts when it can be read, its own numbers add up, and it matches one of our lines for the right agency, payer, patient, date and charge. Anything else is held with a reason, and its neighbours still post. A payment with no readable amount, trace, payer or agency is rejected whole.
 
 **Round trips.** When a payer merges both legs, each leg gets its share by charge, and the odd cent goes to the larger remainder. The legs always add back to the payer's number.
+
+**Takebacks.** A reversal is tied to the payment it takes back, also when it comes under the payer's own number. If an earlier payer takes its money back and then denies, that denial is worked, even when a later payer has paid since.
 
 **Resent files.** One payment never pays a line twice. A better copy fills in what a damaged one missed. If two copies disagree, the first posting stands and a person is told.
 

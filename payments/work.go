@@ -90,6 +90,18 @@ func (e *engine) trust(c *Claim, trace, payer string) bool {
 	return true
 }
 
+// disputedCash reports whether the bank and the payer's file disagree, or the
+// deposit is overdue. A person has to look; waiting will not settle it.
+func (e *engine) disputedCash(c *Claim, trace, payer string) bool {
+	for _, i := range e.payments[payKey(c.AgencyID, payer, trace)] {
+		r := e.st.Payments[i]
+		if r.Status == "out_of_balance" || r.Status == "waiting_for_deposit" && daysBetween(r.Date, e.in.AsOf) > e.in.Policy.DepositWaitDays {
+			return true
+		}
+	}
+	return false
+}
+
 // cashConfirmed reports whether the bank confirms every payment on a claim. No
 // refund is proposed for money that may never have arrived.
 func (e *engine) cashConfirmed(s *claimState) bool {
@@ -254,6 +266,17 @@ func (e *engine) claimWork(s *claimState) {
 		}
 	}
 	waits = append(waits, e.patientHolds(c)...)
+	onlyDeposit := len(waits) > 0 // nothing for a person to do until the bank shows the money
+	for _, w := range waits {
+		onlyDeposit = onlyDeposit && w[0] == "payment_not_confirmed"
+	}
+	for _, l := range s.lines {
+		for i, a := range l.active {
+			if a != nil {
+				onlyDeposit = onlyDeposit && !e.disputedCash(c, a.trace, c.Coverages[i].PayerID)
+			}
+		}
+	}
 
 	settled := none == 0 && payersDone && denied == 0 && e.cashConfirmed(s)
 	patientCredit := max(0, netPaid-legal)
@@ -337,6 +360,8 @@ func (e *engine) claimWork(s *claimState) {
 		acct.Next = "bill_next_payer"
 	case due > 0 && len(waits) == 0:
 		acct.Next = "bill_patient"
+	case due > 0 && onlyDeposit:
+		acct.Next = "wait_for_deposit"
 	case acct.OpenPatientCents > 0:
 		acct.Next = "person_review"
 	default:
@@ -625,11 +650,20 @@ func (e *engine) allowed(k *Contract, s *claimState, l *lineState, t *Trip) (int
 	case "percent_of_charge":
 		return percent(l.l.ChargeCents, k.PercentBps), true
 	case "fee_schedule":
-		rate, ok := k.RatesCents[l.l.Code]
+		rates := k.RatesCents
+		area, special := k.Areas[t.PickupArea]
+		if special {
+			rates = area.RatesCents
+		}
+		rate, ok := rates[l.l.Code]
 		if !ok {
 			return 0, false
 		}
-		n := tenths(rate, l.l.UnitsTenths)
+		near := int64(0)
+		if special && l.l.Code == "A0425" {
+			near = min(l.l.UnitsTenths, area.FirstMilesTenths)
+		}
+		n := tenths(area.FirstMileCents, near) + tenths(rate, l.l.UnitsTenths-near)
 		if k.DialysisCutBps > 0 && strings.ContainsAny(t.OriginType+t.DestinationType, "GJ") {
 			for _, o := range s.lines {
 				if o.l.TripID == t.TripID && o.l.Code == "A0428" {

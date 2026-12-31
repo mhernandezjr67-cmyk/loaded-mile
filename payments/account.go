@@ -22,6 +22,7 @@ func (a *answer) sum(kind string) (n int64) {
 type part struct { // an amount that is denied, or that the payer puts on the patient
 	adj    Adjustment
 	amount int64
+	by     int // the coverage whose answer it comes from
 }
 
 // lineState obeys: charge + credit = paid + contractual + share + other + denied + none.
@@ -115,6 +116,14 @@ func (e *engine) line(c *Claim, l *ClaimLine) *lineState {
 		s.none = l.ChargeCents
 		return s
 	}
+	// An earlier payer that paid, took it all back and now denies still owes us an
+	// argument, even though a later payer has paid its share since.
+	lost := make([]int64, len(s.active))
+	for i, a := range s.active[:s.last] {
+		if a != nil && a.paid == 0 && a.sum("denied") > 0 {
+			lost[i] = min(e.takenBack(c, l, c.Coverages[i].PayerID), a.sum("denied"))
+		}
+	}
 	f := s.active[s.last]
 	net := l.ChargeCents
 	if first.paid > 0 || first.sum("share") > 0 { // the first payer's price holds for everyone after it
@@ -126,10 +135,11 @@ func (e *engine) line(c *Claim, l *ClaimLine) *lineState {
 		s.credit += -left
 		left = 0
 	}
+	from := s.last
 	take := func(a Adjustment) part {
 		n := min(max(a.AmountCents, 0), left)
 		left -= n
-		return part{a, n}
+		return part{a, n, from}
 	}
 	for _, a := range f.adjs {
 		if kindOf(a) == "share" {
@@ -149,11 +159,39 @@ func (e *engine) line(c *Claim, l *ClaimLine) *lineState {
 			}
 		}
 	}
+	for i, n := range lost {
+		if n == 0 {
+			continue
+		}
+		from = i
+		for _, a := range s.active[i].adjs {
+			if kindOf(a) == "denied" && n > 0 {
+				a.AmountCents = min(a.AmountCents, n)
+				if p := take(a); p.amount > 0 {
+					n -= p.amount
+					s.denied = append(s.denied, p)
+				}
+			}
+		}
+	}
 	s.contractual = l.ChargeCents + s.over - s.paid - total(s.share) - total(s.owed) - total(s.denied)
 	for _, n := range s.dup {
 		s.paid += n
 	}
 	return s
+}
+
+// takenBack is the largest payment to a line that a payer has reversed.
+func (e *engine) takenBack(c *Claim, l *ClaimLine, payer string) (n int64) {
+	by := map[string]int64{}
+	for _, k := range e.byClaim[c.ClaimID] {
+		p := &e.st.Postings[k]
+		if p.LineID == l.LineID && p.PayerID == payer && p.Reverses == "" && e.reversed[p.AnswerID] {
+			by[p.AnswerID] += p.PaidCents
+			n = max(n, by[p.AnswerID])
+		}
+	}
+	return
 }
 
 func (e *engine) state(c *Claim) *claimState {

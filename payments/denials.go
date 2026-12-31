@@ -20,12 +20,12 @@ func (e *engine) denials(s *claimState) (list []*denialWork, open int64) {
 	at := map[string]*denialWork{}
 	for _, l := range s.lines {
 		for _, p := range l.denied {
-			f := l.active[l.last]
+			f := l.active[p.by]
 			why := cause(p.adj)
-			k := fmt.Sprint(l.last, why)
+			k := fmt.Sprint(p.by, why)
 			d := at[k]
 			if d == nil {
-				d = &denialWork{cov: l.last, no: f.payerNo, Denial: Denial{AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, PayerID: s.c.Coverages[l.last].PayerID, Cause: why, Date: f.date}}
+				d = &denialWork{cov: p.by, no: f.payerNo, Denial: Denial{AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, PayerID: s.c.Coverages[p.by].PayerID, Cause: why, Date: f.date}}
 				d.DenialID = id("den", s.c.ClaimID, d.PayerID, why, f.id)
 				at[k] = d
 				list = append(list, d)
@@ -132,6 +132,11 @@ func (e *engine) decide(s *claimState, d *denialWork) {
 			need("run_report", "the run report", nil)
 			need("dispatch_record", "the dispatch record showing the emergency call", nil)
 			argument = "This was an emergency call. There was no time to ask for authorization before the trip."
+		} else if free, all := e.docs(d, "authorization_not_required", func(t *Trip, x Document) bool {
+			return x.PayerID == d.PayerID && within(t.ServiceDate, x.From, x.To)
+		}); all {
+			ev = append(ev, free...)
+			argument = "This trip did not need authorization. The enclosed record says so."
 		} else {
 			cur := ""
 			if d.cov < len(s.c.Coverages) {
@@ -141,7 +146,7 @@ func (e *engine) decide(s *claimState, d *denialWork) {
 				return x.PayerID == d.PayerID && x.Reference != "" && x.Reference == cur && within(t.ServiceDate, x.From, x.To)
 			})
 			if len(missing) > 0 {
-				set("write_off_review", "the trip needed authorization ahead of time and no record shows one")
+				set("write_off_review", "no record shows an authorization for this planned trip, or that the payer did not need one")
 				return
 			}
 			argument = "The trip was authorized in advance, and the authorization number was on the claim."

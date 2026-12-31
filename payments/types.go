@@ -59,6 +59,16 @@ type Contract struct {
 	CoinsuranceBps   int64            `json:"coinsurance_bps,omitempty"`
 	SequestrationBps int64            `json:"sequestration_bps,omitempty"`
 	DialysisCutBps   int64            `json:"dialysis_cut_bps,omitempty"`
+	// Areas hold prices that differ by the kind of pickup area, such as Medicare's
+	// rural miles. A trip whose area is not listed uses RatesCents.
+	Areas map[string]AreaRates `json:"areas,omitempty"`
+}
+
+// AreaRates replace a contract's prices for pickups in one kind of area.
+type AreaRates struct {
+	RatesCents       map[string]int64 `json:"rates_cents"`
+	FirstMilesTenths int64            `json:"first_miles_tenths,omitempty"` // the first miles have a price of their own
+	FirstMileCents   int64            `json:"first_mile_cents,omitempty"`
 }
 
 type Patient struct {
@@ -87,6 +97,7 @@ type Trip struct {
 	OriginType       string     `json:"origin_type"`      // one modifier letter
 	DestinationType  string     `json:"destination_type"` // one modifier letter
 	PickupZip        string     `json:"pickup_zip"`
+	PickupArea       string     `json:"pickup_area,omitempty"` // names one of the contract's areas, such as rural
 	LoadedMilesTenth int64      `json:"loaded_miles_tenths"`
 	Emergency        bool       `json:"emergency"`
 	Documents        []Document `json:"documents"`
@@ -94,7 +105,7 @@ type Trip struct {
 
 type Document struct {
 	DocumentID      string   `json:"document_id"`
-	Kind            string   `json:"kind"` // run_report, dispatch_record, physician_certification, signature, prior_authorization, filing_acceptance, eligibility, abn
+	Kind            string   `json:"kind"` // run_report, dispatch_record, physician_certification, signature, prior_authorization, filing_acceptance, eligibility, abn, authorization_not_required
 	Date            string   `json:"date"`
 	PayerID         string   `json:"payer_id,omitempty"`
 	MemberID        string   `json:"member_id,omitempty"`
@@ -126,6 +137,9 @@ type Coverage struct {
 	MemberID      string `json:"member_id"`
 	Authorization string `json:"authorization,omitempty"`
 	SubmittedOn   string `json:"submitted_on,omitempty"`
+	// ClaimRefs are the other numbers this claim was sent to this payer under.
+	// Each belongs to one claim only, so its answers need no guessing.
+	ClaimRefs []string `json:"claim_refs,omitempty"`
 }
 
 type ClaimLine struct {

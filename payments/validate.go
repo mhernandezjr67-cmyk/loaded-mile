@@ -30,7 +30,7 @@ func Decode(r io.Reader) (*Input, error) {
 
 var payerKinds = []string{"medicare", "medicare_advantage", "medicaid", "commercial", "auto", "supplement", "workers_comp"}
 var protectionKinds = []string{"qmb", "medicaid", "workers_comp", "bankruptcy", "hardship", "accident_claim", "in_custody", "membership"}
-var documentKinds = []string{"run_report", "dispatch_record", "physician_certification", "signature", "prior_authorization", "filing_acceptance", "eligibility", "abn"}
+var documentKinds = []string{"run_report", "dispatch_record", "physician_certification", "signature", "prior_authorization", "filing_acceptance", "eligibility", "abn", "authorization_not_required"}
 var methods = []string{"fee_schedule", "percent_of_charge", "patient_share"}
 
 // Validate checks the reference data. Bad reference data stops the run, since
@@ -101,6 +101,15 @@ func (in *Input) Validate() error {
 			for k, r := range c.RatesCents {
 				cents("contract "+c.ContractID+" "+k, r)
 			}
+			for n, a := range c.Areas {
+				for k, r := range a.RatesCents {
+					cents("contract "+c.ContractID+" "+n+" "+k, r)
+				}
+				cents("contract "+c.ContractID+" "+n+" first miles", a.FirstMileCents)
+				if a.FirstMilesTenths < 0 || a.FirstMilesTenths > 100000 {
+					bad("contract %s: %d first miles is out of range", c.ContractID, a.FirstMilesTenths)
+				}
+			}
 		}
 	}
 	for _, p := range in.Patients {
@@ -155,6 +164,12 @@ func (in *Input) Validate() error {
 				bad("claim %s: payer_id %q is not known", c.ClaimID, v.PayerID)
 			}
 			day("claim "+c.ClaimID, v.SubmittedOn, false)
+			for _, n := range v.ClaimRefs {
+				if o, ok := owner["cr"+n]; n == "" || ok && o != c.ClaimID {
+					bad("claim %s: claim ref %q is empty or belongs to two claims", c.ClaimID, n)
+				}
+				owner["cr"+n] = c.ClaimID
+			}
 		}
 		if len(c.Lines) == 0 {
 			bad("claim %s has no lines", c.ClaimID)
@@ -172,6 +187,11 @@ func (in *Input) Validate() error {
 			} else if t.AgencyID != c.AgencyID || t.PatientID != c.PatientID {
 				bad("claim %s line %s: trip %s is for another agency or patient", c.ClaimID, l.LineID, l.TripID)
 			}
+		}
+	}
+	for n, o := range owner {
+		if x, ok := strings.CutPrefix(n, "cr"); ok && claims[x] != nil && x != o {
+			bad("claim %s: claim ref %q is another claim's own number", o, x)
 		}
 	}
 	seen = map[string]bool{}
