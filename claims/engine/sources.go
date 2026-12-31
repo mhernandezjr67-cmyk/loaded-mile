@@ -132,6 +132,7 @@ var sources = map[string]Source{
 	"msp-prompt":              {Title: "CMS Transmittal 85 MSP: conditional payments after no-fault, liability and workers' compensation insurers", Section: "7355", URL: "https://cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r85msp.pdf"},
 	"msp-reasons":             {Title: "CMS Transmittal 13706 OTN: reasons of an earlier insurer that Medicare Part B refuses, from July 6, 2026", Section: "14318.2 to 14318.4.1", URL: "https://www.cms.gov/files/document/r13706otn.pdf"},
 	"msp-chart":               {Title: "First Coast (a Medicare contractor), Quick reference chart for Medicare Secondary Payer claims; Medicare Secondary Payer Manual, chapter 3, 30.5", Section: "the chart", URL: "https://medicare.fcso.com/claims/quick-reference-chart-medicare-secondary-payer-msp-claims"},
+	"no-payment-claim":        {Title: "Medicare Claims Processing Manual, chapter 1", Section: "60.1.3", URL: "https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf"},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},

@@ -288,7 +288,7 @@ func (x *run) modifiers() {
 	} else {
 		x.mods, why = []string{x.route}, x.route+" says where the trip started and ended."
 	}
-	if x.denial {
+	if x.denial && x.inst == nil { // a hospital says it for the whole claim, with a condition code
 		x.mods = append(x.mods, "GY")
 		why += " GY says that Medicare never covers the trip, and asks for its refusal."
 		ids = append(ids, "gy")

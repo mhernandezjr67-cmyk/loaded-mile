@@ -223,7 +223,7 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 		if why := r.usedUp(rec, number, c.SendBy); why != "" {
 			return nil, nil, why
 		}
-		if last.Claim.Payer.Kind == engine.Medicare {
+		if last.Claim.Payer.Kind == engine.Medicare && last.Claim.Institutional == nil {
 			return nil, nil, "Medicare refuses replacement claims. Ask it to reopen the claim, or send a new one if it was never processed."
 		}
 		if onlyOnce(last.Claim) {
@@ -247,6 +247,11 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 	}
 	claim := *now.Claim
 	claim.Frequency, claim.OriginalNumber = frequency, number
+	if code, why := changeReason(&claim, c.Changes); why != "" {
+		return nil, now, why
+	} else if code != "" {
+		sayWhy(&claim, code, c.Changes)
+	}
 	allowed, names := map[string][]string{}, []string{} // by trip; "" is the whole claim
 	day := len(claim.Trips) > 1
 	for _, ch := range c.Changes {
@@ -275,7 +280,7 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 		return nil, now, "The corrected claim is the same as the one the payer decided."
 	}
 	for _, ch := range changes {
-		field, ok := ch.Field, within(ch.Field, append(allowed[""], "frequency_code", "original_payer_claim_number"))
+		field, ok := ch.Field, within(ch.Field, append(allowed[""], "frequency_code", "original_payer_claim_number", "institutional.condition_codes", "institutional.remarks"))
 		if trip, of := tripOf(&claim, field); day && !ok && trip != "" {
 			ok = within(of, allowed[trip])
 		}
@@ -285,6 +290,46 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 	}
 	sort.Strings(names)
 	return &outgoing{claim: &claim, changes: changes, why: "corrected after the payer's decision: " + strings.Join(names, "; "), correction: c.ID}, now, ""
+}
+
+// changeReason gives the one code with which a hospital tells Medicare why it changes
+// a claim (Medicare Claims Processing Manual, chapter 1, 130.1.2.1).
+func changeReason(c *engine.Claim, changes []Correctness) (code, why string) {
+	if c.Frequency != "7" || c.Payer.Kind != engine.Medicare || c.Institutional == nil {
+		return "", ""
+	}
+	fields := map[string]bool{}
+	for _, ch := range changes {
+		fields[ch.Field] = true
+	}
+	switch {
+	case fields["member_id"]:
+		return "", "Medicare changes the patient's number only when the hospital cancels the claim (bill type xx8, code D5) and sends a new one. A person must do that."
+	case fields["level_code"], fields["modifiers"]:
+		return "D2", "" // the service codes changed. Charges may change with them
+	case len(fields) == 1 && fields["miles_tenths"]:
+		return "D1", ""
+	}
+	return "D9", ""
+}
+
+func sayWhy(c *engine.Claim, code string, changes []Correctness) {
+	h := *c.Institutional
+	h.Conditions = append(slices.DeleteFunc(slices.Clone(h.Conditions), isChange), code)
+	if code == "D9" { // any other change has to be told in words
+		names := []string{}
+		for _, ch := range changes {
+			if n := strings.ToUpper(strings.ReplaceAll(ch.Field, "_", " ")); !slices.Contains(names, n) {
+				names = append(names, n)
+			}
+		}
+		h.Remarks = strings.TrimSpace("CHANGED " + strings.Join(names, ", ") + ". " + h.Remarks)
+	}
+	c.Institutional = &h
+}
+
+func isChange(code string) bool {
+	return code != "" && (code[0] == 'D' || code[0] == 'E') && len(code) == 2
 }
 
 // numberFor is how long a payer's number that was already used waits for a new one.

@@ -588,6 +588,18 @@ func TestHospitalFile(t *testing.T) {
 	past.TotalCents += 6000
 	contains(t, write(t, &past), "SV2*0540*HC:A0888:"+urgent.Lines[0].Modifiers[0]+":QN:GY*60*UN*4**60")
 
+	refusal := *urgent // only to have Medicare say no
+	r := *urgent.Institutional
+	r.Conditions = []string{engine.NoPayment}
+	refusal.Institutional = &r
+	if s := write(t, &refusal); !strings.Contains(s, "***85:A:0**A*") || !strings.Contains(s, "HI*BG:21~") || strings.Count(s, "**"+engine.Dollars(urgent.Lines[0].ChargeCents)+"~") != 1 {
+		t.Error(s)
+	}
+	fixed := *urgent
+	r.Conditions = []string{"D1"}
+	fixed.Institutional, fixed.Frequency, fixed.OriginalNumber = &r, "7", "DCN 5"
+	contains(t, write(t, &fixed), "REF*F8*DCN 5", "HI*BG:D1")
+
 	two := *urgent
 	two.Ambulance.PatientsOnBoard = 2
 	h := *urgent.Institutional

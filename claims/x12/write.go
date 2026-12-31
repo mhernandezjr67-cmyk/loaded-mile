@@ -342,7 +342,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 	case w.err != nil:
 	case frequency != "7":
 		w.err = fmt.Errorf("claim %s has frequency code %q, and only 1 and 7 are used", c.ClaimID, frequency)
-	case c.Payer.Kind == engine.Medicare:
+	case c.Payer.Kind == engine.Medicare && !hospital: // it takes a hospital's corrections as xx7
 		w.err = fmt.Errorf("claim %s is marked as a replacement, which Medicare refuses", c.ClaimID)
 	}
 	if hospital {
@@ -516,8 +516,8 @@ func (w *writer) others(c *engine.Claim, assigns string) {
 }
 
 // refused is the charge on a line that Medicare is not asked to pay.
-func refused(l engine.ClaimLine) string {
-	if slices.Contains(l.Modifiers, "GY") {
+func refused(h *engine.Hospital, l engine.ClaimLine) string {
+	if !h.Asks() || slices.Contains(l.Modifiers, "GY") {
 		return engine.Dollars(l.ChargeCents)
 	}
 	return ""
@@ -563,6 +563,9 @@ func (w *writer) adjusted(a *engine.Adjudication) {
 // value code 32 the number of patients on board.
 func (w *writer) hospital(c *engine.Claim, frequency, assigns string) {
 	h, day := c.Institutional, c.DateOfService.Compact()
+	if !h.Asks() && frequency == "1" {
+		frequency = "0" // a claim that only asks for a refusal
+	}
 	w.seg("CLM", c.ClaimID, engine.Dollars(c.TotalCents), "", "", h.BillType+":A:"+frequency, "", c.AssignmentCode, assigns, c.ReleaseCode)
 	w.seg("DTP", "434", "RD8", day+"-"+day)
 	w.seg("CL1", h.VisitType, h.PointOfOrigin, h.PatientStatus)
@@ -621,7 +624,7 @@ func (w *writer) hospital(c *engine.Claim, frequency, assigns string) {
 	w.others(c, assigns)
 	for i, l := range c.Lines {
 		w.seg("LX", fmt.Sprint(i+1))
-		w.seg("SV2", "0540", "HC:"+strings.Join(append([]string{l.HCPCS}, l.Modifiers...), ":"), engine.Dollars(l.ChargeCents), "UN", l.Units.String(), "", refused(l))
+		w.seg("SV2", "0540", "HC:"+strings.Join(append([]string{l.HCPCS}, l.Modifiers...), ":"), engine.Dollars(l.ChargeCents), "UN", l.Units.String(), "", refused(h, l))
 		w.seg("DTP", "472", "D8", day)
 		w.seg("REF", "6R", fmt.Sprintf("%s-%d", c.ClaimID, i+1))
 	}

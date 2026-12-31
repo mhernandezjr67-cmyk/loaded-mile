@@ -728,6 +728,8 @@ Medicare wants the hospital's own claim for these trips: the 837I, with the hosp
 - **Texas Medicaid** wants the ambulance claim (837P) even so. For other payers the engine asks once for each plan.
 - Hospital claims go in files of their own, with `837I` in the name. `write` then makes two files and prints both.
 - **Medicare after another insurer** (a job's health plan, no-fault, liability or workers' compensation): the claim carries what the insurer paid as a value code (12, 13, 14, 15, 43 or 47), what the contract allows as value code 44, and condition code 77 when nothing is left to pay. If the insurer paid nothing, it says when and why (occurrence code 24 and the remarks). The insurer's reasons go on the claim and not on its lines. An answer with any other reason than a deductible, a copay, a contract discount, no coverage or used-up benefits goes to a person.
+- **A correction** (`correct`) goes to Medicare as a replacement, bill type xx7, with Medicare's number for the claim and the one code that says why: D1 when the miles change, D2 when the level or the modifiers do, and D9 with words for anything else. Medicare changes a member number only after the hospital cancels the claim, which a person must do. An agency that bills for itself still has to ask Medicare to reopen a claim.
+- **A claim that only asks for Medicare's refusal** has condition code 21, bill type xx0 and every charge as not covered, in place of GY.
 - **Still done by a person:** claims to any other second payer, work accidents without an insurer's answer, care without a transport, and the paper form (UB-04).
 
 If the same hospital also treated the patient that day, its billing office may have to put the trip on the claim for the visit. The engine says so on every such claim and cannot check it.
@@ -814,7 +816,7 @@ Insurers of other states and of the Federal government have other rules. Leave `
 
 Medicare pays for no ride to a doctor's office, for example. The next payer may still pay, and first wants to see that Medicare refused. The engine asks once for each trip:
 
-- **`bill_for_denial`**: Medicare gets the claim with modifier GY on every line. No certification or authorization is needed for that. Medicare refuses it and leaves the charge to the patient (PR 96), and the next payer is billed for the same miles.
+- **`bill_for_denial`**: Medicare gets the claim with modifier GY on every line. No certification or authorization is needed for that. Medicare refuses it and leaves the charge to the patient (PR 96), and the next payer is billed for the same miles. A hospital says it with condition code 21 and not with GY.
 - **`no_medicare_claim`**: the trip is marked `not_billable`. The agency may charge the patient, and needs no advance notice (ABN) for it.
 
 The same two answers settle a trip whose chart gives no reason why a wheelchair van would not have done. The engine never offers them there, because the crew may only have left the reason out. Write the answer on the trip.
@@ -973,6 +975,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `multiple-patients` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (modifier GM) |
 | `nearest` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10.3 and 10.3.5 |
 | `necessity` | [42 CFR 410.40, Coverage of ambulance services](https://www.ecfr.gov/current/title-42/section-410.40) | (e)(1) |
+| `no-payment-claim` | [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf) | 60.1.3 |
 | `not-a-benefit` | [CMS Program Memorandum AB-03-106, July 2003](https://www.cms.gov/Regulations-and-Guidance/Guidance/Transmittals/downloads/AB03106.pdf) | 2.d |
 | `note-field` | [CMS Medicare Billing training for the CMS-1500 and 837P](https://www.cms.gov/Outreach-and-Education/MLN/WBT/MLN4462429-MLN-WBT-1500/1500/lesson05/03/index.html) | Key Fields in Loop 2300, loop 2300 NTE and item 19 |
 | `npi` | [45 CFR 162.406, Standard unique health identifier for health care providers](https://www.ecfr.gov/current/title-45/section-162.406) | (a) |

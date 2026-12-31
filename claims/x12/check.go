@@ -145,7 +145,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			match(i, 2, reMoney)
 			total = cents(s.At(2))
 			if hospital {
-				if !strings.Contains(" 13 22 23 83 85 ", " "+f.Part(s.At(5), 1)+" ") || f.Part(s.At(5), 2) != "A" || !strings.Contains("17", f.Part(s.At(5), 3)) || f.Part(s.At(5), 3) == "" {
+				if !strings.Contains(" 13 22 23 83 85 ", " "+f.Part(s.At(5), 1)+" ") || f.Part(s.At(5), 2) != "A" || !strings.Contains("017", f.Part(s.At(5), 3)) || f.Part(s.At(5), 3) == "" {
 					bad(i, 5, "7")
 				}
 				oneOf(i, 7, "A B C")

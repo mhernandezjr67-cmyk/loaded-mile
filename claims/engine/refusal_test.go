@@ -112,3 +112,14 @@ func TestRefusalOfCareWithoutATransport(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 }
+
+// A hospital asks for the refusal with one code for the whole claim.
+func TestHospitalAsksForARefusal(t *testing.T) {
+	trip := toTheDoctor()
+	trip.PCS, trip.Answers = nil, said(BillForDenial)
+	trip.Attending = &Attending{"Moreau", "Elise", "9000000031"}
+	c := ready(t, check(t, trip, ownedByHospital))
+	if c.Institutional.Asks() || hospitalCodes(c.Institutional) != "c21" || !slices.Equal(c.Lines[0].Modifiers, []string{"RP", "QN"}) {
+		t.Errorf("%+v %v", c.Institutional, c.Lines[0].Modifiers)
+	}
+}

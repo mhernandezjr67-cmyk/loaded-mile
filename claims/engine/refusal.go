@@ -47,7 +47,7 @@ func (x *run) refusal() {
 		x.note(rule, why, "gy", "not-a-benefit")
 		x.note(rule, "The agency may charge the patient for a trip that is no Medicare benefit, and needs no advance notice (ABN) for that. When Texas Medicaid or another payer is on file, ask for Medicare's refusal first.", "not-a-benefit")
 	case x.denial && x.inst != nil:
-		x.hold(rule, "A hospital bills Medicare for a refusal with condition code 21 and non-covered charges. A person must bill this.", "institutional-codes", "U33")
+		x.note(rule, "A hospital asks Medicare for a refusal with condition code 21 and with every charge as not covered. Medicare leaves the charge to the patient (PR 96). That refusal is what the next payer needs to see.", "no-payment-claim")
 	case x.denial:
 		x.note(rule, "Medicare will refuse this claim and leave the charge to the patient (PR 96). That refusal is what the next payer needs to see. No certification, authorization or advance notice (ABN) is needed for it.", "gy", "not-a-benefit")
 	case x.medicare() && x.notABenefit() != nil:

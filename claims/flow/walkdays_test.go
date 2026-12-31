@@ -172,11 +172,11 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 				})
 			}
 		}
-		decide := func() {
+		decide := func(all bool) {
 			for i := range right.Trips {
 				p := right.Trips[i].Payers
 				id := engine.ClaimID(right.Trips[i].AgencyID, right.Trips[i].TripID, p[0].Kind+"/"+p[0].OfficeAllyID+"/0")
-				if len(p) == 1 || p[0].Adjudication != nil || box.taken[id] == "" || r.IntN(2) == 0 {
+				if len(p) == 1 || p[0].Adjudication != nil || box.taken[id] == "" || !all && r.IntN(2) == 0 {
 					continue
 				}
 				a := &engine.Adjudication{Date: engine.Date(clock.Format("2006-01-02"))}
@@ -217,7 +217,7 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 				say("the chart of %s is there", ride)
 				known[ride] = true
 			case 9:
-				decide()
+				decide(false)
 			case 10:
 				add(today(false), pick(run.Store.Claims))
 			case 11:
@@ -251,7 +251,7 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 			box.work()
 			do("poll", func() error { _, err := run.Poll(today(true)); return err })
 			person(today(true))
-			decide()
+			decide(true)
 			correct(today(true))
 			for _, id := range slices.Sorted(maps.Keys(run.Store.Claims)) {
 				add(today(true), id)

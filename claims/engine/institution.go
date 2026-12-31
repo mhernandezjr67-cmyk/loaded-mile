@@ -2,6 +2,7 @@ package engine
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -27,6 +28,12 @@ const (
 	Professional  = "professional"
 	Institutional = "institutional"
 )
+
+// NoPayment is the condition code of a claim that only asks for Medicare's refusal.
+const NoPayment = "21"
+
+// Asks says whether Medicare is asked to pay, and not only to refuse.
+func (h *Hospital) Asks() bool { return !slices.Contains(h.Conditions, NoPayment) }
 
 var (
 	oneCode = regexp.MustCompile(`^[0-9A-Z]$`)
@@ -115,6 +122,9 @@ func (x *run) hospital(c *Claim) {
 	}
 	if t.Accident != nil && t.Accident.Kind == "work" && !(x.at > 0 && x.ordered[0].Kind == WorkersComp) {
 		x.hold(rule, "The trip came from a work accident. A hospital's claim says that with an occurrence code this engine does not choose, so a person must write it.", "U33")
+	}
+	if x.denial {
+		h.Conditions = append(h.Conditions, NoPayment)
 	}
 	const only = "Medicare pays a critical access hospital 101% of its cost, and not the fee schedule, when no other ambulance is within a 35-mile drive."
 	switch critical := i.BillType == "85"; {
