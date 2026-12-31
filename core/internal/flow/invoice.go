@@ -179,7 +179,7 @@ func (t *Tx) invoicing(tr *Trip) (Next, *Call, error) {
 	return Next{}, &Call{Service: serviceOf[Invoicing],
 		Do: func(ctx context.Context) (err error) { status, err = t.svc.Out.PatientStatus(ctx, agency, id); return },
 		Then: func(t *Tx, tr *Trip, _ error) (Next, error) {
-			if end := map[string]string{"paid": "paid_by_patient", "closed": "written_off", "not_billable": "patient_owes_nothing"}[status]; end != "" {
+			if end := map[string]string{"paid": "paid_by_patient", "closed": "written_off", "collections": "in_collections", "not_billable": "patient_owes_nothing"}[status]; end != "" {
 				return Next{Finish: end}, nil
 			}
 			return waitUntil(t.Now.AddDate(0, 0, 7)), nil

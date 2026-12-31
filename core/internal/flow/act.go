@@ -54,7 +54,7 @@ var Reasons = map[string]struct {
 	"check_outcome":        {"Check how the trip ended", []string{"level", "close"}},
 	"possible_duplicate":   {"Possible duplicate trip", []string{"separate", "close_duplicate"}},
 	"missing_facts":        {"The chart is missing facts", []string{"facts", "close"}},
-	"miles_disagree":       {"The miles do not agree", []string{"miles", "close"}},
+	"miles_disagree":       {"Which miles count?", []string{"miles", "close"}},
 	"missing_paper":        {"A paper never came", []string{"paper", "retry", "close"}},
 	"authorization_denied": {"Authorization refused", []string{"authorization", "close"}},
 	"authorization_slow":   {"Authorization is slow", []string{"authorization", "retry", "close"}},
@@ -198,6 +198,11 @@ func (t *Tx) act(tr *Trip, k *Task, who User, action string, f Form) (Next, stri
 		return Next{Stage: QA}, "facts added", nil
 
 	case "miles":
+		if tr.Stage == Coding { // the question was how far Medicare pays
+			if err := tr.fix("core_nearest_ok", true); err != nil {
+				return fail(err)
+			}
+		}
 		return t.setMiles(tr, f, here)
 
 	case "level":

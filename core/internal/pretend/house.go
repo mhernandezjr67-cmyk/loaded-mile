@@ -14,6 +14,7 @@
 //	DENYWIN    denied, then paid after an appeal
 //	GONE       denied because coverage had ended
 //	SILENT     never answers
+//	LATEPAY    answers after 60 days
 //	ODD        amounts that do not add up
 //	FULL       paid with nothing left for the patient
 package pretend
@@ -148,6 +149,8 @@ func (h *House) eligibility(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case a.Payer == nil && strings.Contains(a.LastName, "Findable"):
 		reply(w, flow.EligibilityAnswer{Active: true, Payer: &flow.Payer{Kind: flow.Commercial, Name: "Example Health Plan", MemberID: "TEST-FOUND-1"}})
+	case a.Payer == nil && strings.Contains(a.LastName, "Findmedicare"):
+		reply(w, flow.EligibilityAnswer{Active: true, Payer: &flow.Payer{Kind: flow.Medicare, Name: "Medicare Part B", MemberID: "TEST-FOUND-2"}})
 	case a.Payer == nil || has(a.Payer, "INACTIVE"):
 		reply(w, flow.EligibilityAnswer{})
 	default:
@@ -228,6 +231,9 @@ func (h *House) answer(w http.ResponseWriter, r *http.Request) {
 	out := map[string]*flow.ClaimAnswer{"answer": nil}
 	sent, err := time.Parse(time.DateOnly, s.On)
 	ready := sent.AddDate(0, 0, 3+int(sum(s.ClaimID)%15)).Format(time.DateOnly)
+	if has(&s.Payer, "LATEPAY") {
+		ready = sent.AddDate(0, 0, 60).Format(time.DateOnly)
+	}
 	if !ok || err != nil || has(&s.Payer, "SILENT") || r.URL.Query().Get("on") < ready {
 		reply(w, out)
 		return

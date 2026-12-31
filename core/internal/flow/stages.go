@@ -143,32 +143,30 @@ func (t *Tx) qa(tr *Trip) (Next, error) {
 		return stuck("miles_disagree", "%s", why), nil
 	}
 	// Papers are chased by machine first.
-	var papers []string
-	if !c.SignatureOnFile && (c.Signature == nil || !isTrue(c.Signature.Authorizes)) {
-		papers = append(papers, "signature")
-	}
-	medicare := slices.ContainsFunc(c.Payers, func(p Payer) bool { return p.Kind == Medicare || p.Kind == Advantage })
-	if medicare && !isTrue(c.Call.ImmediateResponse) && !c.PCSOnFile && (c.PCS == nil || !isTrue(c.PCS.Certifies)) {
-		papers = append(papers, "physician_certification")
+	var papers, whys []string
+	for _, p := range [][2]string{{"signature", c.unsigned(t.Today)}, {"physician_certification", c.uncertified(t.Today)}} {
+		if p[1] != "" {
+			papers, whys = append(papers, p[0]), append(whys, words(p[0])+" ("+p[1]+")")
+		}
 	}
 	if len(papers) == 0 {
 		return goTo(Authorization, ""), nil
 	}
 	st := &tr.State
-	for _, p := range papers {
+	for i, p := range papers {
 		if !slices.Contains(st.AskedPapers, p) {
 			st.AskedPapers = append(st.AskedPapers, p)
 			if st.AskedOn == "" {
 				st.AskedOn = t.Today.Format(time.DateOnly)
 			}
-			if err := t.emit(tr.ID, "document.needed", map[string]any{"document": p, "patient": tr.Name, "date_of_service": c.DateOfService}); err != nil {
+			if err := t.emit(tr.ID, "document.needed", map[string]any{"document": p, "why": whys[i], "patient": tr.Name, "date_of_service": c.DateOfService}); err != nil {
 				return Next{}, err
 			}
 		}
 	}
 	asked, _ := time.Parse(time.DateOnly, st.AskedOn)
 	if days(asked, t.Today) >= daysForPapers {
-		return stuck("missing_paper", "Asked on %s and still missing: %s.", st.AskedOn, words(strings.Join(papers, ", "))), nil
+		return stuck("missing_paper", "Asked on %s and still need: %s.", st.AskedOn, strings.Join(whys, "; ")), nil
 	}
 	return waitUntil(t.Now.Add(24 * time.Hour)), nil
 }
@@ -192,7 +190,7 @@ func needsAuth(c *Chart, p *Payer) bool {
 
 func hasAuth(c *Chart, p *Payer) bool {
 	return slices.ContainsFunc(c.Authorizations, func(a Auth) bool {
-		return a.Kind == p.Kind && a.Number != "" && oneOf(a.Decision, "approved", "affirmed") &&
+		return authFor(a.Kind, p) && a.Number != "" && oneOf(a.Decision, "approved", "affirmed") &&
 			(a.ValidFrom == "" || a.ValidFrom <= c.DateOfService) && (a.ValidTo == "" || a.ValidTo >= c.DateOfService)
 	})
 }
@@ -330,27 +328,23 @@ var codeWords = map[string][2]string{
 	"A0434": {"Specialty care transport", "Transporte de cuidado especializado"},
 }
 
-// coding is a plain coder: enough to run the whole flow. The claims folder
-// holds the full rules.
+// coding works out the claim lines. The level and miles follow the rules in
+// coder.go; the claims folder holds the full set.
 func (t *Tx) coding(tr *Trip) (Next, error) {
 	c := &tr.Chart
+	// Coverage found since QA can need a certification that nobody asked for.
+	if p := tr.payer(); p != nil && c.uncertified(t.Today) != "" {
+		return goTo(QA, p.Name+" needs a physician certification"), nil
+	}
 	level := c.Level
 	if level == "" {
-		doses := 0
-		for _, m := range c.Care.Medications {
-			doses += max(m.Administrations, 1)
+		var ask string
+		if level, ask = t.Agency.levelOf(c); ask != "" {
+			return stuck("check_level", "%s", ask), nil
 		}
-		if s := string(c.Care.SpecialtyCare); s != "" && s != "null" {
-			return stuck("check_level", "The chart shows specialty care. Choose the level."), nil
-		}
-		if doses >= 3 {
-			return stuck("check_level", "The chart shows %d medication doses. Choose between A0427 and A0433.", doses), nil
-		}
-		als := c.Care.ALSAssessmentBy != "" && isTrue(c.Call.ImmediateResponse)
-		for _, p := range c.Care.Procedures {
-			als = als || slices.Contains(t.Agency.ALS, p.Name)
-		}
-		level = map[[2]bool]string{{true, true}: "A0427", {false, true}: "A0429", {true, false}: "A0426", {false, false}: "A0428"}[[2]bool{als, isTrue(c.Call.ImmediateResponse)}]
+	}
+	if why := c.tooFar(tr.payer()); why != "" {
+		return stuck("miles_disagree", "%s", why), nil
 	}
 	from, to := placeLetter[c.Origin.Kind], placeLetter[c.Destination.Kind]
 	if from == "" || to == "" {

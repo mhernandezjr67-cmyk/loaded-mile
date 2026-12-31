@@ -19,8 +19,10 @@ CREATE TABLE IF NOT EXISTS agencies (
   timezone text NOT NULL DEFAULT 'America/Chicago',
   npi text NOT NULL DEFAULT '',
   prices_cents jsonb NOT NULL,          -- {"A0429": 115000, ...}; A0425 is for one mile
-  als_procedures jsonb NOT NULL DEFAULT '[]'
+  als_procedures jsonb NOT NULL DEFAULT '[]', -- reserved for ALS staff in its State
+  bls_procedures jsonb NOT NULL DEFAULT '[]'  -- the rest. When filled in, a procedure on neither list goes to a person
 );
+ALTER TABLE agencies ADD COLUMN IF NOT EXISTS bls_procedures jsonb NOT NULL DEFAULT '[]';
 
 CREATE TABLE IF NOT EXISTS users (
   user_id text PRIMARY KEY,

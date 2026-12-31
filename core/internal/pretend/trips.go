@@ -52,6 +52,18 @@ var kinds = []struct {
 	}},
 	{"signature comes late", 25, "paid_by_patient", "", 1, func(t obj, n int) { delete(t, "signature") }},
 	{"patient adds insurance later", 20, "patient_owes_nothing", "", 1, func(t obj, n int) { t["payers"] = []any{}; name(t, "Lateinsured") }},
+	{"planned Medicare trip", 20, "paid_by_patient", "", 1, func(t obj, n int) {
+		planned(t)
+		t["pcs"] = obj{"signer_name": "Dr. Sample", "signer_role": "attending_physician", "signed_date": t["date_of_service"], "certifies_necessity": true}
+	}},
+	{"level 2 procedure", 10, "paid_by_patient", "", 1, func(t obj, n int) {
+		t["care"] = obj{"procedures": []any{obj{"name": "endotracheal_intubation", "done_by": "J. Example"}}, "medications": []any{}}
+	}},
+	{"crew signed for the patient", 10, "paid_by_patient", "", 1, func(t obj, n int) {
+		on := t["date_of_service"]
+		t["signature"] = obj{"kind": "crew", "crew_member": "J. Example", "crew_statement_date": on, "why_patient_could_not_sign": "unconscious", "nobody_else_could_sign": true,
+			"receiving_facility": "Example Medical Center", "received_date": on, "received_time": "10:05", "facility_proof": "facility_statement", "facility_proof_date": on}
+	}},
 	{"nobody transported", 45, "nobody_transported", "", 0, func(t obj, n int) { t["outcome"] = "no_transport" }},
 
 	{"sent twice under two numbers", 10, "", "possible_duplicate", 0, nil},
@@ -59,6 +71,11 @@ var kinds = []struct {
 	{"miles disagree", 8, "", "miles_disagree", 0, func(t obj, n int) {
 		t["mileage"] = obj{"charted_miles": 9.4, "odometer_at_pickup": 48210.2, "odometer_at_destination": 48249.6}
 	}},
+	{"certified by the wrong person", 5, "", "missing_paper", 0, func(t obj, n int) {
+		planned(t)
+		t["pcs"] = obj{"signer_name": "J. Example", "signer_role": "registered_nurse", "signer_employer": "ambulance_company", "signed_date": t["date_of_service"], "certifies_necessity": true}
+	}},
+	{"a nearer hospital", 5, "", "miles_disagree", 0, func(t obj, n int) { t["nearest_appropriate"] = false }},
 	{"signature never comes", 10, "", "missing_paper", 0, func(t obj, n int) { delete(t, "signature") }},
 	{"authorization refused", 7, "", "authorization_denied", 0, func(t obj, n int) {
 		t["payers"] = list(payer("texas_medicaid", "Texas Medicaid", "TEST-NOAUTH", n))
@@ -130,16 +147,17 @@ func Trips(agency string, n int, seed uint64, today time.Time) []Made {
 			"pickup_time":     fmt.Sprintf("%02d:%02d", r.IntN(24), r.IntN(60)),
 			"patient": obj{"first_name": firsts[r.IntN(len(firsts))], "last_name": fmt.Sprintf("Sample%06d", i+1), "birth_date": fmt.Sprintf("%d-%02d-%02d", 1935+r.IntN(60), 1+r.IntN(12), 1+r.IntN(28)),
 				"sex": "F", "address": home, "language": []string{"en", "es"}[r.IntN(2)]},
-			"call":        obj{"immediate_response": true, "emergency_line": true},
-			"care":        obj{"procedures": []any{obj{"name": []string{"Splinting", "IV access"}[r.IntN(2)], "done_by": "J. Example"}}, "medications": []any{}},
-			"crew":        []any{obj{"name": "J. Example", "level": "paramedic"}},
-			"origin":      obj{"kind": "residence", "name": "Residence", "address": home},
-			"destination": obj{"kind": "hospital", "name": "Example Medical Center", "address": obj{"street": "1 Example Way", "city": "Pecan", "state": "TX", "zip": "75000"}},
-			"mileage":     obj{"charted_miles": float64(10+r.IntN(300)) / 10},
-			"necessity":   obj{"why_other_transport_unsafe": "hip pain after a fall, unable to stand"},
-			"diagnoses":   []any{"M25.551"},
-			"signature":   obj{"kind": "patient", "signed_date": today.Format(time.DateOnly), "authorizes_billing": true},
-			"payers":      list(payer("medicare", "Medicare Part B", "TEST-PAID", i+1)),
+			"call":                obj{"immediate_response": true, "emergency_line": true},
+			"care":                obj{"procedures": []any{obj{"name": []string{"Splinting", "IV access"}[r.IntN(2)], "done_by": "J. Example"}}, "medications": []any{}},
+			"crew":                []any{obj{"name": "J. Example", "level": "paramedic"}},
+			"origin":              obj{"kind": "residence", "name": "Residence", "address": home},
+			"destination":         obj{"kind": "hospital", "name": "Example Medical Center", "address": obj{"street": "1 Example Way", "city": "Pecan", "state": "TX", "zip": "75000"}},
+			"nearest_appropriate": true,
+			"mileage":             obj{"charted_miles": float64(10+r.IntN(300)) / 10},
+			"necessity":           obj{"why_other_transport_unsafe": "hip pain after a fall, unable to stand"},
+			"diagnoses":           []any{"M25.551"},
+			"signature":           obj{"kind": "patient", "signed_date": today.Format(time.DateOnly), "authorizes_billing": true},
+			"payers":              list(payer("medicare", "Medicare Part B", "TEST-PAID", i+1)),
 		}
 		m := Made{Trip: t, Kind: k.name, Outcome: k.outcome, Reason: k.reason, Payers: k.claims}
 		if k.name == "sent twice under two numbers" {

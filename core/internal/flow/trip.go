@@ -54,6 +54,7 @@ type Chart struct {
 	TripID        string `json:"trip_id"`
 	DateOfService string `json:"date_of_service"`
 	PickupTime    string `json:"pickup_time"`
+	DropoffTime   string `json:"dropoff_time"`
 	Vehicle       string `json:"vehicle"`
 	Outcome       string `json:"outcome"`
 	Patient       struct {
@@ -68,24 +69,35 @@ type Chart struct {
 		Phone        string  `json:"phone"`
 		TextConsent  bool    `json:"text_consent"`
 		GuardianName string  `json:"guardian_name"`
+		DoctorCare   *bool   `json:"under_physician_care"`
 	} `json:"patient"`
 	Call struct {
 		ImmediateResponse *bool `json:"immediate_response"`
 		Repetitive        *bool `json:"repetitive"`
+		ALSNeeded         *bool `json:"als_assessment_needed_by_call"`
 	} `json:"call"`
+	Crew []struct {
+		Name  string `json:"name"`
+		Level string `json:"level"`
+	} `json:"crew"`
 	Care struct {
 		ALSAssessmentBy string `json:"als_assessment_by"`
 		Procedures      []struct {
-			Name string `json:"name"`
+			Name   string `json:"name"`
+			DoneBy string `json:"done_by"`
 		} `json:"procedures"`
 		Medications []struct {
-			Name            string `json:"name"`
-			Administrations int    `json:"administrations"`
+			Name             string `json:"name"`
+			Administrations  int    `json:"administrations"`
+			Route            string `json:"route"`
+			FullProtocolDose *bool  `json:"full_protocol_dose"`
+			DoneBy           string `json:"done_by"`
 		} `json:"medications"`
 		SpecialtyCare json.RawMessage `json:"specialty_care"`
 	} `json:"care"`
 	Origin      Place `json:"origin"`
 	Destination Place `json:"destination"`
+	Nearest     *bool `json:"nearest_appropriate"`
 	Mileage     struct {
 		Pickup  json.Number `json:"odometer_at_pickup"`
 		Dropoff json.Number `json:"odometer_at_destination"`
@@ -95,14 +107,28 @@ type Chart struct {
 		Reason string `json:"why_other_transport_unsafe"`
 	} `json:"necessity"`
 	PCS *struct {
-		SignerName string `json:"signer_name"`
-		SignedDate string `json:"signed_date"`
-		Certifies  *bool  `json:"certifies_necessity"`
+		SignerName     string `json:"signer_name"`
+		SignerRole     string `json:"signer_role"`
+		SignerEmployer string `json:"signer_employer"`
+		KnowsPatient   *bool  `json:"signer_knows_patient"`
+		NoPhysician    *bool  `json:"attending_physician_could_not_sign"`
+		SignedDate     string `json:"signed_date"`
+		SignedTime     string `json:"signed_time"`
+		Certifies      *bool  `json:"certifies_necessity"`
 	} `json:"pcs"`
 	Signature *struct {
-		Kind       string `json:"kind"`
-		SignedDate string `json:"signed_date"`
-		Authorizes *bool  `json:"authorizes_billing"`
+		Kind              string `json:"kind"`
+		SignedDate        string `json:"signed_date"`
+		Authorizes        *bool  `json:"authorizes_billing"`
+		WhyNot            string `json:"why_patient_could_not_sign"`
+		CrewMember        string `json:"crew_member"`
+		CrewStatementDate string `json:"crew_statement_date"`
+		NobodyElse        *bool  `json:"nobody_else_could_sign"`
+		ReceivingFacility string `json:"receiving_facility"`
+		ReceivedDate      string `json:"received_date"`
+		ReceivedTime      string `json:"received_time"`
+		FacilityProof     string `json:"facility_proof"`
+		FacilityProofDate string `json:"facility_proof_date"`
 	} `json:"signature"`
 	Authorizations  []Auth  `json:"authorizations"`
 	Payers          []Payer `json:"payers"`
@@ -113,6 +139,7 @@ type Chart struct {
 	SeparateTrip    bool   `json:"core_separate_trip"`     // a person said it is not a duplicate
 	OutcomeOK       bool   `json:"core_outcome_ok"`        // a person said a trip where the patient died may be billed
 	MilesOK         bool   `json:"core_miles_ok"`          // a person settled the mileage
+	NearestOK       bool   `json:"core_nearest_ok"`        // a person entered the miles Medicare pays
 	FileAnyway      bool   `json:"core_file_anyway"`       // a person knows why a late claim is still good
 	SelfPay         bool   `json:"core_self_pay"`          // nobody found coverage
 	SignatureOnFile bool   `json:"core_signature_on_file"` // a person has the paper

@@ -65,18 +65,29 @@ One clean run is not proof. Run it with `-freezers 20` after any change to the w
 | Stage | What happens by itself | When a person is asked |
 | --- | --- | --- |
 | `received` | Trips with nobody transported are finished | `possible_duplicate`, `check_outcome` (the patient died) |
-| `qa` | Checks the facts a claim needs. Asks for a missing signature or physician certification, then waits up to 7 days | `missing_facts`, `miles_disagree`, `missing_paper` |
+| `qa` | Checks the facts a claim needs. Asks for a signature or physician certification that is missing or will not hold up, says why, then waits up to 7 days | `missing_facts`, `miles_disagree`, `missing_paper` |
 | `authorization` | Asks the payer when a planned trip needs approval; waits up to 14 days | `authorization_denied`, `authorization_slow` |
 | `insurance_review` | Puts payers in order, checks each was active, searches for coverage nobody mentioned | `payer_order` |
-| `coding` | Level, miles, places and price | `check_level`, `no_price`, `missing_facts` |
+| `coding` | Level, miles, places and price | `check_level`, `miles_disagree` (a nearer hospital), `no_price`, `missing_facts` |
 | `filing` | Makes the claim and freezes it | `too_late_to_file`, `already_billed` |
 | `transmission` | Sends it, once | `claim_rejected` |
-| `awaiting_payment` | Checks for an answer; bills the next payer if there is one | `payer_silent` after 45 days, `answer_unclear`, `unexpected_answer`, `chart_changed` |
+| `awaiting_payment` | Checks for an answer, even after asking a person about a silent payer; bills the next payer if there is one | `payer_silent` after 45 days, `answer_unclear`, `unexpected_answer`, `chart_changed` |
 | `appeal` | If coverage had ended, looks for other coverage | `denied` |
 | `invoicing` | Passes the balance to patient billing and waits for the end. If the patient adds insurance, files again | |
 | `finished` | | |
 
 `service_refused` and `kept_failing` can come up at any stage that talks to an outside service. A trip with no coverage skips from `coding` to `invoicing`.
+
+### Coding rules
+
+These follow the [`claims`](../claims/README.md) folder, which names the official source for each. When a fact that would change the answer is missing, a person is asked. The code is in `internal/flow/coder.go`.
+
+- **ALS level 2 (A0433):** one of the listed procedures, such as intubation or a manual shock, done by a paramedic or advanced EMT on this crew. Or three full IV doses given by one. If the chart shows the procedure but not who did it, or a dose but not that it was full, a person chooses.
+- **ALS level 1:** a procedure on the agency's ALS list, or an ALS assessment that the reported problem called for. "IV access" and `iv_access` are the same name.
+- **The agency's lists:** `set-skills AGENCY_ID als NAME...` and `set-skills AGENCY_ID bls NAME...`. Each State decides which skills are reserved for ALS staff, so `add-agency` puts in only two examples. **Fill in both lists.** While the `bls` list is empty, a procedure on neither list counts as basic, which can bill too little. Once it is filled in, such a procedure goes to a person.
+- **Miles for Medicare:** Medicare pays only as far as the nearest place able to give the care. If `nearest_appropriate` is `false` or missing, a person enters the miles that count.
+- **Physician certification,** for planned Medicare and Medicare Advantage trips: who signed, who they work for, and when are all checked. A repeating trip needs the attending physician's own signature from the 60 days before. Whether every Advantage plan wants the same is not confirmed; we use the stricter reading.
+- **Signature:** a crew member may sign for a patient who cannot, when the file also shows why, that nobody else could, and the hospital's proof. Nobody has to sign for a patient who has died.
 
 **Filing deadlines.** A late claim goes to a person, who can close it or file it anyway and say why.
 
@@ -144,28 +155,33 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
     "agency_id": "pecan-ems",
     "trip_id": "PC-2001",
     "date_of_service": "2026-12-28",
-    "pickup_time": "09:05",
+    "pickup_time": "09:05", "dropoff_time": "09:40",
     "vehicle": "ground",
     "outcome": "transported",
     "patient": {
       "first_name": "Rosa", "last_name": "Ejemplo", "birth_date": "1950-02-03", "death_date": "",
       "address": {"street": "10 Example Street", "city": "Pecan", "state": "TX", "zip": "75000"},
       "language": "es", "email": "rosa@example.com", "email_consent": true, "phone": "555-010-0110", "text_consent": true,
-      "guardian_name": ""
+      "guardian_name": "", "under_physician_care": true
     },
-    "call": {"immediate_response": true, "repetitive": false},
+    "call": {"immediate_response": true, "repetitive": false, "als_assessment_needed_by_call": false},
+    "crew": [{"name": "J. Example", "level": "paramedic"}, {"name": "B. Example", "level": "emt"}],
     "care": {
       "als_assessment_by": "",
-      "procedures": [{"name": "Splinting"}],
-      "medications": [{"name": "Example drug", "administrations": 1}],
+      "procedures": [{"name": "Splinting", "done_by": "B. Example"}],
+      "medications": [{"name": "Example drug", "route": "oral", "administrations": 1, "full_protocol_dose": true, "done_by": "J. Example"}],
       "specialty_care": null
     },
     "origin": {"kind": "residence", "name": "Residence", "address": {"street": "10 Example Street", "city": "Pecan", "state": "TX", "zip": "75000"}},
     "destination": {"kind": "hospital", "name": "Example Medical Center", "address": {"street": "1 Example Way", "city": "Pecan", "state": "TX", "zip": "75000"}},
+    "nearest_appropriate": true,
     "mileage": {"odometer_at_pickup": 48210.2, "odometer_at_destination": 48219.6, "charted_miles": 9.4},
     "necessity": {"why_other_transport_unsafe": "hip pain after a fall, unable to stand"},
-    "pcs": {"signer_name": "A. Example", "signed_date": "2026-12-28", "certifies_necessity": true},
-    "signature": {"kind": "patient", "signed_date": "2026-12-28", "authorizes_billing": true},
+    "pcs": {"signer_name": "A. Example", "signer_role": "registered_nurse", "signer_employer": "treating_facility", "signer_knows_patient": true,
+      "attending_physician_could_not_sign": true, "signed_date": "2026-12-28", "signed_time": "10:30", "certifies_necessity": true},
+    "signature": {"kind": "patient", "signed_date": "2026-12-28", "authorizes_billing": true, "why_patient_could_not_sign": "",
+      "crew_member": "", "crew_statement_date": "", "nobody_else_could_sign": null, "receiving_facility": "", "received_date": "", "received_time": "",
+      "facility_proof": "", "facility_proof_date": ""},
     "authorizations": [{"kind": "medicare", "number": "AUTH1", "decision": "approved", "valid_from": "2026-12-01", "valid_to": "2026-12-31"}],
     "payers": [{"kind": "medicare", "name": "Medicare Part B", "office_ally_payer_id": "TEST", "member_id": "TEST-PAID-1", "group_number": "",
       "active_on_date_of_service": true, "qmb_only": false, "texas_regulated_plan": false, "in_network": true}],
@@ -180,6 +196,14 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
 | `vehicle` | Anything with "air" or "wing" in it is an air ambulance |
 | `immediate_response` | An emergency response. Leave it out if not charted |
 | `repetitive` | A repeating scheduled trip, such as dialysis |
+| `als_assessment_needed_by_call` | Did the problem reported by the caller need an ALS crew to assess it? |
+| `crew`, `done_by` | `level` is `emt`, `aemt` or `paramedic`. `done_by` is a name from `crew` |
+| `route` | `iv_push`, `iv_infusion`, or anything else for a drug not given by IV. If left out, it may count as an IV dose, so a person can be asked |
+| `nearest_appropriate` | Was this the nearest place able to give the care? |
+| `signer_role` | `attending_physician`, `physician_assistant`, `nurse_practitioner`, `clinical_nurse_specialist`, `registered_nurse`, `licensed_practical_nurse`, `social_worker`, `case_manager` or `discharge_planner`. Anyone else may not sign |
+| `signer_employer` | `attending_physician`, `treating_facility` or `ambulance_company` |
+| `kind` of signature | `patient`, `representative` or `crew`. The fields after `authorizes_billing` are for `crew`. `facility_proof` is `facility_statement`, `signed_trip_report`, `admission_sheet`, `medical_record`, `facility_log` or `other_internal_record` |
+| `kind` of authorization | The payer's kind, or the `claims` names: `medicare_rsnat`, `texas_medicaid`, `plan` |
 | `kind` of place | `residence`, `scene`, `hospital`, `skilled_nursing`, `custodial_facility`, `dialysis_center`, `hospital_dialysis`, `physician_office`, `diagnostic_site`, `transfer_point`, `physician_stop` |
 | `charted_miles` | With the patient on board. If empty, the odometer is used |
 | `kind` of payer | `medicare`, `medicare_advantage`, `medicare_supplement`, `texas_medicaid`, `other_medicaid`, `commercial`, `auto_no_fault`, `liability`, `workers_comp`, `va` |
@@ -213,6 +237,7 @@ The answer to `POST /v1/trips` and `POST /v1/answers`, and what `GET /v1/trips/{
 | `paid_by_patient` | |
 | `patient_owes_nothing` | Patient billing found the law does not let the patient be billed |
 | `written_off` | By patient billing |
+| `in_collections` | An approver in patient billing sent the bill to collections |
 | `nobody_transported` | |
 | `duplicate` | A person said so |
 | `closed_by_manager` | Closed without billing |
@@ -264,9 +289,9 @@ Every event has the first five fields. The rest depends on `type`:
 
 | `type` | Extra fields | What to do |
 | --- | --- | --- |
-| `document.needed` | `document` (`signature` or `physician_certification`), `patient`, `date_of_service` | Find the paper, then send the chart again with it |
+| `document.needed` | `document` (`signature` or `physician_certification`), `why` (such as "there is none" or "it was signed 61 days before the trip, and the limit is 60"), `patient`, `date_of_service` | Find the paper, then send the chart again with it |
 | `claim.answered` | `claim_id`, `result`, `paid_cents`, `denial_reason` | For your records |
-| `trip.finished` | `outcome` | For your records |
+| `trip.finished` | `outcome`, `by` (the name of the person who ended it, or empty) | For your records |
 
 ### Out: to patient billing
 

@@ -95,7 +95,7 @@ func Open(ctx context.Context, dsn string) (*Service, error) {
 type Agency struct {
 	ID, Name, Timezone, NPI string
 	Prices                  map[string]int64
-	ALS                     []string
+	ALS, BLS                []string // the skills its State reserves for ALS staff, and those it does not
 }
 
 // Tx is one database transaction that can see one agency.
@@ -126,11 +126,11 @@ func (s *Service) in(ctx context.Context, agencyID string, f func(*Tx) error) er
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		t := &Tx{Tx: tx, ctx: ctx, svc: s}
 		a := &t.Agency
-		var prices, als []byte
+		var prices, als, bls []byte
 		// One round trip: name the agency for row security and read its settings.
-		err := tx.QueryRow(ctx, `SELECT a.agency_id, a.name, a.timezone, a.npi, a.prices_cents, a.als_procedures
+		err := tx.QueryRow(ctx, `SELECT a.agency_id, a.name, a.timezone, a.npi, a.prices_cents, a.als_procedures, a.bls_procedures
 			FROM (SELECT set_config('app.agency_id', $1, true)) x, agencies a WHERE a.agency_id = $1`, agencyID).
-			Scan(&a.ID, &a.Name, &a.Timezone, &a.NPI, &prices, &als)
+			Scan(&a.ID, &a.Name, &a.Timezone, &a.NPI, &prices, &als, &bls)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return notFound("agency")
 		}
@@ -138,7 +138,7 @@ func (s *Service) in(ctx context.Context, agencyID string, f func(*Tx) error) er
 			return err
 		}
 		loc, err := time.LoadLocation(a.Timezone)
-		if err := errors.Join(err, json.Unmarshal(prices, &a.Prices), json.Unmarshal(als, &a.ALS)); err != nil {
+		if err := errors.Join(err, json.Unmarshal(prices, &a.Prices), json.Unmarshal(als, &a.ALS), json.Unmarshal(bls, &a.BLS)); err != nil {
 			return err
 		}
 		t.Now = s.Now().In(loc)
@@ -260,6 +260,26 @@ func words(s string) string { return strings.ReplaceAll(s, "_", " ") }
 
 // ExamplePrices are made up.
 var ExamplePrices = map[string]int64{"A0425": 2200, "A0426": 110000, "A0427": 165000, "A0428": 87500, "A0429": 115000, "A0433": 195000, "A0434": 230000}
+
+// SetSkills replaces one of an agency's two lists of procedures: "als" for
+// those its State reserves for ALS staff, "bls" for the rest.
+func (s *Service) SetSkills(ctx context.Context, id, list string, names []string) error {
+	column := map[string]string{"als": "als_procedures", "bls": "bls_procedures"}[list]
+	if column == "" {
+		return bad("bad_value", "The list is als or bls.")
+	}
+	for i, n := range names {
+		if skill(n) == "" {
+			return bad("bad_value", "Name %d is empty.", i+1)
+		}
+	}
+	raw, _ := json.Marshal(names)
+	tag, err := s.DB.Exec(ctx, "UPDATE agencies SET "+column+"=$2 WHERE agency_id=$1", id, raw)
+	if err == nil && tag.RowsAffected() == 0 {
+		return notFound("agency")
+	}
+	return err
+}
 
 // AddAgency adds an ambulance service.
 func (s *Service) AddAgency(ctx context.Context, id, name, npi string, prices map[string]int64, als []string) error {

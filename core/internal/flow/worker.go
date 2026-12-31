@@ -2,11 +2,13 @@ package flow
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -70,6 +72,23 @@ func (s *Service) Run(ctx context.Context, n int) {
 			sleep(ctx, 5*time.Second)
 		}
 	})
+	// On its own, so a slow payer service cannot hold up what patients sent us.
+	wg.Go(func() {
+		for ctx.Err() == nil {
+			ids, _ := s.AgencyIDs(ctx)
+			busy := false
+			for _, id := range ids { // one trip each, so a big agency cannot starve a small one
+				did, err := s.LateAnswer(ctx, id)
+				if err != nil && ctx.Err() == nil {
+					slog.Error("late answer", "agency", id, "error", err)
+				}
+				busy = busy || did && err == nil
+			}
+			if !busy {
+				sleep(ctx, 5*time.Second)
+			}
+		}
+	})
 	wg.Wait()
 }
 
@@ -98,6 +117,45 @@ func (s *Service) pass(ctx context.Context, turn *int) (did int, err error) {
 		}
 	}
 	return did, nil
+}
+
+// LateAnswer looks once more for an answer from a payer that a person was asked
+// to call. If it came, the question closes itself and the trip moves on. It
+// reports false when no trip is due for a look.
+func (s *Service) LateAnswer(ctx context.Context, agencyID string) (bool, error) {
+	service := serviceOf[AwaitingPayment]
+	if slices.Contains(s.down.closed(), service) {
+		return false, nil
+	}
+	limit := time.Now().Add(s.Tune.Send)
+	var claim, on string
+	err := s.In(ctx, agencyID, func(t *Tx) error {
+		claim, on = "", t.Today.Format(time.DateOnly)
+		// The next look is saved first, so many workers do not ask at once.
+		err := t.QueryRow(ctx, `UPDATE trips SET next_at=$3 WHERE agency_id=$1 AND trip_id = (
+				SELECT t.trip_id FROM tasks k JOIN trips t USING (agency_id, trip_id)
+				WHERE k.agency_id=$1 AND k.closed_at IS NULL AND k.reason='payer_silent' AND t.status='needs_person' AND t.next_at <= $2
+				ORDER BY t.next_at LIMIT 1 FOR UPDATE OF t SKIP LOCKED)
+			RETURNING state->>'claim_id'`, agencyID, t.Now, t.Now.AddDate(0, 0, 3)).Scan(&claim)
+		if isNoRows(err) {
+			return nil
+		}
+		return err
+	})
+	if err != nil || claim == "" {
+		return false, err
+	}
+	do, cancel := context.WithDeadline(ctx, limit)
+	defer cancel()
+	got, err := s.Out.Answer(do, agencyID, claim, on)
+	if err != nil || got == nil {
+		return true, err
+	}
+	raw, err := json.Marshal(got)
+	if err == nil {
+		_, err = s.TakeAnswer(ctx, agencyID, raw)
+	}
+	return true, err
 }
 
 // Step takes one trip that is due and moves it as far as it can go without
@@ -330,7 +388,11 @@ func (t *Tx) move(tr *Trip, n Next, who string) error {
 		if err := t.audit(tr.ID, who, "finished", map[string]any{"from": from, "outcome": n.Finish, "note": n.Note}); err != nil {
 			return err
 		}
-		if err := t.emit(tr.ID, "trip.finished", map[string]any{"outcome": n.Finish}); err != nil {
+		by := ""
+		if err := t.QueryRow(t.ctx, "SELECT name FROM users WHERE user_id=$1", who).Scan(&by); err != nil && !isNoRows(err) {
+			return err
+		}
+		if err := t.emit(tr.ID, "trip.finished", map[string]any{"outcome": n.Finish, "by": by}); err != nil {
 			return err
 		}
 	default:

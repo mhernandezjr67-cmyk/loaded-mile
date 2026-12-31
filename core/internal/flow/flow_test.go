@@ -99,7 +99,7 @@ func (w *world) trip(id, member string, change func(obj)) obj {
 		"patient": obj{"first_name": "Pat", "last_name": "Example" + id, "birth_date": "1950-02-03", "address": home, "language": "en"},
 		"call":    obj{"immediate_response": true}, "care": obj{"procedures": []any{obj{"name": "Splinting"}}},
 		"origin": obj{"kind": "residence", "address": home}, "destination": obj{"kind": "hospital", "address": home},
-		"mileage": obj{"charted_miles": 9.4}, "necessity": obj{"why_other_transport_unsafe": "hip fracture"},
+		"nearest_appropriate": true, "mileage": obj{"charted_miles": 9.4}, "necessity": obj{"why_other_transport_unsafe": "hip fracture"},
 		"signature": obj{"kind": "patient", "authorizes_billing": true},
 		"payers":    []any{obj{"kind": "medicare", "name": "Medicare Part B", "member_id": member}}}
 	if change != nil {

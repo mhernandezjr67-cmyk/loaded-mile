@@ -31,6 +31,7 @@ const usage = `Usage: core <command>
   demo                       add two made-up agencies, four logins and 200 trips
   add-agency ID NAME NPI     with example prices
   set-price AGENCY_ID CODE CENTS
+  set-skills AGENCY_ID als|bls NAME...   which procedures its State reserves for ALS staff, and which not
   add-key AGENCY_ID LABEL    make a key for the JSON interface
   add-user EMAIL NAME AGENCY_ID=ROLE...   roles: viewer, reviewer, biller, manager
                              (reads the password from USER_PASSWORD)
@@ -110,7 +111,13 @@ func run(ctx context.Context, args []string) error {
 	case cmd == "demo":
 		return demo(ctx, s)
 	case cmd == "add-agency" && len(rest) == 3:
-		return s.AddAgency(ctx, rest[0], rest[1], rest[2], flow.ExamplePrices, []string{"IV access", "Cardiac monitor"})
+		err := s.AddAgency(ctx, rest[0], rest[1], rest[2], flow.ExamplePrices, []string{"IV access", "Cardiac monitor"})
+		if err == nil {
+			fmt.Println("Added with example prices and two example ALS skills. Put in its own with set-price and set-skills before it bills.")
+		}
+		return err
+	case cmd == "set-skills" && len(rest) >= 3:
+		return s.SetSkills(ctx, rest[0], rest[1], rest[2:])
 	case cmd == "set-price" && len(rest) == 3:
 		cents, err := strconv.ParseInt(rest[2], 10, 64)
 		if err != nil || cents <= 0 {
