@@ -1,0 +1,104 @@
+# 1.1 How to use this book
+These are made-up protocols for a made-up agency. They are not medical advice, and they name no doses.
+## Who it speaks to
+- A step without a level is for everybody on board.
+- EMT: a step for an EMT and everyone above.
+- Paramedic: a step only for a paramedic.
+> When in doubt, call medical control. The number is on the dashboard.
+
+# 1.2 What each level may do
+## Everybody
+- Open the airway, control bleeding, help with the stretcher.
+- EMT: Oxygen, automatic defibrillator, splints, help with the patient's own medicine.
+- AEMT: An IV line, a supraglottic airway.
+- Paramedic: ECG with 12 leads, drugs of this book, an advanced airway.
+> Nobody does more than their card and this list allow, whoever asks.
+
+# 1.3 Help by bystanders and other services
+- Say what you need, and stay in charge of the patient.
+- Write down who helped and what they did.
+- A physician at the scene may take over only after a word with medical control.
+
+# 1.4 Where to take patients
+- A life in danger that you cannot hold: the nearest emergency room.
+- Stroke, heart attack, burns, bad injuries and children: see the page of each.
+- Otherwise the hospital that the patient chooses, when it can treat them.
+> Call the hospital before you change the plan on the road.
+
+# 2.1 First look at every patient
+1. Is the scene safe? Gloves, mask, eyes.
+2. Airway, breathing, bleeding.
+3. How awake are they?
+4. EMT: Pulse, blood pressure, breathing, oxygen level. Twice at least.
+5. Paramedic: Heart rhythm when the story or the look asks for it.
+
+# 2.2 Pain
+- Ask from 0 to 10, and ask again after each step.
+- Ice, splint, a better position.
+- Paramedic: Medicine for pain after two sets of vital signs. The dose is on the drug card.
+
+# 3.1 Chest pain
+## Think of
+A heart attack, a tear in the great vessel, a clot in the lung, a collapsed lung.
+## Steps
+1. Rest. No walking to the ambulance.
+2. EMT: Oxygen only when the level is low.
+3. EMT: Aspirin when there is no allergy and no bleeding. The dose is on the drug card.
+4. Paramedic: An ECG with 12 leads within 10 minutes of first contact.
+5. Paramedic: An IV line, and watch the rhythm.
+## Hospital
+- Call the hospital before you leave the scene.
+- Take them to a hospital that opens arteries at any hour.
+> Low blood pressure? Call medical control before any medicine.
+
+# 3.2 Heart does not beat
+1. Press hard and fast. Change every 2 minutes.
+2. EMT: The defibrillator as soon as it is there.
+3. AEMT: A supraglottic airway without stopping the presses.
+4. Paramedic: Drugs of the drug card. Look for a cause that can be mended.
+> Stay and work. Moving a patient breaks the presses.
+
+# 3.3 Stroke
+1. Face, arms, speech.
+2. EMT: Blood sugar.
+3. EMT: A second scale for a large clot.
+- Write down when the patient was last seen well.
+- Scene time under 10 minutes.
+## Hospital
+- Call ahead. Say the time they were last seen well first.
+
+# 3.4 Short of breath
+- Sit them up.
+- EMT: Oxygen by the level that you measure.
+- EMT: Help with their own inhaler.
+- Paramedic: Breathing treatment, and a mask with pressure when they tire.
+
+# 3.5 Allergic reaction
+- Take away the cause.
+- EMT: The auto-injector as soon as breathing or blood pressure suffers. Do not wait.
+- Paramedic: An IV line and the next drugs of the drug card.
+> Give the auto-injector first and everything else after it.
+
+# 4.1 Children: how to begin
+- Use the length tape on every child.
+- Parents stay with the child when they can.
+- EMT: Vital signs by age are on the card behind the seat.
+
+# 4.2 Newborns
+- Dry, warm, stimulate.
+- EMT: Breathe for them when the heart is slow.
+- Paramedic: See the drug card for newborns only.
+
+# 5.1 Dialysis patients on a planned ride
+- Look at the shunt before and after. No blood pressure on that arm.
+- Ask about the last treatment and the weight.
+- EMT: Vital signs at each end.
+> A planned ride becomes an emergency like any other when the patient gets worse.
+
+# 9.1 Equipment, supplies and drugs
+| What | Basic | Advanced |
+| Defibrillator, automatic | 1 | 1 |
+| Monitor with 12 leads | 0 | 1 |
+| Oxygen, small bottles | 2 | 2 |
+| Stair chair | 1 | 1 |
+| Drug bag, sealed | 0 | 1 |
