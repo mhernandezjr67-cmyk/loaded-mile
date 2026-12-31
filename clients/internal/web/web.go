@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"loadedmile/clients/internal/books"
 	"loadedmile/clients/internal/pass"
@@ -163,8 +164,22 @@ func headers(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
+		if !keepable(url.Values{"": {r.URL.Path}}) || !keepable(r.URL.Query()) {
+			http.Error(w, "That address has characters in it that nobody types.", 400)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// keepable says whether text can be kept: the database takes no zero bytes and no broken letters.
+func keepable(v url.Values) bool {
+	for k, l := range v {
+		if t := k + strings.Join(l, ""); !utf8.ValidString(t) || strings.Contains(t, "\x00") {
+			return false
+		}
+	}
+	return true
 }
 
 func (w *server) show(r http.ResponseWriter, status int, name string, p page) {
@@ -232,7 +247,7 @@ func (w *server) home(r http.ResponseWriter, q *http.Request) {
 
 func (w *server) signIn(r http.ResponseWriter, q *http.Request) {
 	q.Body = http.MaxBytesReader(r, q.Body, 1<<14)
-	if err := q.ParseForm(); err != nil {
+	if err := q.ParseForm(); err != nil || !keepable(q.PostForm) {
 		w.fail(r, q, nil, nil, &books.Problem{Status: 400, Text: "That form could not be read."})
 		return
 	}
@@ -319,6 +334,10 @@ func (w *server) agencyPage(f func(*visit) error) http.HandlerFunc {
 			}
 			if q.MultipartForm != nil {
 				defer q.MultipartForm.RemoveAll() //nolint:errcheck // only temporary files
+			}
+			if !keepable(q.Form) {
+				w.fail(r, q, v, x.a, &books.Problem{Status: 400, Text: "That form has characters in it that cannot be saved. Take them out and try again."})
+				return
 			}
 		}
 		if err := f(x); err != nil {

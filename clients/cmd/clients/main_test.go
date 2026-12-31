@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -161,9 +162,72 @@ func TestPull(t *testing.T) {
 			t.Fatalf("Medicaid is %+v", p)
 		}
 	}
-	// A kind of booking nobody told us about stops the reading instead of being lost.
-	book("z", "something_new", "2026-04-02", "", "t1", map[string]int64{"owed": -5, "bank": 5})
-	if _, err := pull.Agency(ctx, src, s, set, "AAA"); err == nil || !strings.Contains(err.Error(), "something_new") {
-		t.Fatalf("a new kind of booking gave %v", err)
+	// Money given back after a review, and a name nobody told us about: the accounts say what they are.
+	book("r", "refund_after_review", "2026-04-02", "T0001 ref", "t1", map[string]int64{"written_off": 700, "bank": -700})
+	book("n", "something_new", "2026-04-03", "", "t1", map[string]int64{"owed": -1500, "bank": 1500})
+	r, err := pull.Agency(ctx, src, s, set, "AAA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Entries != 3 {
+		t.Fatalf("%+v", r)
+	}
+	var open, theirs int64
+	if err := s.In(ctx, "AAA", func(x *books.Tx) error {
+		return x.QueryRow(ctx, "SELECT sum(CASE kind WHEN 'charge' THEN cents WHEN 'payer_adjustment' THEN 0 ELSE -cents END)::bigint FROM entries").Scan(&open)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.QueryRow(ctx, "SELECT sum(cents)::bigint FROM app.entries WHERE account='owed'").Scan(&theirs); err != nil {
+		t.Fatal(err)
+	}
+	if open != theirs || open != 500 {
+		t.Fatalf("we have %d open and the app has %d", open, theirs)
+	}
+
+	// The app writes twice for one paper. The agency is asked once, and again only when a paper it sent was no good.
+	letter := func(id, at string) {
+		t.Helper()
+		do("INSERT INTO app.outbox (agency_id, message_id, kind, trip_id, body, made_at, next_at) VALUES ('AAA',$1,'letter','t1','{\"kind\":\"paper_request\",\"text\":\"signature\"}',$2::timestamptz,$2::timestamptz)", id, at)
+	}
+	do("UPDATE app.trips SET stage='preparing'")
+	asked := func(want ...string) {
+		t.Helper()
+		if _, err := pull.Agency(ctx, src, s, set, "AAA"); err != nil {
+			t.Fatal(err)
+		}
+		m, err := s.RequestStates(ctx, "AAA")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for id, x := range m {
+			got = append(got, id+" "+x.Status)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Fatalf("asked %q, should be %q", got, want)
+		}
+	}
+	letter("l1", "2026-04-01 12:00Z")
+	asked("l1 open")
+	letter("l2", "2026-04-03 12:00Z")
+	asked("l1 open")
+	boss := &books.Viewer{ID: "p", Name: "P", Side: "agency", Role: "agency_manager", Agencies: []string{"AAA"}}
+	biller := &books.Viewer{ID: "b", Name: "B", Side: "company", Role: "biller", Agencies: []string{"AAA"}}
+	if err := s.SendPaper(ctx, boss, "AAA", "l1", "s.pdf", "", []byte("%PDF-1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DecidePaper(ctx, biller, "AAA", "l1", true, ""); err != nil { // on April 5
+		t.Fatal(err)
+	}
+	asked("l1 accepted")
+	letter("l3", "2026-04-09 12:00Z")
+	asked("l1 accepted", "l3 open")
+
+	// An account that means nothing on a trip stops the reading instead of being lost.
+	book("z", "odd", "2026-04-04", "", "t1", map[string]int64{"owed": -5, "payer_adjustments": 5})
+	if _, err := pull.Agency(ctx, src, s, set, "AAA"); err == nil || !strings.Contains(err.Error(), "odd") {
+		t.Fatalf("an odd booking gave %v", err)
 	}
 }

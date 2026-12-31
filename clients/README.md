@@ -33,7 +33,7 @@ The demo prints an authenticator secret for each login. Add it to any authentica
     ./clients add-agency -id BAY -name "Bayline EMS (made up)" -first 2026-03
     APP_DATABASE_URL=postgres://… ./clients pull -setup /path/to/app/data/setup.json
 
-If `app` starts booking a kind of money this program does not know, `pull` stops and names it instead of leaving it out.
+What a booking means is read from its accounts, so a new name in `app` changes nothing here. Each booking must move the trip's balance here exactly as it does there. If one does not, `pull` stops and names it instead of leaving it out. When `app` writes twice for the same paper, the agency is asked once.
 
 ## Test it
 

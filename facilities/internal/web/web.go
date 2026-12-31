@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"loadedmile/facilities/internal/desk"
 	"loadedmile/facilities/internal/owes"
@@ -165,8 +166,22 @@ func headers(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
+		if !keepable(url.Values{"": {r.URL.Path}}) || !keepable(r.URL.Query()) {
+			http.Error(w, "That address has characters in it that nobody types.", 400)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// keepable says whether text can be kept: the database takes no zero bytes and no broken letters.
+func keepable(v url.Values) bool {
+	for k, l := range v {
+		if t := k + strings.Join(l, ""); !utf8.ValidString(t) || strings.Contains(t, "\x00") {
+			return false
+		}
+	}
+	return true
 }
 
 // from turns what the sign-in lets a person do into what this part knows. Nobody has a
@@ -315,6 +330,10 @@ func (w *server) agencyPage(f func(*visit) error) http.HandlerFunc {
 			q.Body = http.MaxBytesReader(r, q.Body, 1<<20)
 			if err := q.ParseForm(); err != nil {
 				w.fail(r, q, who, x.a, &desk.Problem{Status: 400, Text: "That form could not be read. Try again."})
+				return
+			}
+			if !keepable(q.PostForm) {
+				w.fail(r, q, who, x.a, &desk.Problem{Status: 400, Text: "That form has characters in it that cannot be saved. Take them out and try again."})
 				return
 			}
 		}

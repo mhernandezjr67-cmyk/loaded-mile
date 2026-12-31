@@ -109,7 +109,7 @@ func Agency(ctx context.Context, src *pgx.Conn, s *books.Service, set *Setup, ag
 	if err := money(ctx, tx, agency, list, first, known, give); err != nil {
 		return nil, err
 	}
-	return out, papers(ctx, tx, agency, give)
+	return out, papers(ctx, tx, s, agency, give)
 }
 
 type tripRow struct {
@@ -268,17 +268,20 @@ func line(s string) string {
 // money sends every booked event of every trip. What an event did to the amount
 // owed decides its sign, so our balance is the app's balance.
 func money(ctx context.Context, tx pgx.Tx, agency string, list map[string]payer, first map[string]payer, known map[string]int64, give func(*books.Feed) error) error {
-	rows, err := tx.Query(ctx, `SELECT x.once_key, x.kind, x.date::text, x.memo, e.trip_id, e.account, e.cents
-		FROM app.txns x JOIN app.entries e USING (agency_id, txn_id) WHERE x.agency_id=$1 AND e.account <> 'owed' ORDER BY x.txn_id, e.account`, agency)
+	// What a booking means is read from its accounts, not from its name, so a new name in the app cannot stop us.
+	// owed is what the whole booking did to the trip's balance: our lines must come to the same.
+	rows, err := tx.Query(ctx, `SELECT x.txn_id::text, x.once_key, x.kind, x.date::text, x.memo, e.trip_id, e.account, e.cents,
+		coalesce(sum(e.cents) FILTER (WHERE e.account='owed') OVER (PARTITION BY x.txn_id), 0)::bigint
+		FROM app.txns x JOIN app.entries e USING (agency_id, txn_id) WHERE x.agency_id=$1 ORDER BY x.txn_id, e.account`, agency)
 	if err != nil {
 		return err
 	}
 	type entry struct {
-		key, kind, date, memo, trip, account string
-		cents                                int64
+		txn, key, kind, date, memo, trip, account string
+		cents, owed                               int64
 	}
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (e entry, err error) {
-		err = r.Scan(&e.key, &e.kind, &e.date, &e.memo, &e.trip, &e.account, &e.cents)
+		err = r.Scan(&e.txn, &e.key, &e.kind, &e.date, &e.memo, &e.trip, &e.account, &e.cents, &e.owed)
 		return
 	})
 	if err != nil {
@@ -293,30 +296,49 @@ func money(ctx context.Context, tx pgx.Tx, agency string, list map[string]payer,
 		f = &books.Feed{}
 		return err
 	}
-	for _, e := range all {
+	did := map[string]int64{} // what our lines of one booking do to the balance
+	for i, e := range all {
+		last := i == len(all)-1 || all[i+1].txn != e.txn
 		h := sha256.Sum256([]byte(e.key))
 		p := first[e.trip]
 		id, _, _ := strings.Cut(e.memo, " ")
-		named, ok := list[id]
 		o := books.Entry{EntryID: "app:" + hex.EncodeToString(h[:12]) + ":" + e.account, TripID: e.trip, Date: e.date, Payer: p.name, PayerKind: p.kind, Cents: e.cents}
+		skip := false
 		switch {
+		case e.account == "owed":
+			skip = true
+		case e.trip == "" && e.account == "payer_adjustments":
+			o.Kind, o.Cents, o.PayerKind, o.Payer = "payer_adjustment", -e.cents, "other", ""
+		case e.trip == "" && (e.account == "bank" || e.account == "payer_cash_due"):
+			skip = true // money moving to the bank, which the trips have counted already
+		case e.trip == "":
+			return fmt.Errorf("agency %s: the app booked %q on %q without a trip, which this program does not know", agency, e.kind, e.account)
 		case e.account == "charges":
 			o.Kind, o.Cents = "charge", -e.cents
-		case e.kind == "payer_payment" && e.account == "payer_cash_due", e.kind == "refund_to_payer" && e.account == "bank":
-			o.Kind = "payer_payment"
-			if ok {
+		case e.account == "payer_cash_due", e.account == "bank":
+			o.Kind = "payer_payment" // or, below zero, money that went back to a payer
+			if named, ok := list[id]; ok {
 				o.Payer, o.PayerKind = named.name, named.kind
 			}
 		case e.account == "card_payments":
 			o.Kind, o.Payer, o.PayerKind = "patient_payment", "Patient", "patient"
 		case e.account == "contractual", e.account == "written_off", e.account == "collections":
 			o.Kind = e.account
-		case e.kind == "payer_adjustment" && e.account == "payer_adjustments":
-			o.Kind, o.Cents, o.PayerKind, o.Payer = "payer_adjustment", -e.cents, "other", ""
-		case e.kind == "deposit", e.kind == "payer_adjustment", e.kind == "deposit_corrected":
-			continue // the bank's side of money already counted
 		default:
 			return fmt.Errorf("agency %s: the app booked %q on %q, which this program does not know", agency, e.kind, e.account)
+		}
+		if !skip && e.trip != "" {
+			if o.Kind == "charge" {
+				did[e.txn] += o.Cents
+			} else {
+				did[e.txn] -= o.Cents
+			}
+		}
+		if last && did[e.txn] != e.owed {
+			return fmt.Errorf("agency %s: the app's booking %q changed what is owed by %d cents, and we read %d", agency, e.kind, e.owed, did[e.txn])
+		}
+		if skip {
+			continue
 		}
 		// An entry is sent once. Later the trip's first payer may change, and that must not rewrite the past.
 		if was, sent := known[o.EntryID]; sent {
@@ -336,12 +358,18 @@ func money(ctx context.Context, tx pgx.Tx, agency string, list map[string]payer,
 }
 
 // papers turns the letters in which the app asks an agency for a paper into requests.
-func papers(ctx context.Context, tx pgx.Tx, agency string, give func(*books.Feed) error) error {
+func papers(ctx context.Context, tx pgx.Tx, s *books.Service, agency string, give func(*books.Feed) error) error {
 	rows, err := tx.Query(ctx, `SELECT o.message_id, o.trip_id, o.body->>'text', o.made_at::date::text, (o.made_at::date + 7)::text, t.stage
 		FROM app.outbox o JOIN app.trips t USING (agency_id, trip_id) WHERE o.agency_id=$1 AND o.kind='letter' AND o.body->>'kind'='paper_request' ORDER BY o.seq`, agency)
 	if err != nil {
 		return err
 	}
+	have, err := s.RequestStates(ctx, agency)
+	if err != nil {
+		return err
+	}
+	type want struct{ trip, kind string }
+	latest := map[want]string{} // the request we go by for one paper of one trip
 	f := &books.Feed{}
 	for rows.Next() {
 		var id, trip, what, on, due, stage string
@@ -358,6 +386,20 @@ func papers(ctx context.Context, tx pgx.Tx, agency string, give func(*books.Feed
 		if stage != "preparing" && stage != "in_core" {
 			q.Status = "cancelled" // the trip went on without it
 		}
+		// The app writes again when nothing comes. That is the same paper, asked for once here,
+		// unless we had accepted one before the new letter: then something was wrong with it.
+		k := want{trip, q.Kind + what}
+		if was, ok := latest[k]; ok {
+			if x := have[was]; x.Status != "accepted" || q.AskedOn <= x.AcceptedOn {
+				if have[id].Status == "" {
+					continue
+				}
+				q.Status = "cancelled" // taken in before we knew better
+				f.Requests = append(f.Requests, q)
+				continue
+			}
+		}
+		latest[k] = id
 		f.Requests = append(f.Requests, q)
 	}
 	if rows.Err() != nil || len(f.Requests) == 0 {

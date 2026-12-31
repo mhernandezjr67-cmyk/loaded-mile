@@ -269,3 +269,19 @@ func (s *Service) CancelPaper(ctx context.Context, v *Viewer, agency, id string)
 		return t.log(v.Name, "paper.cancelled", id, nil)
 	})
 }
+
+// RequestState is where a request stands, and the day its paper was accepted.
+type RequestState struct{ Status, AcceptedOn string }
+
+// RequestStates lists every request of an agency.
+func (s *Service) RequestStates(ctx context.Context, agency string) (map[string]RequestState, error) {
+	out := map[string]RequestState{}
+	return out, s.In(ctx, agency, func(t *Tx) error {
+		l, err := rowsOf[struct{ ID, Status, On string }](t, `SELECT q.request_id, q.status, coalesce((SELECT max((l.at AT TIME ZONE $2)::date)::text FROM log l
+			WHERE l.agency_id=q.agency_id AND l.about=q.request_id AND l.what='paper.accepted'),'') FROM requests q WHERE q.agency_id=$1`, agency, t.Agency.Timezone)
+		for _, x := range l {
+			out[x.ID] = RequestState{x.Status, x.On}
+		}
+		return err
+	})
+}

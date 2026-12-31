@@ -1,5 +1,5 @@
 // Package pass is what the other parts of Loaded Mile use to know who is asking.
-// This is a copy of access/pass/pass.go, which says it may be copied.
+// It uses only Go's own library, so it can be imported or copied.
 //
 // The gate signs a pass for every request it lets through. A part checks the
 // signature with the gate's public key, and refuses any request without one. A
