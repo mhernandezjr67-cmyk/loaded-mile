@@ -101,6 +101,7 @@ Shared rules: `agency_id`, `trip_id` and `claim_id` are text. Money is whole cen
 
 ```json
 {
+  "you": "",
   "as_of": "2026-12-30",
   "made_up": true,
   "hold_seconds": 300,
@@ -455,7 +456,7 @@ go build -o workspace . && node test/open.js
 
 ## Before real patients
 
-- **There is no sign-in.** `X-User-Id` says who is asking and nothing proves it. The server listens on this computer only. Do not put it on a network until it has sign-in, encryption and a record of who looked at what.
+- **By itself it has no sign-in.** `X-User-Id` says who is asking and nothing proves it, so the server listens on this computer only. Put it behind the `access` folder: set `LM_ACCESS_KEYS` to the path of that folder's `data/keys/public.txt`. Every request then needs a signed pass, the person comes from the pass, and only their agencies are shown. `you` in the session is then their `user_id`.
 - **Answers do nothing yet beyond this screen.** The other parts have to collect them.
 - **Rules shown on items are short summaries** with a link to the source. The claims part decides with the full text.
 - **A person who uses a screen reader every day has not tried it yet.** The roles, names and announcements are tested, which is not the same thing.
