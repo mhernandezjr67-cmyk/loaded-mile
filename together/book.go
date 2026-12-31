@@ -21,11 +21,11 @@ func tripList(ctx context.Context, dsn string, agencies []string) ([]bookTrip, e
 			if _, err := tx.Exec(ctx, "SELECT set_config('app.agency_id', $1, true)", a); err != nil {
 				return err
 			}
-			rows, err := tx.Query(ctx, `SELECT trip_id, claim_id, coalesce(service_date::text, ''),
-				coalesce(p->>'last_name',''), coalesce(p->>'first_name',''), coalesce(p->>'middle_name',''), coalesce(p->>'birth_date',''),
-				coalesce(m->>'pickup_name',''), coalesce(m->>'destination_name','')
-				FROM (SELECT trip_id, claim_id, service_date, record->'chart'->'doc'->'patient' p, record->'chart'->'doc'->'transport' m FROM app.trips WHERE agency_id=$1) t
-				WHERE p->>'last_name' <> '' ORDER BY trip_id`, a)
+			rows, err := tx.Query(ctx, `SELECT trip_id, claim_id, coalesce(service_date::text, b->>'service_date', ''),
+				coalesce(p->>'last_name', regexp_replace(b->>'patient_name', '^.* ', '')), coalesce(p->>'first_name', regexp_replace(b->>'patient_name', ' [^ ]*$', '')), coalesce(p->>'middle_name',''), coalesce(p->>'birth_date',''),
+				coalesce(m->>'pickup_name', b->>'origin_name', ''), coalesce(m->>'destination_name', b->>'destination_name', '')
+				FROM (SELECT trip_id, claim_id, service_date, record->'chart'->'doc'->'patient' p, record->'chart'->'doc'->'transport' m, record->'booking' b FROM app.trips WHERE agency_id=$1) t
+				WHERE coalesce(p->>'last_name', b->>'patient_name') <> '' ORDER BY trip_id`, a)
 			if err != nil {
 				return err
 			}

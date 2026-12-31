@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,9 +35,11 @@ type mailDesk struct {
 	from     string // where the made-up world puts its forms
 	w        *world.World
 	helping  map[string]bool
-	drawn    map[string]string // file name to trip
-	kind     map[string]string // file name to what it is
+	office   *office
+	drawn    map[string]string // the picture's fingerprint to its trip
+	kind     map[string]string // and to what it is
 	seen     map[string]bool
+	waiting  bool           // a paper came before we knew the trip
 	Count    map[string]int `json:"papers"`
 	Wrong    []string       `json:"tied_to_a_wrong_trip"`
 }
@@ -95,18 +98,22 @@ func (m *mailDesk) day(ctx context.Context, today string, trips func() ([]bookTr
 		if err != nil {
 			return err
 		}
-		meta, _ := json.Marshal(map[string]string{"channel": "fax", "received_on": today, "agency_id": d.Match.AgencyID})
-		in := filepath.Join(m.dir, "in")
-		if err := errors.Join(os.MkdirAll(in, 0o700), os.WriteFile(filepath.Join(in, name+".meta.json"), meta, 0o600), os.WriteFile(filepath.Join(in, name), page, 0o600)); err != nil {
-			return err
+		if fresh++; fresh == 1 {
+			if err := again(ctx, func() error { return m.office.pull(ctx) }); err != nil {
+				return err
+			}
 		}
-		m.drawn[name], m.kind[name], m.seen[path] = d.Match.TripID, d.Kind, true
+		if err := m.arrive(ctx, today, name, page, d.Match.AgencyID, d.Match.TripID); err != nil {
+			return fmt.Errorf("trip %s: %w", d.Match.TripID, err)
+		}
+		print := fmt.Sprintf("%x", sha256.Sum256(page))
+		m.drawn[print], m.kind[print], m.seen[path] = d.Match.TripID, d.Kind, true
 		m.Count["scanned: "+paperName(d.Kind)]++
-		fresh++
 	}
-	if fresh == 0 {
+	if fresh == 0 && !m.waiting {
 		return nil
 	}
+	m.waiting = false
 	know, err := trips()
 	if err != nil {
 		return err
@@ -126,6 +133,41 @@ func (m *mailDesk) day(ctx context.Context, today string, trips func() ([]bookTr
 	return m.clerk(ctx, today)
 }
 
+// arrive brings one picture to the mailroom's inbox: through the agency's own
+// pages when we asked the agency for it, and otherwise by fax.
+func (m *mailDesk) arrive(ctx context.Context, today, name string, page []byte, agency, trip string) error {
+	in := filepath.Join(m.dir, "in")
+	id, status, err := m.office.request(ctx, agency, trip, "")
+	if err != nil {
+		return err
+	}
+	if status != "open" {
+		m.Count["came by fax"]++
+		meta, _ := json.Marshal(map[string]string{"channel": "fax", "received_on": today, "agency_id": agency})
+		return errors.Join(os.MkdirAll(in, 0o700), os.WriteFile(filepath.Join(in, name+".meta.json"), meta, 0o600), os.WriteFile(filepath.Join(in, name), page, 0o600))
+	}
+	m.Count["came through the agency's own pages"]++
+	print := sha256.Sum256(page)
+	return again(ctx, func() error { // the part may be killed between any two steps
+		_, status, err := m.office.request(ctx, agency, trip, id)
+		switch {
+		case err != nil:
+			return err
+		case status == "open":
+			return errors.Join(m.office.send(agency, id, name, page), errors.New("sent, and not taken yet"))
+		case status == "sent":
+			return errors.Join(m.office.take(agency, id), errors.New("taken, and not at the mailroom yet"))
+		}
+		list, _ := filepath.Glob(filepath.Join(in, "*.png"))
+		for _, f := range list {
+			if raw, err := os.ReadFile(f); err == nil && sha256.Sum256(raw) == print {
+				return nil
+			}
+		}
+		return errors.New("the clients part did not give the paper to the mailroom")
+	})
+}
+
 func (m *mailDesk) book() string { return filepath.Join(m.dir, "trips.json") }
 
 func paperName(kind string) string {
@@ -140,7 +182,7 @@ type read struct {
 	Kind   string `json:"kind"`
 	Status string `json:"status"`
 	Source struct {
-		File string `json:"file"`
+		SHA string `json:"sha256"`
 	} `json:"source"`
 	Match struct {
 		TripID string `json:"trip_id"`
@@ -189,8 +231,8 @@ func (m *mailDesk) clerk(ctx context.Context, today string) error {
 		}
 		m.seen[d.DocID] = true
 		m.Count["the mailroom sent on by itself"]++
-		if d.Match.TripID != m.drawn[d.Source.File] {
-			m.Wrong = append(m.Wrong, fmt.Sprintf("%s: %s, and it is about %s", d.DocID, d.Match.TripID, m.drawn[d.Source.File]))
+		if d.Match.TripID != m.drawn[d.Source.SHA] {
+			m.Wrong = append(m.Wrong, fmt.Sprintf("%s: %s, and it is about %s", d.DocID, d.Match.TripID, m.drawn[d.Source.SHA]))
 		}
 	}
 	held, err := papersIn(filepath.Join(m.out(), "review"))
@@ -227,18 +269,27 @@ func (m *mailDesk) clerk(ctx context.Context, today string) error {
 	if !up {
 		return fmt.Errorf("the mailroom's screen does not open: %s", log)
 	}
+	raw, err := os.ReadFile(m.book())
+	if err != nil {
+		return err
+	}
 	for _, d := range held {
-		trip := m.drawn[d.Source.File]
+		trip := m.drawn[d.Source.SHA]
+		if trip != "" && !bytes.Contains(raw, []byte(`"`+trip+`"`)) {
+			m.waiting = true
+			m.Count["days a paper waited for its trip"]++
+			continue
+		}
 		i := slices.IndexFunc(m.w.Trips, func(t *world.Truth) bool { return t.TripID == trip })
 		if i < 0 {
-			return fmt.Errorf("the mailroom has a paper we never sent: %s", d.Source.File)
+			return fmt.Errorf("the mailroom has a paper we never sent: %s", d.Source.SHA)
 		}
 		for _, r := range d.Reasons {
 			m.Count["held: "+r.Code]++
 		}
 		t := m.w.Trips[i]
 		say := map[string]any{"action": "release", "by": world.Biller, "trip_id": trip}
-		if m.kind[d.Source.File] == "pcs" {
+		if m.kind[d.Source.SHA] == "pcs" {
 			say["kind"], say["facts"] = "pcs", map[string]any{"signer_name": "Oyelaran, Lola", "signature_date": t.PCSDay, "patient_name": t.Person.Last + ", " + t.Person.First}
 			if d.Signature == nil || d.Signature.Present != "yes" {
 				m.Count["the mailroom saw no signature where there is one"]++
@@ -251,7 +302,7 @@ func (m *mailDesk) clerk(ctx context.Context, today string) error {
 		}
 		m.seen[d.DocID] = true
 		m.Count["a clerk decided"]++
-		if m.kind[d.Source.File] != "pcs" {
+		if m.kind[d.Source.SHA] != "pcs" {
 			if err := m.signatureForm(d, t, today); err != nil {
 				return err
 			}

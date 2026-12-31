@@ -27,7 +27,7 @@ func (r *Run) tell() error {
 	for n, p := range r.Parts {
 		died[n] = p.Died.Load()
 	}
-	v := map[string]any{"made_up_days": r.SimDays, "real_minutes": r.Took.Minutes(), "seed": r.Seed, "died": died, "payers": r.Payers, "front": r.Front, "bank": &r.Bank, "mailroom": r.Papers, "desk": r.Desk, "letters_written": letters, "letters_arrived": arrived}
+	v := map[string]any{"made_up_days": r.SimDays, "real_minutes": r.Took.Minutes(), "seed": r.Seed, "died": died, "payers": r.Payers, "front": r.Front, "bank": &r.Bank, "mailroom": r.Papers, "clients": r.Office, "desk": r.Desk, "letters_written": letters, "letters_arrived": arrived}
 	raw, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
@@ -61,6 +61,10 @@ func (r *Run) audit(ctx context.Context) error {
 		return err
 	}
 	line("Every deposit the bank booked is in the gateway and in app, to the cent", wrong, fmt.Sprintf("%d payment numbers", n))
+	if wrong, n, err = r.Office.compare(ctx, r.LastMonth); err != nil {
+		return err
+	}
+	line("What the agencies' monthly statements say is what the books say, to the cent", wrong, fmt.Sprintf("%d statements to %s", n, r.LastMonth))
 	lost := []string{}
 	for id, l := range r.Front.letters {
 		if !r.Front.arrived[id] {

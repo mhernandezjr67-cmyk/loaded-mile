@@ -119,21 +119,23 @@ func (p *part) halt() {
 // Run is one season with every part as its own program.
 type Run struct {
 	Plan
-	World    *world.World
-	DB       *pg.Server
-	DSN      map[string]string // by part
-	Parts    map[string]*part
-	Payers   *payers
-	Papers   *mailDesk
-	Front    *front
-	Carrier  *carrier
-	Gateway  string
-	Coverage string
-	Clock    string
-	SimDays  int
-	Took     time.Duration
-	Bank     bankBook
-	Desk     map[string]int // what people settled in the other parts
+	World     *world.World
+	DB        *pg.Server
+	DSN       map[string]string // by part
+	Parts     map[string]*part
+	Payers    *payers
+	Papers    *mailDesk
+	Office    *office
+	LastMonth string // the last one closed
+	Front     *front
+	Carrier   *carrier
+	Gateway   string
+	Coverage  string
+	Clock     string
+	SimDays   int
+	Took      time.Duration
+	Bank      bankBook
+	Desk      map[string]int // what people settled in the other parts
 
 	now   atomic.Int64
 	serve []*http.Server
@@ -233,7 +235,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	for _, n := range []string{"app", "gateway"} {
+	for _, n := range []string{"app", "gateway", "clients"} {
 		if r.DSN[n], err = r.DB.Ensure(ctx, "together_"+n, secret); err != nil {
 			return r, err
 		}
@@ -257,7 +259,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	at, err := ports(8) // five for app, one each for gateway and coverage
+	at, err := ports(8) // five for app, one each for gateway, coverage and clients
 	if err != nil {
 		return r, err
 	}
@@ -278,6 +280,20 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 		return r, err
 	}
 	r.Papers = newMailDesk(mailroom, filepath.Join(r.Dir, "mailroom"), out.MailDir, r.World, p.Helping)
+	clients, err := r.build(ctx, "clients", "clients", "./cmd/clients")
+	if err != nil {
+		return r, err
+	}
+	clientsAt := fmt.Sprintf("%s:%d", host, n+7)
+	r.Office = &office{bin: clients, dsn: r.DSN["clients"], app: r.DSN["app"], setup: filepath.Join(r.Dir, "setup.json"), at: "http://" + clientsAt, now: r.time}
+	names := map[string]string{}
+	for _, a := range r.World.Set.Agencies {
+		r.Office.agencies, names[a.AgencyID] = append(r.Office.agencies, a.AgencyID), a.Billing.Name
+	}
+	if err := openOffice(ctx, r.Office, names); err != nil {
+		return r, err
+	}
+	r.Papers.office = r.Office
 	// The two changes to what app is told: its outside is the real gateway, and its
 	// papers come out of the real mailroom.
 	out.Outside, out.MailDir = frontAt, r.Papers.out()
@@ -293,7 +309,8 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	r.start("coverage", []string{passwordEnv + "=" + password}, self, "part-coverage", "-setup", filepath.Join(r.Dir, "coverage.json"), "-data", filepath.Join(r.Dir, "coverage"), "-addr", coverageAt, "-clock", r.Clock)
 	r.start("gateway", []string{"DATABASE_URL=" + r.DSN["gateway"]}, self, "part-gateway", "-setup", filepath.Join(r.Dir, "gateway", "setup.json"), "-addr", gatewayAt, "-clock", r.Clock)
 	r.start("app", []string{prove.PasswordEnv + "=" + r.World.Password()}, app, "serve", "-config", filepath.Join(r.Dir, "app.json"))
-	for name, u := range map[string]string{"coverage": r.Coverage, "gateway": r.Gateway} {
+	r.start("clients", []string{"DATABASE_URL=" + r.DSN["clients"], "MAILROOM_DIR=" + filepath.Join(r.Dir, "mailroom", "in"), "LM_TEST=1"}, clients, "serve", "-addr", clientsAt, "-clock-file", r.Clock, "-every", "300ms")
+	for name, u := range map[string]string{"coverage": r.Coverage, "gateway": r.Gateway, "clients": r.Office.at} {
 		if err := r.healthy(ctx, name, u+"/healthz"); err != nil {
 			return r, err
 		}
@@ -359,7 +376,7 @@ func (r *Run) Rough(ctx context.Context) {
 		return
 	}
 	d := rand.New(rand.NewPCG(r.Seed, 31))
-	names := []string{"app", "gateway", "coverage"}
+	names := []string{"app", "gateway", "coverage", "clients"}
 	go func() {
 		for {
 			select {
@@ -421,6 +438,11 @@ func (r *Run) Season(ctx context.Context) error {
 		if err := r.settle(ctx, day.Add(23*time.Hour)); err != nil {
 			return err
 		}
+		if n%7 == 6 {
+			if err := again(ctx, func() error { return r.Office.pull(ctx) }); err != nil {
+				return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
+			}
+		}
 		var facts int
 		if err := again(ctx, func() (err error) { facts, err = r.nursingHomes(ids); return }); err != nil {
 			return fmt.Errorf("%s: the clerk: %w", day.Format(time.DateOnly), err)
@@ -449,19 +471,34 @@ func (r *Run) Season(ctx context.Context) error {
 		}
 		if n%30 == 0 {
 			died := []string{}
-			for _, k := range []string{"app", "gateway", "coverage"} {
+			for _, k := range []string{"app", "gateway", "coverage", "clients"} {
 				died = append(died, fmt.Sprintf("%s %d", k, r.Parts[k].Died.Load()))
 			}
 			r.Say("%s  %6d open  %6d closed  crashes: %s  %s", day.Format(time.DateOnly), open, closed, strings.Join(died, ", "), time.Since(began).Round(time.Second))
 		}
 		if open == 0 && answered+facts+other == 0 && !r.World.Busy() && !r.Bank.waiting(r.World) {
 			if quiet++; quiet > 14 {
-				return nil
+				return r.monthEnd(ctx, day)
 			}
 		} else {
 			quiet = 0
 		}
 	}
+}
+
+// monthEnd reads the books once more and lets the clients part close the month.
+func (r *Run) monthEnd(ctx context.Context, day time.Time) error {
+	if err := again(ctx, func() error { return r.Office.pull(ctx) }); err != nil {
+		return err
+	}
+	r.LastMonth = day.Format("2006-01")
+	if err := r.settle(ctx, time.Date(day.Year(), day.Month()+1, 5, 20, 0, 0, 0, time.UTC)); err != nil {
+		return err
+	}
+	return again(ctx, func() error {
+		_, err := r.Office.statement(r.Office.agencies[len(r.Office.agencies)-1], r.LastMonth)
+		return err
+	})
 }
 
 // Close ends everything this run started. The database stays readable until then.
