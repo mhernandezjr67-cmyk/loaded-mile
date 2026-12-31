@@ -990,6 +990,16 @@ func (h *Hub) service(m *http.ServeMux) {
 		}
 		return map[string]bool{"written": true}, h.Door.Write(r.Context(), l)
 	})
+	on("GET /v1/proof", func(r *http.Request, part string) (any, error) {
+		if part != "safeguards" {
+			return nil, &door.Problem{Status: 403, Code: "not_yours", Text: "Only the part safeguards may ask this."}
+		}
+		var keys pass.Keys
+		if r.URL.Query().Get("check") == "yes" {
+			keys = h.Public
+		}
+		return h.Door.Prove(r.Context(), keys)
+	})
 	on("GET /v1/people", func(r *http.Request, _ string) (any, error) {
 		list, err := h.Door.Staff(r.Context(), r.URL.Query().Get("agency_id"))
 		return map[string]any{"people": list}, err

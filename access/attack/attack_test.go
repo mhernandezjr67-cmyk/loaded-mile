@@ -826,3 +826,47 @@ func TestLettersNoDatabaseCanKeep(t *testing.T) {
 		t.Error("the log does not hold together:", err)
 	}
 }
+
+// The part safeguards shows an auditor that the sign-in works. Only it may ask, and no patient is in the answer.
+func TestProof(t *testing.T) {
+	o := open(t)
+	keys := map[string]string{}
+	for _, part := range []string{"safeguards", "dispatch"} {
+		k, err := o.d.AddService(t.Context(), part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys[part] = k
+	}
+	b := o.browser()
+	ask := func(at, key string) reply { return b.do("GET", o.hub+at, "", "Authorization", "Bearer "+key) }
+	want(t, "no key", ask("/v1/proof", "lm_x"), 401)
+	want(t, "another part", ask("/v1/proof", keys["dispatch"]), 403)
+	o.into("dispatcher", "dispatch").data("GET", o.sites["dispatch"]+"/api/agencies/BAY/board", "")
+	b.try("biller", "wrong", "000000")
+	if err := o.d.Remove(t.Context(), mustWho(o.d.Session(t.Context(), cookie(o.in("owner"), o.hub, "lm_in"), true)), "crew"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.d.Seal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	r := ask("/v1/proof?check=yes", keys["safeguards"])
+	want(t, "the proof", r, 200, `"idle_minutes":15`, `"longest_hours":12`, `"left_open":0`, `"failed_30_days":1`, `"checked":true`, `"trouble":""`, `"user_id":"dispatcher"`, `"state":"removed"`)
+	for _, secret := range []string{"T7", "Secret", "@sample", "hash"} {
+		if r.has(secret) {
+			t.Errorf("%s is in the proof", secret)
+		}
+	}
+	// Somebody with the database's own password changes a line.
+	o.must("ALTER TABLE log DISABLE TRIGGER ALL")
+	o.must("UPDATE log SET what = 'Nothing' WHERE seq = 2")
+	want(t, "a changed log", ask("/v1/proof?check=yes", keys["safeguards"]), 200, `"checked":true`, "line 2 does not say what it said")
+	want(t, "without reading it", ask("/v1/proof", keys["safeguards"]), 200, `"checked":false`)
+}
+
+func mustWho(w *door.Who, err error) *door.Who {
+	if err != nil {
+		panic(err)
+	}
+	return w
+}
