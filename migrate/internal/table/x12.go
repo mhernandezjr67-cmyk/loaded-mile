@@ -183,6 +183,9 @@ func (x *x12) bills() ([]*Table, error) {
 		}
 		c.add(claimAt, v)
 		cl = nil
+		if where == "other" { // the other insurance belonged to the claim that just ended
+			where = ""
+		}
 	}
 	for _, g := range x.segs {
 		switch g.id() {
@@ -194,7 +197,7 @@ func (x *x12) bills() ([]*Table, error) {
 			}
 		case "SE":
 			end()
-			sub, pay, pat = nil, nil, nil
+			sub, pay, pat, where = nil, nil, nil, ""
 		case "HL":
 			end()
 			switch g.e(3) {

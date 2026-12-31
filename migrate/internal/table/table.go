@@ -67,7 +67,14 @@ func bad(format string, a ...any) error {
 const maxFile = 2 << 30
 
 // ReadFile looks at what is inside, not at the name, and returns its tables.
-func ReadFile(path, name string) ([]*Table, error) {
+func ReadFile(path, name string) (_ []*Table, err error) {
+	// A damaged file may break a reader in a way nobody thought of. That is the file's
+	// trouble and must not end the import of the others.
+	defer func() {
+		if r := recover(); r != nil {
+			err = bad("it is damaged (%v)", r)
+		}
+	}()
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err

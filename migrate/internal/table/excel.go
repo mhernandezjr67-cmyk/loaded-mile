@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const maxSheet = 3 << 30 // bytes once unpacked, so a trick file can not fill memory
+const maxSheet = 300 << 20 // bytes once unpacked, about a million rows, so a trick file can not fill memory
 
 func readExcel(file, name string) ([]*Table, error) {
 	z, err := zip.OpenReader(file)
