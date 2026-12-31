@@ -266,10 +266,17 @@ func (b *Book) Today(in TodayIn) (TodayOut, error) {
 	for _, a := range sortedKeys(held) {
 		add(Due{Kind: "claims", AgencyID: a, Ref: a, What: count(held[a], "claim") + " waiting for a person to look."})
 	}
-	lastMonth := Date(asOf.month() + "-01").Add(-1).month()
+	// Every month nobody has drawn yet, the oldest first. A claim recorded late for
+	// a month already drawn waits for the next draw.
+	drawn := map[claimKey]bool{}
+	for _, s := range b.s.samples {
+		drawn[claimKey{s.AgencyID, s.Month}] = true
+	}
 	for _, a := range sortedKeys(finished) {
-		if finished[a][lastMonth] {
-			add(Due{Kind: "sample", AgencyID: a, Ref: lastMonth, What: "Draw the sample of claims finished in " + lastMonth + "."})
+		for _, m := range sortedKeys(finished[a]) {
+			if !drawn[claimKey{a, m}] {
+				add(Due{Kind: "sample", AgencyID: a, Ref: m, What: "Draw the sample of claims finished in " + m + "."})
+			}
 		}
 	}
 	for i := 1; i <= b.s.count["SM"]; i++ {

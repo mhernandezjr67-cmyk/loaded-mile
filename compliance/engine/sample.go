@@ -148,6 +148,28 @@ func (b *Book) Sample(in SampleIn) (SampleOut, error) {
 	})
 }
 
+type SamplesIn struct {
+	AsOf     Date   `json:"as_of,omitempty"`
+	AgencyID string `json:"agency_id,omitempty"`
+	All      bool   `json:"all,omitempty"` // include the finished ones
+}
+
+type SamplesOut struct {
+	Samples []SampleOut `json:"samples"`
+}
+
+// Samples lists the samples with claims still to review, oldest first. It draws none.
+func (b *Book) Samples(in SamplesIn) (SamplesOut, error) {
+	out := SamplesOut{[]SampleOut{}}
+	for i := 1; i <= b.s.count["SM"]; i++ {
+		s := b.s.samples[fmt.Sprintf("SM-%d", i)]
+		if (in.AgencyID == "" || in.AgencyID == s.AgencyID) && (in.All || len(s.reviews) < len(s.Claims)) {
+			out.Samples = append(out.Samples, b.seeSample(s))
+		}
+	}
+	return out, nil
+}
+
 func (b *Book) seeSample(s *Sample) SampleOut {
 	out := SampleOut{Sample: *s, Left: []string{}, Reviews: []Review{}, Sources: cited([]string{"sample-random", "sample-size", "sample-reviewer", "return-180"}), Unverified: []string{"U-sample-size", "U-sample-errors"}}
 	for _, id := range s.Claims {

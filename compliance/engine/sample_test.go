@@ -135,3 +135,46 @@ func TestOnlySentClaimsFinish(t *testing.T) {
 	_, err = b.Finish(in)
 	refused(t, err, "not on file")
 }
+
+func TestAMonthNobodySampledStaysOnTheList(t *testing.T) {
+	b := staffed(t)
+	finished(t, b, "A", 3, "2027-01-15")
+	finished(t, b, "B", 2, "2027-02-15")
+	months := func() (out []string) {
+		for _, d := range must[engine.TodayOut](t)(b.Today(engine.TodayIn{AsOf: "2027-05-02", AgencyID: agency})).Due {
+			if d.Kind == "sample" && len(d.Ref) == 7 {
+				out = append(out, d.Ref)
+			}
+		}
+		return
+	}
+	if got := months(); !slices.Equal(got, []string{"2027-01", "2027-02"}) {
+		t.Fatalf("months to draw: %v", got)
+	}
+	left := func(all bool) int {
+		return len(must[engine.SamplesOut](t)(b.Samples(engine.SamplesIn{AgencyID: agency, All: all})).Samples)
+	}
+	if left(true) != 0 {
+		t.Error("listing samples drew one")
+	}
+	jan := draw(t, b, "2027-01")
+	if got := months(); !slices.Equal(got, []string{"2027-02"}) {
+		t.Fatalf("after January: %v", got)
+	}
+	finished(t, b, "C", 1, "2027-01-20") // late, and January is drawn: it joins the next draw
+	if got := months(); !slices.Equal(got, []string{"2027-02"}) {
+		t.Fatalf("after a late claim: %v", got)
+	}
+	if feb := draw(t, b, "2027-02"); feb.Pool != 3 {
+		t.Errorf("February should hold 2 claims and the late one: %d", feb.Pool)
+	}
+	if len(months()) != 0 || left(false) != 2 {
+		t.Errorf("months %v, samples %d", months(), left(false))
+	}
+	for _, c := range jan.Claims {
+		must[engine.SampleOut](t)(b.ReviewClaim(engine.ReviewIn{Signer: sample.Sign("ines"), AsOf: "2027-06-01", SampleID: jan.SampleID, ClaimID: c}))
+	}
+	if left(false) != 1 || left(true) != 2 {
+		t.Errorf("a finished sample is still listed: %d of %d", left(false), left(true))
+	}
+}

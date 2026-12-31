@@ -65,8 +65,10 @@ Other Go programs can use `loadedmile/compliance/engine` directly. Each action i
 | `overpayment_step` | Moves an overpayment along, up to the refund | `refunds` |
 | `staff_load` | Replaces an agency's staff and vendor list |  |
 | `screen` | Checks all staff against an exclusion list file |  |
+| `screens` | Lists staff who may be, or are, on an exclusion list |  |
 | `screen_answer` | Settles a possible match | `screens` |
 | `sample` | Draws a month's random sample, or shows its review |  |
+| `samples` | Lists samples with claims still to review. `all` includes the finished ones |  |
 | `review` | Records the review of one sampled claim | `samples` |
 | `letter_add` | Opens a case for an audit letter |  |
 | `letters` | Lists letters with the countdown and what is missing |  |
@@ -972,9 +974,13 @@ A list from a State never stands in for OIG's: `list_date` for each person is al
 
 `answer` is `same_person` or `different_person`. It is remembered for that line of the list. The output is the new result with `next` (what to do) and `claims_to_look_at` (claims already sent with an excluded person on the crew).
 
+`screens` takes an `agency_id`, or nothing for all, and gives the same `needs_a_person` list from the last search. It searches nothing.
+
 ## Monthly samples
 
-`sample` draws once for each agency and month, and never again, so nobody can keep drawing until they like the result. A claim recorded late joins the next month's draw.
+`sample` draws once for each agency and month, and never again, so nobody can keep drawing until they like the result. A claim recorded late joins the next month's draw. `today` lists every month that was not drawn, the oldest first, so a month nobody looked at is not forgotten. Draw them in that order.
+
+`samples` takes `agency_id` and `all`, both optional, and gives `samples`: a list of what `sample` gives.
 
 To repeat a draw: take the SHA-256 of `seed|claim_id` for every claim in the pool, sort, and take the first ones.
 

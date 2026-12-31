@@ -67,6 +67,12 @@ func TestAMatchIsSettledByAPerson(t *testing.T) {
 	path := list(t, row("OKAFOR", "JONAH", "", "0000000000", "19880402", "20261201", "00000000"))
 	in := engine.ScreenIn{AsOf: "2027-01-12", Path: path, ListDate: "2027-01-08"}
 	m := must[engine.ScreenOut](t)(b.Screen(in)).Results[0]
+	waiting := func(agency string) int {
+		return len(must[engine.ScreensOut](t)(b.Screens(engine.ScreensIn{AgencyID: agency})).Results)
+	}
+	if waiting(agency) != 1 || waiting("") != 1 || waiting("ELM") != 0 {
+		t.Errorf("the match should be listed for its own agency: %d, %d, %d", waiting(agency), waiting(""), waiting("ELM"))
+	}
 	next := sample.Commercial("2")
 	next.Trip.Payers[0].Kind, next.Claim.Payer.Kind = "medicare", "medicare"
 	finding(t, check(t, b, next)["C-2"], "crew_not_excluded", "stop", "may be on the exclusion list")
@@ -92,6 +98,9 @@ func TestAMatchIsSettledByAPerson(t *testing.T) {
 	answer.Answer, answer.AsOf = "different_person", "2027-02-12"
 	if got := must[engine.ScreenAnswerOut](t)(b.ScreenAnswer(answer)); got.Result != "not_on_list" {
 		t.Errorf("a corrected answer: %+v", got)
+	}
+	if waiting(agency) != 0 {
+		t.Error("a settled match is still listed")
 	}
 }
 

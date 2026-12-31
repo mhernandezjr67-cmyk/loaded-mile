@@ -335,6 +335,28 @@ func (b *Book) settle(agency string, r *Screen) {
 	}
 }
 
+type ScreensIn struct {
+	AgencyID string `json:"agency_id,omitempty"`
+}
+
+type ScreensOut struct {
+	Results []ScreenResult `json:"needs_a_person"`
+}
+
+// Screens lists the staff who may be, or are, on an exclusion list, as of the last search.
+func (b *Book) Screens(in ScreensIn) (ScreensOut, error) {
+	out := ScreensOut{[]ScreenResult{}}
+	for k, r := range b.s.screens {
+		if b.s.staff[k] != nil && r.Result != notListed && (in.AgencyID == "" || in.AgencyID == k.agency) {
+			out.Results = append(out.Results, ScreenResult{k.agency, *r})
+		}
+	}
+	slices.SortFunc(out.Results, func(x, y ScreenResult) int {
+		return strings.Compare(x.AgencyID+"\x00"+x.StaffID, y.AgencyID+"\x00"+y.StaffID)
+	})
+	return out, nil
+}
+
 type ScreenAnswerIn struct {
 	Signer
 	AsOf     Date   `json:"as_of,omitempty"`
