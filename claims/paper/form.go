@@ -238,7 +238,7 @@ func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
 		case x.BilledOn != "" && medicare:
 			f.hand("Attach a signed statement: %s was billed on %s and has not answered in 120 days. Medicare pays on the condition that it gets the money back.", x.Name, x.BilledOn)
 		case x.BilledOn != "":
-			f.hand("Attach a signed statement: %s was billed on %s and has not answered in 110 days. Ask for the 110-day rule.", x.Name, x.BilledOn)
+			f.hand("Attach a signed statement: %s was billed on %s and has not answered in 110 days. Ask for the 110-day rule."+map[bool]string{true: " If it was billed for the trips of this day on different days, give each one."}[len(c.Trips) > 1], x.Name, x.BilledOn)
 		default:
 			continue
 		}

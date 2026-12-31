@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -211,7 +212,8 @@ func (a *Adjudication) dated() *Adjudication {
 // add puts another trip on the claim, or says why it cannot go there.
 func (c *Claim) add(o *Claim) string {
 	same := func(what string, a, b any) string {
-		if fmt.Sprintf("%+v", a) != fmt.Sprintf("%+v", b) {
+		x, _ := json.Marshal(a) // what is behind a pointer counts, not the pointer
+		if y, _ := json.Marshal(b); string(x) != string(y) {
 			return "Trips " + c.TripID + " and " + o.TripID + " give a different " + what + "."
 		}
 		return ""
@@ -231,12 +233,18 @@ func (c *Claim) add(o *Claim) string {
 	for i := range c.OtherPayers {
 		p, q := c.OtherPayers[i], o.OtherPayers[i]
 		a, z := p.Adjudication, q.Adjudication
-		p.Adjudication, q.Adjudication = nil, nil
-		if why := same("earlier payer", p, q); why != "" {
-			return why
-		}
 		if (a == nil) != (z == nil) {
 			return p.Name + " has answered one of the trips and not the other."
+		}
+		if d, e := p.PhoneDenial, q.PhoneDenial; d != nil && e != nil && *d != *e {
+			return p.Name + " denied the trips in two calls, and the claim has room for one. Call once more about both, and enter that call on both trips."
+		}
+		if p.BilledOn != "" && q.BilledOn.After(p.BilledOn) {
+			c.OtherPayers[i].BilledOn = q.BilledOn // by then it had both
+		}
+		p.Adjudication, q.Adjudication, p.BilledOn, q.BilledOn = nil, nil, "", ""
+		if why := same("earlier payer", p, q); why != "" {
+			return why
 		}
 		if a != nil {
 			z = z.dated()

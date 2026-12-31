@@ -197,3 +197,114 @@ func TestTexasDayWaitsForTheFirstPayer(t *testing.T) {
 	b.AsOf, b.JoinTexasDays = "2026-12-18", false
 	ready(t, b.Check().Results[0])
 }
+
+// The same facts, read from two records, are the same facts.
+func TestTexasDaySameEarlierPayer(t *testing.T) {
+	both := func(change func(*Payer, bool)) (*Batch, *Report) {
+		b, out, home := texasDay()
+		for i, x := range []*Trip{out, home} {
+			p := commercial(*x).Payers[0]
+			p.FilingCode, p.Phone, p.Address = "CI", "5125550143", &Address{Street: "12 Example Way", City: "Austin", State: "TX", Zip: "787010001"}
+			change(&p, i == 0)
+			medicaid := x.Payers[0]
+			medicaid.Address = &Address{Street: "1 Example Road", City: "Austin", State: "TX", Zip: "787020001"}
+			x.Payers = []Payer{p, medicaid}
+		}
+		return b, b.Check()
+	}
+	call := func(on Date) *PhoneDenial {
+		return &PhoneDenial{On: on, SpokeWith: "Marla Dent", Reason: "coverage ended"}
+	}
+	_, rep := both(func(p *Payer, _ bool) { p.PhoneDenial = call("2026-12-10") })
+	if c := ready(t, rep.Results[1]); len(c.Trips) != 2 || c.OtherPayers[0].PhoneDenial.On != "2026-12-10" {
+		t.Errorf("%+v", c)
+	}
+	_, rep = both(func(p *Payer, first bool) {
+		if p.PhoneDenial = call("2026-12-10"); first {
+			p.PhoneDenial = call("2026-12-11")
+		}
+	})
+	stops(t, rep.Results[0], "duplicate", "denied the trips in two calls")
+	_, rep = both(func(p *Payer, first bool) {
+		if p.PhoneDenial = call("2026-12-10"); first {
+			p.PhoneDenial, p.Adjudication = nil, &Adjudication{Date: "2026-12-14", Lines: []AdjudicatedLine{{"A0428", 87500, nil}, {"A0425", 20460, nil}}}
+		}
+	})
+	stops(t, rep.Results[0], "duplicate", "has answered one of the trips and not the other")
+	// Billed on two days and silent since: the later day counts for both.
+	b, _ := both(func(p *Payer, first bool) {
+		if p.BilledOn = "2026-12-03"; first {
+			p.BilledOn = "2026-12-05"
+		}
+	})
+	b.AsOf, b.OnPaper = "2027-04-01", true
+	rep = b.Check()
+	if c := ready(t, rep.Results[1]); len(c.Trips) != 2 || c.OtherPayers[0].BilledOn != "2026-12-05" {
+		t.Errorf("%+v", c)
+	}
+}
+
+// Limits, each tried at its last good value and one past it.
+func TestTexasDayLimits(t *testing.T) {
+	joined := func(change func(b *Batch, out, home *Trip)) *Report {
+		b, out, home := texasDay()
+		change(b, out, home)
+		return b.Check()
+	}
+	dx := strings.Fields("N18.6 R07.9 R06.02 R50.9 R55 R42 R11.0 R10.9 R53.1 R41.82 R56.9 R00.2")
+	rep := joined(func(_ *Batch, _, home *Trip) { home.Diagnoses = dx[:11] }) // M25.551 is the other trip's own
+	if c := ready(t, rep.Results[1]); len(c.Diagnoses) != 12 || len(c.Trips[1].Diagnoses) != 4 {
+		t.Errorf("%v %v", c.Diagnoses, c.Trips[1].Diagnoses)
+	}
+	stops(t, joined(func(_ *Batch, _, home *Trip) { home.Diagnoses = dx }).Results[0], "duplicate", "more than 12 diagnosis codes")
+
+	// The last day to file is 2027-03-08.
+	for asOf, goes := range map[Date]bool{"2027-02-21": false, "2027-02-22": true} {
+		rep := joined(func(b *Batch, out, _ *Trip) { b.AsOf, out.Necessity.Reason = asOf, "" })
+		if got := rep.Results[0].Claim != nil; got != goes {
+			t.Errorf("%s: goes %v, deadline %s", asOf, got, rep.Results[0].FilingDeadline)
+		}
+	}
+
+	// Notes of both trips share the claim's one note, when they fit.
+	note := func(a, b string) string { return joinedNote(a, b) }
+	for _, x := range [][3]string{{"", "", ""}, {"A", "", "A"}, {"", "B", "B"}, {"A", "A", "A"}, {"A", "B", "A. B"}, {strings.Repeat("a", 10), strings.Repeat("b", tmhpNote-12), strings.Repeat("a", 10) + ". " + strings.Repeat("b", tmhpNote-12)}, {strings.Repeat("a", 10), strings.Repeat("b", tmhpNote-11), "Their notes do not fit"}} {
+		if got := note(x[0], x[1]); !strings.HasPrefix(got, x[2]) || x[2] == "" && got != "" {
+			t.Errorf("%q and %q: %q", x[0], x[1], got)
+		}
+	}
+
+	// Two authorizations: each beside its trip, and a word about it.
+	two := joined(func(_ *Batch, out, home *Trip) {
+		home.Authorizations = append([]Authorization(nil), home.Authorizations...)
+		home.Authorizations[0].Number = "PAN2"
+	})
+	if c := ready(t, two.Results[1]); c.Trips[0].Authorization != "PAN1" || c.Trips[1].Authorization != "PAN2" || !noted(two.Results[1], "different authorizations") {
+		t.Errorf("%+v", c.Trips)
+	}
+	if one := joined(func(*Batch, *Trip, *Trip) {}); noted(one.Results[1], "different authorizations") {
+		t.Error("the trips have the same number")
+	}
+
+	// The same minute: the trip numbers decide, whichever way the records came.
+	for _, turn := range []bool{false, true} {
+		rep := joined(func(b *Batch, out, home *Trip) {
+			if home.PickupTime = out.PickupTime; turn {
+				b.Trips[0], b.Trips[1] = b.Trips[1], b.Trips[0]
+			}
+		})
+		for _, r := range rep.Results {
+			if r.Claim != nil && strings.Join(r.Claim.TripIDs(), " ") != "1003 1003R" {
+				t.Errorf("%v", r.Claim.TripIDs())
+			}
+		}
+	}
+}
+
+func joinedNote(a, b string) string {
+	c, o := &Claim{Note: a}, &Claim{Note: b}
+	if why := c.add(o); why != "" {
+		return why
+	}
+	return c.Note
+}

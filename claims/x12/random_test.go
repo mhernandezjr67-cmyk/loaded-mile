@@ -150,7 +150,7 @@ func TestRandomRecords(t *testing.T) {
 		rounds = 3000
 	}
 	raw, _ := json.Marshal(sample.Batch())
-	ready, kinds := 0, map[string]int{}
+	ready, whole, kinds := 0, 0, map[string]int{}
 	for i := range rounds {
 		r := rand.New(rand.NewPCG(uint64(i), 7))
 		b := &engine.Batch{}
@@ -197,6 +197,12 @@ func TestRandomRecords(t *testing.T) {
 		}
 		var rep *engine.Report
 		record := func() string { out, _ := json.Marshal(b); return string(out) }
+		// Records come from a file, where no two trips share a thing in memory. A
+		// scrambled date cannot be read back, and such a record stays as it is.
+		if read := (&engine.Batch{}); json.Unmarshal([]byte(record()), read) == nil {
+			b = read
+			whole++
+		}
 		func() {
 			defer func() {
 				if e := recover(); e != nil {
@@ -278,5 +284,5 @@ func TestRandomRecords(t *testing.T) {
 	if ready < rounds/50 || len(kinds) < 11 || kinds["837I"] == 0 || kinds["whole day"] == 0 {
 		t.Errorf("only %d of %d were ready: %v", ready, rounds, kinds)
 	}
-	t.Logf("%d of %d ready: %v", ready, rounds, kinds)
+	t.Logf("%d of %d ready, %d read back: %v", ready, rounds, whole, kinds)
 }
