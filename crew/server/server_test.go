@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -726,4 +727,43 @@ func TestTheVehicleLogForAnotherProgram(t *testing.T) {
 	r.want("the odometer", v["odometers"].([]any)[0].(map[string]any)["odometer_tenths"], 451204)
 	_, v = ask("a long made-up key", fmt.Sprint(int64(first["seq"].(float64))))
 	r.want("from a point on", len(v["notes"].([]any)), 1)
+}
+
+func TestTheTimeLogForAnotherProgram(t *testing.T) {
+	r := start(t)
+	r.s.ProgramKey = "a long made-up key"
+	ask := func(from, to time.Time, want int) map[string]any {
+		t.Helper()
+		q := httptest.NewRequest("GET", "/api/v1/time-log?from="+url.QueryEscape(from.Format(time.RFC3339))+"&to="+url.QueryEscape(to.Format(time.RFC3339)), nil)
+		q.SetBasicAuth("hours", "a long made-up key")
+		w := httptest.NewRecorder()
+		r.h.ServeHTTP(w, q)
+		r.want("the time log", w.Code, want)
+		out := map[string]any{}
+		json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	a := r.signIn("C1-A")
+	now := r.s.Now()
+	r.sync(a, r.act("clock_in", map[string]any{"shift_id": "S1"}))
+	r.pass(time.Minute)
+	r.sync(a, r.press("T1", "enroute"))
+	v := ask(now.Add(-time.Hour), now.Add(time.Hour), 200)
+	c := v["clocks"].([]any)
+	if len(c) != 1 || c[0].(map[string]any)["staff_id"] != "C1-A" || c[0].(map[string]any)["out_at"] != nil {
+		t.Fatalf("%v", v)
+	}
+	call := v["calls"].([]any)
+	if len(call) != 1 || call[0].(map[string]any)["trip_id"] != "T1" || call[0].(map[string]any)["to_at"] != nil {
+		t.Fatalf("%v", v)
+	}
+	r.pass(7 * time.Hour) // nobody pressed the last step
+	if v = ask(now, now.Add(time.Hour), 200); v["calls"].([]any)[0].(map[string]any)["to_at"] == nil {
+		t.Fatalf("a call that was forgotten goes on for ever: %v", v)
+	}
+	if v = ask(now.Add(-48*time.Hour), now.Add(-24*time.Hour), 200); len(v["clocks"].([]any)) != 0 {
+		t.Fatalf("%v", v)
+	}
+	ask(now, now, 400)
+	ask(now, now.AddDate(0, 6, 0), 400)
 }

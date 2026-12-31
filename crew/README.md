@@ -181,6 +181,13 @@ The body is a JPEG, up to 8 MB. The phone makes it smaller first, which also dro
  "odometers": [{"agency_id": "AGY-CEDAR", "vehicle_id": "VEH-CEDAR-03", "odometer_tenths": 451339, "at": "2027-03-01T08:59:00-06:00"}]}
 ```
 
+`GET /api/v1/time-log?from=2027-03-01T00:00:00-06:00&to=2027-03-15T00:00:00-06:00` is for a program such as `hours`, with the same key. It gives everyone's clock on every shift in that time, up to 62 days, and when each crew was busy with a trip: from the moment they were told to their last step.
+
+```json
+{"clocks": [{"agency_id": "AGY-CEDAR", "staff_id": "CRW-CEDAR-01", "shift_id": "SHF-000012", "in_at": "2027-03-01T08:58:00-06:00", "out_at": null}],
+ "calls": [{"agency_id": "AGY-CEDAR", "shift_id": "SHF-000012", "trip_id": "TRP-ABCDEFGHJKLM", "from_at": "2027-03-01T09:02:10-06:00", "to_at": "2027-03-01T10:31:00-06:00"}]}
+```
+
 `GET /api/v1/live` gives positions and arrival times. The estimate is dispatch's own formula from where the vehicle really is, times how this agency's last 60 loaded drives compared with it.
 
 ```json

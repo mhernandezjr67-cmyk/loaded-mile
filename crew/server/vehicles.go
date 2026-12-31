@@ -97,11 +97,19 @@ func (s *Server) VehicleLog(ctx context.Context, after int64) (notes []VehicleNo
 	return notes, readings, err
 }
 
-// getVehicleLog is for a program, not a person. It needs the key in ProgramKey.
-func (s *Server) getVehicleLog(_ http.ResponseWriter, r *http.Request) (any, error) {
+// program refuses anyone without the key in ProgramKey.
+func (s *Server) program(r *http.Request) error {
 	_, key, _ := r.BasicAuth()
 	if s.ProgramKey == "" || subtle.ConstantTimeCompare([]byte(key), []byte(s.ProgramKey)) != 1 {
-		return nil, problem{401, "program_key", "This address is for a program with the key in LM_CREW_KEY."}
+		return problem{401, "program_key", "This address is for a program with the key in LM_CREW_KEY."}
+	}
+	return nil
+}
+
+// getVehicleLog is for a program, not a person. It needs the key in ProgramKey.
+func (s *Server) getVehicleLog(_ http.ResponseWriter, r *http.Request) (any, error) {
+	if err := s.program(r); err != nil {
+		return nil, err
 	}
 	after, err := strconv.ParseInt("0"+r.URL.Query().Get("after"), 10, 64)
 	if err != nil {

@@ -112,6 +112,7 @@ func (s *Server) Handler() http.Handler {
 		return map[string]any{"ok": true, "part": "crew"}, nil
 	})
 	open("GET /api/v1/vehicle-log", s.getVehicleLog)
+	open("GET /api/v1/time-log", s.getTimeLog)
 	open("POST /api/v1/sign-in", s.postSignIn)
 	who("", "POST /api/v1/sign-out", func(p *Person, _ http.ResponseWriter, r *http.Request) (any, error) {
 		t, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
