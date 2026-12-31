@@ -920,6 +920,24 @@ These could not be confirmed from an official page. The engine takes the careful
 - **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent waits until Texas Medicaid has decided that claim. Then a person sends both with `add-trips`. `correct` can change one trip of such a claim when the change names its `trip_id`. A change of payer for a whole day is still done by hand.
 - **The questions screen stands by itself.** `app` does not show it or use its answers yet, and the sign-in part does not list its addresses. `desk.Routes()` lists them, and `(*desk.Answers).Apply` puts the answers on a batch.
 
+### What the other parts can hand over
+
+`claims` can use each of these today. Looked up in `app`'s code on 2026-12-31: none of them is passed on yet. Without one, the trip waits for a person, goes to paper by hand, or earns less.
+
+| Field | On | What it does |
+|---|---|---|
+| `payer_address`, `payer_phone` | a payer that goes first | Medicare and Texas Medicaid want them on the second claim |
+| `phone_denial` | a payer | Texas Medicaid takes a no by phone in place of a letter |
+| `no_contract` | a Medicare Advantage plan | Bills on Medicare's terms and stops asking for a contract |
+| `texas_medicaid_enrolled_on`, `eligibility_added_date` | the agency, a Texas Medicaid coverage | The 95 days start on that day |
+| `extras`, and prices for A0382, A0398, A0420, A0422 and A0424 | the trip, the agency | Texas Medicaid pays supplies, oxygen, waiting and an extra attendant by themselves. `payments` and `compliance` must learn the lines first |
+| a price for A0888 | the agency | Miles past the nearest hospital get a line that the patient or the next payer can be billed for |
+| `treatment_in_place` | the trip | Texas Medicaid pays care at the scene without a ride |
+| `name_on_form` | the office | A short name for box 33 when the agency's name is too long |
+| `critical_access_hospital`, `rural_emergency_hospital`, `freestanding_emergency_center` | the kind of a place | Small hospitals count as hospitals. A ride to an emergency center that belongs to no hospital is not covered by Medicare |
+| `only_ambulance_within_35_miles` | a critical access hospital's `institution` | Medicare pays 101% of cost |
+| `liability_claim_withdrawn` | an answer on the trip | Medicare may be billed in place of a liability insurer |
+
 ## Sources
 
 Read on 2026-12-30. Rules change, so check them again before relying on them.
