@@ -35,6 +35,7 @@ type typist struct {
 	Empty  int                 `json:"notices_without_money"`
 	Total  int64               `json:"cents"`
 	Faster int                 `json:"files_app_took_before_the_clerk"`
+	Alike  int                 `json:"notices_that_fit_two_trips_alike"`
 	Lost   []string            `json:"could_not_be_entered"`
 	bank   map[string][]string // checks not yet on a slip, by agency
 	empty  map[string]string   // notices without money, by the number the payer gave them
@@ -172,7 +173,11 @@ func (r *Run) mail(ctx context.Context) error {
 				return fmt.Errorf("typing in %s: %w", name, err)
 			}
 			if stop != nil { // nobody can enter it, so the file goes the usual way, as held money
-				r.Paper.Lost = append(r.Paper.Lost, fmt.Sprintf("%s: %v", name, stop))
+				if no := (*unclear)(nil); errors.As(stop, &no) && no.nobody {
+					r.Paper.Alike++
+				} else {
+					r.Paper.Lost = append(r.Paper.Lost, fmt.Sprintf("%s: %v", name, stop))
+				}
 				file, made = strings.Replace(name, paperPayer, "HELD", 1), raw
 			}
 			if err := os.WriteFile(filepath.Join(out, file+".part"), made, 0o600); err != nil {
@@ -198,7 +203,10 @@ func (r *Run) has(ctx context.Context, name string) (had bool, err error) {
 }
 
 // unclear is what a clerk cannot enter at all.
-type unclear struct{ why string }
+type unclear struct {
+	why    string
+	nobody bool // and nobody else could either: the paper fits two trips alike
+}
 
 func (u *unclear) Error() string { return u.why }
 
@@ -276,7 +284,7 @@ func (p *typist) enter(r *Run, agency string, x *edi835.Transaction) (string, []
 					return "", nil, err
 				}
 				if len(list) != 1 {
-					return "", nil, p.give(n.Notice, &unclear{fmt.Sprintf("%d claims have the payer's number %s", len(list), a.Ref)})
+					return "", nil, p.give(n.Notice, &unclear{why: fmt.Sprintf("%d claims have the payer's number %s", len(list), a.Ref)})
 				}
 				o.ClaimID = list[0].ID
 			}
@@ -286,7 +294,7 @@ func (p *typist) enter(r *Run, agency string, x *edi835.Transaction) (string, []
 			return "", nil, err
 		}
 		if len(n.Problems) > 0 {
-			return "", nil, p.give(n.Notice, &unclear{strings.Join(n.Problems, " ")})
+			return "", nil, p.give(n.Notice, &unclear{why: strings.Join(n.Problems, " ")})
 		}
 		if err := post(p.at+"/v1/notices/"+w.ID+"/finish", map[string]any{"by": "D. Clerk", "version": n.Notice.Version}, &n); err != nil {
 			return "", nil, err
@@ -344,8 +352,17 @@ func (p *typist) entry(agency, payer string, c *edi835.Claim) (e *paperEntry, by
 		if len(list) > 1 { // there and back on one day: the charge tells them apart, mostly
 			list = slices.DeleteFunc(list, func(x paperClaim) bool { return x.Cents != max(c.Charge, -c.Charge) })
 		}
-		if len(list) != 1 {
-			return nil, 0, 0, &unclear{fmt.Sprintf("%d trips fit %s, %s on %s", len(list), c.Last, c.First, day)}
+		if len(list) > 1 && len(c.Lines) > 0 { // or the letters for where from and where to
+			list = slices.DeleteFunc(list, func(x paperClaim) bool { return !slices.Equal(x.Lines[0].Mods, c.Lines[0].Mods) })
+		}
+		if len(list) > 1 { // or one of them has its answer
+			list = slices.DeleteFunc(list, func(x paperClaim) bool { return len(x.Answered) > 0 })
+		}
+		if len(list) > 1 {
+			return nil, 0, 0, &unclear{why: fmt.Sprintf("%d trips fit %s, %s on %s", len(list), c.Last, c.First, day), nobody: true}
+		}
+		if len(list) == 0 {
+			return nil, 0, 0, &unclear{why: fmt.Sprintf("%d trips fit %s, %s on %s", len(list), c.Last, c.First, day)}
 		}
 		byName = 1
 	}
@@ -356,7 +373,7 @@ func (p *typist) entry(agency, payer string, c *edi835.Claim) (e *paperEntry, by
 	e = &paperEntry{ClaimID: b.ID, PayerClaim: c.PayerControl, Back: sign < 0, Again: sign > 0 && len(b.Answered) > 0}
 	if len(c.Lines) == 0 { // one sum for the trip: nothing paid, for one reason
 		if c.Paid != 0 || len(c.Adjs) != 1 {
-			return nil, 0, 0, &unclear{"one sum for " + b.ID + ", and part of it was paid"}
+			return nil, 0, 0, &unclear{why: "one sum for " + b.ID + ", and part of it was paid"}
 		}
 		for _, l := range b.Lines {
 			w := whys(c.Adjs, sign)
@@ -377,7 +394,7 @@ func (p *typist) entry(agency, payer string, c *edi835.Claim) (e *paperEntry, by
 			}
 		}
 		if k < 0 || used[k] {
-			return nil, 0, 0, &unclear{"the lines of " + b.ID + " are not the ones we billed"}
+			return nil, 0, 0, &unclear{why: "the lines of " + b.ID + " are not the ones we billed"}
 		}
 		used[k] = true
 		e.Lines = append(e.Lines, paperLine{LineID: l.LineID, Paid: sign * c.Lines[k].Paid, Why: whys(c.Lines[k].Adjs, sign)})
