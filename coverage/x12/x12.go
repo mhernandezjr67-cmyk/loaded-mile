@@ -44,18 +44,14 @@ func (s Separators) Check() error {
 }
 
 type Question struct {
-	Test                     bool
-	SenderID, ReceiverID     string // the envelope
+	Envelope
 	PayerName, PayerNumber   string
 	ProviderName, NPI        string
-	Control                  int    // 1 to 999999999
 	Trace                    string // comes back in the answer
 	LastName, FirstName      string
 	MemberID, BirthDate, Sex string // left out of the question when empty
 	ServiceDate              string
 	ServiceTypes             []string
-	Now                      time.Time
-	Separators               Separators
 }
 
 var plain = strings.NewReplacer("Á", "A", "À", "A", "Â", "A", "Ä", "A", "Ã", "A", "Å", "A", "É", "E", "È", "E", "Ê", "E", "Ë", "E", "Í", "I", "Ì", "I", "Î", "I", "Ï", "I",
@@ -83,12 +79,85 @@ func compact(day string) (string, error) {
 	return d.Format("20060102"), nil
 }
 
-func (q Question) Write() ([]byte, error) {
-	if err := q.Separators.Check(); err != nil {
+// Envelope is what every question needs around it.
+type Envelope struct {
+	Test                 bool
+	SenderID, ReceiverID string
+	Control              int // 1 to 999999999
+	Now                  time.Time
+	Separators           Separators
+}
+
+// Trace is safe to send and to compare when it has only capitals and digits.
+func goodTrace(t string) bool { return t != "" && len(t) <= 50 && key(t) == t }
+
+func key(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, s)
+}
+
+// message collects the segments of one transaction. {C} in an element stands
+// for the component separator and {R} for the repeat separator.
+type message struct {
+	segs [][]string
+	hl   int
+}
+
+func (m *message) put(parts ...string) {
+	for len(parts) > 1 && parts[len(parts)-1] == "" {
+		parts = parts[:len(parts)-1]
+	}
+	m.segs = append(m.segs, parts)
+}
+
+func (m *message) level(parent int, code, child string) int {
+	m.hl++
+	up := ""
+	if parent > 0 {
+		up = fmt.Sprint(parent)
+	}
+	m.put("HL", fmt.Sprint(m.hl), up, code, child)
+	return m.hl
+}
+
+// wrap puts the envelope around one transaction.
+func (v Envelope) wrap(group, set, version string, m *message) ([]byte, error) {
+	if err := v.Separators.Check(); err != nil {
 		return nil, err
 	}
-	p := q.Separators.orDefault()
-	last, first, member, trace := cut(Clean(q.LastName), 60), cut(Clean(q.FirstName), 35), strings.ReplaceAll(Clean(q.MemberID), " ", ""), Clean(q.Trace)
+	switch {
+	case v.Control < 1 || v.Control > 999999999:
+		return nil, errors.New("the control number is out of range")
+	case len(v.SenderID) == 0 || len(v.SenderID) > 15 || len(v.ReceiverID) == 0 || len(v.ReceiverID) > 15:
+		return nil, errors.New("the sender and receiver IDs must be 1 to 15 characters")
+	}
+	p := v.Separators.orDefault()
+	mode := "P"
+	if v.Test {
+		mode = "T"
+	}
+	var b strings.Builder
+	marks := strings.NewReplacer("{C}", p.Component, "{R}", p.Repeat)
+	put := func(parts ...string) { b.WriteString(marks.Replace(strings.Join(parts, p.Element)) + p.Segment) }
+	ymd, hm := v.Now.Format("20060102"), v.Now.Format("1504")
+	put("ISA", "00", "          ", "00", "          ", "ZZ", fmt.Sprintf("%-15s", v.SenderID), "ZZ", fmt.Sprintf("%-15s", v.ReceiverID), ymd[2:], hm, p.Repeat, "00501", fmt.Sprintf("%09d", v.Control), "0", mode, p.Component)
+	put("GS", group, v.SenderID, v.ReceiverID, ymd, hm, fmt.Sprint(v.Control), "X", version)
+	put("ST", set, "0001", version)
+	for _, s := range m.segs {
+		put(s...)
+	}
+	put("SE", fmt.Sprint(len(m.segs)+2), "0001")
+	put("GE", "1", fmt.Sprint(v.Control))
+	put("IEA", "1", fmt.Sprintf("%09d", v.Control))
+	return []byte(b.String()), nil
+}
+
+func (q Question) Write() ([]byte, error) {
+	last, first, member := cut(Clean(q.LastName), 60), cut(Clean(q.FirstName), 35), strings.ReplaceAll(Clean(q.MemberID), " ", "")
 	day, err := compact(q.ServiceDate)
 	if err != nil {
 		return nil, err
@@ -96,12 +165,8 @@ func (q Question) Write() ([]byte, error) {
 	switch {
 	case last == "":
 		return nil, errors.New("the question needs a last name")
-	case q.Control < 1 || q.Control > 999999999:
-		return nil, errors.New("the control number is out of range")
-	case trace == "" || len(trace) > 50 || trace != q.Trace:
+	case !goodTrace(q.Trace):
 		return nil, errors.New("the trace number must be 1 to 50 capitals and digits")
-	case len(q.SenderID) == 0 || len(q.SenderID) > 15 || len(q.ReceiverID) == 0 || len(q.ReceiverID) > 15:
-		return nil, errors.New("the sender and receiver IDs must be 1 to 15 characters")
 	case len(q.NPI) != 10:
 		return nil, errors.New("the agency's NPI must be ten digits")
 	case len(member) > 80:
@@ -117,45 +182,29 @@ func (q Question) Write() ([]byte, error) {
 	if len(types) == 0 {
 		types = []string{"30"}
 	}
-	mode := "P"
-	if q.Test {
-		mode = "T"
-	}
-	var b strings.Builder
-	n := 0
-	put := func(parts ...string) {
-		for len(parts) > 1 && parts[len(parts)-1] == "" {
-			parts = parts[:len(parts)-1]
-		}
-		b.WriteString(strings.Join(parts, p.Element) + p.Segment)
-		n++
-	}
-	ymd, hm := q.Now.Format("20060102"), q.Now.Format("1504")
-	put("ISA", "00", "          ", "00", "          ", "ZZ", fmt.Sprintf("%-15s", q.SenderID), "ZZ", fmt.Sprintf("%-15s", q.ReceiverID), ymd[2:], hm, p.Repeat, "00501", fmt.Sprintf("%09d", q.Control), "0", mode, p.Component)
-	put("GS", "HS", q.SenderID, q.ReceiverID, ymd, hm, fmt.Sprint(q.Control), "X", "005010X279A1")
-	n = 0
-	put("ST", "270", "0001", "005010X279A1")
-	put("BHT", "0022", "13", trace, ymd, hm)
-	put("HL", "1", "", "20", "1")
-	put("NM1", "PR", "2", cut(Clean(q.PayerName), 60), "", "", "", "", "PI", q.PayerNumber)
-	put("HL", "2", "1", "21", "1")
-	put("NM1", "1P", "2", cut(Clean(q.ProviderName), 60), "", "", "", "", "XX", q.NPI)
-	put("HL", "3", "2", "22", "0")
-	put("TRN", "1", trace, "9"+q.NPI[:9])
-	if member != "" {
-		put("NM1", "IL", "1", last, first, "", "", "", "MI", member)
-	} else {
-		put("NM1", "IL", "1", last, first)
-	}
+	m := &message{}
+	m.put("BHT", "0022", "13", q.Trace, q.Now.Format("20060102"), q.Now.Format("1504"))
+	payer := m.level(0, "20", "1")
+	m.put("NM1", "PR", "2", cut(Clean(q.PayerName), 60), "", "", "", "", "PI", q.PayerNumber)
+	agency := m.level(payer, "21", "1")
+	m.put("NM1", "1P", "2", cut(Clean(q.ProviderName), 60), "", "", "", "", "XX", q.NPI)
+	m.level(agency, "22", "0")
+	m.put("TRN", "1", q.Trace, "9"+q.NPI[:9])
+	m.person("IL", last, first, member)
 	if birth != "" {
-		put("DMG", "D8", birth, q.Sex)
+		m.put("DMG", "D8", birth, q.Sex)
 	}
-	put("DTP", "291", "D8", day)
-	put("EQ", strings.Join(types, p.Repeat))
-	put("SE", fmt.Sprint(n+1), "0001")
-	put("GE", "1", fmt.Sprint(q.Control))
-	put("IEA", "1", fmt.Sprintf("%09d", q.Control))
-	return []byte(b.String()), nil
+	m.put("DTP", "291", "D8", day)
+	m.put("EQ", strings.Join(types, "{R}"))
+	return q.Envelope.wrap("HS", "270", "005010X279A1", m)
+}
+
+func (m *message) person(role, last, first, member string) {
+	if member != "" {
+		m.put("NM1", role, "1", last, first, "", "", "", "MI", member)
+	} else {
+		m.put("NM1", role, "1", last, first)
+	}
 }
 
 // ---- the answer ----
@@ -219,9 +268,26 @@ func day(v string) (string, error) {
 	return d.Format(time.DateOnly), nil
 }
 
-// Read reads one answer. Damage is an error, never a shorter answer: a missing
-// piece could be the piece that says the patient is covered.
-func Read(raw []byte) (*Answer, error) {
+// Raw is one checked transaction: whole, with its counts right.
+type Raw struct {
+	Kind      string // 271, 277, 278, 999 or TA1
+	Version   string
+	TA1       string     // the envelope error, for a TA1
+	Segments  [][]string // between ST and SE
+	Repeat    string
+	Component string
+}
+
+func at(e []string, i int) string {
+	if i < len(e) {
+		return strings.TrimSpace(e[i])
+	}
+	return ""
+}
+
+// Open checks the envelope and the counts. Damage is an error, never a shorter
+// answer: a missing piece could be the piece that matters.
+func Open(raw []byte) (*Raw, error) {
 	s := strings.TrimLeft(strings.TrimPrefix(string(raw), "\ufeff"), " \r\n\t")
 	if !strings.HasPrefix(s, "ISA") || len(s) < 106 {
 		return nil, errors.New("the answer does not start with an ISA envelope")
@@ -257,43 +323,29 @@ func Read(raw []byte) (*Answer, error) {
 			segs = append(segs, strings.Split(p, elem))
 		}
 	}
-	at := func(e []string, i int) string {
-		if i < len(e) {
-			return strings.TrimSpace(e[i])
-		}
-		return ""
-	}
-	a := &Answer{}
-	var (
-		where        = "payer"
-		who          = &a.Member
-		eb           *Benefit
-		inside       bool // between LS and LE
-		count, sets  int
-		open, groups bool
-		closed       bool
-	)
+	out := &Raw{Repeat: repeat, Component: s[pos+1 : pos+2]}
+	count, sets := 0, 0
+	open, groups, closed := false, false, false
 	for _, e := range segs {
 		count++
-		if a.Kind == "TA1" && e[0] != "IEA" {
-			continue
+		if closed {
+			return nil, errors.New("there is text after the end of the answer")
 		}
 		switch e[0] {
 		case "ISA":
+			if count > 1 {
+				return nil, errors.New("the answer holds more than one envelope")
+			}
 		case "GS":
 			groups = true
 		case "TA1":
-			a.Kind = "TA1"
-			a.Rejects = append(a.Rejects, Reject{"envelope", at(e, 5), ""})
+			out.Kind, out.TA1 = "TA1", at(e, 5)
 		case "ST":
 			if open || sets > 0 {
 				return nil, errors.New("the answer holds more than one transaction")
 			}
-			a.Kind, open, count = at(e, 1), true, 1
+			out.Kind, out.Version, open, count = at(e, 1), at(e, 3), true, 1
 			sets++
-			if a.Kind != "271" && a.Kind != "999" {
-				return nil, fmt.Errorf("this is a %q, not a 271", a.Kind)
-			}
 		case "SE":
 			if !open || at(e, 1) != fmt.Sprint(count) {
 				return nil, fmt.Errorf("SE says %s segments and there are %d", at(e, 1), count)
@@ -305,6 +357,49 @@ func Read(raw []byte) (*Answer, error) {
 				return nil, errors.New("the end of the answer does not match its start")
 			}
 			closed = true
+		default:
+			if !open {
+				return nil, fmt.Errorf("segment %.12q sits outside the transaction", e[0])
+			}
+			out.Segments = append(out.Segments, e)
+		}
+	}
+	switch {
+	case !closed:
+		return nil, errors.New("the answer is cut off")
+	case out.Kind == "TA1":
+	case open || sets == 0 || !groups:
+		return nil, errors.New("the answer holds no complete transaction")
+	}
+	return out, nil
+}
+
+// Read reads a 271, or notes that a 999 or TA1 came instead.
+func Read(raw []byte) (*Answer, error) {
+	x, err := Open(raw)
+	if err != nil {
+		return nil, err
+	}
+	a := &Answer{Kind: x.Kind}
+	switch x.Kind {
+	case "TA1":
+		a.Rejects = []Reject{{"envelope", x.TA1, ""}}
+		return a, nil
+	case "999":
+		return a, nil
+	case "271":
+	default:
+		return nil, fmt.Errorf("this is a %q, not a 271", x.Kind)
+	}
+	repeat := x.Repeat
+	var (
+		where  = "payer"
+		who    = &a.Member
+		eb     *Benefit
+		inside bool // between LS and LE
+	)
+	for _, e := range x.Segments {
+		switch e[0] {
 		case "BHT":
 			a.Traces = append(a.Traces, at(e, 3))
 		case "TRN":
@@ -404,18 +499,11 @@ func Read(raw []byte) (*Answer, error) {
 			inside = true
 		case "LE":
 			inside = false
-		case "N3", "N4", "PER", "PRV", "INS", "HI", "HSD", "III", "MPI", "AK1", "AK2", "IK3", "IK4", "IK5", "AK9", "CTX":
+		case "N3", "N4", "PER", "PRV", "INS", "HI", "HSD", "III", "MPI":
 			// Valid, and nothing here is needed from them.
 		default:
 			return nil, fmt.Errorf("segment %.12q is not known, so the answer may be damaged", e[0])
 		}
-	}
-	switch {
-	case !closed:
-		return nil, errors.New("the answer is cut off")
-	case a.Kind == "TA1":
-	case open || sets == 0 || !groups:
-		return nil, errors.New("the answer holds no complete transaction")
 	}
 	return a, nil
 }

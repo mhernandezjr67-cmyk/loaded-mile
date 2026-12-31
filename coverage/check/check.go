@@ -304,9 +304,9 @@ func (r *run) send(ctx context.Context, p *Payer, res *Asked, use map[string]str
 		if p.SendsSex && (r.q.Sex == "M" || r.q.Sex == "F") {
 			sex = r.q.Sex
 		}
-		raw, err := x12.Question{Test: r.c.Config.Test, SenderID: r.c.Config.SenderID, ReceiverID: p.ReceiverID, PayerName: p.Name, PayerNumber: p.AskAs, ProviderName: r.ag.Name, NPI: r.ag.NPI,
-			Control: control, Trace: trace, LastName: use["last_name"], FirstName: use["first_name"], MemberID: use["member_id"], BirthDate: use["birth_date"], Sex: sex,
-			ServiceDate: r.q.ServiceDate, ServiceTypes: p.ServiceTypes, Now: r.c.Now(), Separators: p.Separators}.Write()
+		raw, err := x12.Question{Envelope: x12.Envelope{Test: r.c.Config.Test, SenderID: r.c.Config.SenderID, ReceiverID: p.ReceiverID, Control: control, Now: r.c.Now(), Separators: p.Separators}, PayerName: p.Name, PayerNumber: p.AskAs, ProviderName: r.ag.Name, NPI: r.ag.NPI,
+			Trace: trace, LastName: use["last_name"], FirstName: use["first_name"], MemberID: use["member_id"], BirthDate: use["birth_date"], Sex: sex,
+			ServiceDate: r.q.ServiceDate, ServiceTypes: p.ServiceTypes}.Write()
 		if err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrSetup, err)
 		}

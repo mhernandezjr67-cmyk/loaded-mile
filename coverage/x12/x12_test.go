@@ -7,8 +7,8 @@ import (
 )
 
 func question() Question {
-	return Question{Test: true, SenderID: "PRETENDBILL", ReceiverID: "CMS", PayerName: "Medicare", PayerNumber: "CMS", ProviderName: "Bayline EMS", NPI: "1999999918", Control: 7, Trace: "LMABC", LastName: "Peña~*|", FirstName: "José", MemberID: "0eg4-te5-mk71",
-		BirthDate: "1944-07-15", ServiceDate: "2026-12-20", ServiceTypes: []string{"30", "45"}, Now: time.Date(2026, 12, 30, 9, 5, 0, 0, time.UTC), Separators: Separators{Component: "|"}}
+	return Question{Envelope: Envelope{Test: true, SenderID: "PRETENDBILL", ReceiverID: "CMS", Control: 7, Now: time.Date(2026, 12, 30, 9, 5, 0, 0, time.UTC), Separators: Separators{Component: "|"}}, PayerName: "Medicare", PayerNumber: "CMS", ProviderName: "Bayline EMS", NPI: "1999999918", Trace: "LMABC", LastName: "Peña~*|", FirstName: "José", MemberID: "0eg4-te5-mk71",
+		BirthDate: "1944-07-15", ServiceDate: "2026-12-20", ServiceTypes: []string{"30", "45"}}
 }
 
 func TestWrite(t *testing.T) {
