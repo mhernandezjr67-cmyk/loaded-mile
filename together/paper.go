@@ -102,30 +102,43 @@ func (r *Run) startPaper(ctx context.Context, at string) error {
 	}
 	r.start("paperpay", []string{"LM_TEST=1", "PAPERPAY_CLOCK_FILE=" + r.Clock, "APP_DATABASE_URL=" + r.DSN["app"], "APP_SETUP=" + filepath.Join(r.Dir, "setup.json")}, bin, "serve", "-addr", at, "-data", filepath.Join(r.Dir, "paperpay"))
 	r.Paper = &typist{at: "http://" + at, bank: map[string][]string{}, empty: map[string]string{}}
+	if err := os.MkdirAll(filepath.Join(r.Dir, "drawer", "done"), 0o700); err != nil {
+		return err
+	}
+	go r.snatch(ctx, r.outbound(), filepath.Join(r.Dir, "drawer"))
 	return r.healthy(ctx, "paperpay", r.Paper.at+"/healthz")
 }
 
-// mail takes the files of that payer out of the clearinghouse before app looks
-// again, and has each typed in from paper.
+func (r *Run) outbound() string { return filepath.Join(r.Dir, "world", "clearinghouse", "outbound") }
+
+// snatch takes the files of that payer out of the clearinghouse the moment they
+// are there, because app looks often.
+func (r *Run) snatch(ctx context.Context, from, to string) {
+	for ctx.Err() == nil {
+		list, _ := filepath.Glob(filepath.Join(from, "835_*"+paperPayer+"_*"))
+		for _, path := range list {
+			raw, err := os.ReadFile(path)
+			if err == nil && strings.Contains(string(raw), "\nIEA*") || strings.Contains(string(raw), "~IEA*") { // written to the end
+				os.Rename(path, filepath.Join(to, filepath.Base(path))) //nolint:errcheck // the next round tries again
+			}
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
+// mail has the notices of that payer typed in from paper.
 func (r *Run) mail(ctx context.Context) error {
 	if r.Paper == nil {
 		return nil
 	}
-	out := filepath.Join(r.Dir, "world", "clearinghouse", "outbound")
-	list, err := filepath.Glob(filepath.Join(out, "835_*"+paperPayer+"_*"))
+	time.Sleep(20 * time.Millisecond) // for the last ones of the day
+	out := r.outbound()
+	list, err := filepath.Glob(filepath.Join(r.Dir, "drawer", "835_*"))
 	if err != nil {
 		return err
 	}
-	drawer := filepath.Join(r.Dir, "drawer")
-	if err := os.MkdirAll(drawer, 0o700); err != nil {
-		return err
-	}
 	for _, path := range list {
-		name := filepath.Base(path)
-		if _, err := os.Stat(filepath.Join(drawer, name)); err == nil {
-			continue // app has been given this one from paper already
-		}
-		to := filepath.Join(drawer, name)
+		name, to := filepath.Base(path), filepath.Join(r.Dir, "drawer", "done", filepath.Base(path))
 		if err := os.Rename(path, to); err != nil {
 			return err
 		}
