@@ -721,8 +721,8 @@ func TestTheVehicleLogForAnotherProgram(t *testing.T) {
 	}
 	first, second := notes[0].(map[string]any), notes[1].(map[string]any)
 	it := first["items"].([]any)[0].(map[string]any)
-	r.want("the check", fmt.Sprint(first["kind"], first["vehicle_id"], it["state"], it["note"], it["must"], len(first["items"].([]any))), "check V1 problem Bald true 15")
-	r.want("the breakdown", fmt.Sprint(second["kind"], second["vehicle_id"], second["what"], second["can_drive"]), "breakdown V1 Will not start false")
+	r.want("the check", fmt.Sprint(first["kind"], first["vehicle_id"], it["state"], it["note"], it["must"], len(first["items"].([]any))), "checkV1problemBaldtrue 15")
+	r.want("the breakdown", fmt.Sprint(second["kind"], second["vehicle_id"], second["what"], second["can_drive"]), "breakdownV1Will not startfalse")
 	r.want("the odometer", v["odometers"].([]any)[0].(map[string]any)["odometer_tenths"], 451204)
 	_, v = ask("a long made-up key", fmt.Sprint(int64(first["seq"].(float64))))
 	r.want("from a point on", len(v["notes"].([]any)), 1)
