@@ -991,28 +991,31 @@ These could not be confirmed from an official page. The engine takes the careful
 ## Still open
 
 - **A policy holder who is not the patient.** The guide to claim files wants the holder's address, birth date and sex only when the holder is the patient ([Stedi's copy of the guide's rules](https://www.stedi.com/edi/hipaa/transaction-set/837-Q1), loop 2010BA). The file still sends them for a child or a spouse, because the made-up payers in `world` look a child up by them (`read837`: `DMG` after `NM1*IL`). When `world` also takes them from the patient (`DMG` after `NM1*QC`), set `HolderDetails` in `x12/write.go` to false. The outside checker takes the file both ways.
-- **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent waits until Texas Medicaid has decided that claim. Then a person sends both with `add-trips`. `correct` can change one trip of such a claim when the change names its `trip_id`. A change of payer for a whole day is still done by hand.
+- **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`, which `app` turns on. A trip found after the day's claim was sent waits until Texas Medicaid has decided that claim. Then a person sends both with `add-trips`. `correct` can change one trip of such a claim when the change names its `trip_id`. A change of payer for a whole day is still done by hand.
 - **The questions screen stands by itself.** `app` does not show it or use its answers yet, and the sign-in part does not list its addresses. `desk.Routes()` lists them, and `(*desk.Answers).Apply` puts the answers on a batch.
 
 ### What the other parts can hand over
 
-`claims` can use each of these today. Looked up in `app`'s code on 2026-12-31: none of them is passed on yet. Without one, the trip waits for a person, goes to paper by hand, or earns less.
+`claims` can use each of these today. Looked up in `app`'s code on 2026-12-31, 5 a.m.: none of them is passed on yet, except where the table says so. Without one, the trip waits for a person, goes to paper by hand, or earns less.
 
 | Field | On | What it does |
 |---|---|---|
 | `payer_address`, `payer_phone` | a payer that goes first | Medicare and Texas Medicaid want them on the second claim |
 | `phone_denial` | a payer | Texas Medicaid takes a no by phone in place of a letter |
 | `no_contract` | a Medicare Advantage plan | Bills on Medicare's terms and stops asking for a contract |
-| `texas_medicaid_enrolled_on`, `eligibility_added_date` | the agency, a Texas Medicaid coverage | The 95 days start on that day |
+| `texas_medicaid_enrolled_on` | the agency | The 95 days start on that day. `app` already passes on the same day for a patient, `eligibility_added_date` |
 | `extras`, and prices for A0382, A0398, A0420, A0422 and A0424 | the trip, the agency | Texas Medicaid pays supplies, oxygen, waiting and an extra attendant by themselves. `payments` and `compliance` must learn the lines first |
 | a price for A0888 | the agency | Miles past the nearest hospital get a line that the patient or the next payer can be billed for |
 | `treatment_in_place` | the trip | Texas Medicaid pays care at the scene without a ride |
 | `name_on_form` | the office | A short name for box 33 when the agency's name is too long |
 | `critical_access_hospital`, `rural_emergency_hospital`, `freestanding_emergency_center` | the kind of a place | Small hospitals count as hospitals. A ride to an emergency center that belongs to no hospital is not covered by Medicare |
 | `only_ambulance_within_35_miles` | a critical access hospital's `institution` | Medicare pays 101% of cost |
-| `patient_paid_cents` | the trip | The claim says what the patient has paid. For Medicaid the engine says to give it back |
+| `patient_paid_cents` | the trip | The claim says what the patient has paid. For Medicaid the engine says to give it back. `app` knows the amount |
+| `inpatient_stay` | the trip | The day of admission goes on the claim, as the guide to claim files wants |
 | `appeal_rights`, `decided_on` | a correction from `payments` | Whether Medicare decided the claim or could not process it (MA130). Without it a claim that Medicare has decided goes out again as a new one, and comes back as a duplicate |
 | `liability_claim_withdrawn` | an answer on the trip | Medicare may be billed in place of a liability insurer |
+| `Runner.FirstClaims` | the program | A few claims to each payer first (`first_claims`) |
+| `Runner.Proof`, `Runner.Reopen`, `Runner.ReleaseAlike` | the program | The page that shows when a claim was filed, the request to Medicare to reopen a claim, and sending again everything that was refused for one reason |
 
 ## Sources
 
