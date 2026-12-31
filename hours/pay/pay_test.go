@@ -211,6 +211,20 @@ func TestMeals(t *testing.T) {
 	}
 }
 
+// Calls from phones carry seconds. Each once took up to a minute of work away (found by stress).
+func TestSecondsAreWork(t *testing.T) {
+	r := rules()
+	d := Duty{ID: "S", From: at("2026-06-01 07:00"), To: at("2026-06-02 07:00"), Agreed: true, Long: true}
+	d.Calls = []Between{{at("2026-06-02 01:12").Add(40 * time.Second), at("2026-06-02 02:05").Add(10 * time.Second)}}
+	if p, _ := r.Count(d); sum(p, true) != 16*60+54+30 { // 1:12 to 2:06, and half an hour to get back to sleep
+		t.Fatal(sum(p, true))
+	}
+	d.Calls, d.Off = nil, []Between{{at("2026-06-01 12:00").Add(40 * time.Second), at("2026-06-01 12:30").Add(50 * time.Second)}}
+	if p, _ := r.Count(d); sum(p, true) != 15*60+31 || sum(p, true)+sum(p, false) != 24*60 {
+		t.Fatal(sum(p, true), sum(p, false))
+	}
+}
+
 // Whatever comes, no minute is lost, none is counted twice, and more work never pays less.
 func TestAnyDuty(t *testing.T) {
 	r := rules()
@@ -221,11 +235,14 @@ func TestAnyDuty(t *testing.T) {
 		d := Duty{ID: "x", Kind: "a", From: from, To: from.Add(time.Duration(1+rnd.IntN(4000)) * time.Minute), Agreed: rnd.IntN(4) > 0, Long: rnd.IntN(2) > 0}
 		for range rnd.IntN(6) {
 			c := from.Add(time.Duration(rnd.IntN(4000)) * time.Minute)
-			d.Calls = append(d.Calls, Between{c, c.Add(time.Duration(rnd.IntN(200)) * time.Minute)})
+			c = c.Add(time.Duration(rnd.IntN(60)) * time.Second) // phones send seconds
+			d.Calls = append(d.Calls, Between{c, c.Add(time.Duration(rnd.IntN(12000)) * time.Second)})
 		}
 		p, _ := r.Count(d)
 		at := d.From
+		var all int64
 		for _, x := range p {
+			all += x.Minutes()
 			if !x.From.Equal(at) || !x.To.After(x.From) {
 				t.Fatalf("%d: a gap or an overlap at %s: %+v", i, at, p)
 			}
@@ -236,6 +253,9 @@ func TestAnyDuty(t *testing.T) {
 		}
 		if !at.Equal(d.To) {
 			t.Fatalf("%d: ends at %s and not %s", i, at, d.To)
+		}
+		if whole := int64(d.To.Sub(d.From) / time.Minute); all != whole {
+			t.Fatalf("%d: %d minutes of %d are left", i, all, whole)
 		}
 		more := d
 		more.Calls = append([]Between{{from, from.Add(300 * time.Minute)}}, d.Calls...)

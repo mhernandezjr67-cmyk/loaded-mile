@@ -176,13 +176,19 @@ func (r Rules) Count(d Duty) (parts []Part, notes []Note) {
 		why string
 	}
 	var offs []off
+	// Phones send seconds, and time is counted in whole minutes. Whether a meal or a sleep is
+	// long enough is asked of the seconds. Then the time off is cut to whole minutes, inward,
+	// so that no piece of a minute of work gets lost.
+	whole := func(b Between) Between {
+		return Between{b.From.Add(time.Minute - 1).Truncate(time.Minute), b.To.Truncate(time.Minute)}
+	}
 	for _, m := range d.Off {
 		if x, ok := meet(m, on); ok {
 			if x.minutes() < 30 {
 				note("short_meal", "A meal of %d minutes was counted as work. Only 30 minutes or more, fully off duty, may be left out (29 CFR 785.19).", x.minutes())
 				continue
 			}
-			offs = append(offs, off{x, "meal"})
+			offs = append(offs, off{whole(x), "meal"})
 		}
 	}
 	z := r.zone()
@@ -218,7 +224,9 @@ func (r Rules) Count(d Duty) (parts []Part, notes []Note) {
 					note("sleep_broken", "On the night of %s, %s of calls were counted as work.", name, Clock(night.minutes()-all))
 				}
 				for _, l := range left {
-					offs = append(offs, off{l, "sleep"})
+					if l = whole(l); l.To.After(l.From) {
+						offs = append(offs, off{l, "sleep"})
+					}
 				}
 			}
 		}
