@@ -329,6 +329,9 @@ func (c *Card) line(name string) string {
 	case "accidents":
 		s := got[crashScore](c, name)
 		return fmt.Sprintf("%s trips, %s of people who were hurt. %s of those held until the facts were known, %d other trips held. The right payers in the right order for %s", n(s.Trips), n(s.Hurt), n(s.Held), s.Needless, n(s.Right))
+	case "checkup":
+		s := got[lookScore](c, name)
+		return fmt.Sprintf("%d careless agency-years, %s rides in their files. Insurers still owed %s on %s; it named rides worth %s of that, and says %s. %d rides named that lack nothing. %d of %d paid twice found", s.Agencies, n(s.Rides), cash(s.LostCents), n(s.Lost), cash(s.FoundOwed), cash(s.Says), s.False, s.TwiceHit, s.Twice)
 	case "recheck":
 		s := got[bookedScore](c, name)
 		return fmt.Sprintf("%s patients with booked rides. %s bookings no longer right: %s named, %s left to a person because no payer could know, %d not noticed. %d of %s right bookings complained about", n(s.Riders), n(s.Changed), n(s.Named), n(s.Sent), s.Missed, s.Needless, n(s.Riders-s.Changed))

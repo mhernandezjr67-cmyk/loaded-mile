@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `approvals`, `recheck`, `gateway`, `series`, `facilities`, `accidents`, `owed`, `migrate`, `joined`, `storms`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `approvals`, `recheck`, `checkup`, `gateway`, `series`, `facilities`, `accidents`, `owed`, `migrate`, `joined`, `storms`, `ops` |
 | `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
@@ -89,6 +89,7 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `ledger`, `reports` (inside `joined`) | The joined program's database while it runs. Each month is closed on the third of the next, and reports are printed on the 20th and asked for again at the end | The bank's own deposits, the patients' card payments, what each payer paid, and whether a past day's report still says the same |
 | `paperpay` (inside `joined`) | Car insurers and employers' insurers pay by check, with a notice on paper that comes one to five days later. A clerk types it, the way a person reads it | Whether the payment file made of it does the same in the books as the payer's own file would have |
 | `supplement` (inside `joined`) | The program's books at the end, read by the part's own `pull` | The free care and the payments in the report to the state, against what the office really forgave to people without insurance. Free care ends when the state insures the patient later |
+| `checkup` | The year of an office where nobody reads the answers: claims sent late, wrong numbers never corrected, no appeals, half of the second insurers forgotten. Its claim files in the layout of a former program and all payment files, some of them cut off | What the report says was missed, and every ride it names, against what insurers really still owe |
 | `recheck` | A thousand patients with rides booked for the next ten days: many insured as the booking says, the others with another plan, another number, no plan, a plan nobody wrote down, a job plan that pays first, or dead. The real `coverage` part asks this world's payers | Which bookings it names, with which reason and number, and whether a finding goes away once the booking is put right. It uses the computer's own date |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 

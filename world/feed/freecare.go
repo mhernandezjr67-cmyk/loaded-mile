@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -15,17 +16,18 @@ import (
 // freeScore is what became of patients who asked for help with a bill, and
 // whether the report to the state (supplement) counts their free care right.
 type freeScore struct {
-	Asked     int     `json:"patients_who_asked_for_help"`
-	Given     int     `json:"trips_with_free_care"`
-	Cents     int64   `json:"free_care_cents"`
-	Lifted    int     `json:"free_care_ended_because_the_state_insured_them_later"`
-	Plans     int     `json:"patients_who_pay_month_by_month"`
-	PaidPlans int     `json:"plans_paid_to_the_end"`
-	Reports   int     `json:"reports_to_the_state"`
-	Numbers   int     `json:"numbers_compared"`
-	Right     int     `json:"numbers_right"`
-	Wrong     []Count `json:"wrong"`
-	Findings  []Count `json:"what_the_report_asks_about"`
+	Asked      int     `json:"patients_who_asked_for_help"`
+	Given      int     `json:"trips_with_free_care"`
+	Cents      int64   `json:"free_care_cents"`
+	Lifted     int     `json:"free_care_ended_because_the_state_insured_them_later"`
+	Plans      int     `json:"patients_who_pay_month_by_month"`
+	PaidPlans  int     `json:"plans_paid_to_the_end"`
+	EndedPlans int     `json:"plans_that_ended_because_nothing_was_owed_any_more"`
+	Reports    int     `json:"reports_to_the_state"`
+	Numbers    int     `json:"numbers_compared"`
+	Right      int     `json:"numbers_right"`
+	Wrong      []Count `json:"wrong"`
+	Findings   []Count `json:"what_the_report_asks_about"`
 }
 
 // needy is the evening on which patients who can not pay ask for help, on the
@@ -115,7 +117,12 @@ func (j *joined) payPlans(ctx context.Context) error {
 				continue
 			}
 			code := j.codes[t.TripID]
-			if err := j.card(ctx, fmt.Sprintf("plan-%s-%d", t.TripID, i), code[0], code[1], p.cents); err != nil {
+			var no *notTaken
+			if err := j.card(ctx, fmt.Sprintf("plan-%s-%d", t.TripID, i), code[0], code[1], p.cents); errors.As(err, &no) {
+				delete(j.plans, t.TripID) // the payer took its money back meanwhile, and nothing is owed any more
+				j.r.Free.EndedPlans++
+				break
+			} else if err != nil {
 				return fmt.Errorf("trip %s, part %d of a plan: %w", t.TripID, i+1, err)
 			}
 			j.paid[t.TripID] += p.cents

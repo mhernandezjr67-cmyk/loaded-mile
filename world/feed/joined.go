@@ -937,6 +937,13 @@ func (j *joined) visit(ctx context.Context, code, birth string) (post func(path 
 	return nil, "", fmt.Errorf("the code on the letter does not open the bill (%d)", p.StatusCode)
 }
 
+// notTaken is a payment the patients' website refused.
+type notTaken struct{ where string }
+
+func (e *notTaken) Error() string {
+	return "the patient site did not take the payment (" + e.where + ")"
+}
+
 func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) error {
 	at, _, err := j.visit(ctx, code, birth)
 	if err != nil {
@@ -944,7 +951,7 @@ func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) 
 	}
 	where, err := at("/bill/pay", url.Values{"amount": {fmt.Sprintf("%d.%02d", cents/100, cents%100)}, "card": {"test_ok"}, "once": {fmt.Sprintf("%s-%d", id, cents)}})
 	if err == nil && !strings.HasPrefix(where, "/bill?done=") {
-		err = fmt.Errorf("the patient site did not take the payment (%s)", where)
+		err = &notTaken{where}
 	}
 	return err
 }
