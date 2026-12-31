@@ -199,9 +199,9 @@ func (f *front) help(c, truth *parts.Coverage) {
 	}
 }
 
-// public says that Medicare or Texas Medicaid pays. There the kidney center or the
+// public says that Medicare, Texas Medicaid or a health plan that runs it pays. There the kidney center or the
 // hospital asks for the approval, on the program's own form, and tells us the number.
-func public(oa string) bool { return oa == "T0001" || oa == "T0002" }
+func public(oa string) bool { return oa == "T0001" || oa == "T0002" || oa == "T0007" }
 
 func post(at string, in, out any) error {
 	raw, err := json.Marshal(in)
