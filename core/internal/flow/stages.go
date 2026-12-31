@@ -41,6 +41,13 @@ var serviceOf = map[string]string{Authorization: "authorizations", InsuranceRevi
 
 // plan looks at a trip and says what to do. It may change the trip; the caller saves it.
 func (t *Tx) plan(tr *Trip) (Next, *Call, error) {
+	if s := tr.State.Second; s != nil {
+		c, err := t.claim(tr, s.ClaimID)
+		if err != nil {
+			return Next{}, nil, err
+		}
+		return stuck("unexpected_answer", "%s", c.changed(s)), nil, nil
+	}
 	switch tr.Stage {
 	case Received:
 		n, err := t.received(tr)

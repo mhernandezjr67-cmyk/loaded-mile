@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -160,7 +161,7 @@ var (
 
 func (c *promptConn) Write(b []byte) (int, error) {
 	// Round(0) compares wall clocks, which keep going while a machine sleeps.
-	if now := sendClock(); now.After(c.stale) || now.Round(0).After(c.stale.Round(0)) {
+	if now := time.Now().Add(time.Duration(oversleep.Load())); now.After(c.stale) || now.Round(0).After(c.stale.Round(0)) {
 		if c.begun {
 			return 0, errCutOff
 		}
@@ -168,14 +169,16 @@ func (c *promptConn) Write(b []byte) (int, error) {
 	}
 	c.begun = true
 	n, err := c.Conn.Write(b)
-	afterWrite()
+	if f := afterWrite.Load(); f != nil {
+		(*f)()
+	}
 	return n, err
 }
 
 // Tests only: a freeze between two writes.
 var (
-	sendClock  = time.Now
-	afterWrite = func() {}
+	oversleep  atomic.Int64
+	afterWrite atomic.Pointer[func()]
 )
 
 func promptClient() *http.Client {

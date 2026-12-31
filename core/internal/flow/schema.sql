@@ -106,6 +106,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS claims_one_original ON claims (agency_id, trip
 CREATE UNIQUE INDEX IF NOT EXISTS claims_one_replacement ON claims (agency_id, replaces) WHERE replaces <> '' AND status <> 'rejected';
 ALTER TABLE claims ADD COLUMN IF NOT EXISTS forwarded boolean NOT NULL DEFAULT false; -- its payer passed it on to the next one
 ALTER TABLE claims ADD COLUMN IF NOT EXISTS forwarded_from text NOT NULL DEFAULT ''; -- we never sent this one: the payer of that claim did
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS made bigint GENERATED ALWAYS AS IDENTITY; -- two claims can be made on one day; this keeps their order
 CREATE UNIQUE INDEX IF NOT EXISTS claims_forwarded ON claims (agency_id, forwarded_from) WHERE forwarded_from <> '';
 CREATE INDEX IF NOT EXISTS claims_trip ON claims (agency_id, trip_id);
 

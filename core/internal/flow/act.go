@@ -81,7 +81,7 @@ var Reasons = map[string]struct {
 	"forwarded_silent":     {"A forwarded claim was never answered", []string{"wait", "enter_answer", "bill_it", "close"}},
 	"answer_unclear":       {"The payer's answer is unclear", []string{"enter_answer", "wait", "close"}},
 	"denied":               {"The claim was denied", []string{"appeal", "correct", "to_patient", "close"}},
-	"unexpected_answer":    {"An answer nobody expected", []string{"dismiss", "close"}},
+	"unexpected_answer":    {"An answer nobody expected", []string{"use_answer", "dismiss", "close"}},
 	"chart_changed":        {"The chart changed after billing", []string{"correct", "dismiss", "close"}},
 	"service_refused":      {"A service refused the request", []string{"retry", "insurance", "close"}},
 	"kept_failing":         {"This step kept failing", []string{"retry", "close"}},
@@ -164,6 +164,9 @@ func (s *Service) Act(ctx context.Context, agencyID, trip string, who User, acti
 func (t *Tx) act(tr *Trip, k *Task, who User, action string, f Form) (Next, string, error) {
 	st, here := &tr.State, Next{} // stay at this stage and look again now
 	fail := func(err error) (Next, string, error) { return Next{}, "", err }
+	if k.Reason == "unexpected_answer" && action != "use_answer" {
+		st.Second = nil // the first answer stands
+	}
 	switch action {
 	case "retry":
 		if tr.Stage == QA { // ask for the papers again
@@ -381,6 +384,10 @@ func (t *Tx) act(tr *Trip, k *Task, who User, action string, f Form) (Next, stri
 		}
 		st.BalanceSent, st.Balance = false, nil
 		return Next{Stage: Invoicing}, w, nil
+
+	case "use_answer":
+		n, err := t.useSecond(tr)
+		return n, "", err
 
 	case "dismiss":
 		w, err := f.words()

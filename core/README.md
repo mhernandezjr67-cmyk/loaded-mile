@@ -65,6 +65,8 @@ This test found three real faults, all fixed, each now with its own small test:
 - **A trip billed twice, again.** After several clean runs of 10,000 trips, one more run billed one trip twice. A claim left in three pieces, the last only an end mark. A worker froze after the second piece. The clearinghouse had the whole claim and took it. The worker woke too late to send the end mark, wrote down "nothing was sent", and the claim went out again. Now a send that stops after any part has left counts as unknown, and core asks before it does anything else. A claim also leaves in one piece.
 - **A payer blamed for our outage.** Days when a payer could not be reached counted toward the 14-day wait for an authorization, so trips went to a person too early.
 
+After the second fix it ran four more times with twice the freezes (`-freezers 40`, about 1,000 to 1,200 freezes a run). No claim was billed twice in any of them. The last run was marked as failed: one claim was lost five times in a row, which the test does on purpose to about one message in ten. core then asks a person, as it should, and the test did not know what that person would do. Now it presses "try again" and still demands the right ending. With `-broken .3`, where nearly a third of all calls fail, that happened to 7 of 1,500 trips, and all 7 ended right.
+
 One clean run is not proof. Run it with `-freezers 20` after any change to the worker.
 
 ### Speed with a million trips, 2026-12-30
@@ -312,7 +314,7 @@ The answer to `POST /v1/trips` and `POST /v1/answers`, and what `GET /v1/trips/{
 
 ### In: `POST /v1/answers`
 
-A payer's decision that someone else read, such as the `payments` folder. For a paid claim the five amounts must add up to the charge. An answer nobody was waiting for changes nothing and goes to a person.
+A payer's decision that someone else read, such as the `payments` folder. For a paid claim the five amounts must add up to the charge. An answer nobody was waiting for changes nothing and goes to a person, who sees the old and the new one side by side. They can keep the first, or go on from the new one: a denial can be appealed, the next payer is billed, and patient billing gets the new balance. When the next payer was already billed on the first answer, core does not untangle that; the person has to call both.
 
 <!-- example: answer -->
 ```json

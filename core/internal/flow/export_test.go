@@ -1,6 +1,9 @@
 package flow
 
-import "time"
+import (
+	"sync/atomic"
+	"time"
+)
 
 // KeepPanics makes Step behave like a killed process in tests.
 func KeepPanics() func() { keepPanics = true; return func() { keepPanics = false } }
@@ -20,11 +23,14 @@ func (s *Service) ForgetOutages() {
 // FreezeAfterWrite makes it look as if a sending worker froze right after n
 // pieces of a request had left. When a real one wakes, its next write and its time
 // limit race each other; here the write comes first. The result must be put back.
-func FreezeAfterWrite(n int, d time.Duration) (undo func()) {
-	afterWrite = func() {
-		if n--; n == 0 {
-			sendClock = func() time.Time { return time.Now().Add(d) }
+func FreezeAfterWrite(n int64, d time.Duration) (undo func()) {
+	var left atomic.Int64
+	left.Store(n)
+	f := func() {
+		if left.Add(-1) == 0 {
+			oversleep.Store(int64(d))
 		}
 	}
-	return func() { afterWrite, sendClock = func() {}, time.Now }
+	afterWrite.Store(&f)
+	return func() { afterWrite.Store(nil); oversleep.Store(0) }
 }

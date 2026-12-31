@@ -26,6 +26,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"loadedmile/core/internal/flow"
 	"loadedmile/core/internal/pretend"
 )
@@ -37,6 +39,7 @@ var (
 	speed    = flag.Float64("speed", 20000, "how much faster than real time business runs")
 	crashDB  = flag.String("crash-db", "", "shell command that crashes the database and starts it again")
 	freezers = flag.Int("freezers", 1, "how many workers may be frozen at once")
+	broken   = flag.Float64("broken", .04, "share of calls that fail and do nothing")
 	limit    = flag.Duration("limit", 25*time.Minute, "give up after this long")
 )
 
@@ -100,7 +103,7 @@ func main() {
 	logFile = must(os.Create("crashtest.log"))
 
 	// The world outside: fails often, and never throws a duplicate away.
-	faults := pretend.Faults{Broken: .04, LostReply: .04, Slow: .01, Stall: 1500 * time.Millisecond}
+	faults := pretend.Faults{Broken: *broken, LostReply: .04, Slow: .01, Stall: 1500 * time.Millisecond}
 	house, patients := pretend.NewHouse(faults), pretend.NewPatients(pretend.Faults{Broken: .04, LostReply: .04})
 	ln := must(net.Listen("tcp", "127.0.0.1:0"))
 	go http.Serve(ln, pretend.Handler(house, patients))
@@ -266,8 +269,32 @@ func main() {
 		}
 		return
 	}
+	// About one claim in 100,000 is lost five times in a row here. Then core asks a
+	// person, who says "try again". This is that person; the trip must still end right.
+	var again5 int64
+	tryAgain := func() {
+		for _, a := range agencies {
+			var lost []string
+			check(again(func() error {
+				return s.In(ctx, a, func(t *flow.Tx) error {
+					rows, err := t.Query(ctx, "SELECT trip_id FROM tasks WHERE agency_id=$1 AND closed_at IS NULL AND detail LIKE 'The clearinghouse lost this claim %'", a)
+					if err != nil {
+						return err
+					}
+					lost, err = pgx.CollectRows(rows, pgx.RowTo[string])
+					return err
+				})
+			}))
+			for _, id := range lost {
+				if s.Act(ctx, a, id, flow.User{ID: "tester", Name: "Tester", Role: "biller"}, "retry", nil) == nil { // a crash just now: next round
+					again5++
+				}
+			}
+		}
+	}
 	for {
 		time.Sleep(5 * time.Second)
+		tryAgain()
 		left := moving()
 		fmt.Printf("%4.0fs  business day %3.0f  %5d arrived  %5d moving  %d kills, %d freezes, %d database crashes, %d outages\n",
 			time.Since(begin).Seconds(), s.Now().Sub(day0).Hours()/24, sent.Load(), left, kills.Load(), freezes.Load(), dbCrashes.Load(), outages.Load())
@@ -291,7 +318,7 @@ func main() {
 	}
 	p.mu.Unlock()
 
-	os.Exit(report(ctx, s, made, house, patients, begin, map[string]int64{"worker kills": kills.Load(), "worker freezes": freezes.Load(), "database crashes": dbCrashes.Load(), "clearinghouse outages": outages.Load()}))
+	os.Exit(report(ctx, s, made, house, patients, begin, map[string]int64{"worker kills": kills.Load(), "worker freezes": freezes.Load(), "database crashes": dbCrashes.Load(), "clearinghouse outages": outages.Load(), "claims lost five times in a row, that a person sent again": again5}))
 }
 
 func report(ctx context.Context, s *flow.Service, made map[string][]pretend.Made, house *pretend.House, patients *pretend.Patients, begin time.Time, harm map[string]int64) int {

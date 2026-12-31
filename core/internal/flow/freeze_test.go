@@ -12,7 +12,7 @@ import (
 // The clearinghouse may have all it needs, so this is "we do not know" and never
 // "it was not sent". It billed one trip in 10,000 twice.
 func TestFreezeInTheMiddleOfASend(t *testing.T) {
-	for pieces := 1; pieces <= 4; pieces++ {
+	for pieces := int64(1); pieces <= 4; pieces++ {
 		w := setup(t, pretend.Faults{})
 		w.take("A", "TEST-PAID", nil)
 		for try := 0; w.count("SELECT count(*) FROM sends WHERE agency_id=$1") == 0; try++ {

@@ -341,15 +341,18 @@ func (s *Service) TakeAnswer(ctx context.Context, agencyID string, raw []byte) (
 			expected := tr.Stage == AwaitingPayment && tr.State.ClaimID == c.ID && oneOf(c.Status, "sent", "appealed") &&
 				(task == nil || oneOf(task.Reason, "payer_silent", "forwarded_silent", "answer_unclear"))
 			if !expected {
-				if same := c.Status == a.Result && c.Paid == a.Paid && c.Adjustment == a.Adjustment; same {
+				if s := tr.State.Second; c.sameAs(&a) || s != nil && s.ClaimID == a.ClaimID && s.amounts() == a.amounts() {
 					return t.status(tr) // told twice; nothing new
 				}
-				text := "A second answer came for claim " + c.ID + ": " + a.Result + " " + Dollars(a.Paid) + ". Nothing was changed. Check it with the payer."
+				tr.State.Second = &a
+				text := c.changed(&a)
 				if err := t.audit(trip, "payments", "unexpected_answer", a); err != nil {
 					return nil, err
 				}
-				if task != nil {
-					err = t.exec("UPDATE tasks SET detail = detail || ' ' || $2 WHERE task_id=$1", task.ID, text)
+				if task != nil { // first things first: this one comes up after it
+					if err = t.save(tr); err == nil {
+						err = t.exec("UPDATE tasks SET detail = detail || ' ' || $2 WHERE task_id=$1", task.ID, text)
+					}
 				} else {
 					err = t.move(tr, stuck("unexpected_answer", "%s", text), "payments")
 				}

@@ -241,6 +241,7 @@ type State struct {
 	RefileEventID string          `json:"refile_event_id,omitempty"` // patient billing asked for this claim
 	CheckChart    bool            `json:"check_chart,omitempty"`     // the chart changed while the claim was out
 	KnownPayers   int             `json:"known_payers,omitempty"`
+	Second        *ClaimAnswer    `json:"second,omitempty"`       // an answer nobody waited for, until a person says what to do
 	Forwarded     string          `json:"forwarded,omitempty"`    // the claim its payer passed on to ForwardedTo
 	ForwardedTo   string          `json:"forwarded_to,omitempty"` // the next payer, by key
 }
@@ -349,7 +350,7 @@ type Claim struct {
 func (t *Tx) claims(trip string) ([]Claim, error) {
 	rows, err := t.Query(t.ctx, `SELECT claim_id, trip_id, payer_key, payer, frequency, replaces, lines, charge_cents, status, payer_ref,
 		created_on, sent_on, answered_on, paid_cents, adjustment_cents, deductible_cents, coinsurance_cents, copay_cents, denial_reason, denial_text,
-		forwarded, forwarded_from FROM claims WHERE agency_id=$1 AND trip_id=$2 ORDER BY created_on, claim_id`, t.Agency.ID, trip)
+		forwarded, forwarded_from FROM claims WHERE agency_id=$1 AND trip_id=$2 ORDER BY created_on, made`, t.Agency.ID, trip)
 	if err != nil {
 		return nil, err
 	}
