@@ -111,12 +111,15 @@ HHS has proposed a stricter Security Rule: encryption and two-step sign-in witho
 5. Fill in [ops.env.example](../server/ops.env.example) and install [loadedmile.service](../server/loadedmile.service), so the server starts the watchdog again if it ever stops.
 6. Run `update origin/main`, with made-up data.
 7. Run `run access first-owner USER_ID EMAIL "NAME"` and open the link it prints. Everybody else is added by that person. On a server no part lets anyone in who did not come through this sign-in.
-8. Run that way for two weeks. Do the drills. Restore on a second server.
-9. Only then talk about real data.
+8. For real addresses, set `LM_SITE` to your domain and point `*.your-domain` at the server. Install [Caddy](https://caddyserver.com), save what `front` prints as `/etc/caddy/Caddyfile`, and start it. It gets the HTTPS certificates and renews them. Only Caddy is open to the outside. With a load balancer in front of the server, that one holds the certificate instead.
+9. Run that way for two weeks. Do the drills. Restore on a second server.
+10. Only then talk about real data.
 
 ## What has not been tried
 
-Everything here was tested on ordinary computers and on GitHub's test machines. A managed cloud database has not been tried, only a local PostgreSQL with the same kind of limited administrator. Sending an alert to a real phone or mailbox has not been tried either. Steps 6 to 8 above are where both get proven, before any real data.
+Tried on one computer: every part behind Caddy, with HTTPS names under a made-up domain. Two made-up people signed in and opened all 35 of their pages. Certificates from a public authority were not part of that.
+
+Everything here was tested on ordinary computers and on GitHub's test machines. A managed cloud database has not been tried, only a local PostgreSQL with the same kind of limited administrator. Sending an alert to a real phone or mailbox has not been tried either. Steps 6 to 9 above are where both get proven, before any real data.
 
 ## Sources
 

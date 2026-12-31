@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -40,6 +41,7 @@ type Config struct {
 	Testing bool   // shown on the page
 	Local   bool   // started with the up command, for trying things out
 	SignIn  bool   // the parts let in only people who came through the access part
+	Domain  string // the parts' pages are at names under it, such as work.example.com, behind a web server with HTTPS
 	Alive   string // address that is asked for every minute, so an outside service notices when this program dies
 
 	Poll        time.Duration // between health checks
@@ -118,6 +120,12 @@ func (c *Config) FromEnv() error {
 			c.Memory = n << 20
 		}
 	}
+	if v := os.Getenv("LM_SITE"); v != "" {
+		if !domain.MatchString(v) {
+			errs = append(errs, errors.New("LM_SITE should be a name such as example.com, without https"))
+		}
+		c.Domain = v
+	}
 	switch v := os.Getenv("LM_SIGNIN"); v {
 	case "":
 	case "on", "off":
@@ -152,6 +160,8 @@ func (c *Config) FromEnv() error {
 	}
 	return errors.Join(errs...)
 }
+
+var domain = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$|^localhost$`)
 
 func inside(path, dir string) bool {
 	a, err1 := filepath.Abs(path)

@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,6 +27,7 @@ import (
 
 // Runner is one running copy of the whole system.
 type Runner struct {
+	doors []Site // pages with a name of their own
 	Config
 	desk   *alert.Desk
 	srv    *pg.Server
@@ -286,6 +289,7 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			urls[q.Name] = fmt.Sprintf("http://127.0.0.1:%d", port)
 		}
 	}
+	names, sites := r.sites(found, ports)
 	var out []*unit
 	dbs := map[string]string{}
 	secret := func(name string) (string, error) {
@@ -332,6 +336,7 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			}
 			pairs = append(pairs, "{data:"+x.Name+"}", folder(x.Name))
 		}
+		pairs = append(append(pairs, names...), "{ops}", "http://"+r.Page)
 		return q.With(strings.NewReplacer(pairs...)), nil
 	}
 	gate := slices.ContainsFunc(found, func(p parts.Part) bool { return p.Name == Gate && len(p.Processes) > 0 })
@@ -404,6 +409,14 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			if r.Local && !trial {
 				u.Args = append(u.Args, q.Local...)
 			}
+			if r.Domain != "" && !trial {
+				u.Args = append(u.Args, q.Site...)
+				for _, x := range r.after(p, sites) {
+					for _, a := range q.Each {
+						u.Args = append(u.Args, strings.NewReplacer("{name}", x.Name, "{at}", x.URL).Replace(a))
+					}
+				}
+			}
 			if r.SignIn && gate && !trial {
 				u.Args = append(u.Args, q.SignIn...)
 			}
@@ -438,9 +451,42 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 	if !trial {
 		r.mu.Lock()
 		maps.Copy(r.st.Ports, ports)
+		r.doors = sites
 		r.mu.Unlock()
 	}
 	return out, nil
+}
+
+// Site is a page people open by name, and where it really is on this computer.
+type Site struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+	To   string `json:"to"`
+}
+
+// sites works out the address of every page that has a name. Without a domain
+// they are ports on this computer. pairs fill in the {site:name} placeholders.
+func (r *Runner) sites(found []parts.Part, ports map[string]int) (pairs []string, out []Site) {
+	for _, p := range found {
+		if len(p.Processes) == 0 {
+			continue
+		}
+		first := ports[p.Processes[0].Name]
+		for _, name := range slices.Sorted(maps.Keys(p.Sites)) {
+			to := net.JoinHostPort("127.0.0.1", strconv.Itoa(first+p.Sites[name]))
+			at := "http://" + to
+			if r.Domain != "" {
+				at = "https://" + name + "." + r.Domain
+			}
+			pairs, out = append(pairs, "{site:"+name+"}", at), append(out, Site{name, at, to})
+		}
+	}
+	return pairs, out
+}
+
+// after lists a part's pages without its first one.
+func (r *Runner) after(p parts.Part, all []Site) []Site {
+	return slices.DeleteFunc(slices.Clone(all), func(s Site) bool { n, mine := p.Sites[s.Name]; return !mine || n == 0 })
 }
 
 // Gate is the part everybody signs in at.

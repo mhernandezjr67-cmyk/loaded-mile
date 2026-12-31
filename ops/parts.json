@@ -1,11 +1,16 @@
 {
   "access": {
-    "processes": [{"package": ".", "ports": 11, "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}", "-site", "gateway={url:access+8}", "-site", "clients={url:access+9}"], "localArgs": ["-sample"], "health": "/healthz"}]
+    "sites": {"signin": 0, "workspace": 1, "dispatch": 2, "mailroom": 3, "core": 4, "patients": 5, "app": 6, "ops": 7, "gateway": 8, "clients": 9, "claims": 10, "audits": 11, "collections": 12, "packets": 13, "reports": 14, "rounds": 15, "intake": 16, "facilities": 17, "quality": 18, "state": 19, "privacy": 20, "migrate": 21, "members": 22, "enroll": 23, "series": 24, "drugs": 25, "fleet": 26},
+    "processes": [{
+      "package": ".", "env": {"OPS_URL": "{ops}"},
+      "siteArgs": ["-behind", "127.0.0.1", "-site", "hub={site:signin}"], "siteEach": ["-site", "{name}={at}"]
+    }]
   },
   "app": {
     "processes": [{"package": ".", "ports": 5, "setup": ["migrate", "-data", "{data}"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
   },
   "charting": {
+    "sites": {"chart": 0},
     "build": [
       {"run": ["go", "build", "-trimpath", "-o", "web/chart.wasm", "./wasm"], "env": {"GOOS": "js", "GOARCH": "wasm"}},
       {"copy": ["{goroot}/lib/wasm/wasm_exec.js", "web/wasm_exec.js"]}
@@ -19,7 +24,8 @@
     ]
   },
   "crew": {
-    "processes": [{"package": ".", "args": ["-addr", "{addr}", "-dispatch", "{url:dispatch}", "-charting", "{url:charting}"], "localArgs": ["-sample"], "signInArgs": ["-access", "{url:access}"], "health": "/api/v1/hello"}],
+    "processes": [{"package": ".", "args": ["-addr", "{addr}", "-dispatch", "{url:dispatch}", "-charting", "{site:chart}"], "localArgs": ["-sample"], "signInArgs": ["-access", "{url:access}"], "health": "/api/v1/hello"}],
+    "sites": {"crew": 0},
     "serviceKey": "LM_ACCESS_KEY", "usesKeysOf": ["dispatch"]
   },
   "dispatch": {
@@ -31,7 +37,8 @@
     "processes": [{"package": ".", "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
   },
   "intake": {
-    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}"], "localSetup": ["demo"], "health": "/healthz"}]
+    "sites": {"nemsis": 0},
+    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}"], "localSetup": ["demo"], "siteArgs": ["-behind-https"], "health": "/healthz"}]
   },
   "mailroom": {
     "needs": ["tesseract", "pdftoppm"],
@@ -43,7 +50,8 @@
     "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}", "-in", "{data}/in", "-work", "{data}/work"], "health": "/healthz"}]
   },
   "patients": {
-    "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "env": {"SITE_URL": "{url:patients}"}, "health": "/v1/health"}]
+    "sites": {"pay": 0},
+    "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "env": {"SITE_URL": "{site:pay}"}, "health": "/v1/health"}]
   },
   "reports": {
     "programKey": "LM_REPORTS_KEY",

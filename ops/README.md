@@ -47,7 +47,7 @@ Any top-level folder with a Go program in it, apart from `ops`, `dist`, `docs`, 
 - Any other program is a command. It is built and tested, and run when needed.
 - Commands named `serve` and `migrate`, and an `-addr` setting, are noticed and used.
 
-When a guess is wrong, correct it in [parts.json](parts.json). Nothing in the part's own folder has to change. A part can also carry the same settings itself, in a file `ops.json` in its folder, without its name around them. That file goes first, and it changes together with the part.
+When a guess is wrong, correct it in [parts.json](parts.json). Nothing in the part's own folder has to change. A part can also carry the same settings itself, in a file `ops.json` in its folder, without its name around them. That file goes first, and it changes together with the part. What it leaves out stays as [parts.json](parts.json) has it.
 
 ```json
 {
@@ -68,6 +68,8 @@ Also possible for a program: `"localArgs"` (more arguments when started with `up
 Also possible: `"ports": 5` for a program that uses five ports in a row, `"skip": true`, `"command": true`, `"database": "a_shared_name"`, `"worker": true`, `"noTrial": true`, and `"build"` steps that run in the copy. Placeholders are `{port}`, `{addr}`, `{db}`, `{data}` and `{url:part}`, or `{url:part+1}` for the next port of a part that has several. `{data:part}` is another part's folder, and `{read:part}` a database login that can read everything another part has and change nothing. A part that names another one starts after it.
 
 Behind one sign-in, programs need keys: `"programKey": "LM_DISPATCH_KEY"` names the setting that tells a part its own key, `"usesKeysOf": ["dispatch"]` hands it another part's, `"serviceKey": "LM_ACCESS_KEY"` has the `access` part make one for it, and `"signInArgs"` are more arguments for a program when the sign-in is on.
+
+Pages people open by name: `"sites": {"pay": 0}` gives the part's first port the name `pay`, and `{site:pay}` stands for its address, `https://pay.example.com` or a port on this computer when there is no domain. `"siteArgs"` are more arguments for a program when there is a domain, and `"siteEach"` is added once for every page after the first, with `{name}` and `{at}`.
 
 ### What a part is given
 
@@ -123,6 +125,7 @@ By default alerts are only written down. To send them, set `LM_ALERTS=send` with
 | `LM_BACKUP_COPY_DIR` | Empty. A folder on another machine or drive for second copies |
 | `LM_ALIVE_URL` | Empty. An address from an outside monitoring service, asked for every minute. When it stops, the service calls you. Only used with `LM_ALERTS=send` |
 | `LM_DISK_LIMIT_GB` | `10` |
+| `LM_SITE` | Empty. Your domain, such as `example.com`. Each part's pages are then at a name under it with HTTPS, such as `workspace.example.com`, behind a web server. `front` prints that server's settings |
 | `LM_SIGNIN` | `on` with `serve`, `off` with `up`. One sign-in for every part |
 | `LM_PART_MEMORY_MB` | Half of the computer's memory. `0` means no limit |
 | `LM_UPDATE_TRIAL`, `LM_UPDATE_WATCH` | `5s`, `20s`. Use longer times on a server |

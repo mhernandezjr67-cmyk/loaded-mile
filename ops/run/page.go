@@ -37,6 +37,7 @@ type Status struct {
 	Database string         `json:"database"`
 	DBStarts int            `json:"databaseRestarts"`
 	Parts    []PartStatus   `json:"parts"`
+	Sites    []Site         `json:"sites,omitempty"`
 	Missing  []Missing      `json:"notRunning"`
 	Commands []string       `json:"commands,omitempty"` // parts that are run when needed
 	Room     disk.Room      `json:"disk"`
@@ -74,6 +75,7 @@ func (r *Runner) Status() Status {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s.Version, s.Previous, s.Doing, s.DBStarts, s.Room, s.Backup, s.Second, s.Updates, s.Hidden = r.st.Current, r.st.Previous, r.doing, r.rests, r.room, r.st.Backup, r.st.Second, slices.Clone(r.st.Updates), r.hidden
+	s.Sites = slices.Clone(r.doors)
 	s.Database = "working"
 	if r.dbWhy != "" {
 		s.Database = r.dbWhy

@@ -38,6 +38,8 @@ Every day
   run <part> ... run a part's own command with its settings, such as
                  run access first-owner USER_ID EMAIL "NAME"
 
+  front          print the settings for Caddy, the web server with HTTPS in front
+
 Data
   backup         make an encrypted backup now
   backups        list the backups
@@ -128,6 +130,8 @@ func cli(args []string) error {
 			return err
 		}
 		return prove.Run(ctx, repo, *only, *report)
+	case "front":
+		return front(ctx, repo)
 	case "run":
 		if len(args) < 2 {
 			return errors.New("say which part and which command, for example: run access letters")
@@ -294,6 +298,43 @@ func running(c run.Config) (k run.Control, err error) {
 		}
 	}
 	return k, json.Unmarshal(b, &k)
+}
+
+// front prints a Caddyfile: one name with HTTPS for each page people open. Caddy gets and renews the certificates by itself.
+func front(ctx context.Context, repo string) error {
+	c := run.Default(repo)
+	if err := c.FromEnv(); err != nil {
+		return err
+	}
+	k, err := running(c)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+k.Addr+"/status.json", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return errors.New("it has stopped answering")
+	}
+	defer resp.Body.Close()
+	var s run.Status
+	if err := json.NewDecoder(resp.Body).Decode(&s); err != nil {
+		return err
+	}
+	fmt.Println("# Made by ops front. Run it again after a part was added, because it can move to another port.")
+	n := 0
+	for _, x := range s.Sites {
+		if name, ok := strings.CutPrefix(x.URL, "https://"); ok {
+			fmt.Printf("\n%s {\n\theader Strict-Transport-Security \"max-age=31536000\"\n\treverse_proxy %s\n}\n", name, x.To)
+			n++
+		}
+	}
+	if n == 0 {
+		return errors.New("set LM_SITE to your domain first, such as LM_SITE=example.com, and start it again")
+	}
+	return nil
 }
 
 // runCommand runs a part's own command inside the running copy, which knows its database and keys.

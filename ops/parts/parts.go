@@ -37,6 +37,8 @@ type Process struct {
 	Ports   int               `json:"ports,omitempty"`      // how many ports in a row it uses, when more than one
 	Local   []string          `json:"localArgs,omitempty"`  // more arguments when started for testing with the up command
 	Sample  []string          `json:"localSetup,omitempty"` // run once, after Setup, when started with the up command: puts made-up data in an empty database
+	Site    []string          `json:"siteArgs,omitempty"`   // more arguments once it has a real address, LM_SITE
+	Each    []string          `json:"siteEach,omitempty"`   // the same for every page after the first: {name} is its name and {at} its address
 	SignIn  []string          `json:"signInArgs,omitempty"` // more arguments once the parts stand behind one sign-in
 	Worker  bool              `json:"worker,omitempty"`     // no web page, so only the process is watched
 	NoTrial bool              `json:"noTrial,omitempty"`    // left out when an update is tried on a copy of the data
@@ -44,7 +46,7 @@ type Process struct {
 
 // Mentions says whether any setting of the process holds the words.
 func (p Process) Mentions(words string) bool {
-	for _, l := range [][]string{p.Args, p.Setup, p.Local, p.Sample, p.SignIn, slices.Collect(maps.Values(p.Env))} {
+	for _, l := range [][]string{p.Args, p.Setup, p.Local, p.Sample, p.SignIn, p.Site, slices.Collect(maps.Values(p.Env))} {
 		if slices.ContainsFunc(l, func(s string) bool { return strings.Contains(s, words) }) {
 			return true
 		}
@@ -61,7 +63,7 @@ func (p Process) With(r *strings.Replacer) Process {
 		}
 		return out
 	}
-	p.Args, p.Setup, p.Local, p.Sample, p.SignIn = change(p.Args), change(p.Setup), change(p.Local), change(p.Sample), change(p.SignIn)
+	p.Args, p.Setup, p.Local, p.Sample, p.SignIn, p.Site = change(p.Args), change(p.Setup), change(p.Local), change(p.Sample), change(p.SignIn), change(p.Site)
 	env := map[string]string{}
 	for k, v := range p.Env {
 		env[k] = r.Replace(v)
@@ -79,10 +81,11 @@ type Part struct {
 	Files     Files     `json:"files,omitempty"`
 	Config    Files     `json:"config,omitempty"`
 	Keys
-	Tools   []string `json:"tools,omitempty"` // programs found but not kept running, such as a data generator
-	Build   []Step   `json:"build,omitempty"`
-	Command bool     `json:"command,omitempty"` // it is run when needed, so there is nothing to keep running
-	Problem string   `json:"problem,omitempty"` // why nothing in it can be started
+	Sites   map[string]int `json:"sites,omitempty"`
+	Tools   []string       `json:"tools,omitempty"` // programs found but not kept running, such as a data generator
+	Build   []Step         `json:"build,omitempty"`
+	Command bool           `json:"command,omitempty"` // it is run when needed, so there is nothing to keep running
+	Problem string         `json:"problem,omitempty"` // why nothing in it can be started
 }
 
 // Keys are how programs know each other once the parts stand behind one sign-in,
@@ -109,9 +112,10 @@ type Setting struct {
 	Files   Files    `json:"files,omitempty"`  // put in the part's data folder when they are missing
 	Config  Files    `json:"config,omitempty"` // settings files, written again at every start with the placeholders filled in
 	Keys
-	Build     []Step    `json:"build,omitempty"`
-	Database  string    `json:"database,omitempty"`
-	Processes []Process `json:"processes,omitempty"`
+	Sites     map[string]int `json:"sites,omitempty"` // names people use for its pages, such as "pay": 0, with how many ports after the first each one is
+	Build     []Step         `json:"build,omitempty"`
+	Database  string         `json:"database,omitempty"`
+	Processes []Process      `json:"processes,omitempty"`
 }
 
 // Files are what a part expects to find at its first start, by name.
@@ -198,6 +202,58 @@ func ownSetting(file string) (s Setting, ok bool, err error) {
 	return s, true, nil
 }
 
+// over puts a part's own settings over ours. What it leaves out stays as parts.json has it.
+func (s Setting) over(ours Setting) Setting {
+	if s.Needs == nil {
+		s.Needs = ours.Needs
+	}
+	if s.Files == nil {
+		s.Files = ours.Files
+	}
+	if s.Config == nil {
+		s.Config = ours.Config
+	}
+	if s.Sites == nil {
+		s.Sites = ours.Sites
+	}
+	if s.Build == nil {
+		s.Build = ours.Build
+	}
+	if s.Own == "" && s.Uses == nil && s.Service == "" {
+		s.Keys = ours.Keys
+	}
+	if s.Database == "" {
+		s.Database = ours.Database
+	}
+	if s.Processes == nil {
+		s.Processes = ours.Processes
+	}
+	for i := range s.Processes {
+		p := &s.Processes[i]
+		j := slices.IndexFunc(ours.Processes, func(o Process) bool { return o.Package == p.Package && o.Name == p.Name })
+		if j < 0 {
+			continue
+		}
+		o := ours.Processes[j]
+		for _, f := range []struct{ to, from *[]string }{{&p.Args, &o.Args}, {&p.Setup, &o.Setup}, {&p.Local, &o.Local}, {&p.Sample, &o.Sample}, {&p.SignIn, &o.SignIn}, {&p.Site, &o.Site}, {&p.Each, &o.Each}} {
+			if *f.to == nil {
+				*f.to = *f.from
+			}
+		}
+		if p.Health == "" {
+			p.Health = o.Health
+		}
+		p.Ports = max(p.Ports, o.Ports)
+		env := maps.Clone(o.Env)
+		if env == nil {
+			env = map[string]string{}
+		}
+		maps.Copy(env, p.Env)
+		p.Env = env
+	}
+	return s
+}
+
 // Detect lists every part under root.
 func Detect(root string, set map[string]Setting) ([]Part, error) {
 	dirs, err := os.ReadDir(root)
@@ -217,7 +273,7 @@ func Detect(root string, set map[string]Setting) ([]Part, error) {
 			continue
 		}
 		if ok {
-			if s = own; s.Skip {
+			if s = own.over(s); s.Skip {
 				continue
 			}
 		}
@@ -233,7 +289,7 @@ func Detect(root string, set map[string]Setting) ([]Part, error) {
 }
 
 func detectOne(root, name string, s Setting) (Part, bool, error) {
-	p := Part{Name: name, Database: DBName(name), Build: s.Build, Needs: s.Needs, Files: s.Files, Config: s.Config, Keys: s.Keys}
+	p := Part{Name: name, Database: DBName(name), Build: s.Build, Needs: s.Needs, Files: s.Files, Config: s.Config, Keys: s.Keys, Sites: s.Sites}
 	if s.Database != "" {
 		p.Database = s.Database
 	}
