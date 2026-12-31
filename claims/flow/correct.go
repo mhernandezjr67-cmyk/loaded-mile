@@ -261,7 +261,7 @@ func (r *Runner) ReleaseFile(b *engine.Batch, name string) (*FileResult, error) 
 		}
 		if why != "" {
 			rec.stop(why, "office-ally")
-			res.Kept = append(res.Kept, Waiting{rec.AgencyID, rec.TripID, rec.TripIDs, id, rec.Reason, rec.Sources})
+			res.Kept = append(res.Kept, r.waiting(rec, rec.Reason, rec.Sources))
 			r.Store.note(r.now(), id, "stopped for a person: "+why)
 			continue
 		}

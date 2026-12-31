@@ -67,7 +67,7 @@ func printForms(r *flow.Runner, b *engine.Batch, o *paper.Office, claims, dir st
 			continue
 		}
 		p := PrintedForm{ClaimID: c.ClaimID, TripID: c.TripID, Sheets: len(f.Pages), Form: filepath.Join(dir, c.ClaimID+".json"), ByHand: f.ByHand}
-		body := []byte{}
+		var body []byte
 		if len(f.Boxes) > 0 {
 			p.Sheets, p.Boxes, body = 1, filepath.Join(dir, c.ClaimID+".txt"), []byte(f.Sheet())
 		} else {

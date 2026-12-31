@@ -575,7 +575,7 @@ A send result, plus:
 | `replies` | list | New replies, as above |
 | `problems` | list of text | Files that could not be read or matched |
 | `resent` | list | Corrected files sent |
-| `summary` | object | `counts` by status, then `needs_person` and `no_answer_yet`. Each entry has `agency_id`, `trip_id`, `claim_id`, `reason` and `sources`. A claim is listed as silent after 24 hours |
+| `summary` | object | `counts` by status, then `needs_person` and `no_answer_yet`. Each entry has `agency_id`, `trip_id`, `claim_id`, `reason`, `sources`, `file_by` and `charge_cents`. Those with no more than 14 days left to file (`hurry`) come first, then the largest charges. A claim is listed as silent after 24 hours |
 
 ### State file
 

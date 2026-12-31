@@ -649,6 +649,10 @@ type Waiting struct {
 	ClaimID  string          `json:"claim_id"`
 	Reason   string          `json:"reason"`
 	Sources  []engine.Source `json:"sources"`
+
+	FileBy      engine.Date `json:"file_by,omitempty"`
+	Hurry       bool        `json:"hurry,omitempty"` // no more than 14 days are left, and the day has not passed
+	ChargeCents int64       `json:"charge_cents"`
 }
 
 // Summary counts the claims and lists the ones that need a person.
@@ -663,14 +667,41 @@ func (r *Runner) Summary() *Summary {
 		c := r.Store.Claims[id]
 		s.Counts[c.Status]++
 		if c.Status == NeedsPerson {
-			s.NeedsPerson = append(s.NeedsPerson, Waiting{c.AgencyID, c.TripID, c.TripIDs, id, c.Reason, c.Sources})
+			s.NeedsPerson = append(s.NeedsPerson, r.waiting(c, c.Reason, c.Sources))
 		}
 		if c.Status == Sent || c.Status == Received || c.Status == ClearingTook {
 			if at, err := time.Parse(time.RFC3339, c.last().SentAt); err == nil && r.now().Sub(at) > OverdueAfter {
 				why := map[string]string{Sent: "No reply at all since it was sent.", Received: "The format passed, but the clearinghouse has not said whether it took the claim.", ClearingTook: "The clearinghouse passed it on. The payer has not answered, and some payers never do."}[c.Status]
-				s.NoAnswerYet = append(s.NoAnswerYet, Waiting{c.AgencyID, c.TripID, c.TripIDs, id, why, engine.Src("office-ally")})
+				s.NoAnswerYet = append(s.NoAnswerYet, r.waiting(c, why, engine.Src("office-ally")))
 			}
 		}
 	}
+	// The least time first, and then the most money.
+	for _, l := range [][]Waiting{s.NeedsPerson, s.NoAnswerYet} {
+		sort.SliceStable(l, func(i, j int) bool {
+			a, b := l[i], l[j]
+			if a.Hurry != b.Hurry {
+				return a.Hurry
+			}
+			if a.Hurry && a.FileBy != b.FileBy {
+				return a.FileBy.Before(b.FileBy)
+			}
+			return a.ChargeCents > b.ChargeCents
+		})
+	}
 	return s
+}
+
+// lastDays is how close to the filing deadline a waiting claim goes to the top, while
+// one that got lost can still go again.
+const lastDays = 14
+
+func (r *Runner) hurry(c *Record) bool {
+	last, today := c.last().Claim.FilingDeadline, engine.Date(r.now().Format("2006-01-02"))
+	return last != "" && !last.Before(today) && engine.Days(today, last) <= lastDays
+}
+
+func (r *Runner) waiting(c *Record, why string, src []engine.Source) Waiting {
+	claim := c.last().Claim
+	return Waiting{c.AgencyID, c.TripID, c.TripIDs, c.ClaimID, why, src, claim.FilingDeadline, r.hurry(c), claim.TotalCents}
 }

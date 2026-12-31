@@ -580,3 +580,30 @@ func TestWhatMayComeWithACorrection(t *testing.T) {
 		}
 	}
 }
+
+// The claim with the least time comes first, then the one with the most money.
+func TestWhatComesFirst(t *testing.T) {
+	w := start(t)
+	w.send(sample.Batch())
+	ids := []string{}
+	for id, rec := range w.Store.Claims {
+		ids = append(ids, id)
+		rec.last().Claim.FilingDeadline = "2027-12-21"
+	}
+	if len(ids) < 4 {
+		t.Fatal(len(ids))
+	}
+	w.Store.Claims[ids[0]].last().Claim.FilingDeadline = "2027-01-13"
+	w.Store.Claims[ids[1]].last().Claim.FilingDeadline = "2027-01-04"
+	w.Store.Claims[ids[2]].last().Claim.FilingDeadline = "2026-12-20" // nothing left to hurry for
+	w.clock = w.clock.Add(30 * time.Hour)
+	l := w.Summary().NoAnswerYet
+	if len(l) != len(ids) || l[0].ClaimID != ids[1] || l[1].ClaimID != ids[0] || !l[0].Hurry || !l[1].Hurry || l[2].Hurry || l[0].FileBy != "2027-01-04" {
+		t.Errorf("%+v", l)
+	}
+	for i := 3; i < len(l); i++ {
+		if l[i].ChargeCents > l[i-1].ChargeCents {
+			t.Errorf("%d before %d", l[i-1].ChargeCents, l[i].ChargeCents)
+		}
+	}
+}
