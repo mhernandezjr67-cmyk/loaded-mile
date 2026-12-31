@@ -13,10 +13,13 @@ import (
 	"loadedmile/state/nemsis"
 )
 
+const run = "512555-0147" // a run number that looks like a phone number
+
 func one(t *testing.T, story string) *nemsis.Node {
 	t.Helper()
 	d := nemsis.D().Care.Kid("Header").Kid("PatientCareReport")
 	n, _ := nemsis.Compose(d, map[string]any{
+		"eRecord": map[string]any{"eRecord.01": run},
 		"ePatient": map[string]any{"ePatient.PatientNameGroup": map[string]any{"ePatient.02": "O'Neil-Sáenz", "ePatient.03": "Mark"}, "ePatient.05": "12 Sample St", "ePatient.12": "000000000", "ePatient.17": "1950-03-07",
 			"ePatient.18": []any{"512-555-0147"}, "ePatient.19": []any{"mark@example.org"}, "ePatient.AgeGroup": map[string]any{"ePatient.15": "76", "ePatient.16": "2516009"}, "ePatient.07": "48439"},
 		"eSituation": map[string]any{"eSituation.PatientComplaintGroup": []any{map[string]any{"eSituation.03": "2803001", "eSituation.04": "Mark says his chest hurts"}}},
@@ -42,6 +45,10 @@ func TestTheWordsLoseTheName(t *testing.T) {
 		if got := n.Value("eSituation", "eSituation.PatientComplaintGroup", "eSituation.04"); got != "[patient] says his chest hurts" {
 			t.Errorf("complaint: %q", got)
 		}
+		if n.Value("eRecord", "eRecord.01") != run {
+			t.Errorf("the run number became %q", n.Value("eRecord", "eRecord.01"))
+		}
+		n.One("eRecord").Kids = nil
 		var b bytes.Buffer
 		if err := nemsis.Write(&b, n, false); err != nil {
 			t.Fatal(err)

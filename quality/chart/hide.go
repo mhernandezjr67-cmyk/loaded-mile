@@ -25,7 +25,7 @@ var gone = []string{
 
 var (
 	social = regexp.MustCompile(`\b\d{3}[- ]\d{2}[- ]\d{4}\b`)
-	phone  = regexp.MustCompile(`(?:\+?1[-. ]?)?\(?\b\d{3}\)?[-. ]?\d{3}[-. ]\d{4}\b`)
+	phone  = regexp.MustCompile(`(?:\+?1[-. ]?)?(?:\(\d{3}\) ?|\b\d{3}[-. ])\d{3}[-. ]\d{4}\b|\b[2-9]\d{2}[2-9]\d{6}\b`)
 	twice  = regexp.MustCompile(`\[patient\](?:[, ]+\[patient\])+`)
 	mail   = regexp.MustCompile(`[\w.+-]+@[\w-]+\.[\w.-]+`)
 )
@@ -108,8 +108,13 @@ func inWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 // free says whether a field holds words that a person typed.
 func free(name string) bool {
 	switch name {
-	case "eNarrative.01", "eSituation.04", "eSituation.16", "eSituation.17", "eDispatch.03", "eHistory.19", "eDisposition.26", "eScene.02", "eResponse.04", "eProtocols.01", "eDisposition.01":
+	case "eNarrative.01", "eSituation.04", "eSituation.16", "eSituation.17", "eDispatch.03", "eHistory.19", "eDisposition.26", "eScene.02", "eProtocols.01", "eDisposition.01":
 		return true
+	}
+	for _, id := range []string{"eRecord.", "eResponse.0", "eResponse.1", "eCrew.", "eScene.03", "eDispatch.06", "eMedications.09", "eMedications.12", "eProcedures.09", "eProcedures.12", "eDisposition.02", "eOther."} {
+		if strings.HasPrefix(name, id) { // numbers and IDs of the run, the unit and the crew
+			return false
+		}
 	}
 	d := nemsis.D()
 	def := d.Care.Find(name)

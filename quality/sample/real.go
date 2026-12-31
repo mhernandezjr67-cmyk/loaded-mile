@@ -93,8 +93,8 @@ func (s *teller) do(code string, attempts float64, worked bool) {
 }
 
 const (
-	iv, im, nasal, inhaled, byMouth, bone = "9927023", "9927017", "9927031", "9927009", "9927035", "9927021"
-	mg, mcg, lpm, ml, grams               = "3706021", "3706015", "3706013", "3706019", "3706001"
+	iv, im, nasal, mask, mist, byMouth, bone = "9927023", "9927015", "9927017", "9927031", "9927071", "9927035", "9927021"
+	mg, mcg, lpm, grams                      = "3706021", "3706015", "3706035", "3706001"
 )
 
 // Likely makes one likely chart of a call at a time. month is how many months the
@@ -257,7 +257,7 @@ func chest(s *teller) {
 		}
 		s.give("4337", iv, 50, mcg)
 	} else if s.p(0.5) {
-		s.give("4917", "9927049", 0.4, mg)
+		s.give("4917", "9927047", 0.4, mg)
 		s.tell("Nitroglycerin given, with some relief.")
 	}
 	s.wait(4, 9)
@@ -278,12 +278,12 @@ func breath(s *teller) {
 	f.Lungs = []string{map[bool]string{true: "3523029", false: "3523017"}[strings.HasPrefix(code, "J")]}
 	s.wait(1, 3)
 	if low && s.careful(0.95) || !low && s.p(0.4) {
-		s.give("7806", inhaled, 4, lpm)
+		s.give("7806", "9927025", 4, lpm)
 		s.tell("Oxygen given.")
 	}
 	if strings.HasPrefix(code, "J45") || strings.HasPrefix(code, "J98") || code == "J44.1" {
 		if s.careful(0.93) {
-			s.give("435", inhaled, 2.5, mg)
+			s.give("435", mist, 2.5, mg)
 			s.tell("Albuterol by nebulizer.")
 		}
 	}
@@ -457,7 +457,7 @@ func crash(s *teller) {
 	}
 	if bad {
 		s.line()
-		s.give("7806", inhaled, 10, lpm)
+		s.give("7806", mask, 10, lpm)
 		s.give("4337", iv, 50, mcg)
 		if s.p(0.94) {
 			f.Destination, f.Designation = "Sample Trauma Center", []string{pick(s.r, "9908021", "9908023")}
@@ -506,7 +506,7 @@ func overdose(s *teller) {
 	f.Complaint, f.Impressions = "Not waking up", []string{"F11"}
 	s.tell("Found %s hard to wake, breathing slowly.", s.patient())
 	s.vital(normal{112, 92, 6, 86, 6})
-	s.give("7806", inhaled, 10, lpm)
+	s.give("7806", mask, 10, lpm)
 	s.wait(1, 3)
 	s.give("7242", nasal, 4, mg)
 	s.tell("Naloxone given. Breathing better.")
@@ -582,7 +582,7 @@ func childAsthma(s *teller) {
 	v.Effort = "3315003"
 	f.Lungs = []string{"3523029"}
 	if s.careful(0.95) {
-		s.give("435", inhaled, 2.5, mg)
+		s.give("435", mist, 2.5, mg)
 		s.tell("Albuterol by nebulizer.")
 	}
 	s.kilos(0.85)

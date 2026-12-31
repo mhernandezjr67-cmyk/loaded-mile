@@ -15,7 +15,7 @@ async function api(method, path, body) {
     throw Object.assign(new Error("This program does not answer. Check that it is running."), { code: "away" });
   }
   let out = {};
-  try { out = await res.json(); } catch { /* said below */ }
+  try { out = await res.json(); } catch { if (res.ok) throw Object.assign(new Error("The answer was cut off. Try again."), { code: "away" }); }
   if (!res.ok) throw Object.assign(new Error(out.error || `The program answered with error ${res.status}.`), out, { status: res.status });
   return out;
 }
