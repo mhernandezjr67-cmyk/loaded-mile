@@ -27,18 +27,16 @@ func (x *run) billsPast() bool {
 	if x.past <= 0 {
 		return false
 	}
-	if x.at > 0 {
-		a := x.ordered[0].Adjudication
-		return a != nil && slices.ContainsFunc(a.Lines, func(l AdjudicatedLine) bool { return l.HCPCS == pastCode })
+	if a, _ := x.answer(); a != nil {
+		return slices.ContainsFunc(a.Lines, func(l AdjudicatedLine) bool { return l.HCPCS == pastCode })
 	}
 	return x.medicare() && !x.denial && x.a.PricesCents[pastCode] > 0
 }
 
 // paysExtra says whether the payer pays this code by itself.
 func (x *run) paysExtra(code string) bool {
-	if x.at > 0 { // this claim carries the lines the payer before it answered
-		a := x.ordered[0].Adjudication
-		return a != nil && slices.ContainsFunc(a.Lines, func(l AdjudicatedLine) bool { return l.HCPCS == code })
+	if a, _ := x.answer(); a != nil { // this claim carries the lines the payer before it answered
+		return slices.ContainsFunc(a.Lines, func(l AdjudicatedLine) bool { return l.HCPCS == code })
 	}
 	if c := x.contract(); c != nil && c.SeparateLines != nil {
 		return has(c.SeparateLines, code)
@@ -123,8 +121,9 @@ func (x *run) extraLines(base int64) []ClaimLine {
 	if e == nil || x.tip {
 		return lines
 	}
+	before, _ := x.answer()
 	if why := strings.TrimSpace(e.AttendantReason); why != "" && x.paysExtra("A0424") {
-		if !x.emerg && x.at == 0 && !slices.ContainsFunc(t.Authorizations, func(a Authorization) bool { return a.Number != "" && a.Number == x.auth && yes(a.ExtraAttendant) }) {
+		if !x.emerg && before == nil && !slices.ContainsFunc(t.Authorizations, func(a Authorization) bool { return a.Number != "" && a.Number == x.auth && yes(a.ExtraAttendant) }) {
 			left("A0424", "extra attendant", "On a planned trip the authorization must cover the extra attendant, and it does not say so.")
 		} else {
 			add("A0424", "extra attendant", "The record says why the crew could not do it alone: "+strings.TrimSuffix(why, ".")+".", 1)

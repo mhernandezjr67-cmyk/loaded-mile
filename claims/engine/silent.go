@@ -39,6 +39,18 @@ func (x *run) goesOnWithout(i int) bool {
 	return x.silent(p) != "" || x.deniedByPhone(p) != nil
 }
 
+// answer is the latest line-by-line answer of a payer before this one, and who gave
+// it. A payer that kept silent, or said no by phone, answered no lines, so this claim
+// owes its lines nothing.
+func (x *run) answer() (*Adjudication, string) {
+	for i := x.at - 1; i >= 0; i-- {
+		if a := x.ordered[i].Adjudication; a != nil {
+			return a, x.ordered[i].Name
+		}
+	}
+	return nil, ""
+}
+
 // answeredOn is the day the next payer's clock starts, and what happened that day.
 func (x *run) answeredOn(p *Payer) (Date, string) {
 	switch d := x.deniedByPhone(p); {

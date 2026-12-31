@@ -221,10 +221,11 @@ func (x *run) noteRoom() int {
 // Medicare is not one, unless it was billed for a refusal: its claim stopped at the
 // nearer facility too.
 func (x *run) billedInFull() string {
-	if x.at == 0 || x.before(Medicare) && !x.refusalWanted() {
+	if x.before(Medicare) && !x.refusalWanted() {
 		return ""
 	}
-	return x.ordered[0].Name
+	_, who := x.answer()
+	return who
 }
 
 // nearer says whether a person has named the facility the miles must stop at.

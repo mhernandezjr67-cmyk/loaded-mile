@@ -15,7 +15,7 @@ func (x *run) treatedInPlace() bool {
 	const rule = "level_of_service"
 	t := x.t
 	x.payerOrder()
-	if x.payer != nil && x.at == 0 && (x.texas() || x.texasPlan()) {
+	if before, _ := x.answer(); x.payer != nil && before == nil && (x.texas() || x.texasPlan()) {
 		x.level()
 	}
 	if !x.emerg {

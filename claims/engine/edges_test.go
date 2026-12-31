@@ -130,3 +130,67 @@ func TestPatientNeedsNameBirthDateAndSex(t *testing.T) {
 		}
 	}
 }
+
+// An insurer that said no by phone, or nothing at all, answered no lines. The next
+// payer gets the claim it would have got alone.
+func TestNoLinesWereAnswered(t *testing.T) {
+	alone := medicaid(emergency())
+	alone.Mileage = Mileage{Charted: q("9.3")}
+	alone.Care.Medications = []Medication{{Name: "Oxygen", Route: "inhaled", Administrations: 1, DoneBy: "Ana Ruiz"}}
+	alone.Extras = &Extras{AttendantReason: "Held the patient, who fought the crew", WaitingMinutes: 75, WaitingReason: "bridge out"}
+	onPaper := func(b *Batch) { b.OnPaper = true }
+	want := lineCodes(ready(t, check(t, alone, withPrices)))
+	if want != "A0429 A0425 A0382 A0422 A0424 A0420" {
+		t.Fatal(want)
+	}
+	after := alone
+	after.Payers = append(commercial(emergency()).Payers, alone.Payers...)
+	after.Payers[0].PhoneDenial = &PhoneDenial{On: "2026-12-10", SpokeWith: "Marla Dent", Reason: "coverage ended"}
+	if c := ready(t, check(t, after, withPrices)); lineCodes(c) != want || c.Payer.Kind != TexasMedicaid {
+		t.Errorf("after a no by phone: %s, want %s", lineCodes(c), want)
+	}
+	silent := jobPlanFirst()
+	silent.Mileage, silent.Care, silent.Extras = alone.Mileage, alone.Care, alone.Extras
+	silent.Payers[0].BilledOn = "2026-08-01"
+	if c := ready(t, check(t, silent, withPrices, onPaper)); lineCodes(c) != want || c.Payer.Kind != TexasMedicaid {
+		t.Errorf("after silence: %s, want %s", lineCodes(c), want)
+	}
+	// Two before it, and the first kept silent: the second one's lines count.
+	auto := Payer{Kind: AutoNoFault, Name: "Pretend Auto", OfficeAllyID: "TESTACC", MemberID: "P1", Active: T(), CoversThisInjury: T(), FilingCode: "AM", PhoneDenial: after.Payers[0].PhoneDenial}
+	both := after
+	both.Payers = append([]Payer{auto}, after.Payers...)
+	both.Accident = &Accident{Kind: "auto", Date: both.DateOfService, State: "TX"}
+	both.Payers[1].PhoneDenial = nil
+	both.Payers[1].Adjudication = &Adjudication{Date: "2026-12-10", Lines: []AdjudicatedLine{{"A0429", 0, []Adjustment{{"PR", "1", 115000}}}, {"A0425", 0, []Adjustment{{"PR", "1", 20460}}}}}
+	x := &run{ordered: both.Payers, at: 2}
+	if a, who := x.answer(); a != both.Payers[1].Adjudication || who != both.Payers[1].Name {
+		t.Error(who)
+	}
+
+	// Miles past the nearest hospital: the state pays them only to the nearer one.
+	far := after
+	far.NearestAppropriate, far.TransportReason, far.Mileage = F(), "near_family", Mileage{Charted: q("18.4")}
+	far.NearestFacility = &NearerPlace{Name: "Pretend General", LoadedMiles: *q("9.3"), AnsweredBy: "Pat Example", Basis: "map", AnsweredOn: "2026-12-05"}
+	if c := check(t, far, withPrices).Claim; c != nil && c.Lines[1].Units.String() != "9.3" {
+		t.Errorf("%s miles", c.Lines[1].Units)
+	} else if c == nil {
+		t.Errorf("%s", holds(check(t, far, withPrices)))
+	}
+
+	// Medicare in place of a silent accident insurer has its line for the miles past too.
+	y := crash(AutoNoFault, "2026-08-20")
+	y.NearestAppropriate, y.TransportReason, y.Mileage, y.NearestFacility = F(), "near_family", far.Mileage, far.NearestFacility
+	if c := ready(t, check(t, y, func(b *Batch) { b.Agencies[0].PricesCents["A0888"] = 1500 })); lineCodes(c) != "A0429 A0425 A0888" || c.Payer.Kind != Medicare {
+		t.Errorf("%s to %s", lineCodes(c), c.Payer.Name)
+	}
+}
+
+func TestTreatmentInPlaceAfterANoByPhone(t *testing.T) {
+	x := inPlace(medicaid(emergency()))
+	first := commercial(emergency()).Payers[0]
+	first.PhoneDenial = &PhoneDenial{On: "2026-12-10", SpokeWith: "Marla Dent", Reason: "coverage ended"}
+	x.Payers = append([]Payer{first}, x.Payers...)
+	if c := ready(t, check(t, x, withPrices)); lineCodes(c) != "A0429 A0382 A0422" || c.Payer.Kind != TexasMedicaid || c.OtherPayers[0].PhoneDenial == nil {
+		t.Errorf("%s to %s", lineCodes(c), c.Payer.Name)
+	}
+}
