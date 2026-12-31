@@ -25,15 +25,17 @@ type payers struct {
 	names    map[string]string // the name in the question to the payer's Office Ally number
 	kinds    map[string]string // Office Ally number to kind
 
-	mu     sync.Mutex
-	Asked  int            `json:"questions"`
-	Found  int            `json:"found"`
-	Nobody map[string]int `json:"not_found"` // by payer
-	Broken []string       `json:"not_understood"`
+	mu       sync.Mutex
+	approved map[string]bool // by trip: this plan has the question about the ride
+	Rides    int             `json:"rides_asked_about"`
+	Asked    int             `json:"questions"`
+	Found    int             `json:"found"`
+	Nobody   map[string]int  `json:"not_found"` // by payer
+	Broken   []string        `json:"not_understood"`
 }
 
 func newPayers(w *world.World, password string) *payers {
-	p := &payers{w: w, world: w.Connections().Outside, password: password, names: map[string]string{}, kinds: map[string]string{}, Nobody: map[string]int{}}
+	p := &payers{w: w, world: w.Connections().Outside, password: password, names: map[string]string{}, kinds: map[string]string{}, Nobody: map[string]int{}, approved: map[string]bool{}}
 	for _, a := range w.Set.Agencies {
 		for _, x := range a.Payers {
 			p.names[askAs(x)], p.kinds[x.OfficeAllyID] = x.OfficeAllyID, x.Kind
@@ -62,6 +64,16 @@ func (p *payers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not a form", 400)
 		return
 	}
+	house := &pretend.House{User: "pretend", Password: p.password, Medicare: "CMS", Approve: p.approve}
+	if !strings.HasPrefix(r.FormValue("PayloadType"), "X12_270") {
+		p.mu.Lock()
+		p.Rides++
+		p.mu.Unlock()
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		r.MultipartForm, r.Form, r.PostForm = nil, nil, nil
+		house.ServeHTTP(w, r)
+		return
+	}
 	list, err := p.policies(r.FormValue("Payload"))
 	p.mu.Lock()
 	p.Asked++
@@ -75,7 +87,8 @@ func (p *payers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	r.MultipartForm, r.Form, r.PostForm = nil, nil, nil
-	(&pretend.House{User: "pretend", Password: p.password, Policies: list, Medicare: "CMS"}).ServeHTTP(w, r)
+	house.Policies = list
+	house.ServeHTTP(w, r)
 }
 
 // policies are what this payer has on file, today, for the person in the question.

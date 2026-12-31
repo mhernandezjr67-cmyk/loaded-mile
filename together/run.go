@@ -265,16 +265,14 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	fmt.Sscan(first, &n)
 	gatewayAt, coverageAt := fmt.Sprintf("%s:%d", host, n+5), fmt.Sprintf("%s:%d", host, n+6)
 	r.Gateway, r.Coverage = "http://"+gatewayAt, "http://"+coverageAt
-	if r.Front, err = newFront(r.Gateway, out.Outside, p.Helping); err != nil {
+	if r.Front, err = newFront(r.Gateway, r.Coverage, r.World, p.Helping); err != nil {
 		return r, err
 	}
 	frontAt, err := r.listen(r.Front)
 	if err != nil {
 		return r, err
 	}
-	truth := out.Outside
 	out.Outside = frontAt // the one change: app's outside is the real gateway now
-	_ = truth
 	if r.World.At, err = prove.Sites(at); err != nil {
 		return r, err
 	}
@@ -570,7 +568,12 @@ func send(at, name string, body []byte, out any) error {
 
 // desk is the billing company's own person, who looks at the gateway's page.
 func (r *Run) desk(agencies []string) (n int, err error) {
-	if n, err = r.Front.settleCoverage(r.Coverage, r.time().Format(time.DateOnly), r.Desk); err != nil {
+	today := r.time().Format(time.DateOnly)
+	if n, err = r.Front.settleCoverage(r.Coverage, today, r.Desk); err != nil {
+		return n, err
+	}
+	m, err := r.Front.settleRides(r.Payers, today, r.Desk)
+	if n += m; err != nil {
 		return n, err
 	}
 	for _, a := range append([]string{""}, agencies...) {

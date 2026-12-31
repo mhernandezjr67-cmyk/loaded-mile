@@ -19,9 +19,11 @@ import (
 	"time"
 
 	"loadedmile/app/prove"
+	"loadedmile/coverage/auth"
 	"loadedmile/coverage/check"
 	"loadedmile/coverage/link"
 	"loadedmile/coverage/serve"
+	"loadedmile/coverage/status"
 	"loadedmile/gateway/hub"
 )
 
@@ -125,7 +127,14 @@ func partCoverage(ctx context.Context, args []string) error {
 		return err
 	}
 	k := &prove.FileClock{Path: *clock}
-	return listen(ctx, *addr, serve.Handler(&check.Checker{Config: c, Carrier: l, Now: k.Now, Keep: s.Keep, Rulings: s.Rulings}, s))
+	d := &auth.Desk{Config: c, Carrier: l, Now: k.Now, Keep: s.KeepAuth, Log: s.LogAuth}
+	list, err := s.Auths()
+	if err != nil {
+		return err
+	}
+	d.Load(list)
+	return listen(ctx, *addr, serve.Handler(&check.Checker{Config: c, Carrier: l, Now: k.Now, Keep: s.Keep, Rulings: s.Rulings},
+		&status.Asker{Config: c, Carrier: l, Now: k.Now, Keep: s.KeepStatus}, d, s))
 }
 
 func partGateway(ctx context.Context, args []string) error {

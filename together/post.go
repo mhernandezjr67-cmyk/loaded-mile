@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"loadedmile/app/parts"
+	"loadedmile/app/world"
 	gp "loadedmile/gateway/pretend"
 )
 
@@ -22,14 +23,19 @@ import (
 // gateway, and only remembers what each letter said, so that the payer can read
 // it once the mail or fax service has really delivered it.
 type front struct {
-	to    *httputil.ReverseProxy
-	world string
+	to       *httputil.ReverseProxy
+	world    string
+	coverage string
+	gateway  string
+	w        *world.World
+	rides    map[string]*ride
 
 	mu      sync.Mutex
 	letters map[string]parts.Letter
 	arrived map[string]bool
 	Helps   map[string]int `json:"facts_no_part_supplies_yet"`
 	Refused map[string]int `json:"coverage_not_settled"`
+	Rides   map[string]int `json:"rides_plans_were_asked_to_approve"`
 	helping map[string]bool
 	stuck   map[string]*unsettled // by trip: what coverage wants a person for
 	cards   map[string]card       // by trip: what the patient told the clerk
@@ -49,12 +55,12 @@ type problem struct {
 
 type card struct{ payer, number, last string }
 
-func newFront(gateway, world string, helping map[string]bool) (*front, error) {
+func newFront(gateway, coverage string, w *world.World, helping map[string]bool) (*front, error) {
 	u, err := url.Parse(gateway)
 	if err != nil {
 		return nil, err
 	}
-	f := &front{to: httputil.NewSingleHostReverseProxy(u), world: world, letters: map[string]parts.Letter{}, arrived: map[string]bool{}, Helps: map[string]int{}, Refused: map[string]int{}, helping: helping, stuck: map[string]*unsettled{}, cards: map[string]card{}}
+	f := &front{to: httputil.NewSingleHostReverseProxy(u), world: w.Connections().Outside, letters: map[string]parts.Letter{}, arrived: map[string]bool{}, coverage: coverage, gateway: gateway, w: w, rides: map[string]*ride{}, Rides: map[string]int{}, Helps: map[string]int{}, Refused: map[string]int{}, helping: helping, stuck: map[string]*unsettled{}, cards: map[string]card{}}
 	f.to.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(502) }
 	return f, nil
 }
@@ -128,6 +134,26 @@ func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) 
 	} else if len(f.helping) > 0 {
 		var c, truth parts.Coverage
 		if json.Unmarshal(body, &c) == nil && post(f.world+"/eligibility", q, &truth) == nil {
+			asked := false
+			for _, t := range truth.Covers {
+				for _, x := range c.Covers {
+					if x.OfficeAllyID == t.OfficeAllyID && t.OfficeAllyID != "T0001" && t.Authorization != nil && x.Authorization == nil && f.trip(q.TripID) != nil {
+						if err := f.approval(q, t); err != nil {
+							http.Error(w, err.Error(), 503)
+							return
+						}
+						asked = true
+					}
+				}
+			}
+			if asked { // the plan may have answered at once
+				var again parts.Coverage
+				if err := post(f.gateway+"/eligibility", q, &again); err != nil {
+					http.Error(w, err.Error(), 503)
+					return
+				}
+				c = again
+			}
 			f.help(&c, &truth)
 			body, _ = json.Marshal(c)
 			got.h.Del("Content-Length")
@@ -157,7 +183,7 @@ func (f *front) help(c, truth *parts.Coverage) {
 			continue
 		}
 		x := &c.Covers[at]
-		if f.helping["authorization"] && t.Authorization != nil && x.Authorization == nil {
+		if f.helping["authorization"] && t.OfficeAllyID == "T0001" && t.Authorization != nil && x.Authorization == nil { // the kidney center asked Medicare for the whole series
 			x.Authorization = t.Authorization
 			count("authorization")
 		}
@@ -298,9 +324,7 @@ func (f *front) settleCoverage(coverage, today string, did map[string]int) (n in
 	for trip, u := range list {
 		var truth parts.Coverage
 		ask := u.q
-		if trip == "" { // about a card and no trip
-			ask = u.q
-		}
+		ask.PayerName, ask.MemberID = "", "" // what the patient has today, whatever we thought
 		if err := post(f.world+"/eligibility", ask, &truth); err != nil {
 			return n, err
 		}
@@ -313,9 +337,9 @@ func (f *front) settleCoverage(coverage, today string, did map[string]int) (n in
 				}
 			}
 			f.mu.Lock()
-			_, told := f.cards[trip]
+			told := f.cards[trip]
 			f.mu.Unlock()
-			if real != nil && trip != "" && !told {
+			if real != nil && trip != "" && told.number != real.MemberID {
 				f.mu.Lock()
 				f.cards[trip] = card{"Medicare Part B", real.MemberID, real.LastName}
 				f.mu.Unlock()

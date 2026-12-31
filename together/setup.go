@@ -51,6 +51,9 @@ func forCoverage(s *parts.Setup, payers string) *check.Config {
 			case engine.MedicareAdvantage:
 				x.Contracts = []string{"H1234"}
 			}
+			if p.Kind != engine.Medicare && p.Kind != engine.TexasMedicaid {
+				x.Auth = &check.AuthSetup{AskAs: x.AskAs, ReceiverID: "PRETENDHUB", DateCode: "AAH"}
+			}
 			c.Payers = append(c.Payers, x)
 		}
 	}
