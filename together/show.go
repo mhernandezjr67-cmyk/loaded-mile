@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
 	"os"
 	"sort"
@@ -71,7 +72,11 @@ func showIt(ctx context.Context, args []string) error {
 	s := &http.Server{Addr: *addr, ReadHeaderTimeout: 10 * time.Second, Handler: r.door(list)}
 	go func() { <-ctx.Done(); s.Close() }()
 	r.Say("\nEverything is open. Start at http://%s and press Ctrl+C here to stop.", *addr)
-	if err := s.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	l, err := net.Listen("tcp", *addr) // written out, so that ops takes this for a command and not for a part to keep running
+	if err != nil {
+		return err
+	}
+	if err := s.Serve(l); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil

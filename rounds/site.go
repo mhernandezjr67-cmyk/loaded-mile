@@ -151,7 +151,7 @@ func (w *Walker) site(d *door.Door) http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-		if err := page.Execute(rw, map[string]any{"Cards": cards, "Visits": visits, "Agencies": agencies, "Agency": agency, "Signed": door.Signed(r.Context())}); err != nil {
+		if err := page.Execute(rw, map[string]any{"Cards": cards, "Visits": visits, "Agencies": agencies, "Agency": agency, "Signed": door.Signed(r.Context()), "Missing": w.missing}); err != nil {
 			slog.Error("page", "error", err)
 		}
 	})
@@ -215,7 +215,7 @@ button{font:inherit;font-weight:600;padding:.4rem .9rem;border-radius:6px;border
 .wide{overflow-x:auto}</style></head><body>
 <header><p class="trips">Test system. Every patient, payer and agency here is made up.</p><h1>{{if .Cards}}{{len .Cards}} to look at{{else}}Nothing to look at{{end}}</h1>
 {{if gt (len .Agencies) 1}}<form method="get"><label>Agency <select name="agency_id"><option value="">All</option>{{range .Agencies}}<option value="{{.ID}}"{{if .On}} selected{{end}}>{{.Name}}</option>{{end}}</select></label><button>Show</button></form>{{end}}</header>
-<main>{{$signed := .Signed}}{{$agency := .Agency}}{{range .Cards}}<section class="card"><div class="top"><span>{{errand .Errand}}{{with .Agency}}, {{.}}{{end}}</span><span>{{with .Money}}{{.}} {{end}}{{with .By}}<span class="due">by {{.}}</span>{{end}}</span></div>
+<main>{{with .Missing}}<p class="do"><b>No errand goes yet.</b> {{.}}</p>{{end}}{{$signed := .Signed}}{{$agency := .Agency}}{{range .Cards}}<section class="card"><div class="top"><span>{{errand .Errand}}{{with .Agency}}, {{.}}{{end}}</span><span>{{with .Money}}{{.}} {{end}}{{with .By}}<span class="due">by {{.}}</span>{{end}}</span></div>
 <h2>{{.Say}}</h2><p class="do">{{.Do}}</p>{{if .Trips}}<p class="trips">{{len .Trips}} {{if eq (len .Trips) 1}}trip{{else}}trips{{end}}: {{range $i, $t := .Some}}{{if $i}}, {{end}}{{$t}}{{end}}{{if .More}} and {{.More}} more{{end}}</p>{{end}}
 {{range .Papers}}<details><summary>Draft for {{.TripID}}</summary><pre>{{.Text}}</pre></details>{{end}}
 {{if .May}}<form method="post" action="/done/{{.ID}}"><input type="hidden" name="agency" value="{{$agency}}">{{if not $signed}}<label>Your name <input name="by" required maxlength="100" autocomplete="name"></label>{{end}}<label>Note <input name="note" maxlength="2000"></label><button>Dealt with</button></form>{{end}}</section>{{end}}

@@ -17,6 +17,7 @@ Needs Go 1.26 or newer, the joined program's PostgreSQL database, and the parts 
 | --- | --- |
 | `APP_DATABASE_URL` | The joined program's database. It is only read, in read-only transactions |
 | `-config` | Which parts there are, `rounds.json` in the data folder unless given. A part that is not named is left alone |
+| `APP_SETUP`, `ENROLL_URL`, `CODING_URL`, `OWED_URL`, `SERIES_URL`, `DISPATCH_URL` | Used in test mode (`LM_TEST`) when there is no config file. `ops` sets the addresses by itself |
 | `-data` or `DATA_DIR` | Where `book.json` is kept: what was found, and what people wrote about it |
 | `ROUNDS_FACILITIES_KEY_<agency_id>` | The key from `facilities add-key`, one for each agency |
 | `LM_ACCESS_KEYS`, `LM_ROUNDS_KEY` | The shared sign-in's keys, and a key for programs. People then need `bills.look` to see an agency's findings and `bills.work` to settle them |
@@ -32,6 +33,8 @@ Needs Go 1.26 or newer, the joined program's PostgreSQL database, and the parts 
 | `owed` | Did the private plan pay what Texas law says, and in time? | How much is missing, with a drafted letter for each trip, and what the plan's settings still need |
 | `facilities` | Hands over trips where something points to a hospital or nursing home: a Medicare Part A stay, an inpatient stay, a refusal for a missing authorization or for being part of the stay | Trips a facility owes, so that nobody bills the insurance or the patient |
 | `commands` | Runs a program of another part, such as `clients pull` or `reports check` | Only when it ends with an error and `when_it_says_no` is set |
+
+When something it needs is not set, `serve` still opens the page and says what is missing.
 
 An errand that fails tries again after 30 seconds, then after a longer time each round, and the page says since when it has not worked. What it found before stays.
 
@@ -74,6 +77,6 @@ Errors are `{"code", "message"}` with 400, 401, 403, 404, 422 or 503. `GET /heal
 
 - `collections` and `accidents` are being built and join when they are ready.
 - The findings are not on `app`'s own work list yet. `workspace` could read `/v1/findings`.
-- `access/gate/parts.json` and `ops/parts.json` do not list this part yet.
+- `access/gate/parts.json` and `ops/parts.json` do not list this part yet. The entry `ops` needs is in `together/FOUND.md` 16.
 - What a person approves here still has to be sent by hand. `gateway` has no kind of letter for a demand under Texas law.
 - Nobody has reviewed the wording. Billing experts and a lawyer must do so before real use.

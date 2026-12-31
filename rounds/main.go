@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -68,8 +69,30 @@ type Site struct {
 	Plans        map[string]Plan `json:"plans,omitempty"`
 }
 
+// fromEnv is the config when nobody wrote one: ops tells each part where the
+// others are, in ENROLL_URL and so on.
+func fromEnv() *Config {
+	c := &Config{Test: os.Getenv("LM_TEST") != "", AppSetup: os.Getenv("APP_SETUP"), Days: 400}
+	site := func(name string) *Site {
+		if at := os.Getenv(name); at != "" {
+			return &Site{URL: at}
+		}
+		return nil
+	}
+	c.Enroll, c.Coding, c.Owed = site("ENROLL_URL"), site("CODING_URL"), site("OWED_URL")
+	if c.Series = site("SERIES_URL"); c.Series != nil {
+		if c.Series.DispatchURL = os.Getenv("DISPATCH_URL"); c.Series.DispatchURL == "" {
+			c.Series = nil
+		}
+	}
+	return c
+}
+
 func readConfig(path string) (*Config, error) {
 	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) && os.Getenv("LM_TEST") != "" {
+		return fromEnv(), nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +183,7 @@ type Walker struct {
 	now     func() time.Time
 	mu      sync.Mutex
 	kept    map[string]bool
+	missing string // what somebody has to set before any errand can go
 }
 
 func open(config, data string) (*Walker, error) {
@@ -171,11 +195,13 @@ func open(config, data string) (*Walker, error) {
 	if w.errands, err = c.errands(); err != nil {
 		return nil, err
 	}
-	if len(w.errands) == 0 {
-		return nil, errors.New("the config names no part to ask")
-	}
-	if w.dsn == "" {
-		return nil, errors.New("set APP_DATABASE_URL to the joined program's database")
+	switch { // the page opens all the same, and says what is missing
+	case w.dsn == "":
+		w.missing = "Set APP_DATABASE_URL to the joined program's database."
+	case c.AppSetup == "":
+		w.missing = "Name the joined program's setup.json, as app_setup in the config or in APP_SETUP."
+	case len(w.errands) == 0:
+		w.missing = "The config names no part to ask."
 	}
 	if at := os.Getenv("ROUNDS_CLOCK_FILE"); at != "" && os.Getenv("LM_TEST") != "" { // tests move the time
 		w.now = func() time.Time {
@@ -275,6 +301,9 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		if w.missing != "" {
+			return errors.New(w.missing)
+		}
 		var all error
 		for _, name := range f.Args() {
 			if !slices.ContainsFunc(w.errands, func(e Errand) bool { return e.Name == name }) {
@@ -305,7 +334,9 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		var all sync.WaitGroup
-		if os.Getenv("LM_TRIAL") == "" { // a trial runs on a copy and must do nothing by itself
+		if w.missing != "" {
+			slog.Warn("no errand goes yet", "why", w.missing)
+		} else if os.Getenv("LM_TRIAL") == "" { // a trial runs on a copy and must do nothing by itself
 			for _, e := range w.errands {
 				all.Go(func() { w.walk(ctx, e) })
 			}

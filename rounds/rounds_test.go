@@ -464,6 +464,31 @@ func body(r *http.Response) string {
 	}
 }
 
+// ops starts every part with nothing but an address and a folder. This one then
+// stays up and says what it needs.
+func TestStartsBare(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "rounds.exe")
+	if raw, err := command(".", "go", "build", "-o", bin, "."); err != nil {
+		t.Fatal(err, raw)
+	}
+	env := []string{"LM_TEST=1", "APP_DATABASE_URL=", "APP_SETUP=", "DATA_DIR=" + t.TempDir()}
+	resp, err := http.Get(start(t, bin, env, "serve", "-addr") + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := body(resp); !strings.Contains(s, "No errand goes yet") || !strings.Contains(s, "APP_DATABASE_URL") {
+		t.Error("the page does not say what is missing")
+	}
+	t.Setenv("LM_TEST", "1")
+	t.Setenv("ENROLL_URL", "http://127.0.0.1:1")
+	t.Setenv("SERIES_URL", "http://127.0.0.1:2") // without dispatch there is nothing to hand over
+	t.Setenv("DISPATCH_URL", "")
+	c, err := readConfig(filepath.Join(t.TempDir(), "none.json"))
+	if err != nil || c.Enroll == nil || c.Series != nil || c.Owed != nil {
+		t.Error(c, err)
+	}
+}
+
 func TestConfig(t *testing.T) {
 	try := func(s string) error {
 		p := filepath.Join(t.TempDir(), "c.json")
