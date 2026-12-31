@@ -282,6 +282,43 @@ func TestAgenciesAreSeparate(t *testing.T) {
 	w.refuse(err, "not_found")
 }
 
+// Two agencies in one city list the same hospital under the same number, each with its own name and spot for it.
+func TestTwoAgenciesListOneHospital(t *testing.T) {
+	w := setup(t, "2027-03-01 10:00")
+	w.sql(`ALTER TABLE places ADD CONSTRAINT places_pkey PRIMARY KEY (place_id)`) // as databases had it before
+	w.ok(w.Migrate(w.ctx))
+	for _, id := range []string{"N", "H", "B"} {
+		w.sql(`INSERT INTO places (place_id,agency_id,name,kind,lat,lon) VALUES ($1,'AGY-OTHER','Other '||$1,'hospital',39,-104+random())`, id)
+	}
+	w.sql(`INSERT INTO rates VALUES ('AGY-OTHER','BLS',1,1)`)
+	w.shift("V1", 8, "E1", "E2")
+	w.book(Booking{Priority: "emergency", Reason: "Chest pain"})
+	r, err := w.Book(w.ctx, "AGY-OTHER", "DSP-X", Booking{Priority: "emergency", Level: "BLS", OriginID: "N", DestinationID: "H"})
+	w.ok(err)
+	_, err = w.AddRepeat(w.ctx, ag, dsp, Repeat{PatientID: "PT", OriginID: "N", DestinationID: "H", Level: "BLS", Weekdays: []int{0, 1, 2, 3, 4, 5, 6}, PickupLocal: "14:00", AppointmentLocal: "15:00", Reason: "dialysis", WhyAmbulance: "Cannot sit", StartDate: "2027-03-02"})
+	w.ok(err)
+	if r.Trips[0].OriginName != "Other N" || r.Trips[0].DestName != "Other H" {
+		t.Error(r.Trips[0].OriginName, r.Trips[0].DestName)
+	}
+	mine, err := w.Billing(w.ctx, ag, "2027-03-01", "2027-03-01")
+	w.ok(err)
+	theirs, err := w.Billing(w.ctx, "AGY-OTHER", "2027-03-01", "2027-03-01")
+	w.ok(err)
+	if len(mine.Trips) != 1 || len(theirs.Trips) != 1 || mine.Trips[0].OriginName != "Nursing" {
+		t.Errorf("%d and %d trips", len(mine.Trips), len(theirs.Trips))
+	}
+	list, err := w.Repeats(w.ctx, ag)
+	w.ok(err)
+	b, err := w.Board(w.ctx, ag, "2027-03-01")
+	w.ok(err)
+	if len(list) != 1 || len(b.Units) != 1 {
+		t.Errorf("%d repeat rides and %d shifts, one each was made", len(list), len(b.Units))
+	}
+	if _, err := w.DB.Exec(w.ctx, `INSERT INTO places (place_id,agency_id,name,kind,lat,lon) VALUES ('H','AGY-T','Twice','hospital',31,-98)`); err == nil {
+		t.Error("one agency has two places with one number")
+	}
+}
+
 func TestFindingAPatient(t *testing.T) {
 	w := setup(t, "2026-03-02 09:00")
 	w.sql(`INSERT INTO patients (patient_id,agency_id,name,birth_date) SELECT 'M'||n, 'AGY-T', 'Muestra, Rosa '||lpad(n::text,3,'0'), '1950-01-01'::date+n FROM generate_series(1,200) n`)
@@ -322,6 +359,17 @@ func TestPaperwork(t *testing.T) {
 	}
 	if got := w.one(`SELECT string_agg(service_date::text, ' ' ORDER BY service_date) FROM trips WHERE auth_id IS NOT NULL`); got != "2027-03-01 2027-03-02 2027-03-03" {
 		t.Fatal("authorization covers ", got)
+	}
+	// The claim of every ride it covers needs the plan's number, not only ours.
+	feed, err := w.Billing(w.ctx, ag, "2027-03-01", "2027-03-04")
+	w.ok(err)
+	for i, x := range feed.Trips {
+		if got := x.AuthNumber != nil && *x.AuthNumber == "PA-1" && *x.AuthFrom == "2027-03-01" && *x.AuthTo == "2027-04-01"; got != (i < 3) || (x.AuthID == nil) != (x.AuthNumber == nil) {
+			t.Errorf("ride %d of 4, approval for three: %v", i+1, x.AuthNumber)
+		}
+	}
+	if len(feed.Trips) != 4 {
+		t.Fatal(len(feed.Trips))
 	}
 	// Cancelling a covered day gives its authorized trip to the next day.
 	w.ok(w.Cancel(w.ctx, ag, dsp, w.one(`SELECT trip_id FROM trips WHERE service_date='2027-03-02'`), "Patient ill", ""))

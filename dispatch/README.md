@@ -118,7 +118,7 @@ Trip steps go in order: `booked`, `assigned`, `enroute`, `on_scene`, `transporti
   "pickup_at": "2026-12-31T13:30:00-06:00", "appointment_at": "2026-12-31T14:30:00-06:00", "will_call": false,
   "reason": "Wound care that cannot be done at the home", "why_ambulance": "Cannot sit up, stage 4 wound",
   "payer_id": "PAY-CEDAR-MCR", "payer_name": "Medicare (sample)", "payer_kind": "medicare", "member_id": "TEST100041",
-  "pcs_id": null, "auth_id": null,
+  "pcs_id": null, "auth_id": null, "auth_number": null, "auth_from": null, "auth_to": null,
   "miles_estimated_tenths": 144, "miles_loaded_tenths": null, "quote_cents": 59564,
   "status": "booked", "shift_id": null, "vehicle_name": null, "assigned_by": null, "needs_relief": false,
   "confirmed_by": null, "confirmed_at": null,
@@ -128,6 +128,10 @@ Trip steps go in order: `booked`, `assigned`, `enroute`, `on_scene`, `transporti
   "projected_pickup_at": null, "projected_done_at": null, "late_minutes": 0
 }
 ```
+
+`auth_number` is the plan's own number for the approval that covers this ride, valid from `auth_from` to `auth_to`. Each ride of a series has it, also the way back, so a claim can name it. `null` means that no approval is on file for this ride.
+
+A place number (`place_id`) counts within its agency. Two agencies can list the same hospital under the same number. Every other number is for one agency only.
 
 `assigned_by` is `autopilot` or a `staff_id`. `miles_loaded_tenths` comes only from odometer readings and stays `null` when one is missing. `quote_cents` is an estimate for the caller, not a charge. The `projected_` fields are filled on the board and on one trip, not in the billing feed.
 

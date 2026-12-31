@@ -265,7 +265,7 @@ type Repeat struct {
 const repeatSelect = `SELECT r.repeat_id, r.patient_id, p.name AS patient_name, r.origin_id, a.name AS origin_name, r.destination_id, b.name AS destination_name,
 	r.level, r.weekdays, to_char(r.pickup_local,'HH24:MI') AS pickup_local, to_char(r.appointment_local,'HH24:MI') AS appointment_local,
 	to_char(r.return_local,'HH24:MI') AS return_local, r.reason, r.why_ambulance, r.start_date::text AS start_date, r.end_date::text AS end_date, r.active
-	FROM repeat_rides r JOIN patients p USING (patient_id) JOIN places a ON a.place_id = r.origin_id JOIN places b ON b.place_id = r.destination_id
+	FROM repeat_rides r JOIN patients p USING (patient_id) JOIN places a ON a.agency_id = r.agency_id AND a.place_id = r.origin_id JOIN places b ON b.agency_id = r.agency_id AND b.place_id = r.destination_id
 	WHERE r.agency_id = $1 `
 
 func (s *Service) Repeats(ctx context.Context, agencyID string) (out []Repeat, err error) {

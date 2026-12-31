@@ -47,7 +47,7 @@ var nightly = map[string]string{
 	"service date is not the local pickup date": `SELECT t.trip_id FROM trips t JOIN agencies a USING (agency_id) WHERE t.agency_id=$1 AND t.created_at > $2::timestamptz - interval '1 day' AND NOT t.will_call
 		AND t.leg='out' AND (t.pickup_at AT TIME ZONE a.timezone)::date <> t.service_date`,
 	"claim on a trip that was not completed": `SELECT trip_id FROM trips WHERE agency_id=$1 AND claim_id IS NOT NULL AND status<>'completed'`,
-	"record that points into another agency": `SELECT t.trip_id FROM trips t JOIN shifts h USING (shift_id) JOIN places p ON p.place_id=t.origin_id WHERE t.agency_id=$1 AND (h.agency_id<>$1 OR p.agency_id<>$1)`,
+	"record that points into another agency": `SELECT t.trip_id FROM trips t JOIN shifts h USING (shift_id) WHERE t.agency_id=$1 AND h.agency_id<>$1`,
 }
 
 func (b *bot) rules(set map[string]string) error {

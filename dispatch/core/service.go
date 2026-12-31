@@ -211,6 +211,9 @@ type Trip struct {
 	MemberID       string     `json:"member_id" db:"member_id"`
 	PcsID          *string    `json:"pcs_id" db:"pcs_id"`
 	AuthID         *string    `json:"auth_id" db:"auth_id"`
+	AuthNumber     *string    `json:"auth_number" db:"auth_number"` // the plan's own number, for the claim
+	AuthFrom       *string    `json:"auth_from" db:"auth_from"`
+	AuthTo         *string    `json:"auth_to" db:"auth_to"`
 	MilesEstimated int        `json:"miles_estimated_tenths" db:"miles_estimated_tenths"`
 	MilesLoaded    *int64     `json:"miles_loaded_tenths" db:"miles_loaded_tenths"`
 	QuoteCents     int64      `json:"quote_cents" db:"quote_cents"`
@@ -245,16 +248,17 @@ const tripSelect = `SELECT t.trip_id, t.agency_id, t.claim_id, t.repeat_id, t.ro
 	t.patient_id, p.name AS patient_name, p.weight_lb, t.caller_name, t.caller_phone,
 	t.origin_id, a.name AS origin_name, t.destination_id, b.name AS destination_name,
 	t.pickup_at, t.appointment_at, t.will_call, t.reason, t.why_ambulance, t.payer_id, y.name AS payer_name, y.kind AS payer_kind, y.auth_rule,
-	t.member_id, t.pcs_id, t.auth_id, t.miles_estimated_tenths,
+	t.member_id, t.pcs_id, t.auth_id, u.auth_number, u.start_date::text AS auth_from, u.end_date::text AS auth_to, t.miles_estimated_tenths,
 	CASE WHEN t.miles_unknown THEN NULL ELSE t.relief_miles_tenths + t.odometer_end_tenths - t.odometer_start_tenths END AS miles_loaded_tenths,
 	t.quote_cents, t.status, t.shift_id, v.name AS vehicle_name, t.assigned_by, t.needs_relief, t.confirmed_by, t.confirmed_at,
 	t.enroute_at, t.on_scene_at, t.transporting_at, t.arrived_at, t.completed_at, t.cancelled_at, t.cancel_reason, t.created_at,
 	COALESCE(t.meet_lat, a.lat) AS origin_lat, COALESCE(t.meet_lon, a.lon) AS origin_lon, b.lat AS dest_lat, b.lon AS dest_lon
 	FROM trips t
-	JOIN places a ON a.place_id = t.origin_id
-	JOIN places b ON b.place_id = t.destination_id
+	JOIN places a ON a.agency_id = t.agency_id AND a.place_id = t.origin_id
+	JOIN places b ON b.agency_id = t.agency_id AND b.place_id = t.destination_id
 	LEFT JOIN patients p ON p.patient_id = t.patient_id
 	LEFT JOIN payers y ON y.payer_id = t.payer_id
+	LEFT JOIN authorizations u ON u.auth_id = t.auth_id
 	LEFT JOIN shifts h ON h.shift_id = t.shift_id
 	LEFT JOIN vehicles v ON v.vehicle_id = h.vehicle_id
 	WHERE t.agency_id = $1 `
@@ -325,8 +329,8 @@ func (o *op) load(until time.Time) (*state, error) {
 	rows, err := o.Query(o.ctx, `SELECT h.shift_id, h.vehicle_id, v.name, v.level, v.max_weight_lb, b.lat, b.lon, h.start_at, h.end_at,
 		h.service_date::text, h.status, v.status = 'out_of_service', v.back_at, CASE WHEN h.status = 'dropped' THEN h.drop_reason ELSE v.status_note END,
 		d.lat, d.lon
-		FROM shifts h JOIN vehicles v USING (vehicle_id) JOIN places b ON b.place_id = v.base_id
-		LEFT JOIN LATERAL (SELECT q.lat, q.lon FROM trips t JOIN places q ON q.place_id = t.destination_id
+		FROM shifts h JOIN vehicles v USING (vehicle_id) JOIN places b ON b.agency_id = v.agency_id AND b.place_id = v.base_id
+		LEFT JOIN LATERAL (SELECT q.lat, q.lon FROM trips t JOIN places q ON q.agency_id = t.agency_id AND q.place_id = t.destination_id
 			WHERE t.shift_id = h.shift_id AND t.status = 'completed' ORDER BY t.completed_at DESC LIMIT 1) d ON true
 		WHERE h.agency_id = $1 AND ((h.end_at > $2 AND h.start_at < $3)
 			OR EXISTS (SELECT 1 FROM trips t WHERE t.shift_id = h.shift_id AND t.status NOT IN ('completed','cancelled')))

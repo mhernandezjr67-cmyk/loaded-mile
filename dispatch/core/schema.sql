@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS staff (
 );
 
 CREATE TABLE IF NOT EXISTS places (
-  place_id  text PRIMARY KEY,
+  place_id  text NOT NULL,                -- agencies in one city list the same hospital, so a number counts within its agency only
   agency_id text NOT NULL REFERENCES agencies,
   name      text NOT NULL,
   kind      text NOT NULL CHECK (kind IN ('base','hospital','dialysis','nursing_home','clinic','residence','scene')),
@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS places (
   lon       double precision NOT NULL CHECK (lon BETWEEN -180 AND 180),
   UNIQUE (agency_id, place_id)
 );
+
+ALTER TABLE places DROP CONSTRAINT IF EXISTS places_pkey;  -- databases from before had one number for all agencies
 
 CREATE TABLE IF NOT EXISTS vehicles (
   vehicle_id    text PRIMARY KEY,
