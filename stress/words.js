@@ -38,14 +38,18 @@ do $do$ declare c record; n int := 0; m int; w text := $w$${bad}$w$; begin
 const look = p => p.evaluate(() => { const odd = []; const go = r => { for (const e of r.querySelectorAll('*')) { if (e.hasAttribute('onerror') || (e.tagName === 'IMG' && e.getAttribute('src') === 'x')) odd.push((e.parentElement?.outerHTML || e.outerHTML).slice(0, 200)); if (e.shadowRoot) go(e.shadowRoot); } }; go(document); return { ran: !!window.__hit, odd: odd.slice(0, 3), shown: document.body.innerText.includes('onerror=window.__hit') }; });
 
 (async () => {
-  const parts = Object.fromEntries((await (await fetch(ops + '/status.json')).json()).parts.map(p => [p.name, (p.page || '').replace(/\/$/, '')]));
-  const pin = async (part, body) => (await (await fetch(parts[part] + '/api/v1/sign-in', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json());
+  const now = await (await fetch(ops + '/status.json')).json(), parts = Object.fromEntries(now.parts.map(p => [p.name, (p.page || '').replace(/\/$/, '')]));
+  const every = 'nav button, nav a, [role=tab], tbody tr, summary, main li button, .trip, [data-trip]';
   const sites = {
     access: { gate: true }, app: {}, audits: {}, clients: { gate: true }, collections: {}, core: { gate: true }, dispatch: { nav: 'nav button, .trip, [data-trip]' }, facilities: { gate: true }, gateway: {}, intake: { nav: 'nav button, tbody tr' }, mailroom: { nav: 'nav button, li' }, patients: { gate: true },
     quality: { nav: 'nav button' }, reports: {}, rounds: {}, state: { nav: 'nav button' }, workspace: { nav: 'nav a' },
     crew: { start: ['/desk'], fill: [['ID', 'DSP-CEDAR-1'], ['PIN', '246810']], nav: 'nav button, nav a' },
     charting: { fill: [['ID', 'BAY-101'], ['PIN', '246810']], nav: 'nav button, nav a, main button' },
   };
+  // Behind the shared sign-in every part has a door, the ones this file does not know too.
+  const door = Object.fromEntries((now.sites || []).filter(x => x.name !== 'signin' && x.name !== 'ops' && parts[x.name]).map(x => [x.name, 'http://' + x.to]));
+  const closed = !!(await fetch(parts.access + '/letters').catch(() => null)) && (await fetch((door.dispatch || parts.dispatch) + '/', { redirect: 'manual' }).catch(() => ({ status: 0 }))).status !== 200;
+  if (closed) for (const n in door) if (!['crew', 'charting'].includes(n)) sites[n] = { gate: true, door: door[n], nav: every };
   const b = await playwright().chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
   let faults = 0, gated = null;
   const names = Object.keys(sites).filter(n => parts[n] && (!only.length || only.includes(n)));
@@ -60,7 +64,7 @@ const look = p => p.evaluate(() => { const odd = []; const go = r => { for (cons
         const q = await c.newPage(); await q.goto(parts.access + '/signin'); await q.fill('[name=email]', 'msalinas@sample.example'); await q.fill('[name=password]', pw); await q.fill('[name=code]', code); await q.click('button.go'); await q.waitForLoadState('networkidle');
         gated = { cookies: await c.cookies(), links: await q.$$eval('a', l => l.map(a => [a.textContent.trim(), a.href])) }; await q.close();
       }
-      if (s.gate && gated) { await c.addCookies(gated.cookies); const w = { clients: /^Agency clients/, core: /^Billing engine/, patients: /^Patient bills/, facilities: /^Facilit/, access: /^People/ }[n], l = gated.links.find(x => w.test(x[0])); if (l) queue[0] = l[1]; }
+      if (s.gate && gated && s.door) { await c.addCookies(gated.cookies); queue[0] = s.door + '/'; } else if (s.gate && gated) { await c.addCookies(gated.cookies); const w = { clients: /^Agency clients/, core: /^Billing engine/, patients: /^Patient bills/, facilities: /^Facilit/, access: /^People/ }[n], l = gated.links.find(x => w.test(x[0])); if (l) queue[0] = l[1]; }
       while (queue.length && pages < 60) {
         const u = queue.shift(), k = u.replace(/\d+/g, '#').replace(/[?&][a-z_]+=[^&]*/g, ''); if (seen.has(k)) continue; seen.add(k);
         await p.goto(u, { waitUntil: 'load' }).catch(() => {}); await p.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => {});

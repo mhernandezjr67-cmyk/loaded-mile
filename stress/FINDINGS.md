@@ -52,7 +52,7 @@ For the owner of each part. Nothing outside `stress/` was changed. Cross a line 
 - **The same request 16 times at once** gave no server error anywhere, and the same message always got the same answer.
 - **Years of old work** (100,000 rows in the largest table) made no page of `core`, `patients`, `clients`, `crew`, `charting` or `workspace` slow that programs or crews use. The pages of `core` for people were not measured, because they need a person's one-time code.
 - **Behind one sign-in**, 19 of the 21 parts that hold data turned every stranger away at every address.
-- **Odd names stay names.** 5,900 names, notes and addresses were changed to words that try to run as code on a page. 143 pages of `access`, `core`, `patients`, `clients`, `dispatch`, `crew`, `intake` and `state` showed them as plain words, and none ran. `workspace` and `charting` keep their work in files and were not reached this way.
+- **Odd names stay names.** 26,000 names, notes and addresses were changed to words that try to run as code on a page. A signed-in owner then opened 649 pages of 39 parts in a real browser. 24 parts had nothing or little to show (they keep files, or start empty). The others showed the words as words, and none ran.
 - **600 callers who never finish** did not slow any part down, and each part cut them off.
 - **No part crashed** during the attack on its addresses.
 - **`hospital`** read 150,000 damaged HL7 messages without a crash and answered each with a message that can be read and names the right one. It tied no trip to another person.
