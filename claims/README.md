@@ -561,6 +561,7 @@ A send result, plus:
 | `attempts` | list | `file_name`, `set_control`, `batch_ref`, `sent_at`, `why`, `changes` (`field`, `before`, `after`), `corrected_claim_id` and `approved_by` when it corrects a claim the payer had decided, `answers` (`reply_file`, `kind`, `from`, `status`, `codes`, `errors`, `message`) and the `claim` as sent |
 | `files` | map | By file name: `control_number`, `office_ally_file_id`, `claim_ids` |
 | `replies` | map | Reply files already read |
+| `early_replies` | map | Reply files that came before the 999 that says which of our files they are about, and since when. After three days a person is told. If the 999 comes within 30 days, the reply is still put on the right claim |
 | `log` | list | `at`, `claim_id`, `what` |
 
 The state is saved before each upload and once at the end of each `poll`, not after every reply. Replies stay in the mailbox, so a poll that dies is simply read again.

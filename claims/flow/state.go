@@ -31,8 +31,9 @@ const (
 type State struct {
 	NextControl int                `json:"next_control"`
 	Claims      map[string]*Record `json:"claims"`
-	Files       map[string]*Sheet  `json:"files"`   // by our own file name
-	Replies     map[string]string  `json:"replies"` // reply file name to what we did with it
+	Files       map[string]*Sheet  `json:"files"`                   // by our own file name
+	Replies     map[string]string  `json:"replies"`                 // reply file name to what we did with it
+	Early       map[string]string  `json:"early_replies,omitempty"` // replies that wait for the one that names their file, and since when
 	Log         []Event            `json:"log"`
 
 	lastNote map[string]string // what the log last said about each claim

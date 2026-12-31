@@ -267,6 +267,24 @@ func (r *Runner) Poll(b *engine.Batch) (*PollResult, error) {
 			r.Store.note(r.now(), "", "could not read "+f.Name)
 			continue
 		}
+		if r.early(rep) {
+			age := r.waited(rep.FileName)
+			if age < earlyFor || r.told(rep) && age < earlyLimit {
+				continue // it stays in the box, and the next poll looks again
+			}
+			if !r.told(rep) {
+				r.apply(rep, res) // a person hears of it, and it may still be explained later
+				res.Replies = append(res.Replies, rep)
+				continue
+			}
+			delete(r.Store.Early, f.Name)
+			r.Store.Replies[f.Name] = "never explained"
+			continue
+		}
+		if _, waited := r.Store.Early[f.Name]; waited {
+			delete(r.Store.Early, f.Name)
+			r.forget(rep)
+		}
 		r.apply(rep, res)
 		r.Store.Replies[f.Name] = "read as " + rep.Kind
 		res.Replies = append(res.Replies, rep)
@@ -314,6 +332,85 @@ func (r *Runner) apply(rep *x12.Reply, res *PollResult) {
 			a.Answers = append(a.Answers, Answer{rep.FileName, rep.Kind, rep.From, o.Status, o.Codes, o.Errors, o.Message})
 		}
 	}
+}
+
+// earlyFor is how long a reply may wait for the one that ties its file number to a
+// file of ours before a person hears of it. If the 999 comes after that, up to
+// earlyLimit, the reply is still put where it belongs.
+const (
+	earlyFor   = 72 * time.Hour
+	earlyLimit = 30 * 24 * time.Hour
+)
+
+const notUnderstood = "A reply about this claim could not be understood. Read the reply file."
+
+// waited is how long a reply has been waiting. The first time starts the clock.
+func (r *Runner) waited(name string) time.Duration {
+	since, err := time.Parse(time.RFC3339, r.Store.Early[name])
+	if err != nil {
+		if r.Store.Early == nil {
+			r.Store.Early = map[string]string{}
+		}
+		r.Store.Early[name] = r.now().UTC().Format(time.RFC3339)
+		return 0
+	}
+	return r.now().Sub(since)
+}
+
+// told says whether a waiting reply is already on its claims as one nobody could place.
+func (r *Runner) told(rep *x12.Reply) bool {
+	for _, o := range rep.Outcomes {
+		if rec := r.Store.Claims[o.ClaimID]; rec != nil {
+			for _, a := range rec.Attempts {
+				for _, n := range a.Answers {
+					if n.Reply == rep.FileName {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// forget takes a reply off its claims, so that it can be put where it belongs.
+func (r *Runner) forget(rep *x12.Reply) {
+	for _, o := range rep.Outcomes {
+		rec := r.Store.Claims[o.ClaimID]
+		if rec == nil {
+			continue
+		}
+		for _, a := range rec.Attempts {
+			a.Answers = slices.DeleteFunc(a.Answers, func(n Answer) bool { return n.Reply == rep.FileName })
+		}
+		if rec.Status == NeedsPerson && rec.Reason == notUnderstood && len(rec.last().Answers) == 0 {
+			rec.Status, rec.Reason, rec.Sources = Sent, "", nil
+		}
+	}
+}
+
+// early says whether a reply came before the one that explains it. A claim that was
+// sent more than once needs to know which sending is meant, and the 999 says it.
+func (r *Runner) early(rep *x12.Reply) bool {
+	if rep.FileID == "" {
+		return false
+	}
+	for _, s := range r.Store.Files {
+		if s != nil && s.FileID == rep.FileID {
+			return false
+		}
+	}
+	waits := false
+	for _, o := range rep.Outcomes {
+		rec := r.Store.Claims[o.ClaimID]
+		if rec == nil || len(rec.Attempts) < 2 || len(r.find(rep, o)) > 0 {
+			continue
+		}
+		for _, a := range rec.Attempts {
+			waits = waits || r.Store.Files[a.FileName] != nil && r.Store.Files[a.FileName].FileID == ""
+		}
+	}
+	return waits
 }
 
 // find works out which sending a reply is about. It never guesses between two.
@@ -444,7 +541,7 @@ func judge(a *Attempt) (status, why, source string) {
 	const src = "status-codes"
 	switch {
 	case c.unclear || p.unclear || (c.unclearText && !c.coded) || (p.unclearText && !p.coded):
-		return NeedsPerson, "A reply about this claim could not be understood. Read the reply file.", src
+		return NeedsPerson, notUnderstood, src
 	case (c.yes && c.no) || (p.yes && p.no) || (c.no && p.yes):
 		return NeedsPerson, "Two replies disagree about whether this claim was accepted.", src
 	case p.no:
