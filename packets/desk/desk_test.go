@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -143,8 +144,8 @@ func start(t *testing.T) *bench {
 	for _, id := range []string{"BAY", "CFA", "NLM"} {
 		set.Agencies = append(set.Agencies, Agency{Agency: record.Agency{AgencyID: id, Name: id + " EMS", NPI: "1"}, ChartingID: id, DispatchID: id, zone: time.FixedZone("CST", -6*3600)})
 	}
-	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
-	b.Desk = New(scratch(t), set, func() time.Time { now = now.Add(time.Second); return now })
+	start, ticks := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC), atomic.Int64{} // many ask at once
+	b.Desk = New(scratch(t), set, func() time.Time { return start.Add(time.Duration(ticks.Add(1)) * time.Second) })
 	return b
 }
 

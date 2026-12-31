@@ -68,6 +68,13 @@ func (set Set) read999() []Reply {
 	r := Reply{Kind: "999", State: "look"}
 	var faults []string
 	group, one := "", ""
+	bad := func(s string) bool { return oneOf(s, "R", "M", "W", "X") }
+	worse := func(old, new string) string { // of several words the worst one counts, whatever comes after it
+		if bad(old) || old != "" && old != "A" && !bad(new) {
+			return old
+		}
+		return new
+	}
 	where := ""
 	for _, s := range set.Body {
 		switch s[0] {
@@ -84,12 +91,11 @@ func (set Set) read999() []Reply {
 		case "IK4", "AK4":
 			faults = append(faults, where+", element "+s.At(1)+", fault "+s.At(3))
 		case "IK5", "AK5":
-			one = s.At(1)
+			one = worse(one, s.At(1))
 		case "AK9":
-			group = s.At(1)
+			group = worse(group, s.At(1))
 		}
 	}
-	bad := func(s string) bool { return oneOf(s, "R", "M", "W", "X") }
 	switch {
 	case bad(group) || bad(one):
 		r.State, r.Words = "refused", "The file was refused."

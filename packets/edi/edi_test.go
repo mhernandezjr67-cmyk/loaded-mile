@@ -277,6 +277,9 @@ func TestReadingAnswers(t *testing.T) {
 	}{
 		{set("999", x231, "AK1*PI*41*006020X314", "AK2*275*0001*006020X314", "IK5*A", "AK9*A*1*1*1"), "arrived", 41, "does not say that the papers were tied"},
 		{set("999", x231, "AK1*PI*41*006020X314", "AK2*275*0001*006020X314", "IK3*BDS*17*2100*8", "IK4*3**10", "IK5*R*5", "AK9*R*1*1*0"), "refused", 41, "BDS"},
+		{set("999", x231, "AK1*PI*41", "AK2*275*0001", "IK5*R", "AK2*275*0002", "IK5*A", "AK9*P*2*2*1"), "refused", 41, "refused"},
+		{set("999", x231, "AK1*PI*41", "AK2*275*0001", "IK5*E", "AK2*275*0002", "IK5*A", "AK9*A*2*2*2"), "look", 41, "remarks"},
+		{set("999", x231, "AK1*PI*41", "AK2*275*0001", "IK5*E", "AK2*275*0002", "IK5*R", "AK9*A*2*2*2"), "refused", 41, "refused"},
 		{set("999", x231, "AK1*PI*41", "AK2*275*0001", "IK5*E", "AK9*E*1*1*1"), "look", 41, "remarks"},
 		{set("999", x231, "AK1*PI*41", "AK2*275*0001", "IK5*R", "AK9*A*1*1*1"), "refused", 41, "refused"},
 		{set("999", x231, "AK1*PI*41"), "look", 41, "remarks"},
