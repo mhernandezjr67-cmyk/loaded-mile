@@ -1,0 +1,3 @@
+# Hours (being built now)
+
+TAKEN by the chat that built `charting`, `crew`, `coding`, `state`, `quality` and `fleet`: what crews worked and what they are owed for it. Clock times from `crew` and shifts from `dispatch`, fixed by a person with a reason when they are wrong; sleep on 24-hour shifts, meals, two pay rates in one week, bonuses and overtime by the federal rules, each with its source; who is about to go over 40 hours while the week can still be changed; and a file for the payroll company. It pays nobody and files no tax. Everything stays in `hours/`. Made-up data only. The full README replaces this note when the work lands.
