@@ -31,6 +31,7 @@ input[type=checkbox]{width:18px;height:18px;min-height:0;accent-color:var(--blue
 .mute{color:var(--mute)}.small{font-size:14px}
 .num,time{font-family:var(--mono);font-size:.94em;white-space:nowrap}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:9px 18px;border-bottom:5px solid var(--orangefill)}
+header .brand{margin-block:0;font-weight:700}
 header select{width:auto;max-width:260px}
 .brand{font-size:19px;font-weight:800;color:var(--blue)}.brand span{color:var(--ink)}
 .who{display:flex;align-items:center;gap:7px;color:var(--mute);font-size:14px}.who select{color:var(--ink);font-size:16px}

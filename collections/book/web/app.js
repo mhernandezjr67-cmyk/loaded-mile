@@ -53,7 +53,7 @@ async function open(ref) {
   } catch (e) { $('state').className = 'bad'; $('state').textContent = e.message; }
 }
 
-const table = (head, rows, none) => rows.length ? h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, head.map(x => h('th', { class: x[0] === '#' && 'n' }, x.replace('#', ''))))), h('tbody', {}, rows))) : h('p', { class: 'none' }, none);
+const table = (head, rows, none) => rows.length ? h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table with ' + head.map(x => x.replace('#', '')).filter(Boolean).join(', ') }, h('table', {}, h('thead', {}, h('tr', {}, head.map(x => h('th', { class: x[0] === '#' && 'n' }, x.replace('#', ''))))), h('tbody', {}, rows))) : h('p', { class: 'none' }, none);
 const n = x => h('td', { class: 'n' }, x), t = (...x) => h('td', {}, ...x);
 
 function question(q, late) {

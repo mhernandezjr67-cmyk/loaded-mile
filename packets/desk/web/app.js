@@ -119,7 +119,7 @@ async function load() {
       const list = (await api(`/packets?agency_id=${a}&status=${tab}`)).packets;
       sig = JSON.stringify([tab, a, list]);
       body = () => tab === 'waiting' ? [h('h2', {}, 'Letters that wait for papers'), list.length ? h('ul', {}, list.map(card)) : h('p', { class: 'none' }, 'Nothing.')]
-        : [h('h2', {}, 'Letters whose papers are bound'), list.length ? h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, ['Letter', 'Kind', 'Papers', 'Pages', 'Bound', ''].map(x => h('th', {}, x)))), h('tbody', {}, list.map(p => h('tr', {}, h('td', {}, p.letter_id), h('td', {}, words(p.letter.kind)), h('td', {}, p.items.map(i => i.title).join(', ')), h('td', {}, p.pages), h('td', {}, when(p.made_at)), h('td', {}, h('a', { href: `/packets/${enc(p.letter_id)}/document?agency_id=${a}`, target: '_blank' }, 'Open'))))))) : h('p', { class: 'none' }, 'Nothing.')];
+        : [h('h2', {}, 'Letters whose papers are bound'), list.length ? h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Letters' }, h('table', {}, h('thead', {}, h('tr', {}, ['Letter', 'Kind', 'Papers', 'Pages', 'Bound', 'Document'].map(x => h('th', {}, x)))), h('tbody', {}, list.map(p => h('tr', {}, h('td', {}, p.letter_id), h('td', {}, words(p.letter.kind)), h('td', {}, p.items.map(i => i.title).join(', ')), h('td', {}, p.pages), h('td', {}, when(p.made_at)), h('td', {}, h('a', { href: `/packets/${enc(p.letter_id)}/document?agency_id=${a}`, target: '_blank' }, 'Open'))))))) : h('p', { class: 'none' }, 'Nothing.')];
     }
     if (sig === shown || $('dialog').open) return;
     shown = sig;
