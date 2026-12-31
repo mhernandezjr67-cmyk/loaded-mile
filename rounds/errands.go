@@ -194,7 +194,7 @@ func enrollErrand(at string) func(context.Context, *Round) ([]Finding, string, e
 					}
 					for i, y := range x.Reasons {
 						f := g.add(a.AgencyID, x.Payer+"/"+y.Code, name(x.Payer)+": "+y.Say, y.Do, x.Trip)
-						if open[x.Trip] {
+						if open[x.Trip] && x.May == "hold" { // the last day to file matters only to a claim that may still go
 							f.by(x.FileBy)
 						}
 						if i == money {

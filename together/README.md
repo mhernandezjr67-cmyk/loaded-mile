@@ -9,7 +9,7 @@ TAKEN by the chat that built `app`. Everything stays in this folder. What does n
     cd together
     go run . show
 
-After about five minutes it prints one address, http://127.0.0.1:8090. That page links to every screen and gives the sign-ins: the company's page, the biller's desk, dispatch, the crew's tablet, a patient's bill, the mailroom, and the agencies' own pages. A month of trips has been played, and the last three days of work are still waiting. Press Ctrl+C to stop. Everything it made is deleted then.
+After about five minutes it prints one address, http://127.0.0.1:8090. That page links to every screen and gives the sign-ins: the company's page, the biller's desk, dispatch, the crew's tablet, a patient's bill, the rounds, the mailroom, and the agencies' own pages. A month of trips has been played, and the last three days of work are still waiting. Press Ctrl+C to stop. Everything it made is deleted then.
 
 ## Prove it
 
@@ -81,6 +81,7 @@ A clerk also does by hand what `app`'s work list cannot take: reading a patient'
 
 ## Limits
 
+- Tried on Linux only. It uses nothing that Windows lacks and compiles for it, and nobody has run it there.
 - One computer, three agencies, made-up payers that follow the published forms. No real payer, bank or fax service has answered any of this.
 - `access`, `facilities`, `crew`, `packets` and the newest folders are not connected here yet. The made-up season has no trip that a facility owes.
 - The sign-in at `app`'s own pages is a stand-in.

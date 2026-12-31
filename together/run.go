@@ -1,6 +1,8 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -192,10 +195,24 @@ func (r *Run) patch(ctx context.Context) error {
 	if err := os.MkdirAll(src, 0o755); err != nil {
 		return err
 	}
-	c := exec.CommandContext(ctx, "sh", "-c", `git archive HEAD -- . ':(exclude)Loaded*' ':(exclude)dist' ':(exclude)docs' | tar -x -C "$0"`, src)
+	c := exec.CommandContext(ctx, "git", "archive", "--format=tar", "HEAD", "--", ".", ":(exclude)Loaded*", ":(exclude)dist", ":(exclude)docs")
 	c.Dir = r.Repo
-	if raw, err := c.CombinedOutput(); err != nil {
-		return fmt.Errorf("copying the repository: %w: %s", err, raw)
+	var why bytes.Buffer
+	c.Stderr = &why
+	in, err := c.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := c.Start(); err != nil {
+		return err
+	}
+	err = untar(in, src)
+	io.Copy(io.Discard, in) //nolint:errcheck // so that git can end
+	if e := c.Wait(); err == nil && e != nil {
+		err = fmt.Errorf("%w: %s", e, why.String())
+	}
+	if err != nil {
+		return fmt.Errorf("copying the repository: %w", err)
 	}
 	list, err := filepath.Glob(filepath.Join(r.Repo, "together", "patches", "*.patch"))
 	if err != nil {
@@ -230,8 +247,68 @@ func (r *Run) patch(ctx context.Context) error {
 	return nil
 }
 
+func untar(in io.Reader, to string) error {
+	t := tar.NewReader(in)
+	for {
+		h, err := t.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !filepath.IsLocal(h.Name) {
+			return fmt.Errorf("%q leaves the folder", h.Name)
+		}
+		at := filepath.Join(to, filepath.FromSlash(h.Name))
+		switch h.Typeflag {
+		case tar.TypeDir:
+			err = os.MkdirAll(at, 0o755)
+		case tar.TypeReg:
+			var f *os.File
+			if err = os.MkdirAll(filepath.Dir(at), 0o755); err == nil {
+				if f, err = os.OpenFile(at, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, h.FileInfo().Mode().Perm()|0o600); err == nil {
+					_, err = io.Copy(f, t)
+					err = errors.Join(err, f.Close())
+				}
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// tablet builds the crew's app as charting/build.sh does, in a folder of ours.
+func (r *Run) tablet(ctx context.Context, to string) error {
+	from := filepath.Join(r.Repo, "charting")
+	if err := os.CopyFS(to, os.DirFS(filepath.Join(from, "web"))); err != nil {
+		return err
+	}
+	root, err := exec.CommandContext(ctx, "go", "env", "GOROOT").Output()
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(root)), "lib", "wasm", "wasm_exec.js"))
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(to, "wasm_exec.js"), raw, 0o600); err != nil {
+		return err
+	}
+	c := exec.CommandContext(ctx, "go", "build", "-trimpath", "-ldflags", "-s -w", "-o", filepath.Join(to, "chart.wasm"), "./wasm")
+	c.Dir, c.Env = from, append(os.Environ(), "GOOS=js", "GOARCH=wasm")
+	if raw, err := c.CombinedOutput(); err != nil {
+		return fmt.Errorf("%w: %s", err, raw)
+	}
+	return nil
+}
+
 func (r *Run) build(ctx context.Context, name, folder, pkg string) (string, error) {
 	out := filepath.Join(r.Dir, "bin", name)
+	if runtime.GOOS == "windows" {
+		out += ".exe"
+	}
 	c := exec.CommandContext(ctx, "go", "build", "-o", out, pkg)
 	c.Dir = filepath.Join(r.Repo, folder)
 	if raw, err := c.CombinedOutput(); err != nil {
@@ -266,11 +343,8 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	}
 	r.Say("building the parts")
 	if p.Screens { // the tablet app runs in the browser; it goes into our own folder, never into the repository
-		to := filepath.Join(r.Dir, "charting-web")
-		c := exec.CommandContext(ctx, "sh", "-c", `cp -r web "$0" && cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$0/" && chmod u+w "$0/wasm_exec.js" && GOOS=js GOARCH=wasm go build -trimpath -ldflags "-s -w" -o "$0/chart.wasm" ./wasm`, to)
-		c.Dir = filepath.Join(r.Repo, "charting")
-		if raw, err := c.CombinedOutput(); err != nil {
-			return r, fmt.Errorf("the tablet app does not build: %w: %s", err, raw)
+		if err := r.tablet(ctx, filepath.Join(r.Dir, "charting-web")); err != nil {
+			return r, fmt.Errorf("the tablet app does not build: %w", err)
 		}
 	}
 	app, err := r.build(ctx, "app", "app", ".")

@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -305,7 +306,12 @@ func (m *mailDesk) open(ctx context.Context, today string) (at string, shut func
 	log := &bytes.Buffer{}
 	screen := exec.CommandContext(open, m.bin, "serve", "-addr", at, "-trips", m.book(), "-out", m.out(), "-today", today)
 	screen.Stdout, screen.Stderr = log, log
-	screen.Cancel = func() error { return screen.Process.Signal(os.Interrupt) }
+	screen.Cancel = func() error {
+		if runtime.GOOS == "windows" { // it knows no such signal
+			return screen.Process.Kill()
+		}
+		return screen.Process.Signal(os.Interrupt)
+	}
 	screen.WaitDelay = 5 * time.Second
 	if err := screen.Start(); err != nil {
 		stop()

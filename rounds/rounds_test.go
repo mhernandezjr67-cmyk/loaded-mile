@@ -135,8 +135,13 @@ func TestEnroll(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := find(t, got, "MCR/deactivated")
-	if strings.Join(f.Trips, " ") != "T1 T2" || f.Due == "" {
+	if strings.Join(f.Trips, " ") != "T1 T2" {
 		t.Errorf("%+v", f)
+	}
+	for _, f := range got { // a claim that may not go has no last day to file, and money to give back least of all
+		if strings.HasPrefix(f.Code, "MCR/") && f.Due != "" {
+			t.Errorf("%s is due %s", f.Code, f.Due)
+		}
 	}
 	sum := int64(0)
 	for _, f := range got {
@@ -146,6 +151,26 @@ func TestEnroll(t *testing.T) {
 		t.Errorf("the money to give back is counted as %d", sum)
 	}
 	find(t, got, "NOBODY/payer_unknown")
+	wait := ride("T5", "MCR") // the application is with Medicare and not approved yet: this claim may still go
+	wait.Day = "2026-04-02"
+	rec["version"] = 1
+	for _, p := range rec["payers"].([]any) {
+		if p := p.(map[string]any); p["payer_id"] == "MCR" {
+			delete(p, "approved_date")
+			delete(p, "bill_from_date")
+			delete(p, "gaps")
+			p["filed_date"] = "2026-03-20"
+		}
+	}
+	if err := r.call(t.Context(), "PUT", at+"/v1/records/BAY", nil, rec, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err = enrollErrand(at)(t.Context(), round(wait)); err != nil {
+		t.Fatal(err)
+	}
+	if f := find(t, got, "MCR/enrollment_open"); f.Due != "2027-04-02" {
+		t.Errorf("a claim on hold must show its last day: %+v", f)
+	}
 }
 
 // dispatch hands its list over, and the real series part says what may be billed.

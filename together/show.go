@@ -97,7 +97,7 @@ func (r *Run) screens(ctx context.Context) ([]screen, error) {
 	list := []screen{
 		{Name: "The whole company", What: "Every agency's trips and money on one page, and what waits for a person", At: app.App},
 		{Name: "The biller's desk", What: "The list of work: what stops a claim, and what to do about it", At: r.Work},
-		{Name: "Dispatch", What: "The board with today's calls and crews", At: app.Dispatch},
+		{Name: "Dispatch", What: "The board for calls and crews. Take a call, or look at another day or agency", At: app.Dispatch},
 		{Name: "Charting", What: "What a crew fills in on the truck. It also works without internet", At: app.Charting, Crew: r.World.Set.Agencies[0].AgencyID + "-101"},
 		{Name: "The patient's bill", What: "What a patient sees. The link is in the letter each one gets", At: app.Patients},
 	}
@@ -108,6 +108,7 @@ func (r *Run) screens(ctx context.Context) ([]screen, error) {
 		p.What = "What a patient sees, with the code from the letter"
 		p.Letter, p.Born = c, usDate(born)
 	}
+	list = append(list, screen{Name: "The rounds", What: "What the licenses, the codes, Texas law and Medicare's approvals say about these trips, the most urgent first", At: r.Rounds})
 	if r.Papers.bin != "" {
 		at, err := r.Papers.leaveOpen(ctx, r.time().Format(time.DateOnly))
 		if err != nil {

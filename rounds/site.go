@@ -212,7 +212,7 @@ pre{white-space:pre-wrap;background:var(--tint);padding:.8rem;border-radius:6px;
 input,select{font:inherit;padding:.35rem .5rem;border:1px solid var(--soft);border-radius:6px;background:var(--paper);color:inherit;max-width:100%}
 button{font:inherit;font-weight:600;padding:.4rem .9rem;border-radius:6px;border:1px solid var(--blue);background:var(--paper);color:var(--blue);cursor:pointer}
 :focus-visible{outline:3px solid #ea580c;outline-offset:2px}table{border-collapse:collapse;width:100%;font-size:.9rem}td,th{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}.bad{color:var(--warm)}
-.wide{overflow-x:auto}</style></head><body>
+.wide{overflow-x:auto}@media(max-width:34rem){label{display:block;margin:0 0 .6rem}label input,label select{display:block;width:100%;box-sizing:border-box}}</style></head><body>
 <header><p class="trips">Test system. Every patient, payer and agency here is made up.</p><h1>{{if .Cards}}{{len .Cards}} to look at{{else}}Nothing to look at{{end}}</h1>
 {{if gt (len .Agencies) 1}}<form method="get"><label>Agency <select name="agency_id"><option value="">All</option>{{range .Agencies}}<option value="{{.ID}}"{{if .On}} selected{{end}}>{{.Name}}</option>{{end}}</select></label><button>Show</button></form>{{end}}</header>
 <main>{{with .Missing}}<p class="do"><b>No errand goes yet.</b> {{.}}</p>{{end}}{{$signed := .Signed}}{{$agency := .Agency}}{{range .Cards}}<section class="card"><div class="top"><span>{{errand .Errand}}{{with .Agency}}, {{.}}{{end}}</span><span>{{with .Money}}{{.}} {{end}}{{with .By}}<span class="due">by {{.}}</span>{{end}}</span></div>
