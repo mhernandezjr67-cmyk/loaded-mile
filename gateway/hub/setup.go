@@ -8,28 +8,16 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"strings"
 
 	"loadedmile/gateway/bank"
-	"loadedmile/gateway/cover"
 )
 
 // Setup is what a person enters once.
 type Setup struct {
-	MadeUp      bool             `json:"made_up_data"`
-	SenderID    string           `json:"sender_id"` // our number at the payers
-	Routes      map[string]Route `json:"routes"`    // ways to reach a payer's coverage system
-	Carrier     string           `json:"carrier_url"`
-	RecheckDays []int            `json:"recheck_days"`
-	Programs    cover.Programs   `json:"texas_medicaid_programs"`
-	Agencies    []Agency         `json:"agencies"`
-}
-
-type Route struct {
-	URL      string `json:"url"`
-	Style    string `json:"style"`       // medicare, texas_medicaid or standard
-	Receiver string `json:"receiver_id"` // their number in the envelope
-	Usage    string `json:"usage"`       // T, or P where a payer's test system wants it
+	MadeUp   bool     `json:"made_up_data"`
+	Coverage string   `json:"coverage_url"` // the coverage part. Questions about coverage go on to it
+	Carrier  string   `json:"carrier_url"`  // the mail and fax service
+	Agencies []Agency `json:"agencies"`
 }
 
 type Agency struct {
@@ -44,15 +32,8 @@ type Agency struct {
 }
 
 type Payer struct {
-	OfficeAllyID string   `json:"office_ally_payer_id"`
-	Name         string   `json:"name"`
-	OtherNames   []string `json:"other_names"`
-	Kind         string   `json:"kind"` // medicare, texas_medicaid, railroad_medicare or anything else
-	Route        string   `json:"route"`
-	SourceName   string   `json:"source_name"`
-	SourceID     string   `json:"source_id"`
-	NeedsNumber  bool     `json:"needs_member_number"` // cannot be searched by name and birth date
-	PlanNumbers  []string `json:"plan_numbers"`        // Medicare contracts or Medicaid plan codes that mean this payer
+	OfficeAllyID string `json:"office_ally_payer_id"`
+	Name         string `json:"name"`
 	Reach
 }
 
@@ -80,28 +61,13 @@ func Parse(raw []byte) (*Setup, error) {
 	if !s.MadeUp {
 		return nil, fmt.Errorf(`setup: "made_up_data" must be true. This program has no live mode`)
 	}
-	for name, r := range s.Routes {
-		if err := local(r.URL); err != nil {
-			return nil, fmt.Errorf("setup: route %s: %w", name, err)
+	for what, u := range map[string]string{"coverage_url": s.Coverage, "carrier_url": s.Carrier} {
+		if u == "" {
+			continue
 		}
-		if r.Style != cover.Medicare && r.Style != cover.TexasMedicaid && r.Style != cover.Standard {
-			return nil, fmt.Errorf("setup: route %s has an unknown style %q", name, r.Style)
+		if err := local(u); err != nil {
+			return nil, fmt.Errorf("setup: %s: %w", what, err)
 		}
-		if r.Usage != "T" && r.Usage != "P" {
-			return nil, fmt.Errorf("setup: route %s: usage is T or P", name)
-		}
-	}
-	if s.Carrier != "" {
-		if err := local(s.Carrier); err != nil {
-			return nil, fmt.Errorf("setup: carrier: %w", err)
-		}
-	}
-	last := 0
-	for _, n := range s.RecheckDays {
-		if n <= last || n > 365 {
-			return nil, fmt.Errorf("setup: recheck_days must go up, from 1 to 365")
-		}
-		last = n
 	}
 	agencies, accounts := map[string]bool{}, map[string]string{}
 	for _, a := range s.Agencies {
@@ -109,21 +75,12 @@ func Parse(raw []byte) (*Setup, error) {
 			return nil, fmt.Errorf("setup: agency %q is empty or there twice", a.AgencyID)
 		}
 		agencies[a.AgencyID] = true
-		ids, plans := map[string]bool{}, map[string]string{}
+		ids := map[string]bool{}
 		for _, p := range a.Payers {
 			if p.OfficeAllyID == "" || ids[p.OfficeAllyID] {
 				return nil, fmt.Errorf("setup: agency %s: payer %q is empty or there twice", a.AgencyID, p.OfficeAllyID)
 			}
 			ids[p.OfficeAllyID] = true
-			if _, ok := s.Routes[p.Route]; p.Route != "" && !ok {
-				return nil, fmt.Errorf("setup: payer %s uses route %q, which is not there", p.Name, p.Route)
-			}
-			for _, n := range p.PlanNumbers {
-				if o := plans[n]; o != "" {
-					return nil, fmt.Errorf("setup: plan number %s belongs to both %s and %s", n, o, p.Name)
-				}
-				plans[n] = p.Name
-			}
 		}
 		for _, x := range a.Accounts {
 			if x.Number == "" || accounts[x.Number] != "" {
@@ -171,47 +128,6 @@ func (a *Agency) payer(id string) *Payer {
 	for i := range a.Payers {
 		if a.Payers[i].OfficeAllyID == id {
 			return &a.Payers[i]
-		}
-	}
-	return nil
-}
-
-func (a *Agency) kind(k string) *Payer {
-	for i := range a.Payers {
-		if a.Payers[i].Kind == k {
-			return &a.Payers[i]
-		}
-	}
-	return nil
-}
-
-func plainName(s string) string {
-	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }), " ")
-}
-
-// named finds the payer someone wrote down. Only a whole name counts, never a likeness.
-func (a *Agency) named(s string) *Payer {
-	want := plainName(s)
-	if want == "" {
-		return nil
-	}
-	for i := range a.Payers {
-		p := &a.Payers[i]
-		for _, n := range append([]string{p.Name}, p.OtherNames...) {
-			if plainName(n) == want {
-				return p
-			}
-		}
-	}
-	return nil
-}
-
-func (a *Agency) plan(number string) *Payer {
-	for i := range a.Payers {
-		for _, n := range a.Payers[i].PlanNumbers {
-			if number != "" && n == number {
-				return &a.Payers[i]
-			}
 		}
 	}
 	return nil

@@ -130,7 +130,7 @@ func (h *Hub) toPerson(ctx context.Context, r row, why string) error {
 		if err := h.note(ctx, tx, r.ID, "the program", why); err != nil {
 			return err
 		}
-		return h.ask(ctx, tx, r.Agency, "letter", "letter:"+r.ID, "", why)
+		return h.ask(ctx, tx, r.Agency, "letter", "letter:"+r.ID, why)
 	})
 }
 
@@ -432,3 +432,14 @@ func (h *Hub) submit(ctx context.Context, key string, r row) (string, error) {
 func (h *Hub) status(ctx context.Context, ref string) (s Status, err error) {
 	return s, h.carrier(ctx, "GET", "/jobs/"+url.PathEscape(ref), nil, &s)
 }
+
+var client = &http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func or(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return a
+	}
+	return b
+}
+
+func (h *Hub) today() string { return h.Now().Format(time.DateOnly) }

@@ -29,13 +29,7 @@ func (h *Hub) Handler() http.Handler {
 	ok := func(err error) (any, error) { return map[string]bool{"ok": true}, err }
 
 	// What the app part calls.
-	on("POST /eligibility", func(r *http.Request) (any, error) {
-		q, err := body[CoverageQuestion](r)
-		if err != nil {
-			return nil, err
-		}
-		return h.Check(r.Context(), q)
-	})
+	mux.HandleFunc("POST /eligibility", h.passOn)
 	on("GET /bank/deposits", func(r *http.Request) (any, error) {
 		after, err := number(r, "after")
 		if err != nil {
@@ -50,42 +44,6 @@ func (h *Hub) Handler() http.Handler {
 			return nil, err
 		}
 		return map[string]bool{"received": true}, h.TakeLetter(r.Context(), l)
-	})
-
-	// Coverage.
-	on("GET /eligibility/changes", func(r *http.Request) (any, error) {
-		after, err := number(r, "after")
-		if err != nil {
-			return nil, err
-		}
-		list, err := h.Changes(r.Context(), r.URL.Query().Get("agency_id"), after)
-		return map[string]any{"changes": list}, err
-	})
-	on("POST /eligibility/decisions", func(r *http.Request) (any, error) {
-		in, err := body[struct {
-			AgencyID string  `json:"agency_id"`
-			TripID   string  `json:"trip_id"`
-			By       string  `json:"by"`
-			Note     string  `json:"note"`
-			Covers   []Cover `json:"covers"`
-		}](r)
-		if err != nil {
-			return nil, err
-		}
-		return ok(h.Decide(r.Context(), in.AgencyID, in.TripID, in.By, in.Note, in.Covers))
-	})
-	on("POST /authorizations", func(r *http.Request) (any, error) {
-		in, err := body[struct {
-			AgencyID string `json:"agency_id"`
-			TripID   string `json:"trip_id"`
-			PayerID  string `json:"office_ally_payer_id"`
-			By       string `json:"by"`
-			Approval
-		}](r)
-		if err != nil {
-			return nil, err
-		}
-		return ok(h.Approve(r.Context(), in.AgencyID, in.TripID, in.PayerID, in.By, in.Approval))
 	})
 
 	// The bank.
@@ -179,7 +137,7 @@ func (h *Hub) Handler() http.Handler {
 			}
 			out = append(out, x)
 		}
-		return map[string]any{"agencies": out, "connected": map[string]bool{"payers": len(h.Set.Routes) > 0, "mail_and_fax": h.Set.Carrier != ""}, "trial": h.Quiet}, nil
+		return map[string]any{"agencies": out, "connected": map[string]bool{"coverage": h.Set.Coverage != "", "mail_and_fax": h.Set.Carrier != ""}, "trial": h.Quiet}, nil
 	})
 	on("GET /healthz", func(r *http.Request) (any, error) {
 		var n int
@@ -240,4 +198,36 @@ func reply(w http.ResponseWriter, r *http.Request, out any, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(out)
+}
+
+// passOn hands a coverage question to the coverage part and its answer back, word for word.
+func (h *Hub) passOn(w http.ResponseWriter, r *http.Request) {
+	if h.Set.Coverage == "" || h.Quiet {
+		reply(w, r, nil, no(503, "not_connected", "The coverage part is not connected yet."))
+		return
+	}
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		reply(w, r, nil, no(415, "not_json", "Send JSON."))
+		return
+	}
+	req, err := http.NewRequestWithContext(r.Context(), "POST", strings.TrimSuffix(h.Set.Coverage, "/")+"/eligibility", http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		reply(w, r, nil, err)
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		reply(w, r, nil, no(503, "try_later", "The coverage part did not answer."))
+		return
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil { // half an answer must never look like "no coverage"
+		reply(w, r, nil, no(503, "try_later", "The coverage part stopped in the middle of its answer."))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(resp.StatusCode)
+	w.Write(raw)
 }

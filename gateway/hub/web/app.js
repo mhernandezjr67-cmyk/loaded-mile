@@ -26,20 +26,14 @@ function ask(title, fields, submit) {
 }
 const by = () => $('by').value.trim();
 function buttons(q) {
-  const agency = agencies.find(a => a.agency_id === q.agency_id);
-  if (q.kind === 'coverage' && q.trip_id) return [
-    h('button', { class: 'go', onclick: () => ask('Enter the coverage', [{ name: 'payer', label: 'Insurance', options: agency.payers.map(p => [p.office_ally_payer_id, p.name]) }, { name: 'member', label: 'Member number', required: true }, { name: 'last', label: 'Last name, as the insurance has it', required: true }, { name: 'first', label: 'First name', required: true }, { name: 'birth', label: 'Birth date', type: 'date', required: true }, { name: 'sex', label: 'Sex', options: [['F', 'Female'], ['M', 'Male']] }, { name: 'note', label: 'How do you know?', long: true, required: true }],
-      f => api('/eligibility/decisions', { agency_id: q.agency_id, trip_id: q.trip_id, by: by(), note: f.note, covers: [{ office_ally_payer_id: f.payer, member_id: f.member, last_name: f.last, first_name: f.first, birth_date: f.birth, sex: f.sex }] })) }, 'Enter the coverage'), ' ',
-    h('button', { onclick: () => ask('The patient has no insurance', [{ name: 'note', label: 'How do you know?', long: true, required: true }], f => api('/eligibility/decisions', { agency_id: q.agency_id, trip_id: q.trip_id, by: by(), note: f.note, covers: [] })) }, 'No insurance')];
   if (q.kind === 'letter') {
     const id = q.subject.slice('letter:'.length);
     return [h('button', { class: 'go', onclick: () => ask('Send the letter', [{ name: 'fax', label: 'Fax number' }, { name: 'mail', label: 'Or an address, one line each', long: true }, { name: 'note', label: 'Where did you find it?', required: true }], f => api('/letters/' + encodeURIComponent(id) + '/resolve', { agency_id: q.agency_id, by: by(), action: 'send', note: f.note, fax: f.fax, mail: f.mail.split('\n').filter(Boolean) })) }, 'Send it'), ' ',
       h('button', { onclick: () => ask('Close without sending', [{ name: 'note', label: 'Why?', long: true, required: true }], f => api('/letters/' + encodeURIComponent(id) + '/resolve', { agency_id: q.agency_id, by: by(), action: 'close', note: f.note, fax: '', mail: [] })) }, 'Close without sending')];
   }
-  if (q.kind === 'coverage') return null;
   return h('button', { onclick: () => ask('Settle this', [{ name: 'note', label: 'What did you do?', long: true, required: true }], f => api('/questions/' + q.question_id + '/close', { agency_id: q.agency_id, by: by(), note: f.note })) }, 'Settled');
 }
-const list = qs => qs.length ? h('ul', {}, qs.map(q => h('li', { class: 'q' }, h('p', {}, q.text), h('div', {}, h('span', { class: 'meta' }, (q.trip_id ? 'Trip ' + q.trip_id + ', ' : '') + when(q.opened_at) + ' '), buttons(q))))) : h('p', { class: 'none' }, 'Nothing.');
+const list = qs => qs.length ? h('ul', {}, qs.map(q => h('li', { class: 'q' }, h('p', {}, q.text), h('div', {}, h('span', { class: 'meta' }, when(q.opened_at) + ' '), buttons(q))))) : h('p', { class: 'none' }, 'Nothing.');
 
 async function load() {
   try {
@@ -60,6 +54,6 @@ if (a) {
   agencies = a.agencies;
   $('agency').append(...agencies.map(x => h('option', { value: x.agency_id }, x.name)));
   $('agency').onchange = () => { shown = ''; load(); };
-  state = 'Test systems only. ' + (a.trial ? 'This is a trial on a copy: nothing is sent.' : [a.connected.payers ? '' : 'No payer is connected for coverage checks. ', a.connected.mail_and_fax ? '' : 'No mail and fax service is connected, so letters wait.'].join(''));
+  state = 'Test systems only. ' + (a.trial ? 'This is a trial on a copy: nothing is sent.' : [a.connected.coverage ? '' : 'The coverage part is not connected. ', a.connected.mail_and_fax ? '' : 'No mail and fax service is connected, so letters wait.'].join(''));
   $('state').textContent = state; load(); setInterval(load, 5000);
 }

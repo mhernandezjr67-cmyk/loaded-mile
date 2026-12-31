@@ -101,7 +101,7 @@ func (h *Hub) LoadBank(ctx context.Context, name string, raw []byte, account str
 				return err
 			}
 			rep.Asked++
-			return h.ask(ctx, tx, "", "bank", "file:"+rep.FileID, "", fmt.Sprintf("The bank file %s was not used: %s.", name, strings.TrimSuffix(rep.Why, ".")))
+			return h.ask(ctx, tx, "", "bank", "file:"+rep.FileID, fmt.Sprintf("The bank file %s was not used: %s.", name, strings.TrimSuffix(rep.Why, ".")))
 		}
 		rep.Status, rep.Lines = "read", len(lines)
 		if _, err := tx.Exec(ctx, `INSERT INTO bank_files (file_id, name, read_at, status, lines) VALUES ($1,$2,$3,'read',$4) ON CONFLICT (file_id) DO UPDATE SET status='read', why='', lines=excluded.lines, read_at=excluded.read_at`, rep.FileID, name, h.Now(), len(lines)); err != nil {
@@ -154,7 +154,7 @@ func (h *Hub) bankLine(ctx context.Context, tx pgx.Tx, rep *Import, l bank.Line,
 	}
 	ask := func(format string, a ...any) error {
 		rep.Asked++
-		return h.ask(ctx, tx, ag.AgencyID, "bank", "line:"+id, "", fmt.Sprintf(format, a...))
+		return h.ask(ctx, tx, ag.AgencyID, "bank", "line:"+id, fmt.Sprintf(format, a...))
 	}
 	money := fmt.Sprintf("$%d.%02d", abs(l.Cents)/100, abs(l.Cents)%100)
 	switch {

@@ -2,9 +2,7 @@ package hub
 
 import (
 	"context"
-	"crypto/rand"
 	_ "embed"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -62,18 +60,10 @@ func no(status int, code, format string, a ...any) error {
 	return &No{status, code, fmt.Sprintf(format, a...)}
 }
 
-var ErrNotConnected = &No{503, "not_connected", "This connection has not been set up yet."}
-
-func newID(prefix string) string {
-	b := make([]byte, 9)
-	rand.Read(b)
-	return prefix + hex.EncodeToString(b)
-}
-
 // ask opens a question for a person, or refreshes the one that is open.
-func (h *Hub) ask(ctx context.Context, tx pgx.Tx, agency, kind, subject, trip, text string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO questions (agency_id, kind, subject, trip_id, text, opened_at) VALUES ($1,$2,$3,$4,$5,$6)
-		ON CONFLICT (agency_id, kind, subject) WHERE closed_at IS NULL DO UPDATE SET text=excluded.text`, agency, kind, subject, trip, text, h.Now())
+func (h *Hub) ask(ctx context.Context, tx pgx.Tx, agency, kind, subject, text string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO questions (agency_id, kind, subject, text, opened_at) VALUES ($1,$2,$3,$4,$5)
+		ON CONFLICT (agency_id, kind, subject) WHERE closed_at IS NULL DO UPDATE SET text=excluded.text`, agency, kind, subject, text, h.Now())
 	return err
 }
 
@@ -87,14 +77,13 @@ type Question struct {
 	AgencyID   string    `json:"agency_id"`
 	Kind       string    `json:"kind"`
 	Subject    string    `json:"subject"`
-	TripID     string    `json:"trip_id"`
 	Text       string    `json:"text"`
 	OpenedAt   time.Time `json:"opened_at"`
 }
 
 // Questions lists what waits for a person: one agency's, or the billing company's own when agency is empty.
 func (h *Hub) Questions(ctx context.Context, agency string) ([]Question, error) {
-	rows, err := h.DB.Query(ctx, `SELECT question_id, agency_id, kind, subject, trip_id, text, opened_at FROM questions WHERE closed_at IS NULL AND agency_id=$1 ORDER BY opened_at, question_id`, agency)
+	rows, err := h.DB.Query(ctx, `SELECT question_id, agency_id, kind, subject, text, opened_at FROM questions WHERE closed_at IS NULL AND agency_id=$1 ORDER BY opened_at, question_id`, agency)
 	if err != nil {
 		return nil, err
 	}
@@ -105,24 +94,20 @@ func (h *Hub) Questions(ctx context.Context, agency string) ([]Question, error) 
 	return out, err
 }
 
-// CloseQuestion is for bank and setup questions, which a person settles outside this program.
+// CloseQuestion is for bank questions, which a person settles outside this program.
 func (h *Hub) CloseQuestion(ctx context.Context, agency string, id int64, by, note string) error {
 	if by == "" || note == "" {
 		return no(400, "missing", "Say who settles this, and how.")
 	}
-	tag, err := h.DB.Exec(ctx, `UPDATE questions SET closed_at=$3, closed_by=$4, note=$5 WHERE question_id=$1 AND agency_id=$2 AND closed_at IS NULL AND kind IN ('bank','setup')`, id, agency, h.Now(), by, note)
+	tag, err := h.DB.Exec(ctx, `UPDATE questions SET closed_at=$3, closed_by=$4, note=$5 WHERE question_id=$1 AND agency_id=$2 AND closed_at IS NULL AND kind='bank'`, id, agency, h.Now(), by, note)
 	if err == nil && tag.RowsAffected() == 0 {
 		return no(404, "not_found", "There is no such open question that can be settled here.")
 	}
 	return err
 }
 
-// Work runs the parts that do not wait to be asked: second looks at coverage, and letters.
-func (h *Hub) Work(ctx context.Context) (did int, err error) {
-	a, e1 := h.recheck(ctx)
-	b, e2 := h.deliver(ctx)
-	return a + b, errors.Join(e1, e2)
-}
+// Work sends letters and finds out what became of them.
+func (h *Hub) Work(ctx context.Context) (did int, err error) { return h.deliver(ctx) }
 
 func (h *Hub) Run(ctx context.Context, every time.Duration) {
 	for {

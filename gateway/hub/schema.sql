@@ -1,67 +1,6 @@
 CREATE SCHEMA IF NOT EXISTS gateway;
 SET search_path TO gateway;
 
--- Every question to a payer and its answer, word for word. A row is written before the question leaves.
-CREATE TABLE IF NOT EXISTS checks (
-  check_id     text PRIMARY KEY,          -- also the trace number the payer sends back
-  agency_id    text NOT NULL,
-  trip_id      text NOT NULL,
-  payer_id     text NOT NULL,             -- Office Ally's number
-  service_date date NOT NULL,
-  asked_at     timestamptz NOT NULL,
-  question     text NOT NULL,
-  answered_at  timestamptz,
-  answer       text,
-  outcome      text NOT NULL DEFAULT 'asked' CHECK (outcome IN ('asked','covered','not_covered','plan_instead','refused','no_answer','unreadable'))
-);
-CREATE INDEX IF NOT EXISTS checks_trip ON checks (agency_id, trip_id, asked_at);
-CREATE SEQUENCE IF NOT EXISTS control_numbers MAXVALUE 999999999 CYCLE;
-
--- What a person decided about a patient's coverage. It counts until someone decides again.
-CREATE TABLE IF NOT EXISTS decisions (
-  agency_id  text NOT NULL,
-  trip_id    text NOT NULL,
-  covers     jsonb NOT NULL,
-  note       text NOT NULL,
-  decided_by text NOT NULL CHECK (trim(decided_by) <> ''),
-  decided_at timestamptz NOT NULL,
-  PRIMARY KEY (agency_id, trip_id)
-);
-
-CREATE TABLE IF NOT EXISTS approvals (
-  agency_id    text NOT NULL,
-  trip_id      text NOT NULL,
-  payer_id     text NOT NULL,
-  number       text NOT NULL CHECK (trim(number) <> ''),
-  decision     text NOT NULL,
-  valid_from   date NOT NULL,
-  valid_to     date NOT NULL CHECK (valid_to >= valid_from),
-  requested_by text NOT NULL DEFAULT '',
-  recorded_by  text NOT NULL CHECK (trim(recorded_by) <> ''),
-  PRIMARY KEY (agency_id, trip_id, payer_id)
-);
-
--- Patients with no coverage found. They are looked up again until something turns up or time runs out.
-CREATE TABLE IF NOT EXISTS watch (
-  agency_id text NOT NULL,
-  trip_id   text NOT NULL,
-  question  jsonb NOT NULL,
-  first_day date NOT NULL,
-  tries     int NOT NULL DEFAULT 0,
-  next_at   timestamptz,                  -- null when finished
-  result    text NOT NULL DEFAULT 'watching' CHECK (result IN ('watching','found','gave_up','not_needed')),
-  PRIMARY KEY (agency_id, trip_id)
-);
-CREATE INDEX IF NOT EXISTS watch_due ON watch (next_at) WHERE next_at IS NOT NULL;
-
-CREATE TABLE IF NOT EXISTS coverage_news (
-  seq       bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  agency_id text NOT NULL,
-  trip_id   text NOT NULL,
-  found_at  timestamptz NOT NULL,
-  coverage  jsonb NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS bank_files (
   file_id   text PRIMARY KEY,             -- the SHA-256 of its bytes
   name      text NOT NULL,
@@ -134,9 +73,8 @@ CREATE TABLE IF NOT EXISTS letter_history (
 CREATE TABLE IF NOT EXISTS questions (
   question_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   agency_id   text NOT NULL,              -- '' when it belongs to the billing company itself
-  kind        text NOT NULL CHECK (kind IN ('coverage','setup','bank','letter')),
+  kind        text NOT NULL CHECK (kind IN ('bank','letter')),
   subject     text NOT NULL,
-  trip_id     text NOT NULL DEFAULT '',
   text        text NOT NULL,
   opened_at   timestamptz NOT NULL,
   closed_at   timestamptz,
