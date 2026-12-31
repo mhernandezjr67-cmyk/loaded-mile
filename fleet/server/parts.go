@@ -141,7 +141,7 @@ func (s *Server) agencyVehicles(ctx context.Context, agency string) error {
 		Staff    []Dispatcher      `json:"staff"`
 	}
 	path := "/api/agencies/" + url.PathEscape(agency)
-	if err := s.Dispatch.call(ctx, "GET", path+"/setup", "", nil, &setup); err != nil {
+	if err := s.Dispatch.call(ctx, "GET", path+"/setup?patients=no", "", nil, &setup); err != nil {
 		return err
 	}
 	people := slices.DeleteFunc(setup.Staff, func(p Dispatcher) bool { return p.Kind != "dispatcher" })
@@ -160,7 +160,7 @@ func (s *Server) agencyVehicles(ctx context.Context, agency string) error {
 	told, sayErr := s.tell(ctx, agency, path, people)
 	if told {
 		setup.Vehicles = nil
-		if err := s.Dispatch.call(ctx, "GET", path+"/setup", "", nil, &setup); err != nil {
+		if err := s.Dispatch.call(ctx, "GET", path+"/setup?patients=no", "", nil, &setup); err != nil {
 			return errors.Join(sayErr, err)
 		}
 	}

@@ -259,7 +259,7 @@ func (d *Dispatch) Setup(ctx context.Context, agency string) (out struct {
 	Vehicles []Choice
 	Places   []Choice
 }, err error) {
-	err = d.get(ctx, "/api/agencies/"+url.PathEscape(agency)+"/setup", &out)
+	err = d.get(ctx, "/api/agencies/"+url.PathEscape(agency)+"/setup?patients=no", &out)
 	return out, err
 }
 

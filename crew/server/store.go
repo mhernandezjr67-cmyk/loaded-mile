@@ -148,7 +148,7 @@ func (s *Server) Refresh(ctx context.Context) error {
 		keep := map[string]any{}
 		if now.Sub(setupAt) > time.Minute || now.Before(setupAt) {
 			var st Setup
-			if err := s.Dispatch.call(ctx, "GET", at(a.AgencyID, "/setup"), "", nil, &st); err != nil {
+			if err := s.Dispatch.call(ctx, "GET", at(a.AgencyID, "/setup?patients=no"), "", nil, &st); err != nil {
 				return err
 			}
 			keep["agency"], keep["setup"] = a, st
