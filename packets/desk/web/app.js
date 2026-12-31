@@ -24,7 +24,7 @@ function form(title, fields, submit, extra) {
     const go = f.querySelector('.go'); go.disabled = true;
     try { await submit(Object.fromEntries(Object.entries(box).map(([k, x]) => [k, x.kinds ? x.kinds() : x.type === 'file' ? x.files[0] : x.value.trim()]))); $('dialog').close(); shown = ''; await load(); } catch (x) { err.textContent = x.message; }
     go.disabled = false;
-  } }, h('h2', {}, title), extra, fields.map(x => {
+  } }, h('h2', { id: 'dialog-title' }, title), extra, fields.map(x => {
     if (x.kinds) {
       const all = x.kinds.map(k => h('input', { type: 'checkbox', value: k }));
       box[x.name] = { kinds: () => all.filter(c => c.checked).map(c => c.value) };
@@ -73,7 +73,7 @@ async function load() {
       const list = (await api(`/packets?agency_id=${a}&status=${tab}`)).packets;
       sig = JSON.stringify([tab, a, list]);
       body = () => tab === 'waiting' ? [h('h2', {}, 'Letters that wait for papers'), list.length ? h('ul', {}, list.map(card)) : h('p', { class: 'none' }, 'Nothing.')]
-        : [h('h2', {}, 'Letters whose papers are bound'), list.length ? h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Letter', 'Kind', 'Papers', 'Pages', 'Bound', ''].map(x => h('th', {}, x)))), h('tbody', {}, list.map(p => h('tr', {}, h('td', {}, p.letter_id), h('td', {}, words(p.letter.kind)), h('td', {}, p.items.map(i => i.title).join(', ')), h('td', {}, p.pages), h('td', {}, when(p.made_at)), h('td', {}, h('a', { href: `/packets/${enc(p.letter_id)}/document?agency_id=${a}`, target: '_blank' }, 'Open'))))))) : h('p', { class: 'none' }, 'Nothing.')];
+        : [h('h2', {}, 'Letters whose papers are bound'), list.length ? h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, ['Letter', 'Kind', 'Papers', 'Pages', 'Bound', ''].map(x => h('th', {}, x)))), h('tbody', {}, list.map(p => h('tr', {}, h('td', {}, p.letter_id), h('td', {}, words(p.letter.kind)), h('td', {}, p.items.map(i => i.title).join(', ')), h('td', {}, p.pages), h('td', {}, when(p.made_at)), h('td', {}, h('a', { href: `/packets/${enc(p.letter_id)}/document?agency_id=${a}`, target: '_blank' }, 'Open'))))))) : h('p', { class: 'none' }, 'Nothing.')];
     }
     if (sig === shown || $('dialog').open) return;
     shown = sig;

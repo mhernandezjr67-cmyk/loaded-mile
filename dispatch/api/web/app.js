@@ -82,7 +82,7 @@ function form(title, fields, button, submit, note) {
       try { if (await submit(get(), inputs) !== false) d.close(); } catch (e) { err.textContent = e.message; err.scrollIntoView({ block: 'nearest' }); }
       go.disabled = false; refresh(true);
     },
-  }, h('h2', {}, title), note && h('p', { class: 'mute' }, note), h('div', { class: 'grid' }, fields.map(make)), err,
+  }, h('h2', { id: 'dialog-title' }, title), note && h('p', { class: 'mute' }, note), h('div', { class: 'grid' }, fields.map(make)), err,
   h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => d.close() }, 'Close'), go));
   d.replaceChildren(f); d.showModal();
   return { inputs, fields: Object.fromEntries(fields.map(x => [x.name, x])), get, form: f, err };
@@ -218,7 +218,7 @@ function boardView(b) {
       tasks.length > 0 && h('details', { open: S.tasks, ontoggle: e => { S.tasks = e.target.open; } }, h('summary', {}, `Paperwork to collect (${tasks.length})`), h('ul', {}, tasks.map(alertItem)))),
     h('div', {}, lanes(b),
       h('div', { class: 'bar' }, h('h2', {}, 'Trips, ' + nice(b.date)), h('div', { class: 'seg' }, Object.entries(FILTER).map(([k, [n, f]]) => h('button', { 'aria-pressed': String(S.filter === k), onclick: () => { S.filter = k; draw(); } }, `${n} ${b.trips.filter(f).length}`)))),
-      list.length ? h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Pickup', 'Patient', 'From and to', 'Level', 'Unit', 'Status'].map(x => h('th', {}, x)))),
+      list.length ? h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, ['Pickup', 'Patient', 'From and to', 'Level', 'Unit', 'Status'].map(x => h('th', {}, x)))),
         h('tbody', {}, list.map(t => h('tr', { class: 'pick' + (S.trip === t.trip_id ? ' sel' : ''), onclick: () => open(t.trip_id) },
           h('td', {}, h('time', {}, clock(t.pickup_at)), t.will_call && h('div', { class: 'small mute' }, 'about')),
           h('td', {}, h('button', { class: 'link' }, who(t)), t.priority !== 'scheduled' && h('div', {}, h('span', { class: 'tag ' + (t.priority === 'emergency' ? 'red' : 'orange') }, t.priority === 'emergency' ? 'Emergency' : 'Today'))),
@@ -240,7 +240,7 @@ function crewsView(b) {
   }, 'Its trips are planned again right away.');
   return h('div', {},
     h('div', { class: 'bar' }, h('h2', {}, 'Crews, ' + nice(b.date)), h('button', { onclick: () => weekly(staff) }, 'Add a weekly shift')),
-    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Hours', 'Vehicle', 'Crew', 'Can do', 'Trips', ''].map(x => h('th', {}, x)))),
+    h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, ['Hours', 'Vehicle', 'Crew', 'Can do', 'Trips', ''].map(x => h('th', {}, x)))),
       h('tbody', {}, b.units.map(u => h('tr', {}, h('td', {}, h('time', {}, `${clock(u.start_at)} to ${clock(u.end_at)}`)), h('td', {}, u.vehicle_name), h('td', {}, u.crew.map(c => h('div', {}, `${c.name} (${c.cert})`))),
         h('td', {}, u.status === 'dropped' ? h('span', { class: 'tag red' }, 'Dropped out') : u.vehicle_out ? h('span', { class: 'tag red' }, 'Vehicle out') : h('span', { class: 'tag ' + (u.level === u.vehicle_level ? 'green' : 'orange') }, u.level || 'Nothing')),
         h('td', { class: 'num' }, u.trip_ids.length),
@@ -249,7 +249,7 @@ function crewsView(b) {
           h('button', { onclick: () => form(`Move this crew out of ${u.vehicle_name}`, [{ name: 'v', label: 'New vehicle', required: true, blank: 'Choose', options: S.setup.vehicles.filter(v => v.status === 'in_service' && v.id !== u.vehicle_id).map(v => [v.id, `${v.name} (${v.kind})`]), wide: true }], 'Move crew', async f => { await api(`/shifts/${u.shift_id}/vehicle`, { vehicle_id: f.v }); toast('Crew moved and plan rebuilt.'); }) }, 'Swap vehicle'),
           h('button', { class: 'stop', onclick: () => form(`Drop the ${u.vehicle_name} shift`, [{ name: 'reason', label: 'Why?', required: true, wide: true }], 'Drop shift', async f => { const r = await api(`/shifts/${u.shift_id}/drop`, { reason: f.reason }); toast(`Shift dropped. ${r.assigned + r.moved} trips moved, ${r.unplaced} still need a unit.`); }, 'The whole crew comes off and its trips are planned again.') }, 'Drop shift')))))))),
     h('div', { class: 'bar' }, h('h2', {}, 'Vehicles')),
-    h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Vehicle', 'Level', 'Status', ''].map(x => h('th', {}, x)))), h('tbody', {}, S.setup.vehicles.map(v => h('tr', {}, h('td', {}, v.name), h('td', {}, v.kind),
+    h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, ['Vehicle', 'Level', 'Status', ''].map(x => h('th', {}, x)))), h('tbody', {}, S.setup.vehicles.map(v => h('tr', {}, h('td', {}, v.name), h('td', {}, v.kind),
       h('td', {}, h('span', { class: 'tag ' + (v.status === 'in_service' ? 'green' : 'red') }, v.status === 'in_service' ? 'In service' : 'Out of service'), v.note && h('div', { class: 'small' }, v.note)),
       h('td', {}, v.status === 'in_service' ? h('button', { onclick: () => outForm(v) }, 'Take out of service') : h('button', { onclick: () => act(`${v.name} is back in service.`, async () => { await api(`/vehicles/${v.id}/status`, { status: 'in_service' }); S.setup = await api('/setup'); }) }, 'Put back in service'))))))));
 }
@@ -281,7 +281,7 @@ function repeatsView() {
     await api(`/repeats/${r.repeat_id}/${end ? 'end' : 'skip'}`, f); S.repeats = (await api('/repeats')).repeats; toast(end ? 'Ride ended. Later trips are cancelled.' : 'That day is skipped.');
   });
   return h('div', {}, h('div', { class: 'bar' }, h('h2', {}, 'Repeat rides'), h('button', { class: 'go', onclick: add }, 'Add a repeat ride')),
-    S.repeats.length ? h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Patient', 'Days', 'Pickup', 'Ride back', 'From and to', 'Level', 'Ends', ''].map(x => h('th', {}, x)))), h('tbody', {}, S.repeats.map(r => h('tr', {},
+    S.repeats.length ? h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, ['Patient', 'Days', 'Pickup', 'Ride back', 'From and to', 'Level', 'Ends', ''].map(x => h('th', {}, x)))), h('tbody', {}, S.repeats.map(r => h('tr', {},
       h('td', {}, r.patient_name, (() => { const a = S.board.alerts.find(a => a.subject_id === r.repeat_id); return a && h('div', { class: 'small mute' }, a.message.split(': ').slice(1).join(': ')); })()),
       h('td', {}, r.weekdays.map(d => DAYS[d]).join(', ')), h('td', {}, h('time', {}, r.pickup_local)), h('td', {}, r.return_local ? h('time', {}, 'about ' + r.return_local) : 'One way'), h('td', {}, r.origin_name, h('div', { class: 'mute' }, 'to ' + r.destination_name)), h('td', {}, r.level),
       h('td', {}, r.end_date ? nice(r.end_date) : 'No end date'), h('td', {}, r.active && h('div', { class: 'actions' }, h('button', { onclick: () => dated(r) }, 'Skip a day'), h('button', { class: 'stop', onclick: () => dated(r, true) }, 'End'))))))))
