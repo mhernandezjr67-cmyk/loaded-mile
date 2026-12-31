@@ -357,3 +357,23 @@ func TestNeverSaysNearestWhenItWasNot(t *testing.T) {
 		}
 	}
 }
+
+// stress/FINDINGS.md 6: a price as large as a computer can hold must not wrap round.
+func TestAbsurdAmounts(t *testing.T) {
+	for _, code := range []string{"A0429", "A0425"} {
+		for _, v := range []int64{mostCents + 1, 1<<63 - 1, 1<<63 - 1000} {
+			r := check(t, emergency(), func(b *Batch) { b.Agencies[0].PricesCents[code] = v })
+			stops(t, r, "claim_data", "typed wrong")
+		}
+	}
+	second := emergency()
+	second.Payers = append(second.Payers, Payer{Kind: MedicareSupp, Name: "Pretend Supplement", OfficeAllyID: "TESTSUP", MemberID: "S1", Active: T(), FilingCode: "CI",
+		Contract: &Contract{Source: "x", FilingLimitDays: n(365)}})
+	first := ready(t, check(t, emergency()))
+	big := int64(1 << 62)
+	second.Payers[0].Adjudication = &Adjudication{Date: "2026-12-10"}
+	for _, l := range first.Lines { // four times 2^62 is nothing at all
+		second.Payers[0].Adjudication.Lines = append(second.Payers[0].Adjudication.Lines, AdjudicatedLine{l.HCPCS, l.ChargeCents, []Adjustment{{"CO", "45", big}, {"CO", "45", big}, {"CO", "45", big}, {"CO", "45", big}}})
+	}
+	stops(t, check(t, second), "claim_data", "too large to be right")
+}

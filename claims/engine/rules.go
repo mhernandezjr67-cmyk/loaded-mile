@@ -1042,6 +1042,11 @@ func (x *run) claim() *Claim {
 		v, ok := a.PricesCents[code]
 		if !ok || v <= 0 {
 			edit("The agency has no price for " + code + ".")
+			return 0
+		}
+		if v > mostCents {
+			edit("The agency's price for " + code + " is above " + money(mostCents) + ", so it was typed wrong.")
+			return 0
 		}
 		return v
 	}
@@ -1182,6 +1187,9 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	return cp
 }
 
+// mostCents is the highest price that can be real, for one service or one mile.
+const mostCents = 100_000_00
+
 // checkPaid makes sure an earlier payer's answer adds up to what is billed now.
 func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
 	if p.Adjudication == nil {
@@ -1193,8 +1201,9 @@ func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
 		return
 	}
 	for i, l := range p.Adjudication.Lines {
-		sum := l.PaidCents
+		sum, real := l.PaidCents, l.PaidCents <= 2*mostCents && l.PaidCents >= -2*mostCents
 		for _, a := range l.Adjustments {
+			real = real && a.AmountCents <= 2*mostCents && a.AmountCents >= -2*mostCents
 			sum += a.AmountCents
 			if !has([]string{"CO", "CR", "OA", "PI", "PR"}, a.Group) || blank(a.Reason) {
 				x.hold(rule, "An adjustment in "+p.Name+"'s answer has no usable group or reason code.", "edits")
@@ -1202,6 +1211,8 @@ func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
 		}
 		if l.HCPCS != lines[i].HCPCS {
 			x.hold(rule, p.Name+" answered for "+l.HCPCS+", but this claim bills "+lines[i].HCPCS+".", "edits")
+		} else if !real {
+			x.hold(rule, "An amount in "+p.Name+"'s answer is too large to be right.", "edits")
 		} else if sum != lines[i].ChargeCents {
 			x.hold(rule, fmt.Sprintf("%s's payment and adjustments on %s add up to %s, but the charge is %s.", p.Name, l.HCPCS, money(sum), money(lines[i].ChargeCents)), "edits")
 		}
