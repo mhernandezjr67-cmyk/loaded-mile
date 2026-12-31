@@ -130,6 +130,7 @@ type Gate struct {
 	Secure bool                                     // the site is on HTTPS
 	From   func(*http.Request) string               // the address of the browser
 	Key    func(part, agency, person string) string // a person's own key for a part
+	Doors  Doors                                    // where the other parts' doors are
 	mux    *http.ServeMux
 	routes map[string]*Route
 	proxy  *httputil.ReverseProxy
@@ -156,6 +157,32 @@ func New(g *Gate) (*Gate, error) {
 	t.Proxy, t.DisableCompression, t.ResponseHeaderTimeout, t.MaxIdleConnsPerHost = nil, true, time.Minute, 64
 	g.proxy = &httputil.ReverseProxy{Transport: t, Rewrite: g.rewrite, ModifyResponse: g.answer, ErrorHandler: g.failed, ErrorLog: slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn)}
 	return g, nil
+}
+
+// Doors knows the door of each part by the address where the part listens. A link from one part to
+// another then leads through the sign-in, and not to an address that turns everyone away.
+type Doors map[string]string
+
+// Add puts in one part.
+func (d Doors) Add(to *url.URL, site string) { d[to.Scheme+"://"+hostPort(to)] = site }
+
+var aLink = regexp.MustCompile(`(?i)(\shref\s*=\s*["'])(https?://[^"'/?#\s<>]+)`)
+
+func (d Doors) in(page []byte) []byte {
+	if len(d) == 0 {
+		return page
+	}
+	return aLink.ReplaceAllFunc(page, func(m []byte) []byte {
+		p := aLink.FindSubmatch(m)
+		u, err := url.Parse(string(p[2]))
+		if err != nil {
+			return m
+		}
+		if site := d[strings.ToLower(u.Scheme)+"://"+hostPort(u)]; site != "" {
+			return append(slices.Clone(p[1]), site...)
+		}
+		return m
+	})
 }
 
 // asking is one request on its way through.

@@ -152,6 +152,7 @@
       {"on": "GET /v1/agencies/{agency_id}/totals", "act": "look", "need": "trips.look", "say": "Totals"},
       {"on": "GET /v1/agencies/{agency_id}/compliance", "act": "look", "need": "trips.look", "say": "Compliance work and the 60-day clock"},
       {"on": "GET /v1/agencies/{agency_id}/work", "act": "look", "need": "trips.look", "shows": ["work[]"], "say": "Work list"},
+      {"on": "GET /v1/agencies/{agency_id}/claims/{claim_id}/paper", "act": "look", "need": "trips.look", "say": "Opened a claim to be mailed on paper"},
       {"on": "GET /v1/agencies/{agency_id}/trips/{trip_id}", "act": "look", "need": "trips.look", "say": "Opened the trip"},
       {"on": "POST /v1/agencies/{agency_id}/work/{work_id...}", "act": "change", "need": "trips.work", "say": "Answered a question"}
     ],

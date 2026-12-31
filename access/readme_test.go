@@ -63,6 +63,10 @@ func TestWhereThePartsAre(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%v", got)
 	}
+	// The billing engine that runs by itself has nothing in it when app is there.
+	if got := where(nil, func(k string) string { return env[k] }); got["core"] != "" || got["app"] == "" {
+		t.Errorf("%v", got)
+	}
 }
 
 // ops has to keep as many ports free as the sign-in and the parts use.

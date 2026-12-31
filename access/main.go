@@ -136,6 +136,8 @@ func where(typed pairs, getenv func(string) string) map[string]string {
 		for id, more := range map[string]int{"patients": 1, "dispatch": 3, "workspace": 4} {
 			out[id] = u.Scheme + "://" + net.JoinHostPort(u.Hostname(), strconv.Itoa(n+more))
 		}
+		// Its billing engine is inside it and has no pages of its own. One that runs by itself is empty.
+		delete(out, "core")
 	}
 	for id, v := range typed {
 		out[id] = v
@@ -258,6 +260,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	add(nil)
+	doors := gate.Doors{} // filled before anyone is let in
 	for i, id := range order {
 		if to[id] == "" {
 			continue
@@ -284,6 +287,8 @@ func serve(ctx context.Context, args []string) error {
 		if g, err = gate.New(g); err != nil {
 			return err
 		}
+		g.Doors = doors
+		doors.Add(u, g.Site)
 		h.Gates = append(h.Gates, g)
 		add(g)
 		slog.Info("a part is behind the gate", "part", id, "at", to[id], "open", g.Site)

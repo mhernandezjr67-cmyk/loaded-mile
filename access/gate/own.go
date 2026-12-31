@@ -124,6 +124,7 @@ func (g *Gate) addKeeper(res *http.Response) error {
 		return err
 	}
 	res.Body.Close()
+	b = g.Doors.in(b)
 	tag := []byte(`<script src="/_access/keeper.js" defer></script>`)
 	low := bytes.ToLower(b)
 	if at := bytes.Index(low, []byte("</head>")); at >= 0 {

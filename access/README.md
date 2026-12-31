@@ -113,7 +113,9 @@ A pass is good for 30 seconds, one part and one request. The key file is read ag
 
 They are in [ops.json](ops.json), which `ops` reads by itself.
 
-`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL`, `OPS_URL`, `GATEWAY_URL`, `CLIENTS_URL`, `CLAIMS_URL`, `AUDITS_URL`, `COLLECTIONS_URL`, `PACKETS_URL`, `REPORTS_URL`, `ROUNDS_URL`, `INTAKE_URL`, `FACILITIES_URL`, `QUALITY_URL`, `STATE_URL`, `PRIVACY_URL`, `MIGRATE_URL`, `MEMBERS_URL`, `ENROLL_URL`, `SERIES_URL`, `DRUGS_URL` and `FLEET_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
+`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL`, `OPS_URL`, `GATEWAY_URL`, `CLIENTS_URL`, `CLAIMS_URL`, `AUDITS_URL`, `COLLECTIONS_URL`, `PACKETS_URL`, `REPORTS_URL`, `ROUNDS_URL`, `INTAKE_URL`, `FACILITIES_URL`, `QUALITY_URL`, `STATE_URL`, `PRIVACY_URL`, `MIGRATE_URL`, `MEMBERS_URL`, `ENROLL_URL`, `SERIES_URL`, `DRUGS_URL` and `FLEET_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves, and `core` is left out, because its engine is inside `app`.
+
+A link from one part's page to another part is changed on its way, so that it leads to that part's door.
 
 The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. `gateway`, `clients`, `claims`, `audits`, `collections`, `packets`, `reports`, `rounds`, `intake`, `facilities`, `quality`, `state`, `privacy`, `migrate`, `members`, `enroll`, `series`, `drugs` and `fleet` come next. [ops.json](ops.json) asks for 30 ports in a row, one for each and some for parts to come. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
 
