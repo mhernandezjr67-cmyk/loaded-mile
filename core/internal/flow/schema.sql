@@ -46,6 +46,14 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id text NOT NULL REFERENCES users,
   expires_at timestamptz NOT NULL
 );
+-- A link with which a person sets their own password and authenticator app.
+CREATE TABLE IF NOT EXISTS joins (
+  token_hash bytea PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users,
+  agency_id text NOT NULL REFERENCES agencies,
+  totp_secret text NOT NULL,
+  expires_at timestamptz NOT NULL
+);
 CREATE TABLE IF NOT EXISTS api_keys (
   key_hash bytea PRIMARY KEY,
   agency_id text NOT NULL REFERENCES agencies,
@@ -233,6 +241,6 @@ END $$;
 
 GRANT USAGE ON SCHEMA core TO core_app;
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA core TO core_app;
-GRANT DELETE ON sessions TO core_app;
+GRANT DELETE ON sessions, joins, user_roles, api_keys TO core_app;
 REVOKE UPDATE ON audit_log FROM core_app;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA core TO core_app;

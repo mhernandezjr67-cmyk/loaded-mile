@@ -360,6 +360,9 @@ var codeWords = map[string][2]string{
 	"A0434": {"Specialty care transport", "Transporte de cuidado especializado"},
 }
 
+// CodeName says what a code means.
+func CodeName(code string) string { return codeWords[code][0] }
+
 // coding works out the claim lines. The level and miles follow the rules in
 // coder.go; the claims folder holds the full set.
 func (t *Tx) coding(tr *Trip) (Next, error) {

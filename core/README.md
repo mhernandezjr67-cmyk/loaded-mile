@@ -397,6 +397,27 @@ Needs no key.
 {"mode": "test", "ok": true}
 ```
 
+## Settings
+
+A manager opens **Settings** to change the agency's name, NPI, time zone, prices and both lists of procedures, to let people in, and to make or end the keys of other programs. The audit log shows each change, before and after.
+
+- **A price can be missing.** Then a trip that needs it waits for a person. Claims already made keep their price.
+- **Two managers at once.** If somebody saved after you opened the page, yours is not saved, and you see what is there now.
+- **People set their own password.** The manager gets a link to hand over, because core sends no email. It works once, for three days, and the person needs an authenticator app. Nobody else sees the password. A new link, for a lost phone or password, ends the old password once it is used.
+- **A manager cannot reach into other agencies.** A new link for somebody who also works elsewhere needs a manager of all those agencies. Nobody can change their own access, so an agency always keeps a manager.
+- **Behind the shared sign-in**, people are added there and that section is gone. A company owner, who may work and read the log at every agency, can also add an agency at `/new-agency`. It starts without prices.
+
+The gate in `access` refuses addresses it does not know. These are the new ones:
+
+```json
+{"on": "GET /a/{agency}/settings", "act": "look", "need": "log.look", "say": "Opened the billing settings"},
+{"on": "POST /a/{agency}/settings/{what}", "act": "change", "need": "log.look", "say": "Changed the billing settings"},
+{"on": "GET /new-agency", "act": "look", "need": "log.look", "say": "Opened the form for a new agency"},
+{"on": "POST /new-agency", "act": "change", "need": "log.look", "say": "Added an agency to the billing engine"}
+```
+
+`GET /join` and `POST /join` stay closed there: they do not exist behind the gate. core itself also checks that the person may work.
+
 ## Where things are
 
 - `internal/flow`: stages, worker, people's decisions, sign-in. `schema.sql` is the database.
@@ -410,5 +431,6 @@ Needs no key.
 - **The full coding rules.** Core has a plain coder: level, miles, places, price. The `claims` folder has the full rules and writes real claim files. Joining the two is the next step.
 - **The `mailroom`, `payments` and `charting` folders** can talk to core through the JSON above, but nothing has been wired up or tested yet.
 - A real clearinghouse.
-- Pages for managers to add people, agencies and prices. Use the commands for now.
+- A page for a company owner to add an agency without the shared sign-in. Use `add-agency`.
+- After a new agency is added, patient billing needs its key: put it in `PATIENT_KEYS` and start core again.
 - Deadlines for payers outside Texas and Medicare.

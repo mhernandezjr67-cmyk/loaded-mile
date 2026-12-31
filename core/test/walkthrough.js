@@ -103,6 +103,24 @@ let began, clock = () => Date.now(); // sign-in uses core's clock
     await m.click('summary:has-text("Close without billing")'); await m.fill('form[action$=close] textarea', 'Made-up reason'); await m.click('form[action$=close] button'); await m.waitForURL('**?done*'); ok((await text(m)).includes('closed by manager'), 'a manager can close');
     await m.goto(CORE + '/a/pecan-ems/audit'); ok(/Mo Manager/.test(await text(m)) && /person close/.test(await text(m)), 'the audit log has it'); await look(m, 'audit');
     await m.goto(CORE + '/a/pecan-ems/find?q=sample0000'); await look(m, 'find'); ok((await m.$$('main tr')).length > 5, 'finding by name');
+
+    // A manager sets prices and the lists of procedures, and lets somebody in.
+    ok(!(await b.$('nav a:has-text("Settings")')) && (await b.goto(CORE + '/a/pecan-ems/settings')).status() === 404, 'a biller has no settings');
+    await m.goto(CORE + '/a/pecan-ems'); await m.click('nav a:has-text("Settings")'); await look(m, 'settings');
+    await m.fill('#A0434', '2,450'); await m.click('text=Save the prices'); await m.waitForURL('**saved=prices'); ok(await m.inputValue('#A0434') === '2,450.00', 'a price is saved');
+    await m.fill('#bls', 'Oxygen\nSplint'); await m.click('text=Save both lists'); await m.waitForURL('**saved=skills'); ok(!/second list is empty/.test(await text(m)), 'and the procedures');
+    await m.fill('#person', 'Nia New'); await m.fill('#email', 'nia@example.com'); await m.selectOption('#role', 'biller'); await m.click('button:has-text("Add this person")'); await m.waitForSelector('#link');
+    const link = await m.innerText('#link'); ok(link.startsWith(CORE + '/join?link=') && /Has not used the link yet/.test(await text(m)), 'a link for the new person'); await look(m, 'settings-link');
+    const nia = await (await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true })).newPage(); await nia.goto(link); await look(nia, 'phone-join');
+    const secret = (await nia.innerText('#secret')).replace(/\s/g, '');
+    ok((await nia.getAttribute('main a', 'href')).startsWith('otpauth://totp/'), 'the app opens from a phone');
+    await nia.fill('#code', '000000'); for (const f of ['#password', '#again']) await nia.fill(f, 'nia has a long one'); await nia.click('main button'); ok(/does not fit/.test(await text(nia)), 'a wrong code is refused');
+    await nia.fill('#code', totp(secret)); for (const f of ['#password', '#again']) await nia.fill(f, 'nia has a long one'); await nia.click('main button'); await nia.waitForURL('**/signin?joined');
+    await nia.fill('#email', 'nia@example.com'); await nia.fill('#password', 'nia has a long one'); await nia.fill('#code', totp(secret)); await nia.click('main button'); await nia.waitForURL('**/a/pecan-ems'); ok(/Nia New, biller/.test(await text(nia)), 'and she is in');
+    ok((await nia.goto(link)).status() === 404, 'the link works once');
+    await m.goto(CORE + '/a/pecan-ems/settings'); const row = m.locator('.work li:has-text("nia@example.com")'); await row.locator('summary').click(); await row.locator('button:has-text("End their access here")').click(); await m.waitForURL('**saved=remove');
+    await nia.goto(CORE + '/a/pecan-ems'); ok(/signin/.test(nia.url()), 'and out at once: ' + nia.url());
+    await m.goto(CORE + '/a/pecan-ems/audit'); ok(/person removed/.test(await text(m)) && /Now: A0434 \$2,450\.00/.test(await text(m)), 'all of it is in the log');
     ok((await m.goto(CORE + '/a/nowhere')).status() === 404, 'other agencies are closed');
     ok((await fetch(CORE + '/signin', { method: 'POST', headers: { 'Sec-Fetch-Site': 'cross-site' }, body: new URLSearchParams({ email: 'x' }) })).status === 403, 'forms from other sites are refused');
 

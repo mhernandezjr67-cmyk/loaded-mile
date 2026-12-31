@@ -72,3 +72,6 @@ button.link{min-width:0}
 .says,.written p{white-space:pre-line}.written{border-left:3px solid var(--line);padding-left:.875rem;margin:.75rem 0}.written p{margin:0}
 .next{display:flex;gap:.25rem 1rem;align-items:center;flex-wrap:wrap}.next .button{margin:0}
 .again{background:var(--panel);border-radius:12px;padding:.25rem 1rem 1rem;margin:1rem 0}.again button{margin-top:0}
+
+.key{font-family:ui-monospace,Consolas,monospace;font-size:1.125rem;background:var(--panel);color:var(--ink);border-radius:8px;padding:.75rem;overflow-wrap:anywhere;user-select:all}
+.note h2{margin-top:0}h3{font-size:1.125rem;margin:1.5rem 0 0}

@@ -1,0 +1,39 @@
+{{define "main"}}{{$p := .}}{{$s := .Set}}{{$at := printf "/a/%s/settings" .Place.ID}}<h1>Settings</h1>
+{{if .Link}}<section class="note good" role="status"><h2>A link for {{.For}}</h2><p>Hand it over yourself. It is shown only now, works once, and ends in three days. Whoever opens it first sets the password.</p><p class="key" id="link">{{.Link}}</p></section>{{end}}
+{{if .Key}}<section class="note good" role="status"><h2>The key for {{.For}}</h2><p>It is shown only now. If it gets lost, end it and make another.</p><p class="key" id="key">{{.Key}}</p></section>{{end}}
+<h2>Agency</h2>
+<form method="post" action="{{$at}}/agency" class="narrow"><input type="hidden" name="seen" value="{{$s.Seen}}">
+{{if .F.Has "npi"}}{{template "agency" (dict "Name" (.F.Get "name") "NPI" (.F.Get "npi") "Zone" (.F.Get "zone"))}}{{else}}{{template "agency" (dict "Name" $s.Name "NPI" $s.NPI "Zone" $s.Timezone)}}{{end}}
+<button>Save the agency</button></form>
+
+<h2>Prices</h2>
+<p>In dollars. A trip that needs a price that is not here waits for a person. Claims already made keep their price.</p>
+<form method="post" action="{{$at}}/prices" class="narrow"><input type="hidden" name="seen" value="{{$s.Seen}}">
+{{range codes}}{{$c := index . 0}}<label for="{{$c}}">{{index . 1}} <span class="quiet">{{$c}}{{if eq $c "A0425"}}, for one mile{{end}}</span></label><input id="{{$c}}" name="{{$c}}" inputmode="decimal" autocomplete="off" value="{{if $p.F.Has $c}}{{$p.F.Get $c}}{{else}}{{plain (index $s.Prices $c)}}{{end}}">{{end}}
+<button>Save the prices</button></form>
+
+<h2>Procedures</h2>
+<p>Each State decides which procedures only advanced life support (ALS) staff may do. They make a trip an advanced one. One procedure to a line, with the names your charts use.</p>
+{{if not $s.BLS}}<p class="note bad">The second list is empty. Until it is filled in, a procedure on neither list counts as basic, and that can bill too little.</p>{{end}}
+<form method="post" action="{{$at}}/skills" class="narrow"><input type="hidden" name="seen" value="{{$s.Seen}}">
+<label for="als">Only ALS staff may do these</label><textarea id="als" name="als" rows="8">{{if .F.Has "als"}}{{.F.Get "als"}}{{else}}{{lines $s.ALS}}{{end}}</textarea>
+<label for="bls">Basic staff may do these</label><textarea id="bls" name="bls" rows="8">{{if .F.Has "als"}}{{.F.Get "bls"}}{{else}}{{lines $s.BLS}}{{end}}</textarea>
+<button>Save both lists</button></form>
+
+{{if not .Gate}}<h2>People</h2>
+<ul class="work">{{range $s.People}}<li><div><b>{{.Name}}</b><br><span class="quiet">{{.Email}}{{if .Waiting}}. Has not used the link yet{{end}}{{if .Elsewhere}}. Works at another agency too{{end}}</span></div>
+<div>{{if eq .ID $p.Who.ID}}<p>You, a manager.</p>{{else}}{{$m := .}}<form method="post" action="{{$at}}/role"><input type="hidden" name="who" value="{{.ID}}"><label for="r{{.ID}}">May do</label><select id="r{{.ID}}" name="role">{{range roles}}<option value="{{index . 0}}"{{if eq (index . 0) $m.Role}} selected{{end}}>{{short (index . 1)}}</option>{{end}}</select><button class="second">Change</button></form>
+<details><summary>Lost the password or phone, or leaves</summary><form method="post" action="{{$at}}/link"><input type="hidden" name="who" value="{{.ID}}"><input type="hidden" name="person" value="{{.Name}}"><button class="second">Make a new link</button></form>
+<form method="post" action="{{$at}}/remove"><input type="hidden" name="who" value="{{.ID}}"><button class="second">End their access here</button></form></details>{{end}}</div></li>{{end}}</ul>
+<h3>Add a person</h3>
+<form method="post" action="{{$at}}/invite" class="narrow">
+<label for="person">Name</label><input id="person" name="person" required maxlength="100" autocomplete="off" value="{{if .Err}}{{.F.Get "person"}}{{end}}">
+<label for="email">Email</label><input id="email" name="email" type="email" required maxlength="200" autocomplete="off" value="{{if .Err}}{{.F.Get "email"}}{{end}}">
+<label for="role">May do</label><select id="role" name="role">{{range roles}}<option value="{{index . 0}}">{{index . 1}}</option>{{end}}</select>
+<button>Add this person</button></form>{{end}}
+
+<h2>Keys of other programs</h2>
+<p>A program that sends trips here needs its own key. It sees this agency only.</p>
+{{if $s.Keys}}<ul class="work">{{range $s.Keys}}<li><div><b>{{.Label}}</b></div><div><form method="post" action="{{$at}}/end-key"><input type="hidden" name="key" value="{{.ID}}"><button class="second" aria-label="End the key of {{.Label}}">End this key</button></form></div></li>{{end}}</ul>{{end}}
+<form method="post" action="{{$at}}/key" class="narrow"><label for="label">Which program?</label><input id="label" name="label" required maxlength="60" autocomplete="off"><button>Make a key</button></form>
+{{if .Owner}}<h2>Another agency</h2><p><a href="/new-agency">Add an agency</a></p>{{end}}{{end}}

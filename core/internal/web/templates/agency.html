@@ -1,0 +1,6 @@
+{{define "main"}}<h1>Add an agency</h1>
+<p>It starts without prices, so nothing can be billed at a wrong one. You fill them in next.</p>
+<form method="post" class="narrow">
+<label for="id">Short name</label><p class="hint" id="idh">Such as BAY. It must be the same in every part of the program, and it never changes.</p><input id="id" name="id" required maxlength="64" aria-describedby="idh" value="{{.F.Get "id"}}">
+{{template "agency" (dict "Name" (.F.Get "name") "NPI" (.F.Get "npi") "Zone" (.F.Get "zone"))}}
+<button>Add this agency</button></form>{{end}}

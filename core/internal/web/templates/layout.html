@@ -4,14 +4,18 @@
 <body><a class="skip" href="#main">Skip to the page</a>
 <p class="test">Test mode. Made-up trips only. No claim is really sent.</p>
 <header class="top"><strong>{{if .Place.ID}}{{.Place.Name}}{{else}}Ambulance billing{{end}}</strong>
-{{if .Who.ID}}{{$b := printf "/a/%s" .Place.ID}}<nav>
+{{if .Who.ID}}{{if .Place.ID}}{{$b := printf "/a/%s" .Place.ID}}<nav>
 <a href="{{$b}}"{{if eq .Here "board"}} aria-current="page"{{end}}>Work</a>
 <a href="{{$b}}/queue"{{if eq .Here "queue"}} aria-current="page"{{end}}>Waiting</a>
 <a href="{{$b}}/queue?mine"{{if eq .Here "mine"}} aria-current="page"{{end}}>My work</a>
 <a href="{{$b}}/find"{{if eq .Here "find"}} aria-current="page"{{end}}>Find</a>
-{{if .MayLog}}<a href="{{$b}}/audit"{{if eq .Here "audit"}} aria-current="page"{{end}}>Audit log</a>{{end}}</nav>
+{{if .MayLog}}<a href="{{$b}}/audit"{{if eq .Here "audit"}} aria-current="page"{{end}}>Audit log</a>{{end}}
+{{if eq .Who.Role "manager"}}<a href="{{$b}}/settings"{{if eq .Here "settings"}} aria-current="page"{{end}}>Settings</a>{{end}}</nav>{{end}}
 {{if .Gate}}<span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span>{{else}}<form method="post" action="/signout"><span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span> <button class="link">Sign out</button></form>{{end}}{{end}}</header>
 <main id="main">{{if .Err}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}{{if .Done}}<p class="note good" role="status">{{.Done}}</p>{{end}}
 {{block "main" .}}{{end}}</main>
 {{if .Who.ID}}{{$cur := .Place.ID}}{{if gt (len .Places) 1}}<footer>Other agencies: {{range .Places}}{{if ne .ID $cur}}<a href="/a/{{.ID}}">{{.Name}}</a> {{end}}{{end}}</footer>{{end}}{{end}}
 </body></html>
+{{define "agency"}}<label for="name">Name</label><input id="name" name="name" required maxlength="100" autocomplete="off" value="{{.Name}}">
+<label for="npi">National Provider Identifier (NPI)</label><input id="npi" name="npi" required inputmode="numeric" maxlength="10" autocomplete="off" value="{{.NPI}}">
+<label for="zone">Time zone</label><select id="zone" name="zone">{{$z := .Zone}}{{range zones}}<option value="{{index . 0}}"{{if eq (index . 0) $z}} selected{{end}}>{{index . 1}}</option>{{end}}</select>{{end}}

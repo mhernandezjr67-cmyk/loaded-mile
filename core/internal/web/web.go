@@ -11,8 +11,10 @@ import (
 	"html/template"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -73,6 +75,42 @@ func New(s *flow.Service) http.Handler {
 			}
 			return map[bool]string{true: "yes", false: "no"}[*b]
 		},
+		"codes": func() [][2]string {
+			var out [][2]string
+			for _, c := range flow.Codes {
+				out = append(out, [2]string{c, flow.CodeName(c)})
+			}
+			return out
+		},
+		"plain": func(cents int64) string { // for a box where a price is typed
+			if cents == 0 {
+				return ""
+			}
+			return strings.TrimPrefix(flow.Dollars(cents), "$")
+		},
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[kv[i].(string)] = kv[i+1]
+			}
+			return m
+		},
+		"otp": func(email, secret string) template.URL { // made only from our own secret
+			return template.URL("otpauth://totp/" + url.PathEscape("Ambulance billing:"+email) + "?secret=" + secret + "&issuer=" + url.PathEscape("Ambulance billing"))
+		},
+		"spaced": func(s string) string { // easier to type
+			var b strings.Builder
+			for i, r := range s {
+				if i > 0 && i%4 == 0 {
+					b.WriteByte(' ')
+				}
+				b.WriteRune(r)
+			}
+			return b.String()
+		},
+		"lines": func(l []string) string { return strings.Join(l, "\n") },
+		"short": func(s string) string { s, _, _ = strings.Cut(s, ":"); return s },
+		"zones": pick(zoneNames), "roles": pick(roleNames),
 		"detail": func(s string) string { return readable(s) },
 		"saying": func(s string) string { // a note's own words
 			var m struct{ Words string }
@@ -82,7 +120,7 @@ func New(s *flow.Service) http.Handler {
 			return m.Words
 		},
 	}
-	for _, name := range []string{"signin", "board", "queue", "trip", "find", "audit"} {
+	for _, name := range []string{"signin", "board", "queue", "trip", "find", "audit", "settings", "agency", "join", "message"} {
 		w.pages[name] = template.Must(template.New("layout.html").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
 	}
 	m := http.NewServeMux()
@@ -90,17 +128,33 @@ func New(s *flow.Service) http.Handler {
 		http.ServeFileFS(rw, r, files, "static/"+r.PathValue("file"))
 	})
 	if w.gate == nil { // behind the gate there is one sign-in, and it is not here
-		m.HandleFunc("GET /signin", func(rw http.ResponseWriter, r *http.Request) { w.render(rw, 200, "signin", page{Title: "Sign in"}) })
+		m.HandleFunc("GET /signin", func(rw http.ResponseWriter, r *http.Request) {
+			p := page{Title: "Sign in"}
+			if r.URL.Query().Has("joined") {
+				p.Done = "Your sign-in is ready. Use your new password, and the next code from the app."
+			}
+			w.render(rw, 200, "signin", p)
+		})
 		m.HandleFunc("POST /signin", w.signIn)
 		m.HandleFunc("POST /signout", w.signOut)
+		m.HandleFunc("GET /join", w.join)
+		m.HandleFunc("POST /join", w.join)
 	}
 	m.HandleFunc("GET /{$}", w.user(func(rw http.ResponseWriter, r *http.Request, p page) {
+		if len(p.Places) == 0 {
+			w.nowhere(rw, r, p)
+			return
+		}
 		http.Redirect(rw, r, "/a/"+p.Places[0].ID, http.StatusSeeOther)
 	}))
 	m.HandleFunc("GET /a/{agency}", w.user(w.board))
 	m.HandleFunc("GET /a/{agency}/queue", w.user(w.queue))
 	m.HandleFunc("GET /a/{agency}/find", w.user(w.find))
 	m.HandleFunc("GET /a/{agency}/audit", w.user(w.audit))
+	m.HandleFunc("GET /a/{agency}/settings", w.user(func(rw http.ResponseWriter, r *http.Request, p page) { w.settings(rw, r, p, 200) }))
+	m.HandleFunc("POST /a/{agency}/settings/{what}", w.user(w.change))
+	m.HandleFunc("GET /new-agency", w.user(w.newAgency))
+	m.HandleFunc("POST /new-agency", w.user(w.newAgency))
 	m.HandleFunc("GET /a/{agency}/trip/{trip}", w.user(func(rw http.ResponseWriter, r *http.Request, p page) { w.trip(rw, r, p, 200) }))
 	m.HandleFunc("POST /a/{agency}/trip/{trip}/{action}", w.user(w.act))
 	m.HandleFunc("POST /a/{agency}/queue/again", w.user(w.again))
@@ -141,6 +195,11 @@ type page struct {
 	MayNote                bool // write notes
 	MayLog                 bool // read the audit log
 	Gate                   bool // signed in at the gate, which has its own way out
+	Owner                  bool // may add agencies
+	Set                    *flow.Settings
+	Link, Key              string // shown once
+	For                    string // whose link, or which program's key
+	Join                   *flow.Joining
 	F                      url.Values
 	Q                      string
 	Found                  []flow.Found
@@ -258,7 +317,8 @@ func (w *server) fromGate(rw http.ResponseWriter, r *http.Request, f func(http.R
 		}
 		in.Places = append(in.Places, a)
 	}
-	if len(in.Places) == 0 {
+	in.Owner = p.Can(mayLog, "*") && p.Can(mayWork, "*")
+	if len(in.Places) == 0 && r.PathValue("agency") != "" {
 		http.NotFound(rw, r)
 		return
 	}
@@ -287,6 +347,10 @@ func (w *server) enter(rw http.ResponseWriter, r *http.Request, p page, f func(h
 		p.Done = "Saved. It comes back to the list on that day."
 	case q.Get("done") == "back":
 		p.Done = "It is back on the list."
+	case q.Get("saved") == "new":
+		p.Done = "The agency is added. Fill in its prices and both lists of procedures before it bills."
+	case saved[q.Get("saved")] != "":
+		p.Done = saved[q.Get("saved")]
 	case q.Has("done"):
 		p.Done = "Saved. The trip is moving again."
 	}
@@ -457,6 +521,32 @@ func readable(s string) string {
 		}
 		return ""
 	}
+	if after, ok := m["after"]; ok { // a change of the settings
+		say := func(v any) string {
+			switch v := v.(type) {
+			case []any:
+				var out []string
+				for _, x := range v {
+					if x != "" {
+						out = append(out, fmt.Sprint(x))
+					}
+				}
+				return strings.Join(out, ", ")
+			case map[string]any:
+				var out []string
+				for _, k := range slices.Sorted(maps.Keys(v)) {
+					out = append(out, fmt.Sprint(k, " ", v[k]))
+				}
+				return strings.Join(out, ", ")
+			}
+			return fmt.Sprint(v)
+		}
+		before := say(m["before"])
+		if before == "" {
+			before = "nothing"
+		}
+		return strings.TrimPrefix(str("person")+". ", ". ") + "Before: " + before + ". Now: " + say(after) + "."
+	}
 	if to := str("to"); to != "" {
 		return strings.TrimSuffix(StageNames[str("from")]+" to "+StageNames[to]+". "+str("note"), " ")
 	}
@@ -464,7 +554,7 @@ func readable(s string) string {
 	if v := str("until"); v != "" {
 		out = append(out, "until "+v)
 	}
-	for _, k := range []string{"stage", "from", "reason", "outcome", "payer", "claim_id", "paid_cents", "denial_reason", "detail", "note", "times"} {
+	for _, k := range []string{"stage", "from", "reason", "outcome", "payer", "person", "role", "label", "claim_id", "paid_cents", "denial_reason", "detail", "note", "times"} {
 		if v := str(k); v != "" && v != "$0.00" {
 			if k == "stage" || k == "from" {
 				v = StageNames[v]
