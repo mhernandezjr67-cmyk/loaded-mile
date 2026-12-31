@@ -72,7 +72,7 @@ Ten agencies with 1,060,000 trips, on a small two-processor machine. One agency 
 
 | | Time |
 | --- | ---: |
-| Work page / work queue | 127 ms / 24 ms |
+| Work page / waiting list / the next one | 127 ms / 63 ms / 20 ms |
 | Find by trip number, claim number or last name | under 1 ms |
 | Find by a common first name | 22 ms |
 | Trip page / audit log, for everyone or one person | 1 ms / under 1 ms |

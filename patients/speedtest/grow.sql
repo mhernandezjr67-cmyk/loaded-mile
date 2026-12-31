@@ -9,7 +9,12 @@ DO $$ DECLARE t text; BEGIN
 END $$;
 ALTER TABLE messages DISABLE TRIGGER USER; ALTER TABLE approvals DISABLE TRIGGER USER;
 CREATE TEMP TABLE n ON COMMIT DROP AS SELECT 'x' || i AS x, i FROM generate_series(1, {copies}) i;
-INSERT INTO accounts SELECT (jsonb_populate_record(a, jsonb_build_object('trip_id', trip_id||x, 'claim_id', claim_id||x, 'person_key', person_key||x, 'last_name', last_name||i))).* FROM accounts a, n WHERE agency_id='{agency}' AND trip_id !~ 'x';
+DO $$ DECLARE cols text; BEGIN -- every column the database does not work out by itself
+  SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO cols FROM pg_attribute
+    WHERE attrelid = 'accounts'::regclass AND attnum > 0 AND NOT attisdropped AND attgenerated = '';
+  EXECUTE format('INSERT INTO accounts (%1$s) SELECT %1$s FROM (SELECT (jsonb_populate_record(a, jsonb_build_object(''trip_id'', trip_id||x, ''claim_id'', claim_id||x,
+    ''person_key'', person_key||x, ''last_name'', last_name||i))).* FROM accounts a, n WHERE agency_id=''{agency}'' AND trip_id !~ ''x'') r', cols);
+END $$;
 INSERT INTO bill_codes (code, agency_id, trip_id) SELECT upper(substr(md5(code||x), 1, 10)), agency_id, trip_id||x FROM bill_codes, n WHERE agency_id='{agency}' AND trip_id !~ 'x' ON CONFLICT DO NOTHING;
 INSERT INTO pauses SELECT (jsonb_populate_record(p, jsonb_build_object('trip_id', trip_id||x, 'pause_id', pause_id||x))).* FROM pauses p, n WHERE agency_id='{agency}' AND trip_id !~ 'x';
 INSERT INTO requests SELECT (jsonb_populate_record(p, jsonb_build_object('trip_id', trip_id||x, 'request_id', request_id||x))).* FROM requests p, n WHERE agency_id='{agency}' AND trip_id !~ 'x';

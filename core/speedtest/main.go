@@ -98,8 +98,19 @@ func run(ctx context.Context, agency string, copies, others int, slow time.Durat
 		}
 	}
 	measure("work page", func() (int, error) { b, err := s.Board(ctx, agency); return b.Done + b.Need + b.Moving, err })
-	measure("work queue", func() (int, error) { q, err := s.Queue(ctx, agency, "", "", 200); return len(q), err })
-	measure("work queue, one stage", func() (int, error) { q, err := s.Queue(ctx, agency, flow.QA, "", 200); return len(q), err })
+	measure("waiting list", func() (int, error) { q, err := s.Waiting(ctx, agency, flow.Filter{}, 200); return len(q), err })
+	measure("waiting list, one kind", func() (int, error) {
+		q, err := s.Waiting(ctx, agency, flow.Filter{Reason: "denied"}, 200)
+		return len(q), err
+	})
+	measure("waiting list, how many of each", func() (int, error) { k, err := s.Kinds(ctx, agency, ""); return len(k), err })
+	measure("the next one", func() (int, error) {
+		k, err := s.Next(ctx, agency, flow.User{ID: "x", Role: "biller"}, flow.QA)
+		if k == nil {
+			return 0, err
+		}
+		return 1, err
+	})
 	measure("find by trip number", func() (int, error) { q, err := s.Find(ctx, agency, one); return len(q), err })
 	measure("find by claim number", func() (int, error) { q, err := s.Find(ctx, agency, claim); return len(q), err })
 	measure("find by last name", func() (int, error) {

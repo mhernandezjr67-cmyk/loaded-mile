@@ -68,7 +68,7 @@ func (s *Service) Find(ctx context.Context, agencyID, q string) (out []Found, er
 				UNION SELECT trip_id FROM accounts WHERE agency_id=$1 AND phone_key=$4
 				UNION SELECT trip_id FROM accounts WHERE agency_id=$1 AND person_key ~>=~ $5 AND person_key ~<~ $6
 				UNION SELECT trip_id FROM accounts WHERE agency_id=$1 AND name_key ~>=~ $5 AND name_key ~<~ $6),
-			best AS (SELECT a.* FROM hits JOIN accounts a USING (trip_id) WHERE a.agency_id=$1 ORDER BY a.date_of_service DESC, a.trip_id LIMIT 100)
+			best AS (SELECT a.trip_id, a.first_name, a.last_name, a.date_of_birth, a.date_of_service, a.status FROM hits JOIN accounts a USING (trip_id) WHERE a.agency_id=$1 ORDER BY a.date_of_service DESC, a.trip_id LIMIT 100)
 			SELECT trip_id, first_name || ' ' || last_name, date_of_birth, date_of_service, status,
 				(SELECT coalesce(sum(amount_cents),0)::bigint FROM ledger l WHERE l.agency_id=$1 AND l.trip_id=best.trip_id),
 				EXISTS (SELECT 1 FROM pauses p WHERE p.agency_id=$1 AND p.trip_id=best.trip_id AND p.closed_on IS NULL)

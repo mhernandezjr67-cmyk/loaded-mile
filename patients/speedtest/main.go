@@ -65,12 +65,12 @@ func run(ctx context.Context, agency string, copies, days int, from string, slow
 	defer s.DB.Close()
 	// A clock just after the last thing that happened, so nothing looks ages old.
 	var now time.Time
-	var one, letter string
+	var one, letter, first, last string
 	if err := s.In(ctx, agency, func(t *bill.Tx) error {
 		if err := t.QueryRow(ctx, "SELECT max(at) FROM audit_log WHERE agency_id=$1", agency).Scan(&now); err != nil {
 			return err
 		}
-		return t.QueryRow(ctx, "SELECT trip_id, message_id FROM messages WHERE agency_id=$1 AND channel='mail' ORDER BY message_id DESC LIMIT 1", agency).Scan(&one, &letter)
+		return t.QueryRow(ctx, "SELECT trip_id, message_id, first_name, last_name FROM messages JOIN accounts USING (agency_id, trip_id) WHERE agency_id=$1 AND channel='mail' ORDER BY message_id DESC LIMIT 1", agency).Scan(&one, &letter, &first, &last)
 	}); err != nil {
 		return err
 	}
@@ -98,7 +98,12 @@ func run(ctx context.Context, agency string, copies, days int, from string, slow
 	}
 	measure("patient's bill page", func() (int, error) { v, err := s.View(ctx, agency, one); return len(v.Letters), err })
 	measure("one letter", func() (int, error) { b, err := s.Letter(ctx, agency, one, letter); return len(b), err })
-	measure("staff work page", func() (int, error) { w, err := s.Work(ctx, agency); return len(w), err })
+	measure("staff waiting list", func() (int, error) { w, err := s.WorkPart(ctx, agency, "", "", 200); return len(w), err })
+	measure("staff waiting list, how many of each", func() (int, error) { k, err := s.WorkKinds(ctx, agency); return len(k), err })
+	measure("what waits on one trip", func() (int, error) { w, err := s.WorkPart(ctx, agency, "", one, 50); return len(w), err })
+	for what, q := range map[string]string{"trip number": one, "last name": last, "first and last name": first + " " + last, "phone": "940-555-0101", "bill code": "ABCDE-12345"} {
+		measure("find by "+what, func() (int, error) { f, err := s.Find(ctx, agency, q); return len(f), err })
+	}
 	measure("staff trip page", func() (int, error) { h, err := s.History(ctx, agency, one); return len(h.Audit), err })
 	measure("events", func() (int, error) { l, err := s.Events(ctx, agency, 100); return len(l), err })
 	now = now.AddDate(0, 0, 1)
