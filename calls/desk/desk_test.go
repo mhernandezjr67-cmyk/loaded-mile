@@ -2,6 +2,8 @@ package desk
 
 import (
 	"fmt"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -181,7 +183,7 @@ func TestWhatIsSaid(t *testing.T) {
 		t.Error(g.Rest)
 	}
 	has("in parts", tell("patient", All, "en", func(x *books.Trip) { bill(x); x.Bill.PlanNext, x.Bill.PlanAmount = "2027-01-15", 2500 }), "plan", "The next part is $25.00, on January 15, 2027.")
-	for _, r := range []string{"payer_pending", "insurance_added", "dispute", "help_request", "bankruptcy", "death", "needs_review", "bad_address"} {
+	for _, r := range []string{"payer_pending", "insurance_added", "dispute", "help_request", "bankruptcy", "death", "needs_review", "bad_address", "card_photo", "something new"} {
 		for _, lang := range []string{"en", "es"} {
 			g := tell("patient", All, lang, func(x *books.Trip) { bill(x); x.Bill.Pauses = []books.Pause{{Reason: r}} })
 			if g.State != "hold" || len(g.Say) == 0 || strings.Contains(g.Head, "$") {
@@ -284,6 +286,25 @@ func TestTwoLanguages(t *testing.T) {
 	}
 	if len(english.months) != 12 || len(spanish.months) != 12 || len(english.holds) != len(spanish.holds) || len(english.codes) != len(spanish.codes) {
 		t.Error("one language has more than the other")
+	}
+}
+
+// Patient billing decides why a bill can rest. A reason that is new there needs its sentence here.
+func TestEveryReasonToRest(t *testing.T) {
+	b, err := os.ReadFile("../../patients/internal/bill/schema.sql")
+	if err != nil {
+		t.Skip("the patients folder is not here")
+	}
+	lists := regexp.MustCompile(`(?s)CHECK \(reason IN\s*\(([^)]*)\)`).FindAllStringSubmatch(string(b), -1)
+	if len(lists) == 0 {
+		t.Fatal("the reasons are written another way now")
+	}
+	for _, l := range lists {
+		for _, r := range regexp.MustCompile(`'([a-z_]+)'`).FindAllStringSubmatch(l[1], -1) {
+			if _, ok := english.holds[r[1]]; !ok {
+				t.Errorf("a bill can rest because of %q, and nobody at the desk can say what that is", r[1])
+			}
+		}
 	}
 }
 

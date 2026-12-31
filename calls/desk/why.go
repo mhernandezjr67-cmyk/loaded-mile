@@ -96,6 +96,7 @@ var english = words{
 		"bankruptcy":      same("There is a bankruptcy case."),
 		"death":           same("We were told that the patient died."),
 		"needs_review":    same("Somebody here is checking it."),
+		"card_photo":      [2]string{"You sent us a photo of an insurance card, and somebody has to read it first.", "We got a photo of an insurance card, and somebody has to read it first."},
 		"bad_address":     same("A letter came back to us, so the address has to be put right first."),
 	},
 	months: []string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"},
@@ -142,6 +143,7 @@ var spanish = words{
 		"bankruptcy":      same("Hay un caso de bancarrota."),
 		"death":           same("Nos dijeron que el paciente falleció."),
 		"needs_review":    same("Alguien aquí lo está revisando."),
+		"card_photo":      [2]string{"Usted nos envió una foto de una tarjeta de seguro, y alguien tiene que leerla primero.", "Recibimos una foto de una tarjeta de seguro, y alguien tiene que leerla primero."},
 		"bad_address":     same("Una carta nos fue devuelta, así que primero hay que corregir la dirección."),
 	},
 	months: []string{"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"},
@@ -242,7 +244,11 @@ func Tell(p *books.Person, t *books.Trip, a *books.Agency, kind, level, lang, to
 	var holds []string
 	if b != nil {
 		for _, x := range b.Pauses {
-			if h, ok := w.holds[x.Reason]; ok {
+			h, ok := w.holds[x.Reason]
+			if !ok { // a new reason. The bill rests all the same
+				h = w.holds["needs_review"]
+			}
+			if !slices.Contains(holds, h[who]) {
 				holds = append(holds, h[who])
 			}
 		}
