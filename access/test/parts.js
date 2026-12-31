@@ -18,6 +18,7 @@ const parts = {
   gateway: ['.', [['migrate']], ['serve', '-addr', '{a}', '-data', '{d}']],
   quality: ['.', [], ['serve', '-addr', '{a}', '-sample']],
   privacy: ['.', [['demo']], ['serve', '-addr', '{a}']],
+  migrate: ['.', [['samples', '-out', 'try', '-style', 'a']], ['serve', '-addr', '{a}', '-in', '{d}/try/export', '-work', '{d}/books']],
   state: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}', '-sample']],
 };
 let bad = 0, count = 0; const running = [];

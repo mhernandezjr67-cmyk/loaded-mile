@@ -542,5 +542,27 @@
       {"on": "POST /v1/breaches/{breach_id}/events", "act": "change", "need": "people.manage", "agency": "all", "say": "Worked on a breach"},
       {"on": "GET /v1/breaches/{breach_id}/letters/{n}", "act": "look", "need": "people.manage|log.look", "agency": "all", "say": "Opened a letter about a breach"}
     ]
+  },
+  "migrate": {
+    "name": "Import", "text": "An old billing system taken over, checked and undone if need be.", "opens": "trips.work", "everywhere": true,
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /api/state", "act": "look", "need": "trips.work", "agency": "all", "say": "Import of an old system"},
+      {"on": "GET /api/problems", "act": "look", "need": "trips.work", "agency": "all", "say": "Problems in an old system's records"},
+      {"on": "GET /api/pairs", "act": "look", "need": "trips.work", "agency": "all", "say": "Records that may be one person"},
+      {"on": "POST /api/settings", "act": "change", "need": "trips.work", "agency": "all", "say": "Changed the import's settings"},
+      {"on": "POST /api/plan", "act": "change", "need": "trips.work", "agency": "all", "say": "Looked through an old system's files"},
+      {"on": "POST /api/again", "act": "change", "need": "trips.work", "agency": "all", "write_name": "person", "say": "Read a file of the old system again"},
+      {"on": "POST /api/approve", "act": "change", "need": "trips.work", "agency": "all", "write_name": "person", "say": "Approved the columns of an old file"},
+      {"on": "POST /api/practice", "act": "change", "need": "trips.work", "agency": "all", "say": "Practiced the import"},
+      {"on": "POST /api/accept", "act": "change", "need": "trips.work", "agency": "all", "write_name": "person", "say": "Accepted a difference in the import"},
+      {"on": "POST /api/same", "act": "change", "need": "trips.work", "agency": "all", "write_name": "person", "say": "Said whether two records are one person"},
+      {"on": "POST /api/live", "act": "change", "need": "trips.work", "agency": "all", "write_name": "person", "say": "Took an old system over"},
+      {"on": "POST /api/undo", "act": "change", "need": "trips.work", "agency": "all", "write_name": "person", "say": "Took an import back"},
+      {"on": "POST /api/compare", "act": "change", "need": "trips.work", "agency": "all", "say": "Compared with a fresh export"},
+      {"on": "POST /api/finish", "act": "change", "need": "trips.work", "agency": "all", "write_name": "person", "say": "Ended running both systems"},
+      {"on": "POST /api/hand", "act": "change", "need": "trips.work", "agency": "all", "say": "Wrote the files for the other parts"}
+    ]
   }
 }

@@ -20,7 +20,7 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 		"core": {"../../core/internal/web/web.go"}, "patients": {"../../patients/internal/web/web.go", "../../patients/internal/web/staff.go"}, "app": {"../../app/join/web.go"}, "ops": {"../../ops/run/page.go"},
 		"gateway": {"../../gateway/hub/web.go"}, "clients": {"../../clients/internal/web/web.go"}, "claims": {"../../claims/desk/api.go"},
 		"audits": {"../../audits/web/web.go"}, "collections": {"../../collections/book/web.go"}, "packets": {"../../packets/desk/web.go"}, "reports": {"../../reports/site/site.go"}, "rounds": {"../../rounds/site.go"},
-		"intake": {"../../intake/web/web.go"}, "facilities": {"../../facilities/internal/web/web.go"}, "quality": {"../../quality/server/http.go"}, "state": {"../../state/server/http.go"}, "privacy": {"../../privacy/web/web.go"},
+		"intake": {"../../intake/web/web.go"}, "facilities": {"../../facilities/internal/web/web.go"}, "quality": {"../../quality/server/http.go"}, "state": {"../../state/server/http.go"}, "privacy": {"../../privacy/web/web.go"}, "migrate": {"../../migrate/internal/web/web.go"},
 	}
 	// The first argument of m.HandleFunc(...) or on(...), which may be put together from pieces.
 	call := regexp.MustCompile(`(?:\bHandleFunc|\bHandle|\bon|\bagency|\breading|\bpdf|\ball)\(((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*),`)
@@ -65,6 +65,11 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 			for _, m := range constant.FindAllStringSubmatch(src, -1) {
 				if v, ok := join(m[2]); ok {
 					known[m[1]] = v
+				}
+			}
+			if id == "migrate" { // get("/api/state", f)
+				for _, m := range regexp.MustCompile(`\b(get|post)\("(/[^"]+)"`).FindAllStringSubmatch(src, -1) {
+					src += "\non(\"" + strings.ToUpper(m[1]) + " " + m[2] + "\","
 				}
 			}
 			for _, m := range append(call.FindAllStringSubmatch(src, -1), inMap.FindAllStringSubmatch(src, -1)...) {
