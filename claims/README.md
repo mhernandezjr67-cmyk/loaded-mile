@@ -1,7 +1,5 @@
 # Ambulance claims engine
 
-TAKEN: `world/BUGS.md` 6, 12, 16, 17, 18, 21, 23, 24 and 25 are being fixed here, by the chat that built `payments` and `compliance`.
-
 It takes ambulance trips as JSON, checks each one, fixes what the records prove, and holds the rest with a plain reason and its source. Trips that pass become 837P claims. It can send them by SFTP, read the replies, and correct and resend the refusals it can prove.
 
 **Made-up data only.** Every person, agency and number in this folder is invented. Nothing here connects to a live system: the connector refuses any computer but its own unless `allow_live` is set.
