@@ -690,3 +690,32 @@ func TestPhoneDenialForTexasMedicaid(t *testing.T) {
 		t.Errorf("%+v", bad)
 	}
 }
+
+// A hospital's claim to Medicare after a job's plan: the example of First Coast, a
+// Medicare contractor. Charges 450, contract 350, deductible 50, paid 300.
+func TestHospitalAfterAnotherInsurer(t *testing.T) {
+	c := *hospitalClaims(t)[0]
+	c.Lines = append([]engine.ClaimLine(nil), c.Lines[:2]...)
+	c.Lines[0].ChargeCents, c.Lines[1].ChargeCents, c.TotalCents = 40000, 5000, 45000
+	h := *c.Institutional
+	h.Occurrences = []engine.CodeDate{{Code: "33", Date: "2026-05-01"}}
+	h.Values = []engine.CodeAmount{{Code: "13", AmountCents: 30000}, {Code: "44", AmountCents: 35000}}
+	h.Conditions = []string{"06"}
+	c.Institutional = &h
+	plan := c.Payer
+	c.Payer.Position = "S"
+	plan.Position, plan.Kind, plan.Name, plan.OfficeAllyID, plan.FilingCode = "P", engine.Commercial, "Meridian Health Plan", "TEST01", "CI"
+	plan.Address = &engine.Address{Street: "9 Plan Way", City: "Exampleton", State: "TX", Zip: "77001"}
+	plan.Adjudication = &engine.Adjudication{Date: "2026-12-10", Lines: []engine.AdjudicatedLine{
+		{HCPCS: c.Lines[0].HCPCS, PaidCents: 27000, Adjustments: []engine.Adjustment{{Group: "CO", Reason: "45", AmountCents: 8000}, {Group: "PR", Reason: "1", AmountCents: 5000}}},
+		{HCPCS: c.Lines[1].HCPCS, PaidCents: 3000, Adjustments: []engine.Adjustment{{Group: "CO", Reason: "45", AmountCents: 2000}}}}}
+	c.OtherPayers = []engine.ClaimPayer{plan}
+	contains(t, write(t, &c), "HI*BH:33:D8:20260501", "HI*BE:A0:::"+c.Ambulance.Origin.Address.Zip[:5]+"*BE:13:::300*BE:44:::350", "HI*BG:06", "CAS*CO*45*100", "CAS*PR*1*50", "AMT*D*300", "N3*9 PLAN WAY", "DTP*573*D8*20261210")
+	if s := write(t, &c); strings.Contains(s, "SVD*") {
+		t.Error("the answer belongs on the claim, not on its lines")
+	}
+	plan.Adjudication.Lines[1].PaidCents = 2000
+	if _, err := x12.Write(envelope(), []*engine.Claim{&c}); err == nil {
+		t.Error("an answer that does not add up went out")
+	}
+}

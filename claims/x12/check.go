@@ -44,6 +44,15 @@ func CheckSet(f *File, t Transaction) []FieldError {
 	total, lines := int64(0), int64(0)
 	claimAt := -1
 	hospital, planned := t.Segments[0].At(3) == VersionI, false
+	// On a hospital's claim an earlier insurer's payment and reasons add up to the whole
+	// claim (edit X223.143.2300.CLM02.080).
+	amtAt, answered := -1, int64(0)
+	answer := func() {
+		if hospital && amtAt >= 0 && answered != total {
+			bad(amtAt, 2, "6")
+		}
+		amtAt, answered = -1, 0
+	}
 	for i, s := range t.Segments {
 		switch s[0] {
 		case "BHT":
@@ -125,6 +134,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 		case "SBR":
 			if claimAt >= 0 {
 				loop = "2320"
+				answer()
 			}
 			oneOf(i, 1, "P S T")
 			size(i, 9, 2)
@@ -184,7 +194,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 				if kind == "BE" && f.Part(s.At(1), 2) == "A0" && reZip.MatchString(f.Part(s.At(1), 5)) {
 					seen["value code A0"]++
 				}
-				if !strings.Contains(" ABF BE BH ", " "+kind+" ") {
+				if !strings.Contains(" ABF BE BH BG ", " "+kind+" ") {
 					bad(i, 1, "7")
 				}
 				break
@@ -235,8 +245,16 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			oneOf(i, 1, "PT")
 		case "CAS":
 			oneOf(i, 1, "CO CR OA PI PR")
+			for n := 3; n < len(s); n += 3 {
+				answered += cents(s.At(n))
+			}
+		case "AMT":
+			oneOf(i, 1, "D")
+			match(i, 2, reMoney)
+			amtAt, answered = i, answered+cents(s.At(2))
 		}
 	}
+	answer()
 	needs := []string{"1000A", "1000B", "2010AA", "2010BA", "2010BB", "2300", "HI", "2310E", "2400"}
 	if hospital {
 		needs = []string{"1000A", "1000B", "2010AA", "2010BA", "2010BB", "2300", "DTP", "CL1", "HI", "value code A0", "2400"}

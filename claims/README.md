@@ -499,7 +499,7 @@ Everything the 837P carries, so it can be compared and sent again.
 | `frequency_code`, `original_payer_claim_number` | text | `7` and the payer's number on a replacement. Left out on an original |
 | `assignment_code`, `assigns_benefits`, `release_code` |  | Assignment and release answers as the 837P writes them |
 | `ambulance` | object | `origin`, `destination`, `miles`, `weight_lb`, `transport_reason_code`, `condition_codes`, `patients_on_board`, `transported` |
-| `institutional` | object | Only on a hospital's claim: `bill_type`, `visit_type`, `point_of_origin`, `patient_status`, `attending_physician`. `agency` is then the hospital |
+| `institutional` | object | Only on a hospital's claim: `bill_type`, `visit_type`, `point_of_origin`, `patient_status`, `attending_physician`. `agency` is then the hospital. For Medicare after another insurer also `condition_codes` (list), `occurrence_codes` (list of `code` and `date`), `value_codes` (list of `code` and `amount_cents`) and `remarks` |
 
 ### File made
 
@@ -727,7 +727,8 @@ Medicare wants the hospital's own claim for these trips: the 837I, with the hosp
 - The mileage, certification and signature rules are the same as for other agencies.
 - **Texas Medicaid** wants the ambulance claim (837P) even so. For other payers the engine asks once for each plan.
 - Hospital claims go in files of their own, with `837I` in the name. `write` then makes two files and prints both.
-- **Still done by a person:** claims to a second payer, work accidents, care without a transport, and the paper form (UB-04).
+- **Medicare after another insurer** (a job's health plan, no-fault, liability or workers' compensation): the claim carries what the insurer paid as a value code (12, 13, 14, 15, 43 or 47), what the contract allows as value code 44, and condition code 77 when nothing is left to pay. If the insurer paid nothing, it says when and why (occurrence code 24 and the remarks). The insurer's reasons go on the claim and not on its lines. An answer with any other reason than a deductible, a copay, a contract discount, no coverage or used-up benefits goes to a person.
+- **Still done by a person:** claims to any other second payer, work accidents without an insurer's answer, care without a transport, and the paper form (UB-04).
 
 If the same hospital also treated the patient that day, its billing office may have to put the trip on the claim for the visit. The engine says so on every such claim and cannot check it.
 
@@ -893,13 +894,14 @@ These could not be confirmed from an official page. The engine takes the careful
 | U30 | How each payer wants a call without a transport billed (A0998): with which letters, and whether it wants an earlier payer's refusal first. Published policies disagree. | Asks for the letters once per plan. Passes over Medicare, Texas Medicaid and VA, which pay for rides only. Holds when any other payer comes first. |
 | U31 | How to attach a Medicare Advantage plan's explanation of benefits to a Texas Medicaid claim through Office Ally. Texas Medicaid's guide asks for an electronic attachment (275). | Sends the claim without it and says so. |
 | U32 | Office Ally's payer IDs for hospital claims, which can differ from those for ambulance claims. | Uses the payer ID on the trip. Check it against the institutional column of Office Ally's payer list. |
-| U33 | The hospital claim beyond Medicare's ambulance chapter: the national code book (NUBC) is sold and was not read. That covers visit type, point of origin and patient status, accidents, and a hospital that is the second payer's biller. | Takes the codes from the hospital's own billing office. Holds work accidents, claims after another payer and care without a transport. |
+| U33 | The hospital claim beyond Medicare's ambulance chapter: the national code book (NUBC) is sold and was not read. That covers visit type, point of origin and patient status, accidents, and a hospital that is the second payer's biller. | Takes the codes from the hospital's own billing office. Holds work accidents that no insurance covers, claims to anybody but Medicare after another payer, and care without a transport. |
 | U34 | Whether every health plan that runs Texas Medicaid wants the same ambulance modifiers and authorizations as Texas Medicaid itself. The state binds them all to its filing times and to paying emergencies without authorization. The policy on planned trips is one plan's, and the list of modifiers is another's. | Bills them all like Texas Medicaid: ET for an emergency, GM and the other patients' names, and an authorization for a planned trip. The plan's contract can say otherwise about the authorization, the certification and the days to file. |
 | U35 | What Texas Medicaid wants as the charge on Q3014, which it calls informational, when treatment in place was by telehealth. | Uses the agency's price for Q3014, or no charge when it has none. |
 | U36 | How long a Medicare Advantage plan must give an agency it has no contract with. UnitedHealthcare's 2026 guide says such plans have to allow 365 days from the service. No CMS page that says so was found. | Uses 365 days when the coverage says no_contract. A limit under the plan's contract goes first. |
 | U37 | Whether Texas workers' compensation wants an authorization for a planned ambulance ride. The Division's rule lists the services that need one, and the list itself was not read here. | Does not ask for one, and says so in a note on a planned ride. An authorization on file goes on the claim. |
 | U38 | Whether Office Ally passes a work accident claim on to Texas insurers with the employer as the policy holder and the insurer's claim number in the patient's part (REF Y4). The X12 guide for these claims is sold and was not read. The outside checker accepts the file. | Writes them that way, and UNKNOWN when nobody knows the claim number, as Texas asks. |
 | U39 | How an electronic claim tells Texas Medicaid that another insurer has not answered in 110 days. The guide to claim files has places for a payment, a denial and a denial by phone, and none for silence. | Puts such a claim on paper, with a statement of the day the insurer was billed. |
+| U40 | A hospital's claim to Medicare after another insurer: which occurrence code a no-fault or liability insurer gets (02 and 03 here), that the insurer's reasons go on the claim and not on its lines, and the two-letter remarks codes when it paid nothing. Two of Medicare's contractors publish slightly different tables. | Writes value codes 12, 13, 14, 15, 43 or 47, 44, occurrence codes 02, 03, 04, 24 and 33 and condition codes 02, 06 and 77 from the answer. Holds every reason outside a short list, money taken back, and more than one earlier insurer. Ask the Medicare contractor to look at the first such claim. |
 
 ## Still open
 
@@ -949,6 +951,8 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `medigap` | [42 CFR 403.205, Medicare supplemental policy](https://www.ecfr.gov/current/title-42/section-403.205) | (a) |
 | `mileage` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (mileage) |
 | `modifiers` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 A |
+| `msp-hospital` | [Medicare Secondary Payer Manual, chapter 3](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/msp105c03.pdf) | 30.4, 40.1.2, 40.2, 40.3.1 and 50 |
+| `msp-hospital-reasons` | [CMS Transmittals 116 MSP and 13932 OTN: the insurer's reasons on a hospital's claim](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r116msp.pdf) | 8486.5 and 14553 |
 | `mue` | [Medicare NCCI Medically Unlikely Edits, practitioner table, first quarter of 2027](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits) | A0425 to A0434 |
 | `multiple-patients` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (modifier GM) |
 | `nearest` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10.3 and 10.3.5 |

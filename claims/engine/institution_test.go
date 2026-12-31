@@ -97,5 +97,10 @@ func TestWhichClaimOtherPayersWant(t *testing.T) {
 	x.Payers = append(x.Payers, emergency().Payers...)
 	x.Payers[0].GroupPlan = &GroupPlan{CurrentEmployment: T(), EmployerSize: n(500), MultiEmployer: F()}
 	x.Payers[0].Adjudication = &Adjudication{Date: "2026-12-10"}
-	stops(t, check(t, x, ownedByHospital), "record", "An earlier payer has answered")
+	stops(t, check(t, x, ownedByHospital), "claim_data", "does not cover the same lines")
+	x.Payers = append([]Payer{x.Payers[0]}, x.Payers...) // two plans before Medicare
+	x.Payers[1].Name, x.Payers[1].GroupPlan = "Second Plan", nil
+	if r := check(t, x, ownedByHospital); r.Status != Held {
+		t.Errorf("%s", r.Status)
+	}
 }

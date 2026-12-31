@@ -68,11 +68,15 @@ func insure(r *rand.Rand, t *engine.Trip) {
 		alone := *t
 		alone.Payers = t.Payers[:1]
 		b.Trips = []engine.Trip{alone}
+		parts, discount := [][]int64{{2, 1}, {1, 0}, {1, 1}, {5, 4}}[r.IntN(4)], r.IntN(2) == 0
 		if c := b.Check().Results[0].Claim; c != nil {
 			first.Adjudication = &engine.Adjudication{Date: b.AsOf}
 			for _, l := range c.Lines {
-				a := engine.AdjudicatedLine{HCPCS: l.HCPCS, PaidCents: l.ChargeCents / 2}
+				a := engine.AdjudicatedLine{HCPCS: l.HCPCS, PaidCents: l.ChargeCents / parts[0] * parts[1]}
 				a.Adjustments = []engine.Adjustment{{Group: "PR", Reason: "2", AmountCents: l.ChargeCents - a.PaidCents}}
+				if left := l.ChargeCents - a.PaidCents; discount && left > 1 {
+					a.Adjustments = []engine.Adjustment{{Group: "CO", Reason: "45", AmountCents: left / 3}, {Group: "PR", Reason: "1", AmountCents: left - left/3}}
+				}
 				first.Adjudication.Lines = append(first.Adjudication.Lines, a)
 			}
 		}
@@ -168,6 +172,11 @@ func TestRandomRecords(t *testing.T) {
 			yes, a := true, &b.Agencies[0]
 			a.InstitutionBased, a.Institution = &yes, &engine.Institution{Name: "St. Brendan Medical Center", NPI: a.NPI, TaxID: "00-7654321", Address: a.Address, BillType: "13", Arrangement: "own", VisitUrgent: "1", VisitPlanned: "3", PointOfOrigin: "1", PatientStatus: "01"}
 			for k := range b.Trips {
+				if p := b.Trips[k].Payers; len(p) > 0 && p[0].Contract != nil {
+					terms := *p[0].Contract
+					terms.ClaimForm = engine.Institutional
+					p[0].Contract = &terms
+				}
 				b.Trips[k].Attending = &engine.Attending{LastName: "Reyes", FirstName: "Ana", NPI: a.NPI}
 			}
 		}
@@ -211,6 +220,9 @@ func TestRandomRecords(t *testing.T) {
 				kinds[c.Payer.Kind]++
 				if c.Institutional != nil {
 					kinds["837I"]++
+					if len(c.Institutional.Values) > 0 {
+						kinds["837I after another"]++
+					}
 				}
 				if len(c.Trips) > 1 {
 					kinds["whole day"]++

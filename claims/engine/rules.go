@@ -1365,6 +1365,7 @@ func (x *run) claim() *Claim {
 		}
 	}
 
+	x.afterAnother(c)
 	if x.texas() {
 		x.texasFile(c)
 	}
@@ -1517,7 +1518,12 @@ func (x *run) texasFile(c *Claim) {
 
 // contact says whether a claim can carry the payer's phone number and address.
 func (p ClaimPayer) contact() bool {
-	return len(onlyDigits(p.Phone)) == 10 && p.Address != nil && !blank(p.Address.Street) && !blank(p.Address.City) && stateCode.MatchString(p.Address.State) && digits59.MatchString(p.Address.Zip)
+	return len(onlyDigits(p.Phone)) == 10 && p.Address.Whole()
+}
+
+// Whole says whether an address can go on a claim.
+func (a *Address) Whole() bool {
+	return a != nil && !blank(a.Street) && len(strings.TrimSpace(a.City)) > 1 && stateCode.MatchString(a.State) && digits59.MatchString(a.Zip)
 }
 
 func onlyDigits(s string) string {

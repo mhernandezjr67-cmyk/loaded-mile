@@ -2,6 +2,7 @@ package x12
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -484,14 +485,55 @@ func (w *writer) others(c *engine.Claim, assigns string) {
 			for _, l := range a.Lines {
 				paid += l.PaidCents
 			}
+			if c.Institutional != nil {
+				w.adjusted(a) // a hospital's claim has the insurer's answer once, for the whole claim
+			}
 			w.seg("AMT", "D", engine.Dollars(paid))
 		}
 		w.seg("OI", "", "", assigns, "", "", c.ReleaseCode)
 		w.person("IL", o.Subscriber, "MI", w.text("other member ID", o.MemberID, 80))
 		w.address("other policy holder", o.Subscriber.Address)
 		w.seg("NM1", "PR", "2", w.text("other payer name", o.Name, 60), "", "", "", "", "PI", w.text("other payer ID", o.OfficeAllyID, 80))
-		if o.Adjudication != nil && c.Payer.Kind == engine.TexasMedicaid {
+		if c.Institutional != nil && o.Adjudication != nil && o.Address.Whole() {
+			w.address("other payer", *o.Address)
+		}
+		if o.Adjudication != nil && (c.Payer.Kind == engine.TexasMedicaid || c.Institutional != nil) {
 			w.seg("DTP", "573", "D8", o.Adjudication.Date.Compact())
+		}
+	}
+}
+
+// adjusted writes an insurer's reasons for the whole claim, each added up over the lines.
+func (w *writer) adjusted(a *engine.Adjudication) {
+	type key struct{ group, reason string }
+	sums, groups, reasons := map[key]int64{}, []string{}, map[string][]string{}
+	for _, l := range a.Lines {
+		for _, adj := range l.Adjustments {
+			k := key{adj.Group, strings.ToUpper(strings.TrimSpace(adj.Reason))}
+			if _, seen := sums[k]; !seen {
+				if reasons[k.group] == nil {
+					groups = append(groups, k.group)
+				}
+				reasons[k.group] = append(reasons[k.group], k.reason)
+			}
+			sums[k] += adj.AmountCents
+		}
+	}
+	for _, g := range groups {
+		seg := []string{"CAS", g}
+		for _, r := range reasons[g] {
+			if n := sums[key{g, r}]; n != 0 {
+				if len(seg) > 2 {
+					seg = append(seg, "") // no quantity
+				}
+				seg = append(seg, r, engine.Dollars(n))
+			}
+		}
+		if len(seg) > 19 && w.err == nil {
+			w.err = fmt.Errorf("an earlier payer gave more than six adjustments of one kind")
+		}
+		if len(seg) > 2 {
+			w.seg(seg...)
 		}
 	}
 }
@@ -510,7 +552,7 @@ func (w *writer) hospital(c *engine.Claim, frequency, assigns string) {
 	if frequency == "7" {
 		w.seg("REF", "F8", w.text("payer's number for the claim being replaced", c.OriginalNumber, 50))
 	}
-	if note := strings.TrimSpace(c.PCSNote + " " + c.Note); note != "" {
+	if note := strings.TrimSpace(h.Remarks + " " + c.PCSNote + " " + c.Note); note != "" {
 		w.seg("NTE", "ADD", w.text("claim note", note, 80))
 	}
 	for i, d := range c.Diagnoses {
@@ -526,8 +568,11 @@ func (w *writer) hospital(c *engine.Claim, frequency, assigns string) {
 		w.seg(hi...)
 	}
 	when := []string{"HI"}
-	if c.Accident != nil {
+	if c.Accident != nil && !slices.ContainsFunc(h.Occurrences, func(o engine.CodeDate) bool { return o.Code <= "04" }) {
 		when = append(when, "BH:05:D8:"+c.Accident.Date.Compact()) // an accident no other insurance covers
+	}
+	for _, o := range h.Occurrences {
+		when = append(when, "BH:"+o.Code+":D8:"+o.Date.Compact())
 	}
 	if h.PatientStatus == "20" {
 		when = append(when, "BH:55:D8:"+c.Patient.DeathDate.Compact())
@@ -539,7 +584,17 @@ func (w *writer) hospital(c *engine.Claim, frequency, assigns string) {
 	if n := c.Ambulance.PatientsOnBoard; n > 1 {
 		values = append(values, fmt.Sprintf("BE:32:::%d", n))
 	}
+	for _, v := range h.Values {
+		values = append(values, "BE:"+v.Code+":::"+engine.Dollars(v.AmountCents))
+	}
 	w.seg(values...)
+	conditions := []string{"HI"}
+	for _, c := range h.Conditions {
+		conditions = append(conditions, "BG:"+c)
+	}
+	if len(conditions) > 1 {
+		w.seg(conditions...)
+	}
 	if a := h.Attending; a != nil {
 		w.seg("NM1", "71", "1", w.text("attending physician's last name", a.LastName, 60), w.text("attending physician's first name", a.FirstName, 35), "", "", "", "XX", a.NPI)
 	}

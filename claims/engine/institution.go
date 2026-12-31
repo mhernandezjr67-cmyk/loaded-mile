@@ -15,6 +15,12 @@ type Hospital struct {
 	PointOfOrigin string     `json:"point_of_origin"`
 	PatientStatus string     `json:"patient_status"`
 	Attending     *Attending `json:"attending_physician,omitempty"`
+
+	// Only on a claim to Medicare after another insurer.
+	Conditions  []string     `json:"condition_codes,omitempty"`
+	Occurrences []CodeDate   `json:"occurrence_codes,omitempty"`
+	Values      []CodeAmount `json:"value_codes,omitempty"`
+	Remarks     string       `json:"remarks,omitempty"`
 }
 
 const (
@@ -53,8 +59,8 @@ func (x *run) form() {
 			return
 		}
 	}
-	if x.at > 0 {
-		x.hold(rule, "An earlier payer has answered. A hospital's claim to the next one needs value and occurrence codes that this engine does not work out, so a person must write it.", "U33")
+	if x.at > 1 || x.at == 1 && !(x.medicare() && has([]string{Commercial, AutoNoFault, WorkersComp, Liability}, x.ordered[0].Kind)) {
+		x.hold(rule, "An earlier payer has answered. A hospital's claim to the next one needs codes that this engine works out only for Medicare after one insurer, so a person must write it.", "U33")
 		return
 	}
 	i := x.a.Institution
@@ -107,7 +113,7 @@ func (x *run) hospital(c *Claim) {
 			h.Attending = a
 		}
 	}
-	if t.Accident != nil && t.Accident.Kind == "work" {
+	if t.Accident != nil && t.Accident.Kind == "work" && !(x.at > 0 && x.ordered[0].Kind == WorkersComp) {
 		x.hold(rule, "The trip came from a work accident. A hospital's claim says that with an occurrence code this engine does not choose, so a person must write it.", "U33")
 	}
 	x.note(rule, "If the same hospital also treated the patient that day, ask its billing office whether this trip belongs on the claim for the visit.", "U33")
