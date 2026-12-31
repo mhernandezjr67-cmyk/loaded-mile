@@ -12,6 +12,8 @@ type Case struct {
 	PlanKind     string `json:"plan_kind"`
 	Network      string `json:"network"`
 	Emergency    *bool  `json:"emergency"`
+	Resident     *bool  `json:"resident,omitempty"`
+	PickupPlace  string `json:"pickup_place,omitempty"`
 	ServiceDate  string `json:"service_date"`
 	PickupZIP    string `json:"pickup_zip"`
 	PickupState  string `json:"pickup_state"`
@@ -32,6 +34,7 @@ type Line struct {
 	BilledCents     int64  `json:"billed_cents"`
 	MedicareCents   int64  `json:"medicare_cents,omitempty"`
 	ContractedCents int64  `json:"contracted_cents,omitempty"`
+	LocalCents      *int64 `json:"local_cents,omitempty"`
 	AllowedCents    int64  `json:"allowed_cents"`
 	PaidCents       int64  `json:"paid_cents"`
 	PatientCents    int64  `json:"patient_cents"`
@@ -39,16 +42,19 @@ type Line struct {
 
 // Place is a city, county or district that gave Texas its rates.
 type Place struct {
-	Name  string   `json:"name"`
-	ZIPs  []string `json:"zips"`
-	NPIs  []string `json:"npis,omitempty"`
-	Rates []Rates  `json:"rates"`
+	Name  string  `json:"name"`
+	Lists []Rates `json:"lists"`
 }
 
-// Rates is one published list of prices: cents for one unit of each code.
+// Rates is what one place published for one year: where it applies, and cents for
+// one unit of each code. Other is the price for people who do not live there,
+// where that is different.
 type Rates struct {
 	AppliesFrom string           `json:"applies_from"`
+	ZIPs        []string         `json:"zips"`
+	NPIs        []string         `json:"npis,omitempty"`
 	Cents       map[string]int64 `json:"cents"`
+	Other       map[string]int64 `json:"nonresident_cents,omitempty"`
 }
 
 // Table is every published rate the program knows.

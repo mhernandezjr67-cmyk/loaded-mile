@@ -17,6 +17,11 @@ import (
 //go:embed testdata/rates.json
 var SampleRates []byte
 
+// StateRates is the state's list as last downloaded with "owed update".
+//
+//go:embed data/rates.json
+var StateRates []byte
+
 // Request is a batch of cases.
 type Request struct {
 	AsOf  string `json:"as_of,omitempty"`

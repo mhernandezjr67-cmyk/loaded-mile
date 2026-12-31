@@ -230,6 +230,7 @@ Once decided, the approval or denial shows in the coverage answer for that `trip
 
 ## Not done
 
+- **Medicare before 65.** Someone with Medicare for a disability who shows only a private card looks finished without it. Medicare cannot be searched by name, and nothing in the plan's answer gives it away. The crew has to ask.
 - **Papers with a 278.** The request says the certification is on file and does not send it. A payer that wants the paper answers `pending`, and a person sends it.
 - **Asking again about a pending request** (the 278 inquiry). A person enters the decision instead.
 - **Medicare's program for repeating rides** wants a 278 of its own kind with papers, sent through its own gateway. The sample setup leaves Medicare out.

@@ -25,7 +25,7 @@ var (
 	planKinds = []string{"texas_hmo", "texas_ppo", "texas_opted_in", "texas_state_employees", "texas_retired_teachers", "texas_active_teachers", "self_funded", "other_state", "unknown"}
 	networks  = []string{"in", "out", "unknown"}
 	zip       = regexp.MustCompile(`^\d{5}$`)
-	hcpcs     = regexp.MustCompile(`^A0\d{3}$`)
+	hcpcs     = regexp.MustCompile(`^([A-Z]\d{4}|\d{5})$`)
 	units     = regexp.MustCompile(`^\d{1,5}(\.\d{1,3})?$`)
 )
 
@@ -107,7 +107,7 @@ func (c *Case) Validate(asOf string) error {
 		}
 		seen[l.LineID] = true
 		if !hcpcs.MatchString(l.HCPCS) {
-			say("line %s: hcpcs must be an ambulance code such as A0427", l.LineID)
+			say("line %s: hcpcs must be a code such as A0427", l.LineID)
 		}
 		if n, ok := thousandths(l.Units); !ok || n == 0 {
 			say("line %s: units must be text such as \"12.4\", above zero", l.LineID)
@@ -116,6 +116,9 @@ func (c *Case) Validate(asOf string) error {
 			if v < 0 || v > 100_000_000 {
 				say("line %s: %s must be between 0 and 100000000", l.LineID, name)
 			}
+		}
+		if l.LocalCents != nil && (*l.LocalCents < 0 || *l.LocalCents > 100_000_000) {
+			say("line %s: local_cents must be between 0 and 100000000", l.LineID)
 		}
 		if l.BilledCents == 0 {
 			say("line %s: billed_cents is empty", l.LineID)
@@ -285,37 +288,58 @@ func (r *Result) line(l Line, price int64, from string) {
 func (t *Table) law(r *Result, c *Case) {
 	r.Basis = "Texas Insurance Code " + sections[c.PlanKind]
 	places := t.at(c.PickupZIP, c.NPI, c.ServiceDate)
-	if len(places) == 0 && c.ServiceDate > t.Complete {
+	if c.PickupPlace != "" {
+		// A person says where it was. That settles a ZIP code with several places.
+		places = slices.DeleteFunc(places, func(p found) bool { return p.name != c.PickupPlace })
+		if len(places) == 0 {
+			r.ask("pickup_place", c.PickupPlace+" has no published rate for ZIP "+c.PickupZIP+" on that day. Is the name spelled as in the state's list?")
+			return
+		}
+	}
+	if len(places) == 0 && c.ServiceDate > t.Complete && !settled(c) {
 		r.ask("published_rate", "The list of published rates here only runs through "+t.Complete+". Look up ZIP "+c.PickupZIP+" at the Texas Department of Insurance.")
 		return
 	}
 	if len(places) > 0 && c.ServiceDate > t.Complete {
 		r.Why = append(r.Why, "The list of published rates here only runs through "+t.Complete+". A newer rate may be higher.")
 	}
+	var names []string
+	for _, p := range places {
+		names = append(names, p.name)
+	}
+	all := strings.Join(names, " and ")
 	for _, l := range c.Lines {
 		n, _ := thousandths(l.Units)
-		if len(places) == 0 {
-			if l.MedicareCents == 0 {
-				r.ask("medicare_cents", "What does Medicare allow for "+l.HCPCS+" (line "+l.LineID+") on this trip? The rulebook part answers this.")
-				continue
-			}
+		switch {
+		case l.LocalCents != nil:
+			r.line(l, *l.LocalCents, "looked_up")
+			continue
+		case len(places) == 0 && l.MedicareCents == 0:
+			r.ask("medicare_cents", "What does Medicare allow for "+l.HCPCS+" (line "+l.LineID+") on this trip? The rulebook part answers this.")
+			continue
+		case len(places) == 0:
 			r.line(l, share(l.MedicareCents, 325, 100), "325_percent_of_medicare")
 			continue
 		}
-		var names []string
 		prices := map[int64]bool{}
-		missing := false
+		missing, home := false, false
 		for _, p := range places {
-			cents, ok := p.rate(c.ServiceDate).Cents[l.HCPCS]
-			names = append(names, p.Name)
+			cents, ok := p.Cents[l.HCPCS]
 			missing = missing || !ok
+			if other, two := p.Other[l.HCPCS]; two && (c.Resident == nil || !*c.Resident) {
+				home = home || c.Resident == nil
+				cents = other
+			}
 			prices[share(cents, n, 1000)] = true
 		}
 		switch {
 		case missing:
-			r.ask("code_not_published", strings.Join(names, " and ")+" published rates, but not for "+l.HCPCS+" (line "+l.LineID+"). What is the price?")
+			r.ask("code_not_published", all+" published rates, but not for "+l.HCPCS+" (line "+l.LineID+"). What is the price? Enter it as local_cents.")
 		case len(prices) > 1:
-			r.ask("two_places", "ZIP "+c.PickupZIP+" belongs to "+strings.Join(names, " and ")+", with different prices. In which one was the patient picked up?")
+			r.ask("two_places", "ZIP "+c.PickupZIP+" belongs to "+all+", with different prices. In which one was the patient picked up? Enter it as pickup_place.")
+			return
+		case home:
+			r.ask("resident", all+" has another price for people who live there. Does the patient?")
 			return
 		default:
 			for price := range prices {
@@ -329,25 +353,39 @@ func (t *Table) law(r *Result, c *Case) {
 	}
 }
 
+// settled reports whether a person looked up every price.
+func settled(c *Case) bool {
+	return !slices.ContainsFunc(c.Lines, func(l Line) bool { return l.LocalCents == nil })
+}
+
+// found is a place and its list in force.
+type found struct {
+	name string
+	*Rates
+}
+
 // at finds the places a ZIP code belongs to. When several share it and only some
 // name this ambulance provider, those are meant.
-func (t *Table) at(zip, npi, on string) (list []Place) {
-	for _, p := range t.Places {
-		if slices.Contains(p.ZIPs, zip) && p.rate(on) != nil {
-			list = append(list, p)
+func (t *Table) at(zip, npi, on string) (list []found) {
+	for i := range t.Places {
+		p := &t.Places[i]
+		if r := p.on(on); r != nil && slices.Contains(r.ZIPs, zip) {
+			list = append(list, found{p.Name, r})
 		}
 	}
 	if len(list) > 1 && npi != "" {
-		if own := slices.DeleteFunc(slices.Clone(list), func(p Place) bool { return !slices.Contains(p.NPIs, npi) }); len(own) > 0 {
+		if own := slices.DeleteFunc(slices.Clone(list), func(p found) bool { return !slices.Contains(p.NPIs, npi) }); len(own) > 0 {
 			return own
 		}
 	}
 	return list
 }
 
-func (p *Place) rate(on string) (best *Rates) {
-	for i := range p.Rates {
-		if r := &p.Rates[i]; r.AppliesFrom <= on && (best == nil || r.AppliesFrom > best.AppliesFrom) {
+// on is the newest list that applies on a day. An older one stays in force until
+// the place gives the state a new one.
+func (p *Place) on(day string) (best *Rates) {
+	for i := range p.Lists {
+		if r := &p.Lists[i]; r.AppliesFrom <= day && (best == nil || r.AppliesFrom > best.AppliesFrom) {
 			best = r
 		}
 	}
@@ -455,7 +493,7 @@ func (r *Result) letter(c *Case) string {
 			fmt.Fprintf(&b, "You allowed %s for this claim on %s. The correct amount is %s, so it is %s short.\n\n", dollars(r.AllowedCents), c.PaidDate, dollars(r.LawfulCents), dollars(r.ShortCents))
 		}
 		for i, l := range r.Lines {
-			from := map[string]string{"contract": "our contract", "charge": "our charge, which is the lower amount", "325_percent_of_medicare": "325 percent of the Medicare rate; no published local rate applies"}[l.From]
+			from := map[string]string{"contract": "our contract", "charge": "our charge, which is the lower amount", "325_percent_of_medicare": "325 percent of the Medicare rate; no published local rate applies", "looked_up": "the local rate"}[l.From]
 			if from == "" {
 				from = "the rate published by the Texas Department of Insurance for " + strings.TrimPrefix(l.From, "published_rate: ")
 			}

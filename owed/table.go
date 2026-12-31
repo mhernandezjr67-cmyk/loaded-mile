@@ -36,28 +36,39 @@ func ReadTable(r io.Reader) (*Table, error) {
 			say("place %q: the name is empty or used twice", p.Name)
 		}
 		names[p.Name] = true
-		if len(p.ZIPs) == 0 || len(p.Rates) == 0 {
-			say("%s: zips or rates are empty", p.Name)
-		}
-		for _, z := range p.ZIPs {
-			if !zip.MatchString(z) {
-				say("%s: %q is not a ZIP code", p.Name, z)
-			}
-		}
-		for _, n := range p.NPIs {
-			if !npi.MatchString(n) {
-				say("%s: %q is not an NPI", p.Name, n)
-			}
+		if len(p.Lists) == 0 {
+			say("%s: it has no lists", p.Name)
 		}
 		from := map[string]bool{}
-		for _, x := range p.Rates {
+		for _, x := range p.Lists {
 			if _, ok := day(x.AppliesFrom); !ok || from[x.AppliesFrom] {
 				say("%s: applies_from %q is not a date, or is used twice", p.Name, x.AppliesFrom)
 			}
 			from[x.AppliesFrom] = true
+			if len(x.ZIPs) == 0 {
+				say("%s: a list has no zips", p.Name)
+			}
+			for _, z := range x.ZIPs {
+				if !zip.MatchString(z) {
+					say("%s: %q is not a ZIP code", p.Name, z)
+				}
+			}
+			for _, n := range x.NPIs {
+				if !npi.MatchString(n) {
+					say("%s: %q is not an NPI", p.Name, n)
+				}
+			}
 			for code, c := range x.Cents {
-				if !hcpcs.MatchString(code) || c <= 0 || c > 10_000_000 {
-					say("%s: %s at %d cents cannot be right", p.Name, code, c)
+				other, two := x.Other[code]
+				// Some places charge the people who live there nothing. Nothing for
+				// anybody is not a price.
+				if !hcpcs.MatchString(code) || c < 0 || other < 0 || max(c, other) > 10_000_000 || max(c, other) == 0 || two && c == other {
+					say("%s: %s at %d and %d cents cannot be right", p.Name, code, c, other)
+				}
+			}
+			for code := range x.Other {
+				if _, ok := x.Cents[code]; !ok {
+					say("%s: %s has only a price for nonresidents", p.Name, code)
 				}
 			}
 		}

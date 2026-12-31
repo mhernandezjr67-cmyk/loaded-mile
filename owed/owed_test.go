@@ -47,7 +47,7 @@ func codes(r *Result) string {
 }
 
 func TestOutOfNetwork(t *testing.T) {
-	no := false
+	yes, no := true, false
 	for _, c := range []struct {
 		name   string
 		change func(*Case)
@@ -70,6 +70,19 @@ func TestOutOfNetwork(t *testing.T) {
 		}, "owed", 162503 + 29250 - 82000, ""},
 		{"two places, ours is named", func(c *Case) { c.PickupZIP = "77002" }, "owed", 92420, ""},
 		{"two places, nobody named", func(c *Case) { c.PickupZIP, c.NPI = "77002", "" }, "person", 0, "two_places"},
+		{"two places, a person says which", func(c *Case) { c.PickupZIP, c.NPI, c.PickupPlace = "77002", "", "City of Harbor Point" }, "owed", 92420, ""},
+		{"a place that is not there", func(c *Case) { c.PickupPlace = "Harbor Point" }, "person", 0, "pickup_place"},
+		{"other price for people who live there", func(c *Case) { c.PickupZIP = "77003" }, "person", 0, "resident"},
+		{"lives there and pays nothing", func(c *Case) { c.PickupZIP, c.Resident = "77003", &yes; c.Lines[1].AllowedCents = 26250 }, "nothing_owed", 0, ""},
+		{"does not live there", func(c *Case) { c.PickupZIP, c.Resident = "77003", &no }, "owed", 180000 + 26250 - 82000, ""},
+		{"a ZIP code only on the newer list", func(c *Case) { c.PickupZIP = "77004" }, "owed", 92420, ""},
+		{"a ZIP code not yet on the older list", func(c *Case) {
+			c.PickupZIP, c.ServiceDate, c.ReceivedDate, c.PaidDate = "77004", "2025-12-31", "2026-01-05", "2026-01-20"
+		}, "person", 0, "medicare_cents medicare_cents"},
+		{"prices a person looked up", func(c *Case) {
+			a, b := int64(160000), int64(0)
+			c.PickupZIP, c.Lines[0].LocalCents, c.Lines[1].LocalCents = "79999", &a, &b
+		}, "owed", 160000 - 82000, ""},
 		{"two places, a stranger", func(c *Case) { c.PickupZIP, c.NPI = "77002", "1000000099" }, "person", 0, "two_places"},
 		{"one place, a stranger", func(c *Case) { c.NPI = "1000000099" }, "owed", 92420, ""},
 		{"code not published", func(c *Case) { c.Lines[0].HCPCS = "A0433" }, "person", 0, "code_not_published"},
@@ -150,6 +163,13 @@ func TestDates(t *testing.T) {
 	x.PickupZIP = "79999"
 	if r, _ = rates(t).Judge(x, "2027-10-01"); codes(r) != "published_rate" {
 		t.Errorf("list too old: %+v", r)
+	}
+	// Until a person has looked the prices up.
+	y, price := x, int64(100000)
+	y.Lines = append([]Line{}, x.Lines...)
+	y.Lines[0].LocalCents, y.Lines[1].LocalCents = &price, &price
+	if r, _ = rates(t).Judge(y, "2027-10-01"); r.Result != "owed" {
+		t.Errorf("looked up: %+v", r)
 	}
 	x.ServiceDate = "2027-09-01"
 	if r, _ = rates(t).Judge(x, "2027-10-01"); codes(r) != "law_expired" {
@@ -269,7 +289,7 @@ func TestMistakes(t *testing.T) {
 		"denied or paid":          func(c *Case) { c.Denied = true },
 		"1 to 50 lines":           func(c *Case) { c.Lines = nil },
 		"used twice":              func(c *Case) { c.Lines[1].LineID = "1" },
-		"ambulance code":          func(c *Case) { c.Lines[0].HCPCS = "99213" },
+		"a code such as":          func(c *Case) { c.Lines[0].HCPCS = "A427" },
 		"units must be":           func(c *Case) { c.Lines[0].Units = "-1" },
 		"above zero":              func(c *Case) { c.Lines[0].Units = "0.000" },
 		"billed_cents is empty":   func(c *Case) { c.Lines[0].BilledCents = 0 },
@@ -283,11 +303,13 @@ func TestMistakes(t *testing.T) {
 		}
 	}
 	for want, b := range map[string]string{
-		"source is empty":  strings.Replace(string(SampleRates), "Made up. The real list is on the Texas Open Data portal.", "", 1),
+		"source is empty":  strings.Replace(string(SampleRates), "Made up", "", 1),
 		"complete_through": strings.Replace(string(SampleRates), "2026-12-31", "2026", 1),
 		"is not a ZIP":     strings.Replace(string(SampleRates), `"77001"`, `"7701"`, 1),
 		"is not an NPI":    strings.Replace(string(SampleRates), `"1000000004"`, `"4"`, 1),
 		"cannot be right":  strings.Replace(string(SampleRates), `"A0427": 150000`, `"A0427": 0`, 1),
+		"only a price for": strings.Replace(string(SampleRates), `"nonresident_cents": {"A0427"`, `"nonresident_cents": {"A0429"`, 1),
+		"has no zips":      strings.Replace(string(SampleRates), `["77002", "77003"]`, `[]`, 1),
 		"used twice":       strings.Replace(string(SampleRates), "Mesquite Flats Emergency District", "City of Harbor Point", 1),
 		"unknown field":    strings.Replace(string(SampleRates), `"places"`, `"place"`, 1),
 		"or is used twice": strings.Replace(string(SampleRates), "2026-01-01", "2024-01-01", 1),
@@ -368,6 +390,7 @@ func TestReadme(t *testing.T) {
 	for _, m := range regexp.MustCompile(`(?:\.ask\(|r\.Result = |add\()"([a-z_]+)"`).FindAllStringSubmatch(string(src), -1) {
 		words = append(words, m[1])
 	}
+	words = append(words, "looked_up")
 	if len(words) < 25 {
 		t.Errorf("found only %d words", len(words))
 	}

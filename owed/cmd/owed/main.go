@@ -1,5 +1,6 @@
 // Command owed works out what Texas law makes a private plan pay for a trip.
 //
+//	owed update -out data/rates.json
 //	owed check -rates rates.json -in cases.json [-as-of 2026-12-30]
 //	owed serve -rates rates.json [-addr 127.0.0.1:8985]
 package main
@@ -30,19 +31,25 @@ func main() {
 }
 
 func run(args []string, w io.Writer) error {
-	usage := errors.New("usage: owed check|serve (see README.md)")
+	usage := errors.New("usage: owed check|serve|update (see README.md)")
 	if len(args) == 0 {
 		return usage
 	}
 	f := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	rates := f.String("rates", os.Getenv("OWED_RATES"), "the list of published rates")
+	out := f.String("out", "data/rates.json", "for update: where the new list goes")
+	accept := f.Bool("accept-losses", false, "for update: also when many places are gone")
 	in := f.String("in", "", "the cases")
 	asOf := f.String("as-of", time.Now().Format(time.DateOnly), "the day to answer for")
 	addr := f.String("addr", "127.0.0.1:8985", "address on this computer")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
-	if args[0] != "check" && args[0] != "serve" {
+	switch args[0] {
+	case "check", "serve":
+	case "update":
+		return update(w, owed.StateFiles, *out, *accept)
+	default:
 		return usage
 	}
 	t, err := table(*rates)
@@ -67,13 +74,14 @@ func run(args []string, w io.Writer) error {
 	return e.Encode(t.Answer(q, *asOf))
 }
 
-// table opens the rates. Only a test setup falls back to the made-up ones.
+// table opens the rates: a file, or the state's list this program was built with.
+// A test setup has made-up ones.
 func table(name string) (*owed.Table, error) {
 	if name == "" {
 		if os.Getenv("LM_TEST") == "1" {
 			return owed.ReadTable(bytes.NewReader(owed.SampleRates))
 		}
-		return nil, errors.New("-rates or OWED_RATES must name the list of published rates")
+		return owed.ReadTable(bytes.NewReader(owed.StateRates))
 	}
 	f, err := os.Open(name)
 	if err != nil {
@@ -81,6 +89,66 @@ func table(name string) (*owed.Table, error) {
 	}
 	defer f.Close()
 	return owed.ReadTable(f)
+}
+
+// update downloads the state's lists, says what changed, and only then replaces
+// the file.
+func update(w io.Writer, from [3]string, out string, accept bool) error {
+	var got [3]io.Reader
+	client := &http.Client{Timeout: 2 * time.Minute}
+	for i, u := range from {
+		r, err := client.Get(u)
+		if err != nil {
+			return err
+		}
+		b, err := io.ReadAll(io.LimitReader(r.Body, 100<<20))
+		r.Body.Close()
+		if err == nil && r.StatusCode != http.StatusOK {
+			err = errors.New(r.Status)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", u, err)
+		}
+		got[i] = bytes.NewReader(b)
+	}
+	t, rep, err := owed.ReadState(got[0], got[1], got[2], time.Now().Format(time.DateOnly))
+	if err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(t, "", " ")
+	if err != nil {
+		return err
+	}
+	if _, err := owed.ReadTable(bytes.NewReader(b)); err != nil {
+		return err
+	}
+	old := &owed.Table{}
+	if f, err := os.Open(out); err == nil {
+		old, err = owed.ReadTable(f)
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("the list in use now: %w", err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	changes, lost := owed.Compare(old, t)
+	e := json.NewEncoder(w)
+	e.SetIndent("", "  ")
+	if err := e.Encode(struct {
+		*owed.Report
+		Changes []string `json:"changes"`
+	}{rep, append([]string{}, changes...)}); err != nil {
+		return err
+	}
+	had, have := old.Prices(), t.Prices()
+	if (lost*20 > len(old.Places) || (had-have)*20 > had) && !accept {
+		return fmt.Errorf("%d of %d places are gone, and there are %d prices where there were %d. Nothing was replaced. If that is right, run it again with -accept-losses", lost, len(old.Places), have, had)
+	}
+	if err := os.WriteFile(out+".new", b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(out+".new", out)
 }
 
 func serve(addr string, t *owed.Table) error {
