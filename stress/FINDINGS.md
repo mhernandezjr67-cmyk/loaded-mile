@@ -22,7 +22,7 @@ For the owner of each part. Nothing outside `stress/` was changed. Cross a line 
 11. (Fixed in 3ac08cd and cec261c, checked again.) **`access`: ten parts have no door in the gate**, so with the sign-in on nobody can open them, although all of them already check the pass: `audits`, `collections`, `facilities`, `intake`, `quality`, `reports`, `rounds`, `state`, and later `packets` and `series`. They need entries in `gate/parts.json`. Everything that is in the gate works: four made-up people signed in and opened every page they may, 43 in all, without one error.
 
 12. **`core`: before the first agency is added, its first page says only "404 page not found"** to somebody who came through the sign-in. Say that there is no agency yet, and how to add one.
-13. **`fleet`: its page stays at "Opening…" behind the gate**, because `/app.js` and `/icon.svg` get a 404 there. The files the page asks for and those in `access/gate/parts.json` differ. Every other part, 25 of them, opened behind the gate with real HTTPS names.
+13. **`fleet`: its page stays at "Opening…" behind the gate**, because `/app.js` and `/icon.svg` get a 404 there. The files the page asks for and those in `access/gate/parts.json` differ. The other 23 parts behind the gate opened with HTTPS names.
 
 ## Small
 
