@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,7 +25,11 @@ import (
 // crash kills the program on the spot, now and then, when a test asks for it.
 // The spots are the worst moments: between an act and the note about it.
 func (a *App) crash(where string) {
-	if a.Chaos > 0 && rand.Float64() < a.Chaos {
+	often := 1.0
+	if strings.Contains(where, "upload") {
+		often = 25 // an agency sends one or two files a day, so this moment is rare
+	}
+	if a.Chaos > 0 && rand.Float64() < a.Chaos*often {
 		slog.Warn("test: the program is killed here", "where", where)
 		if p, err := os.FindProcess(os.Getpid()); err == nil {
 			p.Kill() //nolint:errcheck // nothing runs after this

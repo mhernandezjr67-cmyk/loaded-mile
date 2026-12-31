@@ -154,15 +154,32 @@ func openAnswer(code, action string) bool {
 }
 
 func plainWords(s string) string {
-	s = strings.NewReplacer("_", " ", ".", " ", ":", " ").Replace(s)
+	return capital(strings.NewReplacer("_", " ", ".", " ", ":", " ").Replace(s))
+}
+
+func capital(s string) string {
 	if s == "" {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+var titles = map[string]string{"approval:collections": "Send this bill to collections?", "approval:write_off": "Forgive part of this bill?", "approval:refund": "Pay the patient back?", "approve_refund": "Pay this back to the payer?",
+	"approve_write_off": "Write this off?", "approve_appeal": "Send this appeal?", "help": "The patient asks for help paying", "dispute": "The patient says the bill is wrong", "insurance": "The patient found insurance",
+	"claim_stopped": "The claim cannot go", "claim_rejected": "The claim cannot go", "compliance_question": "Send this corrected claim?", "paper_to_confirm": "Who signed this paper?", "paper_to_read": "A paper came", "missing_paper": "A paper never came",
+	"payer_silent": "The payer has not answered", "no_receipt": "Nobody says the claim arrived", "denied": "The claim was denied", "no_chart": "The chart never came", "balance_left": "Money is left over"}
+
+func titleOf(code string) string {
+	if t := titles[code]; t != "" {
+		return t
+	}
+	return plainWords(code)
+}
+
+var codeText = map[string]string{"A0425": "Miles with the patient on board", "A0426": "ALS, not an emergency", "A0427": "ALS, emergency", "A0428": "BLS, not an emergency", "A0429": "BLS, emergency", "A0433": "ALS 2", "A0434": "Specialty care"}
+
 func deskItem(w Work) records.Item {
-	it := records.Item{ItemID: itemID(w), Queue: queueOf[w.Code], Kind: w.Code, Title: plainWords(w.Code), Why: w.Why, AmountCents: w.AmountCents, Since: w.Since, Proof: []records.Proof{{RecordID: "claim", Label: "The claim"}}, Answers: []records.Answer{}}
+	it := records.Item{ItemID: itemID(w), Queue: queueOf[w.Code], Kind: w.Code, Title: titleOf(w.Code), Why: capital(w.Why), AmountCents: w.AmountCents, Since: w.Since, Rule: records.Rule{Text: "The program found no rule that settles this, so it asks.", Title: "How this program works"}, Proof: []records.Proof{{RecordID: "claim", Label: "The claim"}}, Answers: []records.Answer{}}
 	if it.Queue == "" {
 		it.Queue = "money"
 	}
@@ -278,7 +295,7 @@ func (t *Tx) page(id string, all bool) (*records.Trip, error) {
 		return nil, err
 	}
 	p := &records.Trip{Summary: records.Summary{AgencyID: t.Agency.AgencyID, TripID: id, ClaimID: claim, Recent: []records.Did{}, Items: []records.Item{}}, Payments: []records.Payment{}, Papers: []records.Paper{}, History: []records.Event{}}
-	p.Chart = records.Chart{Crew: []string{}, Sections: []records.Section{}}
+	p.Chart = records.Chart{Unit: "Crew", Crew: []string{}, Sections: []records.Section{}}
 	p.Claim = records.Claim{RecordID: "claim", Diagnoses: []records.Code{}, Lines: []records.Line{}, Checks: []records.Check{}, Replies: []records.Reply{}}
 	p.Status, p.StatusText = map[string]string{WaitingForChart: "with_agency", Preparing: "sending", InCore: "with_payer", Settling: "with_payer", Closed: "closed"}[stage], plainWords(stage)
 	if stage == Closed {
@@ -304,7 +321,7 @@ func (t *Tx) page(id string, all bool) (*records.Trip, error) {
 		if l.Code != "A0425" {
 			p.Service = l.Code
 		}
-		p.Claim.Lines = append(p.Claim.Lines, records.Line{RecordID: fmt.Sprintf("line-%d", i+1), HCPCS: l.Code, Text: l.Code, Modifiers: []string{}, Units: tenthsText(l.UnitsTenths), ChargeCents: l.ChargeCents})
+		p.Claim.Lines = append(p.Claim.Lines, records.Line{RecordID: fmt.Sprintf("line-%d", i+1), HCPCS: l.Code, Text: codeText[l.Code], Modifiers: []string{}, Units: tenthsText(l.UnitsTenths), ChargeCents: l.ChargeCents})
 	}
 	if tr.Rec.Chart != nil {
 		f, err := tr.facts()
@@ -329,6 +346,9 @@ func (t *Tx) page(id string, all bool) (*records.Trip, error) {
 	}
 	if err := t.QueryRow(t.ctx, "SELECT coalesce(min(sent_on)::text,'') FROM filings WHERE agency_id=$1 AND trip_id=$2", t.Agency.AgencyID, id).Scan(&p.Claim.SentOn); err != nil {
 		return nil, err
+	}
+	if p.Claim.SentOn != "" {
+		p.Claim.Checks = append(p.Claim.Checks, records.Check{RecordID: "check-gate", Name: "Compliance", Result: "pass", Text: "The compliance part passed the claim before it left. Its own log has the details."})
 	}
 	for _, x := range tr.Rec.Papers {
 		p.Papers = append(p.Papers, records.Paper{RecordID: "paper-" + x.DocID, Kind: x.Kind, Title: plainWords(x.Kind), On: x.Date, State: "on_file", Text: "Read by the mailroom."})

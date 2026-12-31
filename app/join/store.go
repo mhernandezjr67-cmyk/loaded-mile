@@ -142,7 +142,11 @@ func Dollars(c int64) string {
 	if c < 0 {
 		s, c = "-", -c
 	}
-	return fmt.Sprintf("%s$%d.%02d", s, c/100, c%100)
+	d := fmt.Sprint(c / 100)
+	for i := len(d) - 3; i > 0; i -= 3 {
+		d = d[:i] + "," + d[i:]
+	}
+	return fmt.Sprintf("%s$%s.%02d", s, d, c%100)
 }
 
 // cursor remembers how far we have read somewhere.
