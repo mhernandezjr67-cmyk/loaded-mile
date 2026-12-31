@@ -12,7 +12,7 @@ const day = s => s ? new Date(s + (s.length === 10 ? 'T12:00:00' : '')).toLocale
 const usd = c => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const words = s => s.replaceAll('_', ' ');
 const states = { held: 'Held', ready: 'Goes with the next file', placed: 'With them', stopping: 'Taken back, not confirmed', closed: 'Closed' };
-let agencies = [], shown = '', filter = '';
+let agencies = [], shown = '', filter = '', find = '';
 try { $('by').value = localStorage.getItem('collections-name') || ''; } catch { /* private window */ }
 $('by').onchange = () => { try { localStorage.setItem('collections-name', $('by').value); } catch { /* same */ } };
 const agency = () => $('agency').value, enc = () => encodeURIComponent(agency()), by = () => $('by').value.trim();
@@ -44,11 +44,11 @@ async function open(ref) {
   try {
     const x = await api(`/v1/accounts/${encodeURIComponent(ref)}?agency_id=${enc()}`), q = x.request;
     const rows = [['State', states[x.status] + (x.outcome ? ', ' + words(x.outcome) : '')], ['Collection agency', x.collector_id], ['Who owes it', `${x.name} (${q.bill_to})`], ['Trip', day(q.date_of_service)], ['Owed when asked', usd(q.amounts.owed_cents)], ['Approved', `${q.approved_by}, ${day(q.approved_on)}`], ['Statements', q.statements.map(day).join('; ')], ['Allowed by', x.allowed_by], ['With them since', day(x.placed_on)], ['They said they have it', day(x.accepted_on)], ['Taken back', x.stopped_on && `${day(x.stopped_on)}: ${words(x.stop_reason)}`], ['Closed', day(x.closed_on)], ['Dispute', x.disputed_on && `${day(x.disputed_on)}: ${x.dispute}`]];
-    $('dialog').replaceChildren(h('h2', {}, 'Trip ' + x.trip_id, ' ', h('span', { class: 'meta' }, x.account_ref)), h('dl', {}, rows.filter(r => r[1]).map(r => [h('dt', {}, r[0]), h('dd', {}, r[1])])),
+    $('dialog').replaceChildren(h('div', {}, h('h2', {}, 'Trip ' + x.trip_id, ' ', h('span', { class: 'meta' }, x.account_ref)), h('dl', {}, rows.filter(r => r[1]).map(r => [h('dt', {}, r[0]), h('dd', {}, r[1])])),
       x.reasons.length > 0 && [h('h3', {}, 'Why it may not go'), h('ul', {}, x.reasons.map(r => h('li', { class: 'q' }, r.text, r.law && h('div', { class: 'meta' }, r.law))))],
       x.entries.length > 0 && [h('h3', {}, 'Money'), h('table', {}, h('tbody', {}, x.entries.map(e => h('tr', {}, h('td', {}, day(e.date)), h('td', {}, words(e.kind)), h('td', { class: 'n' }, usd(e.amount_cents)))), h('tr', {}, h('td', {}), h('td', {}, 'With them'), h('td', { class: 'n' }, usd(x.with_them_cents)))))],
       h('h3', {}, 'What happened'), h('ol', {}, x.steps.map(s => h('li', {}, `${day(s.at)}, ${s.by}: ${words(s.what)}`, s.words && h('span', { class: 'meta' }, ' ' + s.words)))),
-      h('div', { class: 'row' }, b('Close', () => $('dialog').close()), choices(x)));
+      h('div', { class: 'row' }, b('Close', () => $('dialog').close()), choices(x))));
     if (!$('dialog').open) $('dialog').showModal();
   } catch (e) { $('state').className = 'bad'; $('state').textContent = e.message; }
 }
@@ -76,15 +76,15 @@ let told = h('span', { id: 'told', class: 'meta', role: 'status' });
 async function load() {
   try {
     const id = enc(), mine = agencies.find(a => a.agency_id === agency());
-    const [qs, sum, acc, files] = await Promise.all([api('/v1/questions?agency_id=' + id), api('/v1/summary?agency_id=' + id), api(`/v1/accounts?agency_id=${id}&status=${filter}`), api('/v1/files?agency_id=' + id)]);
-    const sig = JSON.stringify([id, filter, qs, sum, acc, files]);
-    if (sig === shown || $('dialog').open || document.activeElement?.tagName === 'SELECT' && shown && document.activeElement.id === 'from') return;
+    const [qs, sum, acc, files] = await Promise.all([api('/v1/questions?agency_id=' + id), api('/v1/summary?agency_id=' + id), api(`/v1/accounts?agency_id=${id}&status=${filter}&trip_id=${encodeURIComponent(find)}`), api('/v1/files?agency_id=' + id)]);
+    const sig = JSON.stringify([id, filter, find, qs, sum, acc, files]);
+    if (sig === shown || $('dialog').open || shown && ['SELECT', 'INPUT'].includes(document.activeElement?.tagName) && $('main').contains(document.activeElement)) return;
     shown = sig;
     const soon = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), name = c => mine.collectors.find(x => x.collector_id === c)?.name || c;
     $('main').replaceChildren(h('h2', {}, `Waiting for a person (${qs.questions.length})`), qs.questions.length ? h('ul', {}, qs.questions.slice(0, 50).map(q => question(q, q.due_on && q.due_on <= soon)), qs.questions.length > 50 && h('li', { class: 'meta' }, `And ${qs.questions.length - 50} more.`)) : h('p', { class: 'none' }, 'Nothing.'),
       h('h2', {}, 'Collection agencies'), table(['Collection agency', '#Debts there', '#Owed there', '#Sent there ever', '#Collected', '#Their part', '#Reached the bank'], sum.collectors.map(c => h('tr', {}, t(name(c.collector_id), mine.collectors.find(x => x.collector_id === c.collector_id)?.may_get_nothing_new_because && h('div', { class: 'due' }, 'Gets nothing new')), n(c.debts_with_them), n(usd(c.with_them_cents)), n(usd(c.placed_cents)), n([usd(c.collected_cents), h('div', { class: 'meta' }, c.placed_cents ? (100 * c.collected_cents / c.placed_cents).toFixed(1) + '%' : '')]), n(usd(c.fee_cents)), n(usd(c.at_the_bank_cents)))), 'Nothing has gone out yet.'),
-      h('div', { class: 'bar' }, h('h2', {}, 'Debts'), h('label', {}, 'Show ', h('select', { onchange: e => { filter = e.target.value; shown = ''; e.target.blur(); load(); } }, [['', 'All'], ...Object.entries(states)].map(s => h('option', { value: s[0], selected: s[0] === filter }, s[1]))))),
-      table(['Trip', 'Who owes it', 'State', '#With them', '#Collected', ''], acc.accounts.map(x => h('tr', {}, t(x.trip_id), t(x.name), h('td', { class: x.status }, x.disputed_on ? 'Disputed' : states[x.status], x.outcome && h('div', { class: 'meta' }, words(x.outcome))), n(usd(x.with_them_cents)), n(usd(x.collected_cents)), t(b('Open', () => open(x.account_ref))))), 'None.'),
+      h('div', { class: 'bar' }, h('h2', {}, 'Debts'), h('span', {}, h('label', {}, 'Trip ', h('input', { value: find, size: 18, onchange: e => { find = e.target.value.trim(); shown = ''; load(); } })), ' ', h('label', {}, 'Show ', h('select', { onchange: e => { filter = e.target.value; shown = ''; e.target.blur(); load(); } }, [['', 'All'], ...Object.entries(states)].map(s => h('option', { value: s[0], selected: s[0] === filter }, s[1])))))),
+      table(['Trip', 'Who owes it', 'State', '#Asked for', '#With them', '#Collected', ''], acc.accounts.map(x => h('tr', {}, t(x.trip_id), t(x.name), h('td', { class: x.status }, x.disputed_on ? 'Disputed' : states[x.status], x.outcome && h('div', { class: 'meta' }, words(x.outcome))), n(usd(x.owed_cents)), n(usd(x.with_them_cents)), n(usd(x.collected_cents)), t(b('Open', () => open(x.account_ref))))), 'None.'), acc.accounts.length === 500 && h('p', { class: 'meta' }, 'The newest 500 are shown. Enter a trip number to find another.') || '',
       h('h2', {}, 'Files from them'), h('p', {}, h('label', {}, 'From ', h('select', { id: 'from' }, mine.collectors.map(c => h('option', { value: c.collector_id }, c.name)))), ' ', h('input', { type: 'file', accept: '.csv', 'aria-label': 'File', onchange: upload }), ' ', told),
       table(['File', 'From', 'Read', '#Collected', '#Their part', '#Sent', 'At the bank'], files.from_them.map(f => h('tr', {}, t(f.name, f.why && h('div', { class: 'refused' }, f.why)), t(name(f.collector_id)), h('td', { class: f.status }, f.status), n(usd(f.gross_cents)), n(usd(f.fee_cents)), n(usd(f.net_cents)), t(day(f.banked_on)))), 'None yet.'),
       h('h2', {}, 'Files to them'), table(['File', 'To', 'Made', '#Lines'], files.to_them.map(f => h('tr', {}, t(h('a', { href: `/v1/files/${encodeURIComponent(f.collector_id)}/${f.file_no}?agency_id=${id}` }, f.name)), t(name(f.collector_id)), t(day(f.date)), n(f.lines))), 'None yet.'));

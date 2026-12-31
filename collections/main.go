@@ -6,7 +6,7 @@
 //	collections demo      serve, with a made-up collection agency that works fast
 //	collections prove     months of made-up work with crashes, compared with the truth
 //
-// It needs DATABASE_URL. There is no live mode: files lie in a folder on this computer and go nowhere by themselves.
+// It needs DATABASE_URL. With PATIENTS_DATABASE_URL it follows the patients part, reading only. There is no live mode: files lie in a folder on this computer and go nowhere by themselves.
 package main
 
 import (
@@ -105,6 +105,12 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	b := &book.Book{DB: db, Set: set, Now: time.Now, Folder: filepath.Join(*data, "files"), Quiet: os.Getenv("LM_TRIAL") != "", Door: door.FromEnv("collections", "LM_COLLECTIONS_KEY")}
+	if url := os.Getenv("PATIENTS_DATABASE_URL"); url != "" && args[0] != "demo" {
+		if b.Patients, err = book.OpenPatients(ctx, url); err != nil {
+			return err
+		}
+		defer b.Patients.Close()
+	}
 	if args[0] == "read" {
 		raw, err := os.ReadFile(*file)
 		if err != nil {

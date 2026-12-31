@@ -76,10 +76,16 @@ func (t *Tx) judge(a *Account, always bool) error {
 	}
 	if now != before || always {
 		var text []string
+		person := false
 		for _, r := range a.Reasons {
 			text = append(text, r.Text)
+			person = person || !r.Wait && r.Code != "collector"
 		}
-		if err := t.ask("held", a.Ref, "", "Trip "+a.TripID+" cannot go to a collection agency. "+strings.Join(text, " ")); err != nil {
+		if !person { // time will do it, or one question about the collection agency, which daily asks for all of them
+			if err := t.settle("held", a.Ref, "the program", "nobody has to look at this one"); err != nil {
+				return err
+			}
+		} else if err := t.ask("held", a.Ref, "", "Trip "+a.TripID+" cannot go to a collection agency. "+strings.Join(text, " ")); err != nil {
 			return err
 		}
 		return t.tell("placement.held", a, map[string]any{"reasons": a.Reasons})
@@ -448,6 +454,12 @@ func (b *Book) daily(ctx context.Context, agency string) error {
 			WHERE agency_id=$1 AND status='read' AND net_cents>0 AND deposit_id IS NULL AND date + $5::int < $2::date AND $6
 				AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.agency_id=$1 AND q.kind='bank_amount' AND q.subject=collector_id || ' ' || file_no AND q.closed_at IS NULL)
 			ON CONFLICT (agency_id, kind, subject) WHERE closed_at IS NULL DO NOTHING`, agency, t.Today, t.Now, answerDays, bankDays, b.Set.Bank != ""); err != nil {
+			return err
+		}
+		if err := t.exec(`WITH why AS (SELECT r->>'text' text, count(*) n, sum((a.request->'amounts'->>'owed_cents')::bigint)::bigint c FROM accounts a, jsonb_array_elements(a.reasons) r WHERE a.agency_id=$1 AND a.status='held' AND r->>'code'='collector' GROUP BY 1),
+				gone AS (UPDATE questions SET closed_at=$2, closed_by='the program', note='no debt waits for this any more' WHERE agency_id=$1 AND kind='no_collector' AND closed_at IS NULL AND subject NOT IN (SELECT text FROM why))
+			INSERT INTO questions (agency_id, kind, subject, text, opened_at) SELECT $1, 'no_collector', text, n || CASE WHEN n=1 THEN ' debt' ELSE ' debts' END || ' for ' || to_char(c/100.0,'FM$999,999,990.00') || ' cannot go out. ' || text, $2::timestamptz FROM why
+			ON CONFLICT (agency_id, kind, subject) WHERE closed_at IS NULL DO UPDATE SET text=excluded.text WHERE questions.text<>excluded.text`, agency, t.Now); err != nil {
 			return err
 		}
 		for i := range t.A.Collectors { // one that may get nothing new still holds debts

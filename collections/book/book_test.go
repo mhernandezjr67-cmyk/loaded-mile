@@ -315,6 +315,22 @@ func TestMoneyWhileItIsThere(t *testing.T) {
 	b.count("overpaid", 0)
 }
 
+func TestPaymentsAtTheSameMoment(t *testing.T) {
+	b := start(t)
+	ref := b.placed("T1", 50000)
+	var wg sync.WaitGroup
+	for i := range 11 {
+		wg.Go(func() {
+			b.Tell(context.Background(), book.News{MessageID: fmt.Sprint("at-once-", i), AgencyID: "AG1", TripID: "T1", Type: "paid", Date: "2026-06-02", Cents: 4900})
+		})
+	}
+	wg.Wait()
+	b.is(ref, "stopping", 0)
+	if q := b.asked("overpaid"); len(q) != 1 || !strings.Contains(q[0], "$39.00 more") {
+		t.Fatal(q)
+	}
+}
+
 func TestPaidOnBothSides(t *testing.T) {
 	b := start(t)
 	ref := b.placed("T1", 50000)
@@ -389,6 +405,8 @@ func TestFilesInTheWrongOrder(t *testing.T) {
 	one, two := b.from([]any{"PAYMENT", ref, "P1", 4000}), b.from([]any{"REVERSAL", ref, "P1", -4000})
 	three := b.file(3, 750, []any{"PAYMENT", ref, "P2", 5000}) // it kept $30.00 for the one that came undone
 	b.load(three)
+	b.count("missing", 2)
+	b.count("net", 0) // nobody can say yet whether the sum is right
 	b.load(two)
 	b.count("missing", 1)
 	b.count("net", 0)
@@ -428,9 +446,15 @@ func TestAFileTwiceAndABrokenOne(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 	b.is(ref, "placed", 49000)
-	b.count("file", 1)                                                   // one name, one question
-	if _, err := b.Load(ctx, "AG2", "NORTH", "f.csv", raw); err != nil { // the same bytes at another agency are another file
-		t.Fatal(err)
+	b.count("file", 1)                                                              // one name, one question
+	if f, err := b.Load(ctx, "AG2", "NORTH", "f.csv", raw); err != nil || f.Again { // the same bytes at another agency are another file
+		t.Fatal(f, err)
+	}
+	if f, err := b.Load(ctx, "AG1", "SOUTH", "f.csv", raw); err != nil || f.Again { // NORTH has this debt, so SOUTH cannot have money for it
+		t.Fatal(f, err)
+	}
+	if q := b.asked("lines"); len(q) != 1 || !strings.Contains(q[0], "no account of ours with them") {
+		t.Fatal(q)
 	}
 	b.is(ref, "placed", 49000)
 }
@@ -619,10 +643,14 @@ func TestNothingPrivateGoesOut(t *testing.T) {
 
 func TestTheDatabaseRefuses(t *testing.T) {
 	b, ctx := start(t), context.Background()
-	ref := b.placed("T1", 50000)
+	b.placed("T1", 50000)
 	b.must(b.news("recall", "T1", 0, "dispute"))
+	q := b.ask("T2", 9000)
+	q.ItemizedOn = ""
+	held, err := b.Place(ctx, q)
+	b.must(err)
 	for _, sql := range []string{"UPDATE entries SET cents=1", "DELETE FROM entries", "DELETE FROM payments", "DELETE FROM files_out", "UPDATE steps SET by='x'",
-		"INSERT INTO outbox (agency_id, collector_id, account_ref, type, body) VALUES ('AG1','NORTH','" + ref + "','PLACE','{}')", "UPDATE accounts SET status='closed'"} {
+		"INSERT INTO outbox (agency_id, collector_id, account_ref, type, body) VALUES ('AG1','NORTH','" + held.Ref + "','PLACE','{}')", "UPDATE accounts SET status='placed' WHERE account_ref='" + held.Ref + "'", "UPDATE accounts SET status='closed'"} {
 		if tag, err := b.DB.Exec(ctx, sql); err == nil && tag.RowsAffected() > 0 {
 			t.Errorf("%s went through", sql)
 		}

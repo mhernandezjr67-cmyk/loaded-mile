@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,12 +24,13 @@ import (
 var schema string
 
 type Book struct {
-	DB     *pgxpool.Pool
-	Set    *Setup
-	Now    func() time.Time
-	Folder string     // files for and from the collection agencies lie here. Empty: only the page and the JSON interface
-	Quiet  bool       // a trial on a copy of the data: nothing is put in the folder or read from it
-	Door   *door.Door // who gets in. Without one, everybody on this computer
+	DB       *pgxpool.Pool
+	Patients *pgxpool.Pool // the database of the patients part, read only. Nil: another program sends placements and news
+	Set      *Setup
+	Now      func() time.Time
+	Folder   string     // files for and from the collection agencies lie here. Empty: only the page and the JSON interface
+	Quiet    bool       // a trial on a copy of the data: nothing is put in the folder or read from it
+	Door     *door.Door // who gets in. Without one, everybody on this computer
 
 	Crash func(where string) // the proof kills the program here
 }
@@ -136,6 +138,7 @@ type Account struct {
 	DisputedOn  string   `json:"disputed_on"`
 	Dispute     string   `json:"dispute"`
 	Name        string   `json:"name"`
+	Owed        int64    `json:"owed_cents"` // what we were asked to place, with the news before it went
 	WithThem    int64    `json:"with_them_cents"`
 	Placed      int64    `json:"placed_cents"`
 	Collected   int64    `json:"collected_cents"`
@@ -154,7 +157,8 @@ func scan(row pgx.CollectableRow) (*Account, error) {
 	a := &Account{}
 	err := row.Scan(&a.Ref, &a.AgencyID, &a.TripID, &a.Round, &a.ClaimID, &a.CollectorID, &a.Status, &a.Outcome, &a.Reasons, &a.AllowedBy, &a.allowed, &a.req,
 		&a.PlacedOn, &a.AcceptedOn, &a.StoppedOn, &a.StopReason, &a.ClosedOn, &a.DisputedOn, &a.Dispute, &a.WithThem, &a.Placed, &a.Collected)
-	a.Name = a.req.Debtor.FirstName + " " + a.req.Debtor.LastName
+	a.Owed = a.req.Amounts.Owed
+	a.Name = strings.TrimSpace(a.req.Debtor.FirstName + " " + a.req.Debtor.LastName)
 	return a, err
 }
 
@@ -263,7 +267,7 @@ func (t *Tx) once(id string, msg any, f func() (*Account, error)) (*Account, err
 func (b *Book) Work(ctx context.Context) error {
 	var errs []error
 	for _, a := range b.Set.Agencies {
-		errs = append(errs, b.daily(ctx, a.AgencyID))
+		errs = append(errs, b.link(ctx, a.AgencyID), b.daily(ctx, a.AgencyID))
 		for _, c := range a.Collectors {
 			errs = append(errs, b.makeFile(ctx, a.AgencyID, c.CollectorID))
 		}

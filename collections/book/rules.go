@@ -31,6 +31,7 @@ type Request struct {
 	LastStatement int64    `json:"last_statement_cents"` // what the last statement asked for
 	PaidSince     int64    `json:"paid_since_cents"`     // paid after it
 	CreditsSince  int64    `json:"credits_since_cents"`  // taken off after it
+	Mark          string   `json:"mark,omitempty"`       // up to where the sender\'s own books are in these amounts. It comes back with the account
 }
 
 type Pause struct {
@@ -66,6 +67,7 @@ type Reason struct {
 	Text string `json:"text"`
 	Law  string `json:"law,omitempty"`
 	Ask  bool   `json:"a_person_may_allow_it"` // the rest nobody can allow; the facts must change
+	Wait bool   `json:"passes_by_itself"`      // only time stands in the way
 }
 
 const (
@@ -87,6 +89,9 @@ func Check(a *Agency, q *Request, today string) (out []Reason) {
 	stop := func(code, law, text string, v ...any) {
 		out = append(out, Reason{Code: code, Law: law, Text: fmt.Sprintf(text, v...)})
 	}
+	wait := func(code, text string, v ...any) {
+		out = append(out, Reason{Code: code, Text: fmt.Sprintf(text, v...), Wait: true})
+	}
 	ask := func(code, law, text string, v ...any) {
 		out = append(out, Reason{Code: code, Law: law, Text: fmt.Sprintf(text, v...), Ask: true})
 	}
@@ -98,7 +103,7 @@ func Check(a *Agency, q *Request, today string) (out []Reason) {
 	case q.ApprovedBy == q.AskedBy:
 		stop("same_person", "", "The person who asked also approved it. Somebody else must.")
 	case q.ApprovedOn > today:
-		stop("approved_later", "", "The approval has a date that is still to come.")
+		wait("approved_later", "The approval has a date that is still to come.")
 	}
 
 	// It is a debt this person owes.
@@ -177,11 +182,11 @@ func Check(a *Agency, q *Request, today string) (out []Reason) {
 	case len(q.Statements) < a.Statements:
 		stop("statements", "", "%d of %d statements went out.", len(q.Statements), a.Statements)
 	case last > today:
-		stop("statement_later", "", "A statement has a date that is still to come.")
+		wait("statement_later", "A statement has a date that is still to come.")
 	case daysAfter(first, a.DaysFirst) > today:
-		stop("too_soon", "", "The first statement went out on %s. A debt waits %d days.", first, a.DaysFirst)
+		wait("too_soon", "The first statement went out on %s. A debt waits %d days.", first, a.DaysFirst)
 	case daysAfter(last, a.DaysLast) > today:
-		stop("last_statement", "", "The last statement went out on %s. The patient has %d days to pay it.", last, a.DaysLast)
+		wait("last_statement", "The last statement went out on %s. The patient has %d days to pay it.", last, a.DaysLast)
 	}
 	if q.ItemizedOn == "" || q.ItemizedOn > today {
 		stop("itemized_bill", lawItemized, "No bill that lists each service and its price has gone out.")
