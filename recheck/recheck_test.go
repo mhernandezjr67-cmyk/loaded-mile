@@ -310,7 +310,7 @@ func TestFindings(t *testing.T) {
 		{"Inez Nettles", "1980-02-02", "P-COM", "MH7002", "ended", ""},
 		{"Jude Kettle", "1990-09-09", "", "", "found", "Sample State Medicaid, number 502000002"},
 		{"Jude Kettle", "1990-09-09", "P-MCD", "999", "new_number", "Sample State Medicaid, number 502000002"},
-		{"Nobody Known", "1990-09-09", "", "", "", ""},
+		{"Nobody Known", "1990-09-09", "", "", "not_asked", ""},
 		{"Nobody Known", "1990-09-09", "P-COM", "MH1", "person", ""},
 	} {
 		w := start(t)
@@ -424,6 +424,7 @@ func TestVerdicts(t *testing.T) {
 		"pays_first": {Booked{"Medicaid", "medicaid", "1"}, `{"complete":true,"covers":[{"payer_id":"MCD","kind":"texas_medicaid","member_id":"1"},{"payer_id":"MCR","kind":"medicare","member_id":"2"}],"asked":[{"payer_id":"MCD","because":"the card names it"}]}`},
 		"person":     {Booked{"X", "commercial", "1"}, `{"problems":[{"code":"unknown_payer","why":"not in the setup"},{"code":"no_answer","why":"silent","try_again":true}]}`},
 		"no_answer":  {Booked{"X", "commercial", "1"}, `{}`},
+		"not_asked":  {Booked{}, `{"complete":true,"covers":[],"insurance_not_asked":true}`},
 		"fine":       {Booked{"", "", "a-1"}, `{"complete":true,"covers":[{"payer_id":"COM","kind":"commercial","member_id":"A1"}]}`},
 	} {
 		var a answer

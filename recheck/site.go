@@ -30,7 +30,7 @@ var page = template.Must(template.New("page.html").Funcs(template.FuncMap{
 
 // titles are the findings in a person's words.
 var titles = map[string]string{
-	"changed": "The insurance changed", "ended": "The insurance ended", "found": "Insurance was found", "new_number": "New member number", "pays_first": "Another insurance may pay first",
+	"changed": "The insurance changed", "ended": "The insurance ended", "found": "Insurance was found", "not_asked": "Booked without insurance", "new_number": "New member number", "pays_first": "Another insurance may pay first",
 	"hospice": "Hospice", "died": "The patient may have died", "person": "A person has to ask", "no_answer": "No answer from the payer",
 }
 

@@ -27,6 +27,7 @@ type answer struct {
 	Problems []problem `json:"problems"`
 	Died     string    `json:"death_date"`
 	Hospice  bool      `json:"hospice"`
+	NotAsked bool      `json:"insurance_not_asked"`
 }
 
 type problem struct {
@@ -96,6 +97,8 @@ func judge(b Booked, a *answer, name func(string) string) Verdict {
 	})
 	was := cmp.Or(b.PayerName, "no insurance")
 	switch {
+	case len(a.Covers) == 0 && b.PayerName == "" && a.NotAsked:
+		return v("not_asked", "The ride is booked without insurance, and nobody we could ask knows the patient. A private plan would be known only to the patient.", "Ask the patient or the facility before the ride. Without insurance, say what the ride costs before it is driven.")
 	case len(a.Covers) == 0 && b.PayerName == "":
 		return v("fine", "", "")
 	case len(a.Covers) == 0:

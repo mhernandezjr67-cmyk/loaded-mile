@@ -42,6 +42,7 @@ Dispatch keeps a name as one text. "Maria De La Cruz" is tried as Cruz, La Cruz 
 | `changed` | Another insurance is in force. Approvals from the old one do not count | Correct the booking, and get a new approval |
 | `ended` | Nobody we could ask covers the patient any more | Ask for the new card before the ride |
 | `found` | Booked without insurance, and there is some | Put it on the booking |
+| `not_asked` | Booked without insurance, and no payer we could ask knows the patient. Only the patient knows of a private plan | Ask before the ride |
 | `new_number` | The same insurance under another number | Correct the number |
 | `pays_first` | Another insurance may have to pay first | Find out which |
 | `hospice` | The patient is in hospice care | Ask the hospice who pays |
