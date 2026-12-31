@@ -73,6 +73,7 @@ const unpaid = `SELECT t.trip_id, t.person, t.service_date::text, coalesce(t.out
 	coalesce(t.record#>'{chart,doc}', 'null'), coalesce(t.record->'lines', '[]'), coalesce(t.record->'emergency', 'false')
 	FROM app.trips t LEFT JOIN patients.accounts a USING (agency_id, trip_id)
 	WHERE t.agency_id = $1 AND t.service_date > $2::date - interval '3 years 1 month'
+	AND t.record->'self_pay' = 'true' -- app has finished looking for an insurance
 	AND jsonb_array_length(coalesce(nullif(t.record->'order', 'null'), '[]')) = 0
 	AND jsonb_array_length(coalesce(nullif(t.record->'added', 'null'), '[]')) = 0
 	AND t.record#>>'{chart,doc,status}' = 'finished'

@@ -371,6 +371,10 @@ func (r *Ride) county(f *Facts, o *Option, steps []Step, counties []County, toda
 		o.State, o.Why = "no", c.Name+" County does not pay for ambulances. The law leaves that to each county (61.0285)."
 		return
 	}
+	if f.County == "" && today > plus(r.ServiceDate, 0, 30) {
+		o.State, o.Why = "unlikely", "The county has to be called within 72 hours of knowing where the patient lives, and the ride was more than 30 days ago. If the county was learned only now, write it down, and the days are counted from there."
+		return
+	}
 	if f.CannotPay == nil || f.County == "" {
 		o.State, o.Why = "ask", law+" The least it takes is an income of 21 percent of the poverty level."
 		o.Do = "Ask which county the patient lives in, and whether the patient has so little. From the day you know the county, 72 hours run."

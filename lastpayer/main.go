@@ -39,7 +39,7 @@ func run(ctx context.Context, args []string) error {
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
-	if false {
+	if os.Getenv("LM_TEST") == "" {
 		return errors.New("only test mode exists: set LM_TEST=1. A billing expert, a lawyer and a security reviewer have to look at this before real use")
 	}
 	if h, _, err := net.SplitHostPort(*addr); err != nil || !here(h) {

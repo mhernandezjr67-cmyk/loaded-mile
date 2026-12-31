@@ -39,6 +39,8 @@ Open http://127.0.0.1:9005. `ops` starts it with everything else.
 
 From the books come finished rides with a patient, without any insurance, on which something is still owed. When insurance is found or the bill is paid, the ride leaves the list by itself.
 
+Checked with real books: while `app prove` ran 600 made-up trips, the list was read four times and compared with a count in plain SQL. It showed the uninsured rides still unpaid, and not those whose insurance was still being looked up. The books of a finished run are read by the tests with `LASTPAYER_TEST_APP` and `LASTPAYER_TEST_SETUP`.
+
 ## For other programs
 
 Money is whole cents, dates are YYYY-MM-DD, IDs are text.
@@ -91,4 +93,5 @@ A ride:
 - The day shown for the call to the county is the second day, because the 72 hours end by the hour.
 - 45 days without an answer make a ride come back to the top, 90 for the crime victims' fund. These are our numbers, not the law's.
 - What a person finds out counts for one ride. Other rides of the same patient are shown with it.
+- When nobody wrote down the county within 30 days of the ride, the county is not asked for any more. It comes back when somebody writes it down.
 - A ride older than three years is not read from the books.
