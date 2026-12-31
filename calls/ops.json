@@ -1,0 +1,12 @@
+{
+  "programKey": "LM_CALLS_KEY",
+  "serviceKey": "LM_ACCESS_KEY",
+  "processes": [
+    {
+      "package": ".",
+      "args": ["serve", "-addr", "{addr}"],
+      "env": {"APP_DATABASE_URL": "{read:app}", "APP_SETUP": "{data:app}/setup.json"},
+      "health": "/healthz"
+    }
+  ]
+}
