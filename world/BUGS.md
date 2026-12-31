@@ -49,6 +49,18 @@ To play it: `cd world/feed && go run . -parts joined -joined CDR,LNC -joined-day
 | 46 | **Two real trips on one day cannot be confirmed** once `claims` refuses the second. `core` asks and is told "separate", and that never reaches `claims` | `LNC-26-001143`, `CDR-26-002402` |
 | 47 | **A wrong answer looks like a broken database.** Billing a child without naming a parent gives 503, "The database did not answer. Try again." The real message, "Name the parent or guardian to bill", is only in the log | `CDR-26-002335` |
 
+## Coverage
+
+Found on 2026-12-30 by letting this world's payers answer the `coverage` part's own 270 questions: 4,000 patients of the 20,000-trip year. It never said "nobody" about a patient a payer covers, never gave a wrong number, and took no damaged answer for a real one.
+
+To play it: `cd world/feed && go run . -trips 20000 -parts coverage`.
+
+| # | What happens | Evidence |
+| --- | --- | --- |
+| 48 | **Most Medicare Advantage patients need a person.** They show the plan's card. The plan answers "covered", and Medicare is still asked because the patient is over 65. Medicare answers only with its own number, which is not on that card, so the check ends as `number_needed`. When a Medicare Advantage plan says it covers the patient that day, it pays in Medicare's place, and the only thing left to learn from Medicare is hospice | 843 of 4,000 patients with a card copied right. `HBR-26-000007` |
+| 49 | **A birth date one payer corrects is not used for the next.** The chart had a wrong birth date. Medicare found the patient by number and gave the right date. Medicaid was still asked with the wrong one, said "not found", and the check called itself complete. Medicare had even said the patient is a Qualified Medicare Beneficiary, so Medicaid had to be there | 2 patients. `GLD-26-001032`: Texas Medicaid missed |
+| 50 | **A plan that says "inactive, ended on 2026-01-15" is called unclear.** `EB*6**30` with `DTP*347` (plan end) before the trip gives "the answer does not say whether the policy was active", and a person is asked | 2 patients. `HBR-26-001584` |
+
 ## Work it gives people that it could avoid
 
 | # | Folder | What happens | Evidence |

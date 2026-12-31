@@ -183,6 +183,10 @@ func (c *Card) markdown() string {
 		p.table("False claim|Tried|Held|Let through", rows...)
 		p.counts("Why true claims were held|Claims|Example", h.Why, 8)
 	}
+	if m := got[memberScore](c, "coverage"); m != nil {
+		p.f("## Coverage\n")
+		p.counts("Why a person was needed|Patients|Example", m.Why, 12)
+	}
 	if j := got[joinedScore](c, "joined"); j != nil {
 		p.f("## The joined program\n")
 		p.f("Crews' charts go in at one end and money comes out at the other. %s trips of %s, from %s, played for %s days. A careful made-up office answers every question.\n", n(j.Trips), strings.Join(j.Agencies, " and "), j.From, n(j.Played))
@@ -255,6 +259,9 @@ func (c *Card) line(name string) string {
 	case "compliance":
 		s := got[auditScore](c, name)
 		return fmt.Sprintf("Held %s of %s false claims. Let %s of %s true claims through", n(s.Caught), n(s.False), n(s.Passed), n(s.True))
+	case "coverage":
+		s := got[memberScore](c, name)
+		return fmt.Sprintf("Asked real 270 questions about %s patients. Never finished %s, said \"nobody\" wrongly %s times, missed a payer %s times, named a wrong one %s times. %s needed a person, %s of them with a good card", n(s.Checks), n(s.Unfinished), n(s.Nobody), n(s.Missed), n(s.Extra), n(s.Person), n(s.Needless))
 	case "joined":
 		s := got[joinedScore](c, name)
 		return fmt.Sprintf("%s trips from chart to closed, %s of %s collected. %s questions for people. Books match the payers on %s trips, differ on %s", n(s.Trips), cash(s.Got-s.Extra+s.PatientGot), cash(s.Due+s.PatientDue), n(s.Questions), n(s.Agree), n(s.Differ))

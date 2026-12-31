@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `joined`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `joined`, `ops` |
 | `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
@@ -70,10 +70,11 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `core` | 1,000 trips of one month, played over 100 days with nobody at the desk | Claims right, sent once, and why it stopped |
 | `workspace` | The whole year as one book | Items, searches, changes, questions |
 | `compliance` | Three months of one agency's claims, one in six made false on purpose, and a crew member on the exclusion list | False claims held; true ones let through |
+| `coverage` | Up to 4,000 patients as the crew copied their cards. The world's payers read its 270 questions and answer with 271 files; about 3 in 100 answers are lost, cut off or someone else's | Who covers each patient, and how often a person was needed |
 | `joined` | The charts of two agencies for 30 days, sent from the crews' tablets to the whole program in `app`; then replies, payment files, deposits, mail, patients' card payments and people's answers until every trip is closed | Money, mistakes, deadlines, questions, and whether its books match the payers |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 
-Not scored: the demo program at the top of the repository, which takes no input, and the folders begun on the evening of 2026-12-30 (`access`, `clients`, `coverage`, `crew`, `facilities`, `gateway`, `migrate`, `packets`, `stress`).
+Not scored: the demo program at the top of the repository, which takes no input, and the folders begun on the evening of 2026-12-30 (`access`, `clients`, `crew`, `facilities`, `gateway`, `migrate`, `packets`, `stress`).
 
 ### How the joined program is played
 
@@ -216,6 +217,19 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
         "books": {"claims_where_the_books_match_the_payers": 91017, "claims_where_they_do_not": 327, "difference_cents": 4811169}
       }
     },
+    "coverage": {
+      "status": "scored",
+      "score": {
+        "patients_checked": 4000, "questions_sent_to_payers": 9768, "right_in_the_end": 3998, "right_without_a_person": 2950,
+        "said_nobody_when_a_payer_it_could_ask_covers": 0, "missed_one_of_several_payers": 2, "named_a_payer_that_does_not_cover": 0,
+        "gave_a_wrong_member_number": 0, "never_finished": 0, "patients_covered_only_in_ways_no_payer_can_show": 34,
+        "patients_who_needed_a_person": 1048, "of_those_the_card_was_right": 857,
+        "why_a_person_was_needed": [{"what": "number needed, MEDICARE", "count": 843, "example": "HBR-26-000007"}],
+        "cards_copied_wrong": 268, "wrong_cards_put_right_without_a_person": 75,
+        "patients_who_may_not_be_billed": 596, "of_those_not_marked": 0, "children_on_a_parents_plan": 93, "of_those_without_the_policy_holder": 0,
+        "answers_that_went_wrong_on_the_way": {"cut off": 97}, "what_the_payers_did": {"refused with 72": 295}, "examples": {"missed a payer": "GLD-26-001032: TXMEDICAID"}
+      }
+    },
     "joined": {
       "status": "scored",
       "score": {
@@ -262,6 +276,7 @@ Not played: two patients in one ambulance, air ambulances, trips outside Texas, 
 | `people.go`, `payers.go`, `rates.go`, `trips.go` | The made-up world |
 | `key.go` | What each trip should pay |
 | `given.go`, `chart.go` | What the software is shown |
+| `member.go` | The payers' member files: 270 in, 271 out |
 | `x12.go`, `house.go` | Reading claim files, and the clearinghouse, payers and bank |
 | `cmd/world` | `make` and `answer` |
 | `feed/` | The made-up office and the scores. A module of its own, because it uses the other folders. The rest of `world` uses none of them |
