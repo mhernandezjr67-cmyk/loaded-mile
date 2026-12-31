@@ -526,6 +526,9 @@ func StateNumber(letters string) string {
 	return ""
 }
 
+// StateLetters gives the two letters for NEMSIS's two digits, or "".
+func StateLetters(number string) string { return states[number] }
+
 // CityOf gives the post office's name for a ZIP.
 func CityOf(zip string) (name, state string) {
 	c := zips[zip[:min(5, len(zip))]]

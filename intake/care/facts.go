@@ -229,17 +229,19 @@ func holds(n *nemsis.Node) bool {
 
 // ---- places ----
 
-const nursingHome = "nursing home"
+// NursingHome is all a report can say about a building that may or may not be a
+// skilled nursing facility.
+const NursingHome = "nursing home"
 
 var destinations = map[string]string{"4221001": "residence", "4221003": "hospital", "4221005": "hospital", "4221023": "hospital", "4221025": "dialysis_center", "4221027": "diagnostic_site", "4221007": "physician_office", "4221021": "physician_office",
-	"4221029": "custodial_facility", "4221033": nursingHome, "4221011": nursingHome, "4221041": "skilled_nursing", "4221015": "transfer_point", "4221017": "transfer_point"}
+	"4221029": "custodial_facility", "4221033": NursingHome, "4221011": NursingHome, "4221041": "skilled_nursing", "4221015": "transfer_point", "4221017": "transfer_point"}
 
 func pickupKind(code string) string {
 	switch {
 	case strings.HasPrefix(code, "Y92.23"):
 		return "hospital"
 	case strings.HasPrefix(code, "Y92.12"):
-		return nursingHome
+		return NursingHome
 	case code == "Y92.531":
 		return "physician_office"
 	case code == "Y92.1", strings.HasPrefix(code, "Y92.10"), strings.HasPrefix(code, "Y92.11"), strings.HasPrefix(code, "Y92.19"):
@@ -350,18 +352,18 @@ func (b *builder) settle(p *engine.Place, field, codeElement string, settled boo
 		if p.Address.Street == "" && l.Address.Street != "" {
 			p.Address = l.Address
 		}
-		if l.Kind != "" && l.Kind != nursingHome {
+		if l.Kind != "" && l.Kind != NursingHome {
 			if l.Kind != p.Kind {
 				b.c.Sources[field+".kind"] = append(b.c.Sources[field+".kind"], Source{Element: "agency", Title: "The agency's list of places", Value: l.Kind})
 			}
 			p.Kind = l.Kind
 			return
 		}
-		if l.Kind == nursingHome && !settled {
-			p.Kind = nursingHome
+		if l.Kind == NursingHome && !settled {
+			p.Kind = NursingHome
 		}
 	}
-	if !b.c.Billable {
+	if !b.c.Billable || field == "destination" && b.c.Trip.Outcome != engine.Transported {
 		return
 	}
 	health := false
@@ -369,7 +371,7 @@ func (b *builder) settle(p *engine.Place, field, codeElement string, settled boo
 		health = health || strings.Contains(strings.ToLower(p.Name)+" ", w)
 	}
 	switch {
-	case p.Kind == nursingHome:
+	case p.Kind == NursingHome:
 		b.ask("place_kind", field+".kind", true, said, "Is %s a skilled nursing facility, or a home that only looks after people? The report does not say.", or(p.Name, "the "+field))
 	case !settled && field == "destination":
 		b.ask("place_kind", field+".kind", true, said, "What kind of place is %s? The report says %q.", or(p.Name, "the destination"), or(p.Kind, "nothing"))
@@ -700,7 +702,7 @@ func (b *builder) certificate() {
 	}
 	if d := b.r.One("ePayment.03"); d != nil {
 		day := engine.Date(d.Text[:min(10, len(d.Text))])
-		if at := b.clock(d); !at.IsZero() && at.Format("15:04") != "00:00" {
+		if at := b.clock(d); !at.IsZero() && !strings.Contains(d.Text, "T00:00:00") { // midnight stands for a day without a time
 			day = engine.Date(at.Format(time.DateOnly))
 		}
 		if day.Valid() {

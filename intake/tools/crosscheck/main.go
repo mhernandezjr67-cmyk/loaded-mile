@@ -32,6 +32,7 @@ func main() {
 	events := flag.String("events", "", "chart entries, one JSON line each")
 	show := flag.Int("show", 2, "examples of each difference")
 	save := flag.String("save", "", "write the NEMSIS files to this folder")
+	shape := flag.Bool("shape", false, "let the app read intake through charting's own API shape")
 	zone := flag.String("zone", "America/Chicago", "the agencies' time zone. The charts of world carry one offset all year: Etc/GMT+6")
 	flag.Parse()
 	raw, err := os.ReadFile(*agencies)
@@ -89,6 +90,17 @@ func main() {
 		two, err := care.ReadChart(theirs, st.TripID, got.Reports[0])
 		die(err)
 		read++
+		if *shape { // the other door: our app reading intake as if it were charting
+			payers := two.Trip.Payers
+			doc, err := json.Marshal(care.AsCharting(two, got.Reports[0].Root, theirs.TimeZone))
+			die(err)
+			three, err := parts.TranslateChart(ours, st.TripID, doc)
+			die(err)
+			if len(payers) > 0 && (three.MemberID != payers[0].MemberID || three.PayerName != payers[0].Name) {
+				diffs["(insurance)"]++
+			}
+			two.Trip = three.Trip
+		}
 		two.Trip.Payers = nil // our own chart keeps the insurance beside the trip
 		for _, q := range two.Questions {
 			asks[q.Code]++

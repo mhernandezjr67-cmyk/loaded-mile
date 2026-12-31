@@ -13,19 +13,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"sort"
 	"strings"
 )
 
 // Node is one element with what is inside it.
 type Node struct {
-	Name string
-	Text string
-	NV   string // why there is no value, such as 7701003 for Not Recorded
-	PN   string // what the patient's state says, such as 8801019 for Refused
-	Attr map[string]string
-	Line int
-	Kids []*Node
+	Name string            `json:"n"`
+	Text string            `json:"t,omitempty"`
+	NV   string            `json:"nv,omitempty"` // why there is no value, such as 7701003 for Not Recorded
+	PN   string            `json:"pn,omitempty"` // why it was not done, such as 8801019 for Refused
+	Attr map[string]string `json:"a,omitempty"`
+	Line int               `json:"l"`
+	Kids []*Node           `json:"k,omitempty"`
 }
 
 // The reasons a value is absent. NotRecorded means it could have been known.
@@ -92,6 +93,7 @@ type Report struct {
 	Number string // eRecord.01
 	Root   *Node
 	Hash   string // of the content, however it is laid out
+	Faults []Fault
 }
 
 // File is what one file holds.
@@ -109,7 +111,12 @@ var ErrFile = errors.New("this is not a usable NEMSIS file")
 
 const maxDepth = 60
 
-// Read reads a whole file. When faults is not empty nothing in it may be used.
+// windows are the letters old Windows programs write where Latin-1 has none, such
+// as long dashes and curly quotation marks.
+var windows = []rune("\u20ac\ufffd\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\ufffd\u017d\ufffd\ufffd\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\ufffd\u017e\u0178")
+
+// Read reads a whole file. When faults is not empty nothing in it may be used. A
+// report with faults of its own may not be used, but the others may.
 func Read(b []byte) (*File, []Fault, error) {
 	at := &lines{b: b}
 	d := xml.NewDecoder(bytes.NewReader(b))
@@ -125,7 +132,9 @@ func Read(b []byte) (*File, []Fault, error) {
 			}
 			r := make([]rune, len(x))
 			for i, c := range x {
-				r[i] = rune(c)
+				if r[i] = rune(c); c >= 0x80 && c < 0xa0 {
+					r[i] = windows[c-0x80]
+				}
 			}
 			return strings.NewReader(string(r)), nil
 		}
@@ -224,11 +233,11 @@ func Read(b []byte) (*File, []Fault, error) {
 					f.Software = strings.TrimSpace(p.Get("eRecord.03") + " " + p.Get("eRecord.04"))
 				}
 				if r.Number == "" {
-					faults = append(faults, Fault{p.Line, "eRecord.01", "The report has no number"})
+					r.Faults = append(r.Faults, Fault{p.Line, "eRecord.01", "The report has no number"})
 				}
 				key := r.UUID + "|" + r.Number
 				if l, ok := seen[key]; ok {
-					faults = append(faults, Fault{p.Line, "PatientCareReport", fmt.Sprintf("Report %s is already in this file, at line %d", r.Number, l)})
+					r.Faults = append(r.Faults, Fault{p.Line, "PatientCareReport", fmt.Sprintf("Report %s is already in this file, at line %d", r.Number, l)})
 				}
 				seen[key] = p.Line
 				f.Reports = append(f.Reports, r)
@@ -314,6 +323,13 @@ var lists = func() (c struct {
 	}
 	return c
 }()
+
+// private are the elements billing has no use for and nobody should keep: the
+// Social Security number and the driver's license number.
+var private = regexp.MustCompile(`(<(?:[A-Za-z_][\w.-]*:)?ePatient\.(?:12|21)(?:\s[^<>]*)?>)[^<]*(</)`)
+
+// Blank takes the private numbers out of a file. Lines stay where they are.
+func Blank(b []byte) []byte { return private.ReplaceAll(b, []byte("$1$2")) }
 
 // Label says what a code means, from the official lists. An unknown code comes
 // back as it is.
