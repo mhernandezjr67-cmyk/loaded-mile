@@ -1,0 +1,40 @@
+diff --git a/app/join/added.go b/app/join/added.go
+index e992e9d..7f760ae 100644
+--- a/app/join/added.go
++++ b/app/join/added.go
+@@ -43,6 +43,9 @@ func (tr *Trip) addedOn(who string, r Reply) error {
+ 	if len(strings.Fields(r.Words)) < 2 {
+ 		return no("need_words", "Say in \"words\" where you saw the day.")
+ 	}
++	if err := tr.layFix(who, r); err != nil {
++		return err
++	}
+ 	tr.Rec.AddedOn = d
+ 	f, err := tr.facts()
+ 	if err != nil {
+@@ -55,5 +58,8 @@ func (tr *Trip) addedOn(who string, r Reply) error {
+ 	if last := tr.t.batch([]engine.Trip{x}, nil).Check().Results[0].FilingDeadline; last != "" && string(last) < tr.t.Today {
+ 		return no("still_late", "Even counted from %s, the last day to file was %s.", d, last)
+ 	}
++	if c, why := tr.t.probe(f); c == nil { // told now, in words, and not as a fault of the program
++		return no("fact_missing", "The day is in time, and the claim still lacks a fact: %s Answer again with it in \"fix\".", why)
++	}
+ 	return tr.step(who, "person.medicaid_added", map[string]any{"on": d, "words": r.Words})
+ }
+diff --git a/app/world/mail.go b/app/world/mail.go
+index 03348ab..d0e73ab 100644
+--- a/app/world/mail.go
++++ b/app/world/mail.go
+@@ -368,7 +368,11 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
+ 		return say("approver", "close", "We could not get what the claim needs.")
+ 	case "core too_late_to_file", "books medicaid_added":
+ 		if t.Added != "" && asked < 2 && slices.Contains(k.Actions, "added_on") {
+-			return "biller", &reply{Action: "added_on", Words: "TexMedConnect shows it.", Fields: map[string]string{"added_on": t.Added}}, nil
++			r := &reply{Action: "added_on", Words: "TexMedConnect shows it.", Fields: map[string]string{"added_on": t.Added}}
++			if t.Emergency { // Texas Medicaid wants a reason from its own list, which nobody needed before
++				r.Fix = map[string]any{"emergency_condition_code": "R07.9"}
++			}
++			return "biller", r, nil
+ 		}
+ 		w.Surprises["late: "+t.TripID+": "+k.Why]++
+ 		return say("approver", "close", "The days to file are over.")
