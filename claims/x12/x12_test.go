@@ -695,6 +695,25 @@ func TestPhoneDenialForTexasMedicaid(t *testing.T) {
 	}
 }
 
+// An accident's insurer kept silent for 120 days, so Medicare pays on condition.
+func TestMedicareOnCondition(t *testing.T) {
+	c := *claims(t)[0]
+	first := c.Payer
+	c.Payer.Position, c.Payer.InsuranceType = "S", "15"
+	first.Position, first.Kind, first.Name, first.OfficeAllyID, first.FilingCode, first.BilledOn = "P", engine.WorkersComp, "Pretend Comp", "TEST13", "WC", "2026-08-20"
+	first.Address = &engine.Address{Street: "9 Plan Way", City: "Exampleton", State: "TX", Zip: "77001"}
+	c.OtherPayers = []engine.ClaimPayer{first}
+	contains(t, write(t, &c), "HI*BG:02", "CAS*OA*192*"+engine.Dollars(c.TotalCents), "AMT*D*0", "N3*9 PLAN WAY", "DTP*573*D8*20261218")
+	c.OtherPayers[0].Kind = engine.AutoNoFault
+	if s := write(t, &c); strings.Contains(s, "BG:02") {
+		t.Error("the job has nothing to do with a crash")
+	}
+	c.OtherPayers[0].BilledOn = ""
+	if s := write(t, &c); strings.Contains(s, "AMT*D*") {
+		t.Error("nobody said that the insurer was billed")
+	}
+}
+
 // A hospital's claim to Medicare after a job's plan: the example of First Coast, a
 // Medicare contractor. Charges 450, contract 350, deductible 50, paid 300.
 func TestHospitalAfterAnotherInsurer(t *testing.T) {

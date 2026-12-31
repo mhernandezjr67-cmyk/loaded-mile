@@ -383,6 +383,11 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		hi = append(hi, k+d)
 	}
 	w.seg(hi...)
+	for i := range c.OtherPayers {
+		if o := &c.OtherPayers[i]; o.Kind == engine.WorkersComp && c.OnCondition(o) != "" {
+			w.seg("HI", "BG:02") // the condition comes from the job
+		}
+	}
 	w.places(amb)
 
 	w.others(c, assigns)
@@ -474,7 +479,9 @@ func (w *writer) accidentClaim(p engine.ClaimPayer) {
 
 // others writes who else covers the patient.
 func (w *writer) others(c *engine.Claim, assigns string) {
-	for _, o := range c.OtherPayers {
+	for i := range c.OtherPayers {
+		o := &c.OtherPayers[i]
+		silent := c.OnCondition(o) // its 120 days were over that day
 		og := ""
 		if o.GroupNumber != "" {
 			og = w.text("group number", o.GroupNumber, 50)
@@ -489,16 +496,21 @@ func (w *writer) others(c *engine.Claim, assigns string) {
 				w.adjusted(a) // a hospital's claim has the insurer's answer once, for the whole claim
 			}
 			w.seg("AMT", "D", engine.Dollars(paid))
+		} else if silent != "" {
+			w.seg("CAS", "OA", "192", engine.Dollars(c.TotalCents))
+			w.seg("AMT", "D", "0")
 		}
 		w.seg("OI", "", "", assigns, "", "", c.ReleaseCode)
 		w.person("IL", o.Subscriber, "MI", w.text("other member ID", o.MemberID, 80))
 		w.address("other policy holder", o.Subscriber.Address)
 		w.seg("NM1", "PR", "2", w.text("other payer name", o.Name, 60), "", "", "", "", "PI", w.text("other payer ID", o.OfficeAllyID, 80))
-		if c.Institutional != nil && o.Adjudication != nil && o.Address.Whole() {
+		if (c.Institutional != nil || c.Payer.Kind == engine.Medicare) && (o.Adjudication != nil || silent != "") && o.Address.Whole() {
 			w.address("other payer", *o.Address)
 		}
 		if o.Adjudication != nil && (c.Payer.Kind == engine.TexasMedicaid || c.Institutional != nil) {
 			w.seg("DTP", "573", "D8", o.Adjudication.Date.Compact())
+		} else if silent != "" {
+			w.seg("DTP", "573", "D8", silent.Compact())
 		}
 	}
 }

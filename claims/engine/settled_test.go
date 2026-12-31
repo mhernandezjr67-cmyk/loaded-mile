@@ -377,6 +377,13 @@ func TestAbsurdAmounts(t *testing.T) {
 		second.Payers[0].Adjudication.Lines = append(second.Payers[0].Adjudication.Lines, AdjudicatedLine{l.HCPCS, l.ChargeCents, []Adjustment{{"CO", "45", big}, {"CO", "45", big}, {"CO", "45", big}, {"CO", "45", big}}})
 	}
 	stops(t, check(t, second), "claim_data", "too large to be right")
+	for _, reason := range []string{"", "copayment", "45 ", "4*5"} {
+		for i, l := range first.Lines {
+			second.Payers[0].Adjudication.Lines[i].PaidCents = 0
+			second.Payers[0].Adjudication.Lines[i].Adjustments = []Adjustment{{"PR", reason, l.ChargeCents}}
+		}
+		stops(t, check(t, second), "claim_data", "no usable group or reason code")
+	}
 }
 
 // The paper form has room for what Texas Medicaid's system cuts off.

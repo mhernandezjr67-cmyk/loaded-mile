@@ -112,7 +112,7 @@ func ReadBatch(r io.Reader) (*Batch, error) {
 	return b, b.validate()
 }
 
-var questions = []string{SeparateTrips, SignerIsNotCrew, CopyOf, DenialIsFinal, BillForDenial, NoMedicareClaim}
+var questions = []string{SeparateTrips, SignerIsNotCrew, CopyOf, DenialIsFinal, BillForDenial, NoMedicareClaim, LiabilityWithdrawn}
 
 func (b *Batch) validate() error {
 	if b.AsOf == "" {

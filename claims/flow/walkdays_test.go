@@ -3,6 +3,7 @@ package flow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -70,6 +71,14 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 		right := twoRides()
 		one := right.Trips[0]
 		right.Trips = nil
+		if seed%2 == 1 { // a job's plan goes first, and answers each ride when it likes
+			no, yes, year := false, true, 365
+			plan := engine.Payer{Kind: engine.Commercial, Name: "Meridian Health Plan", OfficeAllyID: "T0010", MemberID: "MER1", Active: &yes, FilingCode: "CI",
+				Contract: &engine.Contract{Source: "made up", FilingLimitDays: &year, AuthForNonEmergency: &no, PCSForNonEmergency: &no}}
+			one.Payers = append([]engine.Payer{plan}, one.Payers...)
+			p := one.Patient
+			house.Members = append(house.Members, pretend.Member{PayerID: plan.OfficeAllyID, MemberID: plan.MemberID, LastName: p.LastName, FirstName: p.FirstName, BirthDate: string(p.BirthDate), Sex: p.Sex})
+		}
 		for d := range 3 {
 			for ride := range 1 + r.IntN(3) {
 				x := one
@@ -86,6 +95,7 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 			raw, _ := json.Marshal(right)
 			b := &engine.Batch{}
 			_ = json.Unmarshal(raw, b)
+			b.AsOf = engine.Date(clock.Format("2006-01-02"))
 			b.Trips = slices.DeleteFunc(b.Trips, func(x engine.Trip) bool { return !known[x.TripID] })
 			r.Shuffle(len(b.Trips), func(i, j int) { b.Trips[i], b.Trips[j] = b.Trips[j], b.Trips[i] })
 			for i := range b.Trips {
@@ -131,8 +141,7 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 				}
 			}
 		}
-		add := func(b *engine.Batch) {
-			id := pick(run.Store.Claims)
+		add := func(b *engine.Batch, id string) {
 			if number := house.Decided[id]; number != "" {
 				if do("add rides to "+id, func() error { _, err := run.AddTrips(b, id, number, "", "Pat"); return err }) == nil {
 					added++
@@ -164,7 +173,23 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 			}
 		}
 		decide := func() {
+			for i := range right.Trips {
+				p := right.Trips[i].Payers
+				id := engine.ClaimID(right.Trips[i].AgencyID, right.Trips[i].TripID, p[0].Kind+"/"+p[0].OfficeAllyID+"/0")
+				if len(p) == 1 || p[0].Adjudication != nil || box.taken[id] == "" || r.IntN(2) == 0 {
+					continue
+				}
+				a := &engine.Adjudication{Date: engine.Date(clock.Format("2006-01-02"))}
+				for _, l := range run.Store.Claims[id].last().Claim.Lines {
+					a.Lines = append(a.Lines, engine.AdjudicatedLine{HCPCS: l.HCPCS, PaidCents: l.ChargeCents / 2, Adjustments: []engine.Adjustment{{Group: "PR", Reason: "2", AmountCents: l.ChargeCents - l.ChargeCents/2}}})
+				}
+				p[0].Adjudication = a
+				say("the plan answered ride %s", right.Trips[i].TripID)
+			}
 			for id, claim := range box.taken {
+				if rec := run.Store.Claims[id]; rec == nil || rec.last().Claim.Payer.Kind != engine.TexasMedicaid {
+					continue
+				}
 				if number := house.Decided[id]; number == "" || strings.Contains(claim, "~REF*F8*"+number+"~") { // a replaced claim has a new number
 					numbers++
 					house.Decided[id] = fmt.Sprintf("ICN%d", numbers)
@@ -194,7 +219,7 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 			case 9:
 				decide()
 			case 10:
-				add(today(false))
+				add(today(false), pick(run.Store.Claims))
 			case 11:
 				if id := pick(run.Store.Claims); house.Decided[id] != "" && len(pending) == 0 {
 					ride := run.Store.Claims[id].last().Claim.TripIDs()[0]
@@ -228,8 +253,8 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 			person(today(true))
 			decide()
 			correct(today(true))
-			for range 4 {
-				add(today(true))
+			for _, id := range slices.Sorted(maps.Keys(run.Store.Claims)) {
+				add(today(true), id)
 			}
 		}
 		for range 6 {
@@ -243,6 +268,9 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 		on := map[string]string{}
 		for id, rec := range run.Store.Claims {
 			c := rec.last().Claim
+			if c.Payer.Kind != engine.TexasMedicaid && rec.Status == PayerTook {
+				continue
+			}
 			if rec.Status != PayerTook {
 				bad("claim %s for %v ended as %s: %s", id, c.TripIDs(), rec.Status, rec.Reason)
 			}

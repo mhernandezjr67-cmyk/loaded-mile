@@ -127,6 +127,7 @@ func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 	x.duplicates()
 	x.deadline()
 	x.afterMedicare()
+	x.beforeMedicare()
 	x.afterSilence()
 	claim := x.claim()
 	if x.paper != "" && !b.OnPaper {
@@ -237,6 +238,9 @@ func (x *run) outside() bool { return x.kind() == MedicareAdvantage && yes(x.pay
 func (x *run) texasComp() bool { return x.kind() == WorkersComp && yes(x.payer.TexasRegulated) }
 
 func (x *run) paperSource() string {
+	if x.medicare() {
+		return "msp-chart"
+	}
 	if x.kind() == WorkersComp {
 		return "comp-form"
 	}

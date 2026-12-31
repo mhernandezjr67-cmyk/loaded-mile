@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -1565,6 +1566,9 @@ func onlyDigits(s string) string {
 	}, s)
 }
 
+// reasonShape is what a claim adjustment reason code looks like.
+var reasonShape = regexp.MustCompile(`^[0-9A-Z]{1,5}$`)
+
 // checkPaid makes sure an earlier payer's answer adds up to what is billed now.
 func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
 	if p.Adjudication == nil {
@@ -1584,7 +1588,7 @@ func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
 		for _, a := range l.Adjustments {
 			real = real && a.AmountCents <= 2*mostCents && a.AmountCents >= -2*mostCents
 			sum += a.AmountCents
-			if !has([]string{"CO", "CR", "OA", "PI", "PR"}, a.Group) || blank(a.Reason) {
+			if !has([]string{"CO", "CR", "OA", "PI", "PR"}, a.Group) || !reasonShape.MatchString(a.Reason) {
 				x.hold(rule, "An adjustment in "+p.Name+"'s answer has no usable group or reason code.", "edits")
 			}
 		}

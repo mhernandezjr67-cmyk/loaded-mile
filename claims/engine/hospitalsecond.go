@@ -42,10 +42,13 @@ func (x *run) afterAnother(c *Claim) {
 	if h == nil || x.at == 0 || len(c.OtherPayers) == 0 {
 		return
 	}
-	first, why := c.OtherPayers[0], c.Payer.InsuranceType
+	first, why, silent := c.OtherPayers[0], c.Payer.InsuranceType, Date("")
 	if first.Adjudication == nil {
-		x.hold(rule, "A hospital's claim to Medicare after "+first.Name+" needs "+first.Name+"'s answer.", "msp-hospital")
-		return
+		if silent = c.OnCondition(&first); silent == "" {
+			x.hold(rule, "A hospital's claim to Medicare after "+first.Name+" needs "+first.Name+"'s answer.", "msp-hospital")
+			return
+		}
+		first.Adjudication = &Adjudication{Date: silent, Lines: make([]AdjudicatedLine, len(c.Lines))}
 	}
 	if len(first.Adjudication.Lines) != len(c.Lines) {
 		return // held already
@@ -136,6 +139,9 @@ func (x *run) afterAnother(c *Claim) {
 		x.note(rule, first.Name+" paid all that the hospital may collect. Medicare pays nothing more, but the claim counts toward the patient's deductible. It need not go out if the deductible is known to be met.", "msp-hospital")
 	case paid == 0:
 		// Nothing paid: the day of the answer, and the reason in the remarks.
+		if silent != "" {
+			reasons["DA"] = true
+		}
 		if len(reasons) != 1 {
 			x.hold(rule, first.Name+" paid nothing, and its answer does not come down to one reason. The claim has to name one, so a person must write it.", "msp-hospital-reasons", "U40")
 			return
@@ -143,6 +149,8 @@ func (x *run) afterAnother(c *Claim) {
 		h.Occurrences = append(h.Occurrences, CodeDate{"24", first.Adjudication.Date})
 		for r := range reasons {
 			switch {
+			case r == "DA":
+				h.Remarks = "DA 120 days since the insurer was billed"
 			case r == "CD":
 				h.Remarks = fmt.Sprintf("CD %d.%02d to deductible or coinsurance", owed/100, owed%100)
 			case r == "BE" && why == "14":

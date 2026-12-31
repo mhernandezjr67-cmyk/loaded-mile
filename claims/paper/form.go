@@ -235,6 +235,8 @@ func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
 			names = append(names, x.Name)
 		case d != nil:
 			f.hand("Attach a signed note: %s denied this trip by phone on %s. Say who said it (%s), the phone number and the reason (%s).", x.Name, d.On, d.SpokeWith, d.Reason)
+		case x.BilledOn != "" && medicare:
+			f.hand("Attach a signed statement: %s was billed on %s and has not answered in 120 days. Medicare pays on the condition that it gets the money back.", x.Name, x.BilledOn)
 		case x.BilledOn != "":
 			f.hand("Attach a signed statement: %s was billed on %s and has not answered in 110 days. Ask for the 110-day rule.", x.Name, x.BilledOn)
 		default:

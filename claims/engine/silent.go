@@ -27,9 +27,12 @@ func (x *run) deniedByPhone(p *Payer) *PhoneDenial {
 }
 
 // goesOnWithout says whether the next payer can be billed though payer i has sent
-// no statement. Only Texas Medicaid allows it.
+// no statement. Texas Medicaid allows it, and Medicare after an accident.
 func (x *run) goesOnWithout(i int) bool {
 	p := &x.ordered[i]
+	if i == 0 && len(x.ordered) > 1 && x.ordered[1].Kind == Medicare {
+		return x.late(p) != ""
+	}
 	if i+1 >= len(x.ordered) || x.ordered[i+1].Kind != TexasMedicaid {
 		return false
 	}

@@ -44,7 +44,7 @@ func insure(r *rand.Rand, t *engine.Trip) {
 		"tricare":  {Kind: engine.Tricare, Name: "TRICARE", OfficeAllyID: "T0016", MemberID: "000001234"},
 		"":         t.Payers[0],
 	}
-	lists := []string{"", "", "state", "plan", "outside", "comp", "auto", "job", "veterans", "tricare", "job state", "auto state", " state", "job plan", "auto "}
+	lists := []string{"", "", "state", "plan", "outside", "comp", "auto", "job", "veterans", "tricare", "job state", "auto state", " state", "job plan", "auto ", "comp ", "job "}
 	list := lists[r.IntN(len(lists))]
 	t.Payers = nil
 	for _, name := range strings.Split(list, " ") {
@@ -63,6 +63,16 @@ func insure(r *rand.Rand, t *engine.Trip) {
 		first.PhoneDenial = &engine.PhoneDenial{On: t.DateOfService, SpokeWith: "Marla Dent", Reason: "policy ended"}
 	case 1:
 		first.BilledOn = t.DateOfService.Add(-120)
+		if r.IntN(2) == 0 { // an old trip, and an insurer that never answered
+			t.DateOfService = t.DateOfService.Add(-150)
+			first.BilledOn = t.DateOfService
+			t.Accident = &engine.Accident{Kind: map[bool]string{true: "work", false: "auto"}[first.Kind == engine.WorkersComp], Date: t.DateOfService, State: "TX"}
+			if s := t.Signature; s != nil {
+				signed := *s
+				signed.SignedDate = t.DateOfService
+				t.Signature = &signed
+			}
+		}
 	case 2: // it has answered, line by line
 		b := sample.Batch()
 		alone := *t
@@ -228,6 +238,9 @@ func TestRandomRecords(t *testing.T) {
 					if len(c.Institutional.Values) > 0 {
 						kinds["837I after another"]++
 					}
+				}
+				if len(c.OtherPayers) > 0 && c.OnCondition(&c.OtherPayers[0]) != "" {
+					kinds["on condition"]++
 				}
 				if len(c.Trips) > 1 {
 					kinds["whole day"]++

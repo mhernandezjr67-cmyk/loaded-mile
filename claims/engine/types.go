@@ -125,12 +125,14 @@ type Trip struct {
 
 // Questions a named person can settle, so the same hold does not come back.
 const (
-	SeparateTrips   = "separate_trips"           // these really were different trips
-	SignerIsNotCrew = "signer_is_not_crew"       // the certification's signer only shares a name with the crew
-	CopyOf          = "copy_of"                  // this trip is a second entry of the trip named, so it is not billed
-	BillForDenial   = "bill_for_denial"          // Medicare never covers this trip, and is billed so that it says so
-	NoMedicareClaim = "no_medicare_claim"        // Medicare never covers this trip, and is not billed
-	DenialIsFinal   = "medicare_denial_is_final" // a judge has decided the appeal, or the denial was for no Part B or for the destination
+	SeparateTrips   = "separate_trips"     // these really were different trips
+	SignerIsNotCrew = "signer_is_not_crew" // the certification's signer only shares a name with the crew
+	CopyOf          = "copy_of"            // this trip is a second entry of the trip named, so it is not billed
+	BillForDenial   = "bill_for_denial"    // Medicare never covers this trip, and is billed so that it says so
+	NoMedicareClaim = "no_medicare_claim"  // Medicare never covers this trip, and is not billed
+
+	LiabilityWithdrawn = "liability_claim_withdrawn" // the agency gave up its claim against the liability insurer, to bill Medicare
+	DenialIsFinal      = "medicare_denial_is_final"  // a judge has decided the appeal, or the denial was for no Part B or for the destination
 )
 
 // Answer is what a person found out, and what it rests on.
@@ -613,6 +615,15 @@ type Claim struct {
 	Trips          []ClaimTrip  `json:"trips,omitempty"`         // only when the claim holds several: each trip, the first one included
 }
 
+// OnCondition says whether Medicare is asked to pay because this insurer kept silent,
+// and gives the day its 120 days were over.
+func (c *Claim) OnCondition(p *ClaimPayer) Date {
+	if c.Payer.Kind != Medicare || p.Adjudication != nil || p.BilledOn == "" {
+		return ""
+	}
+	return p.BilledOn.Add(promptDays)
+}
+
 // ClaimTrip is one of several trips on a claim. Its lines carry its trip_id.
 type ClaimTrip struct {
 	TripID        string    `json:"trip_id"`
@@ -652,7 +663,7 @@ type ClaimPayer struct {
 	Relationship  string        `json:"patient_relationship_code"`
 	Subscriber    ClaimPerson   `json:"subscriber"`
 	Adjudication  *Adjudication `json:"adjudication,omitempty"`
-	BilledOn      Date          `json:"billed_on,omitempty"` // silent for 110 days
+	BilledOn      Date          `json:"billed_on,omitempty"` // silent for 110 days, or for 120 before Medicare
 	PhoneDenial   *PhoneDenial  `json:"phone_denial,omitempty"`
 
 	Phone   string   `json:"payer_phone,omitempty"`

@@ -199,6 +199,9 @@ func CheckSet(f *File, t Transaction) []FieldError {
 				}
 				break
 			}
+			if s.At(1) == "BG:02" { // on a claim after workers' compensation
+				break
+			}
 			for n := 1; n < len(s); n++ {
 				want := "ABF"
 				if n == 1 {

@@ -310,7 +310,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `group_plan` | object | Job plans: `from_current_employment`, `employer_size`, `multi_employer` |
 | `payer_phone`, `payer_address` | text, object | The insurer's own. Texas Medicaid wants them on its claim when this insurer was billed first |
 | `covers_this_injury` | yes/no | Auto, liability and workers' compensation |
-| `billed_on` | date | When this payer was billed, as long as it has not answered. [Texas Medicaid takes the claim after 110 days](#insurers-that-keep-silent) |
+| `billed_on` | date | When this payer was billed, as long as it has not answered. [Texas Medicaid takes the claim after 110 days](#insurers-that-keep-silent), and [Medicare after 120, when it is an accident's insurer](#medicare-after-other-insurers) |
 | `phone_denial` | object | The payer said no by phone: `on` (the day), `spoke_with` and `reason` (at most 25 and 30 characters go on the claim) |
 | `claim_number` | text | The insurer's own number for this accident. Not the claim's `claim_id` |
 | `employer` | object | On `workers_comp`: `name` and `address`. The insurance belongs to the employer |
@@ -329,7 +329,7 @@ What a person found out, so the same question does not come back. An answer coun
 
 | Field | Type | Meaning |
 |---|---|---|
-| `question` | text | `separate_trips`: these really were different trips. `signer_is_not_crew`: the signer of the certification only shares a name with a crew member. `copy_of`: this trip is a second entry of the one trip named, so it is not billed. `medicare_denial_is_final`: Medicare's denial stands, because a judge has decided the appeal, or because it was for no Part B or for the destination. `bill_for_denial` and `no_medicare_claim`: Medicare never covers this trip, and [what to do](#trips-medicare-never-covers) |
+| `question` | text | `separate_trips`: these really were different trips. `signer_is_not_crew`: the signer of the certification only shares a name with a crew member. `copy_of`: this trip is a second entry of the one trip named, so it is not billed. `liability_claim_withdrawn`: the agency gave up its claim and lien against the liability insurer, to bill Medicare. `medicare_denial_is_final`: Medicare's denial stands, because a judge has decided the appeal, or because it was for no Part B or for the destination. `bill_for_denial` and `no_medicare_claim`: Medicare never covers this trip, and [what to do](#trips-medicare-never-covers) |
 | `trip_ids` | list of text | For `separate_trips`: the other trips |
 | `basis` | text | What the answer rests on, such as two run reports |
 | `answered_by`, `answered_on` | text, date | Who, and when |
@@ -743,6 +743,14 @@ Neither works for Medicare or a Medicare Advantage plan.
 
 **Other days Texas Medicaid counts from:** a new agency's enrollment (`texas_medicaid_enrolled_on`), and the day Medicaid was added for the patient (`eligibility_added_date`). Both end 365 days after the trip. An agency outside Texas has 365 days.
 
+## Medicare after other insurers
+
+- **An insurer for an accident that keeps silent.** Give `billed_on` for the no-fault or workers' compensation insurer. After 120 days Medicare is billed as the second payer, with $0.00 paid by the first and the day of the accident. Medicare pays on the condition that it gets the money back: if the insurer pays later, repay Medicare within 60 days. A health plan's silence never opens Medicare.
+- **Liability insurance.** The agency must choose. It may keep its claim or lien against the liability insurer, or bill Medicare, and not both. After 120 days a note says so. Medicare is billed once a person answered `liability_claim_withdrawn` on the trip.
+- **Two insurers before Medicare.** Medicare takes that only on paper, with both answers attached. The trip says `paper_only`.
+- **Reasons Medicare refuses.** Since July 6, 2026 Medicare Part B refuses a claim by itself when the first insurer's answer has one of 31 reasons, such as 18 (duplicate) or 97 (part of another service). The engine holds the trip until that is settled with the insurer.
+- Medicare wants the first insurer's address. Give `payer_address`.
+
 ## Texas Medicaid run by a health plan
 
 Most people on Texas Medicaid have a health plan (STAR, STAR+PLUS, STAR Kids, STAR Health, CHIP), and the plan gets the claim. Use `other_medicaid` with `texas_medicaid_plan`. The state sets the terms, so nobody has to type in a contract:
@@ -903,6 +911,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U38 | Whether Office Ally passes a work accident claim on to Texas insurers with the employer as the policy holder and the insurer's claim number in the patient's part (REF Y4). The X12 guide for these claims is sold and was not read. The outside checker accepts the file. | Writes them that way, and UNKNOWN when nobody knows the claim number, as Texas asks. |
 | U39 | How an electronic claim tells Texas Medicaid that another insurer has not answered in 110 days. The guide to claim files has places for a payment, a denial and a denial by phone, and none for silence. | Puts such a claim on paper, with a statement of the day the insurer was billed. |
 | U40 | A hospital's claim to Medicare after another insurer: which occurrence code a no-fault or liability insurer gets (02 and 03 here), that the insurer's reasons go on the claim and not on its lines, and the two-letter remarks codes when it paid nothing. Two of Medicare's contractors publish slightly different tables. | Writes value codes 12, 13, 14, 15, 43 or 47, 44, occurrence codes 02, 03, 04, 24 and 33 and condition codes 02, 06 and 77 from the answer. Holds every reason outside a short list, money taken back, and more than one earlier insurer. Ask the Medicare contractor to look at the first such claim. |
+| U41 | Which reason code belongs on a claim to Medicare when the first insurer has not answered in 120 days. The claim has to add up, so it needs one. Novitas, the contractor for Texas, says to choose the code that fits best. | Writes OA 192 for the whole charge, $0.00 paid, and the day the 120 days were over as the day of the answer. The claim note says that nobody answered. Ask Novitas which code it wants. |
 
 ## Still open
 
@@ -955,8 +964,11 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `miles-past` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.4 |
 | `miles-past-supplier` | [Noridian (a Medicare contractor), Ambulance Mileage, Part B](https://med.noridianmedicare.com/web/jfb/specialties/ambulance/mileage) | Non Reimbursable Situations |
 | `modifiers` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 A |
+| `msp-chart` | [First Coast (a Medicare contractor), Quick reference chart for Medicare Secondary Payer claims; Medicare Secondary Payer Manual, chapter 3, 30.5](https://medicare.fcso.com/claims/quick-reference-chart-medicare-secondary-payer-msp-claims) | the chart |
 | `msp-hospital` | [Medicare Secondary Payer Manual, chapter 3](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/msp105c03.pdf) | 30.4, 40.1.2, 40.2, 40.3.1 and 50 |
 | `msp-hospital-reasons` | [CMS Transmittals 116 MSP and 13932 OTN: the insurer's reasons on a hospital's claim](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r116msp.pdf) | 8486.5 and 14553 |
+| `msp-prompt` | [CMS Transmittal 85 MSP: conditional payments after no-fault, liability and workers' compensation insurers](https://cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r85msp.pdf) | 7355 |
+| `msp-reasons` | [CMS Transmittal 13706 OTN: reasons of an earlier insurer that Medicare Part B refuses, from July 6, 2026](https://www.cms.gov/files/document/r13706otn.pdf) | 14318.2 to 14318.4.1 |
 | `mue` | [Medicare NCCI Medically Unlikely Edits, practitioner table, first quarter of 2027](https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits) | A0425 to A0434 |
 | `multiple-patients` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (modifier GM) |
 | `nearest` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10.3 and 10.3.5 |
