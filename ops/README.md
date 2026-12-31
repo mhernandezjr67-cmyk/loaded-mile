@@ -1,6 +1,5 @@
 # Operations
 
-TAKEN: this folder and `.github/workflows/ops.yml` are being worked on now, by the chat that built them. In progress: starting `access` and `gateway`, copying backups to a second place, noticing a stuck worker, and the Windows checks.
 
 Keeps the Loaded Mile billing software running without anyone watching it. It finds each part by itself, starts it, restarts what fails, backs up, updates safely, and tells a person when a person is needed.
 
@@ -64,6 +63,8 @@ When a guess is wrong, correct it in [parts.json](parts.json). Nothing in the pa
 }
 ```
 
+Also possible for a program: `"localArgs"` (more arguments when started with `up`, such as made-up sign-ins). For the whole part: `"needs": ["tesseract"]` (it waits until that program is installed, and nothing counts as broken) and `"files": {"trips.json": {"trips": []}}` (put in its data folder when missing, never changed after).
+
 Also possible: `"ports": 5` for a program that uses five ports in a row, `"skip": true`, `"command": true`, `"database": "a_shared_name"`, `"worker": true`, `"noTrial": true`, and `"build"` steps that run in the copy. Placeholders are `{port}`, `{addr}`, `{db}`, `{data}` and `{url:part}`.
 
 ### What a part is given
@@ -90,7 +91,7 @@ A part gets none of this program's own keys. Its own secrets go in `secrets/PART
 
 **Watchdog.** Each web part is asked if it is well, and each process is watched. A stopped part restarts within a second. A part that is frozen is replaced. One that keeps failing is tried once a minute while the others carry on, and a person is told. The database is watched the same way, and healthy parts are left alone while it recovers.
 
-**Backups.** Every database and every part's own files, encrypted before they reach the backup folder. Making a backup needs only the public key, so a stolen server cannot open its own backups. A restore test builds an empty server, restores everything there and compares every row, file, index, trigger and rule.
+**Backups.** Every database and every part's own files, encrypted before they reach the backup folder. Making a backup needs only the public key, so a stolen server cannot open its own backups. With `LM_BACKUP_COPY_DIR`, every backup is also copied to a second place, read back and checked. When that place is out of reach a person is told, backups go on, and the copies catch up later. A restore test builds an empty server, restores everything there and compares every row, file, index, trigger and rule.
 
 **Updates.** In order: check the code for secrets, build it, back up, and try it on a copy of the real data on a separate server. A failure up to here never touches the live system. Then it stops the parts, sets the data aside, switches, and watches. A failure there brings the old version back. The data stays as it is if the old version can use it, so nothing entered meanwhile is lost. If it cannot, the untouched copy goes back, the newer data is kept aside and a person is told.
 
@@ -111,6 +112,8 @@ By default alerts are only written down. To send them, set `LM_ALERTS=send` with
 | `LM_BACKUP_EVERY` | `6h`. `0s` turns it off |
 | `LM_RESTORE_TEST_EVERY` | `24h`. Needs the private key on this computer |
 | `LM_BACKUP_DIR`, `LM_BACKUP_KEY_FILE`, `LM_BACKUP_PUBLIC_KEY_FILE` | Under `LM_DIR` |
+| `LM_BACKUP_COPY_DIR` | Empty. A folder on another machine or drive for second copies |
+| `LM_ALIVE_URL` | Empty. An address from an outside monitoring service, asked for every minute. When it stops, the service calls you. Only used with `LM_ALERTS=send` |
 | `LM_DISK_LIMIT_GB` | `10` |
 | `LM_UPDATE_TRIAL`, `LM_UPDATE_WATCH` | `5s`, `20s`. Use longer times on a server |
 | `LM_DATABASE_ADMIN_URL` | Empty, which means a private PostgreSQL |
@@ -124,8 +127,9 @@ By default alerts are only written down. To send them, set `LM_ALERTS=send` with
 
 - **One computer at a time.** If the machine is lost, the software is down until someone starts it elsewhere from a backup.
 - **Work since the last backup** is lost if the disk is lost. The gap is `LM_BACKUP_EVERY`.
-- **Backups stay on the same machine** until something copies them away. [HOSTING.md](docs/HOSTING.md) says how.
+- **Backups stay on the same machine** unless `LM_BACKUP_COPY_DIR` is set.
+- **Second copies are only as safe as the folder.** Someone who controls this server can delete them there too. Use storage that keeps old versions.
 - **The log guard works by pattern.** It can miss a name with no label beside it. Parts should not log patient details at all.
-- **The trial depends on parts respecting `LM_TRIAL`.** None of the current parts reads it yet. They all still run in test mode, so nothing real can be sent today.
+- **The trial depends on parts respecting `LM_TRIAL`.** So far `app` and `gateway` read it. Check the others. They all still run in test mode, so nothing real can be sent today.
 - **A background worker is only watched as a process.** One that is stuck but running is not noticed.
 - **A stop on Windows is sudden**, because Windows has no polite way to stop such programs.

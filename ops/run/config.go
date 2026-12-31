@@ -28,13 +28,16 @@ type Config struct {
 	PublicKey string // locks backups
 	KeyFile   string // opens them; only needed where restores are tested
 	Backups   string
+	Second    string // another place for the same backups, best on another machine; empty means none
 	Keep      backup.Keep
 
 	Limit   int64 // most disk to use
 	Reserve int64 // held back for emergencies
 
 	Senders []alert.Sender
-	Testing bool // shown on the page
+	Testing bool   // shown on the page
+	Local   bool   // started with the up command, for trying things out
+	Alive   string // address that is asked for every minute, so an outside service notices when this program dies
 
 	Poll        time.Duration // between health checks
 	StartMax    time.Duration // longest a part may take to start
@@ -73,6 +76,7 @@ func (c *Config) FromEnv() error {
 	str("LM_PAGE", &c.Page)
 	str("LM_DATABASE_ADMIN_URL", &c.AdminDB)
 	str("LM_BACKUP_DIR", &c.Backups)
+	str("LM_BACKUP_COPY_DIR", &c.Second)
 	if f := os.Getenv("LM_BACKUP_PUBLIC_KEY_FILE"); f != "" {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -115,9 +119,25 @@ func (c *Config) FromEnv() error {
 		if to := os.Getenv("LM_ALERT_EMAIL_TO"); to != "" {
 			c.Senders = append(c.Senders, alert.Email{Host: os.Getenv("LM_SMTP_HOST"), User: os.Getenv("LM_SMTP_USER"), Password: os.Getenv("LM_SMTP_PASSWORD"), From: os.Getenv("LM_ALERT_EMAIL_FROM"), To: to})
 		}
+		if u := os.Getenv("LM_ALIVE_URL"); u != "" {
+			if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://127.0.0.1") {
+				errs = append(errs, errors.New("LM_ALIVE_URL must start with https://"))
+			}
+			c.Alive = u
+		}
 		if len(c.Senders) == 0 {
 			errs = append(errs, errors.New("LM_ALERTS=send needs LM_ALERT_WEBHOOK or LM_ALERT_EMAIL_TO, or nobody would hear about a problem"))
 		}
 	}
+	if c.Second != "" && inside(c.Second, c.Dir) {
+		errs = append(errs, errors.New("LM_BACKUP_COPY_DIR is inside LM_DIR. Use another disk, or better another machine"))
+	}
 	return errors.Join(errs...)
+}
+
+func inside(path, dir string) bool {
+	a, err1 := filepath.Abs(path)
+	b, err2 := filepath.Abs(dir)
+	rel, err3 := filepath.Rel(b, a)
+	return errors.Join(err1, err2, err3) == nil && (rel == "." || filepath.IsLocal(rel))
 }

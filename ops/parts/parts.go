@@ -13,6 +13,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -24,17 +25,18 @@ const Unfinished = "it has Go code but no program to start yet"
 
 // Process is one program to keep running.
 type Process struct {
-	Name    string            `json:"name"`              // core, or core-worker when a folder holds several
-	Part    string            `json:"part"`              // the top-level folder
-	Package string            `json:"package"`           // folder with func main, relative to the repository
-	Module  string            `json:"module"`            // folder with go.mod, relative to the repository
-	Args    []string          `json:"args,omitempty"`    // placeholders: {port} {addr} {db} {data} {url:part}
-	Setup   []string          `json:"setup,omitempty"`   // arguments for a first run that prepares the database, such as migrate
-	Env     map[string]string `json:"env,omitempty"`     // same placeholders
-	Health  string            `json:"health,omitempty"`  // page that answers 200 when well; empty means try the usual ones
-	Ports   int               `json:"ports,omitempty"`   // how many ports in a row it uses, when more than one
-	Worker  bool              `json:"worker,omitempty"`  // no web page, so only the process is watched
-	NoTrial bool              `json:"noTrial,omitempty"` // left out when an update is tried on a copy of the data
+	Name    string            `json:"name"`                // core, or core-worker when a folder holds several
+	Part    string            `json:"part"`                // the top-level folder
+	Package string            `json:"package"`             // folder with func main, relative to the repository
+	Module  string            `json:"module"`              // folder with go.mod, relative to the repository
+	Args    []string          `json:"args,omitempty"`      // placeholders: {port} {addr} {db} {data} {url:part}
+	Setup   []string          `json:"setup,omitempty"`     // arguments for a first run that prepares the database, such as migrate
+	Env     map[string]string `json:"env,omitempty"`       // same placeholders
+	Health  string            `json:"health,omitempty"`    // page that answers 200 when well; empty means try the usual ones
+	Ports   int               `json:"ports,omitempty"`     // how many ports in a row it uses, when more than one
+	Local   []string          `json:"localArgs,omitempty"` // more arguments when started for testing with the up command
+	Worker  bool              `json:"worker,omitempty"`    // no web page, so only the process is watched
+	NoTrial bool              `json:"noTrial,omitempty"`   // left out when an update is tried on a copy of the data
 }
 
 // Part is one top-level folder.
@@ -42,6 +44,8 @@ type Part struct {
 	Name      string    `json:"name"`
 	Database  string    `json:"database"`
 	Processes []Process `json:"processes"`
+	Needs     []string  `json:"needs,omitempty"`
+	Files     Files     `json:"files,omitempty"`
 	Tools     []string  `json:"tools,omitempty"` // programs found but not kept running, such as a data generator
 	Build     []Step    `json:"build,omitempty"`
 	Command   bool      `json:"command,omitempty"` // it is run when needed, so there is nothing to keep running
@@ -60,9 +64,35 @@ type Step struct {
 type Setting struct {
 	Skip      bool      `json:"skip,omitempty"`
 	Command   bool      `json:"command,omitempty"`
+	Needs     []string  `json:"needs,omitempty"` // programs that must be installed, such as tesseract
+	Files     Files     `json:"files,omitempty"` // put in the part's data folder when they are missing
 	Build     []Step    `json:"build,omitempty"`
 	Database  string    `json:"database,omitempty"`
 	Processes []Process `json:"processes,omitempty"`
+}
+
+// Files are what a part expects to find at its first start, by name.
+type Files map[string]json.RawMessage
+
+// Lay writes the files that are not there yet. It never changes one that is.
+func (f Files) Lay(dir string) error {
+	for name, body := range f {
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("parts.json names a file outside the data folder: %s", name)
+		}
+		h, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		_, err = h.Write(append(slices.Clone(body), '\n'))
+		if err := errors.Join(err, h.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Folders at the top of the repository that are never a part.
@@ -114,7 +144,7 @@ func Detect(root string, set map[string]Setting) ([]Part, error) {
 }
 
 func detectOne(root, name string, s Setting) (Part, bool, error) {
-	p := Part{Name: name, Database: DBName(name), Build: s.Build}
+	p := Part{Name: name, Database: DBName(name), Build: s.Build, Needs: s.Needs, Files: s.Files}
 	if s.Database != "" {
 		p.Database = s.Database
 	}
@@ -157,7 +187,7 @@ func detectOne(root, name string, s Setting) (Part, bool, error) {
 		return p, true, nil
 	}
 	pick := choose(name, mains)
-	if !slices.ContainsFunc(pick, func(m string) bool { return background(filepath.Base(m)) }) && !anyFile(filepath.Join(root, name), listens) {
+	if !slices.ContainsFunc(pick, func(m string) bool { return background(filepath.Base(m)) }) && !staysUp(root, name, pick) {
 		p.Command, p.Tools = true, mains
 		return p, true, nil
 	}
@@ -186,6 +216,37 @@ func detectOne(root, name string, s Setting) (Part, bool, error) {
 	return p, true, nil
 }
 
+// staysUp reports whether a part opens a web page and waits. Some programs only
+// name the server they build; those count when they also have a serve command.
+func staysUp(root, name string, pick []string) bool {
+	dir := filepath.Join(root, name)
+	return anyFile(dir, listens) || anyFile(dir, serverValue) && slices.ContainsFunc(pick, func(m string) bool {
+		return anyFile(filepath.Join(root, filepath.FromSlash(m)), takesServe)
+	})
+}
+
+// Lacking marks the parts that need a program this computer does not have. They
+// wait for it to be installed, and nothing else waits for them.
+func Lacking(found []Part) {
+	for i := range found {
+		p := &found[i]
+		var no []string
+		for _, n := range p.Needs {
+			if _, err := exec.LookPath(n); err != nil {
+				no = append(no, n)
+			}
+		}
+		if len(no) > 0 && p.Problem == "" {
+			p.Problem = needs + strings.Join(no, " and ") + " installed on this computer"
+		}
+	}
+}
+
+const needs = "it needs "
+
+// Fault reports whether a part's problem is one somebody has to fix in its code.
+func Fault(why string) bool { return why != Unfinished && !strings.HasPrefix(why, needs) }
+
 // choose decides which programs stay running: the ones with a long-running
 // name together with the one named after the folder; failing that, the only one.
 func choose(name string, mains []string) []string {
@@ -207,6 +268,7 @@ func background(leaf string) bool { return leaf == "worker" || leaf == "schedule
 // Signs, in the code itself, of how a program is meant to be started.
 var (
 	listens      = regexp.MustCompile(`\.(?:ListenAndServe|ListenAndServeTLS)\(|\bhttp\.Serve(?:TLS)?\(`)
+	serverValue  = regexp.MustCompile(`&http\.Server\{`)
 	takesServe   = regexp.MustCompile(`(?:case|==)\s*(?:"[a-z-]+",\s*)*"serve"|"serve":`)
 	takesAddr    = regexp.MustCompile(`\.String\("addr",`)
 	takesMigrate = regexp.MustCompile(`(?:case|==)\s*(?:"[a-z-]+",\s*)*"migrate"|"migrate":`)

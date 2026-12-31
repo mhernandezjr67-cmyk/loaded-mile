@@ -68,3 +68,12 @@ func TestAllow(t *testing.T) {
 		t.Error("allowing one finding must not allow the next")
 	}
 }
+
+// Several made-up Medicare numbers of the right shape, without inviting real ones.
+func TestSampleMedicareNumbers(t *testing.T) {
+	for n, sample := range map[string]bool{"1EG4TE5MK73": true, "7EG4TE5MK73": true, "9EG4TE5MK72": true, "2EG4TE5MK74": false, "7EG5TE5MK73": false} {
+		if sampleMBI.MatchString(n) != sample {
+			t.Errorf("%s: %v", n, !sample)
+		}
+	}
+}

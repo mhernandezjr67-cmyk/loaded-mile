@@ -1,4 +1,7 @@
 {
+  "access": {
+    "processes": [{"package": ".", "ports": 8, "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "localArgs": ["-sample"], "health": "/healthz"}]
+  },
   "app": {
     "processes": [{"package": ".", "ports": 5, "setup": ["migrate", "-data", "{data}"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
   },
@@ -14,6 +17,17 @@
       {"name": "core-pretend-payers", "package": "cmd/core", "args": ["pretend"], "env": {"HOUSE_URL": "http://{addr}"}},
       {"package": "cmd/core", "setup": ["migrate"], "args": ["serve"], "env": {"HOUSE_URL": "{url:core-pretend-payers}", "PATIENTS_URL": ""}, "health": "/v1/health"}
     ]
+  },
+  "coverage": {
+    "processes": [{"package": "cmd/coverage", "health": "/healthz"}]
+  },
+  "gateway": {
+    "processes": [{"package": ".", "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
+  },
+  "mailroom": {
+    "needs": ["tesseract", "pdftoppm"],
+    "files": {"trips.json": {"agencies": [], "trips": []}},
+    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}", "-in", "{data}/inbox", "-out", "{data}/out", "-trips", "{data}/trips.json"], "health": "/healthz"}]
   },
   "patients": {
     "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "env": {"SITE_URL": "{url:patients}"}, "health": "/v1/health"}]

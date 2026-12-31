@@ -11,6 +11,8 @@ Start with the status page, http://127.0.0.1:7070, or `go run . status`. The log
 | *The disk is almost full* | Old logs, spare backups and the emergency space were cleared | Act today. Look at `ops/.run/aside`, which holds copies set aside by restores and undone updates |
 | *The emergency disk space is used up* | Something is still filling the disk, and parts may not be saving | Act now. Find the biggest file and stop whatever writes it. Then delete it |
 | *A backup failed* | The older backups are still there | Read the reason on the status page, fix it, then run `backup` |
+| *Backups are not reaching their second place* | They are still made on the server, and the copies catch up by themselves | Connect the drive or check the other machine today. A new drive needs an empty file named `loaded-mile-copies.txt` |
+| *The outside monitor cannot be reached* | The software is working | Check the internet connection and `LM_ALIVE_URL`. The monitoring service may call you by mistake |
 | *A restore test failed* | The live system is fine, but a backup may not be usable | Run `backup`, then `restore-test`. If it fails again, a person has to look the same day |
 | *An update was refused* | The live system was never touched | Fix the reason given, then update again |
 | *An update was undone* | The old version is running and no data was lost | Fix the new version, then update again |
@@ -28,11 +30,11 @@ It asks you to type `restore`. The parts stop, each backup is checked and restor
 ## Lost everything
 
 1. On a new computer, install Go and PostgreSQL, and clone the repository.
-2. Copy the backup folder into the run folder, or set `LM_BACKUP_DIR` to it.
+2. Set `LM_BACKUP_DIR` to the second copy of the backups.
 3. Bring the private key from where it is kept, and set `LM_BACKUP_KEY_FILE` to it.
 4. Run `update` with the version you want, then `restore` with the newest backup.
 
-The daily restore test does steps 2 to 4 on an empty server, so they are rehearsed.
+The *lose-the-computer* drill does exactly this.
 
 ## If patient details may have got out
 

@@ -41,6 +41,7 @@ type Status struct {
 	Room     disk.Room      `json:"disk"`
 	Backup   *Attempt       `json:"backup"`
 	Backups  int            `json:"backups"`
+	Second   *Attempt       `json:"backupCopy,omitempty"`
 	Test     *backup.Result `json:"restoreTest"`
 	Updates  []Update       `json:"updates"`
 	Open     []alert.Alert  `json:"open"`
@@ -71,7 +72,7 @@ func (r *Runner) Status() Status {
 	s := Status{At: time.Now(), Since: r.started, Testing: r.Testing, Open: r.desk.Open(), Recent: r.desk.Recent(12), AlertsTo: r.desk.Senders(), AlertsNo: r.desk.Trouble(), Backups: len(list), Parts: []PartStatus{}}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s.Version, s.Previous, s.Doing, s.DBStarts, s.Room, s.Backup, s.Updates, s.Hidden = r.st.Current, r.st.Previous, r.doing, r.rests, r.room, r.st.Backup, slices.Clone(r.st.Updates), r.hidden
+	s.Version, s.Previous, s.Doing, s.DBStarts, s.Room, s.Backup, s.Second, s.Updates, s.Hidden = r.st.Current, r.st.Previous, r.doing, r.rests, r.room, r.st.Backup, r.st.Second, slices.Clone(r.st.Updates), r.hidden
 	s.Database = "working"
 	if r.dbWhy != "" {
 		s.Database = r.dbWhy

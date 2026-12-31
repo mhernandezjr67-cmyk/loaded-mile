@@ -77,6 +77,19 @@ func TestSettings(t *testing.T) {
 	if err := try("LM_ALERT_WEBHOOK", "https://hooks.example/x"); err != nil {
 		t.Error(err)
 	}
+	if err := try("LM_ALIVE_URL", "http://monitor.example/x"); err == nil {
+		t.Error("the outside monitor must be asked over https")
+	}
+	if err := try("LM_ALIVE_URL", "https://monitor.example/x"); err != nil {
+		t.Error(err)
+	}
+	dir := t.TempDir()
+	if err := try("LM_DIR", dir, "LM_BACKUP_COPY_DIR", filepath.Join(dir, "copies")); err == nil {
+		t.Error("a second copy on the same spot protects nothing")
+	}
+	if err := try("LM_DIR", dir, "LM_BACKUP_COPY_DIR", dir+"-other"); err != nil {
+		t.Error(err)
+	}
 	if err := try("LM_BACKUP_EVERY", "daily"); err == nil {
 		t.Error("a time that makes no sense must be an error")
 	}

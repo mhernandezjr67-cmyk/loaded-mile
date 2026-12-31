@@ -39,6 +39,7 @@ var drills = []drill{
 	{"kill-the-watchdog", "Kill the watchdog itself, then start it again", killWatchdog},
 	{"fill-the-disk", "Fill the disk to its limit", fillDisk},
 	{"restore-a-backup", "Back up during work, destroy the data, restore it", restoreBackup},
+	{"lose-the-computer", "Lose the whole computer, and start again from the second copy of the backups", loseComputer},
 	{"damaged-backup", "Damage a backup, and try the wrong key", damagedBackup},
 	{"good-update", "Install a good new version while claims are being entered", goodUpdate},
 	{"bad-updates", "Install versions that crash, do not build, or break their tables", badUpdates},

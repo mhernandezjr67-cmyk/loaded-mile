@@ -191,6 +191,7 @@ func start(ctx context.Context, repo, cmd, root string, once, samples bool) erro
 		c.Root = root
 	}
 	if cmd == "up" {
+		c.Local = true
 		if root == "" && !samples {
 			set, err := parts.Settings(c.Settings)
 			if err != nil {

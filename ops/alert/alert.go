@@ -224,6 +224,30 @@ type Webhook struct{ URL string }
 // Name hides the address, because it usually contains a key.
 func (Webhook) Name() string { return "webhook" }
 
+// Ping asks for an address and says nothing else. Errors never show the
+// address, because it usually contains a key.
+func Ping(ctx context.Context, addr string) error {
+	ctx, stop := context.WithTimeout(ctx, 20*time.Second)
+	defer stop()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
+	if err != nil {
+		return errors.New("the address is not valid")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		var u *url.Error
+		if errors.As(err, &u) {
+			return u.Err
+		}
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return fmt.Errorf("it answered %d", resp.StatusCode)
+	}
+	return nil
+}
+
 // Send posts one alert.
 func (w Webhook) Send(ctx context.Context, a Alert) error {
 	b, err := json.Marshal(struct {

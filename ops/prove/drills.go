@@ -39,7 +39,7 @@ func realParts(f *field) (string, error) {
 		return "", skip("No real part stays running yet")
 	}
 	for _, m := range s.Missing {
-		if m.Why != parts.Unfinished {
+		if parts.Fault(m.Why) {
 			return "", fmt.Errorf("%s: %s", m.Name, m.Why)
 		}
 	}
@@ -362,8 +362,12 @@ func fillDisk(f *field) (string, error) {
 	if s := f.r.Status(); s.Overall != "bad" {
 		return "", fmt.Errorf("the status page says %q", s.Headline)
 	}
-	if _, err := os.Stat(reserve); !errors.Is(err, fs.ErrNotExist) {
-		return "", errors.New("the emergency space was not given back")
+	for end := time.Now().Add(15 * time.Second); ; pause(20 * time.Millisecond) { // the guard looks once per round
+		if _, err := os.Stat(reserve); errors.Is(err, fs.ErrNotExist) {
+			break
+		} else if time.Now().After(end) {
+			return "", errors.New("the emergency space was not given back")
+		}
 	}
 	// The filler stopped, so claims must be saved again although nobody has helped yet.
 	at := c.count()
@@ -746,4 +750,87 @@ func privateDetails(f *field) (string, error) {
 		return "", err
 	}
 	return "The password, name, birth date and Medicare number never reached the logs or the alerts, while the trip number stayed readable. A person was told which part did it. The update that held a cloud key was refused.", nil
+}
+
+// loseComputer is the worst day: the machine is gone, with its data and its own
+// backups. Only the second copies, the code and the private key are left.
+func loseComputer(f *field) (string, error) {
+	second := filepath.Join(f.dir, "another-machine")
+	if err := os.Mkdir(second, 0o700); err != nil {
+		return "", err
+	}
+	f.conf.Second = second
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	c := f.hire()
+	pause(700 * time.Millisecond)
+	m, err := f.r.Backup(f.ctx, "by-hand")
+	if err != nil {
+		return "", err
+	}
+	want := m.Databases[0].Contents.Tables["public.claims"].Rows
+	// The other machine cannot be reached for a while.
+	if err := os.Rename(second, second+"-away"); err != nil {
+		return "", err
+	}
+	if _, err := f.r.Backup(f.ctx, "by-hand"); err != nil {
+		return "", fmt.Errorf("a missing second place must not stop a backup: %w", err)
+	}
+	if _, err := f.inbox.wait("not reaching their second place", 10*time.Second); err != nil {
+		return "", err
+	}
+	if err := os.Rename(second+"-away", second); err != nil {
+		return "", err
+	}
+	if m, err = f.r.Backup(f.ctx, "by-hand"); err != nil {
+		return "", err
+	}
+	want = max(want, m.Databases[0].Contents.Tables["public.claims"].Rows)
+	there, err := backup.Store{Dir: second}.List()
+	if err != nil || len(there) < 3 {
+		return "", fmt.Errorf("%d backups are at the second place, and all 3 or more should be: %w", len(there), err)
+	}
+	if _, err := c.leave(); err != nil {
+		return "", err
+	}
+	key, err := os.ReadFile(f.conf.KeyFile)
+	if err != nil {
+		return "", err
+	}
+	if err := f.r.Close(); err != nil {
+		return "", err
+	}
+	f.r = nil
+	if err := os.RemoveAll(f.conf.Dir); err != nil {
+		return "", err
+	}
+
+	start := time.Now()
+	f.conf.Dir, f.conf.Second = filepath.Join(f.dir, "new-computer"), ""
+	f.conf.Backups, f.conf.KeyFile = second, filepath.Join(f.dir, "from-the-bank-box.key")
+	if err := os.WriteFile(f.conf.KeyFile, key, 0o600); err != nil {
+		return "", err
+	}
+	f.conf.PublicKey = ""
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	if err := f.r.Restore(f.ctx, m.ID); err != nil {
+		return "", err
+	}
+	took := time.Since(start)
+	have, err := f.claims()
+	if err != nil {
+		return "", err
+	}
+	if int64(len(have)) != want || want == 0 {
+		return "", fmt.Errorf("%d claims came back, not %d", len(have), want)
+	}
+	more := f.hire()
+	pause(300 * time.Millisecond)
+	if n, err := more.leave(); err != nil || n == 0 {
+		return "", fmt.Errorf("new claims cannot be saved on the new computer: %w", err)
+	}
+	return fmt.Sprintf("While the second place was out of reach, a person was told and backups went on. It caught up by itself. Then the computer's data, its backups and its settings were deleted. A new one, given only the code, the second copies and the key, had all %d backed-up claims and was taking new ones in %s.", want, short(took)), nil
 }

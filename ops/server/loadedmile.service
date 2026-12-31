@@ -19,6 +19,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=/var/lib/loadedmile /opt/loaded-mile
+# Add the folder in LM_BACKUP_COPY_DIR here too, if one is set.
 
 [Install]
 WantedBy=multi-user.target

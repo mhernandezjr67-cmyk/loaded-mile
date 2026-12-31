@@ -78,9 +78,9 @@ Texas has its own medical privacy law (Health and Safety Code, chapter 181). It 
 - [ ] Two-step sign-in for every person and every account, the hosting account first
 - [ ] Encryption switched on for every disk, database and backup
 - [ ] The backup private key in two places, neither on the server. A bank box is fine
-- [ ] Backups copied to S3 with deletion locked, in a separate account
+- [ ] `LM_BACKUP_COPY_DIR` set to storage on another machine, in a separate account, that keeps deleted files. On AWS: an S3 bucket with deletion locked, reached as a folder with Mountpoint for S3 or filled by a scheduled `aws s3 sync`. Neither has been tried yet
 - [ ] A sign-in in front of the status page, or reach it only through a private connection
-- [ ] An outside monitor that calls a person if `/status.json` stops answering. The watchdog cannot report its own death
+- [ ] An outside monitoring service, with its address in `LM_ALIVE_URL`. The server asks for that address every minute. When it stops, the service calls a person. The watchdog cannot report its own death, and nobody outside can open the status page
 - [ ] Each part honors `LM_TRIAL`, so an update being tried can never send a claim
 - [ ] Limits switched from test mode to live mode one part at a time, by a person
 - [ ] A restore on a new server, timed by a person with a clock

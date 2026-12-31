@@ -89,6 +89,44 @@ func TestReadsHowToStart(t *testing.T) {
 	}
 }
 
+func TestServerValueNeedsAServeCommand(t *testing.T) {
+	root := t.TempDir()
+	const web = "package main\nvar s = &http.Server{}\n"
+	write(t, root, map[string]string{
+		"gate/web.go": web, "gate/main.go": "package main\nfunc main() { switch a { case \"serve\": } }\n",
+		"sim/web.go": web, "sim/main.go": "package main\nfunc main() { switch a { case \"make\": } }\n",
+	})
+	got, err := Detect(root, map[string]Setting{"gate": {Needs: []string{"no-such-program-here"}}})
+	if err != nil || len(got) != 2 || got[0].Command || len(got[0].Processes) != 1 || !got[1].Command {
+		t.Fatalf("%+v %v", got, err)
+	}
+	Lacking(got)
+	if !strings.Contains(got[0].Problem, "no-such-program-here") || Fault(got[0].Problem) || Fault(Unfinished) || !Fault("it does not build") {
+		t.Errorf("%q", got[0].Problem)
+	}
+}
+
+func TestFilesAreLaidOnce(t *testing.T) {
+	dir := t.TempDir()
+	f := Files{"trips.json": []byte(`{"trips": []}`)}
+	if err := f.Lay(dir); err != nil {
+		t.Fatal(err)
+	}
+	at := filepath.Join(dir, "trips.json")
+	if err := os.WriteFile(at, []byte("changed by the part"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Lay(dir); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(at); string(b) != "changed by the part" {
+		t.Errorf("the part's own file was replaced: %s", b)
+	}
+	if err := (Files{"../out.json": []byte("{}")}).Lay(dir); err == nil {
+		t.Error("wrote outside the data folder")
+	}
+}
+
 func TestSettings(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, map[string]string{

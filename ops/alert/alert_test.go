@@ -3,6 +3,9 @@ package alert
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -64,5 +67,26 @@ func TestSurvivesAFullDisk(t *testing.T) {
 	d.Close()
 	if len(b.got) != 1 {
 		t.Error("the alert must still go out when it cannot be written down")
+	}
+}
+
+func TestPing(t *testing.T) {
+	code := 200
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if b, _ := io.ReadAll(r.Body); r.Method != "GET" || len(b) > 0 || r.URL.RawQuery != "" {
+			t.Errorf("said more than it should: %s %s %s", r.Method, r.URL, b)
+		}
+		w.WriteHeader(code)
+	}))
+	if err := Ping(t.Context(), srv.URL+"/secret-key"); err != nil {
+		t.Fatal(err)
+	}
+	code = 404
+	if err := Ping(t.Context(), srv.URL+"/secret-key"); err == nil {
+		t.Error("a refusal counts as a miss")
+	}
+	srv.Close()
+	if err := Ping(t.Context(), srv.URL+"/secret-key"); err == nil || strings.Contains(err.Error(), "secret-key") {
+		t.Errorf("the address holds a key and must not be shown: %v", err)
 	}
 }

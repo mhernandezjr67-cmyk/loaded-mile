@@ -64,6 +64,7 @@ type saved struct {
 	Updates  []Update        `json:"updates,omitempty"`
 	Tests    []backup.Result `json:"restoreTests,omitempty"`
 	Backup   *Attempt        `json:"lastBackup,omitempty"`
+	Second   *Attempt        `json:"lastCopy,omitempty"`
 }
 
 // Attempt is the outcome of the last backup.
@@ -183,6 +184,9 @@ func (r *Runner) Guard() {
 	if r.BackupEvery > 0 {
 		r.back.Go(r.schedule)
 	}
+	if r.Alive != "" {
+		r.back.Go(r.alive)
+	}
 }
 
 // Close stops the parts, then the database.
@@ -301,7 +305,7 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			if !r.Testing && !trial {
 				extra = extra[:1]
 			}
-			if err := os.MkdirAll(data, 0o700); err != nil {
+			if err := errors.Join(os.MkdirAll(data, 0o700), p.Files.Lay(data)); err != nil {
 				return nil, err
 			}
 			more, err := secretsFor(r.path("secrets", p.Name+".env"))
@@ -313,6 +317,9 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			}
 			u.env = partEnv(q, u.port, dbs[p.Database], data, urls, extra...)
 			u.Args = slices.Clone(q.Args)
+			if r.Local && !trial {
+				u.Args = append(u.Args, q.Local...)
+			}
 			for i, a := range u.Args {
 				u.Args[i] = fill(a, u.port, dbs[p.Database], data, urls)
 			}
@@ -416,6 +423,7 @@ func (r *Runner) Up(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	parts.Lacking(found)
 	bad := r.buildAll(ctx, rel, found)
 	units, err := r.make(ctx, rel, found, r.srv, false)
 	if err != nil {
@@ -497,6 +505,7 @@ func (r *Runner) release(ctx context.Context, id string, srv *pg.Server, trial b
 	if err != nil {
 		return nil, nil, fmt.Errorf("release %s is missing: %w", id, err)
 	}
+	parts.Lacking(found)
 	u, err := r.make(ctx, rel, found, srv, trial)
 	return u, found, err
 }
@@ -715,6 +724,14 @@ func (r *Runner) schedule() {
 		} else if _, err := os.Stat(r.KeyFile); test && !due && !busy && err == nil {
 			_ = r.TestRestore(r.ctx, "")
 		}
+		r.mu.Lock()
+		again := r.Second != "" && r.st.Backup != nil && (r.st.Second == nil || !r.st.Second.OK && time.Since(r.st.Second.At) > min(r.BackupEvery, 10*time.Minute))
+		r.mu.Unlock()
+		if again && !due && !busy { // the drive may be back
+			done := r.begin("copying backups")
+			r.copyAway(r.ctx)
+			done()
+		}
 		wait := max(time.Second, min(r.BackupEvery/10, time.Minute))
 		if busy {
 			wait = min(wait, 3*time.Second)
@@ -777,7 +794,69 @@ func (r *Runner) backup(ctx context.Context, why string) (backup.Manifest, error
 		files = " and the files of " + count(n, "part")
 	}
 	r.say("Backed up %s%s in %s", count(len(m.Databases), "database"), files, m.Took)
+	r.copyAway(ctx)
 	return m, nil
+}
+
+// copyAway puts the backups in the second place too. The caller holds the job.
+func (r *Runner) copyAway(ctx context.Context) {
+	if r.Second == "" {
+		return
+	}
+	r.mu.Lock()
+	old := r.st.Second
+	r.mu.Unlock()
+	n, err := r.store.CopyAway(ctx, r.Second, old == nil || old.Good.IsZero())
+	if ctx.Err() != nil {
+		return
+	}
+	a := &Attempt{At: time.Now().UTC(), OK: err == nil}
+	if err == nil {
+		a.Good = a.At
+	} else {
+		a.Error = plain(err)
+		if old != nil {
+			a.Good = old.Good
+		}
+	}
+	r.mu.Lock()
+	r.st.Second = a
+	r.mu.Unlock()
+	if e := r.save(); e != nil {
+		r.say("The state could not be saved: %s", plain(e))
+	}
+	if err != nil {
+		level := alert.Warning
+		if !a.Good.IsZero() && time.Since(a.Good) > 24*time.Hour {
+			level = alert.Critical
+		}
+		r.desk.Raise("backup-copy", level, "Backups are not reaching their second place", "They are still made on this computer. "+plain(err))
+		r.say("The second copy failed: %s", plain(err))
+		return
+	}
+	r.desk.Clear("backup-copy", "Backups are reaching their second place again")
+	if n > 0 {
+		r.say("Copied %s to the second place", count(n, "backup"))
+	}
+}
+
+// alive asks for an address every minute. When the requests stop, the service
+// behind it calls a person. That is how anyone hears that this whole computer
+// died. Nothing about the software goes along.
+func (r *Runner) alive() {
+	for misses := 0; ; {
+		if err := alert.Ping(r.ctx, r.Alive); err == nil {
+			misses = 0
+			r.desk.Clear("alive", "The outside monitor can be reached again")
+		} else if misses++; misses == 5 && r.ctx.Err() == nil {
+			r.desk.Raise("alive", alert.Warning, "The outside monitor cannot be reached", "It may call you although the software is working: "+plain(err))
+		}
+		select {
+		case <-r.ctx.Done():
+			return
+		case <-time.After(time.Minute):
+		}
+	}
 }
 
 // TestRestore restores a backup on an empty server and compares every row.
