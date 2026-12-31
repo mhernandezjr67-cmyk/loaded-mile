@@ -80,16 +80,27 @@ let began, clock = () => Date.now(); // sign-in uses core's clock
     ok(!(await text(b)).includes('Close without billing'), 'a biller cannot close');
     await b.click('text=Take it'); ok((await text(b)).includes('Taken by Bea Biller'), 'taking work'); await b.goto(CORE + '/a/pecan-ems/queue?mine'); await look(b, 'my-work');
     await b.goto(facts); await b.fill('form[action$=facts] [name=miles]', '7.5'); await b.fill('form[action$=facts] textarea', 'Too weak to stand, on oxygen'); await b.click('form[action$=facts] button');
-    await b.waitForURL('**?done'); await until('the trip moves on', async () => { await b.goto(facts); return /Moving by itself/.test(await text(b)) && /A0429 RH|A0427 RH/.test(await text(b)); }); await look(b, 'trip-moving');
+    await b.waitForURL('**?done*'); await until('the trip moves on', async () => { await b.goto(facts); return /Moving by itself/.test(await text(b)) && /A0429 RH|A0427 RH/.test(await text(b)); }); await look(b, 'trip-moving');
+
+    // A biller's day: a note, a day to look again, the next one, and many at once.
+    await open(b, 'The claim was refused'); const refused = b.url();
+    await b.fill('form[action$=note] textarea', 'Called the payer, spoke with Ann.\nReference EX-123'); await b.click('form[action$=note] button'); await b.waitForURL('**done=note');
+    ok(/Reference EX-123/.test(await b.innerText('.written')), 'a note is on the trip');
+    await b.click('summary:has-text("another day")'); await b.fill('[name=until]', new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10)); await b.click('button:has-text("Put it aside")'); await b.waitForURL('**done=aside*');
+    ok(/Put aside until/.test(await text(b)) && await b.$('.next a'), 'put aside, and the next one is offered'); await look(b, 'put-aside');
+    await b.goto(CORE + '/a/pecan-ems/queue'); ok(!(await b.$(`main a[href="${new URL(refused).pathname}"]`)), 'it left the list');
+    await b.goto(CORE + '/a/pecan-ems'); await b.click('text=1 put aside'); ok(await b.$(`main a[href="${new URL(refused).pathname}"]`), 'and waits on its own list');
+    await b.goto(refused); await b.click('summary:has-text("bring it back")'); await b.click('button:has-text("Bring it back now")'); await b.waitForURL('**done=back*');
+    await b.goto(CORE + '/a/pecan-ems/queue'); await b.click('.kinds a:has-text("A paper never came"), .kinds a:has-text("The claim was refused")'); await look(b, 'one-kind');
 
     const v = await signIn('viewer'); await open(v, 'Choose the level of service');
     ok(!(await v.$('main form')), 'a viewer cannot change anything'); await look(v, 'viewer');
     const forced = await v.request.post(v.url() + '/level', { form: { level: 'A0433' } }); ok(forced.status() === 403, 'a viewer cannot force it either');
     ok((await v.goto(CORE + '/a/pecan-ems/audit')).status() === 404, 'a viewer has no audit log');
-    const rv = await signIn('reviewer'); await open(rv, 'The claim was refused'); ok(!(await rv.$('main form')), 'a reviewer does not touch claims');
+    const rv = await signIn('reviewer'); await open(rv, 'The claim was refused'); ok(!(await rv.$('form[action$=resend]')) && await rv.$('form[action$=note]'), 'a reviewer does not touch claims, but may write a note');
 
     const m = await signIn('manager'); await open(m, 'The claim was refused'); await look(m, 'trip-refused');
-    await m.click('summary:has-text("Close without billing")'); await m.fill('form[action$=close] textarea', 'Made-up reason'); await m.click('form[action$=close] button'); await m.waitForURL('**?done'); ok((await text(m)).includes('closed by manager'), 'a manager can close');
+    await m.click('summary:has-text("Close without billing")'); await m.fill('form[action$=close] textarea', 'Made-up reason'); await m.click('form[action$=close] button'); await m.waitForURL('**?done*'); ok((await text(m)).includes('closed by manager'), 'a manager can close');
     await m.goto(CORE + '/a/pecan-ems/audit'); ok(/Mo Manager/.test(await text(m)) && /person close/.test(await text(m)), 'the audit log has it'); await look(m, 'audit');
     await m.goto(CORE + '/a/pecan-ems/find?q=sample0000'); await look(m, 'find'); ok((await m.$$('main tr')).length > 5, 'finding by name');
     ok((await m.goto(CORE + '/a/nowhere')).status() === 404, 'other agencies are closed');

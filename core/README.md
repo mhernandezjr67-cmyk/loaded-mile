@@ -181,6 +181,14 @@ A person from the gate shows up in the log as `acc_` and their user ID, with the
 
 **The audit log** records every move, decision, sign-in and send. The program can only add to it, and the database refuses changes and deletions from the owner's login too. Someone with full control of the database could still remove that lock, so for real use also copy the log somewhere they do not control.
 
+### The working day
+
+- **Waiting** lists what needs a person, with the reasons and how many of each. Choose a reason to work through one kind.
+- **Next** comes up after every answer: the same stage first, and never what somebody else took.
+- **Notes** hold what a payer or a crew said. They are part of the audit log, so nobody can change them later. The list shows how the newest one starts.
+- **Another day:** a person can put a trip aside for up to 90 days. It leaves the list, stays in their name and comes back by itself. Core refuses a day after the last one that still helps.
+- **Many at once:** when one cause stopped many trips, such as a price that was missing, choose the reason and start up to 1,000 of them again. Trips that somebody else took or that were put aside stay as they are, and each one is in the log under the person's name.
+
 ## JSON
 
 IDs are text of 1 to 64 letters, digits, `-` or `_`. Money is whole cents. Dates are `YYYY-MM-DD`. Every call needs `Authorization: Bearer <key>`; a key belongs to one agency (`./core add-key AGENCY_ID LABEL`). Sending the same `message_id` with the same body again gives the same answer and changes nothing, so it is always safe to retry.

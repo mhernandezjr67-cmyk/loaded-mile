@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
 	"log/slog"
@@ -73,6 +74,13 @@ func New(s *flow.Service) http.Handler {
 			return map[bool]string{true: "yes", false: "no"}[*b]
 		},
 		"detail": func(s string) string { return readable(s) },
+		"saying": func(s string) string { // a note's own words
+			var m struct{ Words string }
+			if json.Unmarshal([]byte(s), &m) != nil {
+				return ""
+			}
+			return m.Words
+		},
 	}
 	for _, name := range []string{"signin", "board", "queue", "trip", "find", "audit"} {
 		w.pages[name] = template.Must(template.New("layout.html").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
@@ -95,6 +103,7 @@ func New(s *flow.Service) http.Handler {
 	m.HandleFunc("GET /a/{agency}/audit", w.user(w.audit))
 	m.HandleFunc("GET /a/{agency}/trip/{trip}", w.user(func(rw http.ResponseWriter, r *http.Request, p page) { w.trip(rw, r, p, 200) }))
 	m.HandleFunc("POST /a/{agency}/trip/{trip}/{action}", w.user(w.act))
+	m.HandleFunc("POST /a/{agency}/queue/again", w.user(w.again))
 	w.api(m)
 	return safeHeaders(cleanText(http.NewCrossOriginProtection().Handler(m)))
 }
@@ -122,8 +131,14 @@ type page struct {
 	Board                  flow.Board
 	Tasks                  []flow.Task
 	Stage, Mine            string
+	Reason                 string // only this kind of work
+	Aside                  bool   // only what was put aside
+	Kinds                  []flow.Kind
+	Again                  int        // how many can be started again at once
+	Next                   *flow.Task // after saving
 	D                      *flow.Detail
 	CanWork                bool
+	MayNote                bool // write notes
 	MayLog                 bool // read the audit log
 	Gate                   bool // signed in at the gate, which has its own way out
 	F                      url.Values
@@ -265,7 +280,14 @@ func (w *server) enter(rw http.ResponseWriter, r *http.Request, p page, f func(h
 		}
 		p.MayLog = p.MayLog || p.Who.Role == "manager"
 	}
-	if r.URL.Query().Has("done") {
+	switch q := r.URL.Query(); {
+	case q.Get("done") == "note":
+		p.Done = "The note is saved."
+	case q.Get("done") == "aside":
+		p.Done = "Saved. It comes back to the list on that day."
+	case q.Get("done") == "back":
+		p.Done = "It is back on the list."
+	case q.Has("done"):
 		p.Done = "Saved. The trip is moving again."
 	}
 	f(rw, r, p)
@@ -286,17 +308,53 @@ func (w *server) queue(rw http.ResponseWriter, r *http.Request, p page) {
 		p.Stage = ""
 	}
 	p.Title, p.Here = "Waiting for a person", "queue"
-	mine := ""
-	if r.URL.Query().Has("mine") {
-		mine, p.Mine, p.Title, p.Here = p.Who.ID, "1", "My work", "mine"
-	} else if p.Stage != "" {
+	q := r.URL.Query()
+	f := flow.Filter{Stage: p.Stage, Aside: q.Has("aside")}
+	if _, ok := flow.Reasons[q.Get("reason")]; ok {
+		f.Reason = q.Get("reason")
+	}
+	p.Reason, p.Aside = f.Reason, f.Aside
+	switch {
+	case q.Has("mine"):
+		f.Mine, p.Mine, p.Title, p.Here = p.Who.ID, "1", "My work", "mine"
+	case f.Aside:
+		p.Title = "Put aside until a later day"
+	case p.Stage != "":
 		p.Title = StageNames[p.Stage] + ": waiting for a person"
 	}
+	if n := q.Get("started"); n != "" {
+		started, _ := strconv.Atoi(n)
+		left, _ := strconv.Atoi(q.Get("left"))
+		p.Done = fmt.Sprintf("%d started again.", started)
+		if left > 0 {
+			p.Done += fmt.Sprintf(" %d could not be, because somebody has them or they changed.", left)
+		}
+	}
 	var err error
-	if p.Tasks, err = w.s.Queue(r.Context(), p.Place.ID, p.Stage, mine, 200); err != nil {
+	if p.Tasks, err = w.s.Waiting(r.Context(), p.Place.ID, f, 200); err == nil && p.Mine == "" && !p.Aside {
+		p.Kinds, err = w.s.Kinds(r.Context(), p.Place.ID, p.Stage)
+	}
+	if err != nil {
 		_, p.Err = problem(err)
 	}
+	for _, k := range p.Kinds {
+		if k.Reason == p.Reason && k.Count > 1 && flow.Again(k.Reason) != "" && len(p.Tasks) > 0 && p.Who.CanWork(p.Tasks[0].Stage) {
+			p.Again = min(k.Count, 1000)
+		}
+	}
 	w.render(rw, 200, "queue", p)
+}
+
+// again starts every trip of one kind again.
+func (w *server) again(rw http.ResponseWriter, r *http.Request, p page) {
+	reason, stage := r.PostFormValue("reason"), r.PostFormValue("stage")
+	done, left, err := w.s.StartAgain(r.Context(), p.Place.ID, p.Who, reason, stage)
+	if err != nil {
+		status, msg := problem(err)
+		http.Error(rw, msg, status)
+		return
+	}
+	http.Redirect(rw, r, "/a/"+p.Place.ID+"/queue?"+url.Values{"stage": {stage}, "started": {strconv.Itoa(done)}, "left": {strconv.Itoa(left)}}.Encode(), http.StatusSeeOther)
 }
 
 func (w *server) find(rw http.ResponseWriter, r *http.Request, p page) {
@@ -335,6 +393,12 @@ func (w *server) trip(rw http.ResponseWriter, r *http.Request, p page, status in
 	}
 	p.Title, p.D, p.F = "Trip "+d.Trip.ID, &d, r.PostForm
 	p.CanWork = d.Task != nil && p.Who.CanWork(d.Task.Stage)
+	p.MayNote = p.Who.Role != "viewer"
+	if q := r.URL.Query(); q.Has("done") && q.Get("done") != "note" && q.Get("done") != "back" && p.MayNote {
+		if p.Next, err = w.s.Next(r.Context(), p.Place.ID, p.Who, q.Get("stage")); err != nil {
+			problem(err) // the page is fine without it
+		}
+	}
 	w.render(rw, status, "trip", p)
 }
 
@@ -351,11 +415,20 @@ func (w *server) act(rw http.ResponseWriter, r *http.Request, p page) {
 	back := "/a/" + p.Place.ID + "/trip/" + trip
 	var err error
 	switch action {
+	case "note":
+		err = w.s.Note(r.Context(), p.Place.ID, trip, p.Who, f["words"])
+		back += "?done=note"
+	case "aside":
+		err = w.s.PutAside(r.Context(), p.Place.ID, trip, p.Who, f["until"], f["words"])
+		back += "?done=aside&stage=" + url.QueryEscape(f["stage"])
+		if f["until"] == "" {
+			back = strings.Replace(back, "done=aside", "done=back", 1)
+		}
 	case "take", "give_back":
 		err = w.s.Take(r.Context(), p.Place.ID, trip, p.Who, action == "take")
 	default:
 		err = w.s.Act(r.Context(), p.Place.ID, trip, p.Who, action, f)
-		back += "?done"
+		back += "?done&stage=" + url.QueryEscape(f["stage"])
 	}
 	if err != nil {
 		var status int
@@ -388,6 +461,9 @@ func readable(s string) string {
 		return strings.TrimSuffix(StageNames[str("from")]+" to "+StageNames[to]+". "+str("note"), " ")
 	}
 	var out []string
+	if v := str("until"); v != "" {
+		out = append(out, "until "+v)
+	}
 	for _, k := range []string{"stage", "from", "reason", "outcome", "payer", "claim_id", "paid_cents", "denial_reason", "detail", "note", "times"} {
 		if v := str(k); v != "" && v != "$0.00" {
 			if k == "stage" || k == "from" {
@@ -395,6 +471,9 @@ func readable(s string) string {
 			}
 			out = append(out, strings.ReplaceAll(v, "_", " "))
 		}
+	}
+	if v := str("words"); v != "" { // a person's own words, as they are
+		out = append(out, v)
 	}
 	return strings.Join(out, ". ")
 }
