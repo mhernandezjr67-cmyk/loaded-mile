@@ -221,7 +221,7 @@ func (x *run) noteRoom() int {
 // Medicare is not one, unless it was billed for a refusal: its claim stopped at the
 // nearer facility too.
 func (x *run) billedInFull() string {
-	if x.before(Medicare) && !x.refusalWanted() {
+	if x.before(Medicare) && !x.refusedRoute() {
 		return ""
 	}
 	_, who := x.answer()
@@ -494,11 +494,12 @@ func (x *run) mileage() {
 			return
 		}
 	}
+	x.whole = miles
 	// A payer that comes after Medicare gets the same lines Medicare got, or its
 	// claim would not add up.
 	// TRICARE follows Medicare's manual for ambulance trips.
 	asMedicare := x.medicare() || x.before(Medicare) || x.kind() == Tricare
-	if near := t.NearestFacility; x.near || (x.before(Medicare) && no(t.NearestAppropriate) && near != nil && near.LoadedMiles > 0 && signed(near.AnsweredBy, near.Basis, near.AnsweredOn, x.b.AsOf)) {
+	if near := t.NearestFacility; x.near || (x.before(Medicare) && !x.refusedRoute() && no(t.NearestAppropriate) && near != nil && near.LoadedMiles > 0 && signed(near.AnsweredBy, near.Basis, near.AnsweredOn, x.b.AsOf)) {
 		if near.LoadedMiles >= miles {
 			x.askTrip(AskNearer, rule, fmt.Sprintf("The nearer facility is entered as %s miles away, but the trip was %s miles. One of them is wrong.", near.LoadedMiles, miles), "loaded-mileage")
 			return
@@ -1337,7 +1338,18 @@ func (x *run) claim() *Claim {
 		c.Lines = append(c.Lines, ClaimLine{HCPCS: "A0425", Modifiers: x.mods, Units: x.miles, ChargeCents: (price("A0425")*int64(x.miles) + 500) / 1000})
 	}
 	if x.past > 0 && x.miles > 0 {
-		c.Lines = append(c.Lines, ClaimLine{HCPCS: pastCode, Modifiers: append(slices.Clone(x.mods), "GY"), Units: x.past, ChargeCents: (price(pastCode)*int64(x.past) + 500) / 1000})
+		charge := int64(0)
+		if _, set := x.firstMiles(); !set {
+			charge = (price(pastCode)*int64(x.past) + 500) / 1000
+		}
+		c.Lines = append(c.Lines, ClaimLine{HCPCS: pastCode, Modifiers: append(slices.Clone(x.mods), "GY"), Units: x.past, ChargeCents: charge})
+	}
+	if first, set := x.firstMiles(); set && x.miles > 0 {
+		if all := (price("A0425")*int64(first) + 500) / 1000; x.past > 0 {
+			c.Lines[2].ChargeCents = max(0, all-c.Lines[1].ChargeCents)
+		} else if x.miles == x.whole || x.miles == MedicareMiles(x.whole) {
+			c.Lines[1].ChargeCents = all
+		}
 	}
 	if x.code != noRideCode {
 		c.Lines = append(c.Lines, x.extraLines(c.Lines[0].ChargeCents)...)
@@ -1576,8 +1588,8 @@ var reasonShape = regexp.MustCompile(`^[0-9A-Z]{1,5}$`)
 
 // checkPaid makes sure an earlier payer's answer adds up to what is billed now.
 func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
-	if p.Adjudication == nil {
-		return
+	if p.Adjudication == nil || x.heldOn("mileage") || x.heldOn("level_of_service") {
+		return // what is billed is not settled yet, so there is nothing to compare
 	}
 	const rule = "claim_data"
 	if len(p.Adjudication.Lines) != len(lines) || p.Adjudication.Date == "" || p.Adjudication.Date.After(x.b.AsOf) {
@@ -1601,6 +1613,9 @@ func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
 			x.hold(rule, p.Name+" answered for "+l.HCPCS+", but this claim bills "+lines[i].HCPCS+".", "edits")
 		} else if !real {
 			x.hold(rule, "An amount in "+p.Name+"'s answer is too large to be right.", "edits")
+		} else if all := (x.a.PricesCents["A0425"]*int64(x.whole) + 500) / 1000; sum != lines[i].ChargeCents && l.HCPCS == "A0425" && x.medicare() && MedicareMiles(x.whole) > x.miles && sum == all {
+			near, rest := x.t.NearestFacility, MedicareMiles(x.whole)-x.miles
+			x.hold(rule, fmt.Sprintf("%s was billed for all %s miles, and Medicare covers the %s to %s. Write its answer for the miles as two lines, one after the other: A0425 with %s of the charge, and A0888 with the other %s, for the %s miles past it. A person has to say how much of the payment and of each adjustment belongs to each.", p.Name, x.whole, x.miles, near.Name, money(lines[i].ChargeCents), money(all-lines[i].ChargeCents), rest), "miles-past", "miles-past-supplier")
 		} else if sum != lines[i].ChargeCents {
 			x.hold(rule, fmt.Sprintf("%s's payment and adjustments on %s add up to %s, but the charge is %s.", p.Name, l.HCPCS, money(sum), money(lines[i].ChargeCents)), "edits")
 		}

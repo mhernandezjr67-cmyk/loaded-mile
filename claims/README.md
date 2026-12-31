@@ -745,10 +745,14 @@ Texas Medicaid pays last, and wants to see what the other insurer said. Two ways
 
 Neither works for Medicare or a Medicare Advantage plan.
 
+Such an insurer answered no lines, so Texas Medicaid gets the claim it would have got alone: with oxygen, supplies, an extra attendant and waiting time, and with the miles only to the nearer place.
+
 **Other days Texas Medicaid counts from:** a new agency's enrollment (`texas_medicaid_enrolled_on`), and the day Medicaid was added for the patient (`eligibility_added_date`). Both end 365 days after the trip. An agency outside Texas has 365 days.
 
 ## Medicare after other insurers
 
+- **The charge for the miles stays what the first insurer was billed**, also when Medicare counts them another way (whole miles from 100 on).
+- **Miles past the nearest place.** The first insurer was billed for all of them in one line, and Medicare covers only the miles to the nearer place. The trip is held until a person writes that insurer's answer for the miles as two lines, one after the other: `A0425` for the miles Medicare covers and `A0888` for the rest. The hold gives both amounts. How much of the payment belongs to each is not something the engine can know.
 - **An insurer for an accident that keeps silent.** Give `billed_on` for the no-fault or workers' compensation insurer. After 120 days Medicare is billed as the second payer, with $0.00 paid by the first and the day of the accident. Medicare pays on the condition that it gets the money back: if the insurer pays later, repay Medicare within 60 days. A health plan's silence never opens Medicare.
 - **Liability insurance.** The agency must choose. It may keep its claim or lien against the liability insurer, or bill Medicare, and not both. After 120 days a note says so. Medicare is billed once a person answered `liability_claim_withdrawn` on the trip.
 - **Two insurers before Medicare.** Medicare takes that only on paper, with both answers attached. The trip says `paper_only`.

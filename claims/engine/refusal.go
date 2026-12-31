@@ -23,14 +23,15 @@ func (x *run) neverCovered(rule, why string) {
 	x.pass(rule, why+" "+a.AnsweredBy+" confirmed that on "+string(a.AnsweredOn)+" ("+a.Basis+").")
 }
 
-// refusalWanted says whether Medicare was billed for its refusal, seen from the
-// claim to a later payer. It is worked out from the record as it was then.
-func (x *run) refusalWanted() bool {
+// refusedRoute says whether Medicare was billed for its refusal of a route it never
+// covers, seen from the claim to a later payer. That claim had all the miles, because
+// the nearer place matters only on a route that Medicare covers.
+func (x *run) refusedRoute() bool {
 	if x.t.answered(BillForDenial, "", x.b.AsOf) == nil || len(x.route) != 2 {
 		return false
 	}
 	covered, need := x.listed(x.route[:1], x.route[1:])
-	return need == "" && !covered || blank(x.t.Necessity.Reason)
+	return need == "" && !covered
 }
 
 // refusal says what follows from the decision.

@@ -51,6 +51,23 @@ func (x *run) answer() (*Adjudication, string) {
 	return nil, ""
 }
 
+// firstMiles is how many miles the first payer to answer was billed for, when that
+// was not Medicare. The charge for the miles stays the same for every payer after it,
+// however each one wants them counted. After Medicare, the miles are Medicare's own.
+func (x *run) firstMiles() (Quantity, bool) {
+	for i := 0; i < x.at && i < len(x.ordered); i++ {
+		switch p := &x.ordered[i]; {
+		case p.Kind == Medicare:
+			return 0, false
+		case p.Adjudication != nil && p.Kind == Tricare:
+			return MedicareMiles(x.whole), true
+		case p.Adjudication != nil:
+			return x.whole, true
+		}
+	}
+	return 0, false
+}
+
 // answeredOn is the day the next payer's clock starts, and what happened that day.
 func (x *run) answeredOn(p *Payer) (Date, string) {
 	switch d := x.deniedByPhone(p); {

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -51,6 +52,7 @@ type run struct {
 	extra string // the claim note
 	repet bool
 	near  bool         // only the miles to a nearer facility are billed
+	whole Quantity     // every loaded mile of the trip, whoever pays for it
 	past  Quantity     // the miles past that facility, as billed to Medicare
 	inst  *Institution // set when this payer wants the institutional claim
 	paper string       // why this payer takes the claim only on paper
@@ -130,6 +132,12 @@ func (b *Batch) Check() *Report {
 
 func checkTrip(b *Batch, h *history, t *Trip, a *Agency) *Result {
 	x := &run{b: b, h: h, t: t, a: a, r: &Result{AgencyID: t.AgencyID, TripID: t.TripID, Checks: []Check{}, Fixes: []Fix{}, Holds: []Hold{}, Notes: []Note{}}}
+	if a == nil { // one lost record must not stop everybody's claims
+		x.hold("record", "The batch has no record of the agency \""+t.AgencyID+"\".", "edits")
+		x.finishChecks()
+		x.r.Status = Held
+		return x.r
+	}
 	if a := t.answered(CopyOf, "", b.AsOf); a != nil && len(a.TripIDs) == 1 && a.TripIDs[0] != t.TripID {
 		why := a.AnsweredBy + " found on " + string(a.AnsweredOn) + " that this is a second entry of trip " + a.TripIDs[0] + " (" + a.Basis + "). It is billed only there."
 		x.r.Status = NotBillable
@@ -506,6 +514,22 @@ func (x *run) payerOrder() {
 	}
 	if count[Medicare] > 0 && count[MedicareAdvantage] > 0 {
 		x.hold(rule, "Both Medicare and a Medicare Advantage plan show as active. The patient can be billed to only one of them, so check eligibility again.", "U02")
+		return
+	}
+	for _, k := range []string{Medicare, TexasMedicaid} { // nobody has either one twice
+		if count[k] > 1 {
+			numbers := []string{}
+			for _, p := range live {
+				if p.Kind == k {
+					numbers = append(numbers, or(strings.TrimSpace(p.MemberID), "no number"))
+				}
+			}
+			x.hold(rule, map[string]string{Medicare: "Medicare", TexasMedicaid: "Texas Medicaid"}[k]+" is on this trip "+fmt.Sprint(count[k])+" times ("+strings.Join(numbers, ", ")+"). A patient has it once. Check which number is right, and take the other off.", "payer-order")
+			return
+		}
+	}
+	if i := slices.IndexFunc(live, func(p Payer) bool { return p.Kind == OtherMedicaid && yes(p.TexasPlan) }); i >= 0 && count[TexasMedicaid] > 0 {
+		x.hold(rule, "Both Texas Medicaid and "+live[i].Name+", a plan that runs it, show as active. On one day only one of them pays, so check eligibility for that day again, and take the other off.", "payer-order")
 		return
 	}
 	hasMedicare := count[Medicare]+count[MedicareAdvantage] > 0

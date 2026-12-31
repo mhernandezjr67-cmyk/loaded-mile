@@ -194,3 +194,64 @@ func TestTreatmentInPlaceAfterANoByPhone(t *testing.T) {
 		t.Errorf("%s to %s", lineCodes(c), c.Payer.Name)
 	}
 }
+
+// Medicare refused the whole ride, or the ride only as far as the nearer place. The
+// next payer's claim has the same lines either way.
+func TestSameMilesAfterARefusal(t *testing.T) {
+	near := &NearerPlace{Name: "Pretend Clinic", LoadedMiles: *q("9.3"), AnsweredBy: "Pat Example", Basis: "map", AnsweredOn: "2026-12-05"}
+	clinic := emergency()
+	clinic.Destination = Place{Kind: "physician_office", Name: "Bay Heart Clinic", Address: clinic.Destination.Address}
+	noReason := emergency()
+	noReason.Necessity.Reason = ""
+	for name, c := range map[string]struct {
+		trip  Trip
+		miles string
+	}{"a route it never covers": {clinic, "18.4"}, "no reason charted": {noReason, "9.3"}} {
+		x := c.trip
+		x.NearestAppropriate, x.TransportReason, x.NearestFacility, x.Answers = F(), "near_family", near, said(BillForDenial)
+		x.Mileage = Mileage{Charted: q("18.4")}
+		first := ready(t, check(t, x))
+		if got := first.Lines[1].Units.String(); got != c.miles || !strings.Contains(strings.Join(first.Lines[0].Modifiers, " "), "GY") {
+			t.Fatalf("%s: Medicare got %s miles, %v", name, got, first.Lines[0].Modifiers)
+		}
+		a := &Adjudication{Date: "2026-12-14"}
+		for _, l := range first.Lines {
+			a.Lines = append(a.Lines, AdjudicatedLine{l.HCPCS, 0, []Adjustment{{"PR", "96", l.ChargeCents}}})
+		}
+		for _, next := range []Trip{commercial(emergency()), medicaid(emergency())} {
+			y := x
+			y.Payers = []Payer{x.Payers[0], next.Payers[0]}
+			y.Payers[0].Adjudication = a
+			y.Payers[1].GroupPlan = &GroupPlan{CurrentEmployment: F()}
+			r := check(t, y, func(b *Batch) { b.OnPaper = true })
+			if strings.Contains(holds(r), "add up to") || strings.Contains(holds(r), "same lines") {
+				t.Errorf("%s, then %s: %s", name, next.Payers[0].Kind, holds(r))
+			} else if r.Claim != nil && r.Claim.Lines[1].Units.String() != c.miles {
+				t.Errorf("%s, then %s: %s miles", name, next.Payers[0].Kind, r.Claim.Lines[1].Units)
+			} else if r.Claim == nil {
+				t.Logf("%s, then %s: %s", name, next.Payers[0].Kind, holds(r))
+			}
+		}
+	}
+}
+
+func TestRecordsThatCannotBeRight(t *testing.T) {
+	x := medicaid(emergency())
+	x.Mileage = Mileage{Charted: q("9.3")}
+	second := x.Payers[0]
+	second.MemberID, x.PayerOrderProof = "512345678", "a letter"
+	x.Payers = append(x.Payers[:1:1], second)
+	stops(t, check(t, x), "payer_order", "Texas Medicaid is on this trip 2 times (012345678, 512345678)")
+	// A trip of an agency nobody described stops alone.
+	b := &Batch{AsOf: "2026-12-18", TestData: true, Agencies: []Agency{sampleAgency()}, Trips: []Trip{emergency(), emergency()}}
+	b.Trips[0].AgencyID, b.Trips[0].TripID = "GONE", "X1"
+	rep := b.Check()
+	stops(t, rep.Results[0], "record", `no record of the agency "GONE"`)
+	ready(t, rep.Results[1])
+}
+
+func TestTheStateOrItsPlan(t *testing.T) {
+	x := medicaid(emergency())
+	x.Payers, x.PayerOrderProof = append(x.Payers[:1:1], star(emergency()).Payers[0]), "a letter"
+	stops(t, check(t, x), "payer_order", "On one day only one of them pays")
+}
