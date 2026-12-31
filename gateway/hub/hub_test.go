@@ -1,0 +1,438 @@
+package hub_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"loadedmile/gateway/bank"
+	"loadedmile/gateway/hub"
+	"loadedmile/gateway/pretend"
+	"loadedmile/gateway/prove"
+)
+
+// scratch makes an empty database on the server in TEST_DATABASE_URL and drops it afterwards.
+func scratch(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	base := os.Getenv("TEST_DATABASE_URL")
+	if base == "" {
+		t.Skip("set TEST_DATABASE_URL to a PostgreSQL server where databases may be made")
+	}
+	ctx := context.Background()
+	admin, err := pgx.Connect(ctx, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf("gateway_test_%d", time.Now().UnixNano())
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := pgxpool.ParseConfig(base)
+	cfg.ConnConfig.Database = name
+	cfg.ConnConfig.RuntimeParams["search_path"] = "gateway"
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		db.Close()
+		admin.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
+		admin.Close(ctx)
+	})
+	for range 2 { // twice changes nothing
+		if err := hub.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db
+}
+
+type bench struct {
+	*hub.Hub
+	t   *testing.T
+	now time.Time
+	c   *pretend.Carrier
+	url string
+}
+
+func start(t *testing.T) *bench {
+	b := &bench{t: t, now: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}
+	clock := func() time.Time { return b.now }
+	b.c = pretend.NewCarrier(1, clock)
+	cs := httptest.NewServer(b.c)
+	t.Cleanup(cs.Close)
+	acc := func(n, f string) hub.Account {
+		return hub.Account{Number: n, Format: f, NotPayers: []string{"card processor"}, Rules: bank.Rules{DateColumn: "Posted", CreditColumn: "Deposit", DebitColumn: "Withdrawal", CheckColumn: "Check No", TextColumn: "Details", DateFormat: "MM/DD/YYYY"}}
+	}
+	set := &hub.Setup{MadeUp: true, Carrier: cs.URL, Agencies: []hub.Agency{
+		{AgencyID: "A", Name: "A EMS", NPI: "1", Payers: []hub.Payer{{OfficeAllyID: "P", Name: "Payer", Reach: hub.Reach{Fax: "555-1", Mail: []string{"Box 1"}}}, {OfficeAllyID: "F", Name: "Fax only", Reach: hub.Reach{Fax: "555-2"}}}, Accounts: []hub.Account{acc("111", "bai2"), acc("222", "ofx"), acc("333", "csv")}},
+		{AgencyID: "B", Name: "B EMS", NPI: "2", Accounts: []hub.Account{acc("999", "bai2")}},
+	}}
+	b.Hub = &hub.Hub{DB: scratch(t), Set: set, Now: clock}
+	s := httptest.NewServer(b.Handler())
+	t.Cleanup(s.Close)
+	b.url = s.URL
+	return b
+}
+
+func (b *bench) load(raw []byte, account, want string) *hub.Import {
+	b.t.Helper()
+	r, err := b.LoadBank(context.Background(), "f", raw, account)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	if r.Status != want {
+		b.t.Fatalf("%+v, want %s", r, want)
+	}
+	return r
+}
+
+// money is what the billing side believes: the last word on each deposit.
+func (b *bench) money(agency string) map[string]int64 {
+	b.t.Helper()
+	list, err := b.Deposits(context.Background(), agency, 0)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	last, out := map[string]hub.Deposit{}, map[string]int64{}
+	for _, d := range list {
+		last[d.DepositID] = d
+	}
+	for _, d := range last {
+		out[d.Trace] += d.AmountCents
+	}
+	return out
+}
+
+func (b *bench) open(agency string) []hub.Question {
+	b.t.Helper()
+	q, err := b.Questions(context.Background(), agency)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return q
+}
+
+func (b *bench) pass(d time.Duration) {
+	b.t.Helper()
+	for end := b.now.Add(d); b.now.Before(end); b.now = b.now.Add(time.Hour) {
+		if _, err := b.Work(context.Background()); err != nil {
+			b.t.Fatal(err)
+		}
+	}
+}
+
+func same(t *testing.T, got, want map[string]int64) {
+	t.Helper()
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestBankFilesCountOnce(t *testing.T) {
+	b := start(t)
+	one := []pretend.Entry{{Cents: 1000, Type: "142", Trace: "T1"}, {Cents: 500, Type: "301", Check: "0077"}, {Cents: 700, Type: "165", Words: "Card Processor 1"}, {Cents: -300, Type: "455", Words: "PAYROLL"}}
+	raw := pretend.BAI2("111", "2026-03-02", one)
+	b.load(raw, "", "read")
+	b.load(raw, "", "seen_before")
+	if r := b.load([]byte(strings.Replace(string(raw), ",0600,", ",0900,", 1)), "", "read"); r.New != 0 {
+		t.Fatalf("the same lines counted again: %+v", r)
+	}
+	same(t, b.money("A"), map[string]int64{"T1": 1000, "77": 500})
+	same(t, b.money("B"), map[string]int64{})
+	// The same number at another agency is another deposit.
+	b.load(pretend.BAI2("999", "2026-03-02", one[:1]), "", "read")
+	b.load(pretend.BAI2("111", "2026-03-03", []pretend.Entry{{Cents: -1000, Type: "455", Trace: "T1", Words: "REVERSAL"}}), "", "read")
+	same(t, b.money("A"), map[string]int64{"T1": 0, "77": 500})
+	same(t, b.money("B"), map[string]int64{"T1": 1000})
+}
+
+func TestTakenBackBeforeItCameIn(t *testing.T) {
+	b := start(t)
+	b.load(pretend.BAI2("111", "2026-03-03", []pretend.Entry{{Cents: -400, Type: "455", Trace: "T1", Words: "REVERSAL"}}), "", "read")
+	if len(b.open("A")) != 1 {
+		t.Fatal("nobody was asked")
+	}
+	b.load(pretend.BAI2("111", "2026-03-02", []pretend.Entry{{Cents: 1000, Type: "142", Trace: "T1"}}), "", "read")
+	same(t, b.money("A"), map[string]int64{"T1": 600})
+	if len(b.open("A")) != 0 {
+		t.Fatal("the question is still open")
+	}
+}
+
+func TestDamagedFilesAreRefused(t *testing.T) {
+	b := start(t)
+	list := []pretend.Entry{{Day: "2026-03-02", Cents: 123456, Type: "142", Trace: "T1", ID: "1"}, {Day: "2026-03-02", Cents: 500, Type: "142", Trace: "T2", ID: "2"}}
+	bai := string(pretend.BAI2("111", "2026-03-02", list))
+	for name, raw := range map[string]string{
+		"cut off":       bai[:len(bai)-30],
+		"a digit":       strings.Replace(bai, "123456", "123457", 1),
+		"a line gone":   strings.Replace(bai, "\r\n16,142,500", "\r\n88,142,500", 1),
+		"a test":        strings.Replace(bai, "02,LOADEDMILE,PRETENDBK,1", "02,LOADEDMILE,PRETENDBK,4", 1),
+		"same day":      strings.Replace(bai, "USD,2/", "USD,3/", 1),
+		"no such bank":  strings.Replace(bai, "03,111", "03,112", 1),
+		"another money": strings.Replace(bai, "111,USD", "111,CAD", 1),
+	} {
+		if raw == bai {
+			t.Fatalf("%s changed nothing", name)
+		}
+		if r := b.load([]byte(raw), "", "refused"); r.Why == "" {
+			t.Fatal("no reason")
+		}
+	}
+	ofx := pretend.OFX("222", list)
+	b.load(ofx[:len(ofx)-20], "", "refused")
+	csv := pretend.CSV(list)
+	b.load(csv[:len(csv)-3], "333", "refused")
+	b.load(csv, "", "refused")                      // it does not say whose it is
+	b.load(pretend.OFX("111", list), "", "refused") // an account that sends BAI2 files
+	same(t, b.money("A"), map[string]int64{})       // nothing of them was posted
+	b.load([]byte(bai), "", "read")                 // the good one still works
+	same(t, b.money("A"), map[string]int64{"T1": 123456, "T2": 500})
+}
+
+func TestDownloadsThatOverlap(t *testing.T) {
+	b := start(t)
+	day := func(n int) string { return fmt.Sprintf("2026-03-%02d", n) }
+	twin := pretend.Entry{Day: day(2), Cents: 5000, Words: "COUNTY"}
+	csv := []pretend.Entry{{Day: day(1), Cents: 123456, Trace: "T1"}, twin, twin, {Day: day(2), Cents: -100, Words: "FEE"}}
+	b.load(pretend.CSV(csv[:3]), "333", "read")
+	if r := b.load(pretend.CSV(csv[1:]), "333", "read"); r.New != 1 {
+		t.Fatalf("%+v", r)
+	}
+	var sum int64
+	for tr, c := range b.money("A") {
+		if sum += c; tr == "" {
+			t.Fatal("a deposit without a name")
+		}
+	}
+	if sum != 123456+10000 {
+		t.Fatal(sum)
+	}
+	ofx := []pretend.Entry{{Day: day(3), ID: "1", Cents: 900, Trace: "O1"}, {Day: day(3), ID: "2", Cents: 800, Trace: "O2"}, {Day: day(4), ID: "3", Cents: 950, Fixes: "1", Words: "CORRECTED"}, {Day: day(4), ID: "4", Cents: 800, Fixes: "2", Drop: true}}
+	b.load(pretend.OFX("222", ofx[:2]), "", "read")
+	b.load(pretend.OFX("222", ofx), "", "read")
+	if m := b.money("A"); m["O1"] != 950 || m["O2"] != 0 {
+		t.Fatal(m)
+	}
+}
+
+func (b *bench) write(id, payer string) hub.Letter {
+	b.t.Helper()
+	l := hub.Letter{LetterID: id, Kind: "appeal", AgencyID: "A", ClaimNumber: "C1", PayerID: payer, Text: "Please look again."}
+	if err := b.TakeLetter(context.Background(), l); err != nil {
+		b.t.Fatal(err)
+	}
+	return l
+}
+
+func (b *bench) state(id string) *hub.LetterView {
+	b.t.Helper()
+	v, _, err := b.OneLetter(context.Background(), "A", id)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return v
+}
+
+func TestLetters(t *testing.T) {
+	b := start(t)
+	ctx := context.Background()
+	l := b.write("L1", "P")
+	if err := b.TakeLetter(ctx, l); err != nil { // handed over again
+		t.Fatal(err)
+	}
+	l.Text = "Something else"
+	if err := b.TakeLetter(ctx, l); err == nil {
+		t.Fatal("another letter took the same number")
+	}
+	b.c.Plan("L2|555-1", "partial", "delivered")
+	b.write("L2", "P")
+	b.c.Plan("L3|555-1", "wrong_number")
+	b.write("L3", "P")
+	b.c.Plan("L4|555-2", "busy")
+	b.write("L4", "F")
+	b.write("L5", "WHO")
+	b.pass(72 * time.Hour)
+	for id, want := range map[string]string{"L1": "delivered fax 1", "L2": "delivered fax 2", "L3": "delivered mail 1", "L4": "needs_person fax 4", "L5": "needs_person  0"} {
+		v := b.state(id)
+		n := 0
+		for key := range b.c.Jobs {
+			if strings.HasPrefix(key, id+"/"+"1/"+v.Channel) {
+				n++
+			}
+		}
+		if got := fmt.Sprintf("%s %s %d", v.Status, v.Channel, n); got != want {
+			t.Errorf("%s: %s, want %s (%+v)", id, got, want, v.History)
+		}
+	}
+	if err := b.Resolve(ctx, "B", "L4", "Pat", "send", "x", "555-9", nil); err == nil {
+		t.Fatal("another agency moved a letter")
+	}
+	if err := b.Resolve(ctx, "A", "L1", "Pat", "send", "x", "555-9", nil); err == nil {
+		t.Fatal("a delivered letter was sent again")
+	}
+	if err := b.Resolve(ctx, "A", "L4", "Pat", "send", "called them", "555-9", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Resolve(ctx, "A", "L5", "Pat", "close", "written by hand", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	b.pass(24 * time.Hour)
+	if v := b.state("L4"); v.Status != "delivered" || v.SentTo != "555-9" {
+		t.Fatalf("%+v", v)
+	}
+	if v := b.state("L5"); v.Status != "closed" || len(b.open("A")) != 0 {
+		t.Fatalf("%+v %v", v, b.open("A"))
+	}
+}
+
+func TestALetterThatHangsIsShown(t *testing.T) {
+	b := start(t)
+	b.c.Plan("L1|555-1", "queued")
+	b.write("L1", "P")
+	b.pass(20 * time.Hour)
+	if len(b.open("A")) != 0 {
+		t.Fatal("asked too early")
+	}
+	b.pass(10 * time.Hour)
+	if q := b.open("A"); len(q) != 1 || !strings.Contains(q[0].Text, "under way") {
+		t.Fatal(q)
+	}
+	b.c.Finish("L1/1/fax/1") // it arrives after all
+	b.pass(3 * time.Hour)
+	if v := b.state("L1"); v.Status != "delivered" || len(b.open("A")) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	// A service that has died is also shown, and a person can send the letter another way.
+	b.Set.Carrier = "http://127.0.0.1:1"
+	b.write("L2", "P")
+	b.pass(30 * time.Hour)
+	if len(b.open("A")) != 1 {
+		t.Fatal("nobody was told")
+	}
+}
+
+func TestATrialSendsNothing(t *testing.T) {
+	b := start(t)
+	b.Quiet = true
+	b.write("L1", "P")
+	b.pass(48 * time.Hour)
+	if len(b.c.Jobs) != 0 {
+		t.Fatal("a trial sent a letter")
+	}
+}
+
+func TestTheWeb(t *testing.T) {
+	b := start(t)
+	b.write("L1", "P")
+	b.pass(2 * time.Hour)
+	call := func(method, path, host, kind, body string) (int, string) {
+		req, _ := http.NewRequest(method, b.url+path, strings.NewReader(body))
+		if host != "" {
+			req.Host = host
+		}
+		req.Header.Set("Content-Type", kind)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(raw)
+	}
+	j := "application/json"
+	for _, c := range []struct {
+		method, path, host, kind, body string
+		want                           int
+	}{
+		{"GET", "/healthz", "", "", "", 200},
+		{"GET", "/healthz", "evil.example", "", "", 403},
+		{"GET", "/", "", "", "", 200},
+		{"POST", "/letters", "", "text/plain", `{}`, 415},
+		{"POST", "/letters", "", j, `{"letter_id":"X","surprise":1}`, 400},
+		{"POST", "/letters", "", j, `{"letter_id":"X","agency_id":"NOBODY","kind":"appeal","text":"x"}`, 400},
+		{"POST", "/bank/files", "", "", "x", 400},
+		{"GET", "/bank/deposits?agency_id=A&after=x", "", "", "", 400},
+		{"GET", "/letters/L1?agency_id=A", "", "", "", 200},
+		{"GET", "/letters/L1?agency_id=B", "", "", "", 404},
+		{"GET", "/letters/L1/document?agency_id=B", "", "", "", 404},
+		{"POST", "/eligibility", "", j, `{}`, 503},
+	} {
+		if got, body := call(c.method, c.path, c.host, c.kind, c.body); got != c.want {
+			t.Errorf("%s %s: %d %s, want %d", c.method, c.path, got, body, c.want)
+		}
+	}
+	if _, doc := call("GET", "/letters/L1/document?agency_id=A", "", "", ""); !strings.HasPrefix(doc, "%PDF-") {
+		t.Error("no document")
+	}
+}
+
+// Whatever the coverage part says goes through unchanged, and trouble never looks like an answer.
+func TestCoverageIsPassedOn(t *testing.T) {
+	b := start(t)
+	answer := func(w http.ResponseWriter, r *http.Request) {
+		in, _ := io.ReadAll(r.Body)
+		w.WriteHeader(422)
+		fmt.Fprintf(w, `{"code":"x","message":%q}`, r.URL.Path+string(in))
+	}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { answer(w, r) }))
+	defer s.Close()
+	b.Set.Coverage = s.URL
+	ask := func() (int, map[string]string) {
+		resp, err := http.Post(b.url+"/eligibility", "application/json", strings.NewReader(`{"q":1}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out map[string]string
+		json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	if code, out := ask(); code != 422 || out["message"] != `/eligibility{"q":1}` {
+		t.Fatal(code, out)
+	}
+	answer = func(w http.ResponseWriter, r *http.Request) { // hangs up in the middle
+		w.Header().Set("Content-Length", "1000")
+		fmt.Fprint(w, `{"covers":[`)
+	}
+	if code, out := ask(); code != 503 {
+		t.Fatal(code, out)
+	}
+}
+
+func TestSetupRefusesTheOutside(t *testing.T) {
+	for _, s := range []string{
+		`{"made_up_data":false}`,
+		`{"made_up_data":true,"carrier_url":"https://fax.example.com"}`,
+		`{"made_up_data":true,"coverage_url":"http://127.0.0.1.example.com"}`,
+		`{"made_up_data":true,"password":"x"}`,
+		`{"made_up_data":true,"agencies":[{"agency_id":"A","accounts":[{"number":"1","format":"bai2"}]},{"agency_id":"B","accounts":[{"number":"1","format":"bai2"}]}]}`,
+	} {
+		if _, err := hub.Parse([]byte(s)); err == nil {
+			t.Errorf("accepted: %s", s)
+		}
+	}
+}
+
+func TestProof(t *testing.T) {
+	db := scratch(t)
+	r, err := prove.Run(context.Background(), db, prove.Plan{Seed: 7, Days: 25, Letters: 4}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Wrong) > 0 || r.Crashes == 0 || r.FilesDamaged == 0 || r.TakenBack == 0 {
+		raw, _ := json.MarshalIndent(r, "", " ")
+		t.Fatal(string(raw))
+	}
+}

@@ -35,7 +35,7 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 }
 
 func Migrate(ctx context.Context, db *pgxpool.Pool) error {
-	_, err := db.Exec(ctx, "SELECT pg_advisory_lock(727001);"+schema+";SELECT pg_advisory_unlock(727001)")
+	_, err := db.Exec(ctx, "SELECT pg_advisory_xact_lock(727001);"+schema)
 	return err
 }
 
@@ -107,7 +107,12 @@ func (h *Hub) CloseQuestion(ctx context.Context, agency string, id int64, by, no
 }
 
 // Work sends letters and finds out what became of them.
-func (h *Hub) Work(ctx context.Context) (did int, err error) { return h.deliver(ctx) }
+func (h *Hub) Work(ctx context.Context) (did int, err error) {
+	if did, err = h.deliver(ctx); err != nil {
+		return did, err
+	}
+	return did, h.late(ctx)
+}
 
 func (h *Hub) Run(ctx context.Context, every time.Duration) {
 	for {

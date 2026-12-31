@@ -51,7 +51,7 @@ func (h *Hub) TakeLetter(ctx context.Context, l Letter) error {
 	}
 	raw, _ := json.Marshal(l)
 	return h.tx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO letters (letter_id, agency_id, kind, body, received_at, status, next_at) VALUES ($1,$2,$3,$4,$5,'waiting',$5) ON CONFLICT DO NOTHING`, l.LetterID, l.AgencyID, l.Kind, raw, h.Now())
+		tag, err := tx.Exec(ctx, `INSERT INTO letters (letter_id, agency_id, kind, body, received_at, since, status, next_at) VALUES ($1,$2,$3,$4,$5,$5,'waiting',$5) ON CONFLICT DO NOTHING`, l.LetterID, l.AgencyID, l.Kind, raw, h.Now())
 		if err != nil {
 			return err
 		}
@@ -113,24 +113,55 @@ func (h *Hub) deliver(ctx context.Context) (did int, err error) {
 	return did, nil
 }
 
-func (h *Hub) set(ctx context.Context, id, by, what, sql string, args ...any) error {
+// set changes a letter only when it is still as it was read: a person may have sent it elsewhere in the meantime.
+func (h *Hub) set(ctx context.Context, r row, by, what, sql string, args ...any) error {
 	return h.tx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE letters SET `+sql+` WHERE letter_id=$1`, append([]any{id}, args...)...); err != nil {
+		tag, err := tx.Exec(ctx, `UPDATE letters SET `+sql+` WHERE letter_id=$1 AND round=$2 AND status=$3`, append([]any{r.ID, r.Round, r.Status}, args...)...)
+		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
-		return h.note(ctx, tx, id, by, what)
+		return h.note(ctx, tx, r.ID, by, what)
 	})
 }
 
 func (h *Hub) toPerson(ctx context.Context, r row, why string) error {
 	return h.tx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE letters SET status='needs_person', next_at=NULL, why=$2 WHERE letter_id=$1`, r.ID, why); err != nil {
+		tag, err := tx.Exec(ctx, `UPDATE letters SET status='needs_person', next_at=NULL, why=$4 WHERE letter_id=$1 AND round=$2 AND status=$3`, r.ID, r.Round, r.Status, why)
+		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
 		if err := h.note(ctx, tx, r.ID, "the program", why); err != nil {
 			return err
 		}
 		return h.ask(ctx, tx, r.Agency, "letter", "letter:"+r.ID, why)
+	})
+}
+
+// late tells a person about letters that hang. The program keeps trying meanwhile.
+func (h *Hub) late(ctx context.Context) error {
+	if h.Quiet || h.Set.Carrier == "" {
+		return nil
+	}
+	rows, err := h.DB.Query(ctx, `SELECT letter_id, agency_id, channel, since FROM letters l WHERE status IN ('waiting','sent') AND since < CASE channel WHEN 'mail' THEN $1::timestamptz ELSE $2::timestamptz END
+		AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.agency_id=l.agency_id AND q.kind='letter' AND q.subject='letter:'||l.letter_id AND q.closed_at IS NULL)`, h.Now().Add(-21*24*time.Hour), h.Now().Add(-24*time.Hour))
+	if err != nil {
+		return err
+	}
+	type slow struct {
+		ID, Agency, Channel string
+		Since               time.Time
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[slow])
+	if err != nil {
+		return err
+	}
+	return h.tx(ctx, func(tx pgx.Tx) error {
+		for _, l := range list {
+			if err := h.ask(ctx, tx, l.Agency, "letter", "letter:"+l.ID, fmt.Sprintf("Letter %s has been under way by %s since %s, and nobody can say that it arrived. The program keeps trying. Call the receiver, or send it another way.", l.ID, or(l.Channel, "fax or mail"), l.Since.Format(time.DateOnly))); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
@@ -161,7 +192,7 @@ func (h *Hub) send(ctx context.Context, r row) error {
 		}
 		doc, pages := h.print(ag, l, name, channel, to)
 		sum := sha256.Sum256(doc)
-		if err := h.set(ctx, r.ID, "the program", "printed for "+channel, `channel=$2, sent_to=$3, document=$4, sha256=$5, pages=$6, tries=0`, channel, to, doc, hex.EncodeToString(sum[:]), pages); err != nil {
+		if err := h.set(ctx, r, "the program", "printed for "+channel, `channel=$4, sent_to=$5, document=$6, sha256=$7, pages=$8, tries=0`, channel, to, doc, hex.EncodeToString(sum[:]), pages); err != nil {
 			return err
 		}
 		r.Channel, r.SentTo, r.Doc, r.Pages, r.Tries = channel, to, doc, pages, 0
@@ -175,9 +206,9 @@ func (h *Hub) send(ctx context.Context, r row) error {
 		if errors.As(err, &n) && n.Status < 500 {
 			return h.toPerson(ctx, r, "The mail and fax service refused the letter: "+n.Text)
 		}
-		return h.set(ctx, r.ID, "the program", "the service did not answer", `next_at=$2`, h.Now().Add(15*time.Minute))
+		return h.set(ctx, r, "the program", "the service did not answer", `next_at=$4`, h.Now().Add(15*time.Minute))
 	}
-	return h.set(ctx, r.ID, "the program", fmt.Sprintf("handed to the %s service, try %d", r.Channel, r.Tries+1), `status='sent', carrier_ref=$2, tries=$3, next_at=$4`, ref, r.Tries+1, h.Now().Add(map[string]time.Duration{"fax": 10 * time.Minute, "mail": 24 * time.Hour}[r.Channel]))
+	return h.set(ctx, r, "the program", fmt.Sprintf("handed to the %s service, try %d", r.Channel, r.Tries+1), `status='sent', carrier_ref=$4, tries=$5, next_at=$6`, ref, r.Tries+1, h.Now().Add(map[string]time.Duration{"fax": 10 * time.Minute, "mail": 24 * time.Hour}[r.Channel]))
 }
 
 func (h *Hub) print(ag *Agency, l Letter, name, channel, to string) ([]byte, int) {
@@ -208,10 +239,10 @@ func (h *Hub) print(ag *Agency, l Letter, name, channel, to string) ([]byte, int
 func (h *Hub) look(ctx context.Context, r row) error {
 	st, err := h.status(ctx, r.Ref)
 	if err != nil {
-		return h.set(ctx, r.ID, "the program", "the service did not answer", `next_at=$2`, h.Now().Add(time.Hour))
+		return h.set(ctx, r, "the program", "the service did not answer", `next_at=$4`, h.Now().Add(time.Hour))
 	}
 	again := func(what string, wait time.Duration) error {
-		return h.set(ctx, r.ID, "the "+r.Channel+" service", what, `status='waiting', next_at=$2`, h.Now().Add(wait))
+		return h.set(ctx, r, "the "+r.Channel+" service", what, `status='waiting', next_at=$4`, h.Now().Add(wait))
 	}
 	switch {
 	case st.State == "delivered" && (r.Channel == "mail" || st.Pages == r.Pages):
@@ -220,7 +251,8 @@ func (h *Hub) look(ctx context.Context, r row) error {
 			at = h.Now()
 		}
 		return h.tx(ctx, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, `UPDATE letters SET status='delivered', delivered_at=$2, next_at=NULL, why='' WHERE letter_id=$1`, r.ID, at); err != nil {
+			tag, err := tx.Exec(ctx, `UPDATE letters SET status='delivered', delivered_at=$2, next_at=NULL, why='' WHERE letter_id=$1 AND round=$3 AND status='sent'`, r.ID, at, r.Round)
+			if err != nil || tag.RowsAffected() == 0 {
 				return err
 			}
 			if err := h.settle(ctx, tx, r.Agency, "letter", "letter:"+r.ID, "the program", "It arrived."); err != nil {
@@ -229,9 +261,8 @@ func (h *Hub) look(ctx context.Context, r row) error {
 			return h.note(ctx, tx, r.ID, "the "+r.Channel+" service", fmt.Sprintf("delivered, %d pages", r.Pages))
 		})
 	case st.State == "queued":
-		// Someone has to know when a letter hangs for days.
 		wait := map[string]time.Duration{"fax": 20 * time.Minute, "mail": 24 * time.Hour}[r.Channel]
-		_, err := h.DB.Exec(ctx, `UPDATE letters SET next_at=$2 WHERE letter_id=$1`, r.ID, h.Now().Add(wait))
+		_, err := h.DB.Exec(ctx, `UPDATE letters SET next_at=$2 WHERE letter_id=$1 AND round=$3 AND status='sent'`, r.ID, h.Now().Add(wait), r.Round)
 		return err
 	case r.Channel == "mail":
 		return h.toPerson(ctx, r, "The letter came back: "+or(st.Why, "no reason given")+". Find the right address.")
@@ -258,7 +289,7 @@ func (h *Hub) look(ctx context.Context, r row) error {
 			to := strings.Join(reach.Mail, "\n")
 			doc, pages := h.print(ag, l, name, "mail", to)
 			sum := sha256.Sum256(doc)
-			return h.set(ctx, r.ID, "the program", "the fax failed ("+what+"), so it goes by mail", `status='waiting', channel='mail', sent_to=$2, document=$3, sha256=$4, pages=$5, tries=0, next_at=$6`, to, doc, hex.EncodeToString(sum[:]), pages, h.Now())
+			return h.set(ctx, r, "the program", "the fax failed ("+what+"), so it goes by mail", `status='waiting', channel='mail', sent_to=$4, document=$5, sha256=$6, pages=$7, tries=0, next_at=$8, since=$8`, to, doc, hex.EncodeToString(sum[:]), pages, h.Now())
 		}
 	}
 	return h.toPerson(ctx, r, "The fax could not be delivered ("+what+"), and there is no address to mail it to.")
@@ -278,12 +309,16 @@ func (h *Hub) Resolve(ctx context.Context, agency, id, by, action, note, fax str
 		} else if err != nil {
 			return err
 		}
-		if status != "needs_person" {
+		var open int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM questions WHERE agency_id=$1 AND kind='letter' AND subject=$2 AND closed_at IS NULL`, agency, "letter:"+id).Scan(&open); err != nil {
+			return err
+		}
+		if open == 0 {
 			return no(409, "not_stuck", "This letter is %s. It does not wait for a person.", strings.ReplaceAll(status, "_", " "))
 		}
 		switch action {
 		case "close":
-			if _, err := tx.Exec(ctx, `UPDATE letters SET status='closed', next_at=NULL WHERE letter_id=$1`, id); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE letters SET status='closed', next_at=NULL, round=round+1 WHERE letter_id=$1`, id); err != nil {
 				return err
 			}
 		case "send":
@@ -299,13 +334,16 @@ func (h *Hub) Resolve(ctx context.Context, agency, id, by, action, note, fax str
 				return err
 			}
 			ag := h.Set.agency(agency)
+			if ag == nil {
+				return no(409, "no_agency", "This agency is no longer in the setup.")
+			}
 			name := "Records office"
 			if p := ag.payer(l.PayerID); p != nil {
 				name = p.Name
 			}
 			doc, pages := h.print(ag, l, name, channel, to)
 			sum := sha256.Sum256(doc)
-			if _, err := tx.Exec(ctx, `UPDATE letters SET status='waiting', channel=$2, sent_to=$3, document=$4, sha256=$5, pages=$6, tries=0, round=round+1, next_at=$7, why='' WHERE letter_id=$1`, id, channel, to, doc, hex.EncodeToString(sum[:]), pages, h.Now()); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE letters SET status='waiting', channel=$2, sent_to=$3, document=$4, sha256=$5, pages=$6, tries=0, round=round+1, next_at=$7, since=$7, carrier_ref='', why='' WHERE letter_id=$1`, id, channel, to, doc, hex.EncodeToString(sum[:]), pages, h.Now()); err != nil {
 				return err
 			}
 		default:

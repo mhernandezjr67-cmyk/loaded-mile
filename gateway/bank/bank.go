@@ -29,8 +29,9 @@ type Line struct {
 type Rules struct {
 	SkipSums      bool   `json:"skip_control_sums"` // some banks leave the sums at zero
 	ChangingIDs   bool   `json:"ids_change"`        // the bank gives a line a new number in every download
-	DateColumn    string `json:"date_column"`       // the rest is for CSV
-	AmountColumn  string `json:"amount_column"`     // signed, or use the next two
+	NoLastNewline bool   `json:"no_last_newline"`   // the rest is for CSV. This bank does not end the last row
+	DateColumn    string `json:"date_column"`
+	AmountColumn  string `json:"amount_column"` // signed, or use the next two
 	CreditColumn  string `json:"credit_column"`
 	DebitColumn   string `json:"debit_column"`
 	TextColumn    string `json:"text_column"`

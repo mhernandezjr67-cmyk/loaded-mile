@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS letters (
   kind        text NOT NULL,
   body        jsonb NOT NULL,
   received_at timestamptz NOT NULL,
+  since       timestamptz NOT NULL,       -- when it set out on this channel, to notice one that hangs
   status      text NOT NULL CHECK (status IN ('waiting','sent','delivered','needs_person','closed')),
   channel     text NOT NULL DEFAULT '' CHECK (channel IN ('','fax','mail')),
   sent_to     text NOT NULL DEFAULT '',

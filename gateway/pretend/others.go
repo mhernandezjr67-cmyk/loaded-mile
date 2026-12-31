@@ -22,7 +22,7 @@ type Carrier struct {
 	Jobs   map[string]*Job // by key
 	refs   map[string]*Job
 	Faults float64
-	Script map[string][]string // for one fax number or first address line: what happens on each try
+	script map[string][]string // by letter and receiver: what happens on each try
 	tries  map[string]int
 }
 
@@ -36,8 +36,11 @@ type Job struct {
 }
 
 func NewCarrier(seed uint64, now func() time.Time) *Carrier {
-	return &Carrier{Now: now, r: rand.New(rand.NewPCG(seed, 9)), Jobs: map[string]*Job{}, refs: map[string]*Job{}, Script: map[string][]string{}, tries: map[string]int{}}
+	return &Carrier{Now: now, r: rand.New(rand.NewPCG(seed, 9)), Jobs: map[string]*Job{}, refs: map[string]*Job{}, script: map[string][]string{}, tries: map[string]int{}}
 }
+
+// Plan says what will happen to a letter ("letter id|fax number or first address line") on each try. The last word holds from then on.
+func (c *Carrier) Plan(key string, ends ...string) { c.mu.Lock(); c.script[key] = ends; c.mu.Unlock() }
 
 func (c *Carrier) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
@@ -63,10 +66,10 @@ func (c *Carrier) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c.Jobs[in.Key], c.refs[j.Ref] = j, j
 			to, _, _ := strings.Cut(in.To, "\n")
 			end := "delivered"
-			if s := c.Script[to]; len(s) > 0 {
-				letter, _, _ := strings.Cut(in.Key, "/")
-				end = s[min(c.tries[letter+to], len(s)-1)]
-				c.tries[letter+to]++
+			letter, _, _ := strings.Cut(in.Key, "/")
+			if s := c.script[letter+"|"+to]; len(s) > 0 {
+				end = s[min(c.tries[letter+"|"+to], len(s)-1)]
+				c.tries[letter+"|"+to]++
 			}
 			j.State, j.Arrived, j.At = end, in.Pages, c.Now()
 			if end == "partial" {
@@ -108,6 +111,8 @@ type Entry struct {
 	Check string
 	Words string
 	ID    string // for OFX
+	Fixes string // for OFX: the ID of the line this one replaces
+	Drop  bool   // with Fixes: that line never happened
 }
 
 func (e Entry) text() string {
@@ -158,6 +163,9 @@ func OFX(account string, list []Entry) []byte {
 			sign, c = "-", -c
 		}
 		fmt.Fprintf(&b, "\r\n<STMTTRN><TRNTYPE>%s<DTPOSTED>%s120000[-6:CST]<TRNAMT>%s%d.%02d<FITID>%s", map[bool]string{true: "DEBIT", false: "CREDIT"}[sign != ""], strings.ReplaceAll(e.Day, "-", ""), sign, c/100, c%100, e.ID)
+		if e.Fixes != "" {
+			b.WriteString("<CORRECTFITID>" + e.Fixes + "<CORRECTACTION>" + map[bool]string{true: "DELETE", false: "REPLACE"}[e.Drop])
+		}
 		if e.Check != "" {
 			b.WriteString("<CHECKNUM>" + e.Check)
 		}
@@ -165,4 +173,33 @@ func OFX(account string, list []Entry) []byte {
 	}
 	b.WriteString("\r\n</BANKTRANLIST><LEDGERBAL><BALAMT>1.00<DTASOF>20261231</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\r\n")
 	return []byte(b.String())
+}
+
+// CSV writes the spreadsheet of a bank with its own idea of columns.
+func CSV(list []Entry) []byte {
+	var b strings.Builder
+	b.WriteString("Posted,Withdrawal,Deposit,Check No,Details\r\n")
+	for _, e := range list {
+		out, in := "", ""
+		c := max(e.Cents, -e.Cents)
+		money := fmt.Sprintf("%d.%02d", c/100, c%100)
+		if c >= 100000 {
+			money = fmt.Sprintf("\"%d,%03d.%02d\"", c/100000, c/100%1000, c%100)
+		}
+		if e.Cents < 0 {
+			out = money
+		} else {
+			in = money
+		}
+		fmt.Fprintf(&b, "%s/%s/%s,%s,%s,%s,\"%s\"\r\n", e.Day[5:7], e.Day[8:], e.Day[:4], out, in, e.Check, strings.ReplaceAll(e.text(), "\"", "\"\""))
+	}
+	return []byte(b.String())
+}
+
+// Finish lets a job that hangs arrive.
+func (c *Carrier) Finish(key string) {
+	c.mu.Lock()
+	j := c.Jobs[key]
+	j.State, j.Arrived, j.At = "delivered", j.Pages, c.Now()
+	c.mu.Unlock()
 }

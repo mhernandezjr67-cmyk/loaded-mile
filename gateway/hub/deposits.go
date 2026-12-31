@@ -127,6 +127,9 @@ func (h *Hub) LoadBank(ctx context.Context, name string, raw []byte, account str
 			}
 			h.crash("in the middle of a bank file")
 		}
+		if err := h.lateDeposits(ctx, tx, rep); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `UPDATE bank_files SET new_lines=$2 WHERE file_id=$1`, rep.FileID, rep.New); err != nil {
 			return err
 		}
@@ -199,33 +202,19 @@ func (h *Hub) bankLine(ctx context.Context, tx pgx.Tx, rep *Import, l bank.Line,
 		}
 		rep.Deposits++
 	case takesBack:
-		// The deposit it undoes has the same trace and at least that much money left.
-		use, dep = "takes_back", ""
-		rows, err := tx.Query(ctx, `SELECT DISTINCT ON (deposit_id) deposit_id, date::text, amount_cents FROM deposits WHERE agency_id=$1 AND trace=$2 AND $2 <> '' ORDER BY deposit_id, seq DESC`, ag.AgencyID, trace)
+		d, date, left, err := h.undoes(ctx, tx, ag.AgencyID, trace, -l.Cents)
 		if err != nil {
 			return err
 		}
-		type had struct {
-			ID, Date string
-			Cents    int64
-		}
-		list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[had])
-		if err != nil {
-			return err
-		}
-		fits := slices.DeleteFunc(slices.Clone(list), func(d had) bool { return d.Cents != -l.Cents })
-		if len(fits) == 0 {
-			fits = slices.DeleteFunc(list, func(d had) bool { return d.Cents < -l.Cents })
-		}
-		if len(fits) != 1 {
-			use = "question"
+		if d == "" {
+			use, dep = "question", ""
 			if err := ask("The bank took back %s on %s, and it is not clear which deposit that was.", money, l.Date); err != nil {
 				return err
 			}
 			break
 		}
-		dep = fits[0].ID
-		if err := put(fits[0].Cents+l.Cents, fits[0].Date, trace); err != nil {
+		use, dep = "takes_back", d
+		if err := put(left, date, trace); err != nil {
 			return err
 		}
 		rep.Changed++
@@ -238,6 +227,72 @@ func (h *Hub) bankLine(ctx context.Context, tx pgx.Tx, rep *Import, l bank.Line,
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO bank_lines VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, ag.AgencyID, rep.FileID, last4(l.Account), l.Date, l.Cents, l.Type, trace, l.Text, use, d)
 	return err
+}
+
+// undoes finds the one deposit that the bank took cents back from, and what is left of it.
+// It has the same trace and holds that much money. Two that fit equally well are for a person.
+func (h *Hub) undoes(ctx context.Context, tx pgx.Tx, agency, trace string, cents int64) (id, date string, left int64, err error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT ON (deposit_id) deposit_id, date::text, amount_cents FROM deposits WHERE agency_id=$1 AND trace=$2 AND $2 <> '' ORDER BY deposit_id, seq DESC`, agency, trace)
+	if err != nil {
+		return
+	}
+	type had struct {
+		ID, Date string
+		Cents    int64
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[had])
+	if err != nil {
+		return
+	}
+	fits := slices.DeleteFunc(slices.Clone(list), func(d had) bool { return d.Cents != cents })
+	if len(fits) == 0 {
+		fits = slices.DeleteFunc(list, func(d had) bool { return d.Cents < cents })
+	}
+	if len(fits) != 1 {
+		return "", "", 0, nil
+	}
+	return fits[0].ID, fits[0].Date, fits[0].Cents - cents, nil
+}
+
+// lateDeposits settles money taken back whose deposit came in only now, because the bank's files arrived out of order.
+func (h *Hub) lateDeposits(ctx context.Context, tx pgx.Tx, rep *Import) error {
+	rows, err := tx.Query(ctx, `SELECT q.line_id, q.agency_id, q.trace, -q.cents FROM bank_lines q WHERE q.use='question' AND q.cents<0 AND q.trace<>''
+		AND EXISTS (SELECT 1 FROM bank_lines n WHERE n.file_id=$1 AND n.use='deposit' AND n.agency_id=q.agency_id AND n.trace=q.trace) ORDER BY q.date, q.line_id`, rep.FileID)
+	if err != nil {
+		return err
+	}
+	type open struct {
+		Line, Agency, Trace string
+		Cents               int64
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[open])
+	if err != nil {
+		return err
+	}
+	for _, q := range list {
+		d, date, left, err := h.undoes(ctx, tx, q.Agency, q.Trace, q.Cents)
+		if err != nil {
+			return err
+		}
+		var asked int // a person who settled it has the last word
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM questions WHERE agency_id=$1 AND kind='bank' AND subject=$2 AND closed_at IS NULL`, q.Agency, "line:"+q.Line).Scan(&asked); err != nil {
+			return err
+		}
+		if d == "" || asked == 0 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO deposits (deposit_id, agency_id, date, amount_cents, trace, made_by) VALUES ($1,$2,$3,$4,$5,$6)`, d, q.Agency, date, left, q.Trace, q.Line); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE bank_lines SET use='takes_back', deposit_id=$2 WHERE line_id=$1`, q.Line, d); err != nil {
+			return err
+		}
+		if err := h.settle(ctx, tx, q.Agency, "bank", "line:"+q.Line, "the program", "The deposit came in with a later file."); err != nil {
+			return err
+		}
+		rep.Changed++
+	}
+	return nil
 }
 
 func abs(n int64) int64 {

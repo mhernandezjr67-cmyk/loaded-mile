@@ -100,6 +100,9 @@ func readCSV(s, account string, r Rules) ([]Line, error) {
 	if r.DateColumn == "" || r.AmountColumn == "" && r.CreditColumn == "" {
 		return nil, fmt.Errorf("this looks like a spreadsheet, and nobody has told us which column is which for this bank")
 	}
+	if !strings.HasSuffix(s, "\n") && !r.NoLastNewline { // half a last row would come back whole tomorrow, as a second deposit
+		return nil, fmt.Errorf("the spreadsheet may be cut off: its last row does not end")
+	}
 	rd := csv.NewReader(strings.NewReader(s))
 	rd.TrimLeadingSpace = true
 	rows, err := rd.ReadAll()
