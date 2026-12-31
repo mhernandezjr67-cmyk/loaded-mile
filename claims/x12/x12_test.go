@@ -632,3 +632,39 @@ func TestHospitalNPIForTexasMedicaid(t *testing.T) {
 		t.Error("Medicare got it too")
 	}
 }
+
+// Hurt at work: the employer holds the policy, and the insurer's number for the
+// accident goes with the patient.
+func TestWorkAccidentFile(t *testing.T) {
+	c := *claims(t)[0]
+	at := c.Patient.Address
+	c.Payer.Kind, c.Payer.FilingCode, c.Payer.Name, c.Payer.InsuranceType = engine.WorkersComp, "WC", "Lone Star Sample Mutual", ""
+	c.Payer.MemberID, c.Payer.Employer, c.Payer.ClaimNumber = "000001234", &engine.Employer{Name: "Pretend Pipe & Supply", Address: at}, "WC-26-0099"
+	c.Accident = &engine.Accident{Kind: "work", Date: c.DateOfService}
+	clean := func(body string) {
+		t.Helper()
+		f, err := x12.Parse([]byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bad := x12.CheckSet(f, f.Transactions()[0]); len(bad) > 0 {
+			t.Errorf("%+v\n%s", bad, strings.ReplaceAll(body, "", "~\n"))
+		}
+	}
+	got := write(t, &c)
+	contains(t, got, "HL*2*1*22*1", "SBR*P********WC", "NM1*IL*2*PRETEND PIPE & SUPPLY*****MI*000001234", "PAT*20", "REF*Y4*WC-26-0099", "*EM", "DTP*439*D8*20261221")
+	clean(got)
+	c.Payer.ClaimNumber, c.Payer.MemberID = "", ""
+	got = write(t, &c)
+	contains(t, got, "REF*Y4*UNKNOWN")
+	if strings.Contains(got, "*MI*~") || strings.Contains(got, "*MI") {
+		t.Error("an empty member ID was written")
+	}
+	clean(got)
+	// A car crash: the patient's own policy.
+	c.Payer.Kind, c.Payer.FilingCode, c.Payer.Employer, c.Payer.MemberID, c.Payer.ClaimNumber = engine.AutoNoFault, "AM", nil, "POL77", "AU-5"
+	c.Accident = &engine.Accident{Kind: "auto", State: "TX", Date: c.DateOfService}
+	got = write(t, &c)
+	contains(t, got, "HL*2*1*22*0", "REF*Y4*AU-5", "*AA:::TX")
+	clean(got)
+}

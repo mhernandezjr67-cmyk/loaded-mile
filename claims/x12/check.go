@@ -83,6 +83,9 @@ func CheckSet(f *File, t Transaction) []FieldError {
 				match(i, 9, reNPI)
 			case "2010BA", "2330A":
 				size(i, 3, 60)
+				if s.At(2) == "2" && len(s) == 4 { // an employer, and the patient has no number
+					break
+				}
 				oneOf(i, 8, "MI")
 				size(i, 9, 80)
 			case "2010BB", "2330B":

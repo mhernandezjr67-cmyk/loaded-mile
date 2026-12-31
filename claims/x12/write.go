@@ -265,7 +265,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 
 	// Policy holder and payer
 	p := c.Payer
-	self := p.Relationship == "18"
+	self := p.Relationship == "18" && p.Employer == nil
 	child, rel := "1", ""
 	if self {
 		child, rel = "0", "18"
@@ -284,11 +284,26 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 	if self && c.Patient.DeathDate != "" && !hospital {
 		w.seg("PAT", "", "", "", "", "D8", c.Patient.DeathDate.Compact())
 	}
-	w.person("IL", p.Subscriber, "MI", w.text("member ID", p.MemberID, 80))
-	w.address("policy holder", p.Subscriber.Address)
-	w.seg("DMG", "D8", p.Subscriber.BirthDate.Compact(), p.Subscriber.Sex)
+	if e := p.Employer; e != nil { // a work accident: the insurance is the employer's
+		if p.MemberID == "" {
+			w.seg("NM1", "IL", "2", w.text("employer", e.Name, 60))
+		} else {
+			w.seg("NM1", "IL", "2", w.text("employer", e.Name, 60), "", "", "", "", "MI", w.text("member ID", p.MemberID, 80))
+		}
+		w.address("employer", e.Address)
+	} else {
+		w.person("IL", p.Subscriber, "MI", w.text("member ID", p.MemberID, 80))
+		w.address("policy holder", p.Subscriber.Address)
+		w.seg("DMG", "D8", p.Subscriber.BirthDate.Compact(), p.Subscriber.Sex)
+		if self {
+			w.accidentClaim(p)
+		}
+	}
 	w.seg("NM1", "PR", "2", w.text("payer name", p.Name, 35), "", "", "", "", "PI", w.text("payer ID", p.OfficeAllyID, 80))
 	if !self {
+		if p.Employer != nil {
+			p.Relationship = "20" // employee
+		}
 		w.seg("HL", "3", "2", "23", "0")
 		if c.Patient.DeathDate != "" && !hospital {
 			w.seg("PAT", p.Relationship, "", "", "", "D8", c.Patient.DeathDate.Compact())
@@ -298,6 +313,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		w.person("QC", c.Patient, "", "")
 		w.address("patient", c.Patient.Address)
 		w.seg("DMG", "D8", c.Patient.BirthDate.Compact(), c.Patient.Sex)
+		w.accidentClaim(p)
 	}
 
 	// Claim
@@ -435,6 +451,18 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		}
 	}
 	w.seg("SE", fmt.Sprint(w.count+1), s.SetControl)
+}
+
+// accidentClaim writes the insurer's number for the accident. Texas wants the word
+// UNKNOWN when nobody knows it.
+func (w *writer) accidentClaim(p engine.ClaimPayer) {
+	number := p.ClaimNumber
+	if number == "" && p.Employer != nil {
+		number = "UNKNOWN"
+	}
+	if number != "" {
+		w.seg("REF", "Y4", w.text("insurer's claim number", number, 50))
+	}
 }
 
 // others writes who else covers the patient.

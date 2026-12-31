@@ -308,12 +308,14 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `group_plan` | object | Job plans: `from_current_employment`, `employer_size`, `multi_employer` |
 | `payer_phone`, `payer_address` | text, object | The insurer's own. Texas Medicaid wants them on its claim when this insurer was billed first |
 | `covers_this_injury` | yes/no | Auto, liability and workers' compensation |
+| `claim_number` | text | The insurer's own number for this accident. Not the claim's `claim_id` |
+| `employer` | object | On `workers_comp`: `name` and `address`. The insurance belongs to the employer |
 | `qmb_only` | yes/no | Texas Medicaid pays only Medicare cost sharing |
 | `star_plus` | yes/no | The Texas Medicaid patient is in STAR+PLUS, so its own authorization is asked for even after Medicare paid |
 | `no_contract` | yes/no | On `medicare_advantage`: the agency has no contract with the plan. The plan then owes what Medicare would pay, on Medicare's terms: 365 days to file, no authorization for an emergency, and Medicare's certification for a planned trip. Whether it wants to approve planned trips is still asked once |
 | `texas_medicaid_plan` | yes/no | On `other_medicaid`: a health plan runs this patient's [Texas Medicaid or CHIP](#texas-medicaid-run-by-a-health-plan) |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
-| `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
+| `texas_regulated_plan` | yes/no | Texas law gives 95 days to file. On `workers_comp` it means Texas workers' compensation, and [the state's terms](#work-accidents-and-car-crashes) apply |
 | `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `medicare_denial_first` is `true` when the plan pays for a call without a transport only after Medicare has refused it. `separate_lines` lists the codes the plan pays [beside the ride and the miles](#supplies-oxygen-and-other-extra-lines), such as `["A0398", "A0422"]`. `claim_form` is `professional` or `institutional`, for ambulances a hospital owns. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
 | `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`). `line_dates` gives a date for each line when they were answered on different days |
 
@@ -484,7 +486,7 @@ Everything the 837P carries, so it can be compared and sent again.
 |---|---|---|
 | `claim_id`, `agency_id`, `trip_id`, `test_data`, `date_of_service`, `filing_deadline` |  |  |
 | `agency`, `patient` | object | As in the batch, after fixes |
-| `payer`, `other_payers` |  | Each has `position` (`P`, `S`, `T`), `insurance_type_code` when Medicare is second, and `subscriber` |
+| `payer`, `other_payers` |  | Each has `position` (`P`, `S`, `T`), `insurance_type_code` when Medicare is second, and `subscriber`. For an accident also `claim_number` and `employer` |
 | `lines` | list | `hcpcs`, `modifiers`, `units`, `charge_cents` |
 | `total_cents` | whole number |  |
 | `trips` | list | Only when the claim holds several trips, first ride first: `trip_id`, `ambulance`, `authorization`, `claim_note` and `diagnosis_pointers` (places in `diagnoses`, from 1). Each of the `lines` then has a `trip_id`. The claim's own `trip_id` and `ambulance` are the first trip's |
@@ -764,6 +766,23 @@ Texas Medicaid pays these by themselves, once for each trip. Medicare counts the
 - The next payer gets the same lines, because its claim has to match the first payer's answer.
 - **Programs that read a claim must expect more than two lines.** In September 2018 Texas Medicaid set $18.69 for supplies, $14.37 for oxygen, $25.02 for an attendant and $10.07 for a half-hour. `rulebook` has the prices in force.
 
+## Work accidents and car crashes
+
+`accidents` finds out who has to pay. This part writes the bill.
+
+- **The insurer's number for the accident** (`claim_number`) goes on the claim for `workers_comp`, `auto_no_fault` and `liability`: REF Y4 in the file, box 11b on paper.
+- **Hurt at work:** with `employer` filled in, the employer is the policy holder and the patient is the employee, as these insurers expect.
+
+**Texas workers' compensation** (`texas_regulated_plan` on a `workers_comp` payer) needs no contract:
+
+- 95 days from the trip, whoever was billed before. A bill without the employer's name and address counts as not sent, so the trip is held for them.
+- `member_id` is the patient's Social Security number. When the patient has none, the bill goes on paper (`paper_only`).
+- Without the insurer's claim number the file says UNKNOWN, and a note asks for the number.
+- No physician certification is needed, and no rule was found that a ride must be approved beforehand.
+- The state has no fixed price for a ground ambulance. The insurer owes a fair and reasonable amount.
+
+Insurers of other states and of the Federal government have other rules. Leave `texas_regulated_plan` out for them, and the engine asks for the terms.
+
 ## Trips Medicare never covers
 
 Medicare pays for no ride to a doctor's office, for example. The next payer may still pay, and first wants to see that Medicare refused. The engine asks once for each trip:
@@ -861,6 +880,8 @@ These could not be confirmed from an official page. The engine takes the careful
 | U34 | Whether every health plan that runs Texas Medicaid wants the same ambulance modifiers and authorizations as Texas Medicaid itself. The state binds them all to its filing times and to paying emergencies without authorization. The policy on planned trips is one plan's, and the list of modifiers is another's. | Bills them all like Texas Medicaid: ET for an emergency, GM and the other patients' names, and an authorization for a planned trip. The plan's contract can say otherwise about the authorization, the certification and the days to file. |
 | U35 | What Texas Medicaid wants as the charge on Q3014, which it calls informational, when treatment in place was by telehealth. | Uses the agency's price for Q3014, or no charge when it has none. |
 | U36 | How long a Medicare Advantage plan must give an agency it has no contract with. UnitedHealthcare's 2026 guide says such plans have to allow 365 days from the service. No CMS page that says so was found. | Uses 365 days when the coverage says no_contract. A limit under the plan's contract goes first. |
+| U37 | Whether Texas workers' compensation wants an authorization for a planned ambulance ride. The Division's rule lists the services that need one, and the list itself was not read here. | Does not ask for one, and says so in a note on a planned ride. An authorization on file goes on the claim. |
+| U38 | Whether Office Ally passes a work accident claim on to Texas insurers with the employer as the policy holder and the insurer's claim number in the patient's part (REF Y4). The X12 guide for these claims is sold and was not read. The outside checker accepts the file. | Writes them that way, and UNKNOWN when nobody knows the claim number, as Texas asks. |
 
 ## Still open
 
@@ -875,6 +896,10 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 |---|---|---|
 | `999-codes` | [CMS Encounter Data Submission guide, Appendix 4B, 999 acknowledgement](https://www.hhs.gov/guidance/sites/default/files/hhs-guidance-documents/Appendix_4B_Ack_Report_999_20190321.pdf) | IK5, AK9 |
 | `assignment` | [42 CFR 414.610, Basis of payment](https://www.ecfr.gov/current/title-42/section-414.610) | (b) |
+| `comp-deadline` | [28 TAC 133.20, Medical Bill Submission by Health Care Provider (Texas workers' compensation)](https://www.law.cornell.edu/regulations/texas/28-Tex-Admin-Code-SS-133-20) | (b) |
+| `comp-electronic` | [28 TAC 133.502, Electronic Medical Billing Supplemental Data Requirements](https://regulations.justia.com/states/texas/title-28/part-2/chapter-133/subchapter-g/section-133-502) | (a) |
+| `comp-fee` | [Texas DWC medical fee dispute decision M4-25-0536, June 13, 2025 (ground ambulance)](https://www.tdi.texas.gov/medcases/medfee25/m4250536.pdf) | Findings |
+| `comp-form` | [28 TAC 133.10, Required Billing Forms/Formats (Texas workers' compensation)](https://www.law.cornell.edu/regulations/texas/28-Tex-Admin-Code-SS-133-10) | (f)(1) |
 | `deadline-feb29` | [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf) | 70.1 and 70.3 |
 | `deadline-medicare` | [42 CFR 424.44, Time limits for filing claims](https://www.ecfr.gov/current/title-42/section-424.44) | (a), (b) and (c) |
 | `deadline-tx-medicaid` | [1 Tex. Admin. Code 354.1003](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1003) | (a) and (d) |

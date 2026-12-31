@@ -128,9 +128,9 @@ func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 	claim := x.claim()
 	if x.paper != "" && !b.OnPaper {
 		if x.r.PaperOnly = len(x.r.Holds) == 0; x.r.PaperOnly {
-			x.hold("claim_data", x.paper+" Print it (claims print).", "tx-crossover")
+			x.hold("claim_data", x.paper+" Print it (claims print).", x.paperSource())
 		} else {
-			x.note("claim_data", x.paper, "tx-crossover")
+			x.note("claim_data", x.paper, x.paperSource())
 		}
 	}
 	x.finishChecks()
@@ -229,6 +229,16 @@ func (x *run) texas() bool    { return x.kind() == TexasMedicaid }
 // outside is a Medicare Advantage plan that the agency has no contract with. It
 // pays what Medicare would, on Medicare's terms.
 func (x *run) outside() bool { return x.kind() == MedicareAdvantage && yes(x.payer.NoContract) }
+
+// texasComp is an insurer under Texas workers' compensation. The state sets its terms.
+func (x *run) texasComp() bool { return x.kind() == WorkersComp && yes(x.payer.TexasRegulated) }
+
+func (x *run) paperSource() string {
+	if x.kind() == WorkersComp {
+		return "comp-form"
+	}
+	return "tx-crossover"
+}
 
 // texasPlan is a health plan that runs a patient's Texas Medicaid or CHIP. The
 // state sets most of its claim terms.
@@ -677,7 +687,9 @@ func (x *run) identity() {
 		}
 	}
 	if blank(p.MemberID) {
-		x.hold(rule, "The member ID for "+p.Name+" is missing.", "edits")
+		if !x.texasComp() { // which wants the Social Security number, or nothing
+			x.hold(rule, "The member ID for "+p.Name+" is missing.", "edits")
+		}
 	} else if p.Kind == Medicare {
 		id := strings.ToUpper(strings.ReplaceAll(p.MemberID, "-", ""))
 		if !mbiFormat.MatchString(id) {

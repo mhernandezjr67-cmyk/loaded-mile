@@ -193,6 +193,13 @@ func TestInsuranceWithASecond(t *testing.T) {
 	if !has(f.ByHand, "employer") {
 		t.Error(f.ByHand)
 	}
+	c.Payer.MemberID, c.Payer.ClaimNumber = "", "WC-26-0099"
+	c.Payer.Employer = &engine.Employer{Name: "Pretend Pipe & Supply", Address: c.Patient.Address}
+	f, b = fill(t, c)
+	want(t, b, "1a", "", "4", "PRETEND PIPE & SUPPLY", "6 Other", "X", "6 Self", "", "7 state", c.Patient.Address.State, "11", "WC260099", "11b qualifier", "Y4", "11b", "WC260099")
+	if has(f.ByHand, "employer") {
+		t.Error(f.ByHand)
+	}
 }
 
 func TestSeveralSheets(t *testing.T) {

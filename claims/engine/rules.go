@@ -616,6 +616,10 @@ func (x *run) certification() {
 			x.notNeeded(rule, "A plan that runs Texas Medicaid approves the trip beforehand, and its approval takes the place of a certification.")
 			return
 		}
+		if x.texasComp() && (c == nil || c.PCSForNonEmergency == nil) {
+			x.notNeeded(rule, "Texas workers' compensation does not ask for a physician certification.")
+			return
+		}
 		if x.outside() && (c == nil || c.PCSForNonEmergency == nil) {
 			c = &Contract{Source: "Medicare's own rule, which holds for a plan without a contract", PCSForNonEmergency: &always}
 		}
@@ -933,6 +937,17 @@ func (x *run) authorization() {
 		x.authorizationVA(rule)
 	case x.texasPlan():
 		x.authorizationPlan(rule)
+	case x.texasComp() && (x.contract() == nil || x.contract().AuthForNonEmergency == nil):
+		a, _ := x.findAuth("plan")
+		if a != nil {
+			x.auth = a.Number
+			x.pass(rule, x.payer.Name+" approved the trip. Number "+a.Number+" goes on the claim.")
+			return
+		}
+		x.notNeeded(rule, "No rule was found by which Texas workers' compensation approves ambulance rides beforehand.")
+		if !x.emerg {
+			x.note(rule, "This was a planned ride. Ask "+x.payer.Name+" before the next one whether it wants to approve them.", "U37")
+		}
 	default:
 		if x.emerg {
 			x.notNeeded(rule, "This was an emergency. Authorization is checked only for non-emergency trips.")
@@ -1132,6 +1147,8 @@ func (x *run) deadline() {
 		last, limit, src = x.deadlineVA()
 	case x.outside() && (x.contract() == nil || x.contract().FilingLimitDays == nil):
 		last, limit, src = t.DateOfService.Add(365), "365 days after the trip", "U36"
+	case x.texasComp(): // no contract can change it
+		last, limit, src = t.DateOfService.Add(95), "95 days after the trip", "comp-deadline"
 	case x.texasPlan() && (x.contract() == nil || x.contract().FilingLimitDays == nil):
 		if x.at == 0 && p.AddedDate != "" && p.AddedDate.After(start) {
 			start, startWord = p.AddedDate, "the day Medicaid was added"
@@ -1278,7 +1295,7 @@ func (x *run) claim() *Claim {
 		c.ReleaseCode = "I"
 	}
 	c.AssignmentCode = "A"
-	if p.Kind != Medicare && p.Kind != TexasMedicaid && p.Kind != OtherMedicaid && !x.outside() {
+	if p.Kind != Medicare && p.Kind != TexasMedicaid && p.Kind != OtherMedicaid && !x.outside() && !x.texasComp() {
 		if a.AcceptsAssignment == nil {
 			edit("The agency record does not say whether it accepts the plan's payment terms.")
 		} else if !*a.AcceptsAssignment {
@@ -1309,6 +1326,9 @@ func (x *run) claim() *Claim {
 
 	if x.texas() {
 		x.texasFile(c)
+	}
+	if x.texasComp() {
+		x.compFile(c)
 	}
 
 	// Ambulance details
@@ -1345,7 +1365,10 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	const rule = "claim_data"
 	p, pt := x.ordered[i], x.t.Patient
 	cp := ClaimPayer{Position: []string{"P", "S", "T"}[i], Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: MemberKey(p.MemberID), GroupNumber: p.GroupNumber,
-		Relationship: "18", Subscriber: ClaimPerson{pt.LastName, pt.FirstName, pt.MiddleName, pt.BirthDate, pt.DeathDate, pt.Sex, pt.Address}, Adjudication: p.Adjudication, Phone: p.Phone, Address: p.Address}
+		Relationship: "18", Subscriber: ClaimPerson{pt.LastName, pt.FirstName, pt.MiddleName, pt.BirthDate, pt.DeathDate, pt.Sex, pt.Address}, Adjudication: p.Adjudication, Phone: p.Phone, Address: p.Address, ClaimNumber: strings.TrimSpace(p.ClaimNumber)}
+	if p.Kind == WorkersComp && p.Employer != nil {
+		cp.Employer = p.Employer
+	}
 	if s := p.Subscriber; s != nil && s.Relationship != "18" {
 		cp.Relationship = s.Relationship
 		cp.Subscriber = ClaimPerson{LastName: s.LastName, FirstName: s.FirstName, BirthDate: s.BirthDate, Sex: s.Sex, Address: s.Address}
@@ -1371,7 +1394,7 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	if p.Kind == VA {
 		x.memberVA(&p, i == x.at)
 	}
-	if blank(p.Name) || blank(p.MemberID) {
+	if blank(p.Name) || blank(p.MemberID) && !(p.Kind == WorkersComp && yes(p.TexasRegulated)) {
 		x.hold(rule, "A payer on this trip has no name or member ID.", "edits")
 	}
 	if p.Kind == Medicare && i > 0 {

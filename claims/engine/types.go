@@ -321,6 +321,8 @@ type Payer struct {
 	CoversThisInjury *bool         `json:"covers_this_injury,omitempty"`
 	QMBOnly          *bool         `json:"qmb_only,omitempty"`
 	StarPlus         *bool         `json:"star_plus,omitempty"`
+	ClaimNumber      string        `json:"claim_number,omitempty"`        // the insurer's own number for this accident
+	Employer         *Employer     `json:"employer,omitempty"`            // workers_comp: whom the insurance belongs to
 	NoContract       *bool         `json:"no_contract,omitempty"`         // medicare_advantage: the agency has no contract with the plan
 	TexasPlan        *bool         `json:"texas_medicaid_plan,omitempty"` // other_medicaid: a health plan runs this Texas Medicaid or CHIP
 	AddedDate        Date          `json:"eligibility_added_date,omitempty"`
@@ -339,6 +341,12 @@ type Subscriber struct {
 	BirthDate    Date    `json:"birth_date"`
 	Sex          string  `json:"sex"`
 	Address      Address `json:"address"`
+}
+
+// Employer is where the patient was hurt at work.
+type Employer struct {
+	Name    string  `json:"name"`
+	Address Address `json:"address"`
 }
 
 type Eligibility struct {
@@ -621,6 +629,9 @@ type ClaimPayer struct {
 
 	Phone   string   `json:"payer_phone,omitempty"`
 	Address *Address `json:"payer_address,omitempty"`
+
+	ClaimNumber string    `json:"claim_number,omitempty"`
+	Employer    *Employer `json:"employer,omitempty"`
 }
 
 type ClaimLine struct {

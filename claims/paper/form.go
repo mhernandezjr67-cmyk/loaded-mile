@@ -259,7 +259,14 @@ func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
 			p.put("11", f.words("payer's name", before[0].Name, "&"))
 		}
 	default:
-		if c.Payer.Kind == engine.WorkersComp {
+		if e := c.Payer.Employer; e != nil {
+			p.put("4", f.words("employer's name", e.Name, "&"))
+			p.put("6 Other", "X")
+			p.put("7", f.words("employer's address", e.Address.Street, ""))
+			p.put("7 city", f.words("employer's city", e.Address.City, ""))
+			p.put("7 state", e.Address.State)
+			p.put("7 ZIP", digits(e.Address.Zip))
+		} else if c.Payer.Kind == engine.WorkersComp {
 			f.hand("Boxes 4 and 7 want the employer's name and address. The claim does not have them.")
 		} else {
 			insured(c.Payer)
@@ -267,6 +274,13 @@ func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
 			f.sex(p, "11a", c.Payer.Subscriber.Sex)
 		}
 		p.put("11", f.number("group number", c.Payer.GroupNumber))
+		if n := f.number("insurer's claim number", c.Payer.ClaimNumber); n != "" {
+			if c.Payer.Kind == engine.WorkersComp { // Texas looks for it here
+				p.put("11", n)
+			}
+			p.put("11b qualifier", "Y4")
+			p.put("11b", n)
+		}
 		p.put("11c", f.words("plan's name", c.Payer.Name, "&"))
 		if len(c.OtherPayers) == 0 {
 			p.put("11d NO", "X")
