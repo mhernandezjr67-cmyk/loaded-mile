@@ -1,0 +1,230 @@
+{
+ "agencies": [
+  {
+   "agency_id": "BAY",
+   "name": "Bayline EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "CFA",
+   "name": "Cedar Fork Fire & EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "NLM",
+   "name": "Northline Medical Transport",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "GUL",
+   "name": "Gullwing Ambulance",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "PRX",
+   "name": "Prairie Cross EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "SAL",
+   "name": "Saltgrass Mobile Care",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "TWO",
+   "name": "Two Rivers Ambulance",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "HRN",
+   "name": "Heron Point EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "MES",
+   "name": "Mesquite County EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "LAN",
+   "name": "Lantern Medical Transport",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "PIN",
+   "name": "Pinecrest Volunteer EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "COP",
+   "name": "Copperline Ambulance",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "BLU",
+   "name": "Bluestem EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "RDG",
+   "name": "Ridgeline Transport",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "OAK",
+   "name": "Oak Hollow Fire & EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "TID",
+   "name": "Tidewater Ambulance",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "WIL",
+   "name": "Willow Bend EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "KES",
+   "name": "Kestrel Medical Transport",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "FEN",
+   "name": "Fenner Valley EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "JUN",
+   "name": "Juniper Pass Ambulance",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "LRK",
+   "name": "Larkmoor EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "MAG",
+   "name": "Magnolia City EMS",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "CUT",
+   "name": "Cutwater Rescue",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "STB",
+   "name": "Stillbrook Medical Transport",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "AGY-CEDAR",
+   "name": "Cedar Fork EMS (sample)",
+   "timezone": "America/Chicago"
+  },
+  {
+   "agency_id": "AGY-MESA",
+   "name": "Blue Mesa Transport (sample)",
+   "timezone": "America/Denver"
+  }
+ ],
+ "people": [
+  {
+   "user_id": "msalinas",
+   "name": "M. Salinas",
+   "email": "msalinas@sample.example",
+   "grants": [
+    {
+     "role": "owner",
+     "agency_id": "*"
+    }
+   ],
+   "names": []
+  },
+  {
+   "user_id": "dreyes",
+   "name": "D. Reyes",
+   "email": "dreyes@sample.example",
+   "grants": [
+    {
+     "role": "biller",
+     "agency_id": "*"
+    }
+   ],
+   "names": []
+  },
+  {
+   "user_id": "kpham",
+   "name": "K. Pham",
+   "email": "kpham@sample.example",
+   "grants": [
+    {
+     "role": "biller",
+     "agency_id": "BAY"
+    },
+    {
+     "role": "biller",
+     "agency_id": "CFA"
+    }
+   ],
+   "names": []
+  },
+  {
+   "user_id": "jwhitcomb",
+   "name": "J. Whitcomb",
+   "email": "jwhitcomb@sample.example",
+   "grants": [
+    {
+     "role": "auditor",
+     "agency_id": "*"
+    }
+   ],
+   "names": []
+  },
+  {
+   "user_id": "rortega",
+   "name": "R. Ortega",
+   "email": "rortega@sample.example",
+   "grants": [
+    {
+     "role": "agency_manager",
+     "agency_id": "AGY-CEDAR"
+    }
+   ],
+   "names": []
+  },
+  {
+   "user_id": "tnguyen",
+   "name": "T. Nguyen",
+   "email": "tnguyen@sample.example",
+   "grants": [
+    {
+     "role": "dispatcher",
+     "agency_id": "AGY-CEDAR"
+    }
+   ],
+   "names": [
+    {
+     "part": "dispatch",
+     "agency_id": "AGY-CEDAR",
+     "their_id": "DSP-CEDAR-1"
+    }
+   ]
+  },
+  {
+   "user_id": "cbell",
+   "name": "C. Bell",
+   "email": "cbell@sample.example",
+   "grants": [
+    {
+     "role": "crew",
+     "agency_id": "AGY-CEDAR"
+    }
+   ],
+   "names": []
+  }
+ ]
+}

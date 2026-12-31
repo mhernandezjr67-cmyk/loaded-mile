@@ -1,0 +1,5 @@
+/access
+/data/
+/shots/
+node_modules/
+*.exe
