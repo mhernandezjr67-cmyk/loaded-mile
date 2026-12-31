@@ -152,6 +152,22 @@ func Settings(file string) (map[string]Setting, error) {
 	return out, nil
 }
 
+// OwnFile is where a part can say itself how it is started. It goes before parts.json.
+const OwnFile = "ops.json"
+
+func ownSetting(file string) (s Setting, ok bool, err error) {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return s, false, nil // most parts have none
+	}
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&s); err != nil {
+		return s, false, fmt.Errorf("its %s cannot be read: %w", OwnFile, err)
+	}
+	return s, true, nil
+}
+
 // Detect lists every part under root.
 func Detect(root string, set map[string]Setting) ([]Part, error) {
 	dirs, err := os.ReadDir(root)
@@ -164,6 +180,16 @@ func Detect(root string, set map[string]Setting) ([]Part, error) {
 		s := set[name]
 		if !d.IsDir() || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || s.Skip || (slices.Contains(notParts, name) && len(s.Processes) == 0) {
 			continue
+		}
+		own, ok, bad := ownSetting(filepath.Join(root, name, OwnFile))
+		if bad != nil {
+			out = append(out, Part{Name: name, Database: DBName(name), Problem: bad.Error()})
+			continue
+		}
+		if ok {
+			if s = own; s.Skip {
+				continue
+			}
 		}
 		p, ok, err := detectOne(root, name, s)
 		if err != nil {

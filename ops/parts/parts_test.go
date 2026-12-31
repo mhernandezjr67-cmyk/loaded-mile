@@ -164,3 +164,40 @@ func TestProcessSettingsCanBeFilled(t *testing.T) {
 		t.Errorf("%+v from %+v", q, p)
 	}
 }
+
+func TestAPartCanSayHowItIsStarted(t *testing.T) {
+	root := t.TempDir()
+	put := func(name, text string) {
+		t.Helper()
+		f := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const web = "package main\n\nimport \"net/http\"\n\nfunc main() { http.ListenAndServe(\"\", nil) }\n"
+	for _, n := range []string{"one", "two", "three", "four"} {
+		put(n+"/go.mod", "module x/"+n+"\n\ngo 1.26\n")
+		put(n+"/main.go", web)
+	}
+	put("one/ops.json", `{"processes": [{"package": ".", "args": ["its", "own"]}]}`)
+	put("two/ops.json", `{"proceses": []}`)
+	put("four/ops.json", `{"skip": true}`)
+	got, err := Detect(root, map[string]Setting{"one": {Processes: []Process{{Package: ".", Args: []string{"from", "ops"}}}}, "three": {Processes: []Process{{Package: ".", Args: []string{"from", "ops"}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := map[string]string{}
+	for _, p := range got {
+		if p.Problem != "" {
+			said[p.Name] = "problem"
+		} else {
+			said[p.Name] = strings.Join(p.Processes[0].Args, " ")
+		}
+	}
+	if said["one"] != "its own" || said["two"] != "problem" || said["three"] != "from ops" || len(said) != 3 {
+		t.Errorf("%v", said)
+	}
+}

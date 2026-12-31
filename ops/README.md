@@ -47,7 +47,7 @@ Any top-level folder with a Go program in it, apart from `ops`, `dist`, `docs`, 
 - Any other program is a command. It is built and tested, and run when needed.
 - Commands named `serve` and `migrate`, and an `-addr` setting, are noticed and used.
 
-When a guess is wrong, correct it in [parts.json](parts.json). Nothing in the part's own folder has to change.
+When a guess is wrong, correct it in [parts.json](parts.json). Nothing in the part's own folder has to change. A part can also carry the same settings itself, in a file `ops.json` in its folder, without its name around them. That file goes first, and it changes together with the part.
 
 ```json
 {
