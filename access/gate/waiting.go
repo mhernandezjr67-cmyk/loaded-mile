@@ -39,7 +39,7 @@ func (w *Wait) check(p *Part) error {
 		return fmt.Errorf("%s: it counts what waits at %s, which is not on its list", p.ID, path)
 	case p.Routes[i].Act != "look":
 		return fmt.Errorf("%s: %s is not something to look at", p.ID, path)
-	case p.Routes[i].Agency != "pass" && !strings.Contains(path, agencyMark):
+	case p.Routes[i].Agency == "" && !strings.Contains(path, agencyMark):
 		return fmt.Errorf("%s: %s does not keep agencies apart", p.ID, path)
 	case p.Keys:
 		return fmt.Errorf("%s: it wants each person's own key, so nothing can be counted for them", p.ID)

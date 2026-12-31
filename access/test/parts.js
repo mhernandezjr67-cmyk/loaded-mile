@@ -30,6 +30,7 @@ const parts = {
   salestax: ['.', [['demo']], ['serve', '-addr', '{a}']],
   hospital: ['.', [['demo']], ['serve', '-addr', '{a}']],
   response: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}']],
+  safeguards: ['.', [['demo']], ['serve', '-addr', '{a}']],
   state: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}', '-sample']],
 };
 let bad = 0, count = 0; const running = [];
