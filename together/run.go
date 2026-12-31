@@ -517,7 +517,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	r.Papers.office = r.Office
 	// What app is told: its outside is the real gateway, its coverage the real coverage
 	// part, and its papers come out of the real mailroom, which gets app's own list of trips.
-	out.Outside, out.Coverage = frontAt, r.Coverage
+	out.Outside, out.Coverage, out.PaperPay = frontAt, r.Coverage, fmt.Sprintf("http://%s:%d", host, n+15)
 	if mailroom != "" {
 		if err := os.MkdirAll(filepath.Dir(r.Papers.book()), 0o700); err != nil {
 			return r, err
@@ -694,7 +694,7 @@ func (r *Run) Season(ctx context.Context) error {
 		if err := r.settle(ctx, day.Add(23*time.Hour)); err != nil {
 			return err
 		}
-		if err := r.slips(ctx, day); err != nil {
+		if err := r.slips(ctx); err != nil {
 			return fmt.Errorf("%s: the way to the bank: %w", day.Format(time.DateOnly), err)
 		}
 		if _, err := r.collectors(day.Format(time.DateOnly)); err != nil {

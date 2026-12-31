@@ -26,20 +26,21 @@ const paperPayer = "T0005" // Harbor Union Plan
 
 // typist is that clerk.
 type typist struct {
-	at     string              // paperpay
-	Typed  int                 `json:"notices"`
-	Trips  int                 `json:"trips"`
-	Found  int                 `json:"trips_found_by_name_and_day"`
-	Whole  int                 `json:"trips_with_one_sum"`
-	Slips  int                 `json:"deposit_slips"`
-	Empty  int                 `json:"notices_without_money"`
-	Total  int64               `json:"cents"`
-	Faster int                 `json:"files_app_took_before_the_clerk"`
-	Alike  int                 `json:"notices_that_fit_two_trips_alike"`
-	Lost   []string            `json:"could_not_be_entered"`
-	bank   map[string][]string // checks not yet on a slip, by agency
-	empty  map[string]string   // notices without money, by the number the payer gave them
-	leave  bool                // only start the notices, and let whoever looks around finish them
+	at     string            // paperpay
+	Typed  int               `json:"notices"`
+	Trips  int               `json:"trips"`
+	Found  int               `json:"trips_found_by_name_and_day"`
+	Whole  int               `json:"trips_with_one_sum"`
+	Slips  int               `json:"deposit_slips"`
+	Empty  int               `json:"notices_without_money"`
+	Total  int64             `json:"cents"`
+	Faster int               `json:"files_app_took_before_the_clerk"`
+	Alike  int               `json:"notices_that_fit_two_trips_alike"`
+	Lost   []string          `json:"could_not_be_entered"`
+	checks map[string]string // notices with a check, by agency and check number
+	seen   map[string]bool   // envelopes and slips dealt with
+	empty  map[string]string // notices without money, by the number the payer gave them
+	leave  bool              // only start the notices, and let whoever looks around finish them
 }
 
 type paperWhy struct {
@@ -103,7 +104,7 @@ func (r *Run) startPaper(ctx context.Context, at string) error {
 		return err
 	}
 	r.start("paperpay", []string{"LM_TEST=1", "PAPERPAY_CLOCK_FILE=" + r.Clock, "APP_DATABASE_URL=" + r.DSN["app"], "APP_SETUP=" + filepath.Join(r.Dir, "setup.json")}, bin, "serve", "-addr", at, "-data", filepath.Join(r.Dir, "paperpay"))
-	r.Paper = &typist{at: "http://" + at, bank: map[string][]string{}, empty: map[string]string{}}
+	r.Paper = &typist{at: "http://" + at, checks: map[string]string{}, seen: map[string]bool{}, empty: map[string]string{}}
 	if err := os.MkdirAll(filepath.Join(r.Dir, "drawer", "done"), 0o700); err != nil {
 		return err
 	}
@@ -128,13 +129,13 @@ func (r *Run) snatch(ctx context.Context, from, to string) {
 	}
 }
 
-// mail has the notices of that payer typed in from paper.
+// mail has the notices of that payer typed in from paper. app fetches the files
+// from paperpay by itself.
 func (r *Run) mail(ctx context.Context) error {
 	if r.Paper == nil {
 		return nil
 	}
 	time.Sleep(20 * time.Millisecond) // for the last ones of the day
-	out := r.outbound()
 	list, err := filepath.Glob(filepath.Join(r.Dir, "drawer", "835_*"))
 	if err != nil {
 		return err
@@ -157,39 +158,68 @@ func (r *Run) mail(ctx context.Context) error {
 			r.Paper.Faster++
 			continue
 		}
-		for _, x := range edi835.Parse(string(raw)).Transactions {
-			var file string
-			var made []byte
-			agency := strings.Split(name, "_")[2]
-			var stop error
-			err := again(ctx, func() (err error) {
-				file, made, err = r.Paper.enter(r, agency, x)
-				var no *unclear
-				if errors.As(err, &no) {
-					stop, err = err, nil
-				}
-				return
-			})
-			if err != nil {
-				return fmt.Errorf("typing in %s: %w", name, err)
-			}
-			if file == "" && stop == nil { // it lies on the desk, for looking around
+		if err := r.typeIn(ctx, name, raw); err != nil {
+			return err
+		}
+	}
+	// One agency gets this payer's checks by mail in app/world too. What is in the
+	// envelopes lies there.
+	for _, a := range r.World.Set.Agencies {
+		var got struct {
+			Files []struct {
+				Name string `json:"file_name"`
+			} `json:"files"`
+		}
+		if err := get(r.Front.world+"/v1/files?agency_id="+a.AgencyID, &got); err != nil {
+			return err
+		}
+		for _, f := range got.Files {
+			if r.Paper.seen[f.Name] {
 				continue
 			}
-			if stop != nil { // nobody can enter it, so the file goes the usual way, as held money
-				if no := (*unclear)(nil); errors.As(stop, &no) && no.nobody {
-					r.Paper.Alike++
-				} else {
-					r.Paper.Lost = append(r.Paper.Lost, fmt.Sprintf("%s: %v", name, stop))
-				}
-				file, made = strings.Replace(name, paperPayer, "HELD", 1), raw
-			}
-			if err := os.WriteFile(filepath.Join(out, file+".part"), made, 0o600); err != nil {
+			raw, err := fetch(r.Front.world + "/v1/files/" + url.PathEscape(f.Name))
+			if err != nil {
 				return err
 			}
-			if err := os.Rename(filepath.Join(out, file+".part"), filepath.Join(out, file)); err != nil {
+			if err := r.typeIn(ctx, f.Name, raw); err != nil {
 				return err
 			}
+			r.Paper.seen[f.Name] = true
+		}
+	}
+	return nil
+}
+
+func (r *Run) typeIn(ctx context.Context, name string, raw []byte) error {
+	agency := strings.Split(name, "_")[2]
+	for _, x := range edi835.Parse(string(raw)).Transactions {
+		var stop *unclear
+		err := again(ctx, func() error {
+			stop = nil
+			err := r.Paper.enter(r, agency, x)
+			if errors.As(err, &stop) {
+				return nil
+			}
+			return err
+		})
+		if err != nil {
+			return fmt.Errorf("typing in %s: %w", name, err)
+		}
+		if stop == nil {
+			continue
+		}
+		if stop.nobody {
+			r.Paper.Alike++
+		} else {
+			r.Paper.Lost = append(r.Paper.Lost, fmt.Sprintf("%s: %v", name, stop))
+		}
+		// Nobody can enter it, so the file goes the usual way, as money a person places.
+		to := filepath.Join(r.outbound(), strings.Replace(name, paperPayer, "HELD", 1))
+		if err := os.WriteFile(to+".part", raw, 0o600); err != nil {
+			return err
+		}
+		if err := os.Rename(to+".part", to); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -230,14 +260,14 @@ func whys(list []edi835.Adj, sign int64) (out []paperWhy) {
 	return out
 }
 
-// enter types one notice in, as it would stand on paper, and gives the file back.
+// enter types one notice in, as it would stand on paper.
 // Started again after a crash, it goes on where it was.
-func (p *typist) enter(r *Run, agency string, x *edi835.Transaction) (string, []byte, error) {
+func (p *typist) enter(r *Run, agency string, x *edi835.Transaction) error {
 	var all struct {
 		Notices []paperNotice `json:"notices"`
 	}
 	if err := get(p.at+"/v1/notices", &all); err != nil {
-		return "", nil, err
+		return err
 	}
 	type reply struct {
 		Notice   paperNotice `json:"notice"`
@@ -258,14 +288,14 @@ func (p *typist) enter(r *Run, agency string, x *edi835.Transaction) (string, []
 			head.Kind, head.Number = "no_money", ""
 		}
 		if err := post(p.at+"/v1/notices", map[string]any{"by": "D. Clerk", "notice": head}, &n); err != nil {
-			return "", nil, err
+			return err
 		}
 		if x.Payment == 0 {
 			p.empty[agency+x.Trace] = n.Notice.ID
 		}
 	}
 	if p.leave {
-		return "", nil, nil
+		return nil
 	}
 	if n.Notice.Status == "draft" {
 		w := n.Notice
@@ -274,7 +304,7 @@ func (p *typist) enter(r *Run, agency string, x *edi835.Transaction) (string, []
 		for _, c := range x.Claims {
 			e, byName, sums, err := p.entry(agency, w.PayerID, c)
 			if err != nil {
-				return "", nil, p.give(n.Notice, err)
+				return p.give(n.Notice, err)
 			}
 			w.Entries = append(w.Entries, *e)
 			found, whole = found+byName, whole+sums
@@ -288,37 +318,33 @@ func (p *typist) enter(r *Run, agency string, x *edi835.Transaction) (string, []
 				}
 				list, err := p.ask(agency, w.PayerID, a.Ref)
 				if err != nil {
-					return "", nil, err
+					return err
 				}
 				if len(list) != 1 {
-					return "", nil, p.give(n.Notice, &unclear{why: fmt.Sprintf("%d claims have the payer's number %s", len(list), a.Ref)})
+					return p.give(n.Notice, &unclear{why: fmt.Sprintf("%d claims have the payer's number %s", len(list), a.Ref)})
 				}
 				o.ClaimID = list[0].ID
 			}
 			w.Others = append(w.Others, o)
 		}
 		if err := request("PUT", p.at+"/v1/notices/"+w.ID, w, &n); err != nil {
-			return "", nil, err
+			return err
 		}
 		if len(n.Problems) > 0 {
-			return "", nil, p.give(n.Notice, &unclear{why: strings.Join(n.Problems, " ")})
+			return p.give(n.Notice, &unclear{why: strings.Join(n.Problems, " ")})
 		}
 		if err := post(p.at+"/v1/notices/"+w.ID+"/finish", map[string]any{"by": "D. Clerk", "version": n.Notice.Version}, &n); err != nil {
-			return "", nil, err
+			return err
 		}
 		p.Found, p.Whole = p.Found+found, p.Whole+whole
 	}
-	raw, err := fetch(p.at + "/v1/files/" + url.PathEscape(n.Notice.File))
-	if err != nil {
-		return "", nil, err
-	}
 	p.Typed, p.Trips, p.Total = p.Typed+1, p.Trips+len(x.Claims), p.Total+x.Payment
 	if x.Payment > 0 {
-		p.bank[agency] = append(p.bank[agency], n.Notice.ID)
+		p.checks[agency+x.Trace] = n.Notice.ID
 	} else {
 		p.Empty++
 	}
-	return n.Notice.File, raw, nil
+	return nil
 }
 
 // give drops a notice that cannot be entered.
@@ -409,27 +435,47 @@ func (p *typist) entry(agency, payer string, c *edi835.Claim) (e *paperEntry, by
 	return e, byName, 0, nil
 }
 
-// slips takes the checks to the bank on Fridays.
-func (r *Run) slips(ctx context.Context, day time.Time) error {
-	if r.Paper == nil || day.Weekday() != time.Friday {
-		return nil
-	}
-	for agency, ids := range r.Paper.bank {
-		if len(ids) == 0 {
-			continue
+// slips writes down which checks went to the bank together, when somebody at the
+// agency did so. The bank shows such a stack as one sum. Without a slip a person
+// has to say it later.
+func (r *Run) slips(ctx context.Context) error {
+	for _, a := range r.World.Set.Agencies {
+		var got struct {
+			Deposits []struct {
+				ID     string   `json:"deposit_id"`
+				Date   string   `json:"date"`
+				Traces []string `json:"traces"`
+			} `json:"deposits"`
 		}
-		err := again(ctx, func() error {
-			err := post(r.Paper.at+"/v1/deposits", map[string]any{"by": "D. Clerk", "agency_id": agency, "date": day.Format(time.DateOnly), "notice_ids": ids}, nil)
-			if err != nil && strings.Contains(err.Error(), "went to the bank already") { // it was heard, and the answer was lost
-				return nil
+		if err := get(r.Front.world+"/v1/deposits?agency_id="+a.AgencyID, &got); err != nil {
+			return err
+		}
+		for _, d := range got.Deposits {
+			if r.Paper.seen[d.ID] {
+				continue
 			}
-			return err
-		})
-		if err != nil {
-			return err
+			ids := []string{}
+			for _, t := range d.Traces {
+				if id := r.Paper.checks[a.AgencyID+t]; id != "" {
+					ids = append(ids, id)
+				}
+			}
+			if len(ids) != len(d.Traces) {
+				continue // one of them is not typed in yet, or nobody could
+			}
+			err := again(ctx, func() error {
+				err := post(r.Paper.at+"/v1/deposits", map[string]any{"by": "D. Clerk", "agency_id": a.AgencyID, "date": d.Date, "notice_ids": ids}, nil)
+				if err != nil && strings.Contains(err.Error(), "went to the bank already") { // it was heard, and the answer was lost
+					return nil
+				}
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			r.Paper.seen[d.ID] = true
+			r.Paper.Slips++
 		}
-		r.Paper.bank[agency] = nil
-		r.Paper.Slips++
 	}
 	return nil
 }
