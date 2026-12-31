@@ -16,6 +16,7 @@ import (
 	"loadedmile/claims/engine"
 	"loadedmile/claims/flow"
 	"loadedmile/claims/oa"
+	"loadedmile/claims/paper"
 	"loadedmile/claims/x12"
 	"loadedmile/coverage/status"
 	"loadedmile/demo/payments"
@@ -435,12 +436,6 @@ func (o *office) addRide(f, first *file, weeks int) {
 		o.after(7, func() { o.addRide(f, first, weeks+1) })
 		return
 	}
-	for _, g := range append([]*file{first}, first.day...) {
-		if f.t.Minute <= g.t.Minute { // BUGS.md 61: the lines would be numbered anew, and payments would lose its place
-			giveUp("the late ride came first that day, so the lines already paid would get other numbers")
-			return
-		}
-	}
 	m, err := o.store(first)
 	if err != nil {
 		giveUp(err.Error())
@@ -526,6 +521,11 @@ func (o *office) held(f *file, r *engine.Result) {
 	f.state, f.since = "waiting", o.day
 	if r.ClaimID != "" && f.stage == 0 {
 		f.claimID = r.ClaimID
+	}
+	if r.PaperOnly { // nothing is wrong with it; this payer takes it only in the mail
+		f.state = "in the mail"
+		o.after(1, func() { o.mailIt(f, r.ClaimID) })
+		return
 	}
 	explained, waiting := false, false
 	rules := map[string]string{}
@@ -692,7 +692,12 @@ func (o *office) byHand(f *file, claimID string) {
 		claimID = "HAND" + strings.ReplaceAll(f.t.TripID[3:], "-", "")
 	}
 	c := o.h.Truth(f.t, f.stage, claimID, f.prior)
-	receipt := o.h.ByHand(c)
+	o.filed(f, c, o.h.ByHand(c))
+}
+
+// filed notes a claim that reached a payer without the claims software sending it.
+func (o *office) filed(f *file, c *world.Filed, receipt string) {
+	claimID := c.ClaimID
 	o.byHandNo[claimID] = true
 	key := member(c.Member) // so the claims software knows this ride is already billed
 	o.past[key] = append(o.past[key], engine.PriorClaim{ClaimID: claimID, AgencyID: o.id, TripID: f.t.TripID, MemberID: c.Member, NPI: c.NPI, DateOfService: engine.Date(c.Day), HCPCS: c.Lines[0].Code, RouteModifier: c.Lines[0].Mods[0], TotalCents: c.Total, Status: "accepted"})
@@ -711,6 +716,63 @@ func (o *office) byHand(f *file, claimID string) {
 	if receipt != "" {
 		o.addPaper(f, payments.Document{Kind: "filing_acceptance", Date: o.day, PayerID: f.t.Covers[f.stage].Payer.PayerID, Reference: receipt})
 	}
+}
+
+// mailIt prints a claim that a payer takes only on paper, staples the first
+// payer's notice to it and puts it in the mail. The payer reads what is printed.
+func (o *office) mailIt(f *file, claimID string) {
+	giveUp := func(why string) { o.structural(f, claimID, "paper claim: "+plainReason(why)) }
+	m, err := o.store(f)
+	if err != nil {
+		giveUp(err.Error())
+		return
+	}
+	t, err := o.given(f)
+	if err != nil {
+		giveUp(err.Error())
+		return
+	}
+	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, Trips: []engine.Trip{*t}}
+	list, no := m.run.Paper(b, []string{claimID}, false)
+	if len(no) > 0 {
+		giveUp(no[0].Reason)
+		return
+	}
+	form := paper.Fill(list[0], &paper.Office{Payers: o.addresses(), Agencies: map[string]paper.Signer{o.id: {Phone: "555-555-0100", SignatureOnFile: true}}}, b.AsOf)
+	if len(form.Errors) > 0 {
+		giveUp(form.Errors[0])
+		return
+	}
+	var pages [][]world.FormBox
+	for _, p := range form.Pages {
+		var boxes []world.FormBox
+		for _, x := range p.Boxes {
+			boxes = append(boxes, world.FormBox{Box: x.Box, Value: x.Value})
+		}
+		pages = append(pages, boxes)
+	}
+	c, err := o.h.ReadForm(pages, f.prior)
+	if err != nil {
+		o.mistake("paper_claim_a_payer_cannot_read: "+err.Error(), f.t.TripID)
+		giveUp("the form cannot be read")
+		return
+	}
+	if err := m.run.Mailed(list[0], "Sample Approver", false); err != nil {
+		giveUp(err.Error())
+		return
+	}
+	o.touch(f.t.TripID, "mailed_a_paper_claim")
+	f.lastClaim = list[0]
+	f.state = "in the mail"
+	o.after(4, func() { o.filed(f, c, o.h.Mail(c)) })
+}
+
+func (o *office) addresses() map[string]paper.Address {
+	out := map[string]paper.Address{}
+	for _, p := range o.w.Payers {
+		out[p.ClearingID] = paper.Address{Name: p.Name, Street: "100 Sample Way", City: "Austin", State: "TX", Zip: "78701"}
+	}
+	return out
 }
 
 // replies hands the software everything that came back, then deals with the

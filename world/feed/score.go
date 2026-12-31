@@ -163,7 +163,7 @@ func score(w *world.World, offices []*office) *MoneyScore {
 			}
 			if n > 0 {
 				s.People.Trips++
-				if f.t.Key.PersonNeeded || o.w.PayerErred(f.t) {
+				if f.t.Key.PersonNeeded || o.w.PayerErred(f.t) || o.touched[f.t.TripID]["mailed_a_paper_claim"] > 0 {
 					s.People.Fair++
 				} else {
 					s.People.Avoidable++

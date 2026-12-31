@@ -41,6 +41,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 3. **Each part gets its own kind of input** (see the table below).
 4. **Claims go out and answers come back.** The world reads the real 837P files with its own reader, not ours, and answers with 999, 277CA and 835 files and bank deposits.
 5. **A made-up office does what the software asks.** It answers questions, approves appeals, calls payers and files by hand what the software cannot send. Every time is counted. It never makes a mistake, so what is left is the software's.
+6. **Paper is read, not assumed.** When a payer takes a claim only on paper, `claims` prints the CMS-1500. The payer knows only what stands in its boxes and the notice stapled to it.
 6. **The result is held against the key.**
 
 ### What goes wrong out there
@@ -269,7 +270,7 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
 - **A wrong belief about a rule would be in the key too.** The key and the software were both written from the same public rules. Have a billing specialist check a sample of the key.
 - **The office works once a week**, to keep a year short. A real one works daily, so a few near-deadline claims are missed here that would not be there.
 
-Not played: two patients in one ambulance, air ambulances, trips outside Texas, Medicare hospital-based agencies, paper claims, one deposit for several payment files, refunds asked for by letter, and audits.
+Not played: two patients in one ambulance, air ambulances, trips outside Texas, Medicare hospital-based agencies, one deposit for several payment files, refunds asked for by letter, and audits.
 
 ## Where things are
 

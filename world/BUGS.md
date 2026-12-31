@@ -10,9 +10,7 @@ To see one trip from start to end:
 
 ## Broken right now
 
-**55. The joined program does no work since `cc0dc01`.** `dispatch` now answers only a number or `localhost` (stress finding 5). `app` calls it inside the same process under the name `inside` (`app/parts/remote.go:54`, `base = "http://inside"`), so every call for bookings gets 403 `wrong_name`. The agency's loop starts again from the top each time, so no trip moves at all and `/v1/idle` never catches up. Making it `http://localhost` cures it. Found at `ffa1a49`, still there. To see it: `cd world/feed && go run . -parts joined -joined LNC -joined-days 1 -keep`, then read `joined/program.log`.
-
-It also shows a weak spot: one part that says no to one question stops everything else for that agency.
+Nothing known. 55 (the joined program did no work from `cc0dc01` on, because `app` called `dispatch` by a name it refuses) was cured in `451a799`.
 
 ## What is fixed
 
@@ -34,6 +32,7 @@ Each was played again after the fix. "Seen" means the world no longer finds it i
 | 27 | `rulebook` | Open. It needs an answer from TMHP |
 | 30 to 47 | `app` | See [The joined program](#the-joined-program-app) |
 | 48, 49, 50 | `coverage` | Seen. 309 of 4,000 patients need a person (1,048 before), and all 4,000 come out right |
+| 61 | `claims` | Seen, since `039529d`. All 38 late rides of a 20,000-trip year join the claim of their day, and the books still match |
 
 ## Fix first: money or compliance
 
@@ -123,6 +122,7 @@ By running other seeds and by using what the parts can do since the first list. 
 | 63 | `gateway` | **A spreadsheet that says in or out in a column of its own turns withdrawals into deposits.** Some banks write every amount without a sign and put `CREDIT` or `DEBIT` beside it. The setup has no field for that column. With `amount_column` alone, `FUEL, DEBIT, 100.00` is passed on as a payer's $100.00, and nobody is told. Take the column's name in the setup, and refuse a file that has such a column when the setup does not name it | `Posting Date,Description,Debit/Credit,Amount` |
 | 64 | `gateway` | **Two common kinds of bank spreadsheet cannot be read at all.** Both are refused with "wrong number of fields": one that starts with lines about the balance before the column names, and one whose rows end in one comma more than the first line | `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #`, then rows ending `,,` |
 | 65 | `gateway` | The payment number is lost when the bank cuts the text right after it (`TRN*1*8260302001~`), or when it holds `_`, `/` or `#`, which the payment file allows. The money still arrives, under a name starting `BANK-`, and a person has to match it | |
+| 67 | `claims` | **An agency with a long name can never send a claim on paper.** Box 33 has room for 29 characters, `CEDAR BAYOU SAMPLE FIRE AND EMS` has 31, and there is no way to enter a shorter one, so a person fills in the whole form. Take a name for the form in the `-office` file, as the payer has it on record. The city line in box 32 has the same trouble with a nine-digit ZIP code: `FREDERICKSBURG TX 786241234` is one too long. Five digits would fit | 17 of 197 paper claims in a 20,000-trip year: every one of agency `CDR`, and `LNC-26-000301` |
 
 ## Smaller things
 
