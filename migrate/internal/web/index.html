@@ -99,12 +99,14 @@ const PAGE={setup(){
   const add=(a={agency_id:'',name:''})=>{const r=[el('input',{value:a.agency_id,ariaLabel:'Short id',placeholder:'BAY'}),el('input',{value:a.name,ariaLabel:'Name',placeholder:'Bayline EMS'}),el('input',{value:S.settings.npi?.[a.agency_id]||'',ariaLabel:'NPI'})];rows.push(r);list.append(el('tr',{},r.map(x=>td(x))))};
   (S.settings.agencies.length?S.settings.agencies:[undefined]).forEach(a=>add(a));
   const cut=el('input',{type:'date',value:S.settings.cutover_on||'',id:'cut'}),days=el('input',{type:'number',min:1,value:S.settings.clean_days_to_finish,id:'days',style:'width:90px'});
-  const b=el('button',{type:'button',className:'btn main',onclick:()=>run(b,'Saving',async()=>{const s={agencies:[],npi:{},cutover_on:cut.value,clean_days_to_finish:+days.value};
+  const b=el('button',{type:'button',className:'btn main',onclick:()=>run(b,'Saving',async()=>{const s={agencies:[],npi:{},cutover_on:cut.value,patient_share_confirmed_by:share.checked?(S.settings.patient_share_confirmed_by||me()):'',clean_days_to_finish:+days.value};
     for(const[i,n,p]of rows)if(i.value.trim()){s.agencies.push({agency_id:i.value.trim(),name:n.value.trim()});if(p.value.trim())s.npi[i.value.trim()]=p.value.trim()}
     await call('/api/settings',s);return 'Saved.'})},'Save');
+  const share=el('input',{type:'checkbox',id:'share',checked:!!S.settings.patient_share_confirmed_by});
   return[el('h2',{},'Whose records are these?'),el('p',{className:'lead'},'Name every ambulance service in the export. The short id goes on every trip and claim.'),
     el('table',{},el('thead',{},el('tr',{},['Short id','Name','NPI, for the list of claims already billed'].map(h=>el('th',{scope:'col'},h)))),list),el('button',{type:'button',className:'btn small',onclick:()=>add()},'Add another'),
-    el('p',{},el('label',{htmlFor:'cut'},'Trips from this day on are billed by the new software '),cut),el('p',{},el('label',{htmlFor:'days'},'Days in a row both systems must agree before the old one is switched off '),days),el('div',{className:'go'},b)]},
+    el('p',{},el('label',{htmlFor:'cut'},'Trips from this day on are billed by the new software '),cut),el('p',{},el('label',{htmlFor:'days'},'Days in a row both systems must agree before the old one is switched off '),days),
+    el('p',{},el('label',{},share,' What patients owe in the old system is the copay, coinsurance or deductible their insurance gave them, not the rest of our price'),el('span',{className:'mute'},S.settings.patient_share_confirmed_by?` Confirmed by ${S.settings.patient_share_confirmed_by}.`:' Until somebody confirms this, those balances are not handed to patient billing.')),el('div',{className:'go'},b)]},
 
 columns(){
   const b=el('button',{type:'button',className:'btn'+(S.mappings.length?'':' main'),disabled:!S.settings.agencies.length,onclick:()=>run(b,'Reading the files',async()=>{const p=await call('/api/plan',{});return `${some(p.mappings.length,'layout')} read, ${p.waiting} to approve.`})},S.mappings.length?'Read the files again':'Read the files');

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"loadedmile/migrate/internal/columns"
 	"loadedmile/migrate/internal/value"
 )
 
@@ -311,8 +312,74 @@ func (b *builder) opening(g []*Claim, ps []*Payment) []*Payment {
 	return out
 }
 
+// kinds fills in what kind of payer an insurance is, from the old system's own
+// other records: first the same patient's list, then the payer's name when every
+// record in the company that names it says the same kind.
+func (b *builder) kinds() {
+	said := map[string]map[string]bool{}
+	each := func(f func(*Insurance)) {
+		for _, p := range b.res.Patients {
+			for i := range p.Insurance {
+				f(&p.Insurance[i])
+			}
+		}
+		for _, t := range b.res.Trips {
+			for i := range t.Insurance {
+				f(&t.Insurance[i])
+			}
+		}
+		for _, c := range b.res.Claims {
+			for i := range c.Insurance {
+				f(&c.Insurance[i])
+			}
+		}
+	}
+	each(func(x *Insurance) {
+		if x.PayerKind == "" && columns.Meaning("insurance.payer_kind", x.PayerName) == "self_pay" {
+			x.PayerKind = "self_pay"
+		}
+		if x.PayerKind != "" && x.PayerName != "" {
+			k := value.Key(x.PayerName)
+			if said[k] == nil {
+				said[k] = map[string]bool{}
+			}
+			said[k][x.PayerKind] = true
+		}
+	})
+	fillFrom := func(xs []Insurance, p *Patient) {
+		if p == nil {
+			return
+		}
+		for i := range xs {
+			for _, y := range p.Insurance {
+				if value.Key(xs[i].PayerName) == value.Key(y.PayerName) && (xs[i].MemberID == "" || value.Key(xs[i].MemberID) == value.Key(y.MemberID)) {
+					fill(&xs[i].PayerKind, y.PayerKind)
+					fill(&xs[i].PayerNo, y.PayerNo)
+					fill(&xs[i].MemberID, y.MemberID)
+					fill(&xs[i].GroupNo, y.GroupNo)
+					break
+				}
+			}
+		}
+	}
+	for _, t := range b.res.Trips {
+		fillFrom(t.Insurance, b.patients[t.patient])
+	}
+	for _, c := range b.res.Claims {
+		fillFrom(c.Insurance, b.patients[c.patient])
+	}
+	each(func(x *Insurance) {
+		if ks := said[value.Key(x.PayerName)]; x.PayerKind == "" && len(ks) == 1 {
+			for k := range ks {
+				x.PayerKind = k
+			}
+		}
+	})
+}
+
 // finish gives out ids, ties the records together and looks for impossible facts.
 func (b *builder) finish() {
+	b.kinds()
 	ids := NewIDs(b.in.Known)
 	who := map[*Patient]string{}
 	for _, p := range b.res.Patients {

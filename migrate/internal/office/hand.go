@@ -99,6 +99,8 @@ func (o *Office) Hand() (*Handed, error) {
 	}
 	h.Files["prior-claims.json"] = len(ps)
 
+	places := placeKinds(d, trips)
+
 	// core: only trips nobody billed yet.
 	var out []any
 	for _, t := range d.Trips {
@@ -113,7 +115,7 @@ func (o *Office) Hand() (*Handed, error) {
 			h.LeftOut["core: no agency or no date"]++
 			continue
 		}
-		out = append(out, coreTrip(t, people[t.PatientID]))
+		out = append(out, coreTrip(t, people[t.PatientID], places))
 	}
 	if err := writeLines(filepath.Join(dir, "core-trips.jsonl"), out); err != nil {
 		return nil, err
@@ -152,7 +154,16 @@ func (o *Office) Hand() (*Handed, error) {
 			h.LeftOut["patients: more was taken back than paid"]++
 			continue
 		}
-		out = append(out, balance(c, t, p, due, o.Today, v))
+		x, share := balance(c, t, p, due, o.Today, v)
+		if share == 0 && c.PayerPaid > 0 {
+			// Saying the share is zero would write the balance off without a word.
+			if s.ShareBy == "" {
+				h.LeftOut["patients: nothing shows the payer gave this share to the patient; a person has to confirm it in the settings"]++
+				continue
+			}
+			x["amounts"].(map[string]any)["coinsurance_cents"] = due
+		}
+		out = append(out, x)
 	}
 	if err := writeLines(filepath.Join(dir, "patient-balances.jsonl"), out); err != nil {
 		return nil, err
@@ -218,11 +229,50 @@ func n1(n int) int {
 	return n
 }
 
+// The first modifier on an ambulance bill says where the trip began and ended.
+var letters = map[byte]string{'D': "diagnostic_site", 'E': "custodial_facility", 'G': "hospital_dialysis", 'H': "hospital", 'I': "transfer_point", 'J': "dialysis_center", 'N': "skilled_nursing", 'P': "physician_office", 'R': "residence", 'S': "scene", 'X': "physician_stop"}
+
+// placeKinds learns what kind of place each name is from the bills the old system
+// already sent. It takes only names that were billed the same way every time, and
+// at least three times.
+func placeKinds(d *books.Data, trips map[string]*load.Trip) map[string]string {
+	seen := map[string]map[byte]int{}
+	for _, c := range d.Claims {
+		t := trips[c.TripID]
+		if t == nil {
+			continue
+		}
+		for _, l := range c.Lines {
+			if len(l.Modifiers) == 0 || len(l.Modifiers[0]) != 2 || letters[l.Modifiers[0][0]] == "" || letters[l.Modifiers[0][1]] == "" {
+				continue
+			}
+			for i, n := range []string{t.Origin.Name, t.Dest.Name} {
+				if k := value.Key(n); k != "" {
+					if seen[k] == nil {
+						seen[k] = map[byte]int{}
+					}
+					seen[k][l.Modifiers[0][i]]++
+				}
+			}
+			break
+		}
+	}
+	out := map[string]string{}
+	for k, m := range seen {
+		for b, n := range m {
+			if len(m) == 1 && n >= 3 {
+				out[k] = letters[b]
+			}
+		}
+	}
+	return out
+}
+
 // The words core and claims use for a kind of payer. An empty one is left for a
 // person: guessing it could bill the wrong way.
 var coreKind = map[string]string{"medicare": "medicare", "medicare_advantage": "medicare_advantage", "medicaid": "texas_medicaid", "commercial": "commercial", "auto": "auto_no_fault", "workers_comp": "workers_comp", "va": "va", "supplement": "medicare_supplement"}
 
-func coreTrip(t *load.Trip, p *load.Patient) map[string]any {
+func coreTrip(t *load.Trip, p *load.Patient, places map[string]string) map[string]any {
 	addr := func(a load.Address) map[string]string {
 		return map[string]string{"street": a.Street, "city": a.City, "state": a.State, "zip": a.Zip}
 	}
@@ -247,8 +297,13 @@ func coreTrip(t *load.Trip, p *load.Patient) map[string]any {
 		}
 	}
 	x["payers"] = pay
-	place := func(p load.Place) map[string]any {
-		return map[string]any{"name": p.Name, "address": addr(p.Address)}
+	place := func(x load.Place) map[string]any {
+		// Left empty when the records do not settle it, so core stops and asks.
+		k := places[value.Key(x.Name)]
+		if p != nil && x.Address.Street != "" && value.Key(x.Address.Street) == value.Key(p.Address.Street) && x.Address.Zip[:min(5, len(x.Address.Zip))] == p.Address.Zip[:min(5, len(p.Address.Zip))] {
+			k = "residence"
+		}
+		return map[string]any{"kind": k, "name": x.Name, "address": addr(x.Address)}
 	}
 	x["origin"], x["destination"] = place(t.Origin), place(t.Dest)
 	if t.Miles > 0 {
@@ -262,7 +317,7 @@ func coreTrip(t *load.Trip, p *load.Patient) map[string]any {
 
 var patientKind = map[string]string{"medicare": "medicare", "medicare_advantage": "medicare_advantage", "medicaid": "medicaid", "commercial": "commercial", "workers_comp": "workers_comp", "va": "va", "supplement": "medicare"}
 
-func balance(c *load.Claim, t *load.Trip, p *load.Patient, due int64, today string, version int) map[string]any {
+func balance(c *load.Claim, t *load.Trip, p *load.Patient, due int64, today string, version int) (map[string]any, int64) {
 	cov := map[string]any{"type": "none", "payer_name": "", "claim_status": "none", "denial_reason": ""}
 	ins := p.Insurance
 	if len(c.Insurance) > 0 {
@@ -313,5 +368,5 @@ func balance(c *load.Claim, t *load.Trip, p *load.Patient, due int64, today stri
 		"guardian_name": "", "coverage": cov,
 		"amounts": map[string]any{"charge_cents": charge, "insurance_paid_cents": c.PayerPaid, "adjustment_cents": c.Adjusted + c.WrittenOff, "deductible_cents": 0, "coinsurance_cents": share, "copay_cents": 0, "patient_responsibility_cents": due},
 		"lines":   []map[string]any{{"code": "", "description": "Ambulance service", "description_es": "Servicio de ambulancia", "quantity": "1", "charge_cents": charge}},
-	}
+	}, share
 }

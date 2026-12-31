@@ -31,10 +31,14 @@ func no(f string, a ...any) error { return fmt.Errorf("%w: %s", ErrInput, fmt.Sp
 
 // Settings of one move.
 type Settings struct {
-	Agencies    []columns.Agency  `json:"agencies"`
-	CutoverOn   string            `json:"cutover_on"`           // trips from this day on are billed by the new software
-	CleanNeeded int               `json:"clean_days_to_finish"` // comparisons without a difference before side by side may end
-	NPI         map[string]string `json:"npi,omitempty"`        // agency_id: NPI, for the list of claims already billed
+	Agencies    []columns.Agency `json:"agencies"`
+	CutoverOn   string           `json:"cutover_on"`           // trips from this day on are billed by the new software
+	CleanNeeded int              `json:"clean_days_to_finish"` // comparisons without a difference before side by side may end
+	// ShareBy names the person who confirmed that the patient balances of the old
+	// system are the payers' own copays, coinsurance and deductibles, and not the
+	// difference between the price and what the payer allowed.
+	ShareBy string            `json:"patient_share_confirmed_by"`
+	NPI     map[string]string `json:"npi,omitempty"` // agency_id: NPI, for the list of claims already billed
 }
 
 // Accept is a named person taking responsibility for one kind of problem. It
