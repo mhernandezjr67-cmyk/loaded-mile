@@ -18,6 +18,7 @@ import (
 const usage = `stress readers   feed broken files to every reader
 stress doors     send broken requests to every part that ops is running
 stress walls     ask for one agency's data as another agency
+stress insiders  sign in as people with different jobs and ask for what is not theirs
 stress twins     send the same request many times in the same instant
 stress load      more work than usual, and what it takes from the computer
 stress years     years of old work, to see which pages get slow
@@ -46,7 +47,7 @@ func run(ctx context.Context, args []string) error {
 	only := fs.String("only", "", "parts to try, with commas. Empty means all")
 	page := fs.String("ops", "http://127.0.0.1:7070", "doors: the ops status page")
 	n := fs.Int("n", 60, "doors: changed examples for each address")
-	data := fs.String("data", "", "soak and years: the data folder of ops")
+	data := fs.String("data", "", "soak, years and insiders: the data folder of ops")
 	rows := fs.Int("rows", 200_000, "years: rows in the largest table of each part")
 	closed := fs.Bool("closed", false, "doors: the shared sign-in is on (LM_SIGNIN=on), so nobody else may get in")
 	if err := fs.Parse(args[1:]); err != nil {
@@ -65,6 +66,8 @@ func run(ctx context.Context, args []string) error {
 		return report(list, *out)
 	case "walls":
 		return walls(ctx, *root, *page, *seed, parts)
+	case "insiders":
+		return insiders(ctx, *root, *page, *data, *seed, parts)
 	case "twins":
 		return twins(ctx, *root, *page, *seed, parts)
 	case "years":

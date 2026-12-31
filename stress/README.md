@@ -16,6 +16,7 @@ Needs Go 1.26 or newer. All but the first need everything running first, on Linu
 | `go run . readers -for 1m` | Feeds damaged files and messages to every reader, one minute each |
 | `go run . doors` | Sends broken requests to every address of every running part. Add `-closed` when `ops` runs with `LM_SIGNIN=on`: then anything that answers a stranger counts as a fault |
 | `go run . walls` | Fills one agency with work, then asks for all of it as another agency and as a stranger |
+| `go run . insiders -data ../ops/.run` | With `LM_SIGNIN=on`: signs in as seven made-up people with different jobs. Those who work for one agency ask every part for what the owner saw at the others, and someone who may only look tries to change everything |
 | `go run . twins` | Sends the same request 16 times in the same instant |
 | `go run . load -for 30s` | Pours in charts, phones and dispatch boards, and measures what the computer needs |
 | `go run . years -data ../ops/.run` | Copies old work until the largest table of each part has 200,000 rows, then times every page again. It fills that data folder with copies, so use one made for this |

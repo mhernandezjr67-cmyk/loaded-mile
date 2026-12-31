@@ -582,14 +582,30 @@ func (d *door) sign(ctx context.Context, body string) (string, error) {
 func newRand(seed uint64) *rand.Rand { return rand.New(rand.NewPCG(seed, 11)) }
 
 type standing struct {
-	Overall string `json:"overall"`
-	Parts   []struct {
-		Name     string `json:"name"`
-		State    string `json:"state"`
-		Page     string `json:"page"`
-		Pid      int    `json:"pid"`
-		Restarts int    `json:"restarts"`
-	} `json:"parts"`
+	Overall string    `json:"overall"`
+	Parts   []running `json:"parts"`
+	Sites   []struct {
+		Name string `json:"name"`
+		To   string `json:"to"`
+	} `json:"sites"`
+}
+
+type running struct {
+	Name     string `json:"name"`
+	State    string `json:"state"`
+	Page     string `json:"page"`
+	Pid      int    `json:"pid"`
+	Restarts int    `json:"restarts"`
+}
+
+// site is where people open a part, behind the sign-in.
+func (s *standing) site(part string) string {
+	for _, x := range s.Sites {
+		if x.Name == part {
+			return "http://" + x.To
+		}
+	}
+	return ""
 }
 
 func look(ctx context.Context, page string) (s standing, err error) {
