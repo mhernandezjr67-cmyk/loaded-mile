@@ -282,6 +282,26 @@ func TestAgenciesAreSeparate(t *testing.T) {
 	w.refuse(err, "not_found")
 }
 
+func TestFindingAPatient(t *testing.T) {
+	w := setup(t, "2026-03-02 09:00")
+	w.sql(`INSERT INTO patients (patient_id,agency_id,name,birth_date) SELECT 'M'||n, 'AGY-T', 'Muestra, Rosa '||lpad(n::text,3,'0'), '1950-01-01'::date+n FROM generate_series(1,200) n`)
+	w.sql(`INSERT INTO patients (patient_id,agency_id,name) VALUES ('Z','AGY-T','Rosales, 100% Real'),('O','AGY-OTHER','Muestra, Olga')`)
+	for q, want := range map[string]int{"": 30, "muestra": 30, "ROSA 042": 1, "muestra 1950-02-12": 1, "olga": 0, "%": 1, "_": 0, "' OR true": 0, "rosales": 1} {
+		list, err := w.Patients(w.ctx, ag, q)
+		if err != nil || len(list) != want {
+			t.Errorf("%q: %d, want %d (%v)", q, len(list), want, err)
+		}
+	}
+	if list, _ := w.Patients(w.ctx, ag, "rosa"); list[0].ID != "Z" { // names that begin so come first
+		t.Error(list[0])
+	}
+	all, err := w.Setup(w.ctx, ag, true)
+	few, err2 := w.Setup(w.ctx, ag, false)
+	if err != nil || err2 != nil || len(all.Patients) != 203 || few.Patients == nil || len(few.Patients) != 0 || len(few.Places) != len(all.Places) {
+		t.Error(len(all.Patients), len(few.Patients), err, err2)
+	}
+}
+
 func TestPaperwork(t *testing.T) {
 	w := setup(t, "2027-03-01 06:00")
 	w.shift("V1", 12, "E1", "E2")

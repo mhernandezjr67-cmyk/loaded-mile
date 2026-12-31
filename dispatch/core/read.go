@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -127,7 +128,27 @@ type Setup struct {
 	Patterns []Pattern `json:"shift_patterns"`
 }
 
-func (s *Service) Setup(ctx context.Context, agencyID string) (*Setup, error) {
+const patientChoice = `SELECT patient_id AS id, name, COALESCE(birth_date::text,'') AS kind, payer_id, member_id, NULL::text AS status, NULL::text AS note FROM patients WHERE agency_id=$1 `
+
+// Patients finds up to 30 patients. Every word of q must be in the name or in the birth date.
+func (s *Service) Patients(ctx context.Context, agencyID, q string) (list []Choice, err error) {
+	words := strings.Fields(strings.ToLower(q))
+	if len(words) > 6 {
+		words = words[:6]
+	}
+	if words == nil {
+		words = []string{}
+	}
+	err = s.run(ctx, agencyID, false, func(o *op) (err error) {
+		list, err = collect[Choice](o, patientChoice+`AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) w WHERE position(w IN lower(name)) = 0 AND position(w IN COALESCE(birth_date::text,'')) = 0)
+			ORDER BY starts_with(lower(name), COALESCE($2[1],'')) DESC, name, patient_id LIMIT 30`, o.AgencyID, words)
+		return err
+	})
+	return list, err
+}
+
+// Setup gives the lists. Without all, the patients stay out: after some years they are far more than the rest together.
+func (s *Service) Setup(ctx context.Context, agencyID string, all bool) (*Setup, error) {
 	out := &Setup{}
 	err := s.run(ctx, agencyID, false, func(o *op) (err error) {
 		out.Agency = o.Agency
@@ -139,9 +160,13 @@ func (s *Service) Setup(ctx context.Context, agencyID string) (*Setup, error) {
 			{&out.Staff, `SELECT staff_id AS id, name, CASE role WHEN 'dispatcher' THEN 'dispatcher' ELSE cert END AS kind, ` + none + ` FROM staff WHERE agency_id=$1 AND active ORDER BY name`},
 			{&out.Vehicles, `SELECT vehicle_id AS id, name, level AS kind, NULL::text AS payer_id, NULL::text AS member_id, status, status_note AS note FROM vehicles WHERE agency_id=$1 ORDER BY name`},
 			{&out.Payers, `SELECT payer_id AS id, name, kind, ` + none + ` FROM payers WHERE agency_id=$1 ORDER BY name`},
-			{&out.Patients, `SELECT patient_id AS id, name, COALESCE(birth_date::text,'') AS kind, payer_id, member_id, NULL::text AS status, NULL::text AS note FROM patients WHERE agency_id=$1 ORDER BY name`},
+			{&out.Patients, patientChoice + `AND $2 ORDER BY name`},
 		} {
-			if *q.to, err = collect[Choice](o, q.sql, o.AgencyID); err != nil {
+			args := []any{o.AgencyID}
+			if q.to == &out.Patients {
+				args = append(args, all)
+			}
+			if *q.to, err = collect[Choice](o, q.sql, args...); err != nil {
 				return err
 			}
 		}

@@ -53,6 +53,11 @@ function toISO(date, time) { // agency wall time to an exact moment
 const miles = t => (t / 10).toFixed(1) + ' miles';
 const money = c => '$' + (Math.floor(c / 100)).toLocaleString('en-US') + '.' + String(c % 100).padStart(2, '0');
 
+/* patients: an agency has thousands after some years, so the list holds only those that fit what is typed */
+const known = new Map();
+const findPatients = async q => { const list = (await api('/patients?q=' + encodeURIComponent(q))).patients; list.forEach(p => known.set(p.id, p)); return list; };
+const called = p => p.kind ? `${p.name} (born ${p.kind})` : p.name;
+
 /* forms: one dialog builds every form from a list of fields */
 function form(title, fields, button, submit, note) {
   const d = $('dialog'), err = h('p', { class: 'err', role: 'alert' });
@@ -71,6 +76,23 @@ function form(title, fields, button, submit, note) {
     if (f.type === 'checkbox' && f.value) e.checked = true;
     if (f.type === 'area' && f.value) e.value = f.value;
     inputs[f.name] = e;
+    if (f.find) {
+      let asked = 0, wait;
+      const fill = async q => {
+        const n = ++asked, list = await findPatients(q).catch(er => { err.textContent = er.message; });
+        if (!list || n !== asked) return; // a later letter has asked again
+        const was = e.value, kept = was && !f.options.some(o => o[0] === was) && !list.some(p => p.id === was) && known.get(was);
+        const had = [...e.options].find(o => o.value === was)?.textContent;
+        e.replaceChildren(...(f.blank !== undefined ? [['', f.blank]] : []).concat(f.options, was && !f.options.some(o => o[0] === was) && !list.some(p => p.id === was) ? [[was, kept ? called(kept) : had]] : [], list.map(p => [p.id, called(p)])).map(o => h('option', { value: o[0] }, o[1])));
+        e.value = was;
+        said.textContent = list.length === 30 ? 'The first 30 are in the list. Type more of the name.' : q ? `${list.length} found.` : '';
+        if (q && list.length === 1 && !was) { e.value = list[0].id; f.change?.(); }
+      };
+      const said = h('span', { class: 'hint', role: 'status' });
+      const look = h('input', { type: 'search', autocomplete: 'off', placeholder: 'Name or birth date', oninput: () => { clearTimeout(wait); wait = setTimeout(() => fill(look.value.trim()), 200); }, onkeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(wait); fill(look.value.trim()); } } });
+      fill('');
+      return h('div', { class: 'wide' }, h('label', {}, 'Find a patient', look), said, h('label', {}, f.label, e));
+    }
     f.box = h('label', { class: (f.wide ? 'wide ' : '') + (f.type === 'checkbox' ? 'check' : '') }, f.type === 'checkbox' ? [e, f.label] : [f.label, e], f.hint && h('span', { class: 'hint' }, f.hint));
     return f.box;
   };
@@ -106,7 +128,7 @@ function takeCall() {
     F.inputs.back_time.required = v.back && !emergency;
   };
   const patient = () => {
-    const p = u.patients.find(x => x.id === F.inputs.patient.value);
+    const p = known.get(F.inputs.patient.value);
     if (p) { F.inputs.payer.value = p.payer_id || ''; F.inputs.member.value = p.member_id || ''; }
     sync();
   };
@@ -125,7 +147,7 @@ function takeCall() {
   const F = form('Take a call', [
     { name: 'priority', label: 'How soon?', options: [['scheduled', 'Booked ahead'], ['urgent', 'Today, as soon as we can'], ['emergency', 'Emergency, now']], change: () => sync() },
     { name: 'level', label: 'Level of care', options: Object.entries(LEVEL), value: 'BLS', change: () => sync() },
-    { name: 'patient', label: 'Patient', blank: 'Not known yet', options: [['new', 'New patient…'], ...u.patients.map(p => [p.id, p.kind ? `${p.name} (born ${p.kind})` : p.name])], change: () => patient(), wide: true },
+    { name: 'patient', label: 'Patient', blank: 'Not known yet', find: true, options: [['new', 'New patient…']], change: () => patient() },
     { name: 'new_name', label: 'New patient’s name' }, { name: 'birth_date', label: 'Birth date', type: 'date' }, { name: 'weight', label: 'Weight in pounds', type: 'number', min: 1 },
     { name: 'from', label: 'Pick up from', required: true, blank: 'Choose', options: [...places, ['new', 'Address not listed…']], change: () => sync() },
     { name: 'to', label: 'Take to', required: true, blank: 'Choose', options: places },
@@ -143,7 +165,7 @@ function takeCall() {
       if (e.code !== 'possible_duplicate' || !confirm(e.message.split('. ')[0] + '.\n\nBook this one as well?')) throw e;
       out = await api('/trips', { ...build(v), allow_duplicate: true });
     }
-    S.trip = out.trips[0].trip_id; S.setup = await api('/setup');
+    S.trip = out.trips[0].trip_id; S.setup = await api('/setup?patients=no');
     const n = out.trips[0].billing_gaps.length;
     toast(n ? `Booked. Billing still needs ${n} ${n === 1 ? 'thing' : 'things'}, listed on the trip.` : 'Booked, with everything billing needs.');
   });
@@ -236,7 +258,7 @@ function crewsView(b) {
   ], 'Take out of service', async f => {
     if (!!f.date !== !!f.time) throw new Error('Give both a date and a time, or neither.');
     const r = await api(`/vehicles/${v.id}/status`, { status: 'out_of_service', note: f.note, back_at: f.date ? toISO(f.date, f.time) : null, odometer_tenths: f.odo ? Math.round(f.odo * 10) : null });
-    S.setup = await api('/setup'); toast(`${v.name} is out. ${r.assigned + r.moved} trips moved, ${r.unplaced} still need a unit.`);
+    S.setup = await api('/setup?patients=no'); toast(`${v.name} is out. ${r.assigned + r.moved} trips moved, ${r.unplaced} still need a unit.`);
   }, 'Its trips are planned again right away.');
   return h('div', {},
     h('div', { class: 'bar' }, h('h2', {}, 'Crews, ' + nice(b.date)), h('button', { onclick: () => weekly(staff) }, 'Add a weekly shift')),
@@ -251,7 +273,7 @@ function crewsView(b) {
     h('div', { class: 'bar' }, h('h2', {}, 'Vehicles')),
     h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, ['Vehicle', 'Level', 'Status', ''].map(x => h('th', {}, x)))), h('tbody', {}, S.setup.vehicles.map(v => h('tr', {}, h('td', {}, v.name), h('td', {}, v.kind),
       h('td', {}, h('span', { class: 'tag ' + (v.status === 'in_service' ? 'green' : 'red') }, v.status === 'in_service' ? 'In service' : 'Out of service'), v.note && h('div', { class: 'small' }, v.note)),
-      h('td', {}, v.status === 'in_service' ? h('button', { onclick: () => outForm(v) }, 'Take out of service') : h('button', { onclick: () => act(`${v.name} is back in service.`, async () => { await api(`/vehicles/${v.id}/status`, { status: 'in_service' }); S.setup = await api('/setup'); }) }, 'Put back in service'))))))));
+      h('td', {}, v.status === 'in_service' ? h('button', { onclick: () => outForm(v) }, 'Take out of service') : h('button', { onclick: () => act(`${v.name} is back in service.`, async () => { await api(`/vehicles/${v.id}/status`, { status: 'in_service' }); S.setup = await api('/setup?patients=no'); }) }, 'Put back in service'))))))));
 }
 const weekly = staff => form('Add a weekly shift', [
   { name: 'v', label: 'Vehicle', required: true, blank: 'Choose', options: S.setup.vehicles.map(v => [v.id, `${v.name} (${v.kind})`]), wide: true },
@@ -267,7 +289,7 @@ const weekly = staff => form('Add a weekly shift', [
 function repeatsView() {
   const u = S.setup, places = u.places.filter(p => p.kind !== 'base').map(p => [p.id, p.name]);
   const add = () => form('Add a repeat ride', [
-    { name: 'p', label: 'Patient', required: true, blank: 'Choose', options: u.patients.map(p => [p.id, p.name]), wide: true },
+    { name: 'p', label: 'Patient', required: true, blank: 'Choose', find: true, options: [] },
     { name: 'from', label: 'Pick up from', required: true, blank: 'Choose', options: places }, { name: 'to', label: 'Take to', required: true, blank: 'Choose', options: places },
     { name: 'days', label: 'Days', days: true }, { name: 'level', label: 'Level of care', options: Object.entries(LEVEL), value: 'BLS' }, { name: 'start', label: 'First day', type: 'date', required: true, value: S.date },
     { name: 'pick', label: 'Pickup time', type: 'time', required: true }, { name: 'appt', label: 'Appointment time', type: 'time', required: true }, { name: 'back', label: 'Expected ride back', type: 'time', hint: 'Leave empty for one way.' },
@@ -315,7 +337,7 @@ async function drawer() {
   const auth = () => form('Record an authorization', [{ name: 'n', label: 'Authorization number', required: true }, { name: 'c', label: 'Trips allowed', type: 'number', min: 1, required: true, hint: 'Count each way as one.' }, { name: 's', label: 'Starts', type: 'date', required: true }, { name: 'e', label: 'Ends', type: 'date', required: true }], 'Record authorization',
     async f => { await api('/authorizations', { patient_id: t.patient_id, payer_id: t.payer_id, auth_number: f.n, start_date: f.s, end_date: f.e, trips_allowed: +f.c }); toast('Authorization recorded.'); });
   const paper = () => form('Fill in what billing needs', [
-    { name: 'patient_id', label: 'Patient', blank: 'Not known yet', options: S.setup.patients.map(x => [x.id, x.name]), value: t.patient_id || '', wide: true },
+    { name: 'patient_id', label: 'Patient', blank: 'Not known yet', find: true, options: t.patient_id ? [[t.patient_id, t.patient_name]] : [], value: t.patient_id || '' },
     { name: 'payer_id', label: 'Insurance', blank: 'Not known yet', options: S.setup.payers.map(x => [x.id, x.name]), value: t.payer_id || '' }, { name: 'member_id', label: 'Member number', value: t.member_id },
     { name: 'reason', label: 'Reason for transport', type: 'area', value: t.reason, wide: true }, { name: 'why_ambulance', label: 'Why an ambulance?', type: 'area', value: t.why_ambulance, wide: true }], 'Save',
   async f => { await api(p, Object.fromEntries(Object.entries(f).filter(([, v]) => v !== '')), 'PATCH'); toast('Saved.'); });
@@ -387,7 +409,7 @@ async function refresh(force) {
 }
 async function pickAgency(id) {
   S.agency = id; S.trip = ''; S.date = ''; $('drawer').hidden = true;
-  S.setup = await api('/setup');
+  S.setup = await api('/setup?patients=no');
   const d = S.setup.staff.filter(s => s.kind === 'dispatcher');
   if (!d.some(x => x.id === S.user)) S.user = d[0]?.id || '';
   $('user').replaceChildren(...d.map(x => h('option', { value: x.id }, x.name))); $('user').value = S.user;

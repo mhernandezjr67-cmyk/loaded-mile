@@ -149,7 +149,8 @@ Gap codes: `patient_missing`, `payer_missing`, `member_id_missing`, `pcs_missing
 |---|---|---|
 | `GET /api/agencies` (whole address) | | `{"agencies": [Agency]}` |
 | `GET /board?date=YYYY-MM-DD` | `date` is optional, today if left out | `{"agency": Agency, "now", "date", "trips": [Trip], "units": [Unit], "alerts": [Alert]}` |
-| `GET /setup` | | `{"agency", "staff", "places", "vehicles", "payers", "patients", "shift_patterns"}` |
+| `GET /setup` | | `{"agency", "staff", "places", "vehicles", "payers", "patients", "shift_patterns"}`. With `?patients=no` the patients stay out |
+| `GET /patients?q=rosa 1950` | | `{"patients": [{"id", "name", "kind", "payer_id", "member_id"}]}`, up to 30. Every word is in the name or the birth date (`kind`) |
 | `POST /autopilot` | `{"on": false}` | `{"ok": true}`. When off, trips wait for a person; shifts, repeat trips and warnings carry on. |
 
 ```json

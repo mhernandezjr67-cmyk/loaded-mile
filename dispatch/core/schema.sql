@@ -253,6 +253,7 @@ CREATE TABLE IF NOT EXISTS trips (
 CREATE UNIQUE INDEX IF NOT EXISTS one_leg_per_day ON trips (repeat_id, service_date, leg) WHERE repeat_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS trips_open ON trips (agency_id, pickup_at) WHERE status NOT IN ('completed','cancelled');
 CREATE INDEX IF NOT EXISTS trips_by_date ON trips (agency_id, service_date);
+CREATE INDEX IF NOT EXISTS trips_by_shift ON trips (shift_id, completed_at) WHERE shift_id IS NOT NULL; -- the board asks each shift for its last drop-off
 CREATE INDEX IF NOT EXISTS trips_by_auth ON trips (auth_id) WHERE auth_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS alerts (

@@ -58,7 +58,13 @@ func Handler(s *core.Service) http.Handler {
 		}
 		return out, err
 	})
-	on("GET "+a+"/setup", func(r *http.Request, id, _ string) (any, error) { return s.Setup(r.Context(), id) })
+	on("GET "+a+"/setup", func(r *http.Request, id, _ string) (any, error) {
+		return s.Setup(r.Context(), id, r.URL.Query().Get("patients") != "no")
+	})
+	on("GET "+a+"/patients", func(r *http.Request, id, _ string) (any, error) {
+		list, err := s.Patients(r.Context(), id, r.URL.Query().Get("q"))
+		return map[string]any{"patients": list}, err
+	})
 	on("GET "+a+"/board", func(r *http.Request, id, _ string) (any, error) {
 		return s.Board(r.Context(), id, r.URL.Query().Get("date"))
 	})
