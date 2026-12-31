@@ -70,8 +70,20 @@ func (w *World) Given(t *Trip, settled func(kind string) bool, before []Answered
 	if t.DiedBeforeLoading || t.DiedAfterLoading {
 		patient["death_date"] = t.Date
 	}
-	g := M{"agency_id": a.AgencyID, "trip_id": t.TripID, "date_of_service": t.Date, "vehicle": "ground", "outcome": outcome, "patient": patient, "patients_on_board": 1,
+	g := M{"agency_id": a.AgencyID, "trip_id": t.TripID, "date_of_service": t.Date, "vehicle": "ground", "outcome": outcome, "patient": patient, "patients_on_board": t.onBoard(),
 		"origin": placeOf(t.Origin, p), "destination": placeOf(t.Dest, p), "diagnoses": []string{t.Problem.dx}}
+	if o := t.With; o != nil {
+		x := M{"name": o.Patient.First + " " + o.Patient.Last}
+		for _, c := range o.Patient.Covers {
+			if c.Payer.Kind == "texas_medicaid" {
+				x["medicaid_number"] = c.Member
+			}
+		}
+		if x["medicaid_number"] == nil {
+			x["not_a_medicaid_client"] = true
+		}
+		g["other_patients"] = []M{x}
+	}
 	scene, leave, arrive := t.times()
 	_ = scene
 	g["pickup_time"], g["dropoff_time"] = clock(leave), clock(arrive)

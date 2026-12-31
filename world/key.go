@@ -1,6 +1,9 @@
 package world
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Line is one line of a claim: what is billed.
 type Line struct {
@@ -64,6 +67,9 @@ type Key struct {
 // billed is the correct claim for a trip.
 func (t *Trip) billed(texas bool) []Line {
 	mods := []string{t.route()}
+	if t.With != nil {
+		mods = append(mods, "GM")
+	}
 	if texas && t.emergency() {
 		mods = append(mods, "ET")
 	}
@@ -72,6 +78,14 @@ func (t *Trip) billed(texas bool) []Line {
 		out = append(out, Line{Code: "A0425", Mods: mods, Tenths: miles, Charge: perMile(t.Agency.Prices["A0425"], miles)})
 	}
 	return out
+}
+
+// onBoard counts the patients in the ambulance.
+func (t *Trip) onBoard() int {
+	if t.With != nil {
+		return 2
+	}
+	return 1
 }
 
 func (t *Trip) billedMiles() int64 {
@@ -111,6 +125,9 @@ func (w *World) allowed(p *Payer, a *Agency, area, day string, lines []Line, dia
 		switch {
 		case p.Kind == "texas_medicaid":
 			n = perMile(texasFee(l.Code, day), l.Tenths)
+			if slices.Contains(l.Mods, "GM") { // two on board: 80% each, and the miles are shared (handbook 2.2.6.1)
+				n = pct(n, map[bool]int64{true: 5000, false: 8000}[l.Code == "A0425"])
+			}
 		case p.Method == "percent_of_charge":
 			n = pct(l.Charge, p.PercentBps)
 		case p.Method == "fee_schedule" && p.RateBps == 10000:
@@ -118,6 +135,9 @@ func (w *World) allowed(p *Payer, a *Agency, area, day string, lines []Line, dia
 			if n = b; l.Code == "A0425" {
 				_, m = medicareAllowed(base, area, l.Tenths, dialysis)
 				n = m
+			}
+			if slices.Contains(l.Mods, "GM") { // two on board: 75% each, and half the miles (42 CFR 414.610(c)(6))
+				n = pct(n, map[bool]int64{true: 5000, false: 7500}[l.Code == "A0425"])
 			}
 		case p.Method == "fee_schedule":
 			if l.Code == "A0425" {
@@ -317,7 +337,7 @@ func (t *Trip) RuleFacts() M {
 	lines := t.billed(false)
 	facts := M{"vehicle": "ground", "emergency_response": t.emergency(), "emergency_condition": t.emergency(), "als_assessment": t.AssessedOnly || t.Code == "A0427", "als_intervention": t.Code == "A0427" && !t.AssessedOnly || t.Code == "A0426" || t.Code == "A0433",
 		"iv_medication_doses": 0, "als2_procedures": []string{}, "specialty_care": t.Specialty, "origin": t.Origin.Letter(), "destination": t.Dest.Letter(), "nearest_appropriate": t.NearerMiles == 0,
-		"loaded_miles": string(miles(t.Miles)), "patients_on_board": 1, "all_patients_texas_medicaid": true, "home_is_patients": true, "esrd": t.Patient.ESRD, "hospital_inpatient": false, "snf_part_a_stay": t.FacilityOwes, "institution_based": false, "cms_data_penalty": false,
+		"loaded_miles": string(miles(t.Miles)), "patients_on_board": t.onBoard(), "all_patients_texas_medicaid": t.With == nil || t.With.Patient.Medicaid, "home_is_patients": true, "esrd": t.Patient.ESRD, "hospital_inpatient": false, "snf_part_a_stay": t.FacilityOwes, "institution_based": false, "cms_data_penalty": false,
 		"pickup_zip": t.Origin.Town.zip, "out_of_state_trip": false, "out_of_state_provider": false}
 	if t.NearerMiles > 0 {
 		facts["miles_to_nearest"] = string(miles(t.NearerMiles))

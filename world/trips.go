@@ -121,6 +121,7 @@ type Trip struct {
 	Deductible        int64 // still open for the first payer on this trip
 	Flaws             []*Flaw
 	CopyOf            *Trip // the same call entered twice
+	With              *Trip // the other patient in the same ambulance
 	pays              bool  // the patient pays a bill that is right
 	estate            bool  // the patient dies later in the year, so a person decides about old bills
 	seq               int
@@ -299,6 +300,7 @@ func (w *World) tripsFor(a *Agency, n int, spec agencySpec) []*Trip {
 	for _, t := range out {
 		last[t.Patient] = t
 	}
+	w.together(out)
 	for i, t := range out {
 		if last[t.Patient] != t && (t.DiedBeforeLoading || t.DiedAfterLoading) { // they call again later, so they lived
 			t.DiedBeforeLoading, t.DiedAfterLoading, t.Code = false, false, "A0433"
@@ -308,6 +310,29 @@ func (w *World) tripsFor(a *Agency, n int, spec agencySpec) []*Trip {
 		w.finish(t, i, out)
 	}
 	return out
+}
+
+// together puts two people from one crash in the same ambulance. The next caller
+// in the list becomes the second one, so no other trip changes.
+func (w *World) together(out []*Trip) {
+	for i := 0; i+1 < len(out); i++ {
+		t, u := out[i], out[i+1]
+		d := Roll(w.Seed, "two in one ambulance", t.TripID)
+		if t.Kind != Emergency || !t.Problem.crash || t.With != nil || u.Kind != Emergency || t.Patient == u.Patient ||
+			t.DiedBeforeLoading || t.DiedAfterLoading || u.DiedBeforeLoading || u.DiedAfterLoading || !d.Chance(1500) {
+			continue
+		}
+		busy := false // someone who already rides that day, or the day the call moves from
+		for j := max(0, i-60); j < min(len(out), i+60); j++ {
+			busy = busy || out[j] != u && out[j].Patient == u.Patient && (out[j].Date == t.Date || out[j].Date == u.Date)
+		}
+		if busy {
+			continue
+		}
+		u.Date, u.Minute, u.Origin, u.Dest, u.Miles, u.NearerMiles, u.Problem = t.Date, t.Minute, t.Origin, t.Dest, t.Miles, t.NearerMiles, t.Problem
+		u.Code, u.Procs, u.Meds, u.AssessedOnly, u.Specialty, u.FacilityOwes = "A0429", t.Problem.bls, nil, false, false, false
+		t.With, u.With = u, t
+	}
 }
 
 func (w *World) emergencyCall(a *Agency, t *Trip, d *Dice) {
@@ -398,6 +423,9 @@ func (w *World) finish(t *Trip, i int, all []*Trip) {
 	pair := d.N(len(a.Crew) / 2)
 	t.Crew, t.Unit = [2]*Crew{a.Crew[pair*2], a.Crew[pair*2+1]}, pick(d, a.Units)
 	t.Odometer = int64(d.Between(100000, 1899999))
+	if o := t.With; o != nil && o.Crew[0] != nil { // the other patient's trip is already made
+		t.Crew, t.Unit, t.Odometer = o.Crew, o.Unit, o.Odometer
+	}
 	if _, leave, _ := t.times(); leave >= 1440 { // the date of service is the day the patient was picked up
 		t.Minute -= leave - 1439
 	}

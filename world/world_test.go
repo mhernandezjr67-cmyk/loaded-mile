@@ -85,7 +85,7 @@ func TestNobodyIsInTwoPlaces(t *testing.T) {
 		}
 		last := map[string][]ride{}
 		for _, x := range w.Of(a.AgencyID) {
-			if x.CopyOf != nil {
+			if x.CopyOf != nil || x.With != nil && x.With.TripID < x.TripID {
 				continue
 			}
 			_, leave, arrive := x.times()
