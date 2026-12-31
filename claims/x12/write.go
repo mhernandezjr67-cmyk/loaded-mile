@@ -183,6 +183,37 @@ func (w *writer) places(amb engine.Ambulance) {
 	}
 }
 
+// insurersForTexas writes who paid first the way Texas Medicaid's guide lays it
+// out: fixed positions inside attachment numbers. Medicare's own claims come to it
+// another way.
+func (w *writer) insurersForTexas(c *engine.Claim) {
+	n := 0
+	for _, o := range c.OtherPayers {
+		if o.Adjudication == nil || o.Kind == engine.Medicare || o.Kind == engine.MedicareAdvantage {
+			continue
+		}
+		n++
+		put := func(mark, rest string) { w.seg("PWK", "EB", "EL", "", "", "AC", fmt.Sprintf("%s%d%s", mark, n, rest)) }
+		cut := func(what, s string, max int) string { // a name for a person to read may be cut
+			if s = w.text(what, s, 0); len(s) > max {
+				s = strings.TrimSpace(s[:max])
+			}
+			return s
+		}
+		phone := strings.Map(func(r rune) rune {
+			if r < '0' || r > '9' {
+				return -1
+			}
+			return r
+		}, o.Phone)
+		if a := o.Address; a != nil && len(phone) == 10 && len(a.State) == 2 {
+			put("A5Q", phone+cut("payer's street", a.Street, 18))
+			put("A5R", fmt.Sprintf("%-20s%s%s", cut("payer's city", a.City, 20), strings.ToUpper(a.State), zip(a.Zip)))
+		}
+		put("B8Z", o.Adjudication.Date.Compact())
+	}
+}
+
 func joinInts(l []int) string {
 	s := []string{}
 	for _, n := range l {
@@ -274,6 +305,9 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 	if c.Accident != nil {
 		w.seg("DTP", "439", "D8", c.Accident.Date.Compact())
 	}
+	if c.Payer.Kind == engine.TexasMedicaid {
+		w.insurersForTexas(c)
+	}
 	if c.Authorization != "" {
 		w.seg("REF", "G1", w.text("authorization number", c.Authorization, 50))
 	}
@@ -320,6 +354,9 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		w.person("IL", o.Subscriber, "MI", w.text("other member ID", o.MemberID, 80))
 		w.address("other policy holder", o.Subscriber.Address)
 		w.seg("NM1", "PR", "2", w.text("other payer name", o.Name, 60), "", "", "", "", "PI", w.text("other payer ID", o.OfficeAllyID, 80))
+		if o.Adjudication != nil && c.Payer.Kind == engine.TexasMedicaid {
+			w.seg("DTP", "573", "D8", o.Adjudication.Date.Compact())
+		}
 	}
 
 	// Lines

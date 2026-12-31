@@ -220,6 +220,16 @@ func (c *Claim) add(o *Claim) string {
 			c.OtherPayers[i].Adjudication = &sum
 		}
 	}
+	// Texas Medicaid reads the claim's note and not the notes on its lines.
+	switch both := c.Note + ". " + o.Note; {
+	case o.Note == "" || o.Note == c.Note:
+	case c.Note == "":
+		c.Note = o.Note
+	case len(both) <= tmhpNote:
+		c.Note = both
+	default:
+		return fmt.Sprintf("Their notes do not fit in the %d characters that Texas Medicaid reads.", tmhpNote)
+	}
 	at := []int{}
 	for _, d := range o.Diagnoses {
 		i := indexOf(c.Diagnoses, d)
@@ -242,7 +252,7 @@ func (c *Claim) add(o *Claim) string {
 	if o.FilingDeadline.Before(c.FilingDeadline) {
 		c.FilingDeadline = o.FilingDeadline
 	}
-	c.Trips = append(c.Trips, ClaimTrip{o.TripID, o.Ambulance, o.Authorization, o.Note, at})
+	c.Trips = append(c.Trips, ClaimTrip{TripID: o.TripID, Ambulance: o.Ambulance, Authorization: o.Authorization, Diagnoses: at})
 	return ""
 }
 

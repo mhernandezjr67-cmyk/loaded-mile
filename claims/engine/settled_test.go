@@ -117,11 +117,11 @@ func TestTexasTransferSaysWhatWasLacking(t *testing.T) {
 	trip.Authorizations = []Authorization{{Kind: "texas_medicaid", Number: "TESTPAN1", Decision: "approved", ValidFrom: "2026-11-15", ValidTo: "2027-01-13", RequestedBy: "facility"}}
 	trip.ServiceLacked = " cardiac  catheterization "
 	r := check(t, trip)
-	if c := ready(t, r); c.Note != "FIRST HOSPITAL LACKED cardiac catheterization" || !noted(r, "Confirm with TMHP") {
+	if c := ready(t, r); c.Note != "1ST HOSP LACKED cardiac catheterization" || !noted(r, "Confirm with TMHP") {
 		t.Errorf("%q %+v", c.Note, r.Notes)
 	}
 	trip.ServiceLacked = strings.Repeat("a long story ", 9)
-	if r := check(t, trip); !strings.Contains(holds(r), "must fit in 58 characters") {
+	if r := check(t, trip); !strings.Contains(holds(r), "must fit in 25 characters") {
 		t.Error(holds(r))
 	}
 	trip.Payers = discharge().Payers // nobody else gets the note
@@ -321,10 +321,11 @@ func TestTexasSharedRide(t *testing.T) {
 	other := OtherPatient{Name: "Ola  Brandt", MedicaidNumber: "012-345-670"}
 	for want, others := range map[string][]OtherPatient{
 		"3 were on board and names 0 others": nil, "3 were on board and names 1 others": {other},
-		"needs a name and a nine-digit":   {other, {Name: "Lee Moss"}},
-		"needs a name and a nine-digi":    {other, {MedicaidNumber: "012345671"}},
-		"needs a name and a nine-dig":     {other, {Name: "Lee Moss", MedicaidNumber: "012345671", NotMedicaid: true}},
-		"do not fit in the 80 characters": {other, {Name: "Bartholomew Montgomery-Featherstonehaugh", MedicaidNumber: "012345671"}},
+		"needs a name and a nine-digit": {other, {Name: "Lee Moss"}},
+		"needs a name and a nine-digi":  {other, {MedicaidNumber: "012345671"}},
+		"needs a name and a nine-dig":   {other, {Name: "Lee Moss", MedicaidNumber: "012345671", NotMedicaid: true}},
+		"has room for 65. A person":     {other, {Name: "Bartholomew Montgomery-Featherstonehaugh", MedicaidNumber: "012345671"}},
+		"so print this claim":           {other, {Name: "Bartholomew Montgomery", MedicaidNumber: "012345671"}},
 	} {
 		trip.OtherPatients = others
 		if r := check(t, trip); !strings.Contains(holds(r), want) {
@@ -333,7 +334,7 @@ func TestTexasSharedRide(t *testing.T) {
 	}
 	trip.OtherPatients = []OtherPatient{other, {NotMedicaid: true}}
 	r := check(t, trip)
-	if c := ready(t, r); c.Note != "SHARED WITH Ola Brandt 012345670, NOT A MEDICAID CLIENT" || !has(c.Lines[0].Modifiers, "GM") {
+	if c := ready(t, r); c.Note != "ALSO Ola Brandt 012345670, NOT MEDICAID" || !has(c.Lines[0].Modifiers, "GM") {
 		t.Errorf("%q %+v", c.Note, c.Lines)
 	}
 }
@@ -376,4 +377,61 @@ func TestAbsurdAmounts(t *testing.T) {
 		second.Payers[0].Adjudication.Lines = append(second.Payers[0].Adjudication.Lines, AdjudicatedLine{l.HCPCS, l.ChargeCents, []Adjustment{{"CO", "45", big}, {"CO", "45", big}, {"CO", "45", big}, {"CO", "45", big}}})
 	}
 	stops(t, check(t, second), "claim_data", "too large to be right")
+}
+
+// The paper form has room for what Texas Medicaid's system cuts off.
+func TestLongerNoteOnPaper(t *testing.T) {
+	trip := medicaid(emergency())
+	trip.Mileage.Charted, trip.PatientsOnBoard = q("9.3"), 3
+	trip.OtherPatients = []OtherPatient{{Name: "Ola Brandt", MedicaidNumber: "012345670"}, {Name: "Bartholomew Montgomery", MedicaidNumber: "012345671"}}
+	if c := ready(t, check(t, trip, func(b *Batch) { b.OnPaper = true })); len(c.Note) > paperNote || len(c.Note) <= tmhpNote {
+		t.Errorf("%d characters", len(c.Note))
+	}
+}
+
+// Bug 52: a nearer hospital could have helped, and the first plan was billed all
+// the miles. Texas Medicaid's claim has to repeat them.
+func TestSecondClaimKeepsTheMiles(t *testing.T) {
+	trip := medicaid(emergency())
+	trip.Mileage.Charted = q("9.3")
+	trip.NearestAppropriate, trip.TransportReason = F(), "specialized_care"
+	trip.NearestFacility = &NearerPlace{Name: "Bay General", LoadedMiles: 5000, Basis: "road map", AnsweredBy: "Pat", AnsweredOn: "2026-12-10"}
+	if c := ready(t, check(t, trip)); c.Lines[1].Units != 5000 { // alone, Texas Medicaid pays to the nearer one
+		t.Error(c.Lines[1].Units)
+	}
+	plan := advantage(emergency())
+	plan.NearestAppropriate, plan.TransportReason = trip.NearestAppropriate, trip.TransportReason
+	first := ready(t, check(t, plan))
+	paid := plan.Payers[0]
+	paid.Adjudication = &Adjudication{Date: "2026-12-10"}
+	for _, l := range first.Lines {
+		paid.Adjudication.Lines = append(paid.Adjudication.Lines, AdjudicatedLine{l.HCPCS, l.ChargeCents, nil})
+	}
+	trip.Payers = append([]Payer{paid}, trip.Payers...)
+	r := check(t, trip)
+	c := ready(t, r)
+	if c.Lines[1].Units != 9300 || c.TotalCents != first.TotalCents || !noted(r, "was billed for all the miles") || !noted(r, "electronic attachment") {
+		t.Errorf("%+v", c.Lines)
+	}
+	trip.NearestFacility = nil // and nobody has to look for the nearer one
+	ready(t, check(t, trip))
+}
+
+func TestTexasAsksWhoPaidFirst(t *testing.T) {
+	trip := medicaid(emergency())
+	trip.Mileage.Charted = q("9.3")
+	paid := commercial(emergency()).Payers[0]
+	first := ready(t, check(t, commercial(emergency())))
+	paid.Adjudication = &Adjudication{Date: "2026-12-10"}
+	for _, l := range first.Lines {
+		paid.Adjudication.Lines = append(paid.Adjudication.Lines, AdjudicatedLine{l.HCPCS, l.ChargeCents, nil})
+	}
+	trip.Payers = append([]Payer{paid}, trip.Payers...)
+	if r := check(t, trip); r.Claim == nil || !noted(r, "phone number and address") || !noted(r, "nine-digit ZIP code of the drop-off") && !noted(r, "nine-digit ZIP code of the pickup") {
+		t.Errorf("%+v", r.Notes)
+	}
+	trip.Payers[0].Phone, trip.Payers[0].Address = "(555) 555-0144", &Address{"1 Pretend Plaza", "Exampleton", "TX", "75001"}
+	if r := check(t, trip); r.Claim == nil || noted(r, "phone number and address") || r.Claim.OtherPayers[0].Phone == "" {
+		t.Errorf("%+v", r.Notes)
+	}
 }

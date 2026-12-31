@@ -399,7 +399,7 @@ func TestTransferNoteAsTheEngineWritesIt(t *testing.T) {
 		if r.Claim == nil {
 			t.Fatalf("%+v", r.Holds)
 		}
-		contains(t, write(t, r.Claim), "NTE*ADD*FIRST HOSPITAL LACKED CARDIAC CATHETERIZATION")
+		contains(t, write(t, r.Claim), "NTE*ADD*1ST HOSP LACKED CARDIAC CATHETERIZATION")
 		return
 	}
 	t.Fatal("no trip 2005")
@@ -455,7 +455,7 @@ func day(t *testing.T) *engine.Claim {
 func TestSeveralTripsOnOneClaim(t *testing.T) {
 	c := day(t)
 	body := write(t, c)
-	contains(t, body, "REF*G1*PAN1", "NTE*ADD*FIRST HOSPITAL LACKED MRI", "LX*4", "REF*G1*PAN2", "REF*6R*"+c.ClaimID+"-3")
+	contains(t, body, "REF*G1*PAN1", "NTE*ADD*1ST HOSP LACKED MRI", "LX*4", "REF*G1*PAN2", "REF*6R*"+c.ClaimID+"-3")
 	lines := strings.Split(body[strings.Index(body, "LX*1~"):], "LX*")[1:]
 	if len(lines) != 4 {
 		t.Fatalf("%d lines", len(lines))
@@ -507,5 +507,29 @@ func TestNoTransportFile(t *testing.T) {
 	got := write(t, &c)
 	if !strings.Contains(got, "SV1*HC:A0998*350*UN*1***1") || strings.Contains(got, "CR1*") || strings.Contains(got, "NM1*45*") || !strings.Contains(got, "NM1*PW*2~") {
 		t.Error(strings.ReplaceAll(got, "~", "~\n"))
+	}
+}
+
+// Texas Medicaid's guide puts the insurer that went first in fixed positions.
+func TestInsurerBeforeTexasMedicaid(t *testing.T) {
+	c := *claims(t)[0]
+	first := c.Payer
+	first.Kind, first.Name, first.FilingCode, first.Phone, first.Address = engine.Commercial, "Pretend Health", "CI", "555-555-0144", &engine.Address{Street: "1234 Pretend Insurance Plaza", City: "Exampleton", State: "TX", Zip: "75001-0002"}
+	first.Position = "P"
+	first.Adjudication = &engine.Adjudication{Date: "2026-12-10"}
+	for _, l := range c.Lines {
+		first.Adjudication.Lines = append(first.Adjudication.Lines, engine.AdjudicatedLine{HCPCS: l.HCPCS, PaidCents: l.ChargeCents})
+	}
+	c.Payer.Kind, c.Payer.Name, c.Payer.FilingCode, c.Payer.MemberID, c.Payer.Position, c.Payer.InsuranceType = engine.TexasMedicaid, "Texas Medicaid", "MC", "123456789", "S", ""
+	c.PCSNote, c.OtherPayers = "", []engine.ClaimPayer{first}
+	got := write(t, &c)
+	contains(t, got, "PWK*EB*EL***AC*A5Q155555501441234 PRETEND INSUR~", "PWK*EB*EL***AC*A5R1EXAMPLETON          TX750010002~", "PWK*EB*EL***AC*B8Z120261210~", "DTP*573*D8*20261210~")
+	c.OtherPayers[0].Phone = ""
+	if got = write(t, &c); strings.Contains(got, "A5Q") || strings.Contains(got, "A5R") || !strings.Contains(got, "B8Z1") {
+		t.Error("an insurer without a phone number")
+	}
+	c.OtherPayers[0].Kind = engine.MedicareAdvantage
+	if got = write(t, &c); strings.Contains(got, "PWK*") {
+		t.Error("a Medicare plan is not other insurance")
 	}
 }

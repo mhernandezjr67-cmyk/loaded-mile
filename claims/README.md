@@ -207,11 +207,11 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `outcome` | text | `transported`, `died_before_dispatch`, `died_before_loading`, `died_after_loading` or `no_transport` |
 | `no_transport_reason` | text | Only with `no_transport`: `refused_after_care` or `stable_after_care`. Anything else, such as a cancelled call, is not billed |
 | `patients_on_board` | whole number | Everyone carried at the same time |
-| `other_patients` | list | For Texas Medicaid when more than one was on board: `name` and `medicaid_number`, or `not_a_medicaid_client`. They go in the claim note |
+| `other_patients` | list | For Texas Medicaid when more than one was on board: `name` and `medicaid_number`, or `not_a_medicaid_client`. They go in the claim note. When they need more than the 41 characters Texas Medicaid reads, [print the claim](#claims-on-paper) |
 | `nearest_appropriate` | yes/no | Was this the nearest facility able to give the care, or one whose usual area covers the pickup point? For a trip home, answer for the facility the patient left |
 | `nearest_facility` | object | Only when `nearest_appropriate` is `false`: the nearer place, as a person found it. `name`, `loaded_miles` (from the pickup to it), `basis` (what that rests on), `answered_by`, `answered_on`. Medicare and Texas Medicaid emergencies are then billed only those miles |
 | `transport_reason` | text | `nearest_facility`, `preferred_physician`, `near_family`, `specialized_care` or `rehabilitation` |
-| `service_first_hospital_lacked` | text | For a Texas Medicaid non-emergency hospital transfer. At most 58 characters. It goes in the claim note |
+| `service_first_hospital_lacked` | text | For a Texas Medicaid non-emergency hospital transfer. At most 25 characters, because Texas Medicaid reads only 41 of a claim note |
 | `diagnoses` | list of text | ICD-10 codes, with or without the dot. The first is the main one |
 | `repetitive_one_way_trips_before` | whole number | Earlier one-way trips in this repeating series |
 | `payer_order_proof` | text | How a person confirmed the payer order when no rule settles it |
@@ -291,6 +291,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `subscriber` | object | Only when someone else holds the policy: `patient_relationship_code`, `last_name`, `first_name`, `birth_date`, `sex`, `address` |
 | `eligibility` | object | The payer's own answer: `checked_date`, `member_id`, `last_name`, `first_name`, `birth_date`, `sex`. This is what proves a correction |
 | `group_plan` | object | Job plans: `from_current_employment`, `employer_size`, `multi_employer` |
+| `payer_phone`, `payer_address` | text, object | The insurer's own. Texas Medicaid wants them on its claim when this insurer was billed first |
 | `covers_this_injury` | yes/no | Auto, liability and workers' compensation |
 | `qmb_only` | yes/no | Texas Medicaid pays only Medicare cost sharing |
 | `star_plus` | yes/no | The Texas Medicaid patient is in STAR+PLUS, so its own authorization is asked for even after Medicare paid |
@@ -745,7 +746,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U14 | The claim filing code for Medicare Advantage and other plans. | Holds unless claim_filing_code is entered. Medicare uses MB, which CMS requires. |
 | U15 | The published meanings of the ambulance condition codes (CRC) and transport reason codes (CR104). CMS lists the allowed values only. | Uses the meanings printed in public X12 code tables. Confirm them against the licensed guide. |
 | U16 | Whether Texas Medicaid wants ET before or after the origin and destination letters. | Puts the origin and destination letters first. |
-| U17 | Whether TMHP reads the electronic claim note for what it asks for in Block 19 of the paper form. CMS's own training puts item 19 there. The Texas handbook only says to ask the software vendor. | Writes the service the first hospital lacked in the claim note. Holds a death before loading, because its miles to the pickup point are not in the record. |
+| U17 | Whether TMHP reads the electronic claim note for what the paper form asks in Block 19. Its guide says that only the first 41 characters are read, and does not mention ambulances. The Texas handbook only says to ask the software vendor. | Keeps the note within 41 characters, or sends the claim to paper. Holds a death before loading, because its miles to the pickup point are not in the record. |
 | U18 | Patient signature rules for payers other than Medicare. | Does not check the signature rule. It still needs the assignment and release answers that the 837P carries. |
 | U19 | Office Ally's own error code numbers and the section headings inside its text reports. | Shows the text to a person. Never corrects a claim from it. |
 | U20 | Whether Office Ally's inbound folder accepts a temporary name followed by a rename, and Office Ally's SSH host key. | Uploads under the final name and checks the size. Refuses to connect without a host key that a person entered. |
@@ -759,6 +760,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U28 | Whether the 180 days the law gives for care that VA approved also cover ambulance trips, and how VA wants miles rounded. | Uses 180 days and says so. Sends the recorded miles when they have at most one decimal. |
 | U29 | The newest TRICARE ambulance pages. TRICARE's manual site refused our reader, so older editions were read through a search service. | Uses the federal regulation for payer order, deadline and the closest facility. Uses the older manuals for miles, military hospitals and care without a transport. |
 | U30 | How each payer wants a call without a transport billed (A0998): with which letters, and whether it wants an earlier payer's refusal first. Published policies disagree. | Asks for the letters once per plan. Passes over Medicare, Texas Medicaid and VA, which pay for rides only. Holds when any other payer comes first. |
+| U31 | How to attach a Medicare Advantage plan's explanation of benefits to a Texas Medicaid claim through Office Ally. Texas Medicaid's guide asks for an electronic attachment (275). | Sends the claim without it and says so. |
 
 ## Still open
 
@@ -828,6 +830,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tx-authorization` | [1 Tex. Admin. Code 354.1115](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115) | (3) |
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
 | `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
+| `tx-file` | [Texas Medicaid 837P Companion Guide D00020, January 2025](https://www.tmhp.com/sites/default/files/file-library/edi/acute-care-companion-guides/2025/pdf/D00020_837P_Acute_Care_Companion_Guide.pdf) | 7 and 10 |
 | `tx-handbook` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2 to 2.4 |
 | `tx-nearest` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.1 |
 | `tx-no-transport` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.10 and 2.4.13 |

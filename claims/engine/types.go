@@ -17,6 +17,9 @@ type Batch struct {
 	// Refile gives a trip a different last day to file, by trip_id. A payer that
 	// denied a claim sets its own day for the corrected one.
 	Refile map[string]Date `json:"-"`
+
+	// OnPaper makes claims for the paper form, which has room for a longer note.
+	OnPaper bool `json:"-"`
 }
 
 type Address struct {
@@ -278,6 +281,9 @@ type Payer struct {
 	TexasRegulated   *bool         `json:"texas_regulated_plan,omitempty"`
 	Contract         *Contract     `json:"contract,omitempty"`
 	Adjudication     *Adjudication `json:"adjudication,omitempty"`
+
+	Phone   string   `json:"payer_phone,omitempty"` // Texas Medicaid wants both when this payer went first
+	Address *Address `json:"payer_address,omitempty"`
 }
 
 type Subscriber struct {
@@ -548,6 +554,9 @@ type ClaimPayer struct {
 	Relationship  string        `json:"patient_relationship_code"`
 	Subscriber    ClaimPerson   `json:"subscriber"`
 	Adjudication  *Adjudication `json:"adjudication,omitempty"`
+
+	Phone   string   `json:"payer_phone,omitempty"`
+	Address *Address `json:"payer_address,omitempty"`
 }
 
 type ClaimLine struct {

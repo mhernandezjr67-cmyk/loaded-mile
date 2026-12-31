@@ -21,6 +21,9 @@ type NotPrinted struct {
 // does that, once the paper is in the mail.
 func (r *Runner) Paper(b *engine.Batch, ids []string, notReceived bool) ([]*engine.Claim, []NotPrinted) {
 	out, no := []*engine.Claim{}, []NotPrinted{}
+	paper := *b
+	paper.OnPaper = true
+	b = &paper
 	var rep *engine.Report
 	for _, id := range ids {
 		var now *engine.Result

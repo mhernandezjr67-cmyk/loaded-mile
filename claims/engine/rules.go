@@ -50,15 +50,19 @@ func (x *run) places() {
 			case lacked == "":
 				x.askTrip(AskLacked, rule, "For a non-emergency hospital transfer, Texas Medicaid wants to know which service the first hospital lacked. Add it to the trip.", "tx-handbook")
 				return
-			case len(transferNote+lacked) > 80:
-				x.askTrip(AskLacked, rule, fmt.Sprintf("The service the first hospital lacked must fit in %d characters on the claim.", 80-len(transferNote)), "edits")
+			case len(transferNote+lacked) > x.noteRoom():
+				x.askTrip(AskLacked, rule, fmt.Sprintf("The service the first hospital lacked must fit in %d characters. Texas Medicaid reads only the first %d of a claim note.", x.noteRoom()-len(transferNote), tmhpNote), "tx-file")
 				return
 			}
 			x.extra = transferNote + lacked
-			x.note(rule, "The claim note says which service the first hospital lacked. Confirm with TMHP that it reads that note.", "note-field", "U17")
+			x.note(rule, "The claim note says which service the first hospital lacked. Confirm with TMHP that it reads the note for that.", "tx-file", "note-field", "U17")
 		}
-		if x.texas() && x.emerg && no(t.NearestAppropriate) && !x.nearer(rule, "Texas Medicaid", "tx-nearest") {
-			return
+		if x.texas() && x.emerg && no(t.NearestAppropriate) {
+			if first := x.billedInFull(); first != "" {
+				x.note(rule, first+" was billed for all the miles, and this claim has to match its answer. Texas Medicaid pays only as far as the nearer facility.", "tx-nearest")
+			} else if !x.nearer(rule, "Texas Medicaid", "tx-nearest") {
+				return
+			}
 		}
 		x.pass(rule, x.route+": "+words+".")
 		return
@@ -128,7 +132,30 @@ func (x *run) places() {
 	x.pass(rule, x.route+": "+words+", the nearest place able to give the care.")
 }
 
-const transferNote = "FIRST HOSPITAL LACKED "
+const transferNote = "1ST HOSP LACKED "
+
+// tmhpNote is how much of a claim note Texas Medicaid's system reads. The paper
+// form has more room.
+const (
+	tmhpNote  = 41
+	paperNote = 65
+)
+
+func (x *run) noteRoom() int {
+	if x.b.OnPaper {
+		return paperNote
+	}
+	return tmhpNote
+}
+
+// billedInFull names the payer that was billed for all the miles before this one.
+// Medicare is not one: its claim stopped at the nearer facility too.
+func (x *run) billedInFull() string {
+	if x.at == 0 || x.before(Medicare) {
+		return ""
+	}
+	return x.ordered[0].Name
+}
 
 // nearer says whether a person has named the facility the miles must stop at.
 func (x *run) nearer(rule, who, src string) bool {
@@ -202,7 +229,7 @@ func (x *run) modifiers() {
 				x.hold(rule, why, "tx-shared")
 				return
 			}
-			x.note(rule, "The claim note names the other patients on board. Confirm with TMHP that it reads that note.", "tx-shared", "note-field", "U17")
+			x.note(rule, "The claim note names the other patients on board. Confirm with TMHP that it reads the note for that.", "tx-shared", "tx-file", "U17")
 		} else {
 			ids = append(ids, "multiple-patients")
 			x.note(rule, "Send the Medicare contractor a list of everyone on board, with each Medicare number.", "multiple-patients")
@@ -237,19 +264,23 @@ func (x *run) sharedWith() string {
 		number := MemberKey(o.MedicaidNumber)
 		switch {
 		case o.NotMedicaid && number == "":
-			with = append(with, "NOT A MEDICAID CLIENT")
+			with = append(with, "NOT MEDICAID")
 		case !o.NotMedicaid && !blank(o.Name) && digits9.MatchString(number):
 			with = append(with, strings.Join(strings.Fields(o.Name), " ")+" "+number)
 		default:
 			return "Another patient on board needs a name and a nine-digit Medicaid number, or the answer that they are not a Medicaid client."
 		}
 	}
-	note := "SHARED WITH " + strings.Join(with, ", ")
+	note := "ALSO " + strings.Join(with, ", ")
 	if x.extra != "" {
 		note = x.extra + ". " + note
 	}
-	if len(note) > 80 {
-		return "The names and numbers of the other patients on board do not fit in the 80 characters of the claim note. File this one another way."
+	if room := x.noteRoom(); len(note) > room {
+		why := fmt.Sprintf("The names and numbers of the other patients on board take %d characters, and Texas Medicaid reads only the first %d of a claim note.", len(note), tmhpNote)
+		if len(note) <= paperNote {
+			return why + " They fit on the paper form, so print this claim."
+		}
+		return why + " The paper form has room for " + fmt.Sprint(paperNote) + ". A person must file this one."
 	}
 	x.extra = note
 	return ""
@@ -1110,6 +1141,10 @@ func (x *run) claim() *Claim {
 		}
 	}
 
+	if x.texas() {
+		x.texasFile(c)
+	}
+
 	// Ambulance details
 	amb := Ambulance{Origin: t.Origin, Destination: t.Destination, Miles: x.miles, WeightLb: t.Patient.WeightLb, PatientsOnBoard: t.PatientsOnBoard, Transported: !x.nobodyRides(), ConditionCodes: []string{}}
 	if amb.Transported {
@@ -1144,7 +1179,7 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	const rule = "claim_data"
 	p, pt := x.ordered[i], x.t.Patient
 	cp := ClaimPayer{Position: []string{"P", "S", "T"}[i], Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: MemberKey(p.MemberID), GroupNumber: p.GroupNumber,
-		Relationship: "18", Subscriber: ClaimPerson{pt.LastName, pt.FirstName, pt.MiddleName, pt.BirthDate, pt.DeathDate, pt.Sex, pt.Address}, Adjudication: p.Adjudication}
+		Relationship: "18", Subscriber: ClaimPerson{pt.LastName, pt.FirstName, pt.MiddleName, pt.BirthDate, pt.DeathDate, pt.Sex, pt.Address}, Adjudication: p.Adjudication, Phone: p.Phone, Address: p.Address}
 	if s := p.Subscriber; s != nil && s.Relationship != "18" {
 		cp.Relationship = s.Relationship
 		cp.Subscriber = ClaimPerson{LastName: s.LastName, FirstName: s.FirstName, BirthDate: s.BirthDate, Sex: s.Sex, Address: s.Address}
@@ -1193,6 +1228,47 @@ func (x *run) claimPayer(i int) ClaimPayer {
 
 // mostCents is the highest price that can be real, for one service or one mile.
 const mostCents = 100_000_00
+
+// texasFile says what Texas Medicaid's guide to claim files asks for and the
+// record lacks.
+func (x *run) texasFile(c *Claim) {
+	const rule = "claim_data"
+	short := []string{}
+	for _, p := range []struct {
+		what string
+		at   Place
+	}{{"pickup", x.t.Origin}, {"drop-off", x.t.Destination}} {
+		if digits5.MatchString(p.at.Address.Zip) && (p.what == "pickup" || !x.nobodyRides()) {
+			short = append(short, p.what)
+		}
+	}
+	if len(short) > 0 {
+		x.note(rule, "Texas Medicaid asks for the nine-digit ZIP code of the "+strings.Join(short, " and ")+". The record has five digits. The post office's website gives the other four.", "tx-file")
+	}
+	for _, p := range c.OtherPayers {
+		switch {
+		case p.Adjudication == nil:
+		case p.Kind == MedicareAdvantage:
+			x.note(rule, "Texas Medicaid wants "+p.Name+"'s explanation of benefits as an electronic attachment to this claim. Ask Office Ally how to send it. If this claim has to be corrected later, that one must go on paper.", "tx-file", "U31")
+		case p.Kind != Medicare && !p.contact():
+			x.note(rule, "Texas Medicaid wants "+p.Name+"'s phone number and address on this claim, because it was billed first. Add payer_phone and payer_address to the trip's coverage.", "tx-file")
+		}
+	}
+}
+
+// contact says whether a claim can carry the payer's phone number and address.
+func (p ClaimPayer) contact() bool {
+	return len(onlyDigits(p.Phone)) == 10 && p.Address != nil && !blank(p.Address.Street) && !blank(p.Address.City) && stateCode.MatchString(p.Address.State) && digits59.MatchString(p.Address.Zip)
+}
+
+func onlyDigits(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < '0' || r > '9' {
+			return -1
+		}
+		return r
+	}, s)
+}
 
 // checkPaid makes sure an earlier payer's answer adds up to what is billed now.
 func (x *run) checkPaid(p ClaimPayer, lines []ClaimLine) {
