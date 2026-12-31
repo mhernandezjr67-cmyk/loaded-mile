@@ -156,6 +156,9 @@ func TestAPersonsPapers(t *testing.T) {
 	r.want("POST", "/people/E1/papers", j{"kind_id": "cpr", "from_date": "2026-02-30"}, 400, "bad_date")
 	r.want("POST", "/people/E1/papers", j{"kind_id": "license", "from_date": "2026-02-20"}, 400, "no_end")
 	r.want("POST", "/people/E1/papers", j{"kind_id": "cpr", "from_date": "2026-02-20", "declined": true}, 400, "not_declined")
+	r.paper("E1", "license", "", "2028-01-01")
+	r.want("GET", "/people/E1", nil, 200, `"kind_id":"license","number":"","from_date":"","to_date":"2028-01-01"`)
+	r.want("GET", "/current?day=2026-01-01", nil, 200, `{"staff_id":"E1","level":"emt","may_work":true,"why":[]}`) // it was not typed in then, and nothing says that it was missing
 	r.want("POST", "/people/ZZ/papers", j{"kind_id": "cpr", "from_date": "2026-02-20"}, 404, "no_person")
 	r.want("POST", "/papers/"+id+"/undo", j{"why": ""}, 400, "no_why")
 	r.want("POST", "/papers/"+id+"/undo", j{"why": "Another person's"}, 200, "")
@@ -177,7 +180,7 @@ func TestAPersonsPapers(t *testing.T) {
 		t.Fatalf("%v", s)
 	}
 	r.want("GET", "/staff-list", nil, 200, `"first_name":"Name","chart_name":"Name P1","certificates":[{"level":"paramedic","number":"7","state":"TX","valid_from":"2024-01-03","valid_to":"2028-01-02"}`)
-	r.want("GET", "/current?day=2028-01-03", nil, 200, `{"staff_id":"P1","level":"paramedic","may_work":false,"why":["state","cpr"]}`)
+	r.want("GET", "/current?day=2028-01-03", nil, 200, `{"staff_id":"P1","level":"paramedic","may_work":false,"why":["state","license","cpr"]}`)
 	r.want("GET", "/events", nil, 200, "Another person's")
 }
 
@@ -396,6 +399,13 @@ func TestWhoMayDoWhat(t *testing.T) {
 	call("D", looks, "POST", a+"/people/E1/papers", paper, 403)
 	call("e1", boss, "POST", a+"/people/E1/papers", paper, 403) // their own
 	call("HR", boss, "POST", a+"/people/E1/papers", paper, 200)
+	call("E1", boss, "PUT", a+"/people/E1", `{"name":"Me","level":"driver","active":true}`, 403)
+	st := r.paper("E1", "state", "", "2028-01-01")
+	call("E1", boss, "POST", a+"/papers/"+st+"/checked", `{}`, 403)
+	call("HR", boss, "POST", a+"/papers/"+st+"/checked", `{}`, 200)
+	cl := r.want("POST", "/classes", j{"title": "C", "on_date": "2026-06-18", "kinds": []string{"cpr"}}, 200, "")["class_id"].(string)
+	call("E1", boss, "POST", a+"/classes/"+cl+"/hold", `{"came":["E1","P1"]}`, 403)
+	call("E1", boss, "POST", a+"/classes/"+cl+"/hold", `{"came":["P1"]}`, 200)
 	for _, p := range []string{"/staff-list", "/events"} {
 		call("D", looks, "GET", a+p, "", 403)
 	}
@@ -452,7 +462,7 @@ func TestTheSampleAndSQLAgree(t *testing.T) {
 		days AS (SELECT s.shift_id, s.staff_id, p.level, d.d FROM training.shifts s JOIN training.people p USING (agency_id, staff_id),
 			LATERAL (SELECT s.service_date AS d UNION SELECT ((s.end_at - interval '1 minute') AT TIME ZONE 'America/Chicago')::date) d WHERE s.service_date BETWEEN '2026-08-10' AND '2026-10-31')
 		SELECT DISTINCT shift_id||' '||staff_id FROM days, training.kinds k WHERE (k.kind->>'stops')::boolean AND k.kind->'levels' ? days.level AND NOT (
-			EXISTS (SELECT 1 FROM training.papers p WHERE p.staff_id=days.staff_id AND p.kind_id=k.kind_id AND NOT undone AND from_date<=days.d AND coalesce(to_date,'9999-01-01')>=days.d AND (k.kind_id<>'state' OR (SELECT n FROM lv WHERE l=p.level)>=(SELECT n FROM lv WHERE l=days.level))))`)
+			EXISTS (SELECT 1 FROM training.papers p WHERE p.staff_id=days.staff_id AND p.kind_id=k.kind_id AND NOT undone AND coalesce(from_date,'1900-01-01')<=days.d AND coalesce(to_date,'9999-01-01')>=days.d AND (k.kind_id<>'state' OR (SELECT n FROM lv WHERE l=p.level)>=(SELECT n FROM lv WHERE l=days.level))))`)
 	if err != nil {
 		t.Fatal(err)
 	}

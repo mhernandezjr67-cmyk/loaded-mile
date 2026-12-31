@@ -103,12 +103,9 @@ func (s *Server) check(k need.Kind, level string, p *Paper) error {
 	if p.From == "" && p.To != "" && k.Months > 0 { // from the last day back
 		p.From = back(p.To, k.Months)
 	}
-	if p.From == "" {
-		if p.To == "" {
-			return no(400, "no_date", "Give the day it was issued.")
-		}
-		p.From = min(p.To, s.now())
-	}
+	if p.From == "" && p.To == "" {
+		return no(400, "no_date", "Give the day it was issued.")
+	} // with a last day alone, nobody knows the first, and nobody is told that it began today
 	if p.To == "" && k.Months > 0 && !p.Declined {
 		p.To = p.From.Months(k.Months)
 	}
@@ -155,7 +152,7 @@ func (s *Server) addPaper(ctx context.Context, tx pgx.Tx, agency, who, staff, cl
 		return "", err
 	}
 	var same bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM training.papers WHERE agency_id=$1 AND staff_id=$2 AND kind_id=$3 AND from_date=$4 AND to_date IS NOT DISTINCT FROM $5::date AND declined=$6 AND level=$7 AND NOT undone)`, agency, staff, p.KindID, string(p.From), null(p.To), p.Declined, p.Level).Scan(&same); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM training.papers WHERE agency_id=$1 AND staff_id=$2 AND kind_id=$3 AND from_date IS NOT DISTINCT FROM $4::date AND to_date IS NOT DISTINCT FROM $5::date AND declined=$6 AND level=$7 AND NOT undone)`, agency, staff, p.KindID, null(p.From), null(p.To), p.Declined, p.Level).Scan(&same); err != nil {
 		return "", err
 	}
 	if same {
@@ -166,7 +163,7 @@ func (s *Server) addPaper(ctx context.Context, tx pgx.Tx, agency, who, staff, cl
 		by = who
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO training.papers (paper_id, agency_id, staff_id, kind_id, number, from_date, to_date, level, declined, checked_on, checked_by, class_id, note, by_whom, at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,nullif($12,''),$13,$14,$15)`,
-		id, agency, staff, p.KindID, p.Number, string(p.From), null(p.To), p.Level, p.Declined, null(p.Checked), by, class, p.Note, who, s.Now())
+		id, agency, staff, p.KindID, p.Number, null(p.From), null(p.To), p.Level, p.Declined, null(p.Checked), by, class, p.Note, who, s.Now())
 	return id, err
 }
 
@@ -211,6 +208,9 @@ func (s *Server) Checked(ctx context.Context, agency, who, id string) error {
 			return no(404, "not_there", "It is not there.")
 		}
 		if err != nil {
+			return err
+		}
+		if err := own(who, staff); err != nil {
 			return err
 		}
 		return s.event(ctx, tx, agency, who, "checked", staff, kind)

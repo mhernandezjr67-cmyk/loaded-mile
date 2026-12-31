@@ -71,9 +71,9 @@ type Paper struct {
 	ID       string `json:"paper_id"`
 	KindID   string `json:"kind_id"`
 	Number   string `json:"number"`
-	From     Day    `json:"from_date"`
-	To       Day    `json:"to_date"` // the last day it counts; none means for good
-	Level    string `json:"level"`   // of the state's certificate
+	From     Day    `json:"from_date"` // none means that nobody knows; it counts for every day before the last
+	To       Day    `json:"to_date"`   // the last day it counts; none means for good
+	Level    string `json:"level"`     // of the state's certificate
 	Declined bool   `json:"declined"`
 	Checked  Day    `json:"checked_on"`
 }

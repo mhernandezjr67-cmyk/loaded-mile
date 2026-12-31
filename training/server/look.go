@@ -119,7 +119,7 @@ func (s *Server) read(ctx context.Context, q db, agency, staff string) (*book, e
 		return nil, err
 	}
 	var p Paper
-	rows, err = q.Query(ctx, `SELECT paper_id, staff_id, kind_id, number, `+text("from_date")+`, `+text("to_date")+`, level, declined, `+text("checked_on")+`, checked_by, coalesce(class_id,''), note, by_whom, at, undone FROM training.papers WHERE agency_id=$1 AND ($2='' OR staff_id=$2) ORDER BY from_date DESC, at DESC, paper_id`, agency, staff)
+	rows, err = q.Query(ctx, `SELECT paper_id, staff_id, kind_id, number, `+text("from_date")+`, `+text("to_date")+`, level, declined, `+text("checked_on")+`, checked_by, coalesce(class_id,''), note, by_whom, at, undone FROM training.papers WHERE agency_id=$1 AND ($2='' OR staff_id=$2) ORDER BY from_date DESC NULLS LAST, at DESC, paper_id`, agency, staff)
 	if err != nil {
 		return nil, err
 	}

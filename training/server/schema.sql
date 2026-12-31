@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS training.classes (
 
 -- What a person holds, and every hour of class. Nothing is deleted: a mistake is taken back.
 CREATE TABLE IF NOT EXISTS training.papers (
-  paper_id text PRIMARY KEY, agency_id text NOT NULL, staff_id text NOT NULL, kind_id text NOT NULL, number text NOT NULL DEFAULT '', from_date date NOT NULL, to_date date, level text NOT NULL DEFAULT '', declined boolean NOT NULL DEFAULT false,
+  paper_id text PRIMARY KEY, agency_id text NOT NULL, staff_id text NOT NULL, kind_id text NOT NULL, number text NOT NULL DEFAULT '', from_date date /* not known when nobody said it */, to_date date, level text NOT NULL DEFAULT '', declined boolean NOT NULL DEFAULT false,
   checked_on date, checked_by text NOT NULL DEFAULT '', class_id text REFERENCES training.classes, note text NOT NULL DEFAULT '', by_whom text NOT NULL, at timestamptz NOT NULL, undone boolean NOT NULL DEFAULT false, CHECK (to_date>=from_date),
   FOREIGN KEY (agency_id, staff_id) REFERENCES training.people, FOREIGN KEY (agency_id, kind_id) REFERENCES training.kinds);
 CREATE INDEX IF NOT EXISTS papers_person ON training.papers (agency_id, staff_id) WHERE NOT undone;

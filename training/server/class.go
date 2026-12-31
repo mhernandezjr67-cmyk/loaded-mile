@@ -144,6 +144,9 @@ func (s *Server) Hold(ctx context.Context, agency, who, id string, came []string
 			if slices.Contains(c.Came, p) {
 				continue
 			}
+			if err := own(who, p); err != nil {
+				return err
+			}
 			for _, k := range c.Kinds {
 				_, err := s.addPaper(ctx, tx, agency, who, p, id, Paper{Paper: need.Paper{KindID: k, From: c.On, Number: c.Approval}, Note: c.Title})
 				var no *Refusal

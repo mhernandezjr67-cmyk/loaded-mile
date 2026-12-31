@@ -76,8 +76,8 @@ func read[T any](q ask) (v T, err error) {
 }
 
 // own refuses a person who puts something on their own file.
-func own(q ask, staff string) error {
-	if strings.EqualFold(staff, q.who) {
+func own(who, staff string) error {
+	if strings.EqualFold(staff, who) {
 		return no(403, "own", "Somebody else has to put this on your own file.")
 	}
 	return nil
@@ -152,6 +152,9 @@ func (s *Server) Handler() http.Handler {
 		if id := q.PathValue("id"); id != "" {
 			in.StaffID = id
 		}
+		if err := own(q.who, in.StaffID); err != nil { // their level decides what they need
+			return nil, err
+		}
 		id, err := s.SavePerson(q.Context(), q.agency, q.who, in)
 		return map[string]any{"staff_id": id}, err
 	}
@@ -163,7 +166,7 @@ func (s *Server) Handler() http.Handler {
 			Note string `json:"note"`
 		}](q)
 		if err == nil {
-			err = own(q, q.PathValue("id"))
+			err = own(q.who, q.PathValue("id"))
 		}
 		if err != nil {
 			return nil, err
@@ -187,7 +190,7 @@ func (s *Server) Handler() http.Handler {
 			Approval string `json:"approval"`
 		}](q)
 		if err == nil {
-			err = own(q, q.PathValue("id"))
+			err = own(q.who, q.PathValue("id"))
 		}
 		if err != nil {
 			return nil, err

@@ -285,7 +285,7 @@ func (h *host) desk(ctx context.Context, agency string, b *core.Board) {
 				h.ready[t.TripID] = t.PickupAt.Add(time.Duration(h.r.NormFloat64()*20) * time.Minute)
 			}
 			if now.After(h.ready[t.TripID]) {
-				quiet(h.d.Ready(ctx, agency, who, t.TripID))
+				quiet(h.d.Ready(ctx, agency, who, t.TripID), "not_will_call") // its first leg may have been cancelled a moment ago
 				h.count("ready_calls")
 			}
 		}
