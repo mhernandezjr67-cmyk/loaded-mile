@@ -7,7 +7,7 @@ import (
 )
 
 func question() Question {
-	return Question{Test: true, SenderID: "PRETENDBILL", ReceiverID: "CMS", PayerName: "Medicare", PayerNumber: "CMS", ProviderName: "Bayline EMS", NPI: "1999999918", Control: 7, Trace: "LMABC", LastName: "Peña~*|", FirstName: "José", MemberID: "1eg4-te5-mk73",
+	return Question{Test: true, SenderID: "PRETENDBILL", ReceiverID: "CMS", PayerName: "Medicare", PayerNumber: "CMS", ProviderName: "Bayline EMS", NPI: "1999999918", Control: 7, Trace: "LMABC", LastName: "Peña~*|", FirstName: "José", MemberID: "0eg4-te5-mk71",
 		BirthDate: "1944-07-15", ServiceDate: "2026-12-20", ServiceTypes: []string{"30", "45"}, Now: time.Date(2026, 12, 30, 9, 5, 0, 0, time.UTC), Separators: Separators{Component: "|"}}
 }
 
@@ -18,7 +18,7 @@ func TestWrite(t *testing.T) {
 	}
 	want := "ISA*00*          *00*          *ZZ*PRETENDBILL    *ZZ*CMS            *261230*0905*^*00501*000000007*0*T*|~GS*HS*PRETENDBILL*CMS*20261230*0905*7*X*005010X279A1~" +
 		"ST*270*0001*005010X279A1~BHT*0022*13*LMABC*20261230*0905~HL*1**20*1~NM1*PR*2*MEDICARE*****PI*CMS~HL*2*1*21*1~NM1*1P*2*BAYLINE EMS*****XX*1999999918~HL*3*2*22*0~TRN*1*LMABC*9199999991~" +
-		"NM1*IL*1*PENA*JOSE****MI*1EG4-TE5-MK73~DMG*D8*19440715~DTP*291*D8*20261220~EQ*30^45~SE*13*0001~GE*1*7~IEA*1*000000007~"
+		"NM1*IL*1*PENA*JOSE****MI*0EG4-TE5-MK71~DMG*D8*19440715~DTP*291*D8*20261220~EQ*30^45~SE*13*0001~GE*1*7~IEA*1*000000007~"
 	if string(b) != want {
 		t.Errorf("\n got %s\nwant %s", b, want)
 	}

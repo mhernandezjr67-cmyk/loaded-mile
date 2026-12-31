@@ -129,6 +129,9 @@ func (r *run) byName(name string) *Payer {
 func (r *run) plan65() {
 	number := key(r.q.MemberID)
 	isMBI := mbi.MatchString(number)
+	if r.c.Config.Test && strings.HasPrefix(number, "0") { // made-up numbers start with 0, which no real one does
+		isMBI = mbi.MatchString("1" + number[1:])
+	}
 	card := r.byName(r.q.PayerName)
 	if card != nil {
 		r.add(ask{p: card, card: true, because: "the card names it", number: number != "" && (!isMBI || card.Kind == "medicare")})

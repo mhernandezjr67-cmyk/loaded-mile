@@ -105,12 +105,12 @@ func TestWhoCovers(t *testing.T) {
 		q    check.Question
 		want string
 	}{
-		{"Medicare", ask("Pickering", "Dale", "1944-07-15", "Medicare", "1EG4-TE5-MK73"), "MCR:1EG4TE5MK73|"},
-		{"Medicare number on an unnamed card", ask("Pickering", "Dale", "1944-07-15", "", "1EG4TE5MK73"), "MCR:1EG4TE5MK73|"},
-		{"Medicare and a QMB", ask("Quillen", "Pearl", "1941-03-02", "Medicare", "2EG4TE5MK73"), "MCR:2EG4TE5MK73,MCD:501000001|"},
-		{"a Medicare Advantage plan pays instead", ask("Ravenel", "Otis", "1939-11-20", "Medicare", "3EG4TE5MK73"), "ADV:GA7781|"},
-		{"a job plan pays before Medicare", ask("Stockard", "Nell", "1950-05-05", "Medicare", "4EG4TE5MK73"), "MCR:4EG4TE5MK73,COM:MH5510|"},
-		{"an open injury case", ask("Tillery", "Hal", "1945-08-08", "Medicare", "5EG4TE5MK73"), "MCR:5EG4TE5MK73|injury_insurance"},
+		{"Medicare", ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4-TE5-MK71"), "MCR:0EG4TE5MK71|"},
+		{"Medicare number on an unnamed card", ask("Pickering", "Dale", "1944-07-15", "", "0EG4TE5MK71"), "MCR:0EG4TE5MK71|"},
+		{"Medicare and a QMB", ask("Quillen", "Pearl", "1941-03-02", "Medicare", "0EG4TE5MK72"), "MCR:0EG4TE5MK72,MCD:501000001|"},
+		{"a Medicare Advantage plan pays instead", ask("Ravenel", "Otis", "1939-11-20", "Medicare", "0EG4TE5MK73"), "ADV:GA7781|"},
+		{"a job plan pays before Medicare", ask("Stockard", "Nell", "1950-05-05", "Medicare", "0EG4TE5MK74"), "MCR:0EG4TE5MK74,COM:MH5510|"},
+		{"an open injury case", ask("Tillery", "Hal", "1945-08-08", "Medicare", "0EG4TE5MK75"), "MCR:0EG4TE5MK75|injury_insurance"},
 		{"a child on a parent's plan", ask("Marlowe", "Kit", "2015-06-06", "Meridian", ""), "COM:MH9001|"},
 		{"a plan that ended before the trip", ask("Nettles", "Inez", "1980-02-02", "Meridian", "MH7002"), "|"},
 		{"Medicaid nobody mentioned", ask("Kettle", "Jude", "1990-09-09", "", ""), "MCD:502000002|"},
@@ -120,8 +120,8 @@ func TestWhoCovers(t *testing.T) {
 		{"a card we have no setup for", ask("Fairbank", "Ada", "1985-01-01", "Acme Mutual", "77"), "|unknown_payer"},
 		{"a card the payer does not know", ask("Fairbank", "Ada", "1985-01-01", "Meridian", "77"), "|card_not_found"},
 		{"a mistyped number found by name", ask("Stockard", "Nell", "1950-05-05", "Meridian", "MH5511"), "COM:MH5510|number_needed"},
-		{"wrong Medicare number", ask("Pickering", "Dale", "1944-07-15", "Medicare", "1EG4TE5MK74"), "|details_wrong"},
-		{"Part A only", ask("Larkspur", "Gwen", "1946-04-04", "Medicare", "7EG4TE5MK73"), "|"},
+		{"wrong Medicare number", ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK79"), "|details_wrong"},
+		{"Part A only", ask("Larkspur", "Gwen", "1946-04-04", "Medicare", "0EG4TE5MK77"), "|"},
 	} {
 		if got := short(start(t).check(x.q)); got != x.want {
 			t.Errorf("%s: got %s, want %s", x.name, got, x.want)
@@ -131,7 +131,7 @@ func TestWhoCovers(t *testing.T) {
 
 func TestFactsOnTheCover(t *testing.T) {
 	r := start(t)
-	o := r.check(ask("Quillen", "Pearl", "1941-03-02", "Medicare", "2EG4TE5MK73"))
+	o := r.check(ask("Quillen", "Pearl", "1941-03-02", "Medicare", "0EG4TE5MK72"))
 	if !o.Covers[0].QMB || o.Covers[0].MedicareBasis != "age" || o.Covers[1].QMBOnly == nil || !*o.Covers[1].QMBOnly {
 		t.Errorf("%+v", o.Covers)
 	}
@@ -139,11 +139,11 @@ func TestFactsOnTheCover(t *testing.T) {
 	if o.Covers[0].Insured == nil || o.Covers[0].Insured.FirstName != "ADA" || o.Covers[0].FirstName != "KIT" {
 		t.Errorf("%+v", o.Covers[0])
 	}
-	o = r.check(ask("Irons", "Enid", "1940-01-10", "Medicare", "6EG4TE5MK73"))
+	o = r.check(ask("Irons", "Enid", "1940-01-10", "Medicare", "0EG4TE5MK76"))
 	if !o.Hospice || !o.Complete {
 		t.Errorf("hospice: %+v", o)
 	}
-	q := ask("Pickering", "Dale", "1944-07-16", "Medicare", "1EG4TE5MK73") // the chart has the wrong day
+	q := ask("Pickering", "Dale", "1944-07-16", "Medicare", "0EG4TE5MK71") // the chart has the wrong day
 	o = r.check(q)
 	if !o.Complete || o.Covers[0].BirthDate != "1944-07-15" || !reflect.DeepEqual(o.Covers[0].Corrected, []string{"birth_date"}) {
 		t.Errorf("%+v", o)
@@ -157,7 +157,7 @@ func TestFactsOnTheCover(t *testing.T) {
 
 func TestTwinIsNotThePatient(t *testing.T) {
 	r := start(t)
-	o := r.check(ask("Pickering", "Ruth", "1944-07-15", "Medicare", "1EG4TE5MK73"))
+	o := r.check(ask("Pickering", "Ruth", "1944-07-15", "Medicare", "0EG4TE5MK71"))
 	if len(o.Covers) != 0 || o.Problems[0].Code != "different_person" {
 		t.Errorf("%+v", o)
 	}
@@ -170,17 +170,17 @@ func TestPlansThatDisagree(t *testing.T) {
 			p.To = "2026-06-30"
 		}
 	}
-	if got := short(r.check(ask("Ravenel", "Otis", "1939-11-20", "Medicare", "3EG4TE5MK73"))); got != "|payers_disagree" {
+	if got := short(r.check(ask("Ravenel", "Otis", "1939-11-20", "Medicare", "0EG4TE5MK73"))); got != "|payers_disagree" {
 		t.Error(got)
 	}
-	for opt, want := range map[string]string{"A": "MCR:3EG4TE5MK73|", "2": "MCR:3EG4TE5MK73|split_plan"} {
+	for opt, want := range map[string]string{"A": "MCR:0EG4TE5MK73|", "2": "MCR:0EG4TE5MK73|split_plan"} {
 		r := start(t)
 		for i := range r.house.Policies {
 			for k, l := range r.house.Policies[i].Lines {
 				r.house.Policies[i].Lines[k] = strings.Replace(l, "Code- C", "Code- "+opt, 1)
 			}
 		}
-		if got := short(r.check(ask("Ravenel", "Otis", "1939-11-20", "Medicare", "3EG4TE5MK73"))); got != want {
+		if got := short(r.check(ask("Ravenel", "Otis", "1939-11-20", "Medicare", "0EG4TE5MK73"))); got != want {
 			t.Errorf("option %s: %s", opt, got)
 		}
 	}
@@ -188,13 +188,13 @@ func TestPlansThatDisagree(t *testing.T) {
 
 func TestDiedBeforeTheTrip(t *testing.T) {
 	r := start(t)
-	q := ask("Pickering", "Dale", "1944-07-15", "Medicare", "1EG4TE5MK73")
+	q := ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK71")
 	r.house.Policies[0].Died = "2026-12-19"
 	if got := short(r.check(q)); got != "|unclear" {
 		t.Error(got)
 	}
 	r.house.Policies[0].Died = "2026-12-20" // died on the day of the trip
-	if o := r.check(q); short(o) != "MCR:1EG4TE5MK73|" || o.DeathDate != "2026-12-20" {
+	if o := r.check(q); short(o) != "MCR:0EG4TE5MK71|" || o.DeathDate != "2026-12-20" {
 		t.Error(short(o), o.DeathDate)
 	}
 }
@@ -209,7 +209,7 @@ func TestPlanThatMedicareDoesNotShow(t *testing.T) {
 		}
 	}
 	r.house.Policies[0].Lines = []string{"EB*1**30*MB", "DTP*291*D8*20180101"}
-	if got := short(r.check(ask("Pickering", "Dale", "1944-07-15", "Gulfstar", "GA1"))); got != "ADV:GA1,MCR:1EG4TE5MK73|payers_disagree" {
+	if got := short(r.check(ask("Pickering", "Dale", "1944-07-15", "Gulfstar", "GA1"))); got != "ADV:GA1,MCR:0EG4TE5MK71|payers_disagree" {
 		t.Error(got)
 	}
 }
@@ -217,7 +217,7 @@ func TestPlanThatMedicareDoesNotShow(t *testing.T) {
 // Finding one insurance is not the end of the search.
 func TestSomeCoverageIsNotAFinishedSearch(t *testing.T) {
 	r := start(t)
-	code, out := r.post("/eligibility", ask("Tillery", "Hal", "1945-08-08", "Medicare", "5EG4TE5MK73"))
+	code, out := r.post("/eligibility", ask("Tillery", "Hal", "1945-08-08", "Medicare", "0EG4TE5MK75"))
 	if code != 422 || out["code"] != "coverage_needs_person" || len(out["result"].(map[string]any)["covers"].([]any)) != 1 {
 		t.Errorf("%d %v", code, out)
 	}
@@ -229,7 +229,7 @@ func TestUnknownNumberIsNotNoCoverage(t *testing.T) {
 	r.house.Fault = func(int, http.ResponseWriter, string) (bool, func(string) string) {
 		return false, func(s string) string { return strings.Replace(s, "AAA*N**72", "AAA*N**75", 1) }
 	}
-	if got := short(r.check(ask("Pickering", "Dale", "1944-07-15", "Medicare", "1EG4TE5MK74"))); got != "|details_wrong" {
+	if got := short(r.check(ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK79"))); got != "|details_wrong" {
 		t.Error(got)
 	}
 }
@@ -242,13 +242,13 @@ func TestLaterAnswerContradictsAnEarlierOne(t *testing.T) {
 			p.To = "2026-06-30"
 		}
 	}
-	if got := short(r.check(ask("Ravenel", "Otis", "1939-11-20", "Gulfstar", "3EG4TE5MK73"))); got != "|payers_disagree" {
+	if got := short(r.check(ask("Ravenel", "Otis", "1939-11-20", "Gulfstar", "0EG4TE5MK73"))); got != "|payers_disagree" {
 		t.Error(got)
 	}
 }
 
 func TestWhatTheGuidesWarnAbout(t *testing.T) {
-	dale := ask("Pickering", "Dale", "1944-07-15", "Medicare", "1EG4TE5MK73")
+	dale := ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK71")
 	for _, x := range []struct {
 		name  string
 		bare  bool
@@ -258,8 +258,8 @@ func TestWhatTheGuidesWarnAbout(t *testing.T) {
 	}{
 		{"transplant drugs only", true, []string{"EB*1**30*MB", "DTP*291*D8*20230101", "MSG*P - Part B immunosuppressive drug"}, "|unclear", false},
 		{"railroad", false, []string{"EB*1**30*MB", "DTP*291*D8*20180101", "MSG*Railroad Retirement Medicare Beneficiary"}, "|railroad_medicare", false},
-		{"in a nursing home", false, []string{"EB*D**AH*MA", "DTP*435*RD8*20261201-20261222"}, "MCR:1EG4TE5MK73|", true},
-		{"left it the day before", false, []string{"EB*D**AH*MA", "DTP*435*RD8*20261201-20261219"}, "MCR:1EG4TE5MK73|", false},
+		{"in a nursing home", false, []string{"EB*D**AH*MA", "DTP*435*RD8*20261201-20261222"}, "MCR:0EG4TE5MK71|", true},
+		{"left it the day before", false, []string{"EB*D**AH*MA", "DTP*435*RD8*20261201-20261219"}, "MCR:0EG4TE5MK71|", false},
 	} {
 		r := start(t)
 		r.house.Policies[0].Bare, r.house.Policies[0].Lines = x.bare, x.lines
@@ -287,14 +287,14 @@ func TestWhatTheGuidesWarnAbout(t *testing.T) {
 func TestCustodyAsksAPerson(t *testing.T) {
 	r := start(t)
 	r.house.Policies[0].Lines = []string{"EB*6**30", "DTP*307*RD8*20261201-20261231"}
-	if got := short(r.check(ask("Pickering", "Dale", "1944-07-15", "Medicare", "1EG4TE5MK73"))); got != "|unclear" {
+	if got := short(r.check(ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK71"))); got != "|unclear" {
 		t.Error(got)
 	}
 	if got := func() string {
-		q := ask("Pickering", "Dale", "1944-07-15", "Medicare", "1EG4TE5MK73")
+		q := ask("Pickering", "Dale", "1944-07-15", "Medicare", "0EG4TE5MK71")
 		q.ServiceDate = "2026-11-30"
 		return short(r.check(q))
-	}(); got != "MCR:1EG4TE5MK73|" {
+	}(); got != "MCR:0EG4TE5MK71|" {
 		t.Error("the day before: " + got)
 	}
 }
@@ -403,7 +403,7 @@ func TestOneBadTryIsForgiven(t *testing.T) {
 func TestDamagedAnswers(t *testing.T) {
 	rnd := rand.New(rand.NewSource(271))
 	r := start(t)
-	q := ask("Quillen", "Pearl", "1941-03-02", "Medicare", "2EG4TE5MK73")
+	q := ask("Quillen", "Pearl", "1941-03-02", "Medicare", "0EG4TE5MK72")
 	want := short(r.check(q))
 	n := 0
 	for range 1500 {

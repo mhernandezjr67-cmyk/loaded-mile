@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The ops part runs "coverage serve" with settings in the environment only.
+// The ops part runs "coverage serve -addr ADDRESS". The rest is in the environment.
 func TestStartsTheWayOpsStartsIt(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "coverage.exe")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
@@ -22,8 +22,8 @@ func TestStartsTheWayOpsStartsIt(t *testing.T) {
 	}
 	addr := l.Addr().String()
 	l.Close()
-	c := exec.Command(bin, "serve")
-	c.Env = append(os.Environ(), "LISTEN="+addr, "LM_TEST=1", "DATA_DIR="+t.TempDir())
+	c := exec.Command(bin, "serve", "-addr", addr)
+	c.Env = append(os.Environ(), "LM_TEST=1", "DATA_DIR="+t.TempDir())
 	if err := c.Start(); err != nil {
 		t.Fatal(err)
 	}

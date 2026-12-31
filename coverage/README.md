@@ -14,9 +14,9 @@ Needs Go 1.26 or later. No other software.
     go run ./cmd/coverage serve -setup testdata/setup.json -data data
     go test ./...
 
-With `coverage serve` alone, and `LISTEN` and `LM_TEST=1` set, it serves with the pretend payers built in. That is how `ops` starts it. Outside test mode, `COVERAGE_SETUP` must name your setup file. `DATA_DIR` is the private folder.
+With `coverage serve -addr ADDRESS` alone, and `DATA_DIR` and `LM_TEST=1` set, it serves with the pretend payers built in. That is how `ops` starts it. Outside test mode, `COVERAGE_SETUP` must name your setup file. `DATA_DIR` is the private folder.
 
-The people the pretend payers know are in `pretend/people.go`.
+Made-up Medicare numbers start with 0, which no real one does, and count as Medicare numbers only when `test` is on. The people the pretend payers know are in `pretend/people.go`.
 
 ## The one rule
 
@@ -39,7 +39,7 @@ Shared rules: IDs are text (`agency_id`, `trip_id`). Dates are `YYYY-MM-DD`. The
 
 ```json
 {"agency_id": "BAY", "trip_id": "T1", "last_name": "Ravenel", "first_name": "Otis", "birth_date": "1939-11-20", "sex": "M",
- "service_date": "2026-12-20", "payer_name": "Medicare", "member_id": "3EG4TE5MK73"}
+ "service_date": "2026-12-20", "payer_name": "Medicare", "member_id": "0EG4TE5MK73"}
 ```
 
 `payer_name` and `member_id` are what the card says, and may be empty. `/v1/checks` always answers `200` with the whole result, finished or not.

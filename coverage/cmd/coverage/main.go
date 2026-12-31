@@ -31,9 +31,7 @@ import (
 
 func main() {
 	err := errors.New("usage: coverage check|serve|pretend (see README.md)")
-	if os.Getenv("LISTEN") != "" && (len(os.Args) == 1 || len(os.Args) == 2 && os.Args[1] == "serve") {
-		err = managed()
-	} else if len(os.Args) > 1 {
+	if len(os.Args) > 1 {
 		f := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 		setup := f.String("setup", "", "the setup file")
 		in := f.String("in", "-", "the question, or - for standard input")
@@ -47,7 +45,11 @@ func main() {
 		case "check":
 			err = one(*setup, *in, *data)
 		case "serve":
-			err = service(*setup, *data, *addr)
+			if *setup == "" && *data == "" && os.Getenv("DATA_DIR") != "" {
+				err = managed(*addr)
+			} else {
+				err = service(*setup, *data, *addr)
+			}
 		case "pretend":
 			pass := os.Getenv("COVERAGE_PRETEND_PASSWORD")
 			if pass == "" {
@@ -116,16 +118,13 @@ func one(setup, in, data string) error {
 	return e.Encode(out)
 }
 
-// managed is how the ops part starts this one: no arguments, the address in
-// LISTEN, and in test mode the made-up payers built in. Without a setup of its
+// managed is how the ops part starts this one: only an address, the folder in
+// DATA_DIR, and in test mode the made-up payers built in. Without a setup of its
 // own outside test mode it stops, and says so.
-func managed() error {
+func managed(addr string) error {
 	data := os.Getenv("DATA_DIR")
-	if data == "" {
-		return errors.New("DATA_DIR is empty")
-	}
 	if setup := os.Getenv("COVERAGE_SETUP"); setup != "" {
-		return service(setup, data, os.Getenv("LISTEN"))
+		return service(setup, data, addr)
 	}
 	if os.Getenv("LM_TEST") != "1" {
 		return errors.New("COVERAGE_SETUP must name the setup file")
@@ -152,7 +151,7 @@ func managed() error {
 		return err
 	}
 	who := &check.Checker{Config: c, Carrier: k, Now: time.Now, Keep: s.Keep, Rulings: s.Rulings}
-	return listen(os.Getenv("LISTEN"), serve.Handler(who, s))
+	return listen(addr, serve.Handler(who, s))
 }
 
 func service(setup, data, addr string) error {
