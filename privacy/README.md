@@ -184,7 +184,7 @@ Both drop the schema `privacy` first.
 - **Any order.** 20,000 random requests with random events. Never two answers, never more time twice, never a day past the longest one.
 - **At the same time.** Twenty people answer one request, and one answer counts. A hold and a destruction meet 15 times, and no paper is held first and destroyed after.
 - **Do the tests notice?** 40 rules were broken on purpose, one at a time. 37 were caught at once and 2 more after new tests. The last is a row lock with a second guard behind it: the database refuses a second event with the same number.
-- **The screen** in Chromium: 82 checks over every page and button, with axe, in light, dark and phone size.
+- **The screen** in Chromium: 83 checks over every page and button, with axe, in light, dark and phone size.
 
 - **The books.** The tests build the tables from `app`'s own file, so a change there shows here. A season of 400 made-up trips played by `app` itself was read, and then 100,000 copies of them. 18 breaks in the reading: 16 caught, 1 more after a better test. The last is the read-only setting, a second guard behind a login that cannot write.
 

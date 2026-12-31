@@ -188,6 +188,7 @@ async function draw(move) {
 try { $('by').value = localStorage.getItem('privacy-name') ?? ''; } catch { /* private window */ }
 $('by').onchange = () => { try { localStorage.setItem('privacy-name', $('by').value); } catch { /* same */ } };
 addEventListener('hashchange', () => draw(true));
+document.querySelector('.skip').onclick = e => { e.preventDefault(); $('main').focus(); }; // its address would be taken for a page
 try {
   me = await api('/v1/me'); today = me.today; $('byline').hidden = !!me.you;
   $('agency').append(...me.agencies.map(a => h('option', { value: a.agency_id }, a.name)));
