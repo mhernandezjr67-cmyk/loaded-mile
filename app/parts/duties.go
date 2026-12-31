@@ -266,7 +266,8 @@ func (c *Compliance) Extra(x *Extra) error {
 	var o *compliance.OverpaymentView
 	for i := range list.Overpayments {
 		v := &list.Overpayments[i]
-		if x.Ref != "" && v.OverpaymentID != x.Ref || x.Ref == "" && (v.FoundBy != inOurBooks || v.TripID != x.TripID || v.PayerName != x.Payer) {
+		ours := v.FoundBy == inOurBooks && v.PayerName == x.Payer && (v.TripID == x.TripID || v.TripID == "" && v.ClaimID == x.ClaimID)
+		if x.Ref != "" && v.OverpaymentID != x.Ref || x.Ref == "" && !ours {
 			continue
 		}
 		switch {

@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS inbox (
   received_at timestamptz NOT NULL, done_at timestamptz, note text NOT NULL DEFAULT '',
   PRIMARY KEY (agency_id, name)
 );
+ALTER TABLE inbox ADD COLUMN IF NOT EXISTS wait_until timestamptz; -- a file that keeps failing steps aside for the others
 CREATE INDEX IF NOT EXISTS inbox_new ON inbox (agency_id, received_at) WHERE done_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS papers (

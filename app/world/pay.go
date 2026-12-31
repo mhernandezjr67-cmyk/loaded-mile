@@ -325,7 +325,7 @@ func (w *World) price(t *Truth, c claim, off int64) answer {
 		a.status = "19" // processed as first payer and passed on
 	}
 	allowed := make([]int64, len(c.Lines))
-	pct := map[string]int64{oaAdvantage: 5500, oaCommercial: 6000, oaUnion: 7000}[c.OA]
+	pct := map[string]int64{oaCommercial: 6000, oaUnion: 7000}[c.OA]
 	fees := map[string]int64{}
 	if pct == 0 {
 		fees = w.fees(t, c)
@@ -334,7 +334,11 @@ func (w *World) price(t *Truth, c claim, off int64) answer {
 		if pct > 0 {
 			allowed[i] = (l.Cents*pct + 5000) / 10000
 		} else {
-			allowed[i] = min(fees[l.Code], l.Cents)
+			fee := fees[l.Code]
+			if c.OA == oaAdvantage { // its contract says Medicare's price and a tenth more
+				fee = (fee*11000 + 5000) / 10000
+			}
+			allowed[i] = min(fee, l.Cents)
 		}
 		if off != 0 {
 			allowed[i] = min(allowed[i]*(100+off)/100, l.Cents)
@@ -627,7 +631,16 @@ func (w *World) remit(c *Check, list []answer) []byte {
 	segs = append(segs, fmt.Sprintf("SE*%d*0001", len(segs)+1))
 	stamp := at(c.Date).Format("060102")
 	head := fmt.Sprintf("ISA*00*          *00*          *ZZ*%-15s*ZZ*%-15s*%s*0900*^*00501*%09d*0*T*:~GS*HP*%s*LOADEDMILE*%s*0900*%d*X*005010X221A1~", remit, "LOADEDMILE", stamp, w.trace, remit, day, w.trace)
-	return []byte(head + strings.Join(segs, "~") + fmt.Sprintf("~GE*1*%d~IEA*1*%09d~", w.trace, w.trace))
+	body := head + strings.Join(segs, "~") + fmt.Sprintf("~GE*1*%d~IEA*1*%09d~", w.trace, w.trace)
+	switch remit { // each payer writes its files its own way
+	case "R0002":
+		body = strings.ReplaceAll(body, "*", "|")
+	case "R0004":
+		body = strings.ReplaceAll(body, "~", "~\r\n")
+	case "R0005":
+		body = strings.ReplaceAll(body, "~", "~\n")
+	}
+	return []byte(body)
 }
 
 func trimTenths(n int64) string {

@@ -1,16 +1,17 @@
 package join
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"loadedmile/claims/engine"
@@ -518,8 +519,8 @@ func (a *App) sortIn(ctx context.Context, name string, body []byte) error {
 		}
 	}
 	if isPayment(body) {
-		for _, s := range bytes.Split(body, []byte("~")) {
-			if f := strings.Split(strings.TrimSpace(string(s)), "*"); len(f) > 4 && f[0] == "N1" && f[1] == "PE" {
+		for _, f := range segments(body) {
+			if len(f) > 4 && f[0] == "N1" && f[1] == "PE" {
 				if err := look("npi", f[4]); err != nil {
 					return err
 				}
@@ -550,21 +551,45 @@ func (a *App) sortIn(ctx context.Context, name string, body []byte) error {
 	return nil
 }
 
+// segments cuts an X12 file by the separators its own first line names. Many
+// payers put a line break after each segment, and a few use other separators.
+func segments(body []byte) [][]string {
+	s := strings.TrimLeft(strings.TrimPrefix(string(body), "\ufeff"), " \r\n\t")
+	if len(s) < 107 || !strings.HasPrefix(s, "ISA") {
+		return nil
+	}
+	out := [][]string{}
+	for _, x := range strings.Split(s, s[105:106]) {
+		if x = strings.Trim(x, " \r\n\t"); x != "" {
+			out = append(out, strings.Split(x, s[3:4]))
+		}
+	}
+	return out
+}
+
 func isPayment(body []byte) bool {
-	return bytes.Contains(body[:min(len(body), 400)], []byte("~ST*835*"))
+	for i, f := range segments(body[:min(len(body), 2000)]) {
+		if f[0] == "ST" {
+			return len(f) > 1 && f[1] == "835"
+		}
+		if i > 8 {
+			break
+		}
+	}
+	return false
 }
 
 // readInbox works every saved file once. The work and the note that it is done
 // are one transaction, so a crash can neither skip a file nor use it twice.
 func (a *App) readInbox(ctx context.Context, agency string) (did int, err error) {
 	for {
-		found := false
+		found, name := false, ""
 		err := a.In(ctx, agency, func(t *Tx) error {
 			found = false
-			var name string
 			var body []byte
 			// Receipts first: their names tie the clearinghouse's file number to ours.
-			ok, err := t.one(`SELECT name, body FROM inbox WHERE agency_id=$1 AND done_at IS NULL ORDER BY (name NOT LIKE '%.999'), received_at, name LIMIT 1 FOR UPDATE SKIP LOCKED`, []any{agency}, &name, &body)
+			ok, err := t.one(`SELECT name, body FROM inbox WHERE agency_id=$1 AND done_at IS NULL AND (wait_until IS NULL OR wait_until <= $2)
+				ORDER BY (name NOT LIKE '%.999'), received_at, name LIMIT 1 FOR UPDATE SKIP LOCKED`, []any{agency, t.Now}, &name, &body)
 			if err != nil || !ok {
 				return err
 			}
@@ -578,14 +603,37 @@ func (a *App) readInbox(ctx context.Context, agency string) (did int, err error)
 			if err != nil {
 				return fmt.Errorf("%s: %w", name, err)
 			}
-			return t.exec("UPDATE inbox SET done_at=$3, note=$4 WHERE agency_id=$1 AND name=$2", agency, name, t.Now, note)
+			return joinErr(t.exec("UPDATE inbox SET done_at=$3, note=$4 WHERE agency_id=$1 AND name=$2", agency, name, t.Now, note),
+				t.exec("UPDATE asks SET closed_at=$3, closed_by='the program', action='settled itself' WHERE agency_id=$1 AND trip_id='' AND code='file_kept_failing' AND subject=$2 AND closed_at IS NULL", agency, "file:"+name, t.Now))
 		})
-		if err != nil || !found {
+		if err = a.setAside(ctx, agency, name, err); err != nil || !found {
 			return did, err
 		}
 		a.crash("after reading a reply")
 		did++
 	}
+}
+
+// setAside gives a file that keeps failing an hour's rest and tells a person, so
+// that one bad file never holds up everything behind it.
+func (a *App) setAside(ctx context.Context, agency, name string, err error) error {
+	k := agency + "/file/" + name
+	if err == nil {
+		a.failing.Delete(k)
+		return nil
+	}
+	if ctx.Err() != nil || name == "" || WorthWaiting(err) {
+		return err
+	}
+	n, _ := a.failing.LoadOrStore(k, new(atomic.Int32))
+	if n.(*atomic.Int32).Add(1) < 6 {
+		return err
+	}
+	slog.Error("a file is set aside", "file", k, "error", err)
+	return a.In(ctx, agency, func(t *Tx) error {
+		return joinErr(t.exec("UPDATE inbox SET wait_until=$3 WHERE agency_id=$1 AND name=$2", agency, name, t.Now.Add(time.Hour)),
+			t.ask("", ask{Code: "file_kept_failing", Subject: "file:" + name, Why: "This file keeps failing: " + err.Error() + " The program tries again every hour, and everything else goes on."}))
+	})
 }
 
 // reply works one answer from the clearinghouse or a payer.

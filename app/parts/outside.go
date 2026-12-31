@@ -61,7 +61,18 @@ type Cover struct {
 	QMBOnly       *bool             `json:"qmb_only,omitempty"`
 	GroupPlan     *engine.GroupPlan `json:"group_plan,omitempty"`
 	TexasPlan     *bool             `json:"texas_regulated_plan,omitempty"`
-	Authorization *Approval         `json:"authorization,omitempty"` // what the payer has on file for the trip
+	// Insured is the policy holder when that is someone else, such as a parent.
+	// The names above stay the patient's.
+	Insured *Insured `json:"insured,omitempty"`
+	// CoversInjury is what a car or work policy says about this injury. Nil: it did not say.
+	CoversInjury  *bool     `json:"covers_this_injury,omitempty"`
+	Authorization *Approval `json:"authorization,omitempty"` // what the payer has on file for the trip
+}
+
+// Insured is whose policy it is, in the names the coverage part uses.
+type Insured struct {
+	engine.Subscriber
+	MemberID string `json:"member_id,omitempty"`
 }
 
 // Approval is a prior authorization as the payer reports it.

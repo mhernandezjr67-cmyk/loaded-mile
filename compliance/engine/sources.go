@@ -50,6 +50,7 @@ var Unverified = []Unknown{
 	{"U-emergency-equivalent", "Whether an immediate response to a direct call, not through 911, counts as an emergency where 911 exists.", "Asks a person."},
 	{"U-codes", "How to check codes other than A0425 to A0429, A0433 and A0434, including air ambulance and paramedic intercept.", "Asks a person."},
 	{"U-plan-rules", "What plans other than Original Medicare and Texas Medicaid ask for: covered places, certification, prior approval and rounding.", "Uses the contract terms on the trip if there are any. If not, it adds an unverified note and still checks that the claim is true."},
+	{"U-tx-after-medicare", "Whether Texas Medicaid wants its own prior authorization once Medicare or a Medicare Advantage plan has covered the trip. Its ambulance handbook, section 2.4.3, says to ask for one at the same time, in case Medicare denies.", "Lets the claim go with a note when the first payer covered every line. Asks for the authorization when it did not."},
 	{"U-plan-signature", "Whether each other plan needs a patient signature.", "Asks a person when none is on file."},
 	{"U-lifetime-signature", "Whether a form signed before the trip covers later trips.", "Asks a person."},
 	{"U-two-trips", "How each payer wants two real trips on one day marked so they are not taken as copies.", "Asks a person when both trips have times that show two trips. Stops the claim when they do not."},

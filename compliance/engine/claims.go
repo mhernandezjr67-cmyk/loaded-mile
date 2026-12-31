@@ -43,6 +43,9 @@ type CheckIn struct {
 	ChartNotes []ChartNote   `json:"chart_notes,omitempty"`
 	Replaces   []Replacement `json:"replaces,omitempty"`
 	History    []PriorClaim  `json:"history,omitempty"`
+	// Dropped are claims checked earlier that never went out and never will, such as
+	// one that was made again under another number.
+	Dropped []ClaimRef `json:"dropped,omitempty"`
 }
 
 type CheckOut struct {
@@ -96,6 +99,7 @@ type ClaimState struct {
 	Release  *Release  `json:"-"`
 	SentOn   Date      `json:"-"`
 	Finished *Finished `json:"-"`
+	Dropped  Date      `json:"-"` // given up before it was sent
 
 	// What really left. A later check of the same claim never replaces these, so a
 	// chart changed afterwards cannot take the place of the one that was billed.
@@ -130,6 +134,11 @@ func init() {
 	}) {
 		c := b.s.claims[claimKey{e.AgencyID, e.ClaimID}]
 		c.SentOn, c.sentFile, c.sentFacts = v.On, c.File, c.Facts
+	})
+	readers["claim_dropped"] = reads(func(b *Book, e Entry, v *struct {
+		On Date `json:"on"`
+	}) {
+		b.s.claims[claimKey{e.AgencyID, e.ClaimID}].Dropped = v.On
 	})
 	readers["claim_finished"] = reads(func(b *Book, e Entry, f *Finished) { b.s.claims[claimKey{e.AgencyID, e.ClaimID}].Finished = f })
 }
@@ -301,6 +310,9 @@ func (b *Book) examine(k kept, me *ClaimState, asOf Date, batch map[string][]*Cl
 	x.screen = func(id string) *Screen { return b.s.screens[claimKey{k.Claim.AgencyID, id}] }
 	for _, o := range nearby(me, batch, b.s.near) {
 		same := o.AgencyID == me.AgencyID && o.ClaimID == me.ClaimID
+		if o.Dropped != "" {
+			continue
+		}
 		if inBatch, listed := before[o]; listed {
 			x.others = append(x.others, other{o, inBatch && o.Decision != stop})
 		} else if o.SentOn != "" || !same && !newer[claimKey{o.AgencyID, o.ClaimID}] {
@@ -354,6 +366,15 @@ func (b *Book) Check(in CheckIn) (CheckOut, error) {
 			return CheckOut{}, err
 		}
 		asOf := b.day(in.AsOf)
+		for _, r := range in.Dropped {
+			c := b.s.claims[claimKey{r.AgencyID, r.ClaimID}]
+			if c == nil || c.Dropped != "" || c.SentOn != "" || c.Loaded {
+				continue // never checked, told twice, or it went out and so it still counts
+			}
+			b.write(software, "claim_dropped", ids{agency: c.AgencyID, trip: c.TripID, claim: c.ClaimID}, struct {
+				On Date `json:"on"`
+			}{asOf})
+		}
 		out := CheckOut{AsOf: asOf, Results: []ClaimResult{}}
 		batch, before := map[string][]*ClaimState{}, map[*ClaimState]bool{}
 		states := make([]*ClaimState, len(items))
@@ -514,6 +535,8 @@ func (b *Book) whyNot(c Claim, asOf Date) ([]string, error) {
 	switch {
 	case s == nil || s.Loaded:
 		return []string{"This claim was never checked."}, nil
+	case s.Dropped != "":
+		return []string{"This claim was given up on " + string(s.Dropped) + ". Check it again before it goes."}, nil
 	case sum(toJSON(c)) != s.ClaimHash:
 		return []string{"This is not the claim that was checked. Something in it changed, so check it again."}, nil
 	}

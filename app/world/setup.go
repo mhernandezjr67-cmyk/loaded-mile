@@ -60,7 +60,8 @@ func Setup() *parts.Setup {
 				ALSProcedures: []string{"IV, insertion", "ECG, 12 lead", "ECG, monitoring", "Cardiac monitoring", "endotracheal_intubation"},
 				BLSProcedures: []string{"Splinting, general", "Oxygen via mask", "Oxygen via cannula", "Bandage", "Vital signs, NOS", "Moving patient to stretcher"},
 				PricesCents:   map[string]int64{"A0425": 2200, "A0426": 110000, "A0427": 165000, "A0428": 87500, "A0429": 115000, "A0433": 195000, "A0434": 230000}},
-			ALSCalls: []string{"2301021", "2301013", "2301025", "2301041", "2301067", "2301077", "2301085", "2301027"},
+			HomeReason: "near_family",
+			ALSCalls:   []string{"2301021", "2301013", "2301025", "2301041", "2301067", "2301077", "2301085", "2301027"},
 			People: []parts.Person{{Name: Biller, Email: "biller-" + a.id + "@example.com", May: []string{"answer", "appeal"}, KeyHash: hashed(Key(a.id, "biller"))},
 				{Name: Approver, Email: "approver-" + a.id + "@example.com", May: []string{"answer", "appeal", "refund", "write_off"}, KeyHash: hashed(Key(a.id, "approver"))}},
 		}
@@ -69,7 +70,7 @@ func Setup() *parts.Setup {
 			{PayerID: "MCR", Name: "Medicare Part B", Kind: engine.Medicare, OfficeAllyID: oaMedicare, RemitIDs: []string{"R0001"}, PayDays: 30, AppealDays: 120, FilingDays: 365, DisputeDays: 40},
 			{PayerID: "MCD", Name: "Texas Medicaid", Kind: engine.TexasMedicaid, OfficeAllyID: oaMedicaid, RemitIDs: []string{"R0002"}, PayDays: 30, AppealDays: 120, FilingDays: 95, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 120},
 			{PayerID: "ADV", Name: "Live Oak Advantage", Kind: engine.MedicareAdvantage, OfficeAllyID: oaAdvantage, RemitIDs: []string{"R0003"}, PayDays: 30, AppealDays: 60, FilingDays: 365, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
-				InNetwork: yes, AuthNonEmergency: yes, PCSNonEmergency: yes, ContractID: "ADV-2026", PercentBps: 5500, FilingCode: "16"},
+				InNetwork: yes, AuthNonEmergency: yes, PCSNonEmergency: yes, ContractID: "ADV-2026", MedicareBps: 11000, FilingCode: "16"},
 			{PayerID: "GPH", Name: "Gulf Prairie Health", Kind: engine.Commercial, OfficeAllyID: oaCommercial, RemitIDs: []string{"R0004"}, PayDays: 30, AppealDays: 180, FilingDays: 180, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
 				InNetwork: yes, AuthNonEmergency: yes, PCSNonEmergency: no, ContractID: "GPH-2026", PercentBps: 6000, FilingCode: "CI"},
 			{PayerID: "UNI", Name: "Harbor Union Plan", Kind: engine.Commercial, OfficeAllyID: oaUnion, RemitIDs: []string{"R0005"}, PayDays: 30, AppealDays: 180, FilingDays: 365, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,

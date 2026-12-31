@@ -298,9 +298,12 @@ func (tr *Trip) prepare() error {
 			need = append(need, ask{Code: "no_transport", Subject: "outcome", Why: "Nobody was carried, and this agency bills some of those: " + f.NoRide + ".", Actions: []string{"close"}})
 		}
 	} else if len(need) == 0 {
-		why, err := tr.look(f)
+		why, twins, err := tr.look(f)
 		if err != nil {
 			return err
+		}
+		if twins {
+			fix = []string{"separate_trips", "fix", "close"}
 		}
 		if why != "" {
 			need = append(need, ask{Code: "missing_facts", Subject: "facts", Why: why, Actions: fix})
@@ -324,6 +327,11 @@ func (tr *Trip) prepare() error {
 	}
 	r.Given++
 	r.GivenSum, r.CoreKnows = mark, tr.Person
+	if f.Outcome == engine.Transported {
+		if r.GivenKey, err = tr.coreKey(f); err != nil {
+			return err
+		}
+	}
 	id := fmt.Sprintf("join-%s-%d", tr.ID, r.Given)
 	if len(id) > 64 {
 		id = fmt.Sprintf("join-%s-%d", sum(tr.ID), r.Given)
@@ -338,33 +346,35 @@ func (tr *Trip) prepare() error {
 }
 
 // look runs the claims rules once before core starts. It returns what only a
-// person can supply. What core chases itself is not a reason to stop.
-func (tr *Trip) look(f *Facts) (string, error) {
+// person can supply. What core chases itself is not a reason to stop. twins says
+// that the trip looks like another one of that day, and a person must compare them.
+func (tr *Trip) look(f *Facts) (why string, twins bool, err error) {
 	t, r := tr.t, &tr.Rec
 	r.SelfPay = len(f.Payers) == 0
 	if !r.SelfPay {
 		past, err := t.history([]string{tr.Person}, []string{tr.ID})
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		x := f.Trip
 		if x.Signature == nil { // core asks for it; do not let it hide other gaps
 			x.Signature = signedToday(x.DateOfService)
 		}
 		res := t.batch([]engine.Trip{x}, past).Check().Results[0]
-		why := []string{}
+		list := []string{}
 		for _, h := range res.Holds {
 			if !slices.Contains(coreChases, h.Rule) {
-				why = append(why, h.Reason)
+				list = append(list, h.Reason)
+				twins = twins || h.Ask != nil && h.Ask.What == engine.SeparateTrips
 			}
 		}
-		if len(why) > 0 {
-			return strings.Join(why, " "), nil
+		if len(list) > 0 {
+			return strings.Join(list, " "), twins, nil
 		}
 	}
 	c, why := t.probe(f)
 	if c == nil {
-		return why, nil
+		return why, false, nil
 	}
 	r.Emerg = yes(f.Call.EmergencyLine) && yes(f.Call.ImmediateResponse)
 	r.Order = r.Order[:0]
@@ -373,7 +383,7 @@ func (tr *Trip) look(f *Facts) (string, error) {
 			r.Order = append(r.Order, t.Agency.PayerByOA(p.OfficeAllyID).PayerID)
 		}
 	}
-	return "", nil
+	return "", false, nil
 }
 
 func signedToday(day engine.Date) *engine.Signature {
@@ -449,7 +459,7 @@ func (tr *Trip) forCore(f *Facts) ([]byte, error) {
 		for _, p := range f.Payers {
 			if q := a.PayerByOA(p.OfficeAllyID); q != nil && q.PayerID == id {
 				x := corePayer{Payer: p}
-				x.Contract, x.Eligibility, x.GroupPlan = nil, nil, nil
+				x.Eligibility, x.GroupPlan = nil, nil
 				for _, cv := range tr.Rec.covers() {
 					x.QMB = x.QMB || cv.OfficeAllyID == p.OfficeAllyID && cv.QMB
 				}

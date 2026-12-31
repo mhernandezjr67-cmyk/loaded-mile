@@ -54,7 +54,9 @@ type Truth struct {
 	Payer, Patient  string // what the payer and the patient will do
 	Second          string // what a second payer will do
 	DepositTrouble  string
-	Said            bool // the crew wrote the insurance down
+	Said            bool    // the crew wrote the insurance down
+	Holder          *Person // whose policy it is, when the patient is on a parent's
+	Signer          string  // who signed when the patient could not: a relative's code, or "crew"
 	created, closed bool
 
 	// What happened, in the outside world's own books.
@@ -241,6 +243,20 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 		}
 		if len(t.Covers) > 1 {
 			t.Second = weighted(r, []choice{{"itself", 650}, {"silent", 5}, {"deny", 10}})
+		}
+		if t.Kind != "refusal" && t.Paper == "" { // these follow the trip's number, so they change nothing else that is drawn
+			relatives := []string{"4514051", "4514021", "4514005", "4514047", "4514045", "4514003", "4514027", "4514017", "4514041", "4514019"}
+			switch t.N % 9 {
+			case 4:
+				t.Signer = relatives[t.N/9%len(relatives)]
+			case 7:
+				if t.N%2 == 0 {
+					t.Signer = "crew"
+				}
+			}
+		}
+		if len(t.Covers) == 1 && t.Covers[0].OA == oaCommercial && t.N%2 == 0 && t.Payer != "door_name" {
+			t.Holder = &Person{Last: t.Person.Last, First: "Parent", Birth: "1941-07-04", Sex: "F", Street: t.Person.Street, Zip: t.Person.Zip}
 		}
 		t.Patient = weighted(r, patientWays)
 		t.DepositTrouble = weighted(r, []choice{{"late", 10}, {"wrong", 3}})

@@ -48,6 +48,11 @@ type Agency struct {
 	FormReleases bool `json:"form_releases_information"`
 	// BillsNoTransport is false when the agency does not charge for calls that end without a transport.
 	BillsNoTransport bool `json:"bills_no_transport"`
+	// HomeReason goes on the claim of every ride to a home: nearest_facility,
+	// preferred_physician, near_family, specialized_care or rehabilitation. The
+	// claim form has no word for "home", so a coder picks one. Empty: a person is
+	// asked for each ride.
+	HomeReason string `json:"reason_for_rides_home,omitempty"`
 }
 
 // Payer is one insurer this agency bills. Kind uses the claims part's words.
@@ -69,6 +74,11 @@ type Payer struct {
 	PCSNonEmergency    *bool    `json:"pcs_for_non_emergency,omitempty"`
 	ContractID         string   `json:"contract_id,omitempty"`
 	PercentBps         int64    `json:"percent_bps,omitempty"` // contract price as a part of the charge
+	// RatesCents is a contract with a price for each code, and for each mile under A0425.
+	RatesCents map[string]int64 `json:"rates_cents,omitempty"`
+	// MedicareBps is a contract that pays a share of Medicare's own price for each
+	// trip, as many plans do. 10000 is the same price, 12500 a quarter more.
+	MedicareBps int64 `json:"medicare_share_bps,omitempty"`
 }
 
 type Crew struct {
@@ -154,6 +164,19 @@ func ReadSetup(path string) (*Setup, error) {
 	s := &Setup{}
 	if err := d.Decode(s); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	for _, a := range s.Agencies {
+		for _, p := range a.Payers {
+			ways := 0
+			for _, has := range []bool{p.PercentBps > 0, len(p.RatesCents) > 0, p.MedicareBps > 0} {
+				if has {
+					ways++
+				}
+			}
+			if ways > 1 {
+				return nil, fmt.Errorf("%s: %s at %s has more than one of percent_bps, rates_cents and medicare_share_bps. A contract pays one way", path, p.PayerID, a.AgencyID)
+			}
+		}
 	}
 	if !s.MadeUp {
 		return nil, fmt.Errorf("%s is not marked made_up_data. This build works with made-up data only", path)

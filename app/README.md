@@ -149,6 +149,10 @@ At the end the audit reads the tables with plain SQL and compares them, trip by 
 
 The work screen has no sign-in, because the `workspace` part has none. So answers given there count only when they need no approver. Money, giving up a claim and compliance questions take a person's own key.
 
+`claim_rejected` comes from `core`, and takes `fix` too: the claims rules often want a fact `core` has no field for. If the correction changes the code, miles, price or payers, `core` starts the trip over. If not, the same claim goes again at once. A `fix` that leaves something out is answered with what is still missing.
+
+`separate_trips` (or `separate` in `core`) is one person's word that two trips of a day were different trips. It counts in `claims` and `compliance` too, so nobody is asked twice.
+
 `Authorization: Bearer <key>` is needed for everything under `/v1/agencies`. A key belongs to one person at one agency; `setup.json` holds only its SHA-256. Money is whole cents, dates are `YYYY-MM-DD`, and `agency_id`, `trip_id` and `claim_id` are text.
 
 | Call | Answer |
@@ -173,6 +177,18 @@ The work screen has no sign-in, because the `workspace` part has none. So answer
 A refund that `payments` proposes opens an overpayment at compliance the same day. Approving it closes that with the person's name. Rejecting it takes a reason, which compliance keeps. When the payer takes the money back itself, `refund_gone` asks a person to confirm that nothing is left to return.
 
 Errors are `{"code", "message"}` with 400, 401, 403, 404, 409, or 503 for "try again, nothing was changed".
+
+### The setup
+
+`data/setup.json` holds the agencies. What each payer pays goes in one of these, so that a payment that is too small shows:
+
+| Field of a payer | Contract |
+| --- | --- |
+| `percent_bps` | A share of the charge. 6000 is 60% |
+| `rates_cents` | A price for each code, and for each mile under `A0425` |
+| `medicare_share_bps` | A share of Medicare's own price for the trip, worked out by the rulebook with its rural miles. 10000 is the same price, 12500 a quarter more |
+
+Medicare and Texas Medicaid need none. `filing_days`, `authorization_for_non_emergency` and `pcs_for_non_emergency` go to `claims` and `core` alike when the payer has a `contract_id`.
 
 ## Swapping a part
 
@@ -205,7 +221,15 @@ Nothing outside `app` was changed. The app translates all of these.
 | Weight | `charting`: kilograms | `claims`, `dispatch`: pounds | Converted |
 | Names | `dispatch`: one field | Others: first and last | The chart's name wins |
 | Emergency | `core`: `immediate_response` | `charting`: two codes, type of service and response | Both must say so |
-| Who signed | `charting`: "Physician" | `claims`: `attending_physician` | Taken as the attending physician, whom the chart names. For any other signer the chart does not say why the physician could not sign, so a person does |
+| Who signed the certification | `charting`: "Physician" | `claims`: `attending_physician` | Taken as the attending physician, whom the chart names. For any other signer, whether the physician could sign and whether the signer knew the patient come from the chart. If the crew left them blank, a person says it |
+| Who signed for the patient | `charting`: 27 kinds of people, and a reason on the patient's own line | `claims`: four kinds of people, and a reason | Every relative counts as someone who sees to the patient's care (42 CFR 424.36(b)(3)). A friend, an officer or a nurse goes to a person. Only reasons that mean the patient was *not able* to sign are taken: a refusal or a broken tablet is not one |
+| A crew member signed | `charting`: a line, with "could anyone else have signed?" | `claims`: a statement, the hospital's proof and the time of arrival (42 CFR 424.36(b)(6)) | Put together from the chart. The hospital's signature for the handover is taken as the signed trip report |
+| Why an ambulance | `charting`: could the patient sit, stand, walk | `claims`: a reason in words | Written from those findings. For a planned ride, notes on an exam are never taken as the reason: if the findings show none, a person must give it |
+| Critical care | `charting`: highest level of care | `claims`: who gave it, what, and whether a paramedic could have | Between hospitals or nursing facilities a person is asked. Before, it was billed as ordinary ALS |
+| Ride home | `charting`: "closest facility" | The claim form has five reasons and none is "home" | The agency's coder picks one word once, `reason_for_rides_home` in the setup |
+| Whose policy | `coverage`: `insured` | `claims`: `subscriber` | A child on a parent's plan is billed under the parent, and the payer's answer is held against the parent's name |
+| Late changes | `charting`: amendments by path. Office: `fix` | `compliance`: labelled changes by claim field | Each change is handed over with who, when and why. A correction made in the office is answered for by the person who made it |
+| A claim made again | `core`: a new number for each try | `compliance`: two numbers for one trip are two claims | The earlier number is given up, and compliance refuses it from then on |
 | `qmb_only` | `core`: is in the QMB group | `claims`: has only QMB and no full Medicaid | Kept apart |
 | Level of service | `core` has a short coder of its own | `claims` has the full rules | The care section is shaped so both reach the same code. If not, a person decides. ALS 2 and specialty care always do |
 | Authorization | `core` asks for every planned trip | Some payers need none | The house answers `NOT-NEEDED` |
@@ -233,6 +257,7 @@ Nothing outside `app` was changed. The app translates all of these.
 
 `world/BUGS.md` lists faults found in the other folders. They were not fixed here. What they mean for this program:
 
+- **32 to 47 were faults of this program,** found when the `world` folder played part of its year through it. They are fixed. The proof's own season now has their causes in it: relatives and crews who sign, a child on a parent's plan, payment files with line breaks or other separators, rural pickups, and a plan that pays by Medicare's price.
 - **Worked around:** numbers of claims and takebacks by a second payer (1, 4), a full takeback that nobody hears of (3), lost claim files (17), corrected claims nobody could send (21), and the missing step from chart to claim (31).
 - **Caught, and sent to a person:** where `core` picks a lower level or more miles than the `claims` rules allow (7, 8). The two must agree or the claim waits.
 - **Fixed since in `payments`, and used here:** a planned trip denied for a missing authorization the payer never asks for (5), and rural miles (14). `payments` now gets the official price of each line to the cent. Before, one price per mile was worked out by dividing, and a payer that had paid right could be told it was a few cents short.
@@ -241,7 +266,7 @@ Nothing outside `app` was changed. The app translates all of these.
 
 - **No live connection exists,** and none can be switched on by a setting.
 - Coverage checks, the bank, outgoing mail and cards are made-up stand-ins.
-- The tablets' "full protocol dose" and standing orders are not in the chart, so a level that depends on them goes to a person.
+- Charting never asks a crew whether a dose was the full protocol dose, because the question would hint at a higher level. When they did not write it, a level that depends on it goes to a person.
 - Audit letters and packets of `compliance` are not connected. Its log here has what they need. Its patient bill check is not used; `patients` applies the same laws itself.
 - When a reader finds that a payer paid by mistake, only that payer's money goes back. The patient's part of the same mistake is left for a person to work out.
 - A payer's lump adjustments other than interest are booked and shown, but not split by trip.

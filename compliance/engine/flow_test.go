@@ -353,3 +353,32 @@ func TestWhatWasSentIsNeverReplaced(t *testing.T) {
 		t.Errorf("the case should point out the later chart: %v", v.Problems)
 	}
 }
+
+func TestAClaimMadeAgainUnderAnotherNumber(t *testing.T) {
+	b := staffed(t)
+	first, again := sample.Emergency("1"), sample.Emergency("1")
+	again.Claim.ClaimID = "C-1-B"
+	if r := check(t, b, first)["C-1"]; r.Decision != "clear" {
+		t.Fatalf("the first claim should be clear: %v", bad(r.Findings))
+	}
+	finding(t, check(t, b, again)["C-1-B"], "duplicate", "stop", "waiting to go")
+	in := sample.Input(again)
+	in.Dropped = []engine.ClaimRef{ref("C-1"), ref("C-nobody")}
+	if r := must[engine.CheckOut](t)(b.Check(in)).Results[0]; r.Decision != "clear" {
+		t.Fatalf("the first number was given up: %v", bad(r.Findings))
+	}
+	out := must[engine.SendOut](t)(b.Send(engine.SendIn{AsOf: in.AsOf, Claims: []engine.Claim{first.Claim, again.Claim}}))
+	if out.Results[0].MayGo || !strings.Contains(out.Results[0].Why[0], "given up") {
+		t.Errorf("a claim that was given up may not go: %+v", out.Results[0])
+	}
+	if !out.Results[1].MayGo {
+		t.Errorf("its second number should go: %v", out.Results[1].Why)
+	}
+	in.Claims[0].ClaimID, in.Dropped = "C-1-C", []engine.ClaimRef{ref("C-1-B")}
+	if r := must[engine.CheckOut](t)(b.Check(in)).Results[0]; r.Decision != "stop" {
+		t.Errorf("a claim that went out was dropped: %v", r.Decision)
+	}
+	if r := check(t, b, first)["C-1"]; r.Decision != "stop" { // checked again, it is a copy of the one that went
+		t.Errorf("the first number came back to life: %v", r.Decision)
+	}
+}

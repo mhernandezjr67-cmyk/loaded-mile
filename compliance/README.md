@@ -325,6 +325,7 @@ The example shows two of the findings. The real answer lists them all.
 | `claims` | list | What is about to go out. See [Claim](#claim) |
 | `chart_notes` | list | Optional. What the trip record has no field for. See [Chart note](#chart-note) |
 | `replaces` | list | Optional. `agency_id`, `claim_id` and `replaces_claim_id`, when a claim corrects an earlier one |
+| `dropped` | list | Optional. `agency_id` and `claim_id` of claims checked earlier that never went out and never will, such as one made again under a new number. They no longer count as copies, and `send` refuses them. One that was sent is not dropped and still counts |
 | `history` | list | Optional. Claims sent elsewhere, as the claims engine keeps them: `claim_id`, `agency_id`, `trip_id`, `member_id`, `npi`, `date_of_service`, `hcpcs`, `route_modifier`, `total_cents`, `status`. One marked `rejected` never reached the payer, so it does not count |
 
 Output:
@@ -359,7 +360,7 @@ A finding:
 | `crew_not_excluded` | A crew member excluded from Federal programs, or a possible match nobody settled | Never screened, or the list was over a month old | `excluded`, `screen-monthly`, `screen-verify` |
 | `medical_necessity` | **Unsupported necessity.** No reason in the chart. Claim codes for a stretcher, restraint, bleeding or bed-confined that the chart does not show | A reason that says nothing. Words such as "walked to the stretcher". A patient charted as able to stand, walk and sit | `necessity`, `necessity-level`, `necessity-manual` |
 | `physician_certification` | Missing, unsigned, undated, too old, too late, or signed by someone who may not. A claim that says one is on file when none is | Signed two days later with no clock times | `pcs-repetitive`, `pcs-other`, `pcs-late`, `pcs-who`, `pcs-not-proof` |
-| `prior_authorization` | A Texas Medicaid trip with no approved number for that date | A repeating Medicare trip with none | `tx-prior-auth`, `rsnat` |
+| `prior_authorization` | A Texas Medicaid trip with no approved number for that date, unless Medicare covered it first | A repeating Medicare trip with none | `tx-prior-auth`, `rsnat` |
 | `origin_destination` | A route or address that is not the chart's. A place Medicare does not cover. A nearer place that could have helped | Nobody recorded whether it was the nearest | `route-letters`, `destinations`, `death` |
 | `mileage` | **Wrong mileage.** More than the loaded miles, rounded the way Medicare says. No miles in the chart. Odometer and chart that disagree | Far over the map distance | `loaded-miles`, `miles-tenth`, `miles-whole`, `oig-miles` |
 | `signature` | **Missing or invalid signatures.** None. No date. Signed while charted as unconscious, or after death. A signer who may not sign. A crew signature without the facility's proof. The same image as another trip | Signed before the trip. A patient who refused | `signature`, `signature-other`, `signature-crew`, `signature-facility`, `tx-no-signature` |
@@ -1543,6 +1544,7 @@ No official page was found, or could be opened, for these. The program does the 
 | U-emergency-equivalent | Whether an immediate response to a direct call, not through 911, counts as an emergency where 911 exists. | Asks a person. |
 | U-codes | How to check codes other than A0425 to A0429, A0433 and A0434, including air ambulance and paramedic intercept. | Asks a person. |
 | U-plan-rules | What plans other than Original Medicare and Texas Medicaid ask for: covered places, certification, prior approval and rounding. | Uses the contract terms on the trip if there are any. If not, it adds an unverified note and still checks that the claim is true. |
+| U-tx-after-medicare | Whether Texas Medicaid wants its own prior authorization once Medicare or a Medicare Advantage plan has covered the trip. Its ambulance handbook, section 2.4.3, says to ask for one at the same time, in case Medicare denies. | Lets the claim go with a note when the first payer covered every line. Asks for the authorization when it did not. |
 | U-plan-signature | Whether each other plan needs a patient signature. | Asks a person when none is on file. |
 | U-lifetime-signature | Whether a form signed before the trip covers later trips. | Asks a person. |
 | U-two-trips | How each payer wants two real trips on one day marked so they are not taken as copies. | Asks a person when both trips have times that show two trips. Stops the claim when they do not. |

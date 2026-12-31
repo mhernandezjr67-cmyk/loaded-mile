@@ -24,8 +24,17 @@ type GuardAsk struct {
 	Narrative      string
 	SignatureImage string // SHA-256 of the drawing, so a copied one shows
 	Replaces       string // the claim this one corrects
+	Drops          string // an earlier number for this claim, which never went out
 	Near           []Neighbour
+	Late           []Late // changes since the crew finished the chart
+	Apart          *Apart // other trips of that day that a person says were different trips
 	Today          string
+}
+
+// Apart is a person's word that some trips are not copies of this one.
+type Apart struct {
+	Trips     []string
+	By, Words string
 }
 
 // Neighbour is another trip by the same person near the same time.
@@ -36,7 +45,13 @@ type Neighbour struct {
 
 // Verdict is what the guard says. Stop holds the claim until it is fixed. Ask
 // holds it until a person lets it go.
-type Verdict struct{ Stop, Ask []string }
+type Verdict struct {
+	Stop, Ask []string
+	// Own are the points of Ask that are only about corrections made by OwnBy, a
+	// person in the office, who already answered for them with OwnWords.
+	Own             []string
+	OwnBy, OwnWords string
+}
 
 // Guard looks at every claim just before it is filed, and keeps proof that it did.
 type Guard interface {
@@ -165,11 +180,17 @@ func same(from, to any) error {
 func (c *Compliance) check(q *GuardAsk) (*compliance.ClaimResult, *compliance.Claim, error) {
 	in := compliance.CheckIn{AsOf: compliance.Date(q.Today), Agencies: make([]compliance.Agency, 1), Trips: make([]compliance.Trip, 1), Claims: make([]compliance.Claim, 1),
 		ChartNotes: []compliance.ChartNote{{AgencyID: q.Agency.AgencyID, TripID: q.Trip.TripID, Narrative: q.Narrative, SignatureImage: q.SignatureImage, CodedBy: "software:claims"}}}
+	for _, l := range q.Late {
+		in.ChartNotes[0].Changes = append(in.ChartNotes[0].Changes, compliance.ChartChange{Field: l.Field, Author: l.Author, Date: compliance.Date(l.Date), Labelled: ptr(true), Reason: l.Reason})
+	}
 	if err := errors.Join(same(q.Agency.Billing, &in.Agencies[0]), same(q.Trip, &in.Trips[0]), same(q.Claim, &in.Claims[0])); err != nil {
 		return nil, nil, err
 	}
 	if q.Replaces != "" {
 		in.Replaces = []compliance.Replacement{{AgencyID: q.Agency.AgencyID, ClaimID: q.Claim.ClaimID, Replaces: q.Replaces}}
+	}
+	if q.Drops != "" {
+		in.Dropped = []compliance.ClaimRef{{AgencyID: q.Agency.AgencyID, ClaimID: q.Drops}}
 	}
 	out, err := c.book.Check(in)
 	if err != nil {
@@ -195,6 +216,14 @@ func (c *Compliance) Review(q *GuardAsk) (*Verdict, error) {
 			v.Stop = append(v.Stop, say)
 		case "review":
 			v.Ask = append(v.Ask, say)
+			if x := q.Apart; x != nil && f.Check == "duplicate" && slices.ContainsFunc(x.Trips, func(id string) bool { return strings.HasPrefix(f.Why, "Trip "+id+" had the same patient") }) {
+				v.Own, v.OwnBy, v.OwnWords = append(v.Own, say), x.By, x.Words
+			}
+			for _, l := range q.Late {
+				if f.Check == "chart_changes" && q.Agency.Person(l.Author) != nil && strings.HasPrefix(f.Why, l.Author+" changed the chart (") && !slices.Contains(v.Own, say) {
+					v.Own, v.OwnBy, v.OwnWords = append(v.Own, say), l.Author, l.Reason
+				}
+			}
 		}
 	}
 	return v, nil

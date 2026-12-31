@@ -253,7 +253,7 @@ func (b *Book) Today(in TodayIn) (TodayOut, error) {
 	held := map[string]int{}
 	finished := map[string]map[string]bool{}
 	for _, c := range b.s.order {
-		if c.Decision == review && c.Release == nil && c.SentOn == "" {
+		if c.Decision == review && c.Release == nil && c.SentOn == "" && c.Dropped == "" {
 			held[c.AgencyID]++
 		}
 		if c.Finished != nil && c.Finished.On.month() < asOf.month() && !b.s.pooled[claimKey{c.AgencyID, c.ClaimID}] {

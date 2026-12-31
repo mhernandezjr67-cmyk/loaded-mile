@@ -22,6 +22,7 @@ import (
 
 	"loadedmile/app/parts"
 	"loadedmile/charting/chart"
+	"loadedmile/claims/engine"
 	"loadedmile/claims/pretend"
 	"loadedmile/claims/x12"
 	"loadedmile/rulebook"
@@ -143,6 +144,9 @@ func (w *World) enroll(t *Truth) {
 			}
 		}
 		m := pretend.Member{PayerID: p.OA, MemberID: p.Number, LastName: t.Person.Last, FirstName: t.Person.First, BirthDate: t.Person.Birth, Sex: t.Person.Sex}
+		if h := t.Holder; h != nil { // the plan knows the policy holder
+			m.LastName, m.FirstName, m.BirthDate, m.Sex = h.Last, h.First, h.Birth, h.Sex
+		}
 		if p.Name != "" {
 			m.LastName = p.Name
 		}
@@ -598,11 +602,22 @@ func (w *World) chart(t *Truth) []chart.Event {
 		from := float64(40000+t.N%5000) + 0.3
 		v = append(v, "mileage/odo_scene", from, "mileage/odo_destination", float64(int64(from*10+0.5)+int64(t.Miles))/10)
 	}
-	if t.Paper != "signature_late" && t.Paper != "signature_very_late" {
+	if t.Signer != "" { // the patient's own line says why not, and someone else signs
+		v = append(v, "signatures/ffff01/signer", "4512015", "signatures/ffff01/status", pick4(t.N, "4515013", "4515023", "4515005", "4515017"), "signatures/ffff01/last_name", p.Last, "signatures/ffff01/first_name", p.First,
+			"signatures/ffff02/reasons", []string{"4513005"}, "signatures/ffff02/status", "4515033", "signatures/ffff02/time", when(37), "signatures/ffff02/strokes", scrawl(t.N))
+		if t.Signer == "crew" {
+			v = append(v, "signatures/ffff02/signer", "4512001", "signatures/ffff02/user_id", t.mate(), "signatures/ffff02/others_able", "9923001",
+				"signatures/ffff03/signer", "4512005", "signatures/ffff03/status", "4515033", "signatures/ffff03/reasons", []string{"4513007"}, "signatures/ffff03/last_name", "Receiver", "signatures/ffff03/first_name", "Sample", "signatures/ffff03/time", when(42), "signatures/ffff03/strokes", scrawl(t.N+7))
+		} else {
+			v = append(v, "signatures/ffff02/signer", "4512017", "signatures/ffff02/relationship", t.Signer, "signatures/ffff02/last_name", p.Last, "signatures/ffff02/first_name", "Relative")
+		}
+	} else if t.Paper != "signature_late" && t.Paper != "signature_very_late" {
 		v = append(v, "signatures/ffff01/signer", "4512015", "signatures/ffff01/status", "4515031", "signatures/ffff01/last_name", p.Last, "signatures/ffff01/first_name", p.First, "signatures/ffff01/time", when(36), "signatures/ffff01/reasons", []string{"4513005", "4513019"}, "signatures/ffff01/strokes", scrawl(t.N))
 	}
 	return s.set(v...).close()
 }
+
+func pick4(n int, list ...string) string { return list[n/9%len(list)] }
 
 // paper puts a document in the mailroom's folder, as the mailroom part writes it.
 func (w *World) paper(t *Truth, kind string) {
@@ -666,6 +681,10 @@ func (w *World) cover(t *Truth, p Policy) parts.Cover {
 			c.MedicareBasis = "age"
 		}
 		c.QMB = t.Person.QMB
+	}
+	if h := t.Holder; h != nil {
+		c.Insured = &parts.Insured{Subscriber: engine.Subscriber{Relationship: "19", LastName: h.Last, FirstName: h.First, BirthDate: engine.Date(h.Birth), Sex: h.Sex,
+			Address: engine.Address{Street: h.Street, City: "Houston", State: "TX", Zip: h.Zip}}}
 	}
 	if p.OA == oaMedicaid && len(t.Covers) > 1 {
 		c.QMBOnly = ptr(false)

@@ -242,7 +242,7 @@ func (a *App) eligibility(ctx context.Context, q eligibilityAsk) (*eligibilityAn
 				if err != nil {
 					return err
 				}
-				if _, err := tr.look(f); err != nil {
+				if _, _, err := tr.look(f); err != nil {
 					return err
 				}
 				tr.Rec.Money = true
@@ -585,11 +585,25 @@ func (tr *Trip) guard(f *Facts, c *engine.Claim, id, replaces string) (string, e
 	if err != nil {
 		return "", err
 	}
-	v, err := t.a.Guard.Review(&parts.GuardAsk{Agency: t.Agency, Trip: &f.Trip, Claim: &x, Narrative: f.Words, SignatureImage: f.Image, Replaces: replaces, Near: near, Today: t.Today})
+	var apart *parts.Apart
+	if s := tr.Rec.Separate; s != nil {
+		apart = &parts.Apart{Trips: s.Trips, By: s.By, Words: s.Words}
+	}
+	payer, drops := c.Payer.OfficeAllyID, ""
+	if last := tr.Rec.Tried[payer]; last != id {
+		drops = last // core gives each try a number of its own
+	}
+	if tr.Rec.Tried == nil {
+		tr.Rec.Tried = map[string]string{}
+	}
+	tr.Rec.Tried[payer] = id
+	v, err := t.a.Guard.Review(&parts.GuardAsk{Agency: t.Agency, Trip: &f.Trip, Claim: &x, Drops: drops, Narrative: f.Words, SignatureImage: f.Image, Replaces: replaces, Near: near, Late: f.Late, Apart: apart, Today: t.Today})
 	if err != nil {
 		return "", err
 	}
-	ask := slices.DeleteFunc(slices.Clone(v.Ask), func(s string) bool { return slices.Contains(tr.Rec.Released, s) })
+	ask := slices.DeleteFunc(slices.Clone(v.Ask), func(s string) bool {
+		return slices.Contains(tr.Rec.Released, s) || slices.Contains(v.Own, s)
+	})
 	if len(v.Stop)+len(ask) > 0 {
 		tr.Rec.Held = ask
 		if err := tr.step("compliance", "claim.held", map[string]any{"claim_id": id, "stop": v.Stop, "ask": ask}); err != nil {
@@ -610,10 +624,15 @@ func (tr *Trip) guard(f *Facts, c *engine.Claim, id, replaces string) (string, e
 	}
 	tr.Rec.Held = nil
 	if len(v.Ask) > 0 { // a person let these points go; compliance keeps their name
-		if err := t.a.Guard.Release(t.Agency.AgencyID, id, tr.Rec.LetGoBy, t.Today, tr.Rec.LetGoWords); err != nil {
+		by, words := tr.Rec.LetGoBy, tr.Rec.LetGoWords
+		if by == "" { // nothing but the corrections of one person, who answers for them
+			by, words = v.OwnBy, v.OwnWords
+		}
+		if err := t.a.Guard.Release(t.Agency.AgencyID, id, by, t.Today, words); err != nil {
 			return "", err
 		}
 	}
+	delete(tr.Rec.Tried, payer)
 	n := fmt.Sprintf("sent-%s-%d", id, tr.steps)
 	return "", t.send("compliance_sent", n, tr.ID, sentClaim{t.Today, &x})
 }
@@ -633,6 +652,9 @@ func (t *Tx) gateShut(trip string, body []byte, why string) error {
 	list, err := t.filings("filing_id=$2 AND status IN ('queued','in_file')", m.Claim.ClaimID)
 	if err != nil {
 		return err
+	}
+	if point, ok := strings.CutPrefix(why, "Waiting for a person. "); ok && !slices.Contains(tr.Rec.Held, point) {
+		tr.Rec.Held = append(tr.Rec.Held, point) // so that one answer is enough
 	}
 	for _, f := range list {
 		if err := t.exec("UPDATE files SET status='stuck', note='held by compliance', changed_at=$3 WHERE agency_id=$1 AND status='ready' AND claims=ARRAY[$2]", t.Agency.AgencyID, f.ID, t.Now); err != nil {

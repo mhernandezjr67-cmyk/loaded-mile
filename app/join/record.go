@@ -31,10 +31,13 @@ type Record struct {
 	Coverage *parts.Coverage `json:"coverage,omitempty"`
 	Added    []parts.Cover   `json:"added,omitempty"` // insurance the patient told us about later
 	Fixes    json.RawMessage `json:"fixes,omitempty"` // a person's corrections, laid over the claims trip
+	Late     []parts.Late    `json:"late,omitempty"`  // who made them, when and why
+	Separate *Separate       `json:"separate,omitempty"`
 
 	Changed  bool     `json:"changed,omitempty"`   // a source changed since core last saw the trip
 	Given    int      `json:"given,omitempty"`     // versions handed to core
 	GivenSum string   `json:"given_sum,omitempty"` // of the last one
+	GivenKey string   `json:"given_key,omitempty"` // what in it decides core's claim
 	Asked    []string `json:"asked,omitempty"`     // papers we have asked for
 
 	Order    []string                        `json:"order,omitempty"` // payers in billing order
@@ -55,6 +58,7 @@ type Record struct {
 	Released   []string          `json:"released,omitempty"`   // what a person let go
 	LetGoBy    string            `json:"let_go_by,omitempty"`
 	LetGoWords string            `json:"let_go_words,omitempty"`
+	Tried      map[string]string `json:"tried,omitempty"`      // the last claim number shown to compliance and not sent, by payer
 	Waiting    string            `json:"waiting,omitempty"`    // a corrected claim that waits for compliance's question
 	Letters    []string          `json:"letters,omitempty"`    // appeals sent
 	TakenBack  []string          `json:"taken_back,omitempty"` // payers that took all back, and a person has decided
@@ -71,6 +75,14 @@ type Record struct {
 
 	CoreOutcome string `json:"core_outcome,omitempty"`
 	ClosedBy    string `json:"closed_by,omitempty"`
+}
+
+// Separate is a person's word that trips of one day really were different trips.
+type Separate struct {
+	Trips []string `json:"trip_ids"`
+	By    string   `json:"by"`
+	On    string   `json:"on"`
+	Words string   `json:"words"`
 }
 
 // Paper is what we keep of one paper from the mailroom.
@@ -176,7 +188,8 @@ type Facts struct {
 	Image   string
 	Review  []string
 	NoRide  string
-	Unknown []string // payers that are not on the agency's list
+	Unknown []string     // payers that are not on the agency's list
+	Late    []parts.Late // changes made after the crew finished the chart
 }
 
 // facts joins chart, booking, papers and coverage, then lays a person's fixes over them.
@@ -189,7 +202,7 @@ func (tr *Trip) facts() (*Facts, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Image: c.Image, Review: c.Review, NoRide: c.NoRide}
+	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Image: c.Image, Review: c.Review, NoRide: c.NoRide, Late: append(c.Changes, r.Late...)}
 	t := &f.Trip
 	if b := r.Booking; b != nil {
 		if t.Necessity.Reason == "" {
@@ -226,8 +239,15 @@ func (tr *Trip) facts() (*Facts, error) {
 			continue
 		}
 		x := engine.Payer{Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: cv.MemberID, Active: ptr(true), FilingCode: p.FilingCode, GroupPlan: cv.GroupPlan,
-			QMBOnly: cv.QMBOnly, TexasRegulated: cv.TexasPlan,
+			QMBOnly: cv.QMBOnly, TexasRegulated: cv.TexasPlan, CoversThisInjury: cv.CoversInjury,
 			Eligibility: &engine.Eligibility{CheckedDate: engine.Date(r.Coverage.CheckedOn), MemberID: cv.MemberID, LastName: cv.LastName, FirstName: cv.FirstName, BirthDate: engine.Date(cv.BirthDate), Sex: cv.Sex}}
+		if s := cv.Insured; s != nil && s.LastName != "" {
+			x.Subscriber = &s.Subscriber // the claims rules hold the payer's answer against the policy holder
+			x.Eligibility.LastName, x.Eligibility.FirstName, x.Eligibility.BirthDate, x.Eligibility.Sex = s.LastName, s.FirstName, s.BirthDate, s.Sex
+			if x.MemberID == "" {
+				x.MemberID = s.MemberID
+			}
+		}
 		if p.ContractID != "" {
 			x.Contract = &engine.Contract{Source: "contract " + p.ContractID, FilingLimitDays: ptr(p.FilingDays), AuthForNonEmergency: p.AuthNonEmergency, PCSForNonEmergency: p.PCSNonEmergency}
 		}
@@ -245,6 +265,9 @@ func (tr *Trip) facts() (*Facts, error) {
 			t.Authorizations = append(t.Authorizations, engine.Authorization{Kind: kind, Number: z.Number, Decision: z.Decision, ValidFrom: engine.Date(z.From), ValidTo: engine.Date(z.To), RequestedBy: z.RequestedBy})
 		}
 		t.Payers = append(t.Payers, x)
+	}
+	if s := r.Separate; s != nil && len(s.Trips) > 0 {
+		t.Answers = append(t.Answers, engine.Answer{Question: engine.SeparateTrips, TripIDs: s.Trips, Basis: s.Words, AnsweredBy: s.By, AnsweredOn: engine.Date(s.On)})
 	}
 	if len(r.Fixes) > 0 {
 		var m, patch map[string]any

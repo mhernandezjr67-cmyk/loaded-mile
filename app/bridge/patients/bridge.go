@@ -102,6 +102,15 @@ func Settled(err error) bool {
 	return errors.As(err, &p) && (p.Status == http.StatusConflict || p.Status == http.StatusNotFound)
 }
 
+// Refused gives the status, code and words of an answer the part turned down.
+func Refused(err error) (status int, code, text string, ok bool) {
+	var p *bill.Problem
+	if errors.As(err, &p) && p.Status < 500 {
+		return p.Status, p.Code, p.Text, true
+	}
+	return
+}
+
 func (b *Service) Answer(ctx context.Context, agency, trip, staffID, name, kind, words string) error {
 	return b.s.Answer(ctx, agency, trip, bill.Staff{ID: staffID, Name: name, Role: "biller"}, kind, words)
 }

@@ -144,8 +144,13 @@ func (t *Tx) payInput(trips []*Trip) (*payments.Input, error) {
 			c.Method, c.PercentBps = "patient_share", 10000
 		case p.PercentBps > 0:
 			c.Method, c.PercentBps = "percent_of_charge", p.PercentBps
+		case len(p.RatesCents) > 0:
+			c.Method, c.RatesCents = "fee_schedule", p.RatesCents
 		case len(rates[p.PayerID]) > 0:
-			c.Method, c.RatesCents, c.ContractID = "fee_schedule", rates[p.PayerID], "official fee schedule"
+			c.Method, c.RatesCents = "fee_schedule", rates[p.PayerID]
+			if p.MedicareBps == 0 {
+				c.ContractID = "official fee schedule"
+			}
 			if p.Kind == engine.Medicare {
 				c.CoinsuranceBps, c.SequestrationBps = 2000, 200
 			}
@@ -162,8 +167,12 @@ func (t *Tx) payInput(trips []*Trip) (*payments.Input, error) {
 	}
 	claims := []string{}
 	for _, tr := range trips {
-		if err := tr.payTrip(in); err != nil {
+		sound, err := tr.payTrip(in)
+		if err != nil {
 			return nil, err
+		}
+		if !sound && len(trips) > 1 { // one bad record must not stop everyone else's money
+			continue
 		}
 		claims = append(claims, tr.Claim)
 		for k, v := range tr.Rec.Shown {
@@ -231,8 +240,32 @@ func (t *Tx) payMoney(in *payments.Input, traces []string) error {
 	return rows.Err()
 }
 
-// payTrip adds one trip, its patient, its papers and its claim.
-func (tr *Trip) payTrip(in *payments.Input) error {
+// payTrip adds one trip, its patient, its papers and its claim. Payments refuses
+// a whole list for one bad record, so each trip is tried alone first. One that
+// would be refused is left out, and a person hears about it.
+func (tr *Trip) payTrip(in *payments.Input) (sound bool, err error) {
+	one := &payments.Input{AsOf: in.AsOf, Agencies: in.Agencies, Payers: in.Payers, Approvers: in.Approvers, State: &payments.State{Version: 1, Shown: map[string]payments.Proposal{}, Prepared: map[string]string{}}}
+	if err := tr.payRecords(one); err != nil {
+		return false, err
+	}
+	bad := one.Validate()
+	if bad != nil && len(one.Trips) == 1 { // papers help an appeal; without them the money can still be posted
+		one.Trips[0].Documents = nil
+		bad = one.Validate()
+	}
+	if bad != nil {
+		return false, tr.t.ask(tr.ID, ask{Code: "record_refused", Subject: "payments", Why: "The payments part cannot use this trip's record: " + bad.Error(), Actions: []string{"fix", "try_again"}})
+	}
+	for _, p := range one.Patients {
+		if !slices.ContainsFunc(in.Patients, func(x payments.Patient) bool { return x.PatientID == p.PatientID }) {
+			in.Patients = append(in.Patients, p)
+		}
+	}
+	in.Trips, in.Claims, in.PatientPayments = append(in.Trips, one.Trips...), append(in.Claims, one.Claims...), append(in.PatientPayments, one.PatientPayments...)
+	return true, nil
+}
+
+func (tr *Trip) payRecords(in *payments.Input) error {
 	t, r, a := tr.t, &tr.Rec, tr.t.Agency
 	f, err := tr.facts()
 	if err != nil {
@@ -240,7 +273,7 @@ func (tr *Trip) payTrip(in *payments.Input) error {
 	}
 	day := string(f.DateOfService)
 	pid := "P-" + tr.Person
-	if !slices.ContainsFunc(in.Patients, func(p payments.Patient) bool { return p.PatientID == pid }) {
+	{
 		p := payments.Patient{PatientID: pid, LastName: f.Patient.LastName, FirstName: f.Patient.FirstName, BirthDate: string(f.Patient.BirthDate), Deceased: f.Patient.DeathDate != ""}
 		if r.Coverage != nil {
 			p.CoverageCheckedOn = r.Coverage.CheckedOn
@@ -273,6 +306,9 @@ func (tr *Trip) payTrip(in *payments.Input) error {
 		}
 	}
 	doc := func(kind, date string, d payments.Document) {
+		if _, err := time.Parse(time.DateOnly, date); err != nil {
+			return // a paper without a date proves nothing
+		}
 		d.Kind, d.Date, d.DocumentID = kind, date, fmt.Sprintf("%s-%s-%d", tr.ID, kind, len(x.Documents)+1)
 		x.Documents = append(x.Documents, d)
 	}
@@ -293,8 +329,12 @@ func (tr *Trip) payTrip(in *payments.Input) error {
 	if f.PCS != nil {
 		doc("physician_certification", string(f.PCS.SignedDate), payments.Document{Signed: true, Facts: []string{f.PCS.SignerName + " certified that other transport was unsafe."}})
 	}
-	if f.Signature != nil {
-		doc("signature", string(f.Signature.SignedDate), payments.Document{Signed: true})
+	if s := f.Signature; s != nil {
+		on := s.SignedDate
+		if on == "" { // a crew member's statement has a date of its own
+			on = s.CrewStatementDate
+		}
+		doc("signature", string(on), payments.Document{Signed: true})
 	}
 	c := payments.Claim{ClaimID: tr.Claim, AgencyID: a.AgencyID, PatientID: pid, PickupZip: f.Origin.Address.Zip, Lines: r.Lines, Coverages: []payments.Coverage{}}
 	for i, id := range r.Order {
@@ -742,6 +782,9 @@ func (tr *Trip) account() (*parts.CoverageQuestion, error) {
 			return nil, err
 		}
 	}
+	if err := tr.proven(out); err != nil {
+		return nil, err
+	}
 	acct := out.Claims[0]
 	if err := tr.terms(&acct, out); err != nil {
 		return nil, err
@@ -763,6 +806,24 @@ func (tr *Trip) account() (*parts.CoverageQuestion, error) {
 		return nil, err
 	}
 	return nil, tr.finish(out)
+}
+
+// proven notes that a payer has a claim once it has answered it. Some never say
+// so at the front door, and only an accepted claim can be corrected or appealed.
+func (tr *Trip) proven(out *payments.Output) error {
+	list, err := tr.t.filings("trip_id=$2 AND status IN ('sent','received','at_payer') AND answer IS NULL", tr.ID)
+	if err != nil {
+		return err
+	}
+	for _, f := range list {
+		if tr.newAnswer(f, out.State.Postings) {
+			f.Status = "accepted"
+			if err := tr.t.saveFiling(f); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // terms books what the payers' answers and people's decisions do to the
@@ -1207,7 +1268,7 @@ func (tr *Trip) mailAppeal(payer, id, letter string, cents int64) error {
 // the records and wants a named person to approve it; that person just did.
 func (tr *Trip) takeAppeal(q sendAsk, who string) (*sendAnswer, error) {
 	t := tr.t
-	list, err := t.filings("trip_id=$2 AND core_claim=$3 AND status='accepted'", tr.ID, q.ClaimID)
+	list, err := t.filings("trip_id=$2 AND core_claim=$3 AND status='accepted' AND answer IS NOT NULL", tr.ID, q.ClaimID)
 	if err != nil {
 		return nil, err
 	}

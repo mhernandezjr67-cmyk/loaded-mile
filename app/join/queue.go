@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -66,7 +67,11 @@ func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, e
 		if k.Reason == "payer_silent" && argue[k.TripID] {
 			continue // nobody has to do anything yet
 		}
-		out = append(out, Work{WorkID: "core/" + k.ID, From: "core", AgencyID: agency, TripID: k.TripID, Code: k.Reason, Why: k.Detail, Actions: k.Actions, Since: k.Since.Format(time.DateOnly)})
+		w := Work{WorkID: "core/" + k.ID, From: "core", AgencyID: agency, TripID: k.TripID, Code: k.Reason, Why: k.Detail, Actions: k.Actions, Since: k.Since.Format(time.DateOnly)}
+		if k.Reason == "claim_rejected" { // the claims rules may want a fact that core has no field for
+			w.Actions = append([]string{"fix"}, w.Actions...)
+		}
+		out = append(out, w)
 	}
 	items, err := a.Patients.Work(ctx, agency)
 	if err != nil {
@@ -157,6 +162,31 @@ func (a *App) answerCore(ctx context.Context, agency, id string, who *parts.Pers
 			return err
 		}
 	}
+	if tasks[i].Reason == "claim_rejected" && r.Action == "fix" {
+		again := false
+		if err := a.In(ctx, agency, func(t *Tx) (err error) {
+			tr, err := t.trip(tasks[i].TripID)
+			if err != nil || tr == nil {
+				return joinErr(err, no("not_found", "No such trip."))
+			}
+			again, err = tr.fixForCore(who.Name, r)
+			return err
+		}); err != nil || !again {
+			return err // core starts over by itself when the new facts change what it bills
+		}
+		r.Action = "resend"
+	}
+	if tasks[i].Reason == "possible_duplicate" && r.Action == "separate" { // the claims rules ask the same later
+		if err := a.In(ctx, agency, func(t *Tx) error {
+			tr, err := t.trip(tasks[i].TripID)
+			if err != nil || tr == nil {
+				return err
+			}
+			return joinErr(tr.separate(who.Name, r.Words), tr.save())
+		}); err != nil {
+			return err
+		}
+	}
 	if tasks[i].Reason == "claim_rejected" && r.Action == "resend" { // sending it again lets go what compliance asked about
 		if err := a.In(ctx, agency, func(t *Tx) error {
 			tr, err := t.trip(tasks[i].TripID)
@@ -228,6 +258,9 @@ func (a *App) answerPatients(ctx context.Context, agency, kind, id string, who *
 	}
 	if patients.Settled(err) {
 		return no("nothing_waiting", "%s", err)
+	}
+	if status, code, text, ok := patients.Refused(err); ok {
+		return &parts.Refused{Status: status, Code: code, Text: text}
 	}
 	return err
 }
@@ -351,20 +384,8 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 		case "accept":
 			tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "chart accepted"), true
 		case "fix", "resend":
-			if len(r.Fix) > 0 {
-				var base, patch map[string]any
-				if len(tr.Rec.Fixes) > 0 {
-					if err := json.Unmarshal(tr.Rec.Fixes, &base); err != nil {
-						return err
-					}
-				}
-				if err := json.Unmarshal(r.Fix, &patch); err != nil {
-					return no("bad_json", "The correction is not a JSON object.")
-				}
-				tr.Rec.Fixes = mustJSON(merge(base, patch))
-				if _, err := tr.facts(); err != nil {
-					return no("bad_fix", "%s", err)
-				}
+			if err := tr.layFix(who.Name, r); err != nil {
+				return err
 			}
 			tr.Rec.Changed = tr.Rec.Changed || tr.Stage == Preparing
 			if body.ClaimID != "" { // the claim was never taken by a payer, so it may go again
@@ -391,7 +412,8 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 					if held, err := tr.guard(x, c, body.ClaimID, again); err != nil {
 						return err
 					} else if held != "" {
-						return no("compliance", "Compliance holds it. %s", held)
+						// The correction stays, because compliance has seen the chart with it.
+						return joinErr(tr.filingAsk(list[0], "Compliance holds it. "+held), tr.save())
 					}
 				}
 				tag, err := t.Exec(t.ctx, "UPDATE filings SET status='queued', flow=NULL, refusals='{}', sent_on=NULL WHERE agency_id=$1 AND filing_id=$2 AND status='needs_person'", agency, body.ClaimID)
@@ -401,6 +423,11 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 				if tag.RowsAffected() != 1 {
 					return no("not_waiting", "Claim %s is not waiting for a person.", body.ClaimID)
 				}
+			}
+		case "separate_trips":
+			tr.Rec.Changed = true
+			if err := tr.separate(who.Name, r.Words); err != nil {
+				return err
 			}
 		case "let_it_go":
 			tr.Rec.Money, tr.Rec.Waiting = true, ""
@@ -484,6 +511,119 @@ func (t *Tx) knownAs(trip, payer string) (id string, err error) {
 	_, err = t.one(`SELECT coalesce((SELECT b.filing_id FROM filings b WHERE b.agency_id=f.agency_id AND b.trip_id=f.trip_id AND f.status='crossed_over' AND b.cover=f.cover-1 ORDER BY b.attempt DESC LIMIT 1), f.filing_id)
 		FROM filings f WHERE f.agency_id=$1 AND f.trip_id=$2 AND f.payer_id=$3 ORDER BY f.attempt DESC LIMIT 1`, []any{t.Agency.AgencyID, trip, payer}, &id)
 	return
+}
+
+// layFix lays a person's corrections over the trip and keeps who made them and
+// why, because an auditor will ask about every late change.
+func (tr *Trip) layFix(who string, r Reply) error {
+	if len(r.Fix) == 0 {
+		return nil
+	}
+	var base, patch map[string]any
+	if len(tr.Rec.Fixes) > 0 {
+		if err := json.Unmarshal(tr.Rec.Fixes, &base); err != nil {
+			return err
+		}
+	}
+	if err := json.Unmarshal(r.Fix, &patch); err != nil {
+		return no("bad_json", "The correction is not a JSON object.")
+	}
+	was, err := tr.facts()
+	if err != nil {
+		return err
+	}
+	tr.Rec.Fixes = mustJSON(merge(base, patch))
+	is, err := tr.facts()
+	if err != nil {
+		return no("bad_fix", "%s", err)
+	}
+	words := strings.TrimSpace(r.Words)
+	if words == "" {
+		words = "Corrected from the record, no reason given"
+	}
+	var old, now map[string]any
+	if err := joinErr(json.Unmarshal(mustJSON(was.Trip), &old), json.Unmarshal(mustJSON(is.Trip), &now)); err != nil {
+		return err
+	}
+	for k := range patch {
+		if !reflect.DeepEqual(old[k], now[k]) {
+			tr.Rec.Late = append(tr.Rec.Late, parts.Late{Field: k, Author: who, Date: tr.t.Today, Reason: words})
+		}
+	}
+	slices.SortStableFunc(tr.Rec.Late, func(a, b parts.Late) int { return strings.Compare(a.Date+a.Field, b.Date+b.Field) })
+	return nil
+}
+
+// fixForCore takes a correction to a claim that core made and the claims rules
+// refused. It reports whether core should send the same claim again. When the new
+// facts change the code, the miles, the price or the payers, core gets the trip
+// anew instead and starts over.
+func (tr *Trip) fixForCore(who string, r Reply) (again bool, err error) {
+	if len(r.Fix) == 0 {
+		return false, no("need_fix", "Say in \"fix\" which facts of the trip to correct.")
+	}
+	if err := tr.layFix(who, r); err != nil {
+		return false, err
+	}
+	f, err := tr.facts()
+	if err != nil {
+		return false, err
+	}
+	why, _, err := tr.look(f)
+	if err != nil {
+		return false, err
+	}
+	if why != "" {
+		return false, no("still_missing", "The claims rules still hold it: %s", why)
+	}
+	key, err := tr.coreKey(f)
+	if err != nil {
+		return false, err
+	}
+	if err := joinErr(tr.letGo(who, r.Words), tr.step(who, "person.fix", map[string]any{"about": "claim_rejected", "words": r.Words})); err != nil {
+		return false, err
+	}
+	if again = key == tr.Rec.GivenKey; again {
+		body, err := tr.forCore(f)
+		if err != nil {
+			return false, err
+		}
+		tr.Rec.GivenSum = sum(string(body)) // core would see nothing new, so it is not told
+	} else {
+		tr.Rec.Changed = true
+		tr.wake(tr.t.Now)
+	}
+	return again, tr.save()
+}
+
+// coreKey stands for everything in a trip that changes what core bills.
+func (tr *Trip) coreKey(f *Facts) (string, error) {
+	c, why := tr.t.probe(f)
+	if c == nil {
+		return "", no("not_coded", "%s", why)
+	}
+	return sum(append([]string{c.Lines[0].HCPCS, c.Ambulance.Miles.String(), strconv.FormatInt(c.TotalCents, 10), tr.Person}, tr.Rec.Order...)...), nil
+}
+
+// separate notes that a person looked at two trips of one day and says both ran.
+func (tr *Trip) separate(who, words string) error {
+	ids, err := tr.twins()
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(words) == "" {
+		words = "a person compared the run reports and says these were different trips"
+	}
+	tr.Rec.Separate = &Separate{Trips: ids, By: who, On: tr.t.Today, Words: words}
+	return tr.step(who, "person.separate_trips", map[string]any{"trips": ids, "words": words})
+}
+
+// twins are the other trips we have of the same person on the same day.
+func (tr *Trip) twins() ([]string, error) {
+	if _, err := tr.facts(); err != nil { // it works out who the person is
+		return nil, err
+	}
+	return rowsOf[string](tr.t, "SELECT trip_id FROM trips WHERE agency_id=$1 AND person=$2 AND service_date=$3 AND trip_id<>$4 AND outcome<>'duplicate' ORDER BY trip_id", tr.t.Agency.AgencyID, tr.Person, tr.ServiceDate, tr.ID)
 }
 
 func (tr *Trip) told(payer string) {

@@ -200,6 +200,10 @@ func TestEdges(t *testing.T) {
 			n := 6
 			i.Trip.RepetitiveBefore, i.Trip.Authorizations, i.Claim.Authorization = &n, nil, ""
 		}},
+		{"Texas Medicaid after Medicare paid", "prior_authorization|note|in case Medicare denies", sample.Discharge, medicaidSecond("medicare", 8000, "CO", "45")},
+		{"Texas Medicaid after a deductible", "prior_authorization|note|in case Medicare denies", sample.Discharge, medicaidSecond("medicare_advantage", 0, "PR", "1")},
+		{"Texas Medicaid after Medicare refused", "prior_authorization|stop|no approved number", sample.Discharge, medicaidSecond("medicare", 0, "CO", "50")},
+		{"Texas Medicaid after another plan paid", "prior_authorization|stop|no approved number", sample.Discharge, medicaidSecond("commercial", 8000, "CO", "45")},
 
 		// Where it went.
 		{"unknown kind of place", "origin_destination|stop|what kind of place", sample.Emergency, func(i *sample.Item) { i.Trip.Destination.Kind = "mall" }},
@@ -299,5 +303,20 @@ func TestEdges(t *testing.T) {
 				t.Errorf("the claim is %s", r.Decision)
 			}
 		})
+	}
+}
+
+// medicaidSecond makes the claim one to Texas Medicaid, after another payer
+// answered each line the same way.
+func medicaidSecond(first string, paid int64, group, reason string) func(*sample.Item) {
+	return func(i *sample.Item) {
+		p := i.Claim.Payer
+		p.Kind, p.Position, p.Adjudication = first, "P", &engine.Adjudication{Date: sample.Day}
+		for _, l := range i.Claim.Lines {
+			p.Adjudication.Lines = append(p.Adjudication.Lines, engine.AdjudicatedLine{HCPCS: l.HCPCS, PaidCents: paid, Adjustments: []engine.Adjustment{{Group: group, Reason: reason, AmountCents: l.ChargeCents - paid}}})
+		}
+		i.Claim.OtherPayers, i.Claim.Payer.Kind, i.Claim.Payer.Position = []engine.ClaimPayer{p}, "texas_medicaid", "S"
+		i.Trip.Payers[0].Kind = "texas_medicaid"
+		i.Trip.Authorizations, i.Claim.Authorization = nil, ""
 	}
 }

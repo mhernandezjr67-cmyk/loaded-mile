@@ -121,6 +121,7 @@ type chartDoc struct {
 		Reason      *coded  `json:"dispatch_reason"`
 		Mode        *coded  `json:"response_mode"`
 		Details     []coded `json:"response_details"`
+		Standing    *coded  `json:"standing_order"`
 	} `json:"trip"`
 	Crew []struct {
 		UserID string `json:"user_id"`
@@ -129,6 +130,7 @@ type chartDoc struct {
 	Times struct {
 		LeftScene     string `json:"left_scene"`
 		AtDestination string `json:"at_destination"`
+		Handover      string `json:"transfer_of_care"`
 	} `json:"times"`
 	Patient struct {
 		Last    string   `json:"last_name"`
@@ -171,6 +173,7 @@ type chartDoc struct {
 	Medications []struct {
 		Medication *coded `json:"medication"`
 		Route      *coded `json:"route"`
+		Full       *coded `json:"full_dose"`
 		By         string `json:"by"`
 		Before     *coded `json:"before_arrival"`
 	} `json:"medications"`
@@ -198,6 +201,11 @@ type chartDoc struct {
 		PCSType     *coded   `json:"pcs_signer_type"`
 		PCSLast     string   `json:"pcs_signer_last"`
 		PCSFirst    string   `json:"pcs_signer_first"`
+		PCSReceived string   `json:"pcs_received_date"`
+		PCSEmployer *coded   `json:"pcs_signer_employer"`
+		PCSKnows    *coded   `json:"pcs_signer_knows_patient"`
+		PCSCould    *coded   `json:"pcs_physician_could_sign"`
+		CareLevel   *coded   `json:"care_level"`
 	} `json:"transport"`
 	Mileage struct {
 		Scene       *float64 `json:"odo_scene"`
@@ -217,7 +225,17 @@ type chartDoc struct {
 		Time    string  `json:"time"`
 		Notes   string  `json:"notes"`
 		Strokes string  `json:"strokes"`
+		UserID  string  `json:"user_id"`
+		Others  *coded  `json:"others_able"`
 	} `json:"signatures"`
+	Amendments []struct {
+		Name    string `json:"user_name"`
+		At      string `json:"made_at"`
+		Reason  string `json:"reason"`
+		Changes []struct {
+			Path string `json:"path"`
+		} `json:"changes"`
+	} `json:"amendments"`
 }
 
 // Charted is a chart in the claims part's words, plus what only billing needs.
@@ -232,6 +250,15 @@ type Charted struct {
 	Words     string // the crew's own words, for appeals
 	Emergency bool
 	NoRide    string // why nobody was carried, when nobody was
+	Changes   []Late // what the crew added or put right after they finished the chart
+}
+
+// Late is one correction to a finished record: what part, who, when and why.
+type Late struct {
+	Field  string `json:"field"` // a field of the claims trip
+	Author string `json:"author"`
+	Date   string `json:"date"`
+	Reason string `json:"reason"`
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -273,10 +300,44 @@ func zip5(z string) string { return z[:min(5, len(z))] }
 // destinationReasons are the chart's reasons that claims has a word for.
 var destinationReasons = map[string]string{"4220005": "near_family", "4220017": "preferred_physician", "4220021": "specialized_care"}
 
-// relations maps the chart's list of relatives to the claims part's four kinds of
-// people who may sign for a patient.
-var relations = map[string]string{"4514019": "legal_guardian", "4514039": "arranges_care", "4514005": "arranges_care", "4514047": "arranges_care", "4514021": "arranges_care",
-	"4514049": "arranges_care", "4514027": "arranges_care", "4514011": "arranges_care", "4514009": "arranges_care"}
+// relations maps the chart's list of people to the claims part's four kinds of
+// people who may sign for a patient. Medicare lets a relative sign who sees to
+// the patient's care or affairs (42 CFR 424.36(b)(3)); one who came along and
+// signed the form is taken as such. A friend, an officer or a nurse may only sign
+// for reasons the chart does not hold, so a person says it.
+var relations = map[string]string{"4514019": "legal_guardian", "4514039": "arranges_care", // power of attorney
+	"4514051": "arranges_care", "4514021": "arranges_care", "4514009": "arranges_care", // wife, husband, domestic partner
+	"4514005": "arranges_care", "4514047": "arranges_care", "4514027": "arranges_care", "4514011": "arranges_care", // daughter, son, mother, father
+	"4514045": "arranges_care", "4514003": "arranges_care", "4514001": "arranges_care", "4514049": "arranges_care", // sister, brother, aunt, uncle
+	"4514015": "arranges_care", "4514017": "arranges_care", "4514041": "arranges_care"} // grandfather, grandmother, other relative
+
+// couldNot holds the reasons on the patient's own signature line that mean the
+// patient was not able to sign. Medicare lets others sign only for that (42 CFR
+// 424.36(b)). A refusal, a broken tablet or a language barrier is not one.
+var couldNot = map[string]string{"4515005": "too distressed to sign", "4515013": "mental status or impairment", "4515015": "a child", "4515017": "physical impairment of the arms or hands",
+	"4515023": "unconscious", "4515037": "restrained"}
+
+// notSigned are all the choices for a line nobody signed.
+var notSigned = map[string]bool{"4515001": true, "4515003": true, "4515005": true, "4515007": true, "4515009": true, "4515011": true, "4515013": true, "4515015": true, "4515017": true, "4515019": true,
+	"4515021": true, "4515023": true, "4515025": true, "4515035": true, "4515037": true, "4515039": true}
+
+// yesNo reads the chart's plain question. Nil means nobody answered it.
+func yesNo(c *coded) *bool {
+	switch {
+	case c.is("9923003"):
+		return ptr(true)
+	case c.is("9923001"):
+		return ptr(false)
+	}
+	return nil
+}
+
+func not(b *bool) *bool {
+	if b == nil {
+		return nil
+	}
+	return ptr(!*b)
+}
 
 var crewLevels = map[string]string{"9925001": "aemt", "9925005": "emt", "9925007": "paramedic", "9925033": "paramedic", "9925035": "paramedic"}
 
@@ -426,8 +487,8 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 				route = strings.ToLower(x.Route.Label)
 			}
 		}
-		// The chart does not say whether a dose was the full protocol dose, so that stays unknown.
-		t.Care.Medications = append(t.Care.Medications, engine.Medication{Name: x.Medication.Label, Route: route, Administrations: 1, DoneBy: who(x.By)})
+		// Charting never asks about the full protocol dose, so it is often unknown.
+		t.Care.Medications = append(t.Care.Medications, engine.Medication{Name: x.Medication.Label, Route: route, Administrations: 1, FullProtocolDose: yesNo(x.Full), DoneBy: who(x.By)})
 	}
 	from := engine.Address{Street: tr.PickupAddr, City: tr.PickupCity, State: tr.PickupState, Zip: tr.PickupZip}
 	t.Origin = engine.Place{Name: tr.PickupName, Address: from, Kind: "scene"}
@@ -454,6 +515,12 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 	if t.Destination.Kind == "residence" {
 		t.Destination.IsPatientsHome = ptr(strings.EqualFold(t.Destination.Address.Street, home.Street))
 	}
+	between := func(kind string) bool { return kind == "hospital" || kind == "skilled_nursing" }
+	if tr.CareLevel.is("4232009") && between(t.Origin.Kind) && between(t.Destination.Kind) {
+		// "Critical care" may be specialty care transport. Who gave it, what it was
+		// and whether a paramedic could have done it decide that, and a person says so.
+		t.Care.SpecialtyCare = &engine.SpecialtyCare{}
+	}
 	if anyCode(tr.DestReason, "4220001") {
 		t.NearestAppropriate = ptr(true)
 	}
@@ -462,33 +529,62 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 			t.TransportReason = w
 		}
 	}
+	if k := t.Destination.Kind; t.TransportReason == "" && (k == "residence" || k == "custodial_facility") {
+		t.TransportReason = a.HomeReason // the agency's coder decided this once for every ride home
+	}
 	if dx := d.Situation.Impression; dx.is("N18.6") {
 		t.Patient.ESRD = ptr(true)
 	}
 	if !out.Emergency {
-		// The chart has no word for a standing order. A ride to or from dialysis is one.
-		dialysis := strings.Contains(t.Origin.Kind+t.Destination.Kind, "dialysis")
-		t.Call.Repetitive = ptr(dialysis)
+		// When the crew does not say, a ride to or from dialysis is taken as a standing order.
+		if t.Call.Repetitive = yesNo(d.Trip.Standing); t.Call.Repetitive == nil {
+			t.Call.Repetitive = ptr(strings.Contains(t.Origin.Kind+t.Destination.Kind, "dialysis"))
+		}
 		t.Patient.FacilityResident = ptr(t.Origin.Kind == "skilled_nursing" || t.Destination.Kind == "skilled_nursing" || t.Origin.Kind == "custodial_facility" || t.Destination.Kind == "custodial_facility")
 		t.Patient.UnderPhysicianCare = ptr(true)
 	}
 	t.Mileage = engine.Mileage{OdometerAtPickup: quantity(d.Mileage.Scene), OdometerAtDestination: quantity(d.Mileage.Destination), Charted: quantity(d.LoadedMiles)}
 	n := &t.Necessity
-	why := []string{}
+	why, unable := []string{}, false
+	for _, v := range d.Vitals {
+		if v.AVPU.is("3326007") && !unable {
+			n.Unconscious, unable = ptr(true), true
+			why = append(why, "The patient did not respond.")
+		}
+	}
 	for _, x := range d.Exams {
 		n.CannotSit, n.CannotGetUpAlone, n.CannotWalk = ability(x.Sit), ability(x.Stand), ability(x.Walk)
+		if x.Stand.is("yes_helped") {
+			n.CannotGetUpAlone = ptr(true) // the rule asks whether they can get up without help
+		}
+		not := []string{}
+		for _, a := range []struct {
+			c    *coded
+			what string
+		}{{x.Sit, "sit up"}, {x.Stand, "stand"}, {x.Walk, "walk"}} {
+			if a.c.is("no") {
+				not = append(not, a.what)
+			}
+		}
+		if len(not) > 0 {
+			unable = true
+			why = append(why, "The crew found the patient could not "+strings.Join(not, " or ")+".")
+		}
 		if s := strings.TrimSpace(x.Notes); s != "" {
 			why = append(why, s)
 		}
 	}
+	switch {
+	case out.Emergency && len(why) == 0 && d.Situation.Impression != nil && d.Situation.Impression.Label != "":
+		why = append(why, "Emergency call. The crew's impression: "+d.Situation.Impression.Label+".")
+	case !out.Emergency && !unable:
+		// The chart shows a planned ride for someone who could sit, stand and walk, or
+		// does not say. Notes on an exam do not explain an ambulance, so a person must.
+		why = why[:0]
+	}
 	n.Reason = strings.Join(why, " ")
 	if tr.Moved != nil {
 		n.Stretcher = ptr(tr.Moved.is("9909013"))
-	}
-	for _, v := range d.Vitals {
-		if v.AVPU.is("3326007") {
-			n.Unconscious = ptr(true)
-		}
 	}
 	seen := map[string]bool{}
 	icd := func(c *coded) {
@@ -508,9 +604,27 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 	if tr.PCS.is("9922005") && tr.PCSType != nil {
 		// The chart says a signed statement is on hand, which says other transport was unsafe.
 		t.PCS = &engine.PCS{SignerName: strings.TrimSpace(tr.PCSFirst + " " + tr.PCSLast), SignerRole: pcsRoles[tr.PCSType.Code], SignerEmployer: "treating_facility",
-			SignedDate: engine.Date(tr.PCSDate), ObtainedDate: engine.Date(tr.PCSDate), CertifiesNecessity: ptr(true)}
-		// When someone else signed, the chart does not say why the physician could
-		// not, or whether the signer knew the patient. A person must.
+			SignedDate: engine.Date(tr.PCSDate), ObtainedDate: engine.Date(tr.PCSDate), CertifiesNecessity: ptr(true),
+			// Blank unless the crew was told. Then a person has to say it.
+			KnowsPatient: yesNo(tr.PCSKnows), PhysicianUnavailable: not(yesNo(tr.PCSCould))}
+		if tr.PCSReceived != "" {
+			t.PCS.ObtainedDate = engine.Date(tr.PCSReceived)
+		}
+		if e := tr.PCSEmployer; e != nil {
+			t.PCS.SignerEmployer = e.Code // the same words in both parts
+		}
+	}
+	whyNot, lineSays := "", false // why the patient did not sign, from the patient's own line
+	for _, s := range d.Signatures {
+		if s.Signer.is("4512015") && s.Status != nil && notSigned[s.Status.Code] {
+			whyNot, lineSays = couldNot[s.Status.Code], true
+		}
+	}
+	handover := "" // the day someone at the receiving place signed for the patient
+	for _, s := range d.Signatures {
+		if s.Signer.is("4512005") && anyCode(s.Reasons, "4513007") && s.Status.is("4515031", "4515033", "4515027") {
+			handover = string(dayOf(s.Time))
+		}
 	}
 	for _, s := range d.Signatures {
 		if !anyCode(s.Reasons, "4513005") || !s.Status.is("4515031", "4515033", "4515027") {
@@ -521,19 +635,87 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 		case s.Signer.is("4512015"):
 			g.Kind = "patient"
 		case s.Signer.is("4512017"):
-			g.Kind, g.WhyPatientCouldNot = "representative", s.Notes
+			g.Kind, g.WhyPatientCouldNot = "representative", whyNot
+			if !lineSays {
+				g.WhyPatientCouldNot = s.Notes
+			}
 			if s.Rel != nil {
 				g.Relationship = relations[s.Rel.Code]
+			}
+		case s.Signer.is("4512001", "4512003"): // a crew member's statement, 42 CFR 424.36(b)(6)
+			g.Kind, g.CrewMember, g.CrewStatementDate, g.NobodyElseCouldSign = "crew", g.SignerName, g.SignedDate, not(yesNo(s.Others))
+			if s.UserID != "" {
+				g.CrewMember = who(s.UserID)
+			}
+			if g.WhyPatientCouldNot = whyNot; !lineSays {
+				g.WhyPatientCouldNot = s.Notes
+			}
+			g.ReceivingFacility = t.Destination.Name
+			if at := d.Times.AtDestination; at != "" {
+				g.ReceivedDate, g.ReceivedTime = dayOf(at), clockTime(at)
+			}
+			if handover != "" { // they signed the trip report when they took the patient over
+				g.FacilityProof, g.FacilityProofDate = "signed_trip_report", engine.Date(handover)
 			}
 		default:
 			continue
 		}
-		t.Signature = g
+		if t.Signature != nil && g.Kind == "crew" {
+			continue // the patient or someone for them signed, which counts for more
+		}
+		t.Signature, out.Image = g, ""
 		if s.Strokes != "" {
 			h := sha256.Sum256([]byte(s.Strokes))
 			out.Image = hex.EncodeToString(h[:])
 		}
-		break
+		if g.Kind != "crew" {
+			break
+		}
+	}
+	for _, x := range d.Amendments {
+		seen := map[string]bool{}
+		for _, c := range x.Changes {
+			for _, f := range lateFields(c.Path) {
+				if !seen[f] {
+					seen[f] = true
+					out.Changes = append(out.Changes, Late{Field: f, Author: x.Name, Date: string(dayOf(x.At)), Reason: x.Reason})
+				}
+			}
+		}
 	}
 	return out, nil
+}
+
+// lateFields names the parts of the claims trip that one chart field feeds.
+func lateFields(path string) []string {
+	section, rest, _ := strings.Cut(path, "/")
+	switch section {
+	case "trip":
+		return []string{"date_of_service", "call"}
+	case "times":
+		return []string{"pickup_time", "dropoff_time"}
+	case "crew", "mileage", "narrative":
+		return []string{section}
+	case "treatments", "medications", "arrest":
+		return []string{"care"}
+	case "exams", "vitals":
+		return []string{"necessity", "care"}
+	case "patient": // the home address decides whether a place is the patient's home
+		return []string{"origin", "destination"}
+	case "transport":
+		switch {
+		case strings.HasPrefix(rest, "pickup_"):
+			return []string{"origin", "call"}
+		case strings.HasPrefix(rest, "destination_"):
+			return []string{"destination", "nearest_appropriate", "transport_reason", "call"}
+		case rest == "moved_to_ambulance":
+			return []string{"necessity"}
+		case rest == "patients_in_unit":
+			return []string{"patients_on_board"}
+		case rest == "care_level":
+			return []string{"care"}
+		}
+		return []string{"outcome"}
+	}
+	return nil
 }

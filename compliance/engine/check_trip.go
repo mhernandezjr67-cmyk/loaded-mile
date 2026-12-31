@@ -220,6 +220,28 @@ func (x *exam) contract() *Contract {
 	return nil
 }
 
+// medicareCovered names the Medicare payer that has already covered every line of
+// this claim, or "" when none has.
+func (x *exam) medicareCovered() string {
+	for _, p := range x.c.OtherPayers {
+		if p.Kind != medicare && p.Kind != medAdvantage || p.Adjudication == nil || len(p.Adjudication.Lines) == 0 {
+			continue
+		}
+		all := true
+		for _, l := range p.Adjudication.Lines {
+			covered := l.PaidCents > 0
+			for _, a := range l.Adjustments { // a deductible or coinsurance means the line was allowed
+				covered = covered || a.Group == "PR" && has([]string{"1", "2", "3"}, a.Reason) && a.AmountCents > 0
+			}
+			all = all && covered
+		}
+		if all {
+			return p.Name
+		}
+	}
+	return ""
+}
+
 func (x *exam) priorApproval() {
 	const k = "prior_authorization"
 	kind, why, src := "", "", "tx-prior-auth"
@@ -228,6 +250,10 @@ func (x *exam) priorApproval() {
 		x.say(k, notNeeded, "Prior authorization is for non-emergency trips.", "rsnat")
 		return
 	case x.texas():
+		if first := x.medicareCovered(); first != "" {
+			x.say(k, note, first+" covered this trip, and Texas Medicaid is asked only for what "+first+" left. The handbook wants a Medicaid authorization in case Medicare denies, which it did not.", "U-tx-after-medicare")
+			return
+		}
 		kind, why = "texas_medicaid", "Texas Medicaid pays for a non-emergency trip only with prior authorization."
 	case x.medicare() && yes(x.t.Call.Repetitive):
 		if n := x.t.RepetitiveBefore; n != nil && *n < 6 {
