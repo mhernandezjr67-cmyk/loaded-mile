@@ -377,6 +377,24 @@ func (r *Run) self(ctx context.Context) (string, error) {
 	return r.build(ctx, "parts", "together", ".")
 }
 
+// oneNumber takes a contradiction out of the made-up season. Now and then a payer has
+// given a patient a new number for one ride and not for the other ride of that day.
+// app/world is asked trip by trip and never sees it. A real payer is asked by number.
+func oneNumber(w *world.World) {
+	for _, t := range w.Trips {
+		if len(t.Covers) == 0 || t.Covers[0].Old == "" {
+			continue
+		}
+		c := &t.Covers[0]
+		for _, x := range w.Trips {
+			if x != t && x.Day == t.Day && len(x.Covers) > 0 && x.Covers[0].OA == c.OA && x.Covers[0].Old == "" && x.Covers[0].Number == c.Old {
+				c.Number, c.Old, t.Payer = c.Old, "", ""
+				break
+			}
+		}
+	}
+}
+
 // Start builds every part, connects them, and waits until all of them answer.
 func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	r = &Run{Plan: p, DSN: map[string]string{}, Parts: map[string]*part{}, Desk: map[string]int{}, Calls: map[string]int{}}
@@ -437,6 +455,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if r.World, err = world.New(filepath.Join(r.Dir, "world"), p.Seed, p.Trips, p.Days, prove.First); err != nil {
 		return r, err
 	}
+	oneNumber(r.World)
 	if err := r.World.Start(); err != nil {
 		return r, err
 	}
