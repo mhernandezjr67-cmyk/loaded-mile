@@ -3,19 +3,25 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
+	"loadedmile/claims/desk"
 	"loadedmile/claims/engine"
 	"loadedmile/claims/flow"
 	"loadedmile/claims/oa"
+	"loadedmile/claims/pass"
 	"loadedmile/claims/pretend"
 	"loadedmile/claims/sample"
 	"loadedmile/claims/x12"
@@ -33,12 +39,17 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
                                                         send a whole file again that never arrived
   claims correct -in batch.json -settings s.json -corrected c.json -approved-by NAME
                                                         send claims that payments corrected after a denial
+  claims desk    -in batch.json -answers answers.jsonl [-addr 127.0.0.1:8795]
+                                                        open the screen that asks people what holds up claims
   claims status  -settings s.json                       list where every claim stands
   claims read    -file REPLY                            turn one reply file into JSON
   claims pretend -dir DIR [-port 2222]                  run the pretend clearinghouse
   claims demo                                           run the whole loop, on this computer only
   claims sample                                         print the made-up batch
   claims rules                                          list every source and everything unverified
+
+Add -answers answers.jsonl to check, write, send, poll, release or correct, and
+the answers people gave on the screen count.
 
 Use -in - to read from standard input.`
 
@@ -67,6 +78,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	settings, file := fs.String("settings", "", ""), fs.String("file", "", "")
 	claim, dir := fs.String("claim", "", ""), fs.String("dir", "", "")
 	corrected, approvedBy := fs.String("corrected", "", ""), fs.String("approved-by", "", "")
+	answers, addr := fs.String("answers", "", ""), fs.String("addr", "127.0.0.1:8795", "")
 	notReceived, port := fs.Bool("not-received", false, ""), fs.Int("port", 2222, "")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
 		return fmt.Errorf("could not understand the options for %q. Run \"claims help\"", args[0])
@@ -77,7 +89,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		e.SetEscapeHTML(false)
 		return e.Encode(v)
 	}
-	batch := func() (*engine.Batch, error) {
+	plain := func() (*engine.Batch, error) {
 		if *inFile == "" {
 			return nil, fmt.Errorf("-in is missing")
 		}
@@ -90,6 +102,17 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		}
 		defer f.Close()
 		return engine.ReadBatch(f)
+	}
+	batch := func() (*engine.Batch, error) {
+		b, err := plain()
+		if err != nil || *answers == "" {
+			return b, err
+		}
+		a, err := desk.ReadAnswers(*answers)
+		if err != nil {
+			return nil, err
+		}
+		return a.Apply(b), nil
 	}
 
 	switch args[0] {
@@ -205,6 +228,8 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			}
 		}
 		return err
+	case "desk":
+		return openDesk(*inFile, *answers, *addr, out)
 	case "read":
 		body, err := os.ReadFile(*file)
 		if err != nil {
@@ -253,6 +278,52 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		return demo(show)
 	}
 	return fmt.Errorf("there is no command called %q. Run \"claims help\"", args[0])
+}
+
+// openDesk serves the screen until it is stopped. It reads the batch again when
+// the file changes.
+func openDesk(in, answers, addr string, out io.Writer) error {
+	if in == "" || in == "-" || answers == "" {
+		return fmt.Errorf("desk needs -in with a file, and -answers with the file to keep answers in")
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if ip := net.ParseIP(host); err != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
+		return fmt.Errorf("-addr must be an address on this computer, such as 127.0.0.1:8795")
+	}
+	var keys pass.Keys
+	if file := os.Getenv("LM_ACCESS_KEYS"); file != "" {
+		if keys, err = pass.ReadKeys(file); err != nil {
+			return err
+		}
+	}
+	a, err := desk.OpenAnswers(answers)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	d := desk.New(a)
+	fresh := desk.Follow(d, in)
+	if err := fresh(); err != nil {
+		return err
+	}
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "{\"open\": \"http://%s/\"}\n", l.Addr())
+	srv := &http.Server{Handler: desk.Handler(d, keys, fresh), ReadHeaderTimeout: 10 * time.Second}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(ctx)
+	}()
+	if err := srv.Serve(l); err != http.ErrServerClosed {
+		return err
+	}
+	return nil
 }
 
 func readSettings(path string) (*Settings, error) {

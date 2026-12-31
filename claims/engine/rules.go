@@ -45,10 +45,10 @@ func (x *run) places() {
 			lacked := strings.Join(strings.Fields(t.ServiceLacked), " ")
 			switch {
 			case lacked == "":
-				x.hold(rule, "For a non-emergency hospital transfer, Texas Medicaid wants to know which service the first hospital lacked. Add it to the trip.", "tx-handbook")
+				x.askTrip(AskLacked, rule, "For a non-emergency hospital transfer, Texas Medicaid wants to know which service the first hospital lacked. Add it to the trip.", "tx-handbook")
 				return
 			case len(transferNote+lacked) > 80:
-				x.hold(rule, fmt.Sprintf("The service the first hospital lacked must fit in %d characters on the claim.", 80-len(transferNote)), "edits")
+				x.askTrip(AskLacked, rule, fmt.Sprintf("The service the first hospital lacked must fit in %d characters on the claim.", 80-len(transferNote)), "edits")
 				return
 			}
 			x.extra = transferNote + lacked
@@ -132,9 +132,9 @@ func (x *run) nearer(rule, who, src string) bool {
 	n := x.t.NearestFacility
 	switch {
 	case n == nil:
-		x.hold(rule, "A nearer facility could have given the care. "+who+" pays the miles only to that one. Add its name and its loaded miles to the trip.", src)
+		x.askTrip(AskNearer, rule, "A nearer facility could have given the care. "+who+" pays the miles only to that one. Add its name and its loaded miles to the trip.", src)
 	case blank(n.Name) || n.LoadedMiles <= 0 || !signed(n.AnsweredBy, n.Basis, n.AnsweredOn, x.b.AsOf):
-		x.hold(rule, "The nearer facility needs its name, its loaded miles, what they are based on, and who answered and when.", src)
+		x.askTrip(AskNearer, rule, "The nearer facility needs its name, its loaded miles, what they are based on, and who answered and when.", src)
 	default:
 		x.near = true
 		return true
@@ -279,7 +279,7 @@ func (x *run) mileage() {
 	asMedicare := x.medicare() || x.before(Medicare)
 	if near := t.NearestFacility; x.near || (x.before(Medicare) && no(t.NearestAppropriate) && near != nil && near.LoadedMiles > 0 && signed(near.AnsweredBy, near.Basis, near.AnsweredOn, x.b.AsOf)) {
 		if near.LoadedMiles >= miles {
-			x.hold(rule, fmt.Sprintf("The nearer facility is entered as %s miles away, but the trip was %s miles. One of them is wrong.", near.LoadedMiles, miles), "loaded-mileage")
+			x.askTrip(AskNearer, rule, fmt.Sprintf("The nearer facility is entered as %s miles away, but the trip was %s miles. One of them is wrong.", near.LoadedMiles, miles), "loaded-mileage")
 			return
 		}
 		x.note(rule, fmt.Sprintf("%s was nearer, says %s (%s). The %s miles past it are not on this claim. Whether the patient may be charged for them is for a person to decide.", near.Name, near.AnsweredBy, near.Basis, miles-near.LoadedMiles), "U05")
@@ -414,11 +414,11 @@ func (x *run) certification() {
 		}
 		c := x.contract()
 		if c == nil || c.PCSForNonEmergency == nil {
-			x.hold(rule, "Whether "+x.payer.Name+" wants a physician certification for non-emergency trips is not on file. Enter it from the plan's contract.", x.planSource())
+			x.askPlan(AskPCS, rule, "Whether "+x.payer.Name+" wants a physician certification for non-emergency trips is not on file. Enter it from the plan's contract.", x.planSource())
 			return
 		}
 		if !*c.PCSForNonEmergency {
-			x.notNeeded(rule, "The plan does not ask for one, per "+c.Source+".")
+			x.notNeeded(rule, "The plan does not ask for one, per "+c.Per(AskPCS)+".")
 			return
 		}
 	} else if unknown(t.Call.Repetitive) && !x.repet {
@@ -476,7 +476,7 @@ func (x *run) certification() {
 			x.hold(rule, p.SignerName+" works for the ambulance company and may not sign the certification.", "pcs-who")
 			return
 		case x.crewLevel(p.SignerName) != "" && t.answered(SignerIsNotCrew, "", x.b.AsOf) == nil:
-			x.hold(rule, p.SignerName+" signed the certification, and a crew member on this trip has the same name. The crew may not sign it. If they are two people, record who confirmed that.", "pcs-who")
+			x.askTrip(SignerIsNotCrew, rule, p.SignerName+" signed the certification, and a crew member on this trip has the same name. The crew may not sign it. If they are two people, record who confirmed that.", "pcs-who")
 			return
 		case !has(certifierRoles, p.SignerRole):
 			x.hold(rule, "A "+role+" is not on the list of people who may sign the certification.", "pcs-who")
@@ -745,14 +745,14 @@ func (x *run) authorization() {
 			x.auth = a.Number
 			x.pass(rule, x.payer.Name+" approved the trip. Number "+a.Number+" goes on the claim.")
 		} else if c == nil || c.AuthForNonEmergency == nil {
-			x.hold(rule, "Whether "+x.payer.Name+" needs authorization for non-emergency trips is not on file. Enter it from the plan's contract.", x.planSource())
+			x.askPlan(AskAuth, rule, "Whether "+x.payer.Name+" needs authorization for non-emergency trips is not on file. Enter it from the plan's contract.", x.planSource())
 		} else if *c.AuthForNonEmergency {
 			if bad == "" {
 				bad = x.payer.Name + " needs authorization for this trip, and none is on file."
 			}
 			x.hold(rule, bad, x.planSource())
 		} else {
-			x.notNeeded(rule, "The plan does not ask for authorization, per "+c.Source+".")
+			x.notNeeded(rule, "The plan does not ask for authorization, per "+c.Per(AskAuth)+".")
 		}
 	}
 }
@@ -809,7 +809,7 @@ func (x *run) duplicates() {
 				x.note(rule, twoTrips(h.TripID, a), "duplicates")
 				continue
 			}
-			x.hold(rule, "Trip "+h.TripID+" on the same day has the same patient, service and route. Medicare denies exact copies, so confirm there were two trips.", "duplicates")
+			x.ask(Ask{What: SeparateTrips, TripIDs: []string{x.t.TripID, h.TripID}}, rule, "Trip "+h.TripID+" on the same day has the same patient, service and route. Medicare denies exact copies, so confirm there were two trips.", "duplicates")
 			return
 		}
 	}
@@ -842,8 +842,12 @@ func holdTwins(b *Batch, rep *Report) {
 		if r.Claim != nil && r.Claim.Payer.Kind == TexasMedicaid {
 			why, src = "Trip "+rep.Results[j].TripID+" in this batch carried the same patient that day. Texas Medicaid wants every trip of one day on one claim, and this engine makes one claim for each trip.", "tx-one-claim"
 		}
+		ask := &Ask{What: SeparateTrips, TripIDs: []string{r.TripID, rep.Results[j].TripID}}
+		if src == "tx-one-claim" {
+			ask = nil
+		}
 		r.Status, r.Claim = Held, nil
-		r.Holds = append(r.Holds, Hold{"duplicate", why, Src(src)})
+		r.Holds = append(r.Holds, Hold{"duplicate", why, Src(src), ask})
 		for k := range r.Checks {
 			if r.Checks[k].Rule == "duplicate" {
 				r.Checks[k] = Check{"duplicate", "held", why}
@@ -913,11 +917,11 @@ func (x *run) deadline() {
 		c := x.contract()
 		switch {
 		case c != nil && c.FilingLimitDays != nil && *c.FilingLimitDays > 0:
-			last, limit, src = start.Add(*c.FilingLimitDays), fmt.Sprintf("%d days after %s, per %s", *c.FilingLimitDays, startWord, c.Source), x.planSource()
+			last, limit, src = start.Add(*c.FilingLimitDays), fmt.Sprintf("%d days after %s, per %s", *c.FilingLimitDays, startWord, c.Per(AskDeadline)), x.planSource()
 		case p.Kind == Commercial && yes(p.TexasRegulated):
 			last, limit, src = start.Add(95), "95 days after "+startWord, "deadline-tx-plans"
 		default:
-			x.hold(rule, "The filing limit for "+p.Name+" is not on file. Enter it from the plan's contract.", x.planSource())
+			x.askPlan(AskDeadline, rule, "The filing limit for "+p.Name+" is not on file. Enter it from the plan's contract.", x.planSource())
 			return
 		}
 	}
@@ -1104,7 +1108,7 @@ func (x *run) claimPayer(i int) ClaimPayer {
 		cp.FilingCode = map[string]string{Medicare: "MB", TexasMedicaid: "MC", OtherMedicaid: "MC", WorkersComp: "WC", Commercial: "CI"}[p.Kind]
 	}
 	if cp.FilingCode == "" {
-		x.hold(rule, "The claim filing code for "+p.Name+" is not on file. The clearinghouse or plan can supply it.", "edits", "U14")
+		x.ask(Ask{What: AskFilingCode, PayerID: p.OfficeAllyID, PayerName: p.Name}, rule, "The claim filing code for "+p.Name+" is not on file. The clearinghouse or plan can supply it.", "edits", "U14")
 	} else if p.Kind == Medicare && cp.FilingCode != "MB" {
 		x.fix(rule, "claim_filing_code", cp.FilingCode, "MB", "Medicare Part B claims must use MB.", "edits")
 		cp.FilingCode = "MB"

@@ -78,11 +78,19 @@ func (b *Batch) Check() *Report {
 
 func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 	x := &run{b: b, t: t, a: a, r: &Result{AgencyID: t.AgencyID, TripID: t.TripID, Checks: []Check{}, Fixes: []Fix{}, Holds: []Hold{}, Notes: []Note{}}}
+	if a := t.answered(CopyOf, "", b.AsOf); a != nil && len(a.TripIDs) == 1 && a.TripIDs[0] != t.TripID {
+		why := a.AnsweredBy + " found on " + string(a.AnsweredOn) + " that this is a second entry of trip " + a.TripIDs[0] + " (" + a.Basis + "). It is billed only there."
+		x.r.Status = NotBillable
+		x.add("duplicate", "not_needed", why)
+		x.note("duplicate", why, "duplicates")
+		return x.r
+	}
 	if t.Outcome == NoTransport || t.Outcome == DiedBeforeCall {
 		x.nothingToBill()
-		if x.r.Status != "" {
-			return x.r
+		if x.r.Status == "" {
+			x.nobodyRode()
 		}
+		return x.r
 	}
 	x.basics()
 	x.payerOrder()
@@ -119,7 +127,19 @@ func (x *run) add(rule, status, why string) {
 	x.r.Checks = append(x.r.Checks, Check{rule, status, why})
 }
 func (x *run) hold(rule, why string, src ...string) {
-	x.r.Holds = append(x.r.Holds, Hold{rule, why, Src(src...)})
+	x.r.Holds = append(x.r.Holds, Hold{rule, why, Src(src...), nil})
+}
+
+// ask is a hold the billing office can settle.
+func (x *run) ask(a Ask, rule, why string, src ...string) {
+	x.hold(rule, why, src...)
+	x.r.Holds[len(x.r.Holds)-1].Ask = &a
+}
+func (x *run) askPlan(what, rule, why string, src ...string) {
+	x.ask(Ask{What: what, PayerID: x.payer.OfficeAllyID, PayerName: x.payer.Name}, rule, why, src...)
+}
+func (x *run) askTrip(what, rule, why string, src ...string) {
+	x.ask(Ask{What: what, TripIDs: []string{x.t.TripID}}, rule, why, src...)
 }
 func (x *run) fix(rule, field, before, after, why string, src ...string) {
 	x.r.Fixes = append(x.r.Fixes, Fix{rule, field, before, after, why, Src(src...)})
@@ -183,10 +203,10 @@ func (x *run) kind() string {
 func (x *run) medicare() bool { return x.kind() == Medicare }
 func (x *run) texas() bool    { return x.kind() == TexasMedicaid }
 func (x *run) contract() *Contract {
-	if x.payer == nil || x.payer.Contract == nil || blank(x.payer.Contract.Source) {
+	if x.payer == nil {
 		return nil
 	}
-	return x.payer.Contract
+	return x.payer.Contract.sourced()
 }
 func (x *run) planSource() string { return x.planSourceOf(x.kind()) }
 func (x *run) planSourceOf(kind string) string {
@@ -278,15 +298,40 @@ func (x *run) nothingToBill() {
 	}
 }
 
+// nobodyRode holds a call without a transport for the payers' terms, and for
+// nothing else: the other checks are about a ride.
+func (x *run) nobodyRode() {
+	const rule = "record"
+	x.payerOrder()
+	if x.payer != nil {
+		x.r.ClaimID = ClaimID(x.t.AgencyID, x.t.TripID, x.payerKey())
+	}
+	x.r.Holds, x.r.Fixes, x.r.Checks = []Hold{}, []Fix{}, []Check{}
+	open := x.mayPayNoTransport()
+	for _, p := range open {
+		if c := p.Contract.sourced(); c != nil && yes(c.PaysNoTransport) {
+			x.hold(rule, "Nobody was transported. "+p.Name+" pays for some calls like that, per "+c.Per(AskNoTransport)+". This engine does not write that kind of claim, so a person must.", x.planSourceOf(p.Kind))
+			continue
+		}
+		x.ask(Ask{What: AskNoTransport, PayerID: p.OfficeAllyID, PayerName: p.Name}, rule, "Nobody was transported. Whether "+p.Name+" pays for that is not on file. One answer from the plan's contract settles the later trips too.", x.planSourceOf(p.Kind))
+	}
+	if len(open) == 0 {
+		x.hold(rule, "Nobody was transported, and no payer is on file.", "U03")
+	}
+	x.r.Status = Held
+	x.finishChecks()
+}
+
 // mayPayNoTransport lists the payers whose terms for a call without a transport
 // are not settled. One answer on the plan's contract settles every later trip.
-func (x *run) mayPayNoTransport() (names []string) {
-	for _, p := range x.t.Payers {
+func (x *run) mayPayNoTransport() (open []*Payer) {
+	for i := range x.t.Payers {
+		p := &x.t.Payers[i]
 		switch {
 		case p.Kind == Medicare || p.Kind == MedicareSupp || p.Kind == TexasMedicaid:
-		case p.Contract != nil && !blank(p.Contract.Source) && no(p.Contract.PaysNoTransport):
+		case p.Contract != nil && no(p.Contract.sourced().PaysNoTransport):
 		default:
-			names = append(names, p.Name)
+			open = append(open, p)
 		}
 	}
 	return
@@ -305,12 +350,6 @@ func (x *run) basics() {
 	}
 	switch t.Outcome {
 	case Transported, DiedBeforeLoading, DiedAfterLoading:
-	case NoTransport, DiedBeforeCall:
-		who := strings.Join(x.mayPayNoTransport(), " and ")
-		if who == "" {
-			who = "the payer"
-		}
-		x.hold(rule, "Nobody was transported. Whether "+who+" pays for that is not on file. Enter pays_without_transport from the plan's contract, and later trips are settled by themselves.", "U03")
 	default:
 		x.hold(rule, "The record does not say how the trip ended.", "loaded-mileage")
 	}

@@ -17,6 +17,13 @@ Needs Go 1.26 or later. Run these in the `claims` folder.
 
 In the demo, six trips go in. Four are sent. One is held because an EMT signed the certification. One has nothing to bill. The payer refuses two of the four: one last name is corrected from the payer's own answer and resent, and one birth date goes to a person because nothing proves which is right.
 
+## Ask people what holds up claims
+
+    go run ./cmd/claims sample > batch.json
+    go run ./cmd/claims desk -in batch.json -answers work/answers.jsonl
+
+Open http://127.0.0.1:8795. The screen lists what a billing office can settle, with the answers that free the most trips on top. It shows what an answer would do before it is saved, and an answer can be taken back. Then add `-answers work/answers.jsonl` to `check`, `send` and the others, and the answers count. See [The questions screen](#the-questions-screen).
+
 ## Commands
 
 Every command prints JSON. Errors go to standard error, and the exit code is 1.
@@ -30,12 +37,13 @@ Every command prints JSON. Errors go to standard error, and the exit code is 1.
 | `release -in batch.json -settings s.json -claim ID` | Sends a stopped claim again after a person fixed it. Add `-not-received` when Office Ally says the file never came | Batch, Settings | Send result |
 | `release -in batch.json -settings s.json -file NAME -not-received` | Sends every claim of a file again after Office Ally said the file never came. It refuses if any reply shows that it did arrive, or if the file is less than a day old | Batch, Settings | [File sent again](#file-sent-again) |
 | `correct -in batch.json -settings s.json -corrected c.json -approved-by NAME` | Sends claims that `payments` corrected after a denial | Batch, Settings, [Corrected claims](#corrected-claims) | [Correct result](#correct-result) |
+| `desk -in batch.json -answers answers.jsonl` | Opens the questions screen until stopped. `-addr` changes the address, which must be on this computer. Batch file changes are picked up by themselves | Batch, [Answer file](#answer-file) | A web page and its [addresses](#its-addresses) |
 | `status -settings s.json` | Lists where every claim stands | Settings | [Summary](#poll-result) |
 | `read -file REPLY` | Turns one reply file into JSON | A 999, 277CA, TA1 or text report | [Reply](#reply) |
 | `pretend -dir DIR` | Runs the pretend clearinghouse until stopped. Its password comes from `CLAIMS_PRETEND_PASSWORD` | none | Connector settings |
 | `demo`, `sample`, `rules` | The demo, the sample batch, and the lists of sources and unverified items | none | JSON |
 
-Use `-in -` to read the batch from standard input.
+Use `-in -` to read the batch from standard input. `check`, `write`, `send`, `poll`, `release` and `correct` take `-answers answers.jsonl`, also while the screen is open.
 
 ## Shared rules
 
@@ -280,7 +288,7 @@ A trip that passes looks like this:
 | `star_plus` | yes/no | The Texas Medicaid patient is in STAR+PLUS, so its own authorization is asked for even after Medicare paid |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
-| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once as `false`, and calls without a transport stop going to a person |
+| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once as `false`, and calls without a transport stop going to a person. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
 | `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`) |
 
 ### Answers
@@ -289,7 +297,7 @@ What a person found out, so the same question does not come back. An answer coun
 
 | Field | Type | Meaning |
 |---|---|---|
-| `question` | text | `separate_trips`: these really were different trips. `signer_is_not_crew`: the signer of the certification only shares a name with a crew member |
+| `question` | text | `separate_trips`: these really were different trips. `signer_is_not_crew`: the signer of the certification only shares a name with a crew member. `copy_of`: this trip is a second entry of the one trip named, so it is not billed |
 | `trip_ids` | list of text | For `separate_trips`: the other trips |
 | `basis` | text | What the answer rests on, such as two run reports |
 | `answered_by`, `answered_on` | text, date | Who, and when |
@@ -382,6 +390,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 | `checks` | list | One line for each check: `rule`, `status` (`pass`, `fixed`, `held`, `not_needed`) and `reason` |
 | `fixes` | list | `rule`, `field`, `before`, `after`, `reason`, `sources` |
 | `holds` | list | `rule`, `reason`, `sources` |
+| `ask` | object | On a hold that a billing office can settle: `what`, then `office_ally_payer_id` and `payer_name` for a plan's term, or `trip_ids`. Other holds need a fact from the crew, the patient or the payer |
 | `notes` | list | `rule`, `text`, `sources`. They do not stop the claim |
 | `sources` | list | `id`, `title`, `section`, `url`. An ID such as `U02` means no official source was found |
 | `claim` | object | Only when ready |
@@ -515,6 +524,74 @@ The state is saved before each upload and once at the end of each `poll`, not af
 
 The state file holds claim data. Keep it out of the repository. The `work` folder is already ignored.
 
+## The questions screen
+
+Only questions a billing office can answer are asked: a plan's terms, two trips or one, a signer who shares a crew member's name, a nearer facility, and what a first hospital lacked. **Facts about the ride are never filled in here.** They are listed apart, under Waiting on others, and belong on the trip record.
+
+- An answer about a plan counts for every trip of that agency with that plan, between its two dates.
+- What the trip record or the contract already says is never overruled.
+- Every answer keeps who gave it, when, and what it rests on. Taking one back adds a line and deletes nothing. Claims already sent stay sent.
+- If two people answer the same question, the second is told and nothing is overwritten.
+- **Sign-in.** With `LM_ACCESS_KEYS` set to the key file of the `access` part, every request needs its pass. `trips.look` shows an agency's questions, `trips.work` answers them, and the name on an answer comes from the pass. Without it, people type their name, which proves nothing. Then use it only on your own computer with made-up data.
+
+### Its addresses
+
+All answers are JSON. Errors are `{"error": "words for the person"}`: 400 something is missing or wrong, 401 no pass, 404 not there or not yours, 409 someone got there first, 415 not JSON, 421 a name this server does not answer to. Lists take `agency_id`, `offset` and `limit` (at most 500). `X-Stale` is set when the newest batch file could not be read.
+
+| Address | Gives |
+|---|---|
+| `GET /api/session` | `signed_in`, `name`, `agencies`, `may_answer` (list of `agency_id`) |
+| `GET /api/questions` | `as_of`, `totals`, `total`, `questions` |
+| `GET /api/questions/{question_id}` | The question, its first 50 `trips` and `past_answers` |
+| `POST /api/try` | What an answer would do. Saves nothing |
+| `POST /api/answers` | Saves an answer, and says what it did |
+| `POST /api/answers/{answer_id}/take-back` | Takes `{"why": "wrong plan year"}` |
+| `GET /api/answers` | `total` and `answers`, newest first |
+| `GET /api/elsewhere` | `reasons`: what the other held trips wait for |
+| `GET /healthz` | `{"ok": true, "part": "claims"}`, without a pass |
+
+An answer to save, and what comes back. `last_answer_id` is the question's own `last_answer_id`, or empty. `answered_by` is only read without a sign-in.
+
+```json
+{ "question_id": "qb00186d4472ae08e", "value": { "yes": false }, "basis": "contract amendment 2, page 3", "from": "2026-01-01", "to": "", "last_answer_id": "", "answered_by": "R. Quill" }
+```
+
+```json
+{
+  "answer": { "answer_id": "a7kq2m4x9c3w8z5b1", "question_id": "qb00186d4472ae08e", "what": "pays_without_transport", "agency_id": "BAY", "office_ally_payer_id": "TESTMER", "payer_name": "Meridian Health Plan",
+    "value": { "yes": false }, "basis": "contract amendment 2, page 3", "from": "2026-01-01", "answered_by": "R. Quill", "answered_on": "2026-12-30", "at": "2026-12-30T09:00:00-06:00" },
+  "now_ready": 0, "now_closed": 12, "still_held": 0, "still_held_by": [], "other_trips_changed": 0
+}
+```
+
+| `what` | `value` |
+|---|---|
+| `pays_without_transport`, `authorization_for_non_emergency`, `pcs_for_non_emergency` | `yes`: true or false |
+| `filing_limit_days` | `days`: 1 to 1100 |
+| `claim_filing_code` | `text`: two letters or digits |
+| `separate_trips` | `yes`: true for two trips, or `keep_trip_id` for the one that stays |
+| `signer_is_not_crew` | `yes`: true |
+| `nearest_facility` | `text`: its name, and `loaded_miles` |
+| `service_first_hospital_lacked` | `text` |
+
+| Field | Meaning |
+|---|---|
+| `trips_waiting`, `trips_with_nothing_else` | Trips behind a question, and those that wait for nothing but it |
+| `first_trip_date`, `file_by` | The earliest trip, and the nearest filing deadline among them |
+| `trips_waiting_on_answers` | In `totals`, beside `ready`, `held`, `not_billable` and `questions`: trips held only by questions on this screen |
+| `still_held_by`, `reasons` | `rule`, `reason` with its numbers taken out, `trips`, `example_trip_id`, `a_question_here` |
+| `question_id`, `agency_name` | The same question always has the same ID |
+| `answer_id`, `answered_by`, `user_id`, `answered_on`, `at` | Who answered, and when. `user_id` comes from the pass |
+| `withdrawn` | On an answer that was taken back: `by`, `user_id`, `at`, `why` |
+| `now_ready`, `now_closed`, `still_held`, `other_trips_changed` | What an answer did: trips that can be billed, trips with nothing to bill, trips that still wait, and trips outside the question that changed |
+| `also_held_by` | In `trips`: the other reasons a trip waits. The rest of a trip is `agency_id`, `trip_id`, `date_of_service`, `patient`, `from`, `to`, `pickup_time`, `dropoff_time`, `miles`, `crew`, `file_by`, `status` |
+
+### Answer file
+
+One line for each answer or withdrawal. Lines are only added, and each is on the disk before the screen says it is saved. It holds an `answer` as above, or `{"withdraw": "a7kq…", "taken_back": {"by": "R. Quill", "user_id": "", "at": "…", "why": "wrong plan year"}}`. It names trips but no patients. Keep it out of the repository all the same. The `work` folder is already ignored.
+
+Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/claims && node test/desk.js`.
+
 ## The checks
 
 | Check | What it does |
@@ -602,7 +679,7 @@ These could not be confirmed from an official page. The engine takes the careful
 - **Two Texas Medicaid trips on one day** go to a person, because Texas Medicaid wants one claim for the whole day and this engine makes one claim for each trip. It needs a claim that can hold several trips, which also changes how `app`, `payments` and `core` count claims. This is the open half of item 13 in `world/BUGS.md`.
 - **A death before loading, Texas Medicaid.** The handbook covers it and asks for the time of death and the miles to the pickup point. The record has neither, so it goes to a person.
 - **A shared ride, Texas Medicaid.** The names and numbers of the other patients on board still have to be added by hand.
-- **The answers need a screen.** `answers`, `nearest_facility`, `service_first_hospital_lacked` and `pays_without_transport` are read here. No other part asks a person for them yet.
+- **The questions screen stands by itself.** `app` does not show it or use its answers yet, and the sign-in part does not list its addresses. `desk.Routes()` lists them, and `(*desk.Answers).Apply` puts the answers on a batch.
 
 ## Sources
 
@@ -674,5 +751,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `oa` | The SFTP connector |
 | `pretend` | The pretend clearinghouse |
 | `flow` | Sending, reading replies, correcting, and the state file |
+| `desk`, `test` | The questions screen, and its browser test |
+| `pass` | A copy of the sign-in part's pass reader |
 | `sample` | The made-up batch |
 | `cmd/claims` | The command line |

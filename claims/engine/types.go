@@ -76,6 +76,7 @@ type Trip struct {
 const (
 	SeparateTrips   = "separate_trips"     // these really were different trips
 	SignerIsNotCrew = "signer_is_not_crew" // the certification's signer only shares a name with the crew
+	CopyOf          = "copy_of"            // this trip is a second entry of the trip named, so it is not billed
 )
 
 // Answer is what a person found out, and what it rests on.
@@ -292,6 +293,40 @@ type Contract struct {
 	PCSForNonEmergency  *bool  `json:"pcs_for_non_emergency,omitempty"`
 	PCSRepeatDays       *int   `json:"pcs_days_for_repeating_trips,omitempty"`
 	PaysNoTransport     *bool  `json:"pays_without_transport,omitempty"`
+
+	TermSources map[string]string `json:"term_sources,omitempty"` // where one term was read, by its field name, when not in source
+}
+
+// Per says where a term was read.
+func (c *Contract) Per(term string) string {
+	if s := c.TermSources[term]; !blank(s) {
+		return s
+	}
+	return c.Source
+}
+
+// sourced leaves out every term that nobody can point to.
+func (c *Contract) sourced() *Contract {
+	if c == nil || !blank(c.Source) {
+		return c
+	}
+	x := Contract{TermSources: c.TermSources}
+	if !blank(c.Per(AskDeadline)) {
+		x.FilingLimitDays = c.FilingLimitDays
+	}
+	if !blank(c.Per(AskAuth)) {
+		x.AuthForNonEmergency = c.AuthForNonEmergency
+	}
+	if !blank(c.Per(AskPCS)) {
+		x.PCSForNonEmergency = c.PCSForNonEmergency
+	}
+	if !blank(c.Per("pcs_days_for_repeating_trips")) {
+		x.PCSRepeatDays = c.PCSRepeatDays
+	}
+	if !blank(c.Per(AskNoTransport)) {
+		x.PaysNoTransport = c.PaysNoTransport
+	}
+	return &x
 }
 
 type Adjudication struct {
@@ -385,7 +420,32 @@ type Hold struct {
 	Rule    string   `json:"rule"`
 	Reason  string   `json:"reason"`
 	Sources []Source `json:"sources"`
+	Ask     *Ask     `json:"ask,omitempty"` // set when the billing office can settle it
 }
+
+// Ask is a question behind a hold that the billing office can answer from a
+// contract, a map or a phone call. Facts only the crew knows are never asked here.
+type Ask struct {
+	What      string   `json:"what"`
+	PayerID   string   `json:"office_ally_payer_id,omitempty"` // a term of this plan, good for every trip
+	PayerName string   `json:"payer_name,omitempty"`
+	TripIDs   []string `json:"trip_ids,omitempty"` // the trips it is about, in order
+}
+
+// What a plan's contract can be asked for.
+const (
+	AskNoTransport = "pays_without_transport"
+	AskAuth        = "authorization_for_non_emergency"
+	AskPCS         = "pcs_for_non_emergency"
+	AskDeadline    = "filing_limit_days"
+	AskFilingCode  = "claim_filing_code"
+)
+
+// What can be asked about a trip, besides SeparateTrips and SignerIsNotCrew.
+const (
+	AskNearer = "nearest_facility"
+	AskLacked = "service_first_hospital_lacked"
+)
 
 type Note struct {
 	Rule    string   `json:"rule"`

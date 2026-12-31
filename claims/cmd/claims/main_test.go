@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"loadedmile/claims/desk"
 	"loadedmile/claims/engine"
 	"loadedmile/claims/flow"
 	"loadedmile/claims/pretend"
@@ -116,7 +117,7 @@ func TestReadmeIsComplete(t *testing.T) {
 			walk(f.Type)
 		}
 	}
-	for _, v := range []any{engine.Batch{}, engine.Report{}, x12.Reply{}, x12.Output{}, flow.State{}, flow.SendResult{}, flow.PollResult{}, Settings{}} {
+	for _, v := range []any{engine.Batch{}, engine.Report{}, x12.Reply{}, x12.Output{}, flow.State{}, flow.SendResult{}, flow.PollResult{}, flow.FileResult{}, flow.CorrectResult{}, desk.Page{}, desk.Detail{}, desk.Effect{}, Settings{}} {
 		walk(reflect.TypeOf(v))
 	}
 	for _, s := range engine.AllSources() {
