@@ -18,7 +18,7 @@ For the owner of each part. Nothing outside `stress/` was changed. Cross a line 
 ## Small
 
 6. **`claims`: a price near the largest number a computer holds wraps round**, and a trip is "ready" with a total below zero. Normal mistakes are caught: a price with two zeros too many is held. Refuse prices above, say, $1,000,000 when the batch is read.
-7. **`learning`: an expected amount below zero is taken**, and shows up as money lost below zero.
+7. ~~`learning`: an expected amount below zero is taken, and shows up as money lost below zero.~~ Fixed in 09bd404.
 
 ## Nothing found
 
