@@ -71,6 +71,7 @@ Shared rules: IDs are text (`agency_id`, `trip_id`). Dates are `YYYY-MM-DD`. The
 | `problems` | `problem_id`, `code`, `payer_id`, `why`, `try_again` |
 | `death_date`, `hospice` | Said by a payer. A hospice patient's trip may be the hospice's to pay |
 | `hospice_unknown` | `true` when a Medicare Advantage plan covers the patient, and Medicare could not be asked because its number is not known. The check is finished, since the plan pays in Medicare's place. But only Medicare tells of a hospice, and then some trips are Medicare's to pay after all |
+| `insurance_not_asked` | `true` when nobody was found, no card was named, and the chart does not say that the patient pays alone. This program can only ask the payers it can guess, so an insurance nobody mentioned may exist. **Ask the patient or the hospital before the patient gets a bill.** An empty name and "unknown" count as not asked; "self pay", "none" and "uninsured" as asked |
 
 When a payer finds the patient by member number, a birth date that differs like a typing mistake is taken as one: only the day, the month or the year is off, or day and month are swapped, by less than 14 years. Anything else is `different_person`, because a father and son can share a name. The other payers are asked with that too, including those that already said they do not know the patient.
 
@@ -87,6 +88,7 @@ Errors from `/eligibility` are `{"code", "message", "result"}`, with the same `r
 | `too_old`, `too_early` | The payer does not answer for that date |
 | `refused`, `question_refused` | The payer refused to answer |
 | `no_answer` | Nothing usable came back, twice |
+| `insurance_not_asked` | Only with `ask_patient_first` in the setup: nobody has asked the patient yet. A ruling ("She says she has none") or a card settles it |
 
 ## In: `POST /v1/rulings`
 
@@ -212,6 +214,7 @@ Once decided, the approval or denial shows in the coverage answer for that `trip
 | `test` | Marks every question as a test |
 | `sender_id` | Your number at the clearinghouse or payer |
 | `sender_name` | Your company's name, for questions about claims |
+| `ask_patient_first` | `true`: with no card and nobody found, `/eligibility` answers `422`, so a person asks before the patient gets a bill. Off when left out, and then only `insurance_not_asked` says it. **Best on** for any office that bills patients |
 | `agencies` | `agency_id`, `name`, `npi` |
 | `payers` | `payer_id`, `name`, `other_names`, `kind`, `office_ally_payer_id`, and the rows below |
 | `eligibility_payer_id`, `receiver_id` | How the question names the payer, and where it goes |

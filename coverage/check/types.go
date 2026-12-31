@@ -17,6 +17,7 @@ type Config struct {
 	SenderID   string   `json:"sender_id"`
 	SenderName string   `json:"sender_name,omitempty"` // for claim status questions
 	Agencies   []Agency `json:"agencies"`
+	AskFirst   bool     `json:"ask_patient_first,omitempty"` // no card and nobody found: a person asks before the patient is billed
 	Payers     []Payer  `json:"payers"`
 	Connector  any      `json:"connector,omitempty"` // read by package link
 }
@@ -167,6 +168,10 @@ type Result struct {
 	// True when Medicare could not be asked, because only the card of the
 	// patient's Medicare Advantage plan is known.
 	HospiceUnknown bool `json:"hospice_unknown,omitempty"`
+
+	// True when nobody was found, no card was named, and the chart does not say
+	// that the patient pays alone. Then a payer nobody has thought of may exist.
+	NotAsked bool `json:"insurance_not_asked,omitempty"`
 }
 
 // Ruling is a person's word on one problem, such as "she has no Medicare".

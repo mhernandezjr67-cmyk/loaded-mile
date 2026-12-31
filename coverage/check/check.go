@@ -610,6 +610,9 @@ func (r *run) isMBI(number string) bool {
 // What crews and dispatchers write when there is no card. It names no insurance.
 var noCard = []string{"SELFPAY", "SELF", "PRIVATEPAY", "CASH", "NONE", "NA", "NOINSURANCE", "NOTINSURED", "UNINSURED", "UNKNOWN", "UNK", "NOTKNOWN"}
 
+// Of those, the ones that say nobody knows. The others say the patient pays alone.
+var notKnown = []string{"NA", "UNKNOWN", "UNK", "NOTKNOWN"}
+
 // cards are all cards the patient showed, the first one first.
 func (r *run) cards() []Card {
 	list := append([]Card{{r.q.PayerName, r.q.MemberID}}, r.q.OtherCards...)
@@ -651,7 +654,24 @@ func (r *run) finish() {
 		}
 		r.out.Covers = append(r.out.Covers, *c)
 	}
+	if len(r.out.Covers) == 0 && len(r.out.Problems) == 0 && !r.asked() {
+		r.out.NotAsked = true
+		if r.c.Config.AskFirst {
+			r.problem("insurance_not_asked", "", "", "no card is on the chart, and nobody we could ask knows the patient; ask the patient or the hospital for the insurance, and look at the hospital's face sheet, before the patient gets a bill", false)
+			r.out.NotAsked = len(r.out.Problems) > 0 // a person may have settled it
+		}
+	}
 	r.out.Complete = len(r.out.Problems) == 0
+}
+
+// asked says whether somebody has spoken about insurance: a card, or "self pay".
+func (r *run) asked() bool {
+	for _, c := range append([]Card{{r.q.PayerName, r.q.MemberID}}, r.q.OtherCards...) {
+		if k := key(c.PayerName); key(c.MemberID) != "" || k != "" && !has(notKnown, k) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *run) name(id string) string {

@@ -713,3 +713,34 @@ func TestFitsTheApp(t *testing.T) {
 		}
 	}
 }
+
+// Nobody covers the patient, but nobody asked the patient either (together/FOUND.md 17).
+func TestInsuranceNotAsked(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		r := start(t)
+		r.c.Config.AskFirst = first
+		for name, asked := range map[string]bool{"": false, "unknown": false, "N/A": false, "Self pay": true, "none": true, "Uninsured": true} {
+			out := r.check(ask("Nobody", "Known", "1990-09-09", name, ""))
+			if len(out.Covers) != 0 || out.NotAsked == asked || out.Complete != (asked || !first) {
+				t.Errorf("%v %q: %s, not asked %v, complete %v", first, name, short(out), out.NotAsked, out.Complete)
+			}
+		}
+		if out := r.check(ask("Kettle", "Jude", "1990-09-09", "", "")); len(out.Covers) != 1 || out.NotAsked || !out.Complete {
+			t.Errorf("%v: Medicaid was found, and still: %+v", first, out)
+		}
+	}
+	r := start(t)
+	r.c.Config.AskFirst = true
+	q := ask("Nobody", "Known", "1990-09-09", "", "")
+	code, m := r.post("/eligibility", q)
+	if code != 422 || m["code"] != "coverage_needs_person" {
+		t.Fatal(code, m)
+	}
+	id := r.check(q).Problems[0].ProblemID
+	if code, m := r.post("/v1/rulings", check.Ruling{AgencyID: "BAY", ProblemID: id, Person: "D. Biller", Date: "2026-12-30", Reason: "The patient says she has no insurance"}); code != 200 {
+		t.Fatal(m)
+	}
+	if code, m := r.post("/eligibility", q); code != 200 || m["insurance_not_asked"] != nil {
+		t.Error("the person's word did not count", code, m)
+	}
+}
