@@ -109,7 +109,7 @@ var All = []Measure{
 		}, func(f *Facts) bool { return f.gave(betaAgonists...) }, "A beta agonist was given.", "No albuterol or similar is on the chart.")},
 	{ID: "Respiratory-01", Title: "Trouble breathing checked fully", Asks: "911 patients with a breathing impression. Oxygen level and breathing rate have to be on the chart.", Needs: []string{"eSituation.11", "eSituation.12", "eVitals.12", "eVitals.14"}, Of: "charts",
 		look: func(f *Facts) []Result {
-			if !f.is911() || !starts(f.Impressions, "I50.9", "J00", "J05", "J18.9", "J20.9", "J44.1", "J45.901", "J80", "J81", "J93.9", "J96", "J98.01", "J98.9", "R05", "R06", "R09.2", "T17.9") {
+			if !f.is911() || !starts(f.Impressions, "I50.9", "J00", "J05", "J18.9", "J20.9", "J44.1", "J45", "J80", "J81", "J93.9", "J96", "J98.01", "J98.9", "R05", "R06", "R09.2", "T17.9") {
 				return nil
 			}
 			return []Result{missing(f, "Oxygen level and breathing rate are on the chart.", need{"oxygen level", func(v Vital) bool { return v.SpO2 != nil }}, need{"breathing rate", func(v Vital) bool { return v.RR != nil }})}

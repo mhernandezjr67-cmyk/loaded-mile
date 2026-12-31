@@ -284,6 +284,10 @@ func explain(id string, f *measure.Facts, ours, theirs tally) string {
 		if onlyOurs && age < 10 && sbp(func(x float64) bool { return x < 70+2*age }) {
 			return "low pressure for a child's age is in the national guide; nemsqar has it the wrong way round"
 		}
+	case "Respiratory-01":
+		if onlyOurs && slices.Contains(f.Impressions, "J45") {
+			return "asthma is J45 in NEMSIS's own list now; nemsqar knows only J45.901 here"
+		}
 	case "Asthma-01":
 		if onlyTheirs && (f.AgeYears == nil || age < 2) {
 			return "the national measure starts at age 2"

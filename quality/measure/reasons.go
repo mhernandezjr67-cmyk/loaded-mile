@@ -167,7 +167,7 @@ var Reasons = []Reason{
 				why = append(why, x.say)
 			}
 		}
-		return capital(and(why))
+		return capital(strings.Join(why, "; "))
 	}},
 	{Code: "worse", Title: "Got worse while with the crew", Hint: "The coma score fell by 2 or more, or the pressure or oxygen level fell from safe to low.", First: true, Share: 100, look: func(f *Facts) string {
 		var gcs, sbp, spo2 []float64

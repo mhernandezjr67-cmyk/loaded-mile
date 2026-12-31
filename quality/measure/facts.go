@@ -4,6 +4,7 @@ package measure
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -124,6 +125,25 @@ func number(s string) *float64 {
 	return &v
 }
 
+// carbon gives an end-tidal CO2 in mmHg, whichever of the three units it was sent in.
+func carbon(n *nemsis.Node) *float64 {
+	if n == nil {
+		return nil
+	}
+	v := number(n.Text)
+	if v == nil {
+		return nil
+	}
+	switch n.Attr("ETCO2Type") {
+	case "3340003": // percent of the air
+		*v *= 7.6
+	case "3340005": // kPa
+		*v *= 7.50062
+	}
+	*v = math.Round(*v*10) / 10
+	return v
+}
+
 func yesNo(s string) string {
 	switch s {
 	case yes:
@@ -211,7 +231,7 @@ func facts(p *nemsis.Node, agency string) *Facts {
 		n := func(names ...string) *float64 { return number(g.Value(names...)) }
 		v := Vital{At: when(g.Value("eVitals.01")), Before: g.Value("eVitals.02") == yes,
 			SBP: n("eVitals.BloodPressureGroup", "eVitals.06"), DBP: n("eVitals.BloodPressureGroup", "eVitals.07"), HR: n("eVitals.HeartRateGroup", "eVitals.10"),
-			SpO2: n("eVitals.12"), RR: n("eVitals.14"), ETCO2: n("eVitals.16"), Glucose: n("eVitals.18"), GCS: n("eVitals.GlasgowScoreGroup", "eVitals.23"), Pain: n("eVitals.PainScaleGroup", "eVitals.27"),
+			SpO2: n("eVitals.12"), RR: n("eVitals.14"), ETCO2: carbon(g.One("eVitals.16")), Glucose: n("eVitals.18"), GCS: n("eVitals.GlasgowScoreGroup", "eVitals.23"), Pain: n("eVitals.PainScaleGroup", "eVitals.27"),
 			Motor: strings.TrimSpace(g.Value("eVitals.GlasgowScoreGroup", "eVitals.21")), AVPU: strings.TrimSpace(g.Value("eVitals.26")), Effort: strings.TrimSpace(g.Value("eVitals.15")),
 			StrokeResult: strings.TrimSpace(g.Value("eVitals.StrokeScaleGroup", "eVitals.29")), StrokeScale: strings.TrimSpace(g.Value("eVitals.StrokeScaleGroup", "eVitals.30")),
 			ECG: texts(g.All("eVitals.CardiacRhythmGroup", "eVitals.04")), Rhythm: texts(g.All("eVitals.CardiacRhythmGroup", "eVitals.03"))}

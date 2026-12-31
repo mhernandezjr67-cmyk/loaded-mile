@@ -32,6 +32,13 @@ func num(p *float64) any {
 	return fmt.Sprintf("%.1f", *p)
 }
 
+func co2(p *float64) any {
+	if p == nil {
+		return nil
+	}
+	return m{"value": num(p), "@ETCO2Type": "3340001"}
+}
+
 func all(s []string) any {
 	out := []any{}
 	for _, x := range s {
@@ -62,6 +69,9 @@ type Extra struct {
 	CrewLevel []string
 	AgeUnit   string // Years unless said
 	Age       string
+	First     string // the patient's name; the program has to take it out
+	Last      string
+	Place     string // the kind of place, as an ICD-10 code
 }
 
 // File writes one chart as a NEMSIS file and says what is wrong with its structure.
@@ -72,7 +82,7 @@ func File(f *measure.Facts, x Extra) ([]byte, []nemsis.Problem, error) {
 	vitals := []any{}
 	for _, v := range f.Vitals {
 		g := m{"eVitals.01": at(v.At), "eVitals.02": yn(v.Before),
-			"eVitals.BloodPressureGroup": m{"eVitals.06": num(v.SBP), "eVitals.07": num(v.DBP)}, "eVitals.HeartRateGroup": m{"eVitals.10": num(v.HR)}, "eVitals.12": num(v.SpO2), "eVitals.14": num(v.RR), "eVitals.15": some(v.Effort), "eVitals.16": num(v.ETCO2), "eVitals.18": num(v.Glucose),
+			"eVitals.BloodPressureGroup": m{"eVitals.06": num(v.SBP), "eVitals.07": num(v.DBP)}, "eVitals.HeartRateGroup": m{"eVitals.10": num(v.HR)}, "eVitals.12": num(v.SpO2), "eVitals.14": num(v.RR), "eVitals.15": some(v.Effort), "eVitals.16": co2(v.ETCO2), "eVitals.18": num(v.Glucose),
 			"eVitals.GlasgowScoreGroup": m{"eVitals.21": some(v.Motor), "eVitals.23": num(v.GCS)}, "eVitals.26": some(v.AVPU), "eVitals.PainScaleGroup": m{"eVitals.27": num(v.Pain)}, "eVitals.StrokeScaleGroup": m{"eVitals.29": some(v.StrokeResult), "eVitals.30": some(v.StrokeScale)}, "eVitals.CardiacRhythmGroup": m{"eVitals.03": all(v.Rhythm), "eVitals.04": all(v.ECG)}}
 		if v.SBP == nil && v.DBP == nil { // a reading that was tried and could not be had
 			g["eVitals.BloodPressureGroup"] = nil
@@ -127,11 +137,15 @@ func File(f *measure.Facts, x Extra) ([]byte, []nemsis.Problem, error) {
 	if len(f.Symptoms) > 0 {
 		symptom, others = f.Symptoms[0], all(f.Symptoms[1:])
 	}
+	name := any(nil)
+	if x.Last != "" {
+		name = m{"ePatient.02": x.Last, "ePatient.03": x.First}
+	}
 	pcr := m{"@UUID": f.UUID,
 		"eRecord":   m{"eRecord.01": f.Number, "eRecord.SoftwareApplicationGroup": m{"eRecord.02": "Made up", "eRecord.03": "Sample charts", "eRecord.04": "1"}},
 		"eResponse": m{"eResponse.AgencyGroup": m{"eResponse.01": f.Agency, "eResponse.02": "Bayline EMS"}, "eResponse.03": f.Number, "eResponse.ServiceGroup": m{"eResponse.05": f.Service}, "eResponse.07": "2207015", "eResponse.10": all(f.SceneDelay), "eResponse.13": f.Unit, "eResponse.14": f.Unit, "eResponse.23": orElse(f.Mode, "2223005"), "eResponse.24": all(f.ToScene)},
 		"eDispatch": m{"eDispatch.01": "2301061"}, "eTimes": times, "eCrew": m{"eCrew.CrewGroup": crew},
-		"ePatient":     m{"ePatient.AgeGroup": m{"ePatient.15": age, "ePatient.16": unit}, "ePatient.25": sex},
+		"ePatient":     m{"ePatient.PatientNameGroup": name, "ePatient.AgeGroup": m{"ePatient.15": age, "ePatient.16": unit}, "ePatient.25": sex},
 		"eSituation":   m{"eSituation.02": injured, "eSituation.PatientComplaintGroup": []any{m{"eSituation.03": "2803001", "eSituation.04": some(f.Complaint)}}, "eSituation.09": symptom, "eSituation.10": others, "eSituation.11": primary, "eSituation.12": second, "eSituation.13": some(f.Acuity)},
 		"eInjury":      m{"eInjury.01": all(f.Causes), "eInjury.03": all(f.High), "eInjury.04": all(f.Moderate), "eInjury.09": num(f.FallFeet)},
 		"eArrest":      m{"eArrest.01": some(f.Arrest)},
@@ -214,7 +228,7 @@ func Wild(r *rand.Rand, n int) (*measure.Facts, Extra) {
 		Service: pick(r, "2205001", "2205001", "2205001", "2205003", "2205009", "2205005", "2205007", "2205013"),
 		ToScene: few(r, .7, "2224019", "2224015", "2224021"), SceneDelay: few(r, .3, "2210011", "2210017", "2210029"),
 		Injured: pick(r, "yes", "yes", "no", ""), Sex: pick(r, "male", "female", ""),
-		Impressions: append([]string{pick(r, "I63.9", "G45.9", "E16.2", "E13.64", "R41.82", "G40.901", "G40.909", "G40.89", "J45.901", "J98.01", "J44.1", "R06.02", "R55", "R40.4", "S06.0", "S06.9", "S09.90", "T07", "I21.9", "R07.9")}, few(r, .4, "I63.9", "J98.01", "S06.9", "R41.82", "I50.9", "E16.2", "R10.9")...),
+		Impressions: append([]string{pick(r, "I63.9", "G45.9", "E16.2", "E13.64", "R41.82", "G40.901", "G40.909", "G40.89", "J45.901", "J45", "J98.01", "J44.1", "R06.02", "R55", "R40.4", "S06.0", "S06.9", "S09.90", "T07", "I21.9", "R07.9")}, few(r, .4, "I63.9", "J98.01", "S06.9", "R41.82", "I50.9", "E16.2", "R10.9")...),
 		Symptoms:    few(r, .5, "R55", "R40.4", "R07.9", "R06.02", "M54.9"),
 		Arrest:      pick(r, "3001001", "3001001", "3001001", "3001003", "3001005", ""),
 		High:        few(r, .2, "2903001", "2903005", "2903009", "2903011", "2903015"), Moderate: few(r, .2, "2904001", "2904007", "2904009", "2904011", "2904013", "2904019", "2904021"),
