@@ -380,7 +380,7 @@ func TestPastShifts(t *testing.T) {
 	w.sql(`INSERT INTO shifts (shift_id,agency_id,vehicle_id,service_date,start_at,end_at,status,drop_reason) VALUES ('OLD','AGY-T','V1','2027-01-05','2027-01-05 13:00Z','2027-01-06 01:00Z','dropped','Crew sick')`)
 	list, err := w.Shifts(w.ctx, ag, "2027-01-05", "2027-03-01")
 	w.ok(err)
-	if len(list) != 2 || list[0].ShiftID != "OLD" || list[0].Status != "dropped" || list[0].DropReason != "Crew sick" || list[0].Vehicle == "" || list[0].BaseID == "" || list[1].Status != "ready" || list[1].End.Sub(list[1].Start) != 12*time.Hour {
+	if len(list) != 2 || list[0].ShiftID != "OLD" || list[0].Status != "dropped" || list[0].DropReason != "Crew sick" || list[0].Vehicle == "" || list[0].BaseID == "" || list[1].Status != "ready" || strings.Join(list[1].Crew, " ") != "E1 E2" || list[0].Crew == nil || len(list[0].Crew) != 0 || list[1].End.Sub(list[1].Start) != 12*time.Hour {
 		t.Errorf("%+v", list)
 	}
 	if list, err = w.Shifts(w.ctx, ag, "2027-01-06", "2027-02-28"); err != nil || list == nil || len(list) != 0 {
