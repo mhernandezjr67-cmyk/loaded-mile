@@ -119,7 +119,7 @@ let began, clock = () => Date.now(); // sign-in uses core's clock
     await p.goto(`${PATIENTS}/?code=${codeOf}`); await p.fill('#birth', '1980-04-05'); await p.click('main button'); await p.waitForURL('**/bill');
     await p.goto(PATIENTS + '/bill/insurance'); await p.check('[value=medicaid]'); await p.fill('#payer', 'Texas Medicaid'); await p.fill('#member', 'TEST-PAID-77'); await p.check('[value=self]'); await p.click('main button'); await p.waitForURL('**/bill?done=insurance');
     await until('core files the claim again', async () => { const [, t] = await api(CORE, key, 'GET', '/v1/trips/E2E-1'); return t.claims.length === 1 && t.claims[0].payer === 'Texas Medicaid' && t; });
-    const end = await until('the trip finishes', async () => { const [, t] = await api(CORE, key, 'GET', '/v1/trips/E2E-1'); return t.status === 'finished' && t; });
+    const end = await until('the trip finishes', async () => { const [, t] = await api(CORE, key, 'GET', '/v1/trips/E2E-1'); return t.status === 'finished' && t; }, 150); // the payer may take 17 days, and a minute is 17 days here
     ok(end.outcome === 'patient_owes_nothing' && end.claims[0].status === 'paid', JSON.stringify(end));
     const [, after] = await api(PATIENTS, pKey, 'GET', '/v1/trips/E2E-1');
     ok(after.status === 'not_billable' && after.balance_cents === 0 && !after.paused.length, 'patient billing let it go: ' + JSON.stringify(after));
