@@ -110,12 +110,13 @@ HHS has proposed a stricter Security Rule: encryption and two-step sign-in witho
 4. On another computer, run `keygen`. Copy only the `.pub` file to the server.
 5. Fill in [ops.env.example](../server/ops.env.example) and install [loadedmile.service](../server/loadedmile.service), so the server starts the watchdog again if it ever stops.
 6. Run `update origin/main`, with made-up data.
-7. Run that way for two weeks. Do the drills. Restore on a second server.
-8. Only then talk about real data.
+7. Run `run access first-owner USER_ID EMAIL "NAME"` and open the link it prints. Everybody else is added by that person. On a server no part lets anyone in who did not come through this sign-in.
+8. Run that way for two weeks. Do the drills. Restore on a second server.
+9. Only then talk about real data.
 
 ## What has not been tried
 
-Everything here was tested on ordinary computers and on GitHub's test machines. A managed cloud database has not been tried, only a local PostgreSQL with the same kind of limited administrator. Sending an alert to a real phone or mailbox has not been tried either. Steps 6 and 7 above are where both get proven, before any real data.
+Everything here was tested on ordinary computers and on GitHub's test machines. A managed cloud database has not been tried, only a local PostgreSQL with the same kind of limited administrator. Sending an alert to a real phone or mailbox has not been tried either. Steps 6 to 8 above are where both get proven, before any real data.
 
 ## Sources
 

@@ -39,6 +39,7 @@ type Config struct {
 	Senders []alert.Sender
 	Testing bool   // shown on the page
 	Local   bool   // started with the up command, for trying things out
+	SignIn  bool   // the parts let in only people who came through the access part
 	Alive   string // address that is asked for every minute, so an outside service notices when this program dies
 
 	Poll        time.Duration // between health checks
@@ -116,6 +117,13 @@ func (c *Config) FromEnv() error {
 		} else {
 			c.Memory = n << 20
 		}
+	}
+	switch v := os.Getenv("LM_SIGNIN"); v {
+	case "":
+	case "on", "off":
+		c.SignIn = v == "on"
+	default:
+		errs = append(errs, errors.New("LM_SIGNIN should be on or off"))
 	}
 	// Nothing is sent to anyone unless this is switched on.
 	if os.Getenv("LM_ALERTS") == "send" {

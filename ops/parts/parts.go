@@ -37,13 +37,14 @@ type Process struct {
 	Ports   int               `json:"ports,omitempty"`      // how many ports in a row it uses, when more than one
 	Local   []string          `json:"localArgs,omitempty"`  // more arguments when started for testing with the up command
 	Sample  []string          `json:"localSetup,omitempty"` // run once, after Setup, when started with the up command: puts made-up data in an empty database
+	SignIn  []string          `json:"signInArgs,omitempty"` // more arguments once the parts stand behind one sign-in
 	Worker  bool              `json:"worker,omitempty"`     // no web page, so only the process is watched
 	NoTrial bool              `json:"noTrial,omitempty"`    // left out when an update is tried on a copy of the data
 }
 
 // Mentions says whether any setting of the process holds the words.
 func (p Process) Mentions(words string) bool {
-	for _, l := range [][]string{p.Args, p.Setup, p.Local, p.Sample, slices.Collect(maps.Values(p.Env))} {
+	for _, l := range [][]string{p.Args, p.Setup, p.Local, p.Sample, p.SignIn, slices.Collect(maps.Values(p.Env))} {
 		if slices.ContainsFunc(l, func(s string) bool { return strings.Contains(s, words) }) {
 			return true
 		}
@@ -60,7 +61,7 @@ func (p Process) With(r *strings.Replacer) Process {
 		}
 		return out
 	}
-	p.Args, p.Setup, p.Local, p.Sample = change(p.Args), change(p.Setup), change(p.Local), change(p.Sample)
+	p.Args, p.Setup, p.Local, p.Sample, p.SignIn = change(p.Args), change(p.Setup), change(p.Local), change(p.Sample), change(p.SignIn)
 	env := map[string]string{}
 	for k, v := range p.Env {
 		env[k] = r.Replace(v)
@@ -77,10 +78,19 @@ type Part struct {
 	Needs     []string  `json:"needs,omitempty"`
 	Files     Files     `json:"files,omitempty"`
 	Config    Files     `json:"config,omitempty"`
-	Tools     []string  `json:"tools,omitempty"` // programs found but not kept running, such as a data generator
-	Build     []Step    `json:"build,omitempty"`
-	Command   bool      `json:"command,omitempty"` // it is run when needed, so there is nothing to keep running
-	Problem   string    `json:"problem,omitempty"` // why nothing in it can be started
+	Keys
+	Tools   []string `json:"tools,omitempty"` // programs found but not kept running, such as a data generator
+	Build   []Step   `json:"build,omitempty"`
+	Command bool     `json:"command,omitempty"` // it is run when needed, so there is nothing to keep running
+	Problem string   `json:"problem,omitempty"` // why nothing in it can be started
+}
+
+// Keys are how programs know each other once the parts stand behind one sign-in,
+// which only knows people. Every value is a made-up text that ops keeps.
+type Keys struct {
+	Own     string   `json:"programKey,omitempty"` // the setting that tells this part its own key, such as LM_DISPATCH_KEY
+	Uses    []string `json:"usesKeysOf,omitempty"` // parts whose key this one needs
+	Service string   `json:"serviceKey,omitempty"` // the setting for a key that the access part makes for this one
 }
 
 // Step is something to do before a part can be built. It runs in a copy of the
@@ -93,11 +103,12 @@ type Step struct {
 
 // Setting overrides what detection guessed for one part. They live in ops/parts.json.
 type Setting struct {
-	Skip      bool      `json:"skip,omitempty"`
-	Command   bool      `json:"command,omitempty"`
-	Needs     []string  `json:"needs,omitempty"`  // programs that must be installed, such as tesseract
-	Files     Files     `json:"files,omitempty"`  // put in the part's data folder when they are missing
-	Config    Files     `json:"config,omitempty"` // settings files, written again at every start with the placeholders filled in
+	Skip    bool     `json:"skip,omitempty"`
+	Command bool     `json:"command,omitempty"`
+	Needs   []string `json:"needs,omitempty"`  // programs that must be installed, such as tesseract
+	Files   Files    `json:"files,omitempty"`  // put in the part's data folder when they are missing
+	Config  Files    `json:"config,omitempty"` // settings files, written again at every start with the placeholders filled in
+	Keys
 	Build     []Step    `json:"build,omitempty"`
 	Database  string    `json:"database,omitempty"`
 	Processes []Process `json:"processes,omitempty"`
@@ -222,7 +233,7 @@ func Detect(root string, set map[string]Setting) ([]Part, error) {
 }
 
 func detectOne(root, name string, s Setting) (Part, bool, error) {
-	p := Part{Name: name, Database: DBName(name), Build: s.Build, Needs: s.Needs, Files: s.Files, Config: s.Config}
+	p := Part{Name: name, Database: DBName(name), Build: s.Build, Needs: s.Needs, Files: s.Files, Config: s.Config, Keys: s.Keys}
 	if s.Database != "" {
 		p.Database = s.Database
 	}

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -253,6 +254,25 @@ func (r *Runner) handler(addr, token string) http.Handler {
 			return
 		}
 		_, _ = w.Write([]byte("Done\n"))
+	})
+	mux.HandleFunc("POST /run/{part}", func(w http.ResponseWriter, req *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(req.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+			http.Error(w, "not allowed", http.StatusForbidden)
+			return
+		}
+		var args []string
+		if err := json.NewDecoder(io.LimitReader(req.Body, 1<<20)).Decode(&args); err != nil {
+			http.Error(w, "send a list of words", http.StatusBadRequest)
+			return
+		}
+		out, err := r.Command(req.Context(), req.PathValue("part"), args)
+		if err != nil {
+			w.WriteHeader(http.StatusConflict)
+			if len(out) == 0 {
+				out = []byte(plain(err) + "\n")
+			}
+		}
+		_, _ = w.Write(out)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		// A web page elsewhere must not be able to read this one through the browser.

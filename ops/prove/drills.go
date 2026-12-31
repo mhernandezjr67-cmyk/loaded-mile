@@ -22,6 +22,7 @@ import (
 // realParts does to the software itself what the other drills do to the samples.
 func realParts(f *field) (string, error) {
 	c := run.Default(f.home)
+	c.SignIn = true // as on a server
 	c.Dir, c.Page, c.Senders, c.Say = f.conf.Dir, f.conf.Page, f.conf.Senders, f.conf.Say
 	c.KeyFile, c.Backups, c.BackupEvery, c.TestEvery = f.conf.KeyFile, f.conf.Backups, 0, 0
 	c.Poll, c.Limit, c.Reserve = f.conf.Poll, 4<<30, f.conf.Reserve

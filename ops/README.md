@@ -67,6 +67,8 @@ Also possible for a program: `"localArgs"` (more arguments when started with `up
 
 Also possible: `"ports": 5` for a program that uses five ports in a row, `"skip": true`, `"command": true`, `"database": "a_shared_name"`, `"worker": true`, `"noTrial": true`, and `"build"` steps that run in the copy. Placeholders are `{port}`, `{addr}`, `{db}`, `{data}` and `{url:part}`, or `{url:part+1}` for the next port of a part that has several. `{data:part}` is another part's folder, and `{read:part}` a database login that can read everything another part has and change nothing. A part that names another one starts after it.
 
+Behind one sign-in, programs need keys: `"programKey": "LM_DISPATCH_KEY"` names the setting that tells a part its own key, `"usesKeysOf": ["dispatch"]` hands it another part's, `"serviceKey": "LM_ACCESS_KEY"` has the `access` part make one for it, and `"signInArgs"` are more arguments for a program when the sign-in is on.
+
 ### What a part is given
 
 | Setting | Meaning |
@@ -99,6 +101,8 @@ A part gets none of this program's own keys. Its own secrets go in `secrets/PART
 
 **Memory.** A part may hold half of the computer's memory. One that takes more, such as for a small file that unpacks to gigabytes, is ended and started again within a second, and a person is told. On Linux the system is also told to end a part before the database if memory ever runs out.
 
+**One sign-in.** On a server, every part that can check it lets in only people who came through the `access` part, and only programs that hold the right key. This program makes the keys, keeps them and hands each part only those it needs. With `up` it is off, so each part can be tried alone; `LM_SIGNIN=on` turns it on. The first owner is added with `run access first-owner USER_ID EMAIL "NAME"`.
+
 **Connections.** Our own database takes 400 connections at once, because two dozen parts each keep a few. At 85 percent a person is told.
 
 **Private details.** Everything a part prints is cleaned before it reaches a file: passwords, keys, names, birth dates, addresses, phone numbers, member numbers and claim file lines. The part and the kind of detail are reported, never the words. The code is scanned for the same things on every push and again before every update.
@@ -119,6 +123,7 @@ By default alerts are only written down. To send them, set `LM_ALERTS=send` with
 | `LM_BACKUP_COPY_DIR` | Empty. A folder on another machine or drive for second copies |
 | `LM_ALIVE_URL` | Empty. An address from an outside monitoring service, asked for every minute. When it stops, the service calls you. Only used with `LM_ALERTS=send` |
 | `LM_DISK_LIMIT_GB` | `10` |
+| `LM_SIGNIN` | `on` with `serve`, `off` with `up`. One sign-in for every part |
 | `LM_PART_MEMORY_MB` | Half of the computer's memory. `0` means no limit |
 | `LM_UPDATE_TRIAL`, `LM_UPDATE_WATCH` | `5s`, `20s`. Use longer times on a server |
 | `LM_DATABASE_ADMIN_URL` | Empty, which means a private PostgreSQL |

@@ -330,6 +330,7 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 		}
 		return q.With(strings.NewReplacer(pairs...)), nil
 	}
+	gate := slices.ContainsFunc(found, func(p parts.Part) bool { return p.Name == Gate && len(p.Processes) > 0 })
 	for _, p := range found {
 		for _, q := range p.Processes {
 			bin := filepath.Join(rel, "bin", q.Name+exe())
@@ -384,10 +385,23 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			if !trial { // a trial never gets the keys that reach the outside world
 				extra = append(extra, more...)
 			}
+			if r.SignIn && gate {
+				more, err := signIn(p, folder(Gate), found, secret)
+				if err != nil {
+					return nil, err
+				}
+				extra = append(extra, more...)
+				if p.Service != "" && !trial {
+					u.serviceKey, u.keyFile = p.Service, r.path("secrets", p.Name+"-access.secret")
+				}
+			}
 			u.env = partEnv(q, u.port, dbs[p.Database], data, urls, extra...)
 			u.Args = slices.Clone(q.Args)
 			if r.Local && !trial {
 				u.Args = append(u.Args, q.Local...)
+			}
+			if r.SignIn && gate && !trial {
+				u.Args = append(u.Args, q.SignIn...)
 			}
 			for i, a := range u.Args {
 				u.Args[i] = fill(a, u.port, dbs[p.Database], data, urls)
@@ -409,7 +423,10 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 	}
 	for _, u := range out {
 		for _, o := range out {
-			if o != u && u.asks(o.Name) {
+			if o.Name == Gate && u.serviceKey != "" {
+				u.gate = o
+			}
+			if o != u && (u.asks(o.Name) || u.gate == o) {
 				u.after = append(u.after, o)
 			}
 		}
@@ -418,6 +435,30 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 		r.mu.Lock()
 		maps.Copy(r.st.Ports, ports)
 		r.mu.Unlock()
+	}
+	return out, nil
+}
+
+// Gate is the part everybody signs in at.
+const Gate = "access"
+
+// signIn is what a part is told once people come through the gate only: where
+// the gate's public keys are, its own key for programs, and the keys of the
+// parts it asks things of. The gate itself is told nothing.
+func signIn(p parts.Part, gate string, found []parts.Part, secret func(string) (string, error)) ([]string, error) {
+	if p.Name == Gate {
+		return nil, nil
+	}
+	out := []string{"LM_ACCESS_KEYS=" + filepath.Join(gate, "keys", "public.txt")}
+	for _, o := range found {
+		if o.Own == "" || o.Name != p.Name && !slices.Contains(p.Uses, o.Name) {
+			continue
+		}
+		key, err := secret(o.Name + "-programs")
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o.Own+"="+key)
 	}
 	return out, nil
 }

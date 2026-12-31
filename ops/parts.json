@@ -1,6 +1,6 @@
 {
   "access": {
-    "processes": [{"package": ".", "ports": 8, "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "localArgs": ["-sample"], "health": "/healthz"}]
+    "processes": [{"package": ".", "ports": 11, "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}", "-site", "gateway={url:access+8}", "-site", "clients={url:access+9}"], "localArgs": ["-sample"], "health": "/healthz"}]
   },
   "app": {
     "processes": [{"package": ".", "ports": 5, "setup": ["migrate", "-data", "{data}"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
@@ -19,12 +19,15 @@
     ]
   },
   "crew": {
-    "processes": [{"package": ".", "args": ["-addr", "{addr}", "-dispatch", "{url:dispatch}", "-charting", "{url:charting}"], "localArgs": ["-sample"], "health": "/api/v1/hello"}]
+    "processes": [{"package": ".", "args": ["-addr", "{addr}", "-dispatch", "{url:dispatch}", "-charting", "{url:charting}"], "localArgs": ["-sample"], "signInArgs": ["-access", "{url:access}"], "health": "/api/v1/hello"}],
+    "serviceKey": "LM_ACCESS_KEY", "usesKeysOf": ["dispatch"]
   },
   "dispatch": {
-    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}"], "localSetup": ["seed"], "health": "/healthz"}]
+    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}"], "localSetup": ["seed"], "health": "/healthz"}],
+    "programKey": "LM_DISPATCH_KEY"
   },
   "gateway": {
+    "programKey": "LM_GATEWAY_KEY",
     "processes": [{"package": ".", "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
   },
   "intake": {
@@ -43,17 +46,21 @@
     "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "env": {"SITE_URL": "{url:patients}"}, "health": "/v1/health"}]
   },
   "reports": {
+    "programKey": "LM_REPORTS_KEY",
     "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}"], "env": {"APP_DATABASE_URL": "{read:app}", "APP_SETUP": "{data:app}/setup.json"}, "health": "/healthz"}]
   },
   "rounds": {
-    "config": {"rounds.json": {
-      "test": true, "app_setup": "{data:app}/setup.json", "look_back_days": 400,
-      "enroll": {"url": "{url:enroll}", "every": "1h"},
-      "coding": {"url": "{url:coding}", "every": "1h"},
-      "series": {"url": "{url:series}", "every": "1h", "dispatch_url": "{url:app+3}", "dispatch_user": "billing"},
-      "owed": {"url": "{url:owed}", "every": "6h", "plans": {}}
-    }},
-    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "env": {"APP_DATABASE_URL": "{read:app}"}, "health": "/healthz"}]
+    "programKey": "LM_ROUNDS_KEY", "usesKeysOf": ["dispatch"],
+    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}"], "env": {"APP_DATABASE_URL": "{read:app}", "APP_SETUP": "{data:app}/setup.json"}, "health": "/healthz"}]
+  },
+  "state": {
+    "usesKeysOf": ["dispatch"]
+  },
+  "collections": {
+    "programKey": "LM_COLLECTIONS_KEY"
+  },
+  "packets": {
+    "programKey": "LM_PACKETS_KEY", "usesKeysOf": ["dispatch", "gateway"]
   },
   "together": {"command": true}
 }

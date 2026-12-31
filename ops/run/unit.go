@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -61,8 +62,11 @@ type unit struct {
 	stop     context.CancelFunc
 	done     chan struct{}
 	asks     func(name string) bool
-	after    []*unit // parts it asks things of, which get a head start
-	sampled  string  // the file that says made-up data is in; empty when none is wanted
+
+	gate                *unit // the sign-in, when it has to make a key for this part
+	serviceKey, keyFile string
+	after               []*unit // parts it asks things of, which get a head start
+	sampled             string  // the file that says made-up data is in; empty when none is wanted
 }
 
 func (u *unit) set(s State, why string) {
@@ -155,6 +159,11 @@ func (u *unit) prepare(ctx context.Context, longest time.Duration) error {
 		}
 		return nil
 	}
+	if u.gate != nil {
+		if err := u.fetchKey(ctx); err != nil {
+			return err
+		}
+	}
 	if len(u.Setup) > 0 {
 		if err := run(u.Setup); err != nil {
 			return err
@@ -173,6 +182,57 @@ func (u *unit) prepare(ctx context.Context, longest time.Duration) error {
 		words = "Made-up data could not be added. The log has the reason. Delete this file to try again.\n"
 	}
 	return os.WriteFile(u.sampled, []byte(words), 0o600)
+}
+
+// fetchKey has the gate make a key for this part, once, and keeps it.
+func (u *unit) fetchKey(ctx context.Context) error {
+	have := func(e string) bool { return strings.HasPrefix(e, u.serviceKey+"=") }
+	if slices.ContainsFunc(u.env, have) {
+		return nil
+	}
+	key, err := os.ReadFile(u.keyFile)
+	if err != nil {
+		out, _, err := u.gate.command(ctx, "service-key", u.Name)
+		if err != nil {
+			return fmt.Errorf("the sign-in made no key for it: %w", err)
+		}
+		w := strings.Fields(string(out))
+		if len(w) == 0 || len(w[len(w)-1]) < 16 {
+			return errors.New("the sign-in printed no key for it")
+		}
+		key = []byte(w[len(w)-1])
+		if err := os.WriteFile(u.keyFile, key, 0o600); err != nil {
+			return err
+		}
+	}
+	u.env = append(u.env, u.serviceKey+"="+string(key))
+	return nil
+}
+
+// command runs one of the part's own commands with its settings. What it prints
+// goes to whoever asked and to no log, because it can be a key or a link.
+func (u *unit) command(ctx context.Context, args ...string) (out, notes []byte, err error) {
+	var a, b bytes.Buffer
+	cmd := exec.CommandContext(ctx, u.bin, args...)
+	cmd.Dir, cmd.Env, cmd.WaitDelay, cmd.Stdout, cmd.Stderr = u.dir, u.env, 2*time.Second, &a, &b
+	if err = cmd.Run(); err != nil {
+		err = fmt.Errorf("%w: %s", err, shortened(b.Bytes()))
+	}
+	return a.Bytes(), b.Bytes(), err
+}
+
+// Command runs a command of one part, for a person at the keyboard.
+func (r *Runner) Command(ctx context.Context, part string, args []string) ([]byte, error) {
+	for _, u := range r.live() {
+		if u.Name == part {
+			ctx, stop := context.WithTimeout(ctx, 10*time.Minute)
+			defer stop()
+			r.say("Running a command of %s for a person", part)
+			out, notes, err := u.command(ctx, args...)
+			return append(out, notes...), err
+		}
+	}
+	return nil, fmt.Errorf("%s is not one of the parts that are running", part)
 }
 
 // launch starts the program once. The returned channel closes when it has ended.

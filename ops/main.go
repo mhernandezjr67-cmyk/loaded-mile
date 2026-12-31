@@ -35,6 +35,9 @@ Every day
   parts          list the parts found and what will be started
   test [part]    run the parts' own tests, each with an empty database
 
+  run <part> ... run a part's own command with its settings, such as
+                 run access first-owner USER_ID EMAIL "NAME"
+
 Data
   backup         make an encrypted backup now
   backups        list the backups
@@ -125,6 +128,11 @@ func cli(args []string) error {
 			return err
 		}
 		return prove.Run(ctx, repo, *only, *report)
+	case "run":
+		if len(args) < 2 {
+			return errors.New("say which part and which command, for example: run access letters")
+		}
+		return runCommand(ctx, repo, args[0], args[1:])
 	case "status", "backup", "backups", "restore-test", "restore", "update":
 		return ask(ctx, repo, cmd, args)
 	case "help", "-h", "--help":
@@ -185,6 +193,9 @@ func start(ctx context.Context, repo, cmd, root string, once, samples bool) erro
 	c := run.Default(repo)
 	if err := c.FromEnv(); err != nil {
 		return err
+	}
+	if cmd == "serve" && os.Getenv("LM_SIGNIN") == "" {
+		c.SignIn = true // on a server people come through the sign-in and nowhere else
 	}
 	c.Say = func(s string) { fmt.Println(time.Now().Format("15:04:05"), s) }
 	if root != "" {
@@ -274,6 +285,50 @@ func start(ctx context.Context, repo, cmd, root string, once, samples bool) erro
 	return r.Close()
 }
 
+// running finds the copy that is running.
+func running(c run.Config) (k run.Control, err error) {
+	b, err := os.ReadFile(filepath.Join(c.Dir, "control.json"))
+	if err != nil {
+		if b, err = os.ReadFile(filepath.Join(c.Dir, "samples", "control.json")); err != nil {
+			return k, errors.New("nothing is running here. Start it with \"up\" first")
+		}
+	}
+	return k, json.Unmarshal(b, &k)
+}
+
+// runCommand runs a part's own command inside the running copy, which knows its database and keys.
+func runCommand(ctx context.Context, repo, part string, args []string) error {
+	c := run.Default(repo)
+	if err := c.FromEnv(); err != nil {
+		return err
+	}
+	k, err := running(c)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(args)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+k.Addr+"/run/"+url.PathEscape(part), bytes.NewReader(b)) // #nosec G704 -- the address comes from our own private file
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+k.Token)
+	resp, err := http.DefaultClient.Do(req) // #nosec G704 -- as above
+	if err != nil {
+		return errors.New("the running copy stopped answering")
+	}
+	defer resp.Body.Close()
+	if _, err := io.Copy(os.Stdout, resp.Body); err != nil {
+		return err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return errors.New("the command did not work")
+	}
+	return nil
+}
+
 // ask passes a command to the copy that is running.
 func ask(ctx context.Context, repo, cmd string, args []string) error {
 	c := run.Default(repo)
@@ -294,14 +349,8 @@ func ask(ctx context.Context, repo, cmd string, args []string) error {
 		}
 		return err
 	}
-	var k run.Control
-	b, err := os.ReadFile(filepath.Join(c.Dir, "control.json"))
+	k, err := running(c)
 	if err != nil {
-		if b, err = os.ReadFile(filepath.Join(c.Dir, "samples", "control.json")); err != nil {
-			return errors.New("nothing is running here. Start it with \"up\" first")
-		}
-	}
-	if err := json.Unmarshal(b, &k); err != nil {
 		return err
 	}
 	if cmd == "status" {
