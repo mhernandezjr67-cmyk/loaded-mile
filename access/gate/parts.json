@@ -1280,5 +1280,49 @@
       {"on": "POST /v1/agencies/{agency_id}/missions/{mission_id}/packets/{number}/news", "act": "change", "need": "people.manage", "say": "Wrote down news about a packet"},
       {"on": "GET /v1/agencies/{agency_id}/missions/{mission_id}/packets/{number}/file", "act": "look", "need": "people.manage", "say": "Opened a packet as it was sent"}
     ]
+  },
+  "orders": {
+    "place": 51, "group": "Agencies", "name": "Online orders", "text": "Rides that nursing homes, hospitals and dialysis centers order, and their certifications.", "opens": "bills.look", "home": "/office",
+    "routes": [
+      {"on": "GET /static/site.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /office", "act": "open"},
+      {"on": "GET /office/{agency}", "act": "look", "need": "bills.look", "say": "Opened the online orders"},
+      {"on": "GET /office/{agency}/orders/{id}", "act": "look", "need": "bills.look", "say": "Opened an online order"},
+      {"on": "POST /office/{agency}/orders/{id}/paper", "act": "change", "need": "bills.work", "say": "Took in a signed certification on paper"},
+      {"on": "POST /office/{agency}/orders/{id}/try", "act": "change", "need": "bills.work", "say": "Wrote down a try to get a signature"},
+      {"on": "GET /office/{agency}/facilities", "act": "look", "need": "people.manage", "say": "Looked which places can order online"},
+      {"on": "POST /office/{agency}/facilities", "act": "change", "need": "people.manage", "say": "Let a facility order online"},
+      {"on": "GET /office/{agency}/facilities/{facility}", "act": "look", "need": "bills.look", "say": "Opened a facility's logins"},
+      {"on": "POST /office/{agency}/facilities/{facility}", "act": "change", "need": "people.manage", "say": "Gave somebody at a facility a login"},
+      {"on": "POST /office/{agency}/facilities/{facility}/remove", "act": "change", "need": "people.manage", "say": "Shut a login at a facility"},
+      {"on": "POST /office/{agency}/facilities/{facility}/active", "act": "change", "need": "people.manage", "say": "Opened or closed orders for a facility"},
+      {"on": "GET /office/{agency}/settings", "act": "look", "need": "people.manage", "say": "Opened the settings of online orders"},
+      {"on": "POST /office/{agency}/settings", "act": "change", "need": "people.manage", "say": "Changed the settings of online orders"}
+    ],
+    "closed": {
+      "/v1/": "The other parts call these on this computer, with a key.",
+      "GET /new": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "GET /orders/{id}": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "GET /orders/{id}/edit": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "GET /orders/{id}/print": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "GET /people": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "GET /sign/{token}": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "GET /{$}": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /new": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /office/person": "Only for trying it alone. The sign-in says who it is.",
+      "POST /orders/{id}/ask": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /orders/{id}/cancel": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /orders/{id}/edit": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /orders/{id}/order": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /orders/{id}/physician": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /orders/{id}/refuse": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /orders/{id}/sign": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /people": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /people/remove": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /sign/{token}": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /signin": "People at a facility and physicians come to this part's own address, with their own login or link.",
+      "POST /signout": "People at a facility and physicians come to this part's own address, with their own login or link."
+    }
   }
 }
