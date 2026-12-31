@@ -90,6 +90,8 @@ export const receive = (res) => change(["records", "outbox", "trips"], async (s,
     if (mine) s.outbox.delete(mine.n);
   }
   for (const x of res.results) {
+    // Someone who was removed gets no records back, so the word "stored" has to do.
+    if (res.ended && x.status !== "refused") { const mine = await want(s.outbox.index("event").get(x.event_id)); if (mine) s.outbox.delete(mine.n); }
     if (x.status !== "refused") continue;
     const mine = await want(s.outbox.index("event").get(x.event_id));
     if (mine) s.outbox.put({ ...mine, state: "refused", reason: x.reason });

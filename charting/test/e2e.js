@@ -1,5 +1,5 @@
 // Drives the real app in a real browser against the real server.
-//   node test/e2e.js [chart|offline|two|battery|server]
+//   node test/e2e.js [chart|offline|two|battery|server|removed]
 // BROWSER=webkit runs it in the engine iPads use.
 // Needs Playwright. Run ./build.sh first. Set CHROME to use another browser.
 const playwright = require('playwright'), chromium = playwright[process.env.BROWSER || 'chromium'], { spawn } = require('child_process');
@@ -21,7 +21,7 @@ class Server {
   constructor(name) { this.data = path.join(tmp, name); }
   async start(...more) {
     if (!this.port) { this.port = await freePort(); this.url = `http://127.0.0.1:${this.port}`; }
-    this.p = spawn(path.join(root, 'charting'), ['-addr', `127.0.0.1:${this.port}`, '-data', this.data, ...more], { stdio: ['ignore', 'ignore', 'pipe'] });
+    this.p = spawn(path.join(root, 'charting'), ['-addr', `127.0.0.1:${this.port}`, '-data', this.data, ...more], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...this.env } });
     running.add(this.p); this.log = ''; this.p.stderr.on('data', (d) => (this.log += d));
     await until('the server', async () => { if (this.p.exitCode !== null) throw new Error('the server stopped: ' + this.log); return (await fetch(this.url + '/api/v1/hello')).ok; }, 40000);
     return this;
@@ -285,6 +285,42 @@ const parts = {
     const h = await s.get('/api/v1/agencies/BAY/trips/261230-CRASH1/history'), have = new Set(h.records.map((r) => r.event_id));
     ok(`8 sudden stops lost nothing the server had confirmed (${answered.size} entries)`, answered.size > 50 && [...answered].every((x) => have.has(x)));
     await s.stop();
+  },
+  async removed(b) {
+    console.log('\nSomeone is removed in the shared sign-in');
+    const gone = {}, seen = [];
+    const desk = http.createServer((q, r) => { let t = ''; q.on('data', (d) => (t += d)); q.on('end', () => { const x = JSON.parse(t); if (q.url === '/v1/seen') seen.push(x); r.end(JSON.stringify(q.url === '/v1/seen' ? { written: true } : { allowed: !(x.user_id in gone), ended_at: gone[x.user_id] ?? null })); }); });
+    await new Promise((r) => desk.listen(0, '127.0.0.1', r));
+    const s = new Server('removed'); s.env = { ACCESS_URL: `http://127.0.0.1:${desk.address().port}`, LM_ACCESS_KEY: 'k' }; await s.start();
+    const c = await b.newContext(view), p = watch(await c.newPage()), c2 = await b.newContext(view), q = watch(await c2.newPage());
+    await p.goto(s.url); await readyOffline(p); await signIn(p); await newChart(p, '26-200901'); const id = await p.evaluate(() => charting.state.trip.trip_id); await sent(p);
+    await q.goto(s.url); await readyOffline(q); await signIn(q, 'BAY-102'); await newChart(q, '26-200902', ['Jude Okafor']); await sent(q);
+    const looked = seen.length;
+    await cut(c); await cut(c2); await s.stop();
+    await tab(p, 'Patient'); await type(p, 'patient/last_name', 'Quillfeather'); await tab(q, 'Patient'); await type(q, 'patient/last_name', 'Marrow');
+    gone['BAY-101'] = new Date(Date.now() + 500).toISOString(); gone['BAY-102'] = null;
+    await sleep(600); await s.start(); await mend(c); await mend(c2);
+    await p.waitForSelector('#signin', { timeout: 90000 }); await q.waitForSelector('#signin', { timeout: 90000 });
+    ok('the screen of someone removed closes, and says why', (await p.textContent('body')).includes('Jude Okafor cannot chart now'));
+    await shot(p, 'removed');
+    const text = async (page, user) => { if (!(await page.isVisible('[name=user]'))) await page.click('[data-do=other]').catch(() => {}); await page.fill('[name=user]', user); await page.fill('[name=pin]', '246810'); await page.click('#signin .main'); await page.waitForFunction(() => /Ask your manager/.test(document.querySelector('#signin').textContent), null, { timeout: 12000 }); return true; };
+    ok('their PIN no longer opens the tablet', await text(p, 'BAY-101'));
+    await cut(c); if (webkit) await s.stop();
+    ok('nor with no connection', await text(p, 'BAY-101'));
+    if (webkit) await s.start(); await mend(c);
+    await until('what they charted', async () => (await s.chart(id).catch(() => 0), JSON.stringify(await s.get(`/api/v1/agencies/BAY/trips/${id}/history`, 'BAY-103')).includes('Quillfeather')));
+    ok('what they charted before that arrived', true);
+    ok('nothing of theirs waits on the tablet', await p.evaluate(() => new Promise((r) => { const o = indexedDB.open('loaded-mile-charting', 1); o.onsuccess = () => { const g = o.result.transaction('outbox').objectStore('outbox').count(); g.onsuccess = () => r(g.result === 0); }; })));
+    await p.reload(); await p.waitForSelector('#signin'); await p.fill('[name=user]', 'BAY-103'); await p.fill('[name=pin]', '246810'); await p.click('#signin .main'); await p.waitForSelector('header .right');
+    await sent(p); await p.click(`[data-trip="${id}"], :text("26-200901")`); await p.waitForSelector('nav');
+    ok('the next crew goes on with the chart', await value(p, 'patient/last_name') === 'Quillfeather');
+    ok('someone whose job was taken away keeps their entries on the tablet', await q.evaluate(() => new Promise((r) => { const o = indexedDB.open('loaded-mile-charting', 1); o.onsuccess = () => { const g = o.result.transaction('outbox').objectStore('outbox').count(); g.onsuccess = () => r(g.result === 1); }; })));
+    delete gone['BAY-102']; await until('the server to ask again', async () => (await s.token('BAY-102')) !== undefined, 70000);
+    await q.reload(); await signIn(q, 'BAY-102'); await sent(q);
+    ok('and they are sent when the job is back', true);
+    await until('the looks', () => seen.some((x) => x.user_id === 'BAY-103' && x.trip_ids[0] === id), 15000);
+    ok('who opened the chart is told to the sign-in part', seen.length > looked && !JSON.stringify(seen).includes('Quillfeather'));
+    await c.close(); await c2.close(); await s.stop(); desk.close();
   },
 };
 

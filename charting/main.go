@@ -97,6 +97,13 @@ func serve(args []string) error {
 		return err
 	}
 	s.CheckCommand = strings.Fields(*check)
+	if key := os.Getenv("LM_ACCESS_KEY"); key != "" {
+		u := strings.TrimRight(os.Getenv("ACCESS_URL"), "/")
+		if u == "" {
+			return errors.New("LM_ACCESS_KEY needs ACCESS_URL, the address of the shared sign-in part")
+		}
+		s.Access = &server.Access{URL: u, Key: key, HTTP: &http.Client{}}
+	}
 	h := &http.Server{Addr: *addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 4 * time.Minute, IdleTimeout: 2 * time.Minute}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -105,6 +112,18 @@ func serve(args []string) error {
 		wait, done := context.WithTimeout(context.Background(), 10*time.Second)
 		defer done()
 		h.Shutdown(wait)
+	}()
+	go func() {
+		for {
+			if err := s.TellAccess(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("telling the sign-in part who read charts: %v", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(10 * time.Second):
+			}
+		}
 	}()
 	if *cert != "" {
 		log.Printf("charting on https://%s", *addr)

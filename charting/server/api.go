@@ -39,10 +39,13 @@ type Server struct {
 	// CheckCommand runs the NEMSIS checker; the file name is added at the end.
 	// Empty means exports are reported as not checked.
 	CheckCommand []string
+	// Access is the shared sign-in part. Without it, the agencies file alone decides who may chart.
+	Access *Access
 
 	files map[string]asset
 	mu    sync.Mutex
 	tries map[string][]time.Time
+	stand map[string]standing
 }
 
 type asset struct {
@@ -52,7 +55,7 @@ type asset struct {
 
 // New prepares the tablet app's files. web must hold index.html and the rest.
 func New(store *Store, f *setup.File, web fs.FS) (*Server, error) {
-	s := &Server{Store: store, Setup: f, files: map[string]asset{}, tries: map[string][]time.Time{}}
+	s := &Server{Store: store, Setup: f, files: map[string]asset{}, tries: map[string][]time.Time{}, stand: map[string]standing{}}
 	kinds := map[string]string{".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".wasm": "application/wasm",
 		".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8"}
 	all := sha256.New()
@@ -111,6 +114,7 @@ func (p problem) Error() string { return p.msg }
 
 var (
 	notSignedIn = problem{401, "sign_in", "Sign in again."}
+	letGo       = problem{401, "not_allowed", "You cannot chart now. Ask your manager."}
 	notAllowed  = problem{403, "not_allowed", "You do not have access to that."}
 	notFound    = problem{404, "not_found", "There is no such chart."}
 )
@@ -128,6 +132,16 @@ func (s *Server) Handler() http.Handler {
 			}
 			if p == nil {
 				return nil, notSignedIn
+			}
+			g, err := s.standing(r.Context(), p)
+			if err != nil {
+				return nil, err
+			}
+			if !g.may {
+				// Someone who was removed may still send what they charted before that.
+				if p.Ended = g.ended; r.URL.Path != "/api/v1/sign-out" && (g.ended.IsZero() || r.URL.Path != "/api/v1/sync") {
+					return nil, letGo
+				}
 			}
 			if a := r.PathValue("agency_id"); a != "" && !slices.Contains(p.AgencyIDs, a) {
 				return nil, notAllowed
@@ -255,12 +269,21 @@ func (s *Server) signIn(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if !s.mayTry(in.UserID) {
 		return nil, problem{429, "wait", "Too many tries. Wait one minute."}
 	}
-	token, expires, p, err := s.Store.SignIn(in.UserID, in.PIN, in.DeviceID)
+	p, err := s.Store.Who(in.UserID, in.PIN)
 	if err != nil {
 		return nil, err
 	}
 	if p == nil {
 		return nil, problem{401, "wrong", "That crew ID and PIN do not match."}
+	}
+	if g, err := s.standing(r.Context(), p); err != nil {
+		return nil, err
+	} else if !g.may {
+		return nil, letGo
+	}
+	token, expires, err := s.Store.Begin(p, in.DeviceID)
+	if err != nil {
+		return nil, err
 	}
 	s.mu.Lock()
 	delete(s.tries, in.UserID)
@@ -324,6 +347,9 @@ func (s *Server) sync(p *Person, _ http.ResponseWriter, r *http.Request) (any, e
 		}
 	}
 	records, more := []chart.Record{}, false
+	if !p.Ended.IsZero() {
+		in.Pull = nil // nothing goes out to them any more
+	}
 	for _, q := range in.Pull {
 		if !slices.Contains(p.AgencyIDs, q.AgencyID) {
 			return nil, notAllowed
@@ -343,7 +369,7 @@ func (s *Server) sync(p *Person, _ http.ResponseWriter, r *http.Request) (any, e
 		}
 		records, more = append(records, got...), more || rest
 	}
-	return map[string]any{"server_time": now.UTC().Format(time.RFC3339Nano), "results": results, "records": records, "more": more}, nil
+	return map[string]any{"server_time": now.UTC().Format(time.RFC3339Nano), "results": results, "records": records, "more": more, "ended": !p.Ended.IsZero()}, nil
 }
 
 // load finds a chart and records that someone read it. Billing sees finished charts only.

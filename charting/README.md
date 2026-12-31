@@ -22,6 +22,7 @@ Open <http://127.0.0.1:8090>. Sign in as `BAY-101`, `BAY-102`, `CFA-201` or `NLM
 | `-agencies FILE` | your agencies file, described below |
 | `-sample-charts` | adds five made-up charts |
 | `-nemsis-check "python3 -I tools/check_nemsis.py --json"` | lets the server run the official NEMSIS check |
+| `ACCESS_URL`, `LM_ACCESS_KEY` (settings) | the shared sign-in part and the key from `access service-key charting`. Without the key, the agencies file alone decides who may chart |
 
 On an iPad, add the page to the Home Screen. Safari can clear a website's storage after about a week without use; Home Screen apps are kept.
 
@@ -34,6 +35,15 @@ On an iPad, add the page to the Home Screen. Safari can clear a website's storag
 - An entry the server cannot accept is kept on the tablet and in the server's `refused` list, with the reason.
 - Unfinished typing is saved about a fifth of a second after the last key. After a dead battery it comes back as an entry by the person who typed it.
 - Each person's entries are sent under that person's own sign-in, even on a shared tablet.
+
+**People who leave.** With the shared sign-in, charting asks [`access`](../access) at most once a minute whether each person may still chart. Each crew member needs their `user_id` from the agencies file under **People > Names in other parts** there (part `charting`), or their dispatch `staff_id` if it is the same.
+
+- **Removed there:** their PIN and open session stop within about a minute of the tablet's next contact, and the tablet closes their screen. What they charted before that still belongs in the chart, so their tablet can send it for 7 days. Entries made later, or sent later, are kept aside with the reason (`/refused`).
+- **Only their job taken away:** they are out too, and their unsent entries wait on the tablet until they are let in again.
+- **A tablet with no connection** cannot know yet. It finds out at its next contact and then remembers.
+- **`access` does not answer:** its last answer stands, so a crew keeps working and a removed person stays out. Someone it never let in must wait.
+- **Office sign-ins** such as `BILL-1` are used by other programs, which `access` does not know. They stop only when a person with that name is removed there.
+- Every opened chart is passed on to the log in `access`.
 
 **Locking.** Finishing a chart records exactly which entries it contains. After that, an entry changes the chart only as a correction with who, when and why, shown beside the old value. An entry from another tablet that was not in the finished chart waits as a *late entry* until someone adds it or leaves it out, with a reason. If two tablets both finish the same chart, the first one the server receives counts, and anything only the other one had becomes a late entry.
 
@@ -79,7 +89,7 @@ All answers are JSON except the NEMSIS file. Send `Authorization: Bearer TOKEN` 
 {"error": {"code": "not_allowed", "message": "You do not have access to that."}}
 ```
 
-Codes: `sign_in` and `wrong` (401), `not_allowed` (403), `not_found` (404), `cannot_export` (409), `too_big` (413), `wait` (429), `server_error` (500), and `bad_json`, `missing`, `bad_date`, `bad_status` (400).
+Codes: `sign_in` and `wrong` (401), `not_allowed` (403, or 401 when `access` no longer lets this person in), `no_answer` (503, `access` is away and never let this person in), `not_found` (404), `cannot_export` (409), `too_big` (413), `wait` (429), `server_error` (500), and `bad_json`, `missing`, `bad_date`, `bad_status` (400).
 
 ### `GET /api/v1/hello`
 
@@ -168,7 +178,8 @@ Answer. `status` is `stored`, `already_stored` or `refused` (with `reason`). Ent
     "changes": [{"path": "mileage/odo_scene", "value": 48213.4}],
     "user_name": "Jude Okafor", "seq": 41, "received_at": "2026-12-30T20:07:31.187Z", "clock_offset_ms": -187
   }],
-  "more": false
+  "more": false,
+  "ended": false
 }
 ```
 

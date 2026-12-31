@@ -6,11 +6,12 @@ const tabs = "BroadcastChannel" in globalThis ? new BroadcastChannel("loaded-mil
 export const tellTabs = () => tabs?.postMessage("changed");
 
 export const status = { state: "idle", waiting: 0, refused: 0, needSignIn: [], clockMinutes: 0, at: null };
-let tell = () => {}, active = () => null, running = false, again = false, timer, wait = 15000;
+let tell = () => {}, active = () => null, out = async () => {}, running = false, again = false, timer, wait = 15000;
 
-export function startSync(onChange, activeUser) {
+export function startSync(onChange, activeUser, onOut) {
   tell = onChange;
   active = activeUser;
+  out = onOut;
   addEventListener("online", () => syncSoon(0));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) syncSoon(0); });
   if (tabs) tabs.onmessage = () => onChange(null);
@@ -86,6 +87,7 @@ async function pass() {
       } catch (e) {
         if (e.status !== 401) throw e;
         await db.savePerson({ ...p, token: null });
+        if (e.code === "not_allowed") await out(id);
         need.add(id);
         break;
       }
@@ -93,6 +95,7 @@ async function pass() {
       status.clockMinutes = Math.round((Date.now() - Date.parse(res.server_time)) / 60000);
       for (const k of await db.receive(res)) changed.add(k);
       if (res.records.length) tellTabs();
+      if (res.ended) await out(id); // the sign-in is kept, because it can still send what they charted before
       more = res.more;
     }
   }

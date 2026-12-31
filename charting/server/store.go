@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS reads (
   at TEXT NOT NULL, user_id TEXT NOT NULL, agency_id TEXT NOT NULL, trip_id TEXT NOT NULL, what TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pins (user_id TEXT PRIMARY KEY, salt BLOB NOT NULL, hash BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, device_id TEXT NOT NULL, expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS standing (user_id TEXT PRIMARY KEY, may INTEGER NOT NULL, ended_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS told (one INTEGER PRIMARY KEY CHECK (one=1), last_read INTEGER NOT NULL);
 CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'chart entries cannot be changed'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'chart entries cannot be deleted'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_replace BEFORE INSERT ON events
@@ -65,6 +67,9 @@ type Person struct {
 	Role      string   `json:"role"` // crew, billing
 	AgencyIDs []string `json:"agency_ids"`
 	Level     string   `json:"level,omitempty"`
+	// Ended is when this person was removed in access. What they charted before
+	// that still belongs in the chart; what they charted later does not.
+	Ended time.Time `json:"-"`
 }
 
 func Open(dir string, f *setup.File) (*Store, error) {
@@ -133,13 +138,13 @@ func (s *Store) person(id string) *Person {
 	for _, a := range s.setup.Agencies {
 		for _, c := range a.Crew {
 			if c.UserID == id {
-				return &Person{id, c.FirstName + " " + c.LastName, "crew", []string{a.AgencyID}, c.Level}
+				return &Person{UserID: id, Name: c.FirstName + " " + c.LastName, Role: "crew", AgencyIDs: []string{a.AgencyID}, Level: c.Level}
 			}
 		}
 	}
 	for _, b := range s.setup.BillingUsers {
 		if b.UserID == id {
-			return &Person{id, b.FirstName + " " + b.LastName, "billing", b.AgencyIDs, ""}
+			return &Person{UserID: id, Name: b.FirstName + " " + b.LastName, Role: "billing", AgencyIDs: b.AgencyIDs}
 		}
 	}
 	return nil
@@ -147,19 +152,21 @@ func (s *Store) person(id string) *Person {
 
 const sessionLength = 30 * 24 * time.Hour
 
-func (s *Store) SignIn(user, pin, device string) (token string, expires time.Time, p *Person, err error) {
-	ok, err := s.checkPIN(user, pin)
-	if err != nil || !ok {
-		return "", time.Time{}, nil, err
+// Who returns the person with this ID and PIN, or nil.
+func (s *Store) Who(user, pin string) (*Person, error) {
+	if ok, err := s.checkPIN(user, pin); err != nil || !ok {
+		return nil, err
 	}
-	if p = s.person(user); p == nil {
-		return "", time.Time{}, nil, nil
-	}
+	return s.person(user), nil
+}
+
+// Begin starts a session for someone whose PIN was right.
+func (s *Store) Begin(p *Person, device string) (token string, expires time.Time, err error) {
 	raw := make([]byte, 32)
 	rand.Read(raw)
 	token = base64.RawURLEncoding.EncodeToString(raw)
 	expires = s.Now().Add(sessionLength).UTC()
-	_, err = s.db.Exec(`INSERT INTO sessions VALUES (?,?,?,?)`, digest(token), user, device, expires.Format(time.RFC3339))
+	_, err = s.db.Exec(`INSERT INTO sessions VALUES (?,?,?,?)`, digest(token), p.UserID, device, expires.Format(time.RFC3339))
 	return
 }
 
@@ -194,6 +201,9 @@ type Result struct {
 	Reason  string `json:"reason,omitempty"`
 }
 
+// How long a tablet has to send what someone charted before they were removed.
+const lateAfterRemoval = 7 * 24 * time.Hour
+
 // Add saves entries in the order given, all or nothing. An entry that breaks a
 // rule is put aside with the reason, never dropped, and does not hold up the
 // rest. Nothing is reported as stored until it is on disk.
@@ -218,6 +228,13 @@ func (s *Store) Add(p *Person, raw []json.RawMessage, offsetMS int64) ([]Result,
 			why = "the entry was made by someone other than the person signed in"
 		} else if p.Role != "crew" || !slices.Contains(p.AgencyIDs, e.AgencyID) {
 			why = "this person cannot chart for that agency"
+		} else if !p.Ended.IsZero() {
+			made, _ := time.Parse(time.RFC3339, e.MadeAt) // Validate read it already
+			if made.Add(-time.Duration(offsetMS) * time.Millisecond).After(p.Ended) {
+				why = "it was made after this person was removed"
+			} else if s.Now().Sub(p.Ended) > lateAfterRemoval {
+				why = "it arrived more than 7 days after this person was removed"
+			}
 		}
 		clean, _ := json.Marshal(e)
 		if why == "" {

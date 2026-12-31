@@ -25,7 +25,7 @@ async function start() {
   const again = sessionStorage.getItem("unlocked");
   if (again) S.me = await db.person(again);
   if (S.me) await enter(); else await showSignIn();
-  startSync(onSync, () => S.me?.user_id);
+  startSync(onSync, () => S.me?.user_id, turnAway);
 }
 
 // The crew app opens the right chart with an address like /#trip=TRP-26NWPCMFSBJT.
@@ -80,7 +80,7 @@ async function onSync(keys) {
 async function showSignIn() {
   S.me = null;
   S.view = "signin";
-  S.known = (await db.people()).sort((a, b) => (b.used_at || "").localeCompare(a.used_at || ""));
+  S.known = (await db.people()).filter((p) => !p.out).sort((a, b) => (b.used_at || "").localeCompare(a.used_at || ""));
   S.pick = S.known[0]?.user_id || "";
   draw();
 }
@@ -101,9 +101,13 @@ async function signIn(user, pin) {
     await db.savePerson(p);
     S.me = p;
   } catch (e) {
-    if (e.status) throw e;
+    if (e.status) {
+      if (e.code === "not_allowed") await turnAway(user);
+      throw e;
+    }
     // No connection: someone who has signed in on this tablet before can still get in.
     const p = await db.person(user);
+    if (p?.out) throw new Error("You cannot chart now. Ask your manager.");
     if (!p?.check) throw new Error("There is no connection, and this person has not signed in on this tablet before.");
     if (p.tries >= 5 && Date.now() - p.tried_at < 60000) throw new Error("Too many tries. Wait one minute.");
     if ((await stretch(pin, p.salt)) !== p.check) {
@@ -124,6 +128,16 @@ async function enter() {
   const last = await db.getMeta("open_trip");
   if (last && last.agency_id === S.agency.agency_id) await openChart(last.trip_id, last.tab);
   else await goCharts();
+}
+
+// turnAway is for someone the server no longer lets in: their PIN stops working
+// on this tablet, with or without a connection, and their screen closes.
+async function turnAway(id) {
+  const p = await db.person(id);
+  if (p && !p.out) await db.savePerson({ ...p, out: true, salt: null, check: null });
+  if (S.me?.user_id !== id) return;
+  await lock();
+  toast(`${p.name} cannot chart now. Everything already charted is kept.`);
 }
 
 async function lock() {
