@@ -43,6 +43,8 @@ type Agency struct {
 	PricesCents       map[string]int64 `json:"prices_cents"`
 	MapTolerancePct   *int             `json:"map_tolerance_percent,omitempty"`
 
+	ALSAgreements []string `json:"als_agreements,omitempty"` // agencies with a written agreement to share calls
+
 	BillsEveryoneForCare *bool `json:"bills_everyone_for_care_without_transport,omitempty"`
 
 	Institution *Institution `json:"institution,omitempty"` // only when institution_based is true
@@ -90,6 +92,7 @@ type Trip struct {
 	Destination        Place           `json:"destination"`
 	NearestAppropriate *bool           `json:"nearest_appropriate"`
 	NearestFacility    *NearerPlace    `json:"nearest_facility,omitempty"`
+	HandedToAir        *bool           `json:"handed_to_air_ambulance,omitempty"`
 	TransportReason    string          `json:"transport_reason,omitempty"`
 	ServiceLacked      string          `json:"service_first_hospital_lacked,omitempty"`
 	Mileage            Mileage         `json:"mileage"`
@@ -169,8 +172,9 @@ type Call struct {
 }
 
 type CrewMember struct {
-	Name  string `json:"name"`
-	Level string `json:"level"`
+	Name       string `json:"name"`
+	Level      string `json:"level"`
+	FromAgency string `json:"from_agency,omitempty"` // another agency's paramedic who rode along
 }
 
 type Care struct {

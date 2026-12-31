@@ -32,7 +32,7 @@ func emergency() Trip {
 	return Trip{AgencyID: "BAY", TripID: "1001", DateOfService: "2026-12-01", PickupTime: "09:00", DropoffTime: "09:40", Vehicle: "ground", Outcome: Transported,
 		Patient:         Patient{LastName: "Calloway", FirstName: "Denise", BirthDate: "1948-03-09", Sex: "F", Address: tx, MedicareBasis: "age"},
 		PatientsOnBoard: 1, Call: Call{EmergencyLine: T(), ImmediateResponse: T()},
-		Crew:   []CrewMember{{"J. Okafor", "paramedic"}, {"T. Lindqvist", "emt"}},
+		Crew:   []CrewMember{{Name: "J. Okafor", Level: "paramedic"}, {Name: "T. Lindqvist", Level: "emt"}},
 		Care:   Care{Procedures: []Procedure{{"Splinting", "T. Lindqvist"}}},
 		Origin: Place{Kind: "residence", Name: "Residence", Address: tx}, Destination: Place{Kind: "hospital", Name: "St. Brendan Medical Center", Address: Address{"4100 Heron Bay Ln", "Houston", "TX", "77030"}},
 		NearestAppropriate: T(), Mileage: Mileage{Charted: q("9.31")}, Necessity: Necessity{Reason: "hip pain after a fall, unable to stand", Stretcher: T()}, Diagnoses: []string{"M25.551"},

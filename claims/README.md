@@ -197,6 +197,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `als_procedures`, `bls_procedures` | list of text | Which procedures your State reserves for ALS staff, and which it does not |
 | `prices_cents` | map | Your price for each code, in cents. A0425 is per mile |
 | `map_tolerance_percent` | whole number | Optional. Your own limit for charted miles against the map |
+| `als_agreements` | list of text | Other agencies whose paramedics ride along under a written agreement. Their care then counts toward the level |
 | `bills_everyone_for_care_without_transport` | yes/no | The agency bills every patient it treats and does not transport. TRICARE pays only such agencies |
 
 ### Trip
@@ -212,6 +213,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `patients_on_board` | whole number | Everyone carried at the same time |
 | `other_patients` | list | For Texas Medicaid when more than one was on board: `name` and `medicaid_number`, or `not_a_medicaid_client`. They go in the claim note. When they need more than the 41 characters Texas Medicaid reads, [print the claim](#claims-on-paper) |
 | `nearest_appropriate` | yes/no | Was this the nearest facility able to give the care, or one whose usual area covers the pickup point? For a trip home, answer for the facility the patient left |
+| `handed_to_air_ambulance` | yes/no | When the trip ended at a `transfer_point`: did an air ambulance take over there? Then the trip is billed to that point |
 | `nearest_facility` | object | Only when `nearest_appropriate` is `false`: the nearer place, as a person found it. `name`, `loaded_miles` (from the pickup to it), `basis` (what that rests on), `answered_by`, `answered_on`. Medicare and Texas Medicaid emergencies are then billed only those miles |
 | `transport_reason` | text | `nearest_facility`, `preferred_physician`, `near_family`, `specialized_care` or `rehabilitation` |
 | `service_first_hospital_lacked` | text | For a Texas Medicaid non-emergency hospital transfer. At most 25 characters, because Texas Medicaid reads only 41 of a claim note |
@@ -243,6 +245,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `als_assessment_needed_by_call` | yes/no | Call: the reported problem needed an ALS crew to assess it |
 | `scheduled`, `repetitive` | yes/no | Call: booked ahead, and part of a repeating series |
 | `name`, `level` | text | Crew: `level` is `emt`, `aemt`, `paramedic` or `other` |
+| `from_agency` | text | Crew: only for somebody from another agency who rode along. Without that agency in `als_agreements`, what they did does not count |
 | `als_assessment_by` | text | Care: the crew member who did it |
 | `procedures` | list | Care: `name` and `done_by`. ALS level 2 names are `manual_defibrillation_cardioversion`, `endotracheal_intubation`, `central_venous_line`, `cardiac_pacing`, `chest_decompression`, `surgical_airway`, `intraosseous_line`, `prehospital_blood_transfusion` |
 | `medications` | list | Care: `name`, `route` (`iv_push`, `iv_infusion`, `oral` and so on), `administrations`, `full_protocol_dose`, `done_by` |
@@ -765,7 +768,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U04 | Which procedures each State reserves for ALS staff. | Uses each agency's own als_procedures and bls_procedures lists. A procedure on neither list holds the trip. |
 | U05 | How suppliers who bill the 837P should bill miles past the nearest appropriate facility. The manual's A0888 and GY text sits in the institutional section. | Holds the trip until a named person enters the nearer facility and its miles. Then it bills only those miles and says how many were left off. |
 | U06 | The modifier letter for a critical access hospital, a rural emergency hospital and the public health emergency destinations. | Holds the trip. |
-| U07 | Whether a trip to a transfer point, such as a helipad, is covered by itself. | Holds the trip for a person. |
+| U07 | Whether a trip to a transfer point is covered when another ground ambulance takes over there. The manual settles it only for an air ambulance. | Bills to the transfer point when an air ambulance took over. Holds the others for a person. |
 | U08 | How far charted miles may differ from the map. | Compares only when the agency sets map_tolerance_percent, and says it is the agency's own limit. |
 | U09 | Mileage rounding for any payer other than Medicare. Texas Medicaid says only to bill the actual miles. | Sends the recorded miles when they have at most one decimal. Holds when they have more. |
 | U10 | Where on the 837P to say that the PCS is on file. The regulation requires it but does not name the field. | Puts it in the claim note, NTE with code CER. Ask the Medicare contractor before going live. |
@@ -818,11 +821,13 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `form-medicare` | [Medicare Claims Processing Manual, chapter 26](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26pdf.pdf) | 10.2 to 10.4 and 30 |
 | `form-pickup-zip` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 |
 | `form-texas` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.5 |
+| `ground-to-air` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10.5 B |
 | `inpatient` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.4 |
 | `institutional` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 and 30.2 |
 | `institutional-attending` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.1 F |
 | `institutional-codes` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2 and 30.2.1 |
 | `institutional-edits` | [CMS Transmittal 10424, 837I 005010X223A2 edits](https://www.cms.gov/files/document/r10424otn.pdf) | the edit for this field |
+| `joint-response` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10.5 A |
 | `level-definitions` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | ALS assessment, ALS intervention, ALS1, ALS2, BLS, emergency response, SCT |
 | `level-manual` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 30.1.1 |
 | `loaded-mileage` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | Loaded mileage |

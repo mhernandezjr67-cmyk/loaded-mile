@@ -96,6 +96,14 @@ func (x *run) places() {
 	switch {
 	case facility(d):
 		covered = true
+	case d == "I" && yes(t.HandedToAir):
+		x.partA(o, d, rule)
+		x.pass(rule, x.route+": "+words+", where an air ambulance took over. Medicare pays the care given and the miles to that point.")
+		x.note(rule, "The air ambulance bills its own part. Keep the flight's name and the hospital it went to with the trip report.", "ground-to-air")
+		return
+	case d == "I" && unknown(t.HandedToAir):
+		x.hold(rule, "This trip ended at a transfer point, and the record does not say whether an air ambulance took over there. If one did, the trip can be billed to that point.", "ground-to-air", "U07")
+		return
 	case d == "I" || o == "I":
 		x.hold(rule, "This trip starts or ends at a transfer point. Whether it is covered depends on the other leg, so a person must look at both.", "places", "U07")
 		return

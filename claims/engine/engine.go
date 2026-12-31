@@ -350,7 +350,13 @@ func (x *run) basics() {
 	if !taxID.MatchString(a.TaxID) {
 		x.hold(rule, "The agency's tax ID must have nine digits.", "edits")
 	}
-	if len(x.t.Crew) < 2 {
+	own := 0
+	for _, c := range t.Crew {
+		if blank(c.FromAgency) {
+			own++
+		}
+	}
+	if own < 2 {
 		x.hold(rule, "The record names fewer than two crew members. An ambulance needs at least two.", "level-definitions")
 	}
 	for _, c := range t.Crew {
@@ -677,6 +683,7 @@ func (x *run) level() {
 		return
 	}
 	x.emerg = yes(t.Call.EmergencyLine) && yes(t.Call.ImmediateResponse)
+	x.jointResponse(rule)
 	pick := func(e, n string) string {
 		if x.emerg {
 			return e
