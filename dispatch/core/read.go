@@ -240,7 +240,8 @@ type ShiftSeen struct {
 	Status      string    `json:"status" db:"status"`
 	DropReason  string    `json:"drop_reason" db:"drop_reason"`
 	HeldFor     string    `json:"held_for" db:"held_for"`
-	Crew        []string  `json:"crew" db:"crew"` // staff numbers
+	Crew        []string  `json:"crew" db:"crew"`             // staff numbers
+	PatternID   *string   `json:"pattern_id" db:"pattern_id"` // the weekly pattern that made it
 }
 
 // Shifts lists the shifts that began in a range of dates, for planning.
@@ -250,7 +251,7 @@ func (s *Service) Shifts(ctx context.Context, agencyID, from, to string) (list [
 			return bad("bad_range", "Give a from date and a to date, YYYY-MM-DD.")
 		}
 		list, err = collect[ShiftSeen](o, `SELECT s.shift_id, s.vehicle_id, v.name AS vehicle_name, v.level AS vehicle_level, v.base_id, s.service_date::text AS service_date,
-			s.start_at, s.end_at, s.status, s.drop_reason, s.held_for,
+			s.start_at, s.end_at, s.status, s.drop_reason, s.held_for, s.pattern_id,
 			COALESCE((SELECT array_agg(c.staff_id ORDER BY c.staff_id) FROM shift_crew c WHERE c.agency_id=s.agency_id AND c.shift_id=s.shift_id AND c.active), '{}') AS crew FROM shifts s JOIN vehicles v USING (agency_id, vehicle_id)
 			WHERE s.agency_id=$1 AND s.service_date BETWEEN $2::date AND $3::date ORDER BY s.start_at, s.shift_id`, o.AgencyID, from, to)
 		return err

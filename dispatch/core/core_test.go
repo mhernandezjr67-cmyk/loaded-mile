@@ -388,6 +388,9 @@ func TestEndingAPattern(t *testing.T) {
 	if got := w.one(`SELECT max(service_date)::text FROM shifts WHERE pattern_id IS NOT NULL`); got != "2027-03-02" {
 		t.Error("the last shift is on", got)
 	}
+	if list, err := w.Shifts(w.ctx, ag, "2027-03-02", "2027-03-02"); err != nil || len(list) != 1 || list[0].PatternID == nil || *list[0].PatternID != id {
+		t.Error(list, err)
+	}
 }
 
 func TestPastShifts(t *testing.T) {
