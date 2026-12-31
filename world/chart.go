@@ -5,13 +5,22 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	_ "time/tzdata" // so summer time is known on every computer
 )
 
-var texasTime = time.FixedZone("", -6*3600)
+var texasTime = func() *time.Location {
+	at, err := time.LoadLocation("America/Chicago")
+	if err != nil {
+		panic(err) // the zone is built in
+	}
+	return at
+}()
 
 // at writes a time of the trip the way a tablet does.
 func (t *Trip) at(minute int) string {
-	return asTime(t.Date).Add(time.Duration(minute)*time.Minute + 6*time.Hour).In(texasTime).Format(time.RFC3339)
+	day := asTime(t.Date)
+	call := time.Date(day.Year(), day.Month(), day.Day(), 0, t.Minute, 0, 0, texasTime)
+	return call.Add(time.Duration(minute-t.Minute) * time.Minute).Format(time.RFC3339) // the clock jumps twice a year, and the ambulance does not
 }
 
 func tenth(n int64) float64 { return float64(n) / 10 }
