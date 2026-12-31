@@ -1,0 +1,2 @@
+# Test programs that go test -c leaves behind
+*.test
