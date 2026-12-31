@@ -243,7 +243,7 @@ Rules are checked by separate SQL every five simulated minutes, among them: no e
 
 ## Before real use
 
-- **Sign-in.** `X-User-Id` says who is acting but proves nothing. The server listens only on this computer by default; keep it that way until there is a real sign-in with roles.
+- **Sign-in.** Alone, `X-User-Id` says who is acting but proves nothing. For real people, put it behind [`access`](../access) and set `LM_ACCESS_KEYS` to that program's `data/keys/public.txt`. Then every request needs a pass the gate signed, and a person sees and changes only the agencies in it. `/healthz` stays open. The `crew` part has no pass: give both a long random `LM_DISPATCH_KEY` and start crew with `-dispatch http://crew:KEY@127.0.0.1:8090`.
 - **Travel times** are straight-line distance times 1.3 at average speeds. There is no map, traffic or live vehicle position; a unit is assumed to be at its last drop-off.
 - **Addresses** typed during a call have no map lookup. The screen uses the position of the closest known place.
 - **Paperwork rules** are a simple version (see `core/paper.go`). Someone who knows each payer's rules should check them.

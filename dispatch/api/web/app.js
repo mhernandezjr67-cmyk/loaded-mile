@@ -407,7 +407,8 @@ document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => view(b
 
 try {
   const agency = S.agency; S.agency = '';
-  const { agencies } = await api('');
+  const { agencies, you } = await api('');
+  if (you) { $('user').hidden = true; $('user').after(you.name); } // the sign-in says who it is, so there is nothing to pick
   if (!agencies.length) { $('main').append(h('p', { class: 'empty' }, 'There are no agencies yet. Run "dispatch seed" to add the sample ones.')); } else {
     $('agency').replaceChildren(...agencies.map(a => h('option', { value: a.agency_id }, a.name)));
     const id = agencies.some(a => a.agency_id === agency) ? agency : agencies[0].agency_id;

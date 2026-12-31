@@ -10,8 +10,11 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
+	"slices"
 
 	"loadedmile/dispatch/core"
+	"loadedmile/dispatch/pass"
 )
 
 //go:embed web
@@ -19,12 +22,22 @@ var web embed.FS
 
 type handler func(r *http.Request, agency, user string) (any, error)
 
-// Handler wires every route. X-User-Id names the person acting; it is a stand-in for a real sign-in.
+// Handler wires every route. Alone, it takes the person's word for who they are, in
+// X-User-Id. With LM_ACCESS_KEYS it believes only the gate in the access folder.
 func Handler(s *core.Service) http.Handler {
 	mux := http.NewServeMux()
+	door := doorFrom(os.Getenv)
 	on := func(route string, h handler) {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
-			out, err := h(r, r.PathValue("agency_id"), r.Header.Get("X-User-Id"))
+			user := r.Header.Get("X-User-Id")
+			if p := pass.From(r.Context()); p != nil {
+				user = p.UserID
+				if id := r.PathValue("agency_id"); id != "" && !may(p, route, id) {
+					reply(w, r, nil, &core.Problem{Status: 403, Code: "not_allowed", Message: "Your job does not include that at this agency."})
+					return
+				}
+			}
+			out, err := h(r, r.PathValue("agency_id"), user)
 			if err == nil && r.Method != http.MethodGet && r.PathValue("agency_id") != "" {
 				// Let the autopilot react to the change now instead of at its next turn.
 				if _, tickErr := s.Tick(context.WithoutCancel(r.Context()), r.PathValue("agency_id")); tickErr != nil {
@@ -37,7 +50,12 @@ func Handler(s *core.Service) http.Handler {
 	const a = "/api/agencies/{agency_id}"
 	on("GET /api/agencies", func(r *http.Request, _, _ string) (any, error) {
 		list, err := s.Agencies(r.Context())
-		return map[string]any{"agencies": list}, err
+		out := map[string]any{"agencies": list}
+		if p := pass.From(r.Context()); p != nil {
+			out["agencies"] = slices.DeleteFunc(list, func(a core.Agency) bool { return !p.Can(look, a.AgencyID) })
+			out["you"] = map[string]string{"user_id": p.UserID, "name": p.Name}
+		}
+		return out, err
 	})
 	on("GET "+a+"/setup", func(r *http.Request, id, _ string) (any, error) { return s.Setup(r.Context(), id) })
 	on("GET "+a+"/board", func(r *http.Request, id, _ string) (any, error) {
@@ -213,17 +231,21 @@ func Handler(s *core.Service) http.Handler {
 		q := r.URL.Query()
 		return s.Billing(r.Context(), id, q.Get("from"), q.Get("to"))
 	})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, r, map[string]bool{"ok": true}, s.DB.Ping(r.Context()))
+	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, r, nil, &core.Problem{Status: 404, Code: "not_found", Message: "No such address or method."})
 	})
 	files, _ := fs.Sub(web, "web")
 	mux.Handle("/", http.FileServerFS(files))
+	inner := door.guard(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
-		mux.ServeHTTP(w, r)
+		inner.ServeHTTP(w, r)
 	})
 }
 
