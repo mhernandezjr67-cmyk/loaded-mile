@@ -242,6 +242,16 @@ func (c *Card) markdown() string {
 			[]string{"Trips not closed at the end", n(j.Open)},
 			[]string{"Questions people answered", fmt.Sprintf("%s (%.1f per 100 trips)", n(j.Questions), j.Per100)},
 			[]string{"Trips where its books match the payers, and where not", n(j.Agree) + ", " + n(j.Differ)})
+		if x := j.Trouble; x != nil && x.Disputes+x.Bankrupt+x.Died > 0 {
+			p.f("%s bills were disputed. %s patients went bankrupt, %s of them only for a while, and %s died, %s of them with an estate. %s of their bills were written off and %s went on.\n", n(x.Disputes), n(x.Bankrupt), n(x.Dismissed), n(x.Died), n(x.Estates), n(x.Forgiven), n(x.Resumed))
+		}
+		if x := j.Handed; x != nil && x.Packages > 0 {
+			p.f("`handback` gave each agency all of its data back: %s files, and %s of %s facts in them are right.\n", n(x.Files), n(x.Right), n(x.Compared))
+			p.counts("Wrong in the data given back|Times|Example", x.Wrong, 8)
+		}
+		if x := j.Free; x != nil && x.Asked > 0 {
+			p.f("%s patients asked for help with a bill. %s got free care, worth %s, and %s paid month by month.\n", n(x.Asked), n(x.Given), cash(x.Cents), n(x.Plans))
+		}
 		rows = nil
 		for _, g := range j.WhyShort {
 			rows = append(rows, []string{g.Why, n(g.Trips), cash(g.Cents), g.Example})

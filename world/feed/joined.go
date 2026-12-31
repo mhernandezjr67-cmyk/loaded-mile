@@ -65,6 +65,8 @@ type joinedScore struct {
 	Reports      *reportScore      `json:"reports"`
 	Checks       *paperScore       `json:"payments_on_paper"`
 	Free         *freeScore        `json:"help_with_bills"`
+	Handed       *handScore        `json:"all_data_given_back"`
+	Trouble      *troubleScore     `json:"disputes_bankruptcies_and_deaths"`
 	Storm        *stormScore       `json:"what_went_wrong_on_purpose,omitempty"`
 	Examples     map[string]string `json:"examples"`
 }
@@ -111,17 +113,23 @@ type joined struct {
 	token    map[string]string
 	lastMail time.Time
 	seenMail map[string]bool
-	need     map[string]*world.Need // who will ask for help with a bill
-	pleaded  map[string]bool        // who has
-	owing    map[string]int64       // the balance on it
-	letterOn map[string]string      // the day of a trip's first letter
-	free     map[string]int64       // what the office forgave
-	freeOn   map[string]string      // and when
-	plans    map[string][]payment   // what patients still pay month by month
-	until    string                 // the last day of a plan
-	heard    map[string]string      // why the program did not take an answer, by question
-	told     map[string]bool        // trips whose patient has told us of Medicaid
-	codes    map[string][2]string   // the code and birth date on a letter
+	need     map[string]*world.Need    // who will ask for help with a bill
+	pleaded  map[string]bool           // who has
+	trouble  map[string]*world.Trouble // what will happen to the patient after the first letter
+	person   map[*world.Patient]*news  // who went bankrupt or died
+	disputed map[string]string         // the day a patient said that the bill is wrong, until it is answered
+	zone     *time.Location
+	passed   map[string]string    // files that went over the line, by way, agency and SHA-256
+	again    []*world.Trip        // whose bill goes on since today
+	owing    map[string]int64     // the balance on it
+	letterOn map[string]string    // the day of a trip's first letter
+	free     map[string]int64     // what the office forgave
+	freeOn   map[string]string    // and when
+	plans    map[string][]payment // what patients still pay month by month
+	until    string               // the last day of a plan
+	heard    map[string]string    // why the program did not take an answer, by question
+	told     map[string]bool      // trips whose patient has told us of Medicaid
+	codes    map[string][2]string // the code and birth date on a letter
 
 	at      [5]string // the program's five addresses
 	client  *http.Client
@@ -640,6 +648,7 @@ func (j *joined) outside(day string) error {
 		}
 		j.r.Files["claim files sent"]++
 		j.houses[j.byNPI[string(m[1])]].Send(e.Name(), string(raw))
+		j.seen("sent", j.byNPI[string(m[1])], e.Name(), raw)
 		if err := os.Remove(filepath.Join(in, e.Name())); err != nil {
 			return err
 		}
@@ -660,6 +669,7 @@ func (j *joined) outside(day string) error {
 			if err := put(filepath.Join(j.clear, "outbound", f.Name), []byte(body)); err != nil {
 				return err
 			}
+			j.seen("received", id, f.Name, []byte(body))
 		}
 		for _, d := range h.Deposits() {
 			if d.Trace == "" {
@@ -840,6 +850,10 @@ func (j *joined) mail(ctx context.Context) error {
 			}
 			continue
 		}
+		sent := l.SentAt.In(j.zone).Format(time.DateOnly)
+		if j.spared(t, sent, l.Kind) {
+			continue
+		}
 		if owes := k.PatientOwes; j.paid[l.TripID]+l.BalanceCents > owes {
 			switch {
 			case k.Protected:
@@ -959,8 +973,11 @@ func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) 
 // ---- running it ----
 
 func runJoined(ctx context.Context, repo, work string, db *database, w *world.World, agencies []string, from string, days int, stormy bool) (*joinedScore, error) {
-	j := &joined{w: w, r: &joinedScore{Free: &freeScore{}, Checks: &paperScore{}, Agencies: agencies, From: from, Days: days, Files: map[string]int{}, Examples: map[string]string{}}, houses: map[string]*world.House{}, byNPI: map[string]string{}, byID: map[string]*world.Trip{}, seq: map[string]int64{}, deposits: map[string][]world.M{},
-		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, told: map[string]bool{}, heard: map[string]string{}, plans: map[string][]payment{}, need: map[string]*world.Need{}, pleaded: map[string]bool{}, letterOn: map[string]string{}, owing: map[string]int64{}, free: map[string]int64{}, freeOn: map[string]string{}, codes: map[string][2]string{}, client: &http.Client{Timeout: 60 * time.Second}}
+	j := &joined{w: w, r: &joinedScore{Free: &freeScore{}, Trouble: &troubleScore{}, Checks: &paperScore{}, Agencies: agencies, From: from, Days: days, Files: map[string]int{}, Examples: map[string]string{}}, houses: map[string]*world.House{}, byNPI: map[string]string{}, byID: map[string]*world.Trip{}, seq: map[string]int64{}, deposits: map[string][]world.M{},
+		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, told: map[string]bool{}, heard: map[string]string{}, plans: map[string][]payment{}, need: map[string]*world.Need{}, trouble: map[string]*world.Trouble{}, person: map[*world.Patient]*news{}, disputed: map[string]string{}, pleaded: map[string]bool{}, letterOn: map[string]string{}, owing: map[string]int64{}, free: map[string]int64{}, freeOn: map[string]string{}, codes: map[string][2]string{}, client: &http.Client{Timeout: 60 * time.Second}}
+	if j.zone, _ = time.LoadLocation("America/Chicago"); j.zone == nil {
+		return nil, errors.New("this computer does not know the time in Texas")
+	}
 	dir := filepath.Join(work, "joined")
 	j.clear, j.mailbox = filepath.Join(dir, "clearinghouse"), filepath.Join(dir, "mail")
 	for _, d := range []string{"clearinghouse", "mail/clear", "lists", "data"} {
@@ -982,6 +999,9 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		for _, t := range w.Of(id) {
 			if t.Date >= from && t.Date <= last {
 				j.trips, j.byID[t.TripID], j.need[t.TripID] = append(j.trips, t), t, w.NeedOf(t)
+				if x := w.TroubleOf(t); x != nil {
+					j.trouble[t.TripID] = x
+				}
 			}
 		}
 	}
@@ -1143,7 +1163,7 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		if err := j.crews(ctx); err != nil {
 			return nil, err
 		}
-		if err := errors.Join(j.mail(ctx), j.hearOfMedicaid(ctx), j.needy(ctx), j.payPlans(ctx)); err != nil {
+		if err := errors.Join(j.mail(ctx), j.hearOfMedicaid(ctx), j.needy(ctx), j.payPlans(ctx), j.payAgain(ctx), j.upset(ctx)); err != nil {
 			return nil, err
 		}
 		if err := settle(at.Add(22 * time.Hour)); err != nil {
@@ -1177,7 +1197,7 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		return nil, err
 	}
 	j.r.Ledger, j.r.Reports = j.books.l, j.books.r
-	if err := j.reportToState(ctx, repo, dir, setup, j.books.env); err != nil {
+	if err := errors.Join(j.reportToState(ctx, repo, dir, setup, j.books.env), j.handOver(ctx, repo, dir, j.books.env)); err != nil {
 		return nil, err
 	}
 	return j.r, j.count(ctx)
@@ -1460,7 +1480,19 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		case "shared_ride", "":
 			return say("biller", "plan_says", words, "value", "gm")
 		}
+	case "books service_lacked":
+		if t.Kind == world.Transfer {
+			return say("biller", "lacked", "Asked the nurse of the first hospital.", "lacked", lacking(t))
+		}
+		return say("biller", "had_it", "The first hospital could have done it.")
+	case "books medicaid_added":
+		if t.Added != "" {
+			return say("biller", "added_on", "TexMedConnect shows it.", "added_on", t.Added)
+		}
 	case "core too_late_to_file":
+		if t.Added != "" && has("added_on") {
+			return say("biller", "added_on", "TexMedConnect shows it.", "added_on", t.Added)
+		}
 		if t.Added != "" && has("file_anyway") {
 			return say("biller", "file_anyway", "The state added the patient on "+t.Added+". The days count from there (1 TAC 354.1003).")
 		}
@@ -1483,6 +1515,11 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		return say("biller", "review", "Checked with the payers' answers.", "cents", fmt.Sprint(max(0, j.owed(t))), "guardian", "Sample "+t.Patient.Last)
 	case "patients help":
 		return j.plead(k, t)
+	case "patients dispute", "patients bankruptcy", "patients death":
+		if who, r := j.sortOut(k, t); r != nil {
+			return who, r
+		}
+		return wait()
 	case "patients approval:write_off":
 		if j.free[t.TripID] > 0 && j.freeOn[t.TripID] == "" {
 			j.freeOn[t.TripID] = j.day
@@ -1580,6 +1617,15 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 	return "", nil
 }
 
+// lacking is the care that the first hospital did not have, in the 24 letters a claim has room for.
+func lacking(t *world.Trip) string {
+	w := strings.TrimPrefix(t.Problem.Words(), "a move for ")
+	for len(w) > 24 && strings.Contains(w, " ") {
+		w = w[:strings.LastIndex(w, " ")]
+	}
+	return w
+}
+
 // record is what the crew and the papers say once every open point that can be
 // settled is settled, as corrections to the claims trip.
 func (j *joined) record(t *world.Trip) world.M {
@@ -1591,7 +1637,7 @@ func (j *joined) record(t *world.Trip) world.M {
 		}
 	}
 	if t.Kind == world.Transfer {
-		out["service_first_hospital_lacked"] = strings.TrimPrefix(t.Problem.Words(), "a move for ")
+		out["service_first_hospital_lacked"] = lacking(t)
 	}
 	twins := []string{}
 	for _, x := range j.trips {

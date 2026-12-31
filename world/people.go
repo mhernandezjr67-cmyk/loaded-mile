@@ -71,7 +71,19 @@ type Patient struct {
 
 // LateMedicaid is Texas Medicaid that somebody applied for after the trip. The
 // state says yes weeks later, and the yes counts from the first of the month.
-type LateMedicaid struct{ From, Added, Member string }
+type LateMedicaid struct{ From, Applied, Added, Member string }
+
+// reachBack is the first day that an application of one day can cover: three
+// months before its own month, and two from January 1, 2027 (Public Law 119-21,
+// section 71112).
+func reachBack(applied string) string {
+	months := 3
+	if applied >= "2027-01-01" {
+		months = 2
+	}
+	d := asTime(applied[:8] + "01")
+	return d.AddDate(0, -months, 0).Format("2006-01-02")
+}
 
 type dialysis struct {
 	center     *Place

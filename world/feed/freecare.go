@@ -35,7 +35,7 @@ type freeScore struct {
 func (j *joined) needy(ctx context.Context) error {
 	for _, t := range j.trips {
 		n, code := j.need[t.TripID], j.codes[t.TripID]
-		if n == nil || code[0] == "" || j.pleaded[t.TripID] || j.told[t.TripID] || j.day < world.AddDays(j.letterOn[t.TripID], n.Days) {
+		if n == nil || j.person[t.Patient] != nil || code[0] == "" || j.pleaded[t.TripID] || j.told[t.TripID] || j.day < world.AddDays(j.letterOn[t.TripID], n.Days) {
 			continue
 		}
 		j.pleaded[t.TripID] = true

@@ -474,7 +474,11 @@ func (w *World) finish(t *Trip, i int, all []*Trip) {
 	if p.Late == nil && len(p.Covers) == 0 && t.Kind == Emergency && !p.asked {
 		p.asked = true
 		if l := Roll(w.Seed, "late medicaid", p.PatientID); l.Chance(1400) { // the state's yes counts from the first of the month
-			p.Late = &LateMedicaid{From: t.Date[:8] + "01", Added: AddDays(t.Date, l.Between(20, 210)), Member: "0" + l.digits(8)}
+			y := &LateMedicaid{From: t.Date[:8] + "01", Added: AddDays(t.Date, l.Between(20, 210)), Member: "0" + l.digits(8)}
+			// Nobody applies so late that nothing of it would count, as the rule was until 2026.
+			y.Applied = max(t.Date, min(AddDays(y.Added, -l.Between(10, 45)), asTime(y.From).AddDate(0, 4, -1).Format("2006-01-02")))
+			y.From = max(y.From, reachBack(y.Applied)) // from 2027 on, the ride itself may be too old
+			p.Late = y
 		}
 	}
 	t.Covers = append([]Cover{}, p.Covers...)
