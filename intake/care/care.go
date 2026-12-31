@@ -79,6 +79,7 @@ type Chart struct {
 	Unit       string              `json:"unit"`
 	Phone      string              `json:"phone,omitempty"`
 	Method     string              `json:"payment_method,omitempty"`
+	Complaint  string              `json:"complaint,omitempty"`
 	Words      string              `json:"narrative,omitempty"`
 	Emergency  bool                `json:"emergency"`
 	NoRide     string              `json:"why_nobody_was_carried,omitempty"`
@@ -191,6 +192,7 @@ func ReadChart(a *Agency, tripID string, rep *nemsis.Report) (*Chart, error) {
 	if b.c.Unit = b.text("unit", "eResponse.14"); b.c.Unit == "" {
 		b.c.Unit = b.text("unit", "eResponse.13")
 	}
+	b.c.Complaint = b.text("complaint", "eSituation.04")
 	b.c.Words = strings.TrimSpace(strings.Join(rep.Root.Values("eNarrative.01"), "\n\n"))
 	b.call()
 	b.outcome()

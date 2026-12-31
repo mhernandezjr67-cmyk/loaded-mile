@@ -313,7 +313,7 @@ func settle(c *care.Chart, answers []Answer) error {
 			return true
 		}
 		for _, a := range answers {
-			if a.Action == "keep" && a.Code == q.Code && a.Text == q.Text {
+			if a.Code == q.Code && a.Text == q.Text && (a.Action == "keep" || a.Action == "set" && settled[a.Field]) {
 				return true
 			}
 		}
@@ -418,7 +418,7 @@ func (j *job) release(trip, kind, by string, extra map[string]any) error {
 		return err
 	}
 	doc := map[string]any{"trip": c.Trip, "report_number": c.Report, "report_version": version, "billable": c.Billable, "why_nobody_was_carried": c.NoRide, "emergency": c.Emergency,
-		"payment_method": c.Method, "phone": c.Phone, "narrative": c.Words, "certified_reasons": c.Reasons, "run_number": c.Run, "incident_number": c.Incident, "unit": c.Unit, "questions": c.Questions, "sources": c.Sources}
+		"payment_method": c.Method, "phone": c.Phone, "complaint": c.Complaint, "narrative": c.Words, "certified_reasons": c.Reasons, "run_number": c.Run, "incident_number": c.Incident, "unit": c.Unit, "questions": c.Questions, "sources": c.Sources}
 	if before != nil {
 		doc["differences"] = Differences(before, toJSON(c.Trip))
 	}

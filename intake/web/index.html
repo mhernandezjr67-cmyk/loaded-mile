@@ -1,1 +1,190 @@
-<!doctype html><script></script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loaded Mile intake</title>
+<style>
+/* The same livery as the Loaded Mile demo: white body, orange stripe, blue lettering. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#101317);--panel:light-dark(#f5f5f3,#181c21);--raise:light-dark(#fff,#1e2329);
+--ink:light-dark(#14181d,#eceef0);--mute:light-dark(#565e67,#a6aeb7);--line:light-dark(#dddfe0,#2d333a);--line2:light-dark(#8b9299,#69727c);
+--blue:light-dark(#0b48a0,#8bb8ff);--bluefill:light-dark(#0b48a0,#1d58b4);--bluewash:light-dark(#e8effa,#18273f);
+--orange:light-dark(#b93a08,#ff9a63);--orangefill:#e8590c;--orangewash:light-dark(#fdeee5,#37210f);
+--good:light-dark(#0b6b3a,#63cf90);--goodwash:light-dark(#e6f3eb,#14291d);
+--sans:"Atkinson Hyperlegible Next","Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;--mono:"Atkinson Hyperlegible Mono",ui-monospace,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--sans);display:grid;grid-template:auto 1fr/210px minmax(0,1fr)}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid #257de0;outline-offset:2px;border-radius:4px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:20px;padding:10px 20px;border-bottom:4px solid var(--orangefill);flex-wrap:wrap}
+header h1{font-size:20px;color:var(--blue)}
+header .note{color:var(--mute);font-size:14px}
+header label{margin-left:auto;font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
+input,select,textarea{border:1px solid var(--line2);background:var(--raise);border-radius:5px;padding:6px 8px}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:10px 0}
+nav button{display:grid;grid-template-columns:1fr auto;gap:8px;width:100%;text-align:left;border:0;background:none;padding:11px 18px}
+nav button[aria-current=true]{background:var(--raise);box-shadow:inset 4px 0 var(--orangefill);font-weight:700}
+nav .n{font-size:14px;font-weight:600;color:var(--orange)}nav .n.ok{color:var(--good)}
+main{padding:24px 28px 60px;max-width:1180px}
+main>*+*{margin-top:18px}
+h2{font-size:24px;line-height:1.2}h3{font-size:17px;margin-top:28px}
+.lead{max-width:68ch;color:var(--mute)}
+.mute{color:var(--mute);font-size:14px}
+.warn{background:var(--orangewash);border-radius:6px;padding:10px 14px}
+.ok-box{background:var(--goodwash);color:var(--good);border-radius:6px;padding:10px 14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right}td.n{font-family:var(--mono);font-size:14px;white-space:nowrap}
+tr.ask{background:var(--orangewash)}tr.ask td:first-child{box-shadow:inset 4px 0 var(--orangefill);padding-left:12px}
+.bad{color:var(--orange);font-weight:600}.good{color:var(--good)}
+.btn{border-radius:6px;padding:9px 16px;border:1px solid var(--line2);background:var(--raise)}
+.btn.main{background:var(--bluefill);border-color:var(--bluefill);color:#fff;font-weight:700}
+.btn.small{padding:4px 10px;font-size:14px}
+.go{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+details{border:1px solid var(--line);border-radius:8px;background:var(--raise)}
+details+details{margin-top:12px}
+summary{cursor:pointer;padding:12px 16px;display:flex;gap:14px;flex-wrap:wrap;align-items:baseline}
+summary b{flex:1 1 260px}summary::marker{content:""}
+details>div{padding:4px 16px 18px}
+details>div>*+*{margin-top:14px}
+code{font-family:var(--mono);font-size:14px;overflow-wrap:anywhere}
+.pair{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.pair table{margin:8px 0 12px}.pair th{width:120px}
+.tick{display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap}
+#say{position:fixed;left:50%;bottom:20px;translate:-50% 0;background:var(--ink);color:var(--bg);border-radius:8px;padding:12px 18px;max-width:min(720px,90vw);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#say:empty{display:none}
+@media(max-width:820px){body{display:block}nav{display:flex;overflow-x:auto;border:0;border-bottom:1px solid var(--line);padding:0}nav button{white-space:nowrap;width:auto;flex:none}nav button[aria-current=true]{box-shadow:inset 0 -4px var(--orangefill)}main{padding:18px 16px 60px}header label{margin-left:0}}
+
+.q{border:1px solid var(--line);border-left:4px solid var(--orangefill);border-radius:8px;padding:14px 16px;display:grid;gap:12px}
+.q.calm{border-left-color:var(--line2)}
+.q .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.q label{display:grid;gap:3px;font-size:14px;color:var(--mute)}.q label.wide{flex:1 1 300px}
+.q input,.q select{color:var(--ink);font-size:16px}
+.tabs{display:flex;gap:18px 34px;flex-wrap:wrap}.tabs div b{display:block;font-size:26px;line-height:1.1}
+a.trip,button.link{border:0;background:none;padding:0;color:var(--blue);text-decoration:underline;text-align:left}
+td small{color:var(--mute);display:block;font-size:13px}
+.d{white-space:nowrap}
+.words{white-space:pre-wrap;max-width:75ch}
+</style>
+</head>
+<body>
+<header><h1>Reports from other software</h1><p class="note">Made-up data only. Nothing is sent anywhere.</p><label>Agency <select id="agency"></select></label></header>
+<nav id="tabs" aria-label="Pages"></nav>
+<main id="main"></main>
+<div id="say" role="status"></div>
+<script>
+const $=s=>document.querySelector(s),el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))if(v!=null)a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.flat(9).filter(x=>x!=null&&x!==false));return e};
+const num=n=>(n||0).toLocaleString('en-US'),words=s=>{s=String(s).replace(/[_.]/g,' ');return s?s[0].toUpperCase()+s.slice(1):s},some=(n,a,b)=>`${num(n)} ${n===1?a:b||a+'s'}`;
+let ME,A='',tab='look',trip='',sum,timer,page=0,find='',status='';
+function say(t,stay){clearTimeout(timer);$('#say').textContent=t;if(t&&!stay)timer=setTimeout(()=>$('#say').textContent='',7000)}
+async function call(u,b,m){const r=await fetch(u,b===undefined?{}:{method:m||'POST',headers:b instanceof Blob?{}:{'Content-Type':'application/json'},body:b instanceof Blob?b:JSON.stringify(b)});
+  const j=await r.json().catch(()=>({error:'The program did not answer.'}));if(!r.ok)throw Error(j.error||'Something went wrong.');return j}
+const api=p=>'v1/agencies/'+encodeURIComponent(A)+p;
+async function run(button,wait,f){button.disabled=true;say(wait,true);try{const t=await f();await draw();say(t||'')}catch(e){say(e.message);button.disabled=false}}
+const table=(heads,rows)=>el('div',{className:'scroll'},el('table',{},el('thead',{},el('tr',{},heads.map(h=>el('th',{scope:'col'},h)))),el('tbody',{},rows)));
+const td=(...v)=>el('td',{},v);
+const btn=(t,f,c='')=>{const b=el('button',{type:'button',className:'btn '+c,onclick:()=>f(b)},t);return b};
+const can=()=>ME.agencies.find(a=>a.agency_id===A)?.work;
+const TABS=[['look','To look at'],['missing','Missing reports'],['trips','All trips'],['files','Files'],['agency','Agency']];
+const STATUS={waiting:'Waits for an answer',ready:'Waits for a corrected report',released:'Billing has it',changed:'Changed after billing got it',set_aside:'Set aside'};
+async function start(){ME=await call('v1/me');if(ME.everything)TABS.push(['programs','Programs']);
+  $('#agency').replaceChildren(...ME.agencies.map(a=>el('option',{value:a.agency_id},a.name||a.agency_id)));
+  try{A=sessionStorage.agency}catch{}
+  if(!ME.agencies.some(a=>a.agency_id===A))A=ME.agencies[0]?.agency_id||'';$('#agency').value=A;
+  $('#agency').onchange=e=>{A=e.target.value;try{sessionStorage.agency=A}catch{}trip='';page=0;draw()};draw()}
+async function draw(){
+  if(!A&&tab!=='programs'){$('#main').replaceChildren(el('h2',{},'No agency yet'),el('p',{className:'lead'},'Add one with the command: intake setup agencies.json'));return}
+  try{sum=A?await call(api('/summary')):null;const look=sum?sum.trips.waiting+sum.trips.changed:0;
+  const n={look:[look,look?'':'ok'],missing:sum&&[sum.runs.late,sum.runs.late?'':'ok']};
+  $('#tabs').replaceChildren(...TABS.map(([k,t])=>el('button',{type:'button',ariaCurrent:String(k===tab),onclick:()=>{tab=k;trip='';page=0;find='';status='';say('');draw();scrollTo(0,0)}},t,n[k]&&el('span',{className:'n '+n[k][1]},n[k][0]?num(n[k][0]):'ok'))));
+  $('#main').replaceChildren(...(trip?await tripPage():await PAGE[tab]()).flat(9).filter(x=>x))}catch(e){$('#main').replaceChildren(el('p',{className:'warn'},e.message))}}
+const open=(id,t)=>el('button',{type:'button',className:'link',onclick:()=>{trip=id;draw();scrollTo(0,0)}},t);
+const tripRows=l=>l.map(t=>el('tr',{},el('td',{className:'d'},t.date_of_service),td(open(t.trip_id,t.patient.replace(/^, $/,'No name')||'No name')),td(t.run_number||'',t.unit?el('small',{},'unit '+t.unit):null),td(STATUS[t.status]),
+  td(t.questions.length?[t.questions[0].text,t.questions.length>1?el('small',{},'and '+some(t.questions.length-1,'more question')):null]:'')));
+const HEAD=['Date','Patient','Run','Where it stands','Question'];
+const pager=(n,size)=>n>size&&el('div',{className:'go'},btn('Earlier',()=>{page--;draw()},'small'),el('span',{className:'mute'},`${num(page*size+1)} to ${num(Math.min(n,(page+1)*size))} of ${num(n)}`),btn('Later',()=>{page++;draw()},'small'));
+const fixPager=p=>{if(p){const[b,,c]=p.children;b.disabled=!page;const m=p.children[1].textContent.match(/to ([\d,]+) of ([\d,]+)/);c.disabled=m[1]===m[2]}return p};
+const PAGE={
+async look(){const s=50,q=`&offset=${page*s}&limit=${s}`,[w,c]=await Promise.all([call(api('/trips?status=waiting'+q)),call(api('/trips?status=changed&limit=200'))]);
+  return[el('h2',{},'To look at'),sum.nothing_for_a_day&&el('p',{className:'warn'},'No file has come since '+new Date(sum.last_file_at).toLocaleString()+'. Ask whether the agency’s software still sends.'),
+    c.total>0&&el('h3',{},some(c.total,'trip')+' changed after billing got '+(c.total===1?'it':'them')),c.total>0&&table(HEAD,tripRows(c.trips)),
+    w.total>0&&el('h3',{},some(w.total,'trip')+(w.total===1?' waits':' wait')+' for an answer'),w.total>0&&table(HEAD,tripRows(w.trips)),fixPager(pager(w.total,s)),
+    !w.total&&!c.total&&el('p',{className:'ok-box'},'Nothing to answer. Every clear trip has gone to billing.')]},
+async missing(){const l=(await call(api('/runs?state=late&limit=1000'))).runs,m=(await call(api('/messages'))).messages,r=sum.runs;
+  return[el('h2',{},'Missing reports'),sum.all_runs?el('div',{className:'tabs'},[['runs from dispatch',sum.all_runs],['have a report',r.reported],['late',r.late],['not due yet',r.not_yet_due],['no report needed',r.excused],['called off',r.cancelled]].map(([t,n])=>el('div',{},el('b',{},num(n)),t)))
+    :el('p',{className:'warn'},'There is no run list for this agency, so nobody can tell whether a report is missing. Send one every day.'),
+    sum.trips_not_on_the_run_list>0&&el('p',{className:'mute'},some(sum.trips_not_on_the_run_list,'report')+' came for a run that is not on the list.'),
+    l.length>0&&table(['Date','Run','Unit','Late',''],l.map(x=>{const why=el('input',{ariaLabel:'Why there is no report for run '+x.run_number,placeholder:'Why there is none'});return el('tr',{},td(x.date),td(x.run_number),td(x.unit),td(x.hours_late>=48?Math.round(x.hours_late/24)+' days':x.hours_late+' hours'),
+      td(can()&&el('div',{className:'go'},why,btn('No report needed',b=>run(b,'Saving',async()=>{if(!why.value.trim())throw Error('Say why first.');await call(api('/runs/excuse'),{run_key:x.run_key,reason:why.value});return 'Saved.'}),'small'))))})),
+    sum.all_runs>0&&!l.length&&el('p',{className:'ok-box'},'Every run has its report, a reason, or time left.'),
+    m.length>0&&el('h3',{},'The daily note'),m.length>0&&el('p',{className:'mute'},'Written once a day. This part does not send it.'),m.length>0&&el('div',{className:'pair words'},m[0].body.text)]},
+async trips(){const s=50,q=el('input',{value:find,placeholder:'Name, run, report number or date',ariaLabel:'Find a trip',style:'width:320px'}),k=el('select',{ariaLabel:'Where it stands'},el('option',{value:''},'All'),Object.entries(STATUS).map(([v,t])=>el('option',{value:v},t+' ('+num(sum.trips[v])+')')));k.value=status;
+  const go=()=>{find=q.value;status=k.value;page=0;draw()};q.onkeydown=e=>{if(e.key==='Enter')go()};k.onchange=go;
+  const r=await call(api(`/trips?find=${encodeURIComponent(find)}&status=${status}&offset=${page*s}&limit=${s}`));
+  return[el('h2',{},'All trips'),el('div',{className:'go'},q,k,btn('Find',go)),el('p',{className:'mute'},some(r.total,'trip')),r.total>0&&table(HEAD,tripRows(r.trips)),fixPager(pager(r.total,s))]},
+async files(){const f=(await call(api('/files'))).files,pick=el('input',{type:'file',multiple:true,accept:'.xml,.zip',ariaLabel:'Files to add'});
+  const RES={ok:'Taken in',repeated:'Already here',broken:'Broken',refused:'Refused',no_agency:'Wrong agency',not_allowed:'Not allowed'};
+  const one=r=>r.kind==='DEMDataSet'?`${some(r.people||0,'person','people')}, ${some(r.places||0,'place')}`:[['new','new'],['corrected','corrected'],['repeated','already here'],['refused','refused']].map(([k,t])=>[r.reports.filter(x=>x.result===k).length,t]).filter(x=>x[0]).map(x=>num(x[0])+' '+x[1]).join(', ');
+  return[el('h2',{},'Files'),can()&&el('p',{className:'go'},pick,btn('Add files',b=>run(b,'Reading',async()=>{if(!pick.files.length)throw Error('Choose a file first.');const out=[];for(const x of pick.files){const r=await call(api('/files?name='+encodeURIComponent(x.name)),x.slice(0,x.size));out.push(...r.files)}
+      const bad=out.find(r=>r.code!=='ok'&&r.code!=='repeated');return bad?bad.name+': '+(bad.reason||'could not be used.')+(bad.faults[0]?` Line ${bad.faults[0].line}: ${bad.faults[0].text}`:''):some(out.length,'file')+' read.'}),'main')),
+    table(['Came','From','Result','Reports',''],f.map(x=>el('tr',{},td(new Date(x.at).toLocaleString()),td(x.sender,el('small',{},x.name)),td(RES[x.result.code]||x.result.code,x.result.reason&&el('small',{},x.result.reason)),td(one(x.result),x.result.reports.filter(r=>r.result==='refused').slice(0,3).map(r=>el('small',{},r.faults.map(q=>`line ${q.line}: ${q.text}`).join('; ')))),td(el('a',{href:api('/files/'+x.file_id),target:'_blank',rel:'noopener'},'See it')))))]},
+async agency(){const s=await call(api(''));
+  return[el('h2',{},s.name),table(['Setting','Value'],[['Agency id',s.agency_id],['State and its numbers there',s.state+' '+(s.state_numbers||[]).join(', ')],['Time zone',s.time_zone],['A missing report is late after',s.late_after_hours+' hours'],['A clear trip waits for corrections',s.wait_hours?s.wait_hours+' hours':'no'],['Its software’s own elements',Object.entries(s.custom||{}).map(([k,v])=>words(k)+' = '+v).join(', ')||'none']].map(([a,b])=>el('tr',{},td(a),td(b)))),
+    el('h3',{},some(s.staff.length,'crew member')),table(['Name','Numbers'],s.staff.map(p=>el('tr',{},td(p.name),td(p.numbers.join(', '))))),
+    el('h3',{},some(s.places.length,'place')),table(['Name','Kind','Address'],s.places.map(p=>el('tr',{},td(p.name),td(ME.kinds[p.kind]||el('span',{className:'bad'},'Not known yet')),td([p.address.street,p.address.city,p.address.state,p.address.zip].filter(Boolean).join(', ')))))]},
+async programs(){const p=(await call('v1/programs')).programs,u=el('input',{ariaLabel:'User name',placeholder:'User name'}),n=el('input',{ariaLabel:'Which program',placeholder:'Which program'}),k=el('select',{ariaLabel:'What it may do'},el('option',{value:'sender'},'Sends reports'),el('option',{value:'reader'},'Reads trips'));
+  return[el('h2',{},'Programs'),el('p',{className:'lead'},'Each charting product gets its own user name and password for the web service at /nemsis. The password is shown once.'),
+    el('div',{className:'go'},u,n,k,btn('Add for this agency',b=>run(b,'Making it',async()=>{const r=await call('v1/programs',{username:u.value,name:n.value,kind:k.value,agency_ids:[A]});prompt('The password for '+r.username+'. It is not shown again.',r.password);return 'Added.'}),'main')),
+    table(['User name','Program','May','Agencies','Last used',''],p.map(x=>el('tr',{},td(x.username),td(x.name),td(x.kind==='sender'?'Send reports':'Read trips'),td(x.agency_ids.join(', ')),td(x.last_used_at?new Date(x.last_used_at).toLocaleString():'never'),td(x.active?btn('Stop',b=>run(b,'Stopping',async()=>{await call('v1/programs/'+encodeURIComponent(x.username)+'/stop',{});return 'Stopped.'}),'small'):'Stopped'))))]}};
+// ---- one trip ----
+const show=v=>v===null||v===undefined||v===''?'':v===true?'Yes':v===false?'No':Array.isArray(v)?v.map(x=>typeof x==='object'?Object.values(x).filter(y=>y!==null&&y!==''&&typeof y!=='object').map(show).join(', '):show(x)).join('; '):typeof v==='object'?Object.entries(v).filter(([,x])=>x!==null&&x!=='').map(([k,x])=>words(k)+': '+show(x)).join(', '):String(v).includes('_')?words(v):String(v);
+const FACTS=[['The call',['date_of_service','pickup_time','dropoff_time','outcome','vehicle','call.emergency_line','call.immediate_response','call.scheduled','call.repetitive','patients_on_board','other_patients']],
+ ['The patient',['patient.last_name','patient.first_name','patient.birth_date','patient.sex','patient.address','patient.weight_lb']],['From and to',['origin.kind','origin.name','origin.address','destination.kind','destination.name','destination.address','nearest_appropriate','transport_reason']],
+ ['Miles',['mileage.odometer_at_pickup','mileage.odometer_at_destination','mileage.charted_miles']],['Crew and care',['crew','care.als_assessment_by','care.procedures','care.medications','diagnoses']],
+ ['Why an ambulance',['necessity.cannot_get_up_without_help','necessity.cannot_walk','necessity.cannot_sit_in_chair','necessity.moved_by_stretcher','necessity.why_other_transport_unsafe']],['Papers',['pcs','signature','authorizations']],['Insurance',['payers','draft']]];
+const name1=f=>f.startsWith('origin.')?'From: '+f.slice(7):f.startsWith('destination.')?'To: '+f.slice(12):f==='pcs'?'Certification':words(f.split('.').pop());
+const addr=a=>a?[a.street,a.city,[a.state,a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '):'';
+const get=(o,p)=>p.split('.').reduce((x,k)=>x==null?x:x[k],o);
+const YES=['true','false'],OUT=['transported','no_transport','died_before_dispatch','died_before_loading','died_after_loading'];
+const TYPES={outcome:OUT,'call.emergency_line':YES,'call.immediate_response':YES,'call.scheduled':YES,'necessity.moved_by_stretcher':YES,'date_of_service':'date','patient.birth_date':'date',pickup_time:'time',dropoff_time:'time',patients_on_board:'number','mileage.odometer_at_pickup':'number','mileage.odometer_at_destination':'number','mileage.charted_miles':'number','patient.last_name':'text','patient.first_name':'text','care.als_assessment_by':'text'};
+const OFFER={times_backwards:['pickup_time','dropoff_time','date_of_service'],times_far_apart:['pickup_time','dropoff_time','date_of_service'],time_unreadable:['pickup_time','dropoff_time','date_of_service'],miles:['mileage.charted_miles','mileage.odometer_at_pickup','mileage.odometer_at_destination'],emergency_but_booked:['call.emergency_line','call.scheduled','call.immediate_response'],emergency_unclear:['call.emergency_line','call.immediate_response'],slow_start:['call.immediate_response'],stretcher:['necessity.moved_by_stretcher'],age_differs:['patient.birth_date'],body_carried:['outcome'],no_name:['patient.last_name','patient.first_name']};
+const MUST=['outcome_missing','when_pronounced','body_carried','no_date','time_unreadable','place_kind','crew_unknown','report_disagrees','emergency_but_booked','same_trip_twice'];
+const lab=(t,x,c='')=>el('label',{className:c},t,x);
+function question(q,t){
+  const id=t.trip_id,chart=t.chart,other=['same_trip_twice','number_used_twice'].includes(q.code)&&(q.text.match(/[Tt]rip ([A-Za-z0-9_-]+)/)||[])[1],send=(b,x)=>run(b,'Saving',async()=>{if(!basis.value.trim()){basis.focus();throw Error('Say what this rests on first.')}await call(api('/trips/'+encodeURIComponent(id)+'/answers'),{code:q.code,text:q.text,basis:basis.value,...x});return 'Saved.'});
+  const basis=el('input',{placeholder:'Such as: called the station, spoke to J. Ruiz'}),rows=[],go=[];
+  if(q.code==='place_kind'){const at=q.field.split('.')[0],p=chart.trip[at],k=el('select',{},el('option',{value:''},'Choose'),Object.entries(ME.kinds).map(([v,x])=>el('option',{value:v},x))),n=el('input',{value:p.name});
+    rows.push(lab('Name',n),lab('What it is',k));go.push(btn('Save for every trip there',b=>{if(!k.value)return say('Choose what it is first.');send(b,n.value.trim()?{action:'set',place:{name:n.value,kind:k.value,address:p.address}}:{action:'set',field:q.field,value:k.value})},'main'))}
+  else if(q.code==='crew_unknown'){const n=el('input',{}),num=(q.text.match(/number (.+)\.$/)||[])[1],l=el('select',{},[['9925005','EMT'],['9925001','Advanced EMT'],['9925007','Paramedic'],['9925043','Nurse'],['9925023','Other']].map(([v,x])=>el('option',{value:v},x)));
+    rows.push(lab('Who is '+num,n),lab('License',l));go.push(btn('Add to the staff list',b=>send(b,{action:'set',person:{name:n.value,numbers:[num],level:l.value}}),'main'))}
+  else{const fields=OFFER[q.code]||(q.field&&TYPES[q.field]?[q.field]:q.field==='origin.kind'||q.field==='destination.kind'?[q.field]:[]);
+    if(fields.length){const f=el('select',{},fields.map(x=>el('option',{value:x},words(x.replace(/^(call|mileage|patient|necessity)\./,''))))),hold=el('span');let v;
+      const make=()=>{const T=f.value.endsWith('.kind')?Object.keys(ME.kinds):TYPES[f.value],now=get(chart.trip,f.value);v=Array.isArray(T)?el('select',{},T.map(x=>el('option',{value:x},x==='true'?'Yes':x==='false'?'No':words(x)))):el('input',{type:T==='number'?'text':T,inputMode:T==='number'?'decimal':null,value:now??''});hold.replaceChildren(v)};f.onchange=make;make();
+      if(fields.length>1)rows.push(lab('Fact',f));rows.push(lab(fields.length>1?'Right value':words(fields[0].replace(/^(call|mileage|patient|necessity)\./,'')),hold));
+      go.push(btn('Save',b=>{const T=TYPES[f.value];if(!v.value)return say('Enter the right value first.');if(T==='number'&&!/^\d+(\.\d{1,3})?$/.test(v.value))return say('Enter a plain number.');send(b,{action:'set',field:f.value,value:T==='number'?JSON.parse(String(+v.value)):T===YES?v.value==='true':v.value})},'main'))}
+    if(!MUST.includes(q.code))go.push(btn('It is right as it is',b=>send(b,{action:'keep'})));
+    if(['same_trip_twice','number_used_twice','test_report'].includes(q.code))go.push(btn('Do not bill this one',b=>send(b,{action:'set_aside'}),'main'))}
+  return el('section',{className:'q'+(q.stops?'':' calm')},el('p',{},el('b',{},q.text),other&&[' ',open(other,'Open that trip')],q.line?el('small',{className:'mute'},'  line '+q.line+' of the file'):null),!q.stops&&el('p',{className:'mute'},'This does not hold the trip back.'),
+    can()&&go.length>0&&el('div',{className:'row'},rows,lab('What this rests on',basis,'wide')),can()&&el('div',{className:'go'},go))}
+async function tripPage(){
+  const t=await call(api('/trips/'+encodeURIComponent(trip))),c=t.chart,x=c.trip,name=[x.patient.first_name,x.patient.last_name].filter(Boolean).join(' ')||'No name';
+  const basis=el('input',{placeholder:'What this rests on',ariaLabel:'What this rests on',style:'flex:1 1 280px'}),act=(label,action,cls)=>btn(label,b=>run(b,'Saving',async()=>{if(!basis.value.trim()){basis.focus();throw Error('Say what this rests on first.')}await call(api('/trips/'+encodeURIComponent(trip)+'/answers'),{action,basis:basis.value});return 'Saved.'}),cls);
+  const src=f=>{const l=Object.entries(c.sources).filter(([k])=>k===f||k.startsWith(f+'.')).flatMap(([,v])=>v);return l.slice(0,6).map(s=>el('small',{},s.element==='person'?s.title+(s.how?': '+s.how:''):s.title+(s.label?': '+s.label:'')+(s.line?', line '+s.line:'')+(s.how?' ('+s.how+')':'')))};
+  return[el('p',{},btn('Back to the list',()=>{trip='';draw()},'small')),el('h2',{},name),el('p',{className:'mute'},[STATUS[t.status],'trip '+t.trip_id,'report '+c.report_number+(t.report_version>1?', version '+t.report_version:''),c.run_number&&'run '+c.run_number,c.unit&&'unit '+c.unit].filter(Boolean).join(' · ')),
+    t.set_aside_because&&el('p',{className:'warn'},'Set aside: '+t.set_aside_because),!c.billable&&c.why_nobody_was_carried&&el('p',{className:'pair'},'Nothing to bill for a ride: '+c.why_nobody_was_carried+'.'),
+    t.differences&&t.differences.length>0&&el('section',{className:'q'},el('b',{},'A newer report says something else than billing has.'),table(['Fact','Billing has','The newer report says'],t.differences.map(d=>el('tr',{},td(words(d.field)),td(show(d.was)),td(show(d.now))))),
+      can()&&el('div',{className:'go'},basis,act('Send the change to billing','send_change','main'),act('Keep what billing has','refuse_change'))),
+    t.status!=='set_aside'&&c.questions.map(q=>question(q,t)),
+    FACTS.map(([h,l])=>{const r=l.filter(f=>{const v=get(x,f);return v!=null&&v!==''&&!(Array.isArray(v)&&!v.length)&&!(f.endsWith('address')&&!addr(v))});return r.length>0&&[el('h3',{},h),table(['Fact','Value','Where it comes from'],r.map(f=>el('tr',{},td(name1(f)),td(f.endsWith('address')?addr(get(x,f)):show(get(x,f))),td(src(f)))))]}).flat(),
+    (c.complaint||c.narrative)&&el('h3',{},'In the crew’s words'),c.complaint&&el('p',{className:'words'},'Complaint: '+c.complaint),c.narrative&&el('p',{className:'words'},c.narrative),
+    can()&&t.status!=='changed'&&el('div',{className:'go'},basis,t.status==='set_aside'?act('Bring it back','bring_back'):act('Do not bill this trip','set_aside')),
+    el('h3',{},'What happened'),table(['When','Who','What'],t.log.map(l=>el('tr',{},td(new Date(l.at).toLocaleString()),td(l.who),td(({report_new:'The report came',report_corrected:'A corrected report came',handed_on:'Handed on to billing',set:'Set a fact',keep:'Left it as it is',set_aside:'Set aside',bring_back:'Brought back',send_change:'Sent the change to billing',refuse_change:'Kept what billing has'})[l.what]||words(l.what),l.detail.basis&&el('small',{},l.detail.basis)))))]}
+start().catch(e=>$('#main').replaceChildren(el('p',{className:'warn'},e.message)));
+</script>
+</body>
+</html>

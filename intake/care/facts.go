@@ -715,8 +715,14 @@ func (b *builder) certificate() {
 	b.c.Trip.PCS = p
 }
 
-var relations = map[string]string{"4514019": "legal_guardian", "4514039": "arranges_care", "4514005": "arranges_care", "4514047": "arranges_care", "4514021": "arranges_care", "4514051": "arranges_care",
-	"4514027": "arranges_care", "4514011": "arranges_care", "4514009": "arranges_care"}
+// relations puts the people who sign for a patient into the groups of the Medicare
+// rule (42 CFR 424.36(b)). A relative counts as one who arranges the patient's care,
+// and somebody from another place of care as that place's representative. A friend, a
+// police officer and "other" stay open, so claims asks.
+var relations = map[string]string{"4514019": "legal_guardian", "4514039": "arranges_care",
+	"4514001": "arranges_care", "4514003": "arranges_care", "4514005": "arranges_care", "4514009": "arranges_care", "4514011": "arranges_care", "4514015": "arranges_care", "4514017": "arranges_care", "4514021": "arranges_care",
+	"4514027": "arranges_care", "4514041": "arranges_care", "4514045": "arranges_care", "4514047": "arranges_care", "4514049": "arranges_care", "4514051": "arranges_care",
+	"4514007": "care_agency", "4514025": "care_agency", "4514029": "care_agency", "4514031": "care_agency", "4514033": "care_agency", "4514037": "care_agency"}
 
 // signature finds the paper that allows billing: the patient's own signature,
 // somebody's who may sign for the patient, or the crew's statement that nobody could.
