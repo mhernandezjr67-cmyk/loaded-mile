@@ -661,10 +661,16 @@ func doors(ctx context.Context, root, page, out string, each int, seed uint64, o
 		d.attack(ctx, all, each)
 		list = append(list, seen{d, note, len(all)})
 	}
-	// The callers who never finish take most of a minute, so every part gets them at the same time.
+	// The callers who never finish take most of a minute, so many parts get them at the same time.
+	// Not all, because a program may hold only so many lines open.
 	var slowly sync.WaitGroup
+	room := make(chan bool, 15)
 	for _, x := range list {
-		slowly.Go(func() { x.d.lines(ctx) })
+		slowly.Go(func() {
+			room <- true
+			defer func() { <-room }()
+			x.d.lines(ctx)
+		})
 	}
 	slowly.Wait()
 	for _, x := range list {
