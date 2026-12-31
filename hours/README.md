@@ -223,4 +223,4 @@ Federal rules ask to keep pay records for 3 years and time cards for 2 (516.5, 5
 | `sample` | The made-up agency |
 | `server`, `web` | The program and its screens |
 
-The sign-in and the serving of files come from `state`, which this part imports.
+The sign-in and the serving of files come from `state`, which this part imports. [gate.json](gate.json) is its door in `access`; a test compares it with the code.

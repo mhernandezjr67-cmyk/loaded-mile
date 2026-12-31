@@ -157,4 +157,4 @@ The SQL question found a real mistake, now fixed: days still to come were counte
 | `sample` | The made-up agency |
 | `server`, `web` | The program and its screens |
 
-The sign-in and the serving of files come from `state`, which this part imports.
+The sign-in and the serving of files come from `state`, which this part imports. [gate.json](gate.json) is its door in `access`; a test compares it with the code.
