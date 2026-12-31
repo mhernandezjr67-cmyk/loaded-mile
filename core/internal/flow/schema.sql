@@ -79,7 +79,6 @@ CREATE TABLE IF NOT EXISTS trips (
   CHECK ((status = 'finished') = (stage = 'finished' AND outcome <> '') OR status = 'needs_person')
 );
 CREATE INDEX IF NOT EXISTS trips_due ON trips (agency_id, next_at) WHERE status = 'moving';
-CREATE INDEX IF NOT EXISTS trips_person ON trips (agency_id, person_key, date_of_service);
 CREATE INDEX IF NOT EXISTS trips_stage ON trips (agency_id, stage, status);
 
 -- A claim is frozen when it is made. A fix makes a new claim.
@@ -173,6 +172,15 @@ CREATE INDEX IF NOT EXISTS audit_who ON audit_log (agency_id, audit_id);
 -- Columns added after the first version.
 ALTER TABLE trips ADD COLUMN IF NOT EXISTS failed_at timestamptz;
 ALTER TABLE services ADD COLUMN IF NOT EXISTS last_ok timestamptz;
+ALTER TABLE trips ADD COLUMN IF NOT EXISTS name_key text GENERATED ALWAYS AS (lower(patient_name)) STORED;
+
+-- For speed with many trips. PostgreSQL will not use an index for LIKE behind
+-- row security, so names are looked up as a range (see Find).
+CREATE INDEX IF NOT EXISTS trips_due_stage ON trips (agency_id, stage, next_at) WHERE status = 'moving';
+CREATE INDEX IF NOT EXISTS trips_by_person ON trips (agency_id, person_key text_pattern_ops, date_of_service);
+CREATE INDEX IF NOT EXISTS trips_by_name ON trips (agency_id, name_key text_pattern_ops);
+CREATE INDEX IF NOT EXISTS audit_by ON audit_log (agency_id, who, audit_id);
+DROP INDEX IF EXISTS trips_person; -- trips_by_person took its place
 
 -- Nobody edits the audit log, not even the table owner.
 CREATE OR REPLACE FUNCTION refuse_change() RETURNS trigger LANGUAGE plpgsql AS $$

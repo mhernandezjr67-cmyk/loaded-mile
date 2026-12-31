@@ -55,6 +55,19 @@ The first runs the rules, every pause and this README's own examples on a real d
 
 An audit that uses none of the program's own code checks every bill from the tables. When the program is broken on purpose, so that a double tap pays twice or statements come too soon, it fails. One person asking and approving cannot even be tried: the database refuses it. The first run found a real fault, now fixed: a bill was forgotten for good when an approver said no to collections.
 
+### Speed with 100,000 bills, 2026-12-30
+
+One agency with 100,900 bills and 440,000 letters, on a small two-processor machine:
+
+| | Before | Now |
+| --- | ---: | ---: |
+| The patient's bill page | 96 ms | 0.6 ms |
+| The staff page for one trip | 93 ms | 0.9 ms |
+| A busy day: 9,042 statements and 7,512 notices, 34,587 messages in all | 143 s | 31 s |
+| Looking again, every minute, with nothing left to do | 13 s | 0.3 s |
+
+Exactly the same messages went out before and after. To measure again, on the database a crash test left behind: `DATABASE_URL=... go run ./speedtest -copies 750`, then with `-from` and a day when bills are due.
+
 ## How a bill moves
 
 1. A balance arrives. The rules decide: `bill`, `hold`, `do_not_bill` or `review`.

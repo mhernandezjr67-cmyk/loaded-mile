@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 )
 
@@ -12,6 +13,38 @@ import (
 type Counts struct {
 	Statements, Reminders, PlanNotices, PlansBroken, CollectionsAsked, Sent int
 }
+
+// jobs is the daily work, in order. Each query makes the list of trips to open,
+// and leaves out those with nothing left to do, because the worker looks every
+// minute. The job then decides, with the trip locked. $2 is today. The last also
+// needs $3, true while texts may go out.
+var jobs = []struct {
+	find string
+	do   func(*Tx, *Account, *Counts) error
+}{
+	{`SELECT trip_id FROM accounts WHERE agency_id=$1 AND status='open' AND next_statement_on <= $2::date ORDER BY trip_id`, (*Tx).statementDue},
+	{`SELECT a.trip_id FROM accounts a WHERE a.agency_id=$1 AND a.status='open' AND a.statements_sent > 0 AND a.due_on > $2::date AND a.due_on <= $2::date + 7
+		AND NOT EXISTS (SELECT 1 FROM pauses p WHERE p.agency_id=a.agency_id AND p.trip_id=a.trip_id AND p.closed_on IS NULL)
+		AND NOT EXISTS (SELECT 1 FROM plans p WHERE p.agency_id=a.agency_id AND p.trip_id=a.trip_id AND p.status='active')
+		AND EXISTS (SELECT 1 FROM (VALUES ('email', a.email_ok AND a.email <> ''), ('text', a.text_ok AND a.phone <> '')) way(channel, ok)
+			WHERE way.ok AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.agency_id=a.agency_id AND m.trip_id=a.trip_id
+				AND m.once_key = 'reminder:' || a.trip_id || ':' || a.cycle || ':' || a.statements_sent || ':' || way.channel))
+		ORDER BY a.trip_id`, (*Tx).reminderDue},
+	{`SELECT DISTINCT p.trip_id FROM plans p JOIN installments i USING (plan_id) WHERE p.agency_id=$1 AND p.status='active' AND i.paid_cents < i.amount_cents
+		AND (NOT i.notice_sent AND i.due_on BETWEEN $2::date AND $2::date + 7 OR NOT i.late_notice_sent AND i.due_on + 10 < $2::date)
+		AND NOT EXISTS (SELECT 1 FROM pauses q WHERE q.agency_id=p.agency_id AND q.trip_id=p.trip_id AND q.closed_on IS NULL)
+		ORDER BY p.trip_id`, (*Tx).planDue},
+	{`SELECT a.trip_id FROM accounts a JOIN agencies g USING (agency_id) WHERE a.agency_id=$1 AND a.status='open'
+		AND a.next_statement_on IS NULL AND a.statements_sent >= g.statements_before_final AND a.due_on < $2::date
+		AND a.first_statement_on + g.collections_after_days <= $2::date
+		AND NOT EXISTS (SELECT 1 FROM pauses p WHERE p.agency_id=a.agency_id AND p.trip_id=a.trip_id AND p.closed_on IS NULL)
+		AND NOT EXISTS (SELECT 1 FROM approvals p WHERE p.agency_id=a.agency_id AND p.trip_id=a.trip_id AND p.kind='collections' AND p.status='waiting')
+		ORDER BY a.trip_id`, (*Tx).collectionsDue},
+	{`SELECT DISTINCT trip_id FROM messages WHERE agency_id=$1 AND status='queued' AND created_on <= $2::date AND (channel <> 'text' OR $3) ORDER BY trip_id`, (*Tx).deliver},
+}
+
+// textHours is true from 9 a.m. to 8 p.m., inside the legal 8 a.m. to 9 p.m.
+func (t *Tx) textHours() bool { hour := t.Now.Hour(); return hour >= 9 && hour < 20 }
 
 // Work through every agency once. It is safe to run at any time, from several
 // machines, and to stop halfway: each trip is its own transaction, and unique
@@ -23,21 +56,12 @@ func (s *Service) RunOnce(ctx context.Context) (c Counts, err error) {
 	}
 	var errs []error
 	for _, id := range ids {
-		for _, job := range []struct {
-			find string
-			do   func(*Tx, *Account, *Counts) error
-		}{
-			{`SELECT trip_id FROM accounts WHERE agency_id=$1 AND status='open' AND next_statement_on <= $2::date ORDER BY trip_id`, (*Tx).statementDue},
-			{`SELECT trip_id FROM accounts WHERE agency_id=$1 AND status='open' AND statements_sent > 0 AND due_on > $2::date AND due_on <= $2::date + 7 ORDER BY trip_id`, (*Tx).reminderDue},
-			{`SELECT DISTINCT p.trip_id FROM plans p JOIN installments i USING (plan_id) WHERE p.agency_id=$1 AND p.status='active'
-				AND i.paid_cents < i.amount_cents AND i.due_on <= $2::date + 7 ORDER BY p.trip_id`, (*Tx).planDue},
-			{`SELECT a.trip_id FROM accounts a JOIN agencies g USING (agency_id) WHERE a.agency_id=$1 AND a.status='open'
-				AND a.next_statement_on IS NULL AND a.statements_sent >= g.statements_before_final AND a.due_on < $2::date
-				AND a.first_statement_on + g.collections_after_days <= $2::date ORDER BY a.trip_id`, (*Tx).collectionsDue},
-			{`SELECT DISTINCT trip_id FROM messages WHERE agency_id=$1 AND status='queued' AND created_on <= $2::date ORDER BY trip_id`, (*Tx).deliver},
-		} {
+		for _, job := range jobs {
 			var trips []string
-			err := s.In(ctx, id, func(t *Tx) error { return collectIDs(t, &trips, job.find, id, t.Today) })
+			err := s.In(ctx, id, func(t *Tx) error {
+				args := []any{id, t.Today, t.textHours()}
+				return collectIDs(t, &trips, job.find, args[:strings.Count(job.find, "$3")+2]...)
+			})
 			if err != nil {
 				errs = append(errs, err)
 				continue
@@ -208,11 +232,9 @@ func (t *Tx) collectionsDue(a *Account, c *Counts) error {
 // deliver hands queued notices to the senders. Every sender is a test sender:
 // it marks the notice as sent and nothing leaves the machine.
 func (t *Tx) deliver(a *Account, c *Counts) error {
-	hour := t.Now.Hour()
-	textHours := hour >= 9 && hour < 20 // inside the legal 8 a.m. to 9 p.m.
 	tag, err := t.Exec(t.ctx, `UPDATE messages SET status='test_sent', sent_at=$3
 		WHERE agency_id=$1 AND trip_id=$2 AND status='queued' AND (channel <> 'text' OR $4)`,
-		t.Agency.ID, a.TripID, t.Now, textHours)
+		t.Agency.ID, a.TripID, t.Now, t.textHours())
 	c.Sent += int(tag.RowsAffected())
 	return err
 }

@@ -57,12 +57,30 @@ In both, every trip ended where it should, for the reason it should.
 
 Run again the same evening after the coding rules below were added, with `-freezers 20`: 513 freezes, 285 kills, 19 database crashes, 11 outages, 8,805 claims expected and accepted, 0 billed twice, 8,821 trips finished with no person and 1,179 sent to one. The totals differ because the made-up trips now include level 2 care, a nearer hospital, crew signatures and good and bad certifications.
 
+Run once more after the speed work below, which changed how the worker picks its next trip: 556 freezes, 320 kills, 19 database crashes, 12 outages, 8,805 claims expected and accepted, 0 billed twice.
+
 This test found two real faults, both fixed, each now with its own small test:
 
 - **A trip billed twice.** An earlier 10,000-trip run passed and the next one billed one trip twice. A worker had frozen in the instant between saving "sending" and sending, and its time limit had not started yet. With that fix undone, the many-freezes run bills a trip twice again and fails.
 - **A payer blamed for our outage.** Days when a payer could not be reached counted toward the 14-day wait for an authorization, so trips went to a person too early.
 
 One clean run is not proof. Run it with `-freezers 20` after any change to the worker.
+
+### Speed with a million trips, 2026-12-30
+
+Ten agencies with 1,060,000 trips, on a small two-processor machine. One agency has 112,000 of them.
+
+| | Time |
+| --- | ---: |
+| Work page / work queue | 127 ms / 24 ms |
+| Find by trip number, claim number or last name | under 1 ms |
+| Find by a common first name | 22 ms |
+| Trip page / audit log, for everyone or one person | 1 ms / under 1 ms |
+| Taking 800 new trips, 8 at a time | 0.9 s |
+| All 800 worked through and their claims sent, 4 at a time | about 7 s |
+| The worker's next trip, with 60,000 stuck behind a service that is down | 0.6 ms (was 109 ms) |
+
+To measure again, on the database a crash test left behind: `DATABASE_URL=... go run ./speedtest -copies 15 -others 9`.
 
 ## The stages
 
@@ -348,6 +366,7 @@ Needs no key.
 - `internal/web`: pages and JSON interface.
 - `internal/pretend`: pretend payers, clearinghouse, patient billing, and made-up trips. The words in a made-up member number decide what its payer does; see the top of `house.go`.
 - `crashtest`: the crash test.
+- `speedtest`: how fast the pages and queues are with a lot of trips on file.
 
 ## Not here yet
 

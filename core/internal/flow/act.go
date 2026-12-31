@@ -515,14 +515,24 @@ type Found struct {
 	ServiceDate                             time.Time
 }
 
-// Find looks for trips by trip number, claim number or patient name.
+// Find looks for trips by trip number, claim number or the start of the
+// patient's name: "john", "john smith", "smith" or "smith, john".
 func (s *Service) Find(ctx context.Context, agencyID, q string) (out []Found, err error) {
 	q = strings.TrimSpace(q)
-	like := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.ToLower(q)) + "%"
+	name := strings.ToLower(q)
+	if last, first, ok := strings.Cut(name, ","); ok {
+		name = strings.TrimSpace(last) + "|" + strings.TrimSpace(first)
+	}
 	err = s.In(ctx, agencyID, func(t *Tx) error {
-		return collect(t, &out, `SELECT trip_id, patient_name, stage, status, outcome, date_of_service FROM trips WHERE agency_id=$1 AND (trip_id=$2
-			OR person_key LIKE $3 OR lower(patient_name) LIKE $3 OR trip_id IN (SELECT trip_id FROM claims WHERE agency_id=$1 AND claim_id=upper($2)))
-			ORDER BY date_of_service DESC, trip_id LIMIT 100`, agencyID, q, like)
+		// Everything that starts with name sorts between name and name + the last
+		// character there is.
+		return collect(t, &out, `WITH hits AS (
+				SELECT trip_id FROM trips WHERE agency_id=$1 AND trip_id=$2
+				UNION SELECT trip_id FROM claims WHERE agency_id=$1 AND claim_id=upper($2)
+				UNION SELECT trip_id FROM trips WHERE agency_id=$1 AND person_key ~>=~ $3 AND person_key ~<~ $4
+				UNION SELECT trip_id FROM trips WHERE agency_id=$1 AND name_key ~>=~ $3 AND name_key ~<~ $4)
+			SELECT trip_id, patient_name, stage, status, outcome, date_of_service FROM hits JOIN trips USING (trip_id)
+			WHERE agency_id=$1 ORDER BY date_of_service DESC, trip_id LIMIT 100`, agencyID, q, name, name+"\U0010FFFF")
 	})
 	return
 }
@@ -537,10 +547,13 @@ type Entry struct {
 
 const auditColumns = `SELECT l.at AT TIME ZONE $2, l.trip_id, l.who, coalesce(u.name,''), l.action, l.detail::text FROM audit_log l LEFT JOIN users u ON u.user_id=l.who WHERE l.agency_id=$1`
 
-// Audit reads the log, newest first. before is an audit position for paging.
+// Audit reads the log, newest first. who may be empty.
 func (s *Service) Audit(ctx context.Context, agencyID, who string, limit int) (out []Entry, err error) {
 	err = s.In(ctx, agencyID, func(t *Tx) error {
-		return collect(t, &out, auditColumns+" AND ($3='' OR l.who=$3) ORDER BY l.audit_id DESC LIMIT $4", agencyID, t.Agency.Timezone, who, limit)
+		if who == "" {
+			return collect(t, &out, auditColumns+" ORDER BY l.audit_id DESC LIMIT $3", agencyID, t.Agency.Timezone, limit)
+		}
+		return collect(t, &out, auditColumns+" AND l.who=$4 ORDER BY l.audit_id DESC LIMIT $3", agencyID, t.Agency.Timezone, limit, who)
 	})
 	return
 }

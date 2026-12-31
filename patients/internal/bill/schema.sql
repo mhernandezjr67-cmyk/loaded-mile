@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   PRIMARY KEY (agency_id, trip_id)
 );
 CREATE INDEX IF NOT EXISTS accounts_next ON accounts (agency_id, next_statement_on) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS accounts_due ON accounts (agency_id, due_on) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS accounts_person ON accounts (agency_id, person_key);
 
 -- Every balance message we took, so a repeat gives the same answer.
@@ -140,6 +141,7 @@ CREATE TABLE IF NOT EXISTS pauses (
   FOREIGN KEY (agency_id, trip_id) REFERENCES accounts,
   CHECK ((closed_on IS NULL) = (closed_by IS NULL))
 );
+CREATE INDEX IF NOT EXISTS pauses_trip ON pauses (agency_id, trip_id);
 CREATE UNIQUE INDEX IF NOT EXISTS pauses_one_open ON pauses (agency_id, trip_id, reason) WHERE closed_on IS NULL;
 
 CREATE TABLE IF NOT EXISTS requests (   -- insurance, help and disputes from patients
@@ -194,6 +196,7 @@ CREATE TABLE IF NOT EXISTS approvals (
   CHECK (status NOT IN ('approved','declined') OR (decided_by IS NOT NULL AND decided_at IS NOT NULL)),
   CHECK (status <> 'approved' OR decided_by <> asked_by)
 );
+CREATE INDEX IF NOT EXISTS approvals_trip ON approvals (agency_id, trip_id);
 CREATE UNIQUE INDEX IF NOT EXISTS approvals_one_waiting ON approvals (agency_id, trip_id, kind) WHERE status = 'waiting';
 
 -- Letters, email and texts. Test mode only: nothing here leaves the machine.
@@ -209,7 +212,9 @@ CREATE TABLE IF NOT EXISTS messages (
   FOREIGN KEY (agency_id, trip_id) REFERENCES accounts,
   UNIQUE (agency_id, once_key)
 );
-CREATE INDEX IF NOT EXISTS messages_queued ON messages (agency_id) WHERE status = 'queued';
+CREATE INDEX IF NOT EXISTS messages_trip ON messages (agency_id, trip_id);
+CREATE INDEX IF NOT EXISTS messages_waiting ON messages (agency_id, trip_id) WHERE status = 'queued';
+DROP INDEX IF EXISTS messages_queued; -- messages_waiting took its place
 
 -- What we tell the rest of the system: refile this claim, payment posted, and so on.
 CREATE TABLE IF NOT EXISTS outbox (

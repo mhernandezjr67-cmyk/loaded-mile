@@ -158,6 +158,23 @@ func (s *Service) LateAnswer(ctx context.Context, agencyID string) (bool, error)
 	return true, err
 }
 
+// nextTrip takes the trip that has waited longest. While a service is down,
+// thousands of trips can pile up behind it, all of them older than the ones that
+// can still move, so nextTripInOutage looks at each working stage on its own
+// instead of reading past the pile. The "status||”" is there on purpose: it
+// keeps PostgreSQL from using the indexes of moving trips and walking the pile
+// all the same.
+const (
+	nextTrip = "SELECT " + tripColumns + ` FROM trips WHERE agency_id=$1 AND status='moving' AND next_at <= $2
+		AND lease_until <= clock_timestamp() ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED`
+	nextTripInOutage = "SELECT " + tripColumns + ` FROM trips WHERE agency_id=$1 AND status||''='moving' AND next_at <= $2
+		AND lease_until <= clock_timestamp() AND trip_id = ANY(ARRAY(
+			SELECT one.trip_id FROM unnest($3::text[]) AS up(name) CROSS JOIN LATERAL (
+				SELECT trip_id FROM trips WHERE agency_id=$1 AND status='moving' AND stage=up.name AND next_at <= $2
+				AND lease_until <= clock_timestamp() ORDER BY stage, next_at LIMIT 50) one))
+		ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED`
+)
+
 // Step takes one trip that is due and moves it as far as it can go without
 // waiting. It reports false when nothing is due.
 //
@@ -183,18 +200,15 @@ func (s *Service) Step(ctx context.Context, agencyID string) (worked bool, err e
 	// between would wake up, think it had plenty of time, and send a claim that
 	// another worker had already sent.
 	limit := time.Now().Add(s.Tune.Send)
-	skip := []string{}
-	for _, down := range s.down.closed() {
-		for stage, service := range serviceOf {
-			if service == down {
-				skip = append(skip, stage)
-			}
-		}
+	due, args := nextTrip, []any{agencyID, nil}
+	if closed := s.down.closed(); len(closed) > 0 {
+		up := slices.DeleteFunc(slices.Clone(Stages), func(stage string) bool { return slices.Contains(closed, serviceOf[stage]) })
+		due, args = nextTripInOutage, append(args, up)
 	}
 	err = s.In(ctx, agencyID, func(t *Tx) error {
 		id, call = "", nil
-		tr, err := scanTrip(t.QueryRow(ctx, "SELECT "+tripColumns+` FROM trips WHERE agency_id=$1 AND status='moving' AND next_at <= $2
-			AND lease_until <= clock_timestamp() AND stage <> ALL($3) ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED`, agencyID, t.Now, skip))
+		args[1] = t.Now
+		tr, err := scanTrip(t.QueryRow(ctx, due, args...))
 		if isNotFound(err) {
 			return nil
 		}
