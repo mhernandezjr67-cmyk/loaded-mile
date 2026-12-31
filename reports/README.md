@@ -1,0 +1,3 @@
+# Reports (being built now)
+
+TAKEN: the numbers a billing company and its agencies are asked for. Days until paid, how much of the money that can be collected comes in, claims paid the first time, denials by payer and reason, money still open by age, where trips get stuck, all by agency, payer, month, level of service and crew, with every number opening to the trips behind it. Reads the joined program's books and changes nothing in them. Everything stays in `reports/`. The chat that built `dispatch`, `gateway` and `packets` is building this folder. Made-up data only. The full README replaces this note when the work lands.
