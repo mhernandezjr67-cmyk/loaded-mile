@@ -1,5 +1,5 @@
 // Command claims checks ambulance trips, writes 837P files, sends them, and
-// reads the replies. Every command prints JSON. See claims/README.md.
+// reads the replies. Every command but explain prints JSON. See claims/README.md.
 package main
 
 import (
@@ -31,6 +31,7 @@ import (
 const usage = `claims: check ambulance trips, write 837P files, send them and read the replies
 
   claims check   -in batch.json                         check trips, print the report
+  claims explain -in batch.json [-trip ID]              say in plain text what is billed, what is not, and why
   claims write   -in batch.json -out DIR -settings s.json   write an 837P file, send nothing
   claims send    -in batch.json -settings s.json        check, then send what is ready
   claims poll    -in batch.json -settings s.json        read replies, correct, resend
@@ -58,7 +59,7 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
   claims sample                                         print the made-up batch
   claims rules                                          list every source and everything unverified
 
-Add -answers answers.jsonl to check, write, send, poll, release, correct,
+Add -answers answers.jsonl to check, explain, write, send, poll, release, correct,
 add-trips or print, and the answers people gave on the screen count.
 
 Use -in - to read from standard input.`
@@ -87,6 +88,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	inFile, outDir := fs.String("in", "", ""), fs.String("out", "", "")
 	settings, file := fs.String("settings", "", ""), fs.String("file", "", "")
 	claim, dir := fs.String("claim", "", ""), fs.String("dir", "", "")
+	trip := fs.String("trip", "", "")
 	corrected, approvedBy := fs.String("corrected", "", ""), fs.String("approved-by", "", "")
 	answers, addr := fs.String("answers", "", ""), fs.String("addr", "127.0.0.1:8795", "")
 	number, sendBy := fs.String("payer-number", "", ""), fs.String("send-by", "", "")
@@ -134,6 +136,24 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return err
 		}
 		return show(b.Check())
+	case "explain":
+		b, err := batch()
+		if err != nil {
+			return err
+		}
+		rep, said := b.Check(), 0
+		for i := range rep.Results {
+			if *trip == "" || b.Trips[i].TripID == *trip {
+				if said++; said > 1 {
+					fmt.Fprintf(out, "\n%s\n\n", strings.Repeat("-", 72))
+				}
+				fmt.Fprint(out, rep.Results[i].Explain(b.Trips[i].DateOfService))
+			}
+		}
+		if said == 0 {
+			return fmt.Errorf("trip %s is not in the batch", *trip)
+		}
+		return nil
 	case "write":
 		b, err := batch()
 		if err != nil {

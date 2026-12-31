@@ -26,11 +26,12 @@ Open http://127.0.0.1:8795. The screen lists what a billing office can settle, w
 
 ## Commands
 
-Every command prints JSON. Errors go to standard error, and the exit code is 1.
+Every command but `explain` prints JSON. Errors go to standard error, and the exit code is 1.
 
 | Command | What it does | Input | Output |
 |---|---|---|---|
 | `check -in batch.json` | Checks trips | [Batch](#batch) | [Report](#report) |
+| `explain -in batch.json -trip ID` | Says in plain text what is billed, to whom, what stops the trip, what was put right and where each rule comes from. Without `-trip` it tells of every trip | Batch | Text |
 | `write -in batch.json -out DIR -settings s.json` | Writes a preview 837P. It always carries the test mark | Batch, [Settings](#settings) | [File made](#file-made) |
 | `send -in batch.json -settings s.json` | Checks, then sends what is ready | Batch, Settings | [Send result](#send-result) |
 | `poll -in batch.json -settings s.json` | Reads replies, corrects, resends | Batch, Settings | [Poll result](#poll-result) |
@@ -47,7 +48,7 @@ Every command prints JSON. Errors go to standard error, and the exit code is 1.
 | `pretend -dir DIR` | Runs the pretend clearinghouse until stopped. Its password comes from `CLAIMS_PRETEND_PASSWORD` | none | Connector settings |
 | `demo`, `sample`, `rules` | The demo, the sample batch, and the lists of sources and unverified items | none | JSON |
 
-Use `-in -` to read the batch from standard input. `check`, `write`, `send`, `poll`, `release`, `correct`, `add-trips` and `print` take `-answers answers.jsonl`, also while the screen is open.
+Use `-in -` to read the batch from standard input. `check`, `explain`, `write`, `send`, `poll`, `release`, `correct`, `add-trips` and `print` take `-answers answers.jsonl`, also while the screen is open.
 
 ## Shared rules
 
