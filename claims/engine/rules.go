@@ -547,6 +547,10 @@ func (x *run) mileage() {
 		x.hold(rule, fmt.Sprintf("%s, and the trip took %d minutes, from %s to %s. That would be %d miles an hour, so the miles or one of the times is wrong. Look for a decimal point in the wrong place.", how, minutes, t.PickupTime, t.DropoffTime, mph), "loaded-mileage")
 		return
 	}
+	if miles >= 1000 && t.samePlace() { // buildings of one campus share an address, and are close
+		x.hold(rule, how+", and the pickup and the drop-off have the same address, "+t.Origin.Address.Street+". One of the addresses is wrong.", "loaded-mileage")
+		return
+	}
 	x.whole = miles
 	// A payer that comes after Medicare gets the same lines Medicare got, or its
 	// claim would not add up.
@@ -1527,7 +1531,7 @@ func (x *run) claim() *Claim {
 	}
 
 	// Ambulance details
-	amb := Ambulance{Origin: t.Origin, Destination: t.Destination, Miles: x.miles, WeightLb: t.Patient.WeightLb, PatientsOnBoard: t.PatientsOnBoard, Transported: !x.nobodyRides(), Emergency: x.emerg, ConditionCodes: []string{}}
+	amb := Ambulance{Origin: t.Origin, Destination: t.Destination, Miles: x.miles, WeightLb: x.weight(), PatientsOnBoard: t.PatientsOnBoard, Transported: !x.nobodyRides(), Emergency: x.emerg, ConditionCodes: []string{}}
 	if amb.Transported {
 		amb.TransportCode = reasonCode[t.TransportReason]
 		if no(t.NearestAppropriate) && t.TransportReason == "nearest_facility" { // whoever pays, the claim must not say so

@@ -248,7 +248,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `death_time` | time | Only needed when a Texas Medicaid patient died before loading. It goes in the claim note |
 | `sex` | text | `M`, `F` or `U` |
 | `address` | address | `street`, `city`, `state` (two letters), `zip` |
-| `weight_lb` | whole number | Optional |
+| `weight_lb` | whole number | Optional. A weight that cannot be right is left off the claim, with a note |
 | `esrd` | yes/no | End-stage kidney disease |
 | `facility_resident`, `under_physician_care` | yes/no | Used by the certification rule |
 | `medicare_basis` | text | `age`, `disability` or `esrd` |
@@ -722,11 +722,11 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 |---|---|
 | `record` | Needs a real date, a ground ambulance and two crew members with levels. |
 | `payer_order` | Drops coverage that was not active, counts a policy listed twice once, holds a trip with two different Medicare or Medicaid numbers, then puts payers in order: injury insurance, job plan or Medicare by the employer-size and kidney rules (a Medicare Advantage plan stands where Medicare would), Medicare supplement, TRICARE, Medicaid last. VA has [its own rule](#veterans-affairs-and-tricare). |
-| `patient_identity` | Compares the claim with the payer's own answer. One different detail is corrected. Two or more hold the trip. |
+| `patient_identity` | Compares the claim with the payer's own answer. One different detail is corrected. Two or more hold the trip. Holds what cannot be true: an age over 120, a death before the trip, a stand-in for a name (Unknown, Test, John Doe) that the payer has not confirmed, a number in a name, a signature from the future |
 | `level_of_service` | Works out the code from dispatch and care: A0428, A0429, A0426, A0427, A0433 or A0434. It never looks at price. |
 | `origin_destination` | Gives the two letters, checks that Medicare covers the route, and checks the nearest facility and hospital or nursing facility stays. |
 | `modifiers` | Origin and destination letters, QL for a death before loading, GM for shared rides, ET for Texas Medicaid emergencies, GY when Medicare is asked to refuse. |
-| `mileage` | Loaded miles from the odometer or chart. Medicare rounds up to a tenth below 100 miles and to a whole mile from 100. A payer after Medicare gets the miles Medicare was billed. More than 250 miles is held for Medicare, which would deny it. Miles that would have taken more than 100 miles an hour, from `pickup_time` to `dropoff_time`, are held for every payer: often a decimal point is in the wrong place |
+| `mileage` | Loaded miles from the odometer or chart. Medicare rounds up to a tenth below 100 miles and to a whole mile from 100. A payer after Medicare gets the miles Medicare was billed. More than 250 miles is held for Medicare, which would deny it. Miles that would have taken more than 100 miles an hour, from `pickup_time` to `dropoff_time`, are held for every payer: often a decimal point is in the wrong place. So is a trip of a mile or more between one address and the same address |
 | `medical_necessity` | Needs a charted reason why other transport was unsafe. |
 | `pcs` | Who signed the physician certification, when, and what to do when nobody would. Medicare Advantage plans that want one are held to the same 60 days for repeating trips, unless the contract gives another number. |
 | `signature` | Patient, representative, or the crew's statement with all of its proof. |

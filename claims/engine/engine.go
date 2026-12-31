@@ -831,6 +831,7 @@ func (x *run) groupPlanFirst(p Payer) (first bool, reason, source string, ok boo
 // field is corrected to the payer's own answer. More than one could be another person.
 func (x *run) identity() {
 	const rule = "patient_identity"
+	defer x.slips()
 	p, pt := x.payer, &x.t.Patient
 	who := ClaimPerson{LastName: pt.LastName, FirstName: pt.FirstName, BirthDate: pt.BirthDate, Sex: pt.Sex}
 	if s := p.Subscriber; s != nil {
