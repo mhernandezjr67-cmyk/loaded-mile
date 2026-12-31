@@ -527,3 +527,26 @@ func TestStateFileIsPrivateAndChecked(t *testing.T) {
 		t.Error("the lock was left behind")
 	}
 }
+
+// A file that vanished leaves claims marked sent, with no answer at all
+// (world/BUGS.md 17).
+func TestReleaseAfterAFileVanished(t *testing.T) {
+	w := start(t)
+	w.send(only(sample.Batch(), "2001"))
+	id := w.rec("2001").ClaimID
+	w.clock = w.clock.Add(25 * time.Hour)
+	if _, err := w.Release(only(sample.Batch(), "2001"), id, false); err == nil {
+		t.Error("released without anyone saying the file never came")
+	}
+	if _, err := w.Release(only(sample.Batch(), "2001"), id, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(w.rec("2001").Attempts); n != 2 {
+		t.Fatalf("%d sendings", n)
+	}
+	w.poll(only(sample.Batch(), "2001")) // answered now
+	w.clock = w.clock.Add(48 * time.Hour)
+	if _, err := w.Release(only(sample.Batch(), "2001"), id, true); err == nil {
+		t.Error("released a claim that was answered")
+	}
+}

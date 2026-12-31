@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"loadedmile/claims/engine"
 	"loadedmile/claims/x12"
@@ -161,7 +162,15 @@ func (r *Runner) Release(b *engine.Batch, claimID string, notReceived bool) (*Se
 	if rec == nil {
 		return nil, fmt.Errorf("claim %s is not in the state file", claimID)
 	}
-	if rec.Status != NeedsPerson {
+	// A file that vanished leaves the claim "sent" with no answer at all.
+	silent := false
+	if at, err := time.Parse(time.RFC3339, rec.last().SentAt); err == nil && rec.Status == Sent && len(rec.last().Answers) == 0 {
+		silent = r.now().Sub(at) > OverdueAfter
+	}
+	if rec.Status != NeedsPerson && !(silent && notReceived) {
+		if rec.Status == Sent && notReceived {
+			return nil, fmt.Errorf("claim %s was sent less than %d hours ago. Wait for an answer first", claimID, int(OverdueAfter.Hours()))
+		}
 		return nil, fmt.Errorf("claim %s is marked %s, so it is not waiting for a person", claimID, rec.Status)
 	}
 	last := rec.last()

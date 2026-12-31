@@ -102,7 +102,13 @@ func (x *run) places() {
 		return
 	}
 	if no(t.NearestAppropriate) {
-		x.hold(rule, "A nearer facility could have given the care. Medicare pays the miles only to that one, so a person must decide how to bill the rest.", "nearest", "U05")
+		if near := t.Mileage.ToNearest; near == nil || *near <= 0 {
+			x.hold(rule, "A nearer facility could have given the care. Medicare pays the miles only to that one. Enter the loaded miles to it in miles_to_nearest.", "nearest", "U05")
+			return
+		}
+		x.partA(o, d, rule)
+		x.note(rule, "Only the miles to the nearer facility are billed. The rest are billed to nobody, because how to bill them was not confirmed.", "nearest", "U05")
+		x.pass(rule, x.route+": "+words+". A nearer facility could have helped, so a person entered the miles to it.")
 		return
 	}
 	x.partA(o, d, rule)
@@ -241,6 +247,13 @@ func (x *run) mileage() {
 			return
 		}
 	}
+	if near := m.ToNearest; near != nil && x.medicare() && no(t.NearestAppropriate) {
+		if *near >= miles {
+			x.hold(rule, "The miles to the nearer facility, "+near.String()+", are not fewer than the "+miles.String()+" driven. One of them is wrong.", "nearest", "loaded-mileage")
+			return
+		}
+		miles, how = *near, how+", and the nearer facility was "+near.String()+" miles away"
+	}
 	id := "mileage"
 	if x.medicare() {
 		x.miles = MedicareMiles(miles)
@@ -340,6 +353,9 @@ func (x *run) certification() {
 			return
 		}
 		c := x.contract()
+		if c != nil && yes(c.PCSForNonEmergency) && x.lapsed(c) {
+			return
+		}
 		if c == nil || c.PCSForNonEmergency == nil {
 			x.hold(rule, "Whether "+x.payer.Name+" wants a physician certification for non-emergency trips is not on file. Enter it from the plan's contract.", x.planSource())
 			return
@@ -432,6 +448,36 @@ func (x *run) certification() {
 	}
 	x.pcs = "PCS ON FILE " + p.SignedDate.Compact()
 	x.pass(rule, who+" signed on "+string(p.SignedDate)+".")
+}
+
+// lapsed holds a repeating trip whose certification is older than the plan
+// allows. Medicare's limit is 60 days. When the plan's own limit is not on file,
+// an older one stops for a person instead of going out on a guess.
+func (x *run) lapsed(c *Contract) bool {
+	p := x.t.PCS
+	if p == nil || p.SignedDate == "" || !yes(x.t.Call.Repetitive) {
+		return false
+	}
+	age := Days(p.SignedDate, x.t.DateOfService)
+	switch {
+	case c.PCSValidDays != nil && age > *c.PCSValidDays:
+		x.hold("pcs", fmt.Sprintf("The certification was signed %d days before the trip. The plan allows %d, per %s.", age, *c.PCSValidDays, c.Source), x.planSource())
+	case c.PCSValidDays == nil && age > 60:
+		x.hold("pcs", fmt.Sprintf("The certification was signed %d days before this repeating trip. Medicare allows 60, and %s's own limit is not on file. Get a new one, or enter pcs_valid_days from the plan's contract.", age, x.payer.Name), "pcs-repetitive", x.planSource())
+	default:
+		return false
+	}
+	return true
+}
+
+// separate reports whether a person said the other trip was a real second one.
+func (t *Trip) separate(other string) (by string, ok bool) {
+	for _, s := range t.SeparateFrom {
+		if s.TripID == other && !blank(s.By) {
+			return s.By, true
+		}
+	}
+	return "", false
 }
 
 // within48 says whether the physician signed later than 48 hours after drop-off.
@@ -696,6 +742,10 @@ func (x *run) duplicates() {
 			return
 		}
 		if h.HCPCS == x.code && (h.RouteModifier == route || h.RouteModifier == "") {
+			if by, ok := x.t.separate(h.TripID); ok && h.AgencyID == x.t.AgencyID {
+				x.note(rule, by+" confirmed that trip "+h.TripID+" was a separate trip. Keep both run reports, because the payer may still call this a copy.", "duplicates")
+				continue
+			}
 			x.hold(rule, "Trip "+h.TripID+" on the same day has the same patient, service and route. Medicare denies exact copies, so confirm there were two trips.", "duplicates")
 			return
 		}
@@ -704,7 +754,7 @@ func (x *run) duplicates() {
 }
 
 // holdTwins catches two trips in the same batch that look like one.
-func holdTwins(rep *Report) {
+func holdTwins(rep *Report, trips []Trip) {
 	first := map[string]int{}
 	mark := func(i, j int) {
 		r := &rep.Results[i]
@@ -730,6 +780,11 @@ func holdTwins(rep *Report) {
 			k = c.Payer.MemberID + "|" + string(c.DateOfService)
 		}
 		if j, ok := first[k]; ok {
+			_, a := trips[i].separate(trips[j].TripID)
+			_, b := trips[j].separate(trips[i].TripID)
+			if (a || b) && c.Payer.Kind != TexasMedicaid && trips[i].AgencyID == trips[j].AgencyID {
+				continue
+			}
 			mark(i, j)
 			if rep.Results[j].Status == Ready {
 				mark(j, i)

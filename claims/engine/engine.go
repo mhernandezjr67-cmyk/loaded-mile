@@ -60,7 +60,7 @@ func (b *Batch) Check() *Report {
 		t.Payers = append([]Payer(nil), t.Payers...)
 		rep.Results = append(rep.Results, *checkTrip(b, &t, agency[t.AgencyID]))
 	}
-	holdTwins(rep)
+	holdTwins(rep, b.Trips)
 	for _, r := range rep.Results {
 		switch r.Status {
 		case Ready:
@@ -207,6 +207,23 @@ func (x *run) isALS(name string) bool {
 
 // ---- rules ----
 
+// nothing is the agency's choice about trips that carried nobody.
+func (a *Agency) nothing() *bool {
+	if a == nil {
+		return nil
+	}
+	return a.BillsNoTransport
+}
+
+func (x *run) noTransportSource() string {
+	for _, p := range x.t.Payers {
+		if p.Kind == TexasMedicaid {
+			return "U17"
+		}
+	}
+	return "U03"
+}
+
 func (x *run) nothingToBill() {
 	t := x.t
 	medicareOnly := len(t.Payers) > 0
@@ -214,6 +231,12 @@ func (x *run) nothingToBill() {
 		medicareOnly = medicareOnly && (p.Kind == Medicare || p.Kind == MedicareSupp)
 	}
 	if !medicareOnly {
+		if no(x.a.nothing()) {
+			why := "Nobody was transported, and this agency does not bill for that."
+			x.r.Status = NotBillable
+			x.add("level_of_service", "not_needed", why)
+			x.note("level_of_service", why, x.noTransportSource())
+		}
 		return
 	}
 	why := "Nobody was transported. Medicare pays for a transport, so there is no claim to send."

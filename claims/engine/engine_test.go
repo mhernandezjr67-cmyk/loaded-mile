@@ -1001,3 +1001,107 @@ func TestSmallerBranches(t *testing.T) {
 		t.Error("the second policy reused the first claim_id")
 	}
 }
+
+// ---- Answers a person can give (world/BUGS.md 6, 12, 18) ----
+
+func held(r Result, rule string) string {
+	for _, h := range r.Holds {
+		if h.Rule == rule {
+			return h.Reason
+		}
+	}
+	return ""
+}
+
+func TestOldCertificationUnderAPlan(t *testing.T) {
+	trip := func(signed string, valid *int, repeat *bool) Trip {
+		x := commercial(discharge())
+		x.Payers[0].Kind = MedicareAdvantage
+		x.Payers[0].Contract.PCSForNonEmergency, x.Payers[0].Contract.PCSValidDays = T(), valid
+		x.Call.Repetitive = repeat
+		x.PCS.SignedDate, x.PCS.ObtainedDate = Date(signed), Date(signed)
+		return x
+	}
+	day := trip("2026-11-01", nil, T()).DateOfService
+	for _, c := range []struct {
+		name   string
+		ago    int
+		valid  *int
+		repeat *bool
+		stop   bool
+	}{
+		{"60 days", 60, nil, T(), false}, {"61 days", 61, nil, T(), true}, {"61 days, one trip", 61, nil, F(), false},
+		{"the plan allows 90", 61, n(90), T(), false}, {"the plan allows 30", 31, n(30), T(), true},
+	} {
+		if got := held(check(t, trip(string(day.Add(-c.ago)), c.valid, c.repeat)), "pcs"); (got != "") != c.stop {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}
+
+func TestAgencyThatNeverBillsRefusals(t *testing.T) {
+	x := commercial(emergency())
+	x.Outcome = NoTransport
+	for _, c := range []struct {
+		bills *bool
+		want  string
+	}{{nil, Held}, {T(), Held}, {F(), NotBillable}} {
+		r := check(t, x, func(b *Batch) { b.Agencies[0].BillsNoTransport = c.bills })
+		if r.Status != c.want {
+			t.Errorf("%v: %s", c.bills, r.Status)
+		}
+	}
+	if r := check(t, commercial(emergency()), func(b *Batch) { b.Agencies[0].BillsNoTransport = F() }); r.Status != Ready {
+		t.Errorf("a real transport must still be billed: %+v", r.Holds)
+	}
+}
+
+func TestMilesToTheNearerFacility(t *testing.T) {
+	x := emergency()
+	x.NearestAppropriate, x.TransportReason = F(), "preferred_physician"
+	if held(check(t, x), "origin_destination") == "" {
+		t.Fatal("it must stop until a person answers")
+	}
+	x.Mileage.ToNearest = q("4.02")
+	r := check(t, x)
+	if r.Status != Ready || r.Claim.Lines[1].Units.String() != "4.1" {
+		t.Fatalf("%+v %+v", r.Holds, r.Claim)
+	}
+	x.Mileage.ToNearest = q("12")
+	if held(check(t, x), "mileage") == "" {
+		t.Error("the nearer one cannot be farther away")
+	}
+	x.NearestAppropriate, x.Mileage.ToNearest = T(), q("1")
+	if r := check(t, x); r.Claim.Lines[1].Units.String() != "9.4" {
+		t.Error("the answer counts only when a nearer one could have helped")
+	}
+}
+
+func TestTwoRealTripsOnOneDay(t *testing.T) {
+	a, b := emergency(), emergency()
+	b.TripID = "1002"
+	both := func(x, y Trip) *Report {
+		return (&Batch{AsOf: "2026-12-18", TestData: true, Agencies: []Agency{sampleAgency()}, Trips: []Trip{x, y}}).Check()
+	}
+	if r := both(a, b); r.Counts.Held != 2 {
+		t.Fatalf("%+v", r.Counts)
+	}
+	b.SeparateFrom = []SeparateTrip{{TripID: "1001"}}
+	if r := both(a, b); r.Counts.Held != 2 {
+		t.Error("somebody must put their name to it")
+	}
+	b.SeparateFrom[0].By = "D. Biller"
+	if r := both(a, b); r.Counts.Ready != 2 {
+		t.Errorf("%+v", r.Results)
+	}
+	past := func(x *Batch) {
+		x.History = []PriorClaim{{ClaimID: "OLD", AgencyID: "BAY", TripID: "1001", MemberID: b.Payers[0].MemberID, DateOfService: b.DateOfService, HCPCS: "A0429", RouteModifier: "RH", Status: "accepted"}}
+	}
+	if r := check(t, b, past); r.Status != Ready {
+		t.Errorf("already billed, and confirmed to be another trip: %+v", r.Holds)
+	}
+	b.SeparateFrom[0].TripID = "9999"
+	if r := check(t, b, past); r.Status != Held {
+		t.Error("a word about some other trip settles nothing")
+	}
+}

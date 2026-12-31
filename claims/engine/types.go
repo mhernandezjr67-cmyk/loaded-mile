@@ -30,6 +30,7 @@ type Agency struct {
 	BLSProcedures     []string         `json:"bls_procedures"`
 	PricesCents       map[string]int64 `json:"prices_cents"`
 	MapTolerancePct   *int             `json:"map_tolerance_percent,omitempty"`
+	BillsNoTransport  *bool            `json:"bills_without_transport,omitempty"` // the agency's own choice
 }
 
 type Trip struct {
@@ -63,6 +64,14 @@ type Trip struct {
 	Payers             []Payer         `json:"payers"`
 	PayerOrderProof    string          `json:"payer_order_proof,omitempty"`
 	Draft              *Draft          `json:"draft,omitempty"`
+	SeparateFrom       []SeparateTrip  `json:"separate_from,omitempty"`
+}
+
+// SeparateTrip is a person's word that another trip that day was a real second
+// one, not this one typed in again.
+type SeparateTrip struct {
+	TripID string `json:"trip_id"`
+	By     string `json:"confirmed_by"`
 }
 
 type Patient struct {
@@ -132,6 +141,7 @@ type Mileage struct {
 	OdometerAtDestination *Quantity `json:"odometer_at_destination,omitempty"`
 	Charted               *Quantity `json:"charted_miles,omitempty"`
 	Mapped                *Quantity `json:"mapped_miles,omitempty"`
+	ToNearest             *Quantity `json:"miles_to_nearest,omitempty"` // a person's answer, when a nearer facility could have helped
 }
 
 type Necessity struct {
@@ -257,6 +267,7 @@ type Contract struct {
 	FilingLimitDays     *int   `json:"filing_limit_days,omitempty"`
 	AuthForNonEmergency *bool  `json:"authorization_for_non_emergency,omitempty"`
 	PCSForNonEmergency  *bool  `json:"pcs_for_non_emergency,omitempty"`
+	PCSValidDays        *int   `json:"pcs_valid_days,omitempty"` // for repeating trips
 }
 
 type Adjudication struct {

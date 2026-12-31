@@ -27,7 +27,7 @@ Every command prints JSON. Errors go to standard error, and the exit code is 1.
 | `write -in batch.json -out DIR -settings s.json` | Writes a preview 837P. It always carries the test mark | Batch, [Settings](#settings) | [File made](#file-made) |
 | `send -in batch.json -settings s.json` | Checks, then sends what is ready | Batch, Settings | [Send result](#send-result) |
 | `poll -in batch.json -settings s.json` | Reads replies, corrects, resends | Batch, Settings | [Poll result](#poll-result) |
-| `release -in batch.json -settings s.json -claim ID` | Sends a stopped claim again after a person fixed it. Add `-not-received` when Office Ally says the file never came | Batch, Settings | Send result |
+| `release -in batch.json -settings s.json -claim ID` | Sends a stopped claim again after a person fixed it. Add `-not-received` when Office Ally says the file never came. That also works for a claim still marked `sent` that nobody answered in 24 hours | Batch, Settings | Send result |
 | `status -settings s.json` | Lists where every claim stands | Settings | [Summary](#poll-result) |
 | `read -file REPLY` | Turns one reply file into JSON | A 999, 277CA, TA1 or text report | [Reply](#reply) |
 | `pretend -dir DIR` | Runs the pretend clearinghouse until stopped. Its password comes from `CLAIMS_PRETEND_PASSWORD` | none | Connector settings |
@@ -180,6 +180,7 @@ A trip that passes looks like this:
 | `als_procedures`, `bls_procedures` | list of text | Which procedures your State reserves for ALS staff, and which it does not |
 | `prices_cents` | map | Your price for each code, in cents. A0425 is per mile |
 | `map_tolerance_percent` | whole number | Optional. Your own limit for charted miles against the map |
+| `bills_without_transport` | yes/no | Optional. `false` when the agency never bills a refusal or cancelled call. Those trips then end as `not_billable` for every payer. Left out, a person decides each one, except for Medicare, which never pays for them |
 
 ### Trip
 
@@ -196,6 +197,7 @@ A trip that passes looks like this:
 | `diagnoses` | list of text | ICD-10 codes, with or without the dot. The first is the main one |
 | `repetitive_one_way_trips_before` | whole number | Earlier one-way trips in this repeating series |
 | `payer_order_proof` | text | How a person confirmed the payer order when no rule settles it |
+| `separate_from` | list | A person's word that another trip that day was a real second one: its `trip_id`, and `confirmed_by`. Texas Medicaid still wants both on one claim, so those stay held |
 | `patient`, `call`, `crew`, `care` |  | [Below](#patient-call-crew-and-care) |
 | `origin`, `destination`, `mileage`, `necessity`, `snf_stay`, `inpatient_stay`, `accident` |  | [Below](#places-miles-and-need) |
 | `pcs`, `pcs_attempts`, `signature`, `authorizations` |  | [Below](#papers) |
@@ -232,6 +234,7 @@ A trip that passes looks like this:
 | `name`, `address` |  | For a scene, `street` may be a description |
 | `is_patients_home` | yes/no | For a residence or custodial facility |
 | `odometer_at_pickup`, `odometer_at_destination`, `charted_miles`, `mapped_miles` | number | Loaded miles. Two readings beat the chart, and a disagreement holds the trip |
+| `miles_to_nearest` | number | When `nearest_appropriate` is `false`: the loaded miles to the nearer facility, entered by a person. Medicare is billed only for these |
 | `cannot_get_up_without_help`, `cannot_walk`, `cannot_sit_in_chair` | yes/no | All three together mean bed-confined |
 | `why_other_transport_unsafe` | text | The charted reason |
 | `moved_by_stretcher`, `unconscious_or_in_shock`, `physically_restrained`, `visible_bleeding` | yes/no | Become condition codes on the claim |
@@ -274,7 +277,7 @@ A trip that passes looks like this:
 | `qmb_only` | yes/no | Texas Medicaid pays only Medicare cost sharing |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
-| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency` |
+| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, and `pcs_valid_days` for repeating trips. Without it, a certification older than 60 days stops for a person |
 | `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`) |
 
 ### Draft

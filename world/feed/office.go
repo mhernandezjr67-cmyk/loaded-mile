@@ -89,6 +89,7 @@ type file struct {
 	firstSent string
 	lastClaim *engine.Claim
 	numbers   map[string]string // the claim number each later payer knows
+	separate  bool              // a person said the other trip that day was a real one
 }
 
 // month is the claims software's state for one month of trips.
@@ -179,6 +180,11 @@ func (o *office) given(f *file) (*engine.Trip, error) {
 		var t engine.Trip
 		if err := strict(o.w.Given(f.t, func(k string) bool { return f.settled[k] }, f.before), &t); err != nil {
 			return nil, fmt.Errorf("trip %s: %w", f.t.TripID, err)
+		}
+		if f.separate {
+			for _, g := range o.near(f.t) {
+				t.SeparateFrom = append(t.SeparateFrom, engine.SeparateTrip{TripID: g.t.TripID, By: "Sample Clerk"})
+			}
 		}
 		f.in = &t
 	}
@@ -423,9 +429,9 @@ func (o *office) held(f *file, r *engine.Result) {
 		o.touch(t.TripID, "asked_about_"+x.Kind)
 		kind := x.Kind
 		switch {
-		case kind == "nearer_hospital":
-			o.structural(f, r.ClaimID, rules["origin_destination"])
-			return
+		case kind == "nearer_hospital": // a person looks up the miles to it
+			waiting = true
+			o.after(1, func() { o.settle(f, kind) })
 		case x.Fix >= 0:
 			waiting = true
 			o.after(max(x.Fix, 1), func() { o.settle(f, kind) })
@@ -461,6 +467,11 @@ func (o *office) held(f *file, r *engine.Result) {
 				return
 			}
 		}
+	}
+	if d := rules["duplicate"]; d != "" && !f.separate && !strings.Contains(d, "Texas Medicaid") && len(o.near(t)) > 0 {
+		o.touch(t.TripID, "asked_whether_there_were_two_trips")
+		o.after(1, func() { f.separate, f.in = true, nil })
+		return
 	}
 	if rules["pcs"] != "" && strings.Contains(rules["pcs"], "Keep asking until") {
 		return
