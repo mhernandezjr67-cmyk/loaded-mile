@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} · Loaded Mile</title>
+<link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<p class="test">Test system. Every patient and facility here is made up. Nothing is mailed.</p>
+<header>
+<strong>{{if .Agency}}{{.Agency.Name}}{{else}}Loaded Mile{{end}}</strong>
+{{if .W}}{{if .Many}}<a href="/">All agencies</a>{{end}}<span class="who">{{.W.Name}}</span>{{end}}
+{{if and .W .Demo}}<form method="post" action="/person"><input type="hidden" name="id" value=""><button class="link">Change person</button></form>{{end}}
+</header>
+{{if .Agency}}<div class="shell"><nav aria-label="Pages">
+<a href="{{.Path}}/"{{if eq .At "home"}} aria-current="page"{{end}}>To do</a>
+<a href="{{.Path}}/trips"{{if eq .At "trips"}} aria-current="page"{{end}}>Trips</a>
+<a href="{{.Path}}/facilities"{{if eq .At "facilities"}} aria-current="page"{{end}}>Facilities</a>
+<a href="{{.Path}}/prices"{{if eq .At "prices"}} aria-current="page"{{end}}>Price list</a>
+{{if .Can "approve"}}<a href="{{.Path}}/log"{{if eq .At "log"}} aria-current="page"{{end}}>Who did what</a>{{end}}
+</nav>{{end}}
+<main id="main"{{if not .W}} class="alone"{{end}}>
+{{if .Err}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}
+{{if .Done}}<p class="note good" role="status">{{.Done}}</p>{{end}}
+{{block "main" .}}{{end}}
+</main>
+{{if .Agency}}</div>{{end}}
+</body>
+</html>

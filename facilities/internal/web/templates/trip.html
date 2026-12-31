@@ -1,0 +1,29 @@
+{{define "yesno"}}<label class="pick"><input type="radio" name="value" value="yes" required> Yes</label><label class="pick"><input type="radio" name="value" value="no"> No</label>{{end}}
+{{define "why"}}<label>How you know<input name="why" minlength="5" maxlength="500" required placeholder="Who told you, and when"></label>{{end}}
+{{define "facility"}}<label>{{.L}}<select name="{{.N}}" required><option value="">Pick one</option>{{range .F}}<option value="{{.FacilityID}}">{{.Name}}</option>{{end}}</select></label>{{end}}
+{{define "main"}}{{$p := .}}{{with .D}}{{$d := .}}{{$v := .Verdict}}<h1>{{or .Trip.Patient "Name not known"}}</h1>
+<p class="lede">Trip {{.Trip.TripID}}, {{day .Trip.ServiceDate}}. {{level .Level}}, {{miles .Miles}} miles. {{payer .Facts.PayerKind}}.</p>
+<p><span class="tag {{if eq .Trip.State "ready" "billed"}}good{{else if eq .Trip.State "insurer"}}{{else}}bad{{end}}">{{state .Trip.State}}</span>{{if .Trip.Facility}} <a href="{{$p.Path}}/facilities/{{.Trip.FacilityID}}">{{.Trip.Facility}}</a>{{end}}</p>
+<p class="say">{{$v.Say}}</p>
+{{if $v.Laws}}<p class="law">{{range $i, $l := $v.Laws}}{{if $i}}; {{end}}<a href="{{$l.Link}}" rel="noreferrer">{{$l.Cite}}</a>{{end}}</p>{{end}}
+{{if eq $v.Who "facility"}}<p class="quiet">Do not bill the patient or the insurance for this trip.</p>{{end}}
+{{if eq .Trip.State "pay_back"}}<p class="note bad">The insurance paid {{money .Facts.Payer.PaidCents}}. Pay it back first. This trip moves on by itself once the books show it.</p>{{end}}
+{{if and (eq $v.Who "insurer") .BillBy}}<p>Last day to send the claim to the insurance: <b>{{day .BillBy}}</b></p>{{end}}
+{{if $p.Can "work"}}{{range $v.Questions}}<fieldset><legend>{{.Text}}</legend><form method="post">
+{{if eq .Field "purpose"}}<input type="hidden" name="field" value="purpose">{{range purposes}}<label class="pick"><input type="radio" name="value" value="{{.}}" required> {{purpose .}}</label>{{end}}
+{{else if and (eq .Field "stays") (eq $v.Rule "hospice_related")}}<input type="hidden" name="field" value="related">{{template "yesno"}}
+{{else if eq .Field "stays"}}<input type="hidden" name="field" value="stays"><div class="grid2"><label>Kind of stay<select name="kind">{{range stays}}<option value="{{.}}">{{stay .}}</option>{{end}}</select></label>{{template "facility" (dict "L" "Facility" "N" "facility" "F" $d.Facilities)}}<label>First day<input type="date" name="from" required></label><label>Last day <span class="hint">empty if still there</span><input type="date" name="to"></label></div>
+{{else if eq .Field "requested_by"}}<input type="hidden" name="field" value="requested_by">{{template "facility" (dict "L" "Who asked for it" "N" "value" "F" $d.Facilities)}}
+{{else if eq .Field "agreement"}}<input type="hidden" name="field" value="agreement"><div class="grid2">{{template "facility" (dict "L" "Facility" "N" "facility" "F" $d.Facilities)}}<label>Signed by<input name="signed_by" required></label><label>Signed on<input type="date" name="signed_on" required></label></div>
+{{else if .Field}}<input type="hidden" name="field" value="{{.Field}}">{{if eq .Field "medically_necessary"}}<label class="pick"><input type="radio" name="value" value="no" required> Yes, a wheelchair van or car was safe</label><label class="pick"><input type="radio" name="value" value="yes"> No, the patient needed an ambulance</label>{{else}}{{template "yesno"}}{{end}}
+{{else}}<input type="hidden" name="field" value="decision"><label>So who pays?<select name="value" required><option value="">Pick one</option><option value="insurance">The insurance</option>{{range $d.Facilities}}<option value="{{.FacilityID}}">{{.Name}}</option>{{end}}</select></label>{{end}}
+{{template "why"}}<p><button>Save the answer</button></p></form></fieldset>{{end}}
+{{if eq .Trip.State "proof"}}<fieldset><legend>Add the paper that shows it</legend><form method="post"><input type="hidden" name="field" value="documents"><div class="grid2"><label>What it is<select name="kind">{{range $v.Proof}}<option value="{{.}}">{{doc .}}</option>{{end}}</select></label><label>Paper's number or name<input name="document" required maxlength="200"></label></div>{{template "why"}}<p><button>Add it</button></p></form></fieldset>{{end}}{{end}}
+<div class="two"><section><h2>What we know</h2><table><tbody>
+<tr><th>What for</th><td>{{if .Facts.Purpose}}{{purpose .Facts.Purpose}}{{if .Facts.ReturnLeg}}, the ride back{{end}}{{else}}Not known{{end}}</td></tr>
+<tr><th>From</th><td>{{place .Facts.From.Kind}}{{with .Facts.From.FacilityID}}, {{$d.Name .}}{{end}}</td></tr><tr><th>To</th><td>{{place .Facts.To.Kind}}{{with .Facts.To.FacilityID}}, {{$d.Name .}}{{end}}</td></tr>
+{{range .Facts.Stays}}<tr><th>{{stay .Kind}}</th><td>{{if .FacilityID}}{{$d.Name .FacilityID}}, {{end}}{{day .From}} to {{if .To}}{{day .To}}{{else}}now{{end}}</td></tr>{{end}}
+{{with .Facts.RequestedBy}}<tr><th>Asked for by</th><td>{{$d.Name .}}</td></tr>{{end}}
+{{range .Facts.Documents}}<tr><th>Paper</th><td>{{doc .Kind}}, {{.DocumentID}}</td></tr>{{end}}</tbody></table></section>
+<section><h2>Bill</h2>{{if .Charges}}{{range .Charges}}<table><tbody>{{range .Lines}}<tr><th>{{.What}}<br><span class="quiet small">{{.How}}</span></th><td class="n">{{money .Cents}}</td></tr>{{end}}</tbody><tfoot><tr><th>{{if .InvoiceID}}<a href="{{$p.Path}}/invoices/{{.InvoiceID}}">On an invoice</a>{{else}}Not billed yet{{end}}</th><td class="n">{{money .Cents}}</td></tr></tfoot></table>{{if .Credited}}<p>{{money .Credited}} was credited.</p>{{end}}{{end}}{{else}}<p class="quiet">Nothing is billed to a facility.</p>{{end}}</section></div>
+{{if .Said}}<h2>What people said</h2><ul class="list">{{range .Said}}<li><b>{{field .Field}}</b>. {{.By}}, {{day .On}}: {{.Why}}</li>{{end}}</ul>{{end}}{{end}}{{end}}

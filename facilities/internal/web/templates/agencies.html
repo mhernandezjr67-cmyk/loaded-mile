@@ -1,0 +1,4 @@
+{{define "main"}}<h1>{{many (len .D) "agency" "agencies"}}</h1><p class="lede">Money that hospitals, nursing homes and hospices owe. The agency with the most to do is first.</p>
+<table class="stack"><thead><tr><th>Agency</th><th class="n">To do</th><th class="n">Not billed yet</th><th class="n">Owed</th><th class="n">Over 60 days late</th><th class="n">In dispute</th></tr></thead><tbody>
+{{range .D}}<tr><td class="top"><a href="/a/{{.Agency.ID}}/">{{.Agency.Name}}</a></td><td class="n" data-l="To do">{{.Todo}}</td><td class="n" data-l="Not billed yet">{{money .Total.Unbilled}}</td><td class="n" data-l="Owed">{{money .Total.Open}}</td>
+<td class="n" data-l="Over 60 days late">{{money (sub (index .Total.Aging 3) (sub 0 (index .Total.Aging 4)))}}</td><td class="n" data-l="In dispute">{{money .Total.Disputed}}</td></tr>{{end}}</tbody></table>{{end}}
