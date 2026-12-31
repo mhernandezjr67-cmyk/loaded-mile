@@ -121,7 +121,7 @@ func TestTexasTransferSaysWhatWasLacking(t *testing.T) {
 		t.Errorf("%q %+v", c.Note, r.Notes)
 	}
 	trip.ServiceLacked = strings.Repeat("a long story ", 9)
-	if r := check(t, trip); !strings.Contains(holds(r), "must fit in 25 characters") {
+	if r := check(t, trip); !strings.Contains(holds(r), "must fit in 24 characters") {
 		t.Error(holds(r))
 	}
 	trip.Payers = discharge().Payers // nobody else gets the note

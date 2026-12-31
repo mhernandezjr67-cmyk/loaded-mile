@@ -129,6 +129,15 @@ func joinDay(b *Batch, rep *Report, day []int) {
 		r.Notes = append(r.Notes, Note{"duplicate", "Texas Medicaid wants every trip of one day on one claim. This trip is on the claim of trip " + first.TripID + ".", Src("tx-one-claim")})
 		names = append(names, r.TripID)
 	}
+	numbers := map[string]bool{}
+	for _, t := range claim.Trips {
+		if t.Authorization != "" {
+			numbers[t.Authorization] = true
+		}
+	}
+	if len(numbers) > 1 {
+		first.Notes = append(first.Notes, Note{"authorization", "The trips of this day have different authorizations. Texas Medicaid wants the whole day on one claim, and one authorization on a claim. Each number goes beside its own trip. Ask for one number for both ways next time.", Src("tx-one-number", "tx-one-claim")})
+	}
 	first.Claim, first.FilingDeadline = claim, claim.FilingDeadline
 	first.Notes = append(first.Notes, Note{"duplicate", "This claim also carries trip " + strings.Join(names, " and ") + " of the same day.", Src("tx-one-claim")})
 }

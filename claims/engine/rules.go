@@ -180,10 +180,10 @@ func (x *run) listed(o, d string) (covered bool, need string) {
 
 const transferNote = "1ST HOSP LACKED "
 
-// tmhpNote is how much of a claim note Texas Medicaid's system reads. The paper
-// form has more room.
+// tmhpNote is how much of a claim note Texas Medicaid's system reads. Its guide to
+// claim files says 41 and its manual says 40. The paper form has more room.
 const (
-	tmhpNote  = 41
+	tmhpNote  = 40
 	paperNote = 65
 )
 
@@ -1466,6 +1466,9 @@ func (x *run) texasFile(c *Claim) {
 	}
 	if len(short) > 0 {
 		x.note(rule, "Texas Medicaid asks for the nine-digit ZIP code of the "+strings.Join(short, " and ")+". The record has five digits. The post office's website gives the other four.", "tx-file")
+	}
+	if blank(c.Agency.Taxonomy) {
+		x.note(rule, "The agency's taxonomy code is not on file. Texas Medicaid denies a claim without it. Use the one it has on record for the agency.", "tx-file", "tx-comments")
 	}
 	if at := x.t.Destination; at.Kind == "hospital" && !x.nobodyRides() {
 		switch {

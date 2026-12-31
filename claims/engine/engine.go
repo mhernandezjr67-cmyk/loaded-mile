@@ -691,8 +691,18 @@ func (x *run) identity() {
 		}
 	}
 	if blank(p.MemberID) {
-		if !x.texasComp() { // which wants the Social Security number, or nothing
+		switch {
+		case x.texasComp(): // which wants the Social Security number, or nothing
+		case p.Kind == TexasMedicaid && pt.BirthDate != "" && Days(pt.BirthDate, x.t.DateOfService) <= 90:
+			x.hold(rule, "The baby has no Medicaid number on file. Until it has one, the claim may go under the mother's number, with \"Boy\" or \"Girl\" and the mother's first name as the first name, and the mother's last name.", "tx-newborn")
+		default:
 			x.hold(rule, "The member ID for "+p.Name+" is missing.", "edits")
+		}
+	} else if p.Kind == TexasMedicaid {
+		if id := MemberKey(p.MemberID); len(id) != 9 || len(onlyDigits(id)) != 9 {
+			x.hold(rule, "The Medicaid number "+p.MemberID+" does not have nine digits.", "tx-comments")
+		} else if !strings.Contains("1234567", id[:1]) && !x.b.TestData {
+			x.hold(rule, "The Medicaid number "+p.MemberID+" starts with "+id[:1]+". Texas Medicaid's numbers start with 1 to 7.", "tx-comments")
 		}
 	} else if p.Kind == Medicare {
 		id := strings.ToUpper(strings.ReplaceAll(p.MemberID, "-", ""))

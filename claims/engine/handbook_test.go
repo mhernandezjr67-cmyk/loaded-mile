@@ -42,3 +42,30 @@ func TestWhoElseOwesInTexas(t *testing.T) {
 		stops(t, check(t, y), "authorization", "bill the nursing facility")
 	}
 }
+
+func TestTexasMedicaidNumbers(t *testing.T) {
+	base := medicaid(emergency())
+	base.Mileage = Mileage{Charted: q("9.3")}
+	for id, want := range map[string]string{"12345678": "nine digits", "12345678A": "nine digits", "123-456-789": "", "": "is missing"} {
+		x := base
+		x.Payers = append([]Payer{}, base.Payers...)
+		x.Payers[0].MemberID = id
+		r := check(t, x)
+		if want == "" {
+			ready(t, r)
+			continue
+		}
+		stops(t, r, "patient_identity", want)
+	}
+	stops(t, check(t, base, func(b *Batch) { b.TestData = false }), "patient_identity", "start with 1 to 7")
+	baby := base
+	baby.Payers = append([]Payer{}, base.Payers...)
+	baby.Payers[0].MemberID, baby.Patient.BirthDate = "", baby.DateOfService.Add(-3)
+	stops(t, check(t, baby), "patient_identity", "under the mother's number")
+	if r := check(t, base, func(b *Batch) { b.Agencies[0].Taxonomy = "" }); !noted(r, "taxonomy code is not on file") {
+		t.Errorf("%+v", r.Notes)
+	}
+	if r := check(t, base, func(b *Batch) { b.Agencies[0].Taxonomy = "341600000X" }); noted(r, "taxonomy") {
+		t.Error("it is on file")
+	}
+}
