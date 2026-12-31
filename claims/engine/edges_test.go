@@ -531,3 +531,53 @@ func TestOnePolicyListedTwice(t *testing.T) {
 		t.Errorf("%+v", r.Fixes)
 	}
 }
+
+func TestTwoCommercialPlans(t *testing.T) {
+	plan := func(name string, sub *Subscriber, works *bool) Payer {
+		p := commercial(emergency()).Payers[0]
+		p.Name, p.OfficeAllyID, p.MemberID, p.Subscriber = name, "T"+name, "0M"+name, sub
+		if works != nil {
+			p.GroupPlan = &GroupPlan{CurrentEmployment: works, EmployerSize: n(200), MultiEmployer: F()}
+		} else {
+			p.GroupPlan = nil
+		}
+		return p
+	}
+	holder := func(rel string, born Date) *Subscriber {
+		return &Subscriber{Relationship: rel, LastName: "Calloway", FirstName: "Marten", BirthDate: born, Sex: "M", Address: tx}
+	}
+	for name, c := range map[string]struct {
+		a, b  Payer
+		first string
+		says  string
+	}{
+		"own, then a spouse's":      {plan("Own", nil, T()), plan("Spouse", holder("01", "1950-01-02"), T()), "Own", "the patient's own plan"},
+		"a spouse's listed first":   {plan("Spouse", holder("01", "1950-01-02"), T()), plan("Own", holder("18", "1948-03-09"), F()), "Own", "the patient's own plan"},
+		"a retiree's listed first":  {plan("Retired", nil, F()), plan("Job", nil, T()), "Job", "from a current job"},
+		"two jobs":                  {plan("Job", nil, T()), plan("Other", nil, T()), "", "do not show which pays first"},
+		"nobody knows about a job":  {plan("One", nil, nil), plan("Two", nil, T()), "", "do not show which pays first"},
+		"a child of two parents":    {plan("Father", holder("19", "1980-09-01"), T()), plan("Mother", holder("19", "1985-02-01"), T()), "", "Mother does, because that parent's birthday comes first in the year"},
+		"parents born the same day": {plan("Father", holder("19", "1980-09-01"), T()), plan("Mother", holder("19", "1985-09-01"), T()), "", "do not show which pays first"},
+	} {
+		x := emergency()
+		x.Mileage, x.Payers = Mileage{Charted: q("9.3")}, []Payer{c.a, c.b}
+		r := check(t, x)
+		if c.first == "" {
+			stops(t, r, "payer_order", c.says)
+			continue
+		}
+		if cl := ready(t, r); cl.Payer.Name != c.first || len(cl.OtherPayers) != 1 {
+			t.Errorf("%s: %s first", name, cl.Payer.Name)
+		}
+		if why := r.Checks[1].Reason; !strings.Contains(why, c.says) {
+			t.Errorf("%s: %s", name, why)
+		}
+	}
+	// The patient's word on the order still wins.
+	x := emergency()
+	x.Mileage, x.PayerOrderProof = Mileage{Charted: q("9.3")}, "a court order"
+	x.Payers = []Payer{plan("Father", holder("19", "1980-09-01"), T()), plan("Mother", holder("19", "1985-02-01"), T())}
+	if c := ready(t, check(t, x)); c.Payer.Name != "Father" {
+		t.Error(c.Payer.Name)
+	}
+}

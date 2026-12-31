@@ -625,6 +625,18 @@ func (x *run) payerOrder() {
 	sort.SliceStable(idx, func(i, j int) bool { return rank[idx[i]] < rank[idx[j]] })
 	for i := 1; i < len(idx); i++ {
 		if rank[idx[i]] == rank[idx[i-1]] && blank(t.PayerOrderProof) {
+			if p, o := live[idx[i-1]], live[idx[i]]; p.Kind == Commercial && o.Kind == Commercial && count[Commercial] == 2 {
+				turned, said, settled := twoPlans(p, o)
+				if !settled {
+					x.hold(rule, "The records do not show which pays first, "+p.Name+" or "+o.Name+"."+said, "U13", "plan-order")
+					return
+				}
+				if turned {
+					idx[i-1], idx[i] = idx[i], idx[i-1]
+				}
+				why, src["plan-order"] = append(why, said), true
+				continue
+			}
 			id := "U13"
 			if rank[idx[i]] == 10 {
 				id = "U23"
@@ -698,6 +710,42 @@ func (x *run) payerOrder() {
 		x.fix(rule, "payer_order", strings.Join(before, ", "), strings.Join(after, ", "), reason, ids...)
 	}
 	x.pass(rule, reason)
+}
+
+// twoPlans puts two commercial plans in the order of the insurance department's rules,
+// which nearly every plan follows. turned says that the second pays first. When the
+// rules need a fact the record lacks, said names it.
+func twoPlans(p, o Payer) (turned bool, said string, settled bool) {
+	own := func(p Payer) bool { return p.Subscriber == nil || p.Subscriber.Relationship == "18" }
+	if a, b := own(p), own(o); a != b {
+		if b {
+			p, o = o, p
+		}
+		return b, p.Name + " pays first, because it is the patient's own plan. " + o.Name + " covers the patient through somebody else.", true
+	}
+	if own(p) {
+		works := func(p Payer) *bool {
+			if p.GroupPlan == nil {
+				return nil
+			}
+			return p.GroupPlan.CurrentEmployment
+		}
+		a, b := works(p), works(o)
+		if yes(a) && no(b) || no(a) && yes(b) {
+			if yes(b) {
+				p, o = o, p
+			}
+			return yes(b), p.Name + " pays first, because it comes from a current job, and " + o.Name + " does not.", true
+		}
+		return false, "", false
+	}
+	if a, b := p.Subscriber, o.Subscriber; a.Relationship == "19" && b.Relationship == "19" && len(a.BirthDate) == 10 && len(b.BirthDate) == 10 && a.BirthDate[5:] != b.BirthDate[5:] {
+		if b.BirthDate[5:] < a.BirthDate[5:] {
+			p = o
+		}
+		return false, " Both cover a child. If the parents are married or live together, and no court order says otherwise, " + p.Name + " does, because that parent's birthday comes first in the year. Confirm that, list it first, and write in payer_order_proof how you know.", false
+	}
+	return false, "", false
 }
 
 // once drops a policy that is on the trip twice. The copy that the payer has answered
