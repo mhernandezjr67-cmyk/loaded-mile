@@ -35,6 +35,40 @@ const NoPayment = "21"
 // Asks says whether Medicare is asked to pay, and not only to refuse.
 func (h *Hospital) Asks() bool { return !slices.Contains(h.Conditions, NoPayment) }
 
+// Refused is what a line asks Medicare to refuse, in cents.
+func (h *Hospital) Refused(l ClaimLine) int64 {
+	if !h.Asks() || slices.Contains(l.Modifiers, "GY") {
+		return l.ChargeCents
+	}
+	return 0
+}
+
+// BillFrequency is the last digit of a hospital's type of bill.
+func (c *Claim) BillFrequency() string {
+	switch f := c.Frequency; {
+	case f == "" || f == "1":
+		if !c.Institutional.Asks() {
+			return "0" // a claim that only asks for a refusal
+		}
+		return "1"
+	default:
+		return f
+	}
+}
+
+// Happened lists the occurrence codes of a hospital's claim.
+func (c *Claim) Happened() []CodeDate {
+	h, out := c.Institutional, []CodeDate{}
+	if c.Accident != nil && !slices.ContainsFunc(h.Occurrences, func(o CodeDate) bool { return o.Code <= "04" }) {
+		out = append(out, CodeDate{"05", c.Accident.Date}) // an accident no other insurance covers
+	}
+	out = append(out, h.Occurrences...)
+	if h.PatientStatus == "20" {
+		out = append(out, CodeDate{"55", c.Patient.DeathDate})
+	}
+	return out
+}
+
 var (
 	oneCode = regexp.MustCompile(`^[0-9A-Z]$`)
 	twoCode = regexp.MustCompile(`^\d{2}$`)

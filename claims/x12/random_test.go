@@ -166,6 +166,9 @@ func wrongOnPaper(c *engine.Claim, f *paper.Form) string {
 	if len(f.Errors) > 0 {
 		return ""
 	}
+	if c.Institutional != nil {
+		return wrongOnSheet(c, f)
+	}
 	cents := func(s string) int64 {
 		n, err := strconv.ParseInt(strings.ReplaceAll(strings.TrimSpace(s), " ", ""), 10, 64)
 		if err != nil {
@@ -197,6 +200,141 @@ func wrongOnPaper(c *engine.Claim, f *paper.Form) string {
 	}
 	if sum != c.TotalCents || total != c.TotalCents || lines != len(c.Lines) {
 		return fmt.Sprintf("%d lines for %d, total %d, claim %d with %d lines", lines, sum, total, c.TotalCents, len(c.Lines))
+	}
+	return ""
+}
+
+// wrongOnSheet compares what a person is told to put on the UB-04 with the electronic
+// claim: the same codes, dates, amounts and numbers.
+func wrongOnSheet(c *engine.Claim, f *paper.Form) string {
+	out, err := x12.Write(envelope(), []*engine.Claim{c})
+	if err != nil {
+		return "" // reported elsewhere
+	}
+	in := map[string][]string{} // by box, without the line
+	all := map[string]bool{}
+	for _, b := range f.Boxes {
+		n := strings.TrimRight(strings.FieldsFunc(b.Box, func(r rune) bool { return r == ',' || r == ' ' })[0], "abcdABC")
+		if all[b.Box] {
+			return "box " + b.Box + " is there twice"
+		}
+		all[b.Box] = true
+		if strings.HasSuffix(b.Box, " code") || strings.HasSuffix(b.Box, " date") || strings.HasSuffix(b.Box, " amount") {
+			n = map[bool]string{true: "31", false: "39"}[n < "35"] + b.Box[strings.LastIndex(b.Box, " "):]
+		}
+		in[n] = append(in[n], b.Value)
+	}
+	short := func(d string) string { return d[4:8] + d[2:4] }
+	dollars := func(s string) string {
+		whole, part, _ := strings.Cut(s, ".")
+		return whole + "." + (part + "00")[:2]
+	}
+	want := map[string][]string{}
+	add := func(box, v string) {
+		if v != "" {
+			want[box] = append(want[box], v)
+		}
+	}
+	main := true // still about the claim itself, and not about another payer
+	for _, seg := range strings.Split(strings.ReplaceAll(string(out.Body), "\n", ""), "~") {
+		e := append(strings.Split(seg, "*"), make([]string, 12)...)
+		switch e[0] {
+		case "CLM":
+			add("3", e[1])
+			p := strings.Split(e[5], ":")
+			add("4", "0"+p[0]+p[2])
+			add("47", dollars(e[2]))
+		case "CL1":
+			add("14", e[1])
+			add("15", e[2])
+			add("17", e[3])
+		case "HI":
+			for _, x := range e[1:] {
+				switch p := append(strings.Split(x, ":"), "", "", "", "", ""); p[0] {
+				case "ABK", "ABF":
+					add("67", p[1])
+				case "BG":
+					add("18", p[1])
+				case "BH":
+					add("31 code", p[1])
+					add("31 date", short(p[3]))
+				case "BE":
+					add("39 code", p[1])
+					if p[1] == "A0" || p[1] == "32" {
+						add("39 amount", p[4])
+					} else {
+						add("39 amount", dollars(p[4]))
+					}
+				}
+			}
+		case "SBR":
+			main = len(want["4"]) == 0
+		case "NM1":
+			switch {
+			case e[1] == "71":
+				add("76", e[9])
+				add("76", e[3])
+				add("76", e[4])
+			case e[1] == "85":
+				add("56", e[9])
+			case e[1] == "IL" && main:
+				add("60", e[9])
+			}
+		case "REF":
+			switch {
+			case e[1] == "G1" && main:
+				add("63", e[2])
+			case e[1] == "F8" && main:
+				add("64", e[2])
+			}
+		case "SV2":
+			add("42", e[1])
+			add("44", strings.ReplaceAll(strings.TrimPrefix(e[2], "HC:"), ":", ""))
+			add("47", dollars(e[3]))
+			add("46", e[5])
+			if e[7] != "" {
+				add("48", dollars(e[7]))
+			}
+		}
+	}
+	add("42", "0001")
+	if n := len(want["48"]); n > 0 {
+		add("48", in["48"][len(in["48"])-1]) // the total, which the file does not have
+	}
+	for i := 19; i <= 28; i++ {
+		in["18"] = append(in["18"], in[strconv.Itoa(i)]...)
+	}
+	for _, x := range f.Boxes { // the letters after 67 name the place
+		if strings.HasPrefix(x.Box, "67") && x.Box != "67" && len(x.Box) != 3 {
+			return x.Box
+		}
+	}
+	for box, v := range want {
+		got := slices.Clone(in[box])
+		if box == "67" {
+			got = nil
+			for _, x := range f.Boxes {
+				if strings.HasPrefix(x.Box, "67") {
+					got = append(got, x.Value)
+				}
+			}
+		}
+		if box == "60" { // the other payers' numbers are there as well
+			if !slices.Contains(got, strings.NewReplacer(" ", "", "_", "").Replace(v[0])) {
+				return fmt.Sprintf("box 60 has %q, and the file %q", got, v)
+			}
+			continue
+		}
+		slices.Sort(got)
+		slices.Sort(v)
+		if !slices.Equal(got, v) {
+			return fmt.Sprintf("box %s has %q, and the file %q", box, got, v)
+		}
+	}
+	for _, box := range []string{"18", "31 code", "39 code", "48", "63", "64", "76"} {
+		if len(in[box]) != len(want[box]) {
+			return fmt.Sprintf("box %s has %q, and the file %q", box, in[box], want[box])
+		}
 	}
 	return ""
 }
@@ -282,6 +420,9 @@ func TestRandomRecords(t *testing.T) {
 					}
 					if why := wrongOnPaper(x.Claim, f); why != "" {
 						t.Errorf("round %d, on paper: %s\n%s", i, why, record())
+					}
+					if len(f.Boxes) > 0 {
+						kinds["UB-04"]++
 					}
 					if len(f.Errors) == 0 {
 						kinds["printed"]++

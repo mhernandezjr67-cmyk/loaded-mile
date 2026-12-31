@@ -39,9 +39,10 @@ type Form struct {
 	AgencyID string        `json:"agency_id"`
 	TripID   string        `json:"trip_id"`
 	Pages    []Page        `json:"pages"`
-	ByHand   []string      `json:"by_hand"` // what a person must still write, sign or attach
-	Errors   []string      `json:"errors"`  // why it cannot be printed. Then there are no pages
-	Claim    *engine.Claim `json:"claim"`   // as printed
+	Boxes    []Entry       `json:"boxes,omitempty"` // a hospital's claim: what goes where on the UB-04. Then there are no pages
+	ByHand   []string      `json:"by_hand"`         // what a person must still write, sign or attach
+	Errors   []string      `json:"errors"`          // why it cannot be printed. Then there are no pages
+	Claim    *engine.Claim `json:"claim"`           // as printed
 }
 
 type page struct {
@@ -116,7 +117,8 @@ func Fill(c *engine.Claim, o *Office, filed engine.Date) *Form {
 	f := &Form{ClaimID: c.ClaimID, AgencyID: c.AgencyID, TripID: c.TripID, Pages: []Page{}, ByHand: []string{}, Errors: []string{}, Claim: c}
 	medicare, medicaid := c.Payer.Kind == engine.Medicare, c.Payer.Kind == engine.TexasMedicaid || c.Payer.Kind == engine.OtherMedicaid
 	if c.Institutional != nil {
-		f.fail("A hospital's claim goes on another form, the UB-04, which this program does not print.")
+		f.hospital(c, o)
+		return f
 	}
 	n := (len(c.Lines) + linesOnPage - 1) / linesOnPage
 	if n == 0 {
@@ -148,16 +150,22 @@ func Fill(c *engine.Claim, o *Office, filed engine.Date) *Form {
 		}
 		f.Pages = append(f.Pages, p.Page)
 	}
-	if len(f.Errors) > 0 {
-		seen, once := map[string]bool{}, []string{}
-		for _, e := range f.Errors {
-			if !seen[e] {
-				seen[e], once = true, append(once, e)
-			}
-		}
-		f.Errors, f.Pages = once, []Page{}
-	}
+	f.finish()
 	return f
+}
+
+// finish leaves nothing to print when anything is wrong.
+func (f *Form) finish() {
+	if len(f.Errors) == 0 {
+		return
+	}
+	seen, once := map[string]bool{}, []string{}
+	for _, e := range f.Errors {
+		if !seen[e] {
+			seen[e], once = true, append(once, e)
+		}
+	}
+	f.Errors, f.Pages, f.Boxes = once, []Page{}, nil
 }
 
 func (f *Form) top(p *page, c *engine.Claim, o *Office) {
@@ -217,16 +225,8 @@ func (f *Form) sex(p *page, box, sex string) {
 }
 
 // others fills 4, 6, 7, 9 and 11: who holds the policy, and who else pays.
-func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
-	insured := func(x engine.ClaimPayer) {
-		p.put("4", f.name(x.Subscriber))
-		p.put(map[string]string{"18": "6 Self", "01": "6 Spouse", "19": "6 Child"}[x.Relationship]+strings.Repeat("6 Other", b2i(x.Relationship != "18" && x.Relationship != "01" && x.Relationship != "19")), "X")
-		a := x.Subscriber.Address
-		p.put("7", f.words("policy holder's address", a.Street, ""))
-		p.put("7 city", f.words("policy holder's city", a.City, ""))
-		p.put("7 state", a.State)
-		p.put("7 ZIP", digits(a.Zip))
-	}
+// before lists the payers that went first, and asks for the papers that show it.
+func (f *Form) before(c *engine.Claim, medicare bool) []engine.ClaimPayer {
 	var before []engine.ClaimPayer // payers that went first
 	names := []string{}            // those with a statement of their own
 	for _, x := range c.OtherPayers {
@@ -247,6 +247,20 @@ func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
 	if len(names) > 0 {
 		f.hand("Attach the payment statement or denial from %s.", strings.Join(names, " and "))
 	}
+	return before
+}
+
+func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
+	insured := func(x engine.ClaimPayer) {
+		p.put("4", f.name(x.Subscriber))
+		p.put(map[string]string{"18": "6 Self", "01": "6 Spouse", "19": "6 Child"}[x.Relationship]+strings.Repeat("6 Other", b2i(x.Relationship != "18" && x.Relationship != "01" && x.Relationship != "19")), "X")
+		a := x.Subscriber.Address
+		p.put("7", f.words("policy holder's address", a.Street, ""))
+		p.put("7 city", f.words("policy holder's city", a.City, ""))
+		p.put("7 state", a.State)
+		p.put("7 ZIP", digits(a.Zip))
+	}
+	before := f.before(c, medicare)
 	if len(before) > 1 {
 		f.hand("Two payers went first, and the form has room for one. Check boxes 9 to 11 by hand.")
 	}

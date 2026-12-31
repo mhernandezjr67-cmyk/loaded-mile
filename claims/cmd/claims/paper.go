@@ -23,8 +23,9 @@ type PrintedForm struct {
 	ClaimID string   `json:"claim_id"`
 	TripID  string   `json:"trip_id"`
 	Sheets  int      `json:"sheets"`
-	PDF     string   `json:"pdf"`
-	Form    string   `json:"form"` // what mailed takes
+	PDF     string   `json:"pdf,omitempty"`
+	Boxes   string   `json:"boxes,omitempty"` // a hospital's claim: a text that says what goes in each box of the UB-04
+	Form    string   `json:"form"`            // what mailed takes
 	ByHand  []string `json:"by_hand"`
 }
 
@@ -65,12 +66,18 @@ func printForms(r *flow.Runner, b *engine.Batch, o *paper.Office, claims, dir st
 			res.NotPrinted = append(res.NotPrinted, flow.NotPrinted{ClaimID: c.ClaimID, Reason: strings.Join(f.Errors, " ")})
 			continue
 		}
-		p := PrintedForm{c.ClaimID, c.TripID, len(f.Pages), filepath.Join(dir, c.ClaimID+".pdf"), filepath.Join(dir, c.ClaimID+".json"), f.ByHand}
+		p := PrintedForm{ClaimID: c.ClaimID, TripID: c.TripID, Sheets: len(f.Pages), Form: filepath.Join(dir, c.ClaimID+".json"), ByHand: f.ByHand}
+		body := []byte{}
+		if len(f.Boxes) > 0 {
+			p.Sheets, p.Boxes, body = 1, filepath.Join(dir, c.ClaimID+".txt"), []byte(f.Sheet())
+		} else {
+			p.PDF, body = filepath.Join(dir, c.ClaimID+".pdf"), paper.PDF(f.Pages, o.Offset)
+		}
 		raw, err := json.MarshalIndent(f, "", " ")
 		if err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(p.PDF, paper.PDF(f.Pages, o.Offset), 0o600); err != nil {
+		if err := os.WriteFile(p.PDF+p.Boxes, body, 0o600); err != nil {
 			return nil, err
 		}
 		if err := os.WriteFile(p.Form, raw, 0o600); err != nil {

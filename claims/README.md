@@ -604,6 +604,7 @@ The state file holds claim data. Keep it out of the repository. The `work` folde
 - **Medicare** wants the pickup ZIP code in box 23, so a claim that also has an authorization cannot go on paper, nor can trips from two ZIP codes together. Medicare takes paper only from agencies it lets off electronic claims, such as those with fewer than 10 full-time employees.
 - **Texas Medicaid** gets the agency's taxonomy code beside each line, at most 28 lines, place of service 9, the earlier payer with the day of its answer in box 11, and the hospital in box 32. Its NPI goes in 32a, from the drop-off place's `npi`, or by hand.
 - **Texas Medicaid after Original Medicare is always paper.** Medicare passes on by itself the claims it paid. Wait 45 days for that. What did not come through, and every trip Medicare denied, goes to Texas Medicaid on this form with Medicare's notice. Those trips are marked `paper_only`, and `print -claim paper-only` prints all that are not mailed yet. A trip Medicare denied as not needed waits until a judge has decided the appeal ([one question](#the-questions-screen) settles it). Texas Medicaid takes nothing after 365 days from the trip, and an appeal does not stop that clock. Claims after a Medicare Advantage plan still go by wire.
+- **A hospital's claim** takes the UB-04. `print` writes `ID.txt` with the number of each box, its name and its value, and refuses what is too long for the box. Someone types it into the form or into the hospital's own billing program. The boxes and their sizes are from [chapter 25 of Medicare's claims manual](https://cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r3709cp.pdf). `mailed` works the same way.
 - More than six lines take more sheets, each with its page number. The total is on the last one.
 - The payer's answer comes by mail or in a payment file. `status` counts mailed claims but does not chase them.
 
@@ -621,7 +622,7 @@ The file given to `-office`. [An example](paper/office.example.json).
 
 | Field | Type | Meaning |
 |---|---|---|
-| `forms` | list | `claim_id`, `trip_id`, `sheets` (how many), `pdf` (the file to print), `form` (the file for `mailed`) and `by_hand` |
+| `forms` | list | `claim_id`, `trip_id`, `sheets` (how many), `pdf` (the file to print) or, for a hospital's claim, `boxes` (the text that says what goes in each box of the UB-04), `form` (the file for `mailed`) and `by_hand` |
 | `by_hand` | list of text | What a person must still write, sign or attach |
 | `not_printed` | list | `claim_id` and `reason` |
 
@@ -750,7 +751,8 @@ Medicare wants the hospital's own claim for these trips: the 837I, with the hosp
 - **Medicare after another insurer** (a job's health plan, no-fault, liability or workers' compensation): the claim carries what the insurer paid as a value code (12, 13, 14, 15, 43 or 47), what the contract allows as value code 44, and condition code 77 when nothing is left to pay. If the insurer paid nothing, it says when and why (occurrence code 24 and the remarks). The insurer's reasons go on the claim and not on its lines. An answer with any other reason than a deductible, a copay, a contract discount, no coverage or used-up benefits goes to a person.
 - **A correction** (`correct`) goes to Medicare as a replacement, bill type xx7, with Medicare's number for the claim and the one code that says why: D1 when the miles change, D2 when the level or the modifiers do, and D9 with words for anything else. Medicare changes a member number only after the hospital cancels the claim, which a person must do. An agency that bills for itself still has to ask Medicare to reopen a claim.
 - **A claim that only asks for Medicare's refusal** has condition code 21, bill type xx0 and every charge as not covered, in place of GY.
-- **Still done by a person:** claims to any other second payer, work accidents without an insurer's answer, care without a transport, and the paper form (UB-04).
+- **Still done by a person:** claims to any other second payer, work accidents without an insurer's answer, and care without a transport.
+- **On paper** it goes on the UB-04. The program does not print on that form, because the drawing with the exact places is sold. `print` writes a text instead that says what goes in each box ([Claims on paper](#claims-on-paper)).
 
 If the same hospital also treated the patient that day, its billing office may have to put the trip on the claim for the visit. The engine says so on every such claim and cannot check it.
 

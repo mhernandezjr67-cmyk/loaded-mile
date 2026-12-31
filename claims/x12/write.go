@@ -589,8 +589,8 @@ func (w *writer) others(c *engine.Claim, assigns string) {
 
 // refused is the charge on a line that Medicare is not asked to pay.
 func refused(h *engine.Hospital, l engine.ClaimLine) string {
-	if !h.Asks() || slices.Contains(l.Modifiers, "GY") {
-		return engine.Dollars(l.ChargeCents)
+	if cents := h.Refused(l); cents != 0 {
+		return engine.Dollars(cents)
 	}
 	return ""
 }
@@ -635,10 +635,7 @@ func (w *writer) adjusted(a *engine.Adjudication) {
 // value code 32 the number of patients on board.
 func (w *writer) hospital(c *engine.Claim, frequency, assigns string) {
 	h, day := c.Institutional, c.DateOfService.Compact()
-	if !h.Asks() && frequency == "1" {
-		frequency = "0" // a claim that only asks for a refusal
-	}
-	w.seg("CLM", c.ClaimID, engine.Dollars(c.TotalCents), "", "", h.BillType+":A:"+frequency, "", c.AssignmentCode, assigns, c.ReleaseCode)
+	w.seg("CLM", c.ClaimID, engine.Dollars(c.TotalCents), "", "", h.BillType+":A:"+c.BillFrequency(), "", c.AssignmentCode, assigns, c.ReleaseCode)
 	w.seg("DTP", "434", "RD8", day+"-"+day)
 	w.seg("CL1", h.VisitType, h.PointOfOrigin, h.PatientStatus)
 	if c.Authorization != "" {
@@ -663,14 +660,8 @@ func (w *writer) hospital(c *engine.Claim, frequency, assigns string) {
 		w.seg(hi...)
 	}
 	when := []string{"HI"}
-	if c.Accident != nil && !slices.ContainsFunc(h.Occurrences, func(o engine.CodeDate) bool { return o.Code <= "04" }) {
-		when = append(when, "BH:05:D8:"+c.Accident.Date.Compact()) // an accident no other insurance covers
-	}
-	for _, o := range h.Occurrences {
+	for _, o := range c.Happened() {
 		when = append(when, "BH:"+o.Code+":D8:"+o.Date.Compact())
-	}
-	if h.PatientStatus == "20" {
-		when = append(when, "BH:55:D8:"+c.Patient.DeathDate.Compact())
 	}
 	if len(when) > 1 {
 		w.seg(when...)
