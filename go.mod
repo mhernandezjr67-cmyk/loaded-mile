@@ -33,7 +33,7 @@ require (
 	golang.org/x/net v0.60.0 // indirect
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
-	loadedmile/learning v0.0.0
+	loadedmile/learning v0.0.0-00010101000000-000000000000
 )
 
 replace loadedmile/learning => ./learning
