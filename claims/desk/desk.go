@@ -59,7 +59,7 @@ type Question struct {
 	Only       int             `json:"trips_with_nothing_else"` // trips this answer alone may free
 	FirstTrip  engine.Date     `json:"first_trip_date"`
 	Due        engine.Date     `json:"file_by,omitempty"` // the nearest filing deadline among them that can still be met
-	Hurry      bool            `json:"hurry,omitempty"`   // that is no more than hurry days away
+	Hurry      bool            `json:"hurry,omitempty"`   // that is close, or nobody knows it and the first trip is old
 	LastAnswer string          `json:"last_answer_id,omitempty"`
 
 	trips []int // places in the report
@@ -91,8 +91,13 @@ func questionID(agency string, a *engine.Ask) string {
 	return "q" + hex.EncodeToString(h[:8])
 }
 
-// hurry is how many days before a filing deadline a question goes to the top.
-const hurry = 14
+// hurry is how many days before a filing deadline a question goes to the top. When the
+// limit itself is the question, a trip older than unasked days puts it there, because
+// some plans give 90 days.
+const (
+	hurry   = 14
+	unasked = 60
+)
 
 func (d *Desk) ask(rep *engine.Report) (map[string]*Question, []*Question) {
 	names := map[string]string{}
@@ -144,13 +149,18 @@ func (d *Desk) ask(rep *engine.Report) (map[string]*Question, []*Question) {
 		}
 	}
 	// What would soon be too late comes first, then the answers that free the most trips.
+	for _, q := range order {
+		if q.What == engine.AskDeadline && q.Due == "" && q.FirstTrip != "" {
+			q.Hurry = engine.Days(q.FirstTrip, rep.AsOf) > unasked
+		}
+	}
 	sort.SliceStable(order, func(i, j int) bool {
 		a, b := order[i], order[j]
 		if a.Hurry != b.Hurry {
 			return a.Hurry
 		}
 		if a.Hurry && a.Due != b.Due {
-			return a.Due.Before(b.Due)
+			return b.Due == "" || a.Due != "" && a.Due.Before(b.Due)
 		}
 		if a.Only != b.Only {
 			return a.Only > b.Only

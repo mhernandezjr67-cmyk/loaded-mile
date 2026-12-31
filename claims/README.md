@@ -691,7 +691,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 | Field | Meaning |
 |---|---|
 | `trips_waiting`, `trips_with_nothing_else` | Trips behind a question, and those that wait for nothing but it |
-| `first_trip_date`, `file_by`, `hurry` | The earliest trip, the nearest filing deadline among them that can still be met, and whether it is within 14 days. Those questions come first |
+| `first_trip_date`, `file_by`, `hurry` | The earliest trip, the nearest filing deadline among them that can still be met, and whether it is within 14 days. Those questions come first. So does the question for a plan's filing limit when the earliest trip is more than 60 days old, because some plans give 90 days |
 | `trips_waiting_on_answers` | In `totals`, beside `ready`, `held`, `not_billable` and `questions`: trips held only by questions on this screen |
 | `still_held_by`, `reasons` | `rule`, `reason` with its numbers taken out, `trips`, `example_trip_id`, `a_question_here` |
 | `question_id`, `agency_name` | The same question always has the same ID |

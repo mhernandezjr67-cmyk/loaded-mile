@@ -599,8 +599,13 @@ func TestDeadlinesComeFirst(t *testing.T) {
 		x.DateOfService, x.Outcome = "2026-08-01", engine.NoTransport
 		x.Payers = plan("TESTY", &engine.Contract{Source: "contract", FilingLimitDays: &limit, AuthForNonEmergency: no(), PCSForNonEmergency: no()})
 	}))
+	b.Trips = append(b.Trips, trip("UNK", "2003", func(x *engine.Trip) { x.DateOfService, x.Payers = "2026-10-20", plan("TESTX", nil) }))
 	r.Load(b)
 	l := r.Questions(nil, "", 0, 100).Questions
+	if l[1].PayerID != "TESTX" || !l[1].Hurry || l[1].What != engine.AskDeadline || l[1].Due != "" {
+		t.Errorf("%+v", l[1])
+	}
+	l = append(l[:1], l[2:]...)
 	if !l[0].Hurry || l[0].PayerID != "TESTZ" || l[0].Due != "2027-01-09" || l[0].Waiting != 1 {
 		t.Errorf("%+v", l[0])
 	}
