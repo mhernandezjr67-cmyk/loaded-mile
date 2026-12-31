@@ -280,9 +280,10 @@ func (r *Runner) Poll(b *engine.Batch) (*PollResult, error) {
 		return strings.HasSuffix(files[i].Name, ".999") && !strings.HasSuffix(files[j].Name, ".999")
 	})
 	for _, f := range files {
-		if _, done := r.Store.Replies[f.Name]; done {
+		if r.finished(f) {
 			continue
 		}
+		_, again := r.Store.Replies[f.Name]
 		body, err := r.Box.Get(f)
 		if err != nil {
 			res.Problems = append(res.Problems, fmt.Sprintf("%s could not be downloaded: %v", f.Name, err))
@@ -290,8 +291,9 @@ func (r *Runner) Poll(b *engine.Batch) (*PollResult, error) {
 		}
 		rep, err := x12.Read(f.Name, body)
 		if err != nil {
-			res.Problems = append(res.Problems, err.Error())
+			res.Problems = append(res.Problems, err.Error()+". It is read again if it changes")
 			r.Store.Replies[f.Name] = "unreadable: " + err.Error()
+			r.mayGrow(f)
 			r.Store.note(r.now(), "", "could not read "+f.Name)
 			continue
 		}
@@ -309,6 +311,12 @@ func (r *Runner) Poll(b *engine.Batch) (*PollResult, error) {
 			r.Store.Replies[f.Name] = "never explained"
 			continue
 		}
+		if again {
+			r.forget(rep)
+		}
+		if delete(r.Store.Sizes, f.Name); !whole(rep) {
+			r.mayGrow(f)
+		}
 		if _, waited := r.Store.Early[f.Name]; waited {
 			delete(r.Store.Early, f.Name)
 			r.forget(rep)
@@ -323,6 +331,30 @@ func (r *Runner) Poll(b *engine.Batch) (*PollResult, error) {
 	res.Resent = append(res.Resent, sent.Files...)
 	res.Summary = r.Summary()
 	return res, err
+}
+
+// whole says whether a reply shows by itself that nothing of it is missing. An X12
+// file counts its own parts. A text report has no end mark, and what came while the
+// clearinghouse was still writing it looks like a shorter report.
+func whole(rep *x12.Reply) bool {
+	return rep.Kind != "unknown" && rep.Kind != "file_summary" && rep.Kind != "edi_status"
+}
+
+func (r *Runner) mayGrow(f oa.Remote) {
+	if r.Store.Sizes == nil {
+		r.Store.Sizes = map[string]int64{}
+	}
+	r.Store.Sizes[f.Name] = f.Size
+}
+
+// finished says whether a reply needs no more reading. One that may have been cut
+// short is read again when it has another size.
+func (r *Runner) finished(f oa.Remote) bool {
+	did, done := r.Store.Replies[f.Name]
+	if size, kept := r.Store.Sizes[f.Name]; kept {
+		return size == f.Size
+	}
+	return done && !strings.HasPrefix(did, "unreadable") // an older state did not keep sizes
 }
 
 func (r *Runner) apply(rep *x12.Reply, res *PollResult) {

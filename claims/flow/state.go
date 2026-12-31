@@ -34,6 +34,7 @@ type State struct {
 	Claims      map[string]*Record `json:"claims"`
 	Files       map[string]*Sheet  `json:"files"`                   // by our own file name
 	Replies     map[string]string  `json:"replies"`                 // reply file name to what we did with it
+	Sizes       map[string]int64   `json:"reply_sizes,omitempty"`   // of replies that may have been cut short, so that the rest is read too
 	Early       map[string]string  `json:"early_replies,omitempty"` // replies that wait for the one that names their file, and since when
 	Log         []Event            `json:"log"`
 

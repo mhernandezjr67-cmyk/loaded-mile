@@ -35,6 +35,7 @@ type badDay struct {
 	lost    map[string]bool   // files that never arrived
 	seen    map[string]int    // how often a claim arrived as a first claim, after the payer had it
 	taken   map[string]string // claims a payer accepted, as they were
+	halves  int               // replies that were first seen half written
 }
 
 func (d *badDay) Put(name string, body []byte) error {
@@ -114,11 +115,23 @@ func (d *badDay) work() {
 	}
 	late := []pretend.File{}
 	for _, f := range d.waiting {
-		if d.r.IntN(3) == 0 {
+		switch i := slices.IndexFunc(d.out, func(x pretend.File) bool { return x.Name == f.Name }); {
+		case d.r.IntN(3) == 0:
 			late = append(late, f)
-		} else {
+		case i >= 0:
+			d.out[i] = f
+		case d.r.IntN(5) == 0: // the clearinghouse is still writing it
+			d.out = append(d.out, pretend.File{Name: f.Name, Body: f.Body[:d.r.IntN(len(f.Body))]})
+			late = append(late, f)
+			d.halves++
+		default:
 			d.out = append(d.out, f)
 		}
+	}
+	if d.r.IntN(15) == 0 { // something that is none of ours
+		junk := []string{"", "ISA*", "\x00\xff\xfe", "Dear customer, we are closed on Friday."}
+		name := []string{"NOTICE_%d.txt", "%d_EDI_STATUS_20270101.txt", "FS_HCFA_%d_IN_C.txt", "%d_EDI_STATUS_HCFA_20270101.277", "%d_x_999.999"}[d.r.IntN(5)]
+		d.out = append(d.out, pretend.File{Name: fmt.Sprintf(name, 900000+len(d.out)), Body: []byte(junk[d.r.IntN(len(junk))])})
 	}
 	d.waiting = late
 }
@@ -131,7 +144,7 @@ func TestBadLuck(t *testing.T) {
 	if n, err := strconv.Atoi(os.Getenv("BAD_LUCK")); err == nil {
 		seeds = n // BAD_LUCK=5000 go test -run TestBadLuck ./flow
 	}
-	stops, crashes := 0, 0
+	stops, crashes, halves := 0, 0, 0
 	for seed := range seeds {
 		r := rand.New(rand.NewPCG(uint64(seed), 1))
 		clock := time.Date(2026, 12, 30, 15, 0, 0, 0, time.UTC)
@@ -247,6 +260,7 @@ func TestBadLuck(t *testing.T) {
 		bad := func(f string, a ...any) {
 			t.Fatalf("seed %d: %s\n%s", seed, fmt.Sprintf(f, a...), strings.Join(log, "\n"))
 		}
+		halves += box.halves
 		if len(box.seen) > 0 {
 			bad("a payer got a claim twice: %v", box.seen)
 		}
@@ -278,8 +292,8 @@ func TestBadLuck(t *testing.T) {
 		}
 		run.Store.Close()
 	}
-	if seeds >= 60 && (stops == 0 || crashes == 0) {
-		t.Errorf("%d stops and %d crashes: the luck was not bad enough", stops, crashes)
+	if seeds >= 60 && (stops == 0 || crashes == 0 || halves == 0) {
+		t.Errorf("%d stops, %d crashes and %d half replies: the luck was not bad enough", stops, crashes, halves)
 	}
-	t.Logf("%d stops for a person, %d crashes", stops, crashes)
+	t.Logf("%d stops for a person, %d crashes, %d half replies", stops, crashes, halves)
 }
