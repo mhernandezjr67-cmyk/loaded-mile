@@ -281,7 +281,7 @@ func TestNextPayerGetsMedicaresMiles(t *testing.T) {
 	near := &NearerPlace{Name: "Bay Clinic Hospital", LoadedMiles: *q("101.3"), Basis: "map", AnsweredBy: "R. Quill", AnsweredOn: "2026-12-10"}
 	for _, c := range []struct{ charted, billed, near string }{{"100", "100", ""}, {"112.4", "113", ""}, {"9.31", "9.4", ""}, {"150", "102", "yes"}} {
 		trip := emergency()
-		trip.Mileage.Charted = q(c.charted)
+		trip.Mileage.Charted, trip.DropoffTime = q(c.charted), "12:00"
 		if c.near != "" {
 			trip.NearestAppropriate, trip.NearestFacility, trip.TransportReason = F(), near, "preferred_physician"
 		}
@@ -466,7 +466,7 @@ func TestTexasDeathBeforeLoading(t *testing.T) {
 // Medicare's computer denies what is over its own limits.
 func TestMedicareLimits(t *testing.T) {
 	far := emergency()
-	far.Mileage.Charted = q("250")
+	far.Mileage.Charted, far.DropoffTime = q("250"), "14:00"
 	ready(t, check(t, far))
 	far.Mileage.Charted = q("250.2")
 	stops(t, check(t, far), "mileage", "more than 250 miles")

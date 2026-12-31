@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -467,6 +468,28 @@ func MedicareMiles(q Quantity) Quantity {
 	return tenth(q)
 }
 
+// tooFast is a speed, in miles an hour, that no ambulance keeps up over a whole trip.
+const tooFast = 100
+
+// speed gives how fast the ambulance must have gone, and the minutes it took. The times
+// are whole minutes, so each trip gets one more. It is 0 when a time is missing.
+func (t *Trip) speed(miles Quantity) (mph, minutes int) {
+	if !clock.MatchString(t.PickupTime) || !clock.MatchString(t.DropoffTime) {
+		return 0, 0
+	}
+	at := func(s string) int {
+		h, m, _ := strings.Cut(s, ":")
+		hour, _ := strconv.Atoi(h)
+		minute, _ := strconv.Atoi(m[:2])
+		return hour*60 + minute
+	}
+	minutes = at(t.DropoffTime) - at(t.PickupTime)
+	if minutes < 0 {
+		minutes += 24 * 60 // past midnight
+	}
+	return int(int64(miles) * 60 / 1000 / int64(minutes+1)), minutes
+}
+
 func (x *run) mileage() {
 	const rule = "mileage"
 	t, m := x.t, x.t.Mileage
@@ -519,6 +542,10 @@ func (x *run) mileage() {
 			x.hold(rule, fmt.Sprintf("%s, but the map shows %s. That is past the agency's own limit of %d%%.", how, m.Mapped, *tol), "loaded-mileage", "U08")
 			return
 		}
+	}
+	if mph, minutes := t.speed(miles); mph > tooFast {
+		x.hold(rule, fmt.Sprintf("%s, and the trip took %d minutes, from %s to %s. That would be %d miles an hour, so the miles or one of the times is wrong. Look for a decimal point in the wrong place.", how, minutes, t.PickupTime, t.DropoffTime, mph), "loaded-mileage")
+		return
 	}
 	x.whole = miles
 	// A payer that comes after Medicare gets the same lines Medicare got, or its

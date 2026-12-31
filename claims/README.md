@@ -726,7 +726,7 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 | `level_of_service` | Works out the code from dispatch and care: A0428, A0429, A0426, A0427, A0433 or A0434. It never looks at price. |
 | `origin_destination` | Gives the two letters, checks that Medicare covers the route, and checks the nearest facility and hospital or nursing facility stays. |
 | `modifiers` | Origin and destination letters, QL for a death before loading, GM for shared rides, ET for Texas Medicaid emergencies, GY when Medicare is asked to refuse. |
-| `mileage` | Loaded miles from the odometer or chart. Medicare rounds up to a tenth below 100 miles and to a whole mile from 100. A payer after Medicare gets the miles Medicare was billed. More than 250 miles is held for Medicare, which would deny it. |
+| `mileage` | Loaded miles from the odometer or chart. Medicare rounds up to a tenth below 100 miles and to a whole mile from 100. A payer after Medicare gets the miles Medicare was billed. More than 250 miles is held for Medicare, which would deny it. Miles that would have taken more than 100 miles an hour, from `pickup_time` to `dropoff_time`, are held for every payer: often a decimal point is in the wrong place |
 | `medical_necessity` | Needs a charted reason why other transport was unsafe. |
 | `pcs` | Who signed the physician certification, when, and what to do when nobody would. Medicare Advantage plans that want one are held to the same 60 days for repeating trips, unless the contract gives another number. |
 | `signature` | Patient, representative, or the crew's statement with all of its proof. |

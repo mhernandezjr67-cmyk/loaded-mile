@@ -653,3 +653,22 @@ func TestDeadlineWhileAsking(t *testing.T) {
 		t.Error(r.FilingDeadline, r.Holds)
 	}
 }
+
+// Miles that no ambulance could have driven in that time.
+func TestMilesAgainstTheClock(t *testing.T) {
+	for _, c := range []struct {
+		miles, from, to string
+		ok              bool
+	}{{"9.4", "09:00", "09:12", true}, {"94", "09:00", "09:12", false}, {"94", "09:00", "10:15", true}, {"94", "23:30", "00:45", true}, {"94", "23:55", "00:05", false},
+		{"1.4", "09:00", "09:01", true}, {"3", "09:00", "09:00", false}, {"94", "", "09:12", true}, {"94", "09:00", "", true}, {"940", "09:00", "17:00", false}} {
+		x := commercial(emergency())
+		x.Mileage = Mileage{Charted: q(c.miles)}
+		x.PickupTime, x.DropoffTime = c.from, c.to
+		r := check(t, x)
+		if c.ok {
+			ready(t, r)
+		} else {
+			stops(t, r, "mileage", "miles an hour")
+		}
+	}
+}
