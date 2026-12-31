@@ -20,6 +20,7 @@ const (
 	moveGainMin  = 20.0 // a planned trip only moves for at least this much gain
 	promiseMin   = 12.0 // a new trip may not make another one later than this
 	slackMin     = 8.0  // arriving with less than this to spare costs a little, so small delays do no harm
+	heldPenalty  = 30.0 // minutes, for taking an ambulance away from an event it stands by at
 	farMin       = 30.0 // an emergency crew further away than this means asking for outside help
 )
 
@@ -73,6 +74,7 @@ type Unit struct {
 	End         time.Time  `json:"end_at"`
 	Date        string     `json:"service_date"`
 	Status      string     `json:"status"`
+	HeldFor     string     `json:"held_for"` // the event it stands by at
 	VehicleOut  bool       `json:"vehicle_out"`
 	BackAt      *time.Time `json:"vehicle_back_at"`
 	Note        string     `json:"note"`
@@ -168,6 +170,8 @@ func (u *Unit) cannot(j *Job) string {
 			return "no certified crew"
 		}
 		return fmt.Sprintf("can do %s, trip needs %s", u.Level, j.Level)
+	case u.HeldFor != "" && !j.NeedsPerson():
+		return "stands by at " + u.HeldFor
 	case j.Weight > u.MaxWeight:
 		return fmt.Sprintf("patient is %d lb, limit is %d lb", j.Weight, u.MaxWeight)
 	}
@@ -551,6 +555,10 @@ func Suggest(units []*Unit, j *Job, now time.Time) []Suggestion {
 			s.Reasons = append(s.Reasons, "about "+minutes(mins)+" away")
 			s.away = float64(mins)
 			s.cost = float64(mins) + 4*float64(levelRank[u.Level]-levelRank[j.Level]) + 3*float64(len(s.Displaces))
+			if u.HeldFor != "" { // last choice: the event would be left without an ambulance
+				s.cost += heldPenalty
+				s.Reasons = append(s.Reasons, "stands by at "+u.HeldFor+", which would be left without it")
+			}
 			if len(s.Displaces) > 0 {
 				s.Reasons = append(s.Reasons, "would be pulled off a trip it is driving to")
 			}

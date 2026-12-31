@@ -283,6 +283,37 @@ func TestAgenciesAreSeparate(t *testing.T) {
 }
 
 // Two agencies in one city list the same hospital under the same number, each with its own name and spot for it.
+// An ambulance that stands by at an event gets no trips. An emergency may take it away, but only last, and only by a person.
+func TestStandingByAtAnEvent(t *testing.T) {
+	w := setup(t, "2027-03-01 10:00")
+	held, err := w.AddShift(w.ctx, ag, dsp, NewShift{VehicleID: "V2", Crew: []string{"P1", "E3"}, StartAt: w.now, EndAt: w.now.Add(6 * time.Hour), HeldFor: "the rodeo"})
+	w.ok(err)
+	at := w.now.Add(time.Hour)
+	x := w.book(Booking{Priority: "scheduled", PatientID: "PT", PickupAt: &at, Reason: "Wound care", WhyAmbulance: "Cannot sit"})
+	w.tick()
+	if got := w.trip(x.TripID); got.ShiftID != nil {
+		t.Fatal("a planned trip was given to the ambulance at the rodeo")
+	}
+	w.refuse(w.Assign(w.ctx, ag, dsp, x.TripID, held), "unit_cannot")
+	w.sql(`UPDATE vehicles SET base_id='H' WHERE vehicle_id='V1'`) // the free one stands further away
+	free := w.shift("V1", 8, "E1", "E2")
+	w.tick()
+	if got := w.trip(x.TripID); got.ShiftID == nil || *got.ShiftID != free {
+		t.Fatal("the free crew did not get the trip")
+	}
+	e := w.book(Booking{Priority: "emergency", Reason: "Chest pain"})
+	d, err := w.Suggest(w.ctx, ag, e.TripID)
+	w.ok(err)
+	if n := len(d); n != 2 || d[0].ShiftID != free || !d[1].OK || !strings.Contains(strings.Join(d[1].Reasons, " "), "stands by at the rodeo, which would be left without it") {
+		t.Fatalf("%+v", d)
+	}
+	w.ok(w.Assign(w.ctx, ag, dsp, e.TripID, held))
+	w.tick()
+	if got := w.trip(e.TripID); got.ShiftID == nil || *got.ShiftID != held {
+		t.Fatal("the autopilot undid what the dispatcher decided")
+	}
+}
+
 func TestTwoAgenciesListOneHospital(t *testing.T) {
 	w := setup(t, "2027-03-01 10:00")
 	w.sql(`ALTER TABLE places ADD CONSTRAINT places_pkey PRIMARY KEY (place_id)`) // as databases had it before

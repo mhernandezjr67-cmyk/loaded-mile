@@ -330,7 +330,7 @@ func (o *op) load(until time.Time) (*state, error) {
 	}
 	rows, err := o.Query(o.ctx, `SELECT h.shift_id, h.vehicle_id, v.name, v.level, v.max_weight_lb, b.lat, b.lon, h.start_at, h.end_at,
 		h.service_date::text, h.status, v.status = 'out_of_service', v.back_at, CASE WHEN h.status = 'dropped' THEN h.drop_reason ELSE v.status_note END,
-		d.lat, d.lon
+		d.lat, d.lon, h.held_for
 		FROM shifts h JOIN vehicles v USING (vehicle_id) JOIN places b ON b.agency_id = v.agency_id AND b.place_id = v.base_id
 		LEFT JOIN LATERAL (SELECT q.lat, q.lon FROM trips t JOIN places q ON q.agency_id = t.agency_id AND q.place_id = t.destination_id
 			WHERE t.shift_id = h.shift_id AND t.status = 'completed' ORDER BY t.completed_at DESC LIMIT 1) d ON true
@@ -343,7 +343,7 @@ func (o *op) load(until time.Time) (*state, error) {
 	var lat, lon *float64
 	u := Unit{}
 	_, err = pgx.ForEachRow(rows, []any{&u.ShiftID, &u.VehicleID, &u.VehicleName, &u.Vehicle, &u.MaxWeight, &u.Base.Lat, &u.Base.Lon, &u.Start, &u.End,
-		&u.Date, &u.Status, &u.VehicleOut, &u.BackAt, &u.Note, &lat, &lon}, func() error {
+		&u.Date, &u.Status, &u.VehicleOut, &u.BackAt, &u.Note, &lat, &lon, &u.HeldFor}, func() error {
 		c := u
 		c.Start, c.End, c.Crew = c.Start.In(o.loc), c.End.In(o.loc), []Crew{}
 		c.Pos = c.Base

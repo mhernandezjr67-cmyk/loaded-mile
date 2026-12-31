@@ -217,7 +217,7 @@ function lanes(b) {
     const mine = b.trips.filter(t => t.shift_id === u.shift_id && t.status !== 'cancelled');
     for (const id of u.trip_ids) if (!mine.some(t => t.trip_id === id) && byID.has(id)) mine.push(byID.get(id));
     return h('div', { class: 'lane' + (u.on_duty && !u.vehicle_out ? '' : ' off') },
-      h('button', { onclick: () => view('crews') }, h('b', {}, u.vehicle_name), h('span', { class: 'small' }, u.vehicle_out ? 'Out of service' : u.level ? `${u.level}, ${clock(u.start_at)} to ${clock(u.end_at)}` : 'No crew')),
+      h('button', { onclick: () => view('crews') }, h('b', {}, u.vehicle_name), h('span', { class: 'small' }, u.vehicle_out ? 'Out of service' : u.held_for ? `At ${u.held_for}` : u.level ? `${u.level}, ${clock(u.start_at)} to ${clock(u.end_at)}` : 'No crew')),
       h('div', { class: 'track' }, at(h('div', { class: 'shiftbar' }), x(u.start_at), x(u.end_at)), ticks.map(t => at(h('div', { class: 'tick' }), x(new Date(t)))),
         mine.map(t => {
           const start = t.enroute_at || t.projected_pickup_at || t.pickup_at, end = t.completed_at || t.projected_done_at || new Date(Date.parse(start) + 45 * 60000);
@@ -263,7 +263,7 @@ function crewsView(b) {
   return h('div', {},
     h('div', { class: 'bar' }, h('h2', {}, 'Crews, ' + nice(b.date)), h('button', { onclick: () => weekly(staff) }, 'Add a weekly shift')),
     h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, ['Hours', 'Vehicle', 'Crew', 'Can do', 'Trips', ''].map(x => h('th', {}, x)))),
-      h('tbody', {}, b.units.map(u => h('tr', {}, h('td', {}, h('time', {}, `${clock(u.start_at)} to ${clock(u.end_at)}`)), h('td', {}, u.vehicle_name), h('td', {}, u.crew.map(c => h('div', {}, `${c.name} (${c.cert})`))),
+      h('tbody', {}, b.units.map(u => h('tr', {}, h('td', {}, h('time', {}, `${clock(u.start_at)} to ${clock(u.end_at)}`)), h('td', {}, u.vehicle_name, u.held_for && h('div', { class: 'small mute' }, 'Stands by at ' + u.held_for)), h('td', {}, u.crew.map(c => h('div', {}, `${c.name} (${c.cert})`))),
         h('td', {}, u.status === 'dropped' ? h('span', { class: 'tag red' }, 'Dropped out') : u.vehicle_out ? h('span', { class: 'tag red' }, 'Vehicle out') : h('span', { class: 'tag ' + (u.level === u.vehicle_level ? 'green' : 'orange') }, u.level || 'Nothing')),
         h('td', { class: 'num' }, u.trip_ids.length),
         h('td', {}, u.status === 'ready' && Date.parse(u.end_at) > Date.parse(b.now) && h('div', { class: 'actions' },

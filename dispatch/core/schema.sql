@@ -143,6 +143,8 @@ CREATE TABLE IF NOT EXISTS shifts (
     (vehicle_id WITH =, tstzrange(start_at, end_at) WITH &&) WHERE (status = 'ready')
 );
 
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS held_for text NOT NULL DEFAULT '';  -- stands by at an event, so the plan leaves it alone
+
 CREATE TABLE IF NOT EXISTS shift_crew (
   shift_id  text NOT NULL,
   agency_id text NOT NULL,

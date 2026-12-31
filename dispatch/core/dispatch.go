@@ -441,6 +441,7 @@ type NewShift struct {
 	Crew        []string  `json:"crew"`
 	StartAt     time.Time `json:"start_at"`
 	EndAt       time.Time `json:"end_at"`
+	HeldFor     string    `json:"held_for"` // the event it stands by at. Only an emergency can take it away, and only a person decides that
 	patternID   string
 	serviceDate string
 }
@@ -453,8 +454,8 @@ func (o *op) insertShift(n NewShift, actor string) (string, error) {
 		n.serviceDate = o.date(n.StartAt)
 	}
 	id := o.s.NewID("SHF")
-	if err := o.exec(`INSERT INTO shifts (shift_id, agency_id, vehicle_id, pattern_id, service_date, start_at, end_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-		id, o.AgencyID, n.VehicleID, null(n.patternID), n.serviceDate, n.StartAt, n.EndAt); err != nil {
+	if err := o.exec(`INSERT INTO shifts (shift_id, agency_id, vehicle_id, pattern_id, service_date, start_at, end_at, held_for) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		id, o.AgencyID, n.VehicleID, null(n.patternID), n.serviceDate, n.StartAt, n.EndAt, strings.TrimSpace(n.HeldFor)); err != nil {
 		return "", err
 	}
 	for _, c := range n.Crew {
@@ -541,7 +542,7 @@ func (o *op) makeShifts() (made int, clashes map[string]string, err error) {
 			return made, clashes, err
 		}
 		o.Tx = inner
-		_, err = o.insertShift(NewShift{p.VehicleID, p.Crew, start, end, p.PatternID, p.Date}, Autopilot)
+		_, err = o.insertShift(NewShift{p.VehicleID, p.Crew, start, end, "", p.PatternID, p.Date}, Autopilot)
 		o.Tx = outer
 		var clash *Problem
 		if errors.As(friendly(err), &clash) {
