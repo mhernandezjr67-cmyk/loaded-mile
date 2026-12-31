@@ -44,7 +44,7 @@ import (
 var web embed.FS
 
 // order gives each part its port: the first after the sign-in, the second after it, and so on.
-var order = []string{"workspace", "dispatch", "mailroom", "core", "patients", "app", "ops", "gateway", "clients"}
+var order = []string{"workspace", "dispatch", "mailroom", "core", "patients", "app", "ops", "gateway", "clients", "claims"}
 
 // inRow is how many ports the ops folder keeps free for us. A part after those gets its
 // fixed port only when -site promises people an address for it, and any free port if not.

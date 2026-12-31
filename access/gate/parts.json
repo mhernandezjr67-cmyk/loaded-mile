@@ -91,7 +91,7 @@
   },
   "core": {
     "name": "Billing engine",
-    "text": "Every trip by stage. It asks for its own sign-in too.",
+    "text": "Every trip by stage.",
     "opens": "trips.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
@@ -112,7 +112,7 @@
   },
   "patients": {
     "name": "Patient bills",
-    "text": "Patient balances and questions. It asks for its own sign-in too.",
+    "text": "Patient balances and questions.",
     "opens": "bills.look",
     "home": "/staff",
     "routes": [
@@ -145,6 +145,7 @@
       {"on": "GET /{$}", "act": "look", "need": "trips.look", "agency": "all", "say": "Totals of every agency"},
       {"on": "GET /healthz", "act": "open"},
       {"on": "GET /v1/agencies/{agency_id}/totals", "act": "look", "need": "trips.look", "say": "Totals"},
+      {"on": "GET /v1/agencies/{agency_id}/compliance", "act": "look", "need": "trips.look", "say": "Compliance work and the 60-day clock"},
       {"on": "GET /v1/agencies/{agency_id}/work", "act": "look", "need": "trips.look", "shows": ["work[]"], "say": "Work list"},
       {"on": "GET /v1/agencies/{agency_id}/trips/{trip_id}", "act": "look", "need": "trips.look", "say": "Opened the trip"},
       {"on": "POST /v1/agencies/{agency_id}/work/{work_id...}", "act": "change", "need": "trips.work", "say": "Answered a question"}
@@ -230,5 +231,22 @@
     "closed": {
       "/v1/": "The other parts call these on this computer, with a key."
     }
+  },
+  "claims": {
+    "name": "Held claims", "text": "What each held claim needs from a person, and what the answer frees.", "opens": "trips.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /api/session", "act": "open"},
+      {"on": "GET /api/questions", "act": "look", "need": "trips.look", "agency": "pass", "say": "Held claims list"},
+      {"on": "GET /api/questions/{question_id}", "act": "look", "need": "trips.look", "agency": "pass", "shows": ["trips[]"], "say": "Opened a held claim"},
+      {"on": "GET /api/elsewhere", "act": "look", "need": "trips.look", "agency": "pass", "say": "Claims held in other parts"},
+      {"on": "GET /api/answers", "act": "look", "need": "trips.look", "agency": "pass", "say": "Answers given"},
+      {"on": "POST /api/try", "act": "look", "need": "trips.work", "agency": "pass", "say": "Tried an answer"},
+      {"on": "POST /api/answers", "act": "change", "need": "trips.work", "agency": "pass", "say": "Answered for a held claim"},
+      {"on": "POST /api/answers/{answer_id}/take-back", "act": "change", "need": "trips.work", "agency": "pass", "say": "Took an answer back"}
+    ]
   }
 }

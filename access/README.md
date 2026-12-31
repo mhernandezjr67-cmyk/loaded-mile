@@ -70,27 +70,29 @@ The gate reads [gate/parts.json](gate/parts.json): every address of every part, 
 | `workspace` | Yes. Set `LM_ACCESS_KEYS` to the path of `data/keys/public.txt`. It then takes the person from the pass and shows only their agencies | Nothing |
 | `dispatch` | Yes. Set `LM_ACCESS_KEYS`. Give each person their `staff_id` under **People > Names in other parts** | Nothing. The `crew` part needs `LM_DISPATCH_KEY`, see the dispatch README |
 | `mailroom` | Yes. Set `LM_ACCESS_KEYS`. A person sees the papers of their own agencies. One that names another agency's trip, or nobody's yet, needs every agency | Nothing |
-| `core`, `patients` | Yes, but each still asks for its own sign-in after ours | Accept the pass in place of their own sign-in |
+| `core`, `patients` | Yes. Set `LM_ACCESS_KEYS`. Their own staff sign-in is then off. Patients still open their own bills with the code from their letter, at an address of their own | Nothing |
+| `claims` (`claims desk`) | Yes. Set `LM_ACCESS_KEYS` | Nothing |
 | `app` | Yes. It wants a person's own key for each agency: `data/keys/parts.json`, as `{"app": {"BAY": {"msalinas": "key"}}}` | Accept the pass, so that an approver can use the work screen |
 | `ops` | Yes, reading only | Nothing |
 | `gateway` | Yes, for people with every agency. The gate fills in who decided | Accept the pass, and keep to its agencies |
 | `clients` | Yes, but it still asks for its own sign-in after ours. Agencies themselves sign in there, at its own address | Accept the pass for the billing company's people |
-| `crew` | No. Crews sign in with a PIN on a phone that may have no signal | The dispatcher's page at `/desk` could accept the pass |
+| `crew` | No. Crews sign in with a PIN on a phone that may have no signal. With `-access`, someone removed here is out there within a minute | The dispatcher's page at `/desk` could accept the pass |
 | `charting` | No. Tablets must work with no network, so crews keep their PIN | Ask `POST /v1/may` when a crew signs in, so that someone removed here is out there too. Send `POST /v1/seen` when a chart is opened |
 
 **Until a part accepts the pass, someone on the same computer can still go around the gate** to that part's own port.
 
-To accept the pass in Go, copy `pass/pass.go` (it uses only Go's own library) and wrap the part's handler:
+To accept the pass in Go, copy the folder `pass` (it uses only Go's own library) and wrap the part's handler:
 
 ```go
-keys, err := pass.ReadKeys(os.Getenv("LM_ACCESS_KEYS"))   // stop if this fails
-handler = pass.Guard("dispatch", keys, []string{"/healthz"}, handler)
+if gate := pass.FromEnv("dispatch"); gate != nil { // LM_ACCESS_KEYS is set
+	handler = gate.Guard([]string{"/healthz"}, handler)
+}
 
 p := pass.From(r.Context())                 // in a handler
 if !p.Can("dispatch.work", agencyID) { ... } // p.UserID is the name this part knows
 ```
 
-A pass is good for 30 seconds, one part and one request.
+A pass is good for 30 seconds, one part and one request. The key file is read again when a pass does not fit, so the gate may start later or change its key.
 
 ### Settings for `ops`
 
@@ -102,9 +104,9 @@ A pass is good for 30 seconds, one part and one request.
 }
 ```
 
-`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL`, `OPS_URL`, `GATEWAY_URL` and `CLIENTS_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
+`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL`, `OPS_URL`, `GATEWAY_URL`, `CLIENTS_URL` and `CLAIMS_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
 
-The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. `gateway` and `clients` come next, on fixed ports only when `-site` names them. Otherwise they take any free port, and the first page links to it. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
+The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. `gateway`, `clients` and `claims` come next, on fixed ports only when `-site` names them. Otherwise they take any free port, and the first page links to it. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
 
 ### On a real address
 

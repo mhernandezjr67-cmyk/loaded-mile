@@ -18,7 +18,7 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 	sources := map[string][]string{
 		"workspace": {"../../workspace/api/api.go"}, "dispatch": {"../../dispatch/api/api.go"}, "mailroom": {"../../mailroom/internal/web/web.go"},
 		"core": {"../../core/internal/web/web.go"}, "patients": {"../../patients/internal/web/web.go", "../../patients/internal/web/staff.go"}, "app": {"../../app/join/web.go"}, "ops": {"../../ops/run/page.go"},
-		"gateway": {"../../gateway/hub/web.go"}, "clients": {"../../clients/internal/web/web.go"},
+		"gateway": {"../../gateway/hub/web.go"}, "clients": {"../../clients/internal/web/web.go"}, "claims": {"../../claims/desk/api.go"},
 	}
 	// The first argument of m.HandleFunc(...) or on(...), which may be put together from pieces.
 	call := regexp.MustCompile(`(?:\bHandleFunc|\bHandle|\bon)\(((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*),`)
