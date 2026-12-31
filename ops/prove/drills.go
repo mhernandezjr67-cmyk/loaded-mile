@@ -114,6 +114,43 @@ func freezePart(f *field) (string, error) {
 	return fmt.Sprintf("The watchdog noticed that it stopped answering and replaced it in %s.", short(took)), err
 }
 
+func eatMemory(f *field) (string, error) {
+	f.conf.Memory = 400 << 20
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	p, err := f.part("frontdesk")
+	if err != nil {
+		return "", err
+	}
+	other, err := f.part("nightjob")
+	if err != nil {
+		return "", err
+	}
+	c := f.hire()
+	time.Sleep(500 * time.Millisecond)
+	start := time.Now()
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Post(p.Page+"eat", "", nil)
+	if err == nil {
+		resp.Body.Close()
+		return "", errors.New("the part took memory without end and nobody stopped it")
+	}
+	ended := time.Since(start)
+	took, err := f.until("frontdesk", p.Pid, 20*time.Second)
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.inbox.wait("frontdesk failed and was restarted", 5*time.Second); err != nil {
+		return "", err
+	}
+	if o, err := f.part("nightjob"); err != nil || o.Pid != other.Pid {
+		return "", fmt.Errorf("the other part was disturbed: %v", err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	n, err := c.leave()
+	return fmt.Sprintf("At its limit of 400 MB it was ended, after %s, and worked again %s later. The other part and the database were not touched. %d claims entered, none lost.", short(ended), short(took), n), err
+}
+
 func killWorker(f *field) (string, error) {
 	if err := f.start(); err != nil {
 		return "", err

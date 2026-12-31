@@ -381,6 +381,44 @@ func (s *Server) Ensure(ctx context.Context, db, pass string) (string, error) {
 	return u.String(), nil
 }
 
+// Reader makes a login that can read everything in one database and change
+// nothing, for a part that reports on another part's work.
+func (s *Server) Reader(ctx context.Context, db, reader, pass string) (string, error) {
+	c, err := pgx.Connect(ctx, s.Admin)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close(ctx) //nolint:errcheck // each statement has already been answered
+	if _, err := hex.DecodeString(pass); err != nil {
+		return "", errors.New("the database secret is damaged")
+	}
+	id := pgx.Identifier{reader}.Sanitize()
+	verb := "create"
+	var role bool
+	if err := c.QueryRow(ctx, `select exists(select from pg_roles where rolname=$1)`, reader).Scan(&role); err != nil {
+		return "", err
+	}
+	if role {
+		verb = "alter"
+	}
+	for _, q := range []string{
+		fmt.Sprintf(`%s role %s login nocreatedb nocreaterole password '%s'`, verb, id, pass),
+		`alter role ` + id + ` set default_transaction_read_only = on`,
+		`grant pg_read_all_data to ` + id,
+		`grant connect on database ` + pgx.Identifier{db}.Sanitize() + ` to ` + id,
+	} {
+		if _, err := c.Exec(ctx, q); err != nil {
+			return "", fmt.Errorf("could not prepare a reader of database %s: %w", db, err)
+		}
+	}
+	u, err := url.Parse(s.DB(db))
+	if err != nil {
+		return "", err
+	}
+	u.User = url.UserPassword(reader, pass)
+	return u.String(), nil
+}
+
 // FreePort finds a port nothing is using, trying want first.
 func FreePort(want int) (int, error) {
 	for _, p := range []int{want, 0} {

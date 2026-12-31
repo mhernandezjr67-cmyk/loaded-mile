@@ -13,6 +13,7 @@ import (
 
 	"loadedmile/ops/alert"
 	"loadedmile/ops/backup"
+	"loadedmile/ops/proc"
 )
 
 // Config is everything that can be changed. Default fills in the rest.
@@ -32,6 +33,7 @@ type Config struct {
 	Keep      backup.Keep
 
 	Limit   int64 // most disk to use
+	Memory  int64 // most memory one part may hold; 0 means no limit
 	Reserve int64 // held back for emergencies
 
 	Senders []alert.Sender
@@ -56,7 +58,7 @@ func Default(repo string) Config {
 	return Config{
 		Repo: repo, Root: repo, Settings: filepath.Join(repo, "ops", "parts.json"), Dir: dir, Page: "127.0.0.1:7070",
 		KeyFile: filepath.Join(dir, "keys", "backup.key"), Backups: filepath.Join(dir, "backups"), Keep: backup.DefaultKeep,
-		Limit: 10 << 30, Reserve: 256 << 20, Testing: true,
+		Memory: proc.AllMemory() / 2, Limit: 10 << 30, Reserve: 256 << 20, Testing: true,
 		Poll: 2 * time.Second, StartMax: 60 * time.Second, DownAfter: 30 * time.Second, Slow: time.Minute, Trial: 5 * time.Second, Watch: 20 * time.Second,
 		BackupEvery: 6 * time.Hour, TestEvery: 24 * time.Hour, Say: func(string) {},
 	}
@@ -105,6 +107,14 @@ func (c *Config) FromEnv() error {
 			errs = append(errs, errors.New("LM_DISK_LIMIT_GB should be a number of 1 or more"))
 		} else {
 			c.Limit = int64(n * (1 << 30))
+		}
+	}
+	if v := os.Getenv("LM_PART_MEMORY_MB"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 || n > 0 && n < 64 {
+			errs = append(errs, errors.New("LM_PART_MEMORY_MB should be 0 for no limit, or a whole number of 64 or more"))
+		} else {
+			c.Memory = n << 20
 		}
 	}
 	// Nothing is sent to anyone unless this is switched on.

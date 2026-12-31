@@ -5,6 +5,7 @@ Start with the status page, http://127.0.0.1:7070, or `go run . status`. The log
 | The alert says | What already happened | What to do |
 |---|---|---|
 | *X failed and was restarted* | It is working again | Nothing now. If it happens daily, read the part's log |
+| *X failed and was restarted*, "it held 4100 MB of memory" | It was ended before it could harm the others | If it comes back, look for the file or request it was working on. A part that needs more for a good reason gets it with `LM_PART_MEMORY_MB` |
 | *X keeps failing* or *X is down* | It is tried once a minute. The other parts are fine | Read the last lines of its log. If it began after an update, run `update` with the version shown as "Before that" on the status page |
 | *The database is down* | Restarting did not help | Check the disk space first. Then read `postgres/server.log`. If its files are damaged, see "Lost everything" below |
 | *Disk space is running low* | Nothing has stopped | Free space or raise `LM_DISK_LIMIT_GB` this week |

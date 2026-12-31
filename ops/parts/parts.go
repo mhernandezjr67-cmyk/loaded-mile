@@ -12,6 +12,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +30,7 @@ type Process struct {
 	Part    string            `json:"part"`                 // the top-level folder
 	Package string            `json:"package"`              // folder with func main, relative to the repository
 	Module  string            `json:"module"`               // folder with go.mod, relative to the repository
-	Args    []string          `json:"args,omitempty"`       // placeholders: {port} {addr} {db} {data} {url:part}
+	Args    []string          `json:"args,omitempty"`       // placeholders: {port} {addr} {db} {data} {url:part} {read:part} {data:part}
 	Setup   []string          `json:"setup,omitempty"`      // arguments for a first run that prepares the database, such as migrate
 	Env     map[string]string `json:"env,omitempty"`        // same placeholders
 	Health  string            `json:"health,omitempty"`     // page that answers 200 when well; empty means try the usual ones
@@ -38,6 +39,34 @@ type Process struct {
 	Sample  []string          `json:"localSetup,omitempty"` // run once, after Setup, when started with the up command: puts made-up data in an empty database
 	Worker  bool              `json:"worker,omitempty"`     // no web page, so only the process is watched
 	NoTrial bool              `json:"noTrial,omitempty"`    // left out when an update is tried on a copy of the data
+}
+
+// Mentions says whether any setting of the process holds the words.
+func (p Process) Mentions(words string) bool {
+	for _, l := range [][]string{p.Args, p.Setup, p.Local, p.Sample, slices.Collect(maps.Values(p.Env))} {
+		if slices.ContainsFunc(l, func(s string) bool { return strings.Contains(s, words) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// With gives a copy with words replaced in every setting.
+func (p Process) With(r *strings.Replacer) Process {
+	change := func(l []string) []string {
+		out := make([]string, len(l))
+		for i, s := range l {
+			out[i] = r.Replace(s)
+		}
+		return out
+	}
+	p.Args, p.Setup, p.Local, p.Sample = change(p.Args), change(p.Setup), change(p.Local), change(p.Sample)
+	env := map[string]string{}
+	for k, v := range p.Env {
+		env[k] = r.Replace(v)
+	}
+	p.Env = env
+	return p
 }
 
 // Part is one top-level folder.

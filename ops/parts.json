@@ -27,6 +27,9 @@
   "gateway": {
     "processes": [{"package": ".", "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "health": "/healthz"}]
   },
+  "intake": {
+    "processes": [{"package": ".", "args": ["serve", "-listen", "{addr}"], "localSetup": ["demo"], "env": {"INTAKE_DB": "{db}"}, "health": "/healthz"}]
+  },
   "mailroom": {
     "needs": ["tesseract", "pdftoppm"],
     "files": {"trips.json": {"agencies": [], "trips": []}},
@@ -38,5 +41,8 @@
   },
   "patients": {
     "processes": [{"package": "cmd/patientbilling", "setup": ["migrate"], "args": ["serve"], "env": {"SITE_URL": "{url:patients}"}, "health": "/v1/health"}]
+  },
+  "reports": {
+    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}"], "env": {"APP_DATABASE_URL": "{read:app}", "APP_SETUP": "{data:app}/setup.json"}, "health": "/healthz"}]
   }
 }

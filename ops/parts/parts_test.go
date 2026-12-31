@@ -153,3 +153,14 @@ func TestSettings(t *testing.T) {
 		t.Error("a misspelt setting must be an error, not ignored")
 	}
 }
+
+func TestProcessSettingsCanBeFilled(t *testing.T) {
+	p := Process{Name: "reports", Args: []string{"serve", "-x", "{read:app}"}, Env: map[string]string{"S": "{data:app}/setup.json"}}
+	if !p.Mentions("{read:app}") || !p.Mentions("{data:app}") || p.Mentions("{read:core}") {
+		t.Error("the settings are not seen")
+	}
+	q := p.With(strings.NewReplacer("{read:app}", "postgres://r", "{data:app}", "/d/app"))
+	if q.Args[2] != "postgres://r" || q.Env["S"] != "/d/app/setup.json" || p.Args[2] != "{read:app}" || p.Env["S"] != "{data:app}/setup.json" {
+		t.Errorf("%+v from %+v", q, p)
+	}
+}

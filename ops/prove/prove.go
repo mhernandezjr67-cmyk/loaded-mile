@@ -33,6 +33,7 @@ var drills = []drill{
 	{"real-parts", "Kill every real part in this repository, one after another", realParts},
 	{"crash-a-part", "Kill a part while claims are being entered", crashPart},
 	{"freeze-a-part", "Freeze a part so it runs but does not answer", freezePart},
+	{"eat-the-memory", "Make a part take more and more memory while claims are being entered", eatMemory},
 	{"kill-a-worker", "Kill the background worker", killWorker},
 	{"part-that-keeps-crashing", "Crash the same part again and again", crashLoop},
 	{"kill-the-database", "Kill PostgreSQL without warning while claims are being entered", killDatabase},

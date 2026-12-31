@@ -125,6 +125,17 @@ func main() {
 		fmt.Println(`{"level":"error","patient_name":"Zebediah Orangetree","dob":"1949-06-14","trip_id":"T-77"}`)
 		fmt.Println(`NM1*IL*1*ORANGETREE*ZEBEDIAH****MI*0T52KN8PA16~`)
 	})
+	mux.HandleFunc("POST /eat", func(http.ResponseWriter, *http.Request) { // a file that unpacks to far more than anyone expected
+		var held [][]byte
+		for {
+			b := make([]byte, 16<<20)
+			for i := 0; i < len(b); i += 4096 {
+				b[i] = 1
+			}
+			held = append(held, b)
+			time.Sleep(20 * time.Millisecond)
+		}
+	})
 	mux.HandleFunc("POST /crash", func(http.ResponseWriter, *http.Request) { os.Exit(3) })
 	srv := &http.Server{Addr: os.Getenv("ADDR"), Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {

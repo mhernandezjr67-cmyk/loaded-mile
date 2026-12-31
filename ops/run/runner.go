@@ -284,24 +284,65 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 	}
 	var out []*unit
 	dbs := map[string]string{}
+	secret := func(name string) (string, error) {
+		if trial {
+			return pg.Secret(filepath.Join(srv.Dir, name+".secret"))
+		}
+		return pg.Secret(r.path("secrets", name+".secret"))
+	}
+	folder := func(name string) string {
+		if trial {
+			return filepath.Join(srv.Dir, "data-"+name)
+		}
+		return r.path("data", name)
+	}
+	ensure := func(p parts.Part) error {
+		if dbs[p.Database] != "" {
+			return nil
+		}
+		pass, err := secret(p.Database)
+		if err == nil {
+			dbs[p.Database], err = srv.Ensure(ctx, p.Database, pass)
+		}
+		return err
+	}
+	// others fills in {read:part}, a database login that can only read, and
+	// {data:part}, that part's folder. A part that is not here gives nothing.
+	others := func(q parts.Process) (parts.Process, error) {
+		var pairs []string
+		for _, x := range found {
+			name := "{read:" + x.Name + "}"
+			if q.Mentions(name) {
+				if err := ensure(x); err != nil {
+					return q, err
+				}
+				pass, err := secret(x.Database + "_reader")
+				if err != nil {
+					return q, err
+				}
+				link, err := srv.Reader(ctx, x.Database, x.Database+"_reader", pass)
+				if err != nil {
+					return q, err
+				}
+				pairs = append(pairs, name, link)
+			}
+			pairs = append(pairs, "{data:"+x.Name+"}", folder(x.Name))
+		}
+		return q.With(strings.NewReplacer(pairs...)), nil
+	}
 	for _, p := range found {
 		for _, q := range p.Processes {
 			bin := filepath.Join(rel, "bin", q.Name+exe())
 			if _, err := os.Stat(bin); err != nil || (trial && q.NoTrial) {
 				continue
 			}
-			if dbs[p.Database] == "" {
-				file := r.path("secrets", p.Database+".secret")
-				if trial {
-					file = filepath.Join(srv.Dir, p.Database+".secret")
-				}
-				pass, err := pg.Secret(file)
-				if err != nil {
-					return nil, err
-				}
-				if dbs[p.Database], err = srv.Ensure(ctx, p.Database, pass); err != nil {
-					return nil, err
-				}
+			if err := ensure(p); err != nil {
+				return nil, err
+			}
+			asks := func(name string) bool { return q.Mentions("{read:"+name+"}") || q.Mentions("{url:"+name+"}") }
+			q, err := others(q)
+			if err != nil {
+				return nil, err
 			}
 			u := &unit{Process: q, bin: bin, port: ports[q.Name], state: Stopped, since: time.Now(), done: make(chan struct{})}
 			u.share = func(ctx context.Context) error { return srv.Share(ctx, p.Database) }
@@ -314,6 +355,9 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			}
 			if !r.Testing && !trial {
 				extra = extra[:1]
+			}
+			if r.Memory > 0 { // Go programs tidy up harder as they come near this
+				extra = append(extra, fmt.Sprintf("GOMEMLIMIT=%d", r.Memory/10*8))
 			}
 			if err := errors.Join(os.MkdirAll(data, 0o700), p.Files.Lay(data)); err != nil {
 				return nil, err
@@ -344,7 +388,15 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 				}
 			}
 			u.log = r.logFor(q.Name)
+			u.asks = asks
 			out = append(out, u)
+		}
+	}
+	for _, u := range out {
+		for _, o := range out {
+			if o != u && u.asks(o.Name) {
+				u.after = append(u.after, o)
+			}
 		}
 	}
 	if !trial {

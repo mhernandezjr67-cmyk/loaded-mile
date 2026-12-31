@@ -59,7 +59,9 @@ type unit struct {
 	fails    []time.Time
 	stop     context.CancelFunc
 	done     chan struct{}
-	sampled  string // the file that says made-up data is in; empty when none is wanted
+	asks     func(name string) bool
+	after    []*unit // parts it asks things of, which get a head start
+	sampled  string  // the file that says made-up data is in; empty when none is wanted
 }
 
 func (u *unit) set(s State, why string) {
@@ -321,6 +323,7 @@ func (r *Runner) keep(ctx context.Context, u *unit) {
 	defer close(u.done)
 	key, wait := "part:"+u.Name, 250*time.Millisecond
 	var broke time.Time // when the current trouble began
+	r.queue(ctx, u)
 	first := true
 	for ctx.Err() == nil {
 		if !first {
@@ -377,6 +380,16 @@ func (r *Runner) keep(ctx context.Context, u *unit) {
 	u.set(Stopped, "")
 }
 
+// queue lets the parts this one asks things of start first. It never waits
+// long: every part has to cope with another one being away.
+func (r *Runner) queue(ctx context.Context, u *unit) {
+	for end := time.Now().Add(min(20*time.Second, r.StartMax/2)); time.Now().Before(end) && ctx.Err() == nil; time.Sleep(50 * time.Millisecond) {
+		if !slices.ContainsFunc(u.after, func(o *unit) bool { s, _ := o.now(); return s != Well }) {
+			return
+		}
+	}
+}
+
 // once runs the part a single time and says why it ended.
 func (r *Runner) once(ctx context.Context, u *unit, working func()) (why string) {
 	u.set(Starting, "")
@@ -390,6 +403,9 @@ func (r *Runner) once(ctx context.Context, u *unit, working func()) (why string)
 	u.mu.Lock()
 	u.pid = cmd.Process.Pid
 	u.mu.Unlock()
+	proc.FirstToGo(cmd.Process.Pid)
+	greedy := make(chan int64, 1)
+	go r.weigh(cmd.Process.Pid, exited, greedy)
 	defer func() {
 		proc.Stop(cmd, exited, 8*time.Second)
 		u.mu.Lock()
@@ -399,6 +415,8 @@ func (r *Runner) once(ctx context.Context, u *unit, working func()) (why string)
 	bare, err := u.ready(ctx, exited, r.StartMax)
 	if err != nil {
 		select {
+		case n := <-greedy:
+			return tooMuch(n, r.Memory)
 		case <-exited:
 			return exitWords(cmd)
 		default:
@@ -416,8 +434,15 @@ func (r *Runner) once(ctx context.Context, u *unit, working func()) (why string)
 		select {
 		case <-ctx.Done():
 			return "it was asked to stop"
+		case n := <-greedy:
+			return tooMuch(n, r.Memory)
 		case <-exited:
-			return exitWords(cmd)
+			select {
+			case n := <-greedy: // it was ended for this, which can be seen first
+				return tooMuch(n, r.Memory)
+			default:
+				return exitWords(cmd)
+			}
 		case <-tick.C:
 			if bare {
 				continue
@@ -447,6 +472,36 @@ func (r *Runner) once(ctx context.Context, u *unit, working func()) (why string)
 			}
 		}
 	}
+}
+
+// weigh looks at a part's memory twice a second, because a bad file can fill a
+// computer in a few seconds. A part over its limit is ended at once, so the
+// others and the database keep theirs.
+func (r *Runner) weigh(pid int, exited <-chan struct{}, greedy chan<- int64) {
+	if r.Memory <= 0 {
+		return
+	}
+	tick := time.NewTicker(min(500*time.Millisecond, r.Poll))
+	defer tick.Stop()
+	for {
+		select {
+		case <-exited:
+			return
+		case <-tick.C:
+			n, ok := proc.Memory(pid)
+			if ok && n > r.Memory {
+				greedy <- n
+				if p, err := os.FindProcess(pid); err == nil {
+					_ = p.Kill()
+				}
+				return
+			}
+		}
+	}
+}
+
+func tooMuch(n, limit int64) string {
+	return fmt.Sprintf("it held %d MB of memory, and may hold %d", n>>20, limit>>20)
 }
 
 func plain(err error) string {
