@@ -529,7 +529,8 @@ func build(ctx context.Context, src, bin string, list []parts.Process) map[strin
 			out[p.Name] = err
 			continue
 		}
-		cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-buildvcs=false", "-o", file, "./"+filepath.ToSlash(rel))
+		// timetzdata puts the time zones into the program. Windows and small servers have none of their own.
+		cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-buildvcs=false", "-tags", "timetzdata", "-o", file, "./"+filepath.ToSlash(rel))
 		cmd.Dir = filepath.Join(src, filepath.FromSlash(p.Module))
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=-mod=readonly")
 		if b, err := cmd.CombinedOutput(); err != nil {
