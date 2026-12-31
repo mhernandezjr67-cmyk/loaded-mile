@@ -676,6 +676,7 @@
       {"on": "POST /api/agencies/{agency_id}/places/{id}/move", "act": "change", "need": "dispatch.work|people.manage", "say": "Moved supplies"},
       {"on": "POST /api/agencies/{agency_id}/places/{id}/restock", "act": "change", "need": "dispatch.work|people.manage", "say": "Restocked a vehicle"},
       {"on": "POST /api/agencies/{agency_id}/places/{id}/count", "act": "change", "need": "dispatch.work|people.manage", "say": "Counted supplies"},
+      {"on": "GET /api/agencies/{agency_id}/places/{id}/want", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "How much a supply place keeps"},
       {"on": "PUT /api/agencies/{agency_id}/places/{id}/want/{item_id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed how much a place keeps"},
       {"on": "POST /api/agencies/{agency_id}/places", "act": "change", "need": "dispatch.work|people.manage", "say": "Added a supply place"},
       {"on": "PUT /api/agencies/{agency_id}/places/{id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed a supply place"},

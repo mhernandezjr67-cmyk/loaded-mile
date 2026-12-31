@@ -100,7 +100,11 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 					}
 				}
 				if !listed {
-					t.Errorf("%s has %q, and gate/parts.json says nothing about it", id, route)
+					act, need := "look", all[id].Opens
+					if !strings.HasPrefix(route, "GET ") {
+						act, need = "change", strings.Replace(all[id].Opens, ".look", ".work", 1)
+					}
+					t.Errorf("%s has %q, and gate/parts.json says nothing about it, so the gate refuses it. Whoever added it may add its line there, such as\n\t{\"on\": %q, \"act\": %q, \"need\": %q, \"say\": \"what the log should say\"}", id, route, route, act, need)
 				}
 			}
 		}

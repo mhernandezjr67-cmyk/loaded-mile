@@ -63,7 +63,7 @@ Open http://127.0.0.1:8300. `-sample` adds seven made-up people and prints their
 
 ## Connecting the parts
 
-The gate reads [gate/parts.json](gate/parts.json): every address of every part, what it needs, and what to write in the log. **An address that is not on the list is refused.** `go test ./gate` compares the list with the parts' own code and fails when a part gains an address nobody decided on.
+The gate reads [gate/parts.json](gate/parts.json): every address of every part, what it needs, and what to write in the log. **An address that is not on the list is refused.** `go test ./gate` compares the list with the parts' own code and fails when a part gains an address nobody decided on. It prints the line that is missing, and whoever added the address may add it.
 
 | Part | Works behind the gate now | Still to do in that part |
 |---|---|---|
