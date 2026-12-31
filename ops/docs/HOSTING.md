@@ -46,6 +46,18 @@ For one billing company with up to about 25 agencies, 10,000 trips a month and 1
 
 Paying a year ahead for the server and database lowers this by about $50 a month. Growing to around 100 agencies means a larger database and a second server, about $450 to $500 a month.
 
+**Is that server large enough?** Measured on 2 processors with 8 GB, with every part, the database and the test itself on that one computer, and made-up data only:
+
+| Work | Measured |
+|---|---|
+| Charts taken in and carried to a pretend payer | 214 a second. 10,000 trips a month is one every 4 minutes |
+| Crew phones reporting | 1,500 a second. 800 phones that report every 5 seconds need 160, and use a fifth of one processor |
+| Mail read from scans | 243 papers in 3 minutes, which keeps both processors busy |
+| Memory with everything running and nothing to do | About 1.5 GB |
+| Disk for one trip in the billing core | 12 KB, before scans |
+
+So processors are not the limit at this size. Scanned mail is the heaviest work, and scans fill the disk first, at 200 to 500 KB each. How the measuring is done: [stress](../../stress/README.md).
+
 **Cheaper first step, about $110 a month:** the same server with PostgreSQL on it, run by this program, and backups every hour to S3. That is the setup the drills prove. The catch is that if the server is lost, the software is down until someone starts a new one, and up to an hour of work is gone.
 
 Not included: the clearinghouse, mail, texting, card processing, insurance, a lawyer, and a yearly security test by an outside firm.

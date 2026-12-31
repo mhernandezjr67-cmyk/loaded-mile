@@ -45,5 +45,15 @@
   "reports": {
     "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}"], "env": {"APP_DATABASE_URL": "{read:app}", "APP_SETUP": "{data:app}/setup.json"}, "health": "/healthz"}]
   },
+  "rounds": {
+    "config": {"rounds.json": {
+      "test": true, "app_setup": "{data:app}/setup.json", "look_back_days": 400,
+      "enroll": {"url": "{url:enroll}", "every": "1h"},
+      "coding": {"url": "{url:coding}", "every": "1h"},
+      "series": {"url": "{url:series}", "every": "1h", "dispatch_url": "{url:app+3}", "dispatch_user": "billing"},
+      "owed": {"url": "{url:owed}", "every": "6h", "plans": {}}
+    }},
+    "processes": [{"package": ".", "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "env": {"APP_DATABASE_URL": "{read:app}"}, "health": "/healthz"}]
+  },
   "together": {"command": true}
 }

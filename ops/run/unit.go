@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -89,14 +90,29 @@ func baseEnv() []string {
 	return out
 }
 
-// fill puts real values into {port}, {addr}, {db}, {data} and {url:part}.
+// fill puts real values into {port}, {addr}, {db}, {data}, {url:part} and {url:part+1}.
 func fill(s string, port int, db, data string, urls map[string]string) string {
 	s = strings.NewReplacer("{port}", strconv.Itoa(port), "{addr}", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), "{db}", db, "{data}", data).Replace(s)
 	for k, v := range urls {
 		s = strings.ReplaceAll(s, "{url:"+k+"}", v)
 	}
-	return s
+	// A part with several ports in a row: {url:app+3} is its fourth page.
+	return nextPort.ReplaceAllStringFunc(s, func(m string) string {
+		f := nextPort.FindStringSubmatch(m)
+		at, more := urls[f[1]], 0
+		i := strings.LastIndexByte(at, ':')
+		if i < 0 {
+			return ""
+		}
+		first, err := strconv.Atoi(at[i+1:])
+		if more, _ = strconv.Atoi(f[2]); err != nil {
+			return ""
+		}
+		return at[:i+1] + strconv.Itoa(first+more)
+	})
 }
+
+var nextPort = regexp.MustCompile(`\{url:([a-z0-9_-]+)\+(\d)\}`)
 
 // partEnv is what every part is told: its database, its port and where the others are.
 func partEnv(p parts.Process, port int, db, data string, urls map[string]string, extra ...string) []string {

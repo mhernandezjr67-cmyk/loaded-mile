@@ -41,3 +41,12 @@ func TestSampleGoesInOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestFill(t *testing.T) {
+	urls := map[string]string{"app": "http://127.0.0.1:8200", "coding": "http://127.0.0.1:8096"}
+	got := fill(`{"a":"{url:app}","b":"{url:app+3}","c":"{url:coding}/x","d":"{data}/y","e":"{addr}","f":"{url:nobody+2}"}`, 9000, "postgres://x", "/d", urls)
+	want := `{"a":"http://127.0.0.1:8200","b":"http://127.0.0.1:8203","c":"http://127.0.0.1:8096/x","d":"/d/y","e":"127.0.0.1:9000","f":""}`
+	if got != want {
+		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+}

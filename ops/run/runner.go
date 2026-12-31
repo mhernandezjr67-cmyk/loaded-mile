@@ -339,7 +339,13 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			if err := ensure(p); err != nil {
 				return nil, err
 			}
-			asks := func(name string) bool { return q.Mentions("{read:"+name+"}") || q.Mentions("{url:"+name+"}") }
+			whole := q
+			for _, body := range p.Config { // what its settings files name counts too
+				whole.Setup = append(slices.Clone(whole.Setup), string(body))
+			}
+			asks := func(name string) bool {
+				return whole.Mentions("{read:"+name+"}") || whole.Mentions("{url:"+name+"}") || whole.Mentions("{url:"+name+"+") || whole.Mentions("{data:"+name+"}")
+			}
 			q, err := others(q)
 			if err != nil {
 				return nil, err
@@ -360,6 +366,15 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 				extra = append(extra, fmt.Sprintf("GOMEMLIMIT=%d", r.Memory/10*8))
 			}
 			if err := errors.Join(os.MkdirAll(data, 0o700), p.Files.Lay(data)); err != nil {
+				return nil, err
+			}
+			if err := p.Config.Write(data, func(s string) (string, error) {
+				x, err := others(parts.Process{Args: []string{s}})
+				if err != nil {
+					return "", err
+				}
+				return fill(x.Args[0], u.port, dbs[p.Database], data, urls), nil
+			}); err != nil {
 				return nil, err
 			}
 			more, err := secretsFor(r.path("secrets", p.Name+".env"))
@@ -624,7 +639,7 @@ func CopyTree(from, to, skip string) error {
 // watchDB restarts our database server when it stops or stops answering.
 func (r *Runner) watchDB() {
 	misses := 0
-	var broke time.Time
+	var broke, counted time.Time
 	for {
 		select {
 		case <-r.ctx.Done():
@@ -649,6 +664,12 @@ func (r *Runner) watchDB() {
 			broke, misses = time.Time{}, 0
 			r.dbUp.Store(true)
 			r.setDB("")
+			if time.Since(counted) > 20*time.Second {
+				counted = time.Now()
+				if open, most, err := r.srv.Crowd(r.ctx); err == nil {
+					r.crowd(open, most)
+				}
+			}
 			continue
 		}
 		misses++
@@ -686,6 +707,17 @@ func (r *Runner) watchDB() {
 			r.setDB("down")
 			r.desk.Raise("database", alert.Critical, "The database is down", "Restarting has not helped")
 		}
+	}
+}
+
+// crowd warns before the database has to turn parts away.
+func (r *Runner) crowd(open, most int) {
+	const key = "connections"
+	switch {
+	case open*100 >= most*85:
+		r.desk.Raise(key, alert.Warning, "The database is running out of connections", fmt.Sprintf("%d of %d are in use. When none is left, parts cannot save. Restart the part that holds the most", open, most))
+	case open*100 < most*70 && r.desk.IsOpen(key):
+		r.desk.Clear(key, fmt.Sprintf("The database has room for connections again: %d of %d in use", open, most))
 	}
 }
 

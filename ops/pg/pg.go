@@ -173,7 +173,6 @@ func (s *Server) Start(ctx context.Context) error {
 		conf := `
 listen_addresses = '127.0.0.1'
 unix_socket_directories = ''
-max_connections = 100
 log_min_messages = log
 log_min_error_statement = panic
 log_error_verbosity = terse
@@ -196,11 +195,32 @@ log_parameter_max_length_on_error = 0
 	if s.Running(ctx) && s.Ping(ctx) == nil {
 		return nil
 	}
-	out, err := s.run(ctx, "pg_ctl", "start", "-D", s.data(), "-w", "-t", "60", "-l", filepath.Join(s.Dir, "server.log"), "-o", fmt.Sprintf("-p %d", s.port))
+	// Every part keeps some connections of its own, more on a larger computer, so
+	// the usual 100 run out with two dozen parts. An idle one costs almost nothing.
+	out, err := s.run(ctx, "pg_ctl", "start", "-D", s.data(), "-w", "-t", "60", "-l", filepath.Join(s.Dir, "server.log"), "-o", fmt.Sprintf("-p %d -c max_connections=%d -c shared_buffers=%dMB", s.port, Connections, cache(proc.AllMemory())))
 	if err != nil && s.Ping(ctx) != nil {
 		return fmt.Errorf("PostgreSQL did not start: %w: %s", err, out)
 	}
 	return s.Ping(ctx)
+}
+
+// Connections is how many our own server takes at once.
+const Connections = 400
+
+// cache is the memory, in MB, that the server keeps rows in: an eighth of the computer's.
+func cache(all int64) int64 { return min(max(all>>23, 128), 2048) }
+
+// Crowd says how many connections are open and how many there may be.
+func (s *Server) Crowd(ctx context.Context) (open, most int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	c, err := pgx.Connect(ctx, s.Admin)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer c.Close(ctx) //nolint:errcheck // nothing was written
+	err = c.QueryRow(ctx, `select count(*) filter (where backend_type = 'client backend'), current_setting('max_connections')::int from pg_stat_activity`).Scan(&open, &most)
+	return open, most, err
 }
 
 // Running says whether the server process is there.

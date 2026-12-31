@@ -38,6 +38,9 @@ func TestReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Stop() //nolint:errcheck // the folder goes anyway
+	if open, most, err := s.Crowd(ctx); err != nil || open < 1 || most != Connections {
+		t.Errorf("%d of %d connections, %v", open, most, err)
+	}
 	link := map[string]string{}
 	for _, db := range []string{"books", "other"} {
 		if link[db], err = s.Ensure(ctx, db, "abcd1234"); err != nil {
@@ -78,5 +81,13 @@ func TestReader(t *testing.T) {
 	if c, err := pgx.ConnectConfig(ctx, elsewhere); err == nil {
 		c.Close(ctx) //nolint:errcheck // it should not have opened
 		t.Error("a reader of one database got into another")
+	}
+}
+
+func TestCache(t *testing.T) {
+	for all, want := range map[int64]int64{0: 128, 1 << 30: 128, 8 << 30: 1024, 64 << 30: 2048} {
+		if got := cache(all); got != want {
+			t.Errorf("%d GB: %d MB, not %d", all>>30, got, want)
+		}
 	}
 }

@@ -126,7 +126,7 @@ func soak(ctx context.Context, root, page, data, out string, long, every time.Du
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(300 * time.Millisecond):
+		case <-time.After(time.Second):
 		}
 	}
 	mark()

@@ -63,9 +63,9 @@ When a guess is wrong, correct it in [parts.json](parts.json). Nothing in the pa
 }
 ```
 
-Also possible for a program: `"localArgs"` (more arguments when started with `up`, such as made-up sign-ins). For the whole part: `"needs": ["tesseract"]` (it waits until that program is installed, and nothing counts as broken) and `"localSetup": ["seed"]` (run once with `up`, to put made-up data in an empty database), and `"files": {"trips.json": {"trips": []}}` (put in its data folder when missing, never changed after).
+Also possible for a program: `"localArgs"` (more arguments when started with `up`, such as made-up sign-ins). For the whole part: `"needs": ["tesseract"]` (it waits until that program is installed, and nothing counts as broken) and `"localSetup": ["seed"]` (run once with `up`, to put made-up data in an empty database), and `"files": {"trips.json": {"trips": []}}` (put in its data folder when missing, never changed after). `"config"` files look the same but are written again at every start with the placeholders filled in.
 
-Also possible: `"ports": 5` for a program that uses five ports in a row, `"skip": true`, `"command": true`, `"database": "a_shared_name"`, `"worker": true`, `"noTrial": true`, and `"build"` steps that run in the copy. Placeholders are `{port}`, `{addr}`, `{db}`, `{data}` and `{url:part}`. `{data:part}` is another part's folder, and `{read:part}` a database login that can read everything another part has and change nothing. A part that names another one starts after it.
+Also possible: `"ports": 5` for a program that uses five ports in a row, `"skip": true`, `"command": true`, `"database": "a_shared_name"`, `"worker": true`, `"noTrial": true`, and `"build"` steps that run in the copy. Placeholders are `{port}`, `{addr}`, `{db}`, `{data}` and `{url:part}`, or `{url:part+1}` for the next port of a part that has several. `{data:part}` is another part's folder, and `{read:part}` a database login that can read everything another part has and change nothing. A part that names another one starts after it.
 
 ### What a part is given
 
@@ -98,6 +98,8 @@ A part gets none of this program's own keys. Its own secrets go in `secrets/PART
 **Disk.** Warns at 20 percent left. At 10 percent it clears old logs and spare backups, refuses updates and calls a person. When nothing at all is left it gives up its emergency space, one piece at a time, so the database can start saving again once whatever filled the disk stops.
 
 **Memory.** A part may hold half of the computer's memory. One that takes more, such as for a small file that unpacks to gigabytes, is ended and started again within a second, and a person is told. On Linux the system is also told to end a part before the database if memory ever runs out.
+
+**Connections.** Our own database takes 400 connections at once, because two dozen parts each keep a few. At 85 percent a person is told.
 
 **Private details.** Everything a part prints is cleaned before it reaches a file: passwords, keys, names, birth dates, addresses, phone numbers, member numbers and claim file lines. The part and the kind of detail are reported, never the words. The code is scanned for the same things on every push and again before every update.
 

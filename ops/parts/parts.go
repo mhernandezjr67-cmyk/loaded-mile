@@ -76,6 +76,7 @@ type Part struct {
 	Processes []Process `json:"processes"`
 	Needs     []string  `json:"needs,omitempty"`
 	Files     Files     `json:"files,omitempty"`
+	Config    Files     `json:"config,omitempty"`
 	Tools     []string  `json:"tools,omitempty"` // programs found but not kept running, such as a data generator
 	Build     []Step    `json:"build,omitempty"`
 	Command   bool      `json:"command,omitempty"` // it is run when needed, so there is nothing to keep running
@@ -94,8 +95,9 @@ type Step struct {
 type Setting struct {
 	Skip      bool      `json:"skip,omitempty"`
 	Command   bool      `json:"command,omitempty"`
-	Needs     []string  `json:"needs,omitempty"` // programs that must be installed, such as tesseract
-	Files     Files     `json:"files,omitempty"` // put in the part's data folder when they are missing
+	Needs     []string  `json:"needs,omitempty"`  // programs that must be installed, such as tesseract
+	Files     Files     `json:"files,omitempty"`  // put in the part's data folder when they are missing
+	Config    Files     `json:"config,omitempty"` // settings files, written again at every start with the placeholders filled in
 	Build     []Step    `json:"build,omitempty"`
 	Database  string    `json:"database,omitempty"`
 	Processes []Process `json:"processes,omitempty"`
@@ -122,6 +124,23 @@ func (f Files) Lay(dir string) error {
 		}
 		_, err = h.Write(append(slices.Clone(body), '\n'))
 		if err := errors.Join(err, h.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Write puts the files down, over any that are there. fill puts real values into the placeholders.
+func (f Files) Write(dir string, fill func(string) (string, error)) error {
+	for name, body := range f {
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("parts.json names a file outside the data folder: %s", name)
+		}
+		text, err := fill(string(body))
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text+"\n"), 0o600); err != nil {
 			return err
 		}
 	}
@@ -203,7 +222,7 @@ func Detect(root string, set map[string]Setting) ([]Part, error) {
 }
 
 func detectOne(root, name string, s Setting) (Part, bool, error) {
-	p := Part{Name: name, Database: DBName(name), Build: s.Build, Needs: s.Needs, Files: s.Files}
+	p := Part{Name: name, Database: DBName(name), Build: s.Build, Needs: s.Needs, Files: s.Files, Config: s.Config}
 	if s.Database != "" {
 		p.Database = s.Database
 	}
