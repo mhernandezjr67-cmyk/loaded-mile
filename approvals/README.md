@@ -70,4 +70,4 @@ A request's `status` is `asking` (on its way), `not_sent` (coverage refused it, 
 - **Dispatch does not say** a patient's birth date, sex or address, nor what a certification on file says. They are typed in here once.
 - **Diagnosis codes** are checked for their shape, not against the official list. The `coding` part can do that.
 - Which facts each plan wants was not checked with any plan.
-- `access` does not list this part yet. `ops` starts it by the file `ops.json` here, and hands it the keys of `dispatch` and `coverage` (`LM_DISPATCH_KEY`, `LM_COVERAGE_KEY`).
+- `access` lists this part. `ops` starts it by the file `ops.json` here, and hands it the keys of `dispatch` and `coverage` (`LM_DISPATCH_KEY`, `LM_COVERAGE_KEY`).

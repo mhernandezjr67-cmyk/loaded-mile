@@ -1,0 +1,25 @@
+{
+  "paperpay": {
+    "group": "Money", "name": "Payments on paper", "text": "Payment notices that came on paper: typed in, balanced to the check, and the checks taken to the bank.", "opens": "bills.look",
+    "waits": [{"get": "/v1/scans", "count": ["scans[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "look", "need": "bills.look", "agency": "pass", "say": "Payments on paper"},
+      {"on": "POST /start", "act": "change", "need": "bills.work", "agency": "pass", "say": "Started a payment notice"},
+      {"on": "POST /bank", "act": "change", "need": "bills.work", "agency": "pass", "say": "Made a deposit slip"},
+      {"on": "GET /notices/{id}", "act": "look", "need": "bills.look", "agency": "pass", "say": "Opened a payment notice"},
+      {"on": "POST /notices/{id}", "act": "change", "need": "bills.work", "agency": "pass", "say": "Changed a payment notice"},
+      {"on": "GET /v1/notices", "act": "look", "need": "bills.look", "agency": "pass", "say": "Payment notices list"},
+      {"on": "GET /v1/notices/{id}", "act": "look", "need": "bills.look", "agency": "pass", "say": "Opened a payment notice"},
+      {"on": "POST /v1/notices", "act": "change", "need": "bills.work", "agency": "pass", "say": "Started a payment notice"},
+      {"on": "PUT /v1/notices/{id}", "act": "change", "need": "bills.work", "agency": "pass", "say": "Changed a payment notice"},
+      {"on": "POST /v1/notices/{id}/{act}", "act": "change", "need": "bills.work", "agency": "pass", "say": "Finished, dropped or put right a payment notice"},
+      {"on": "GET /v1/claims", "act": "look", "need": "bills.look", "agency": "pass", "say": "Searched the claims of a payer"},
+      {"on": "GET /v1/scans", "act": "look", "need": "bills.look", "agency": "pass", "say": "Scans of payment notices"},
+      {"on": "GET /v1/files", "act": "look", "need": "bills.look", "agency": "pass", "say": "Payment files made from paper"},
+      {"on": "GET /v1/files/{name}", "act": "look", "need": "bills.look", "agency": "pass", "say": "Took a payment file made from paper"},
+      {"on": "GET /v1/deposits", "act": "look", "need": "bills.look", "agency": "pass", "say": "Deposit slips"},
+      {"on": "POST /v1/deposits", "act": "change", "need": "bills.work", "agency": "pass", "say": "Made a deposit slip"},
+      {"on": "GET /healthz", "act": "open"}
+    ]
+  }
+}

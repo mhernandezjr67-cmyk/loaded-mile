@@ -18,7 +18,7 @@ Needs Go 1.26 or newer and the joined program's database.
 | `DATA_DIR`, `-data` | Where `notices.json` and `files/` are kept |
 | `LM_ACCESS_KEYS`, `LM_PAPERPAY_KEY` | The shared sign-in, and the key for other programs. People need `bills.look` to read and `bills.work` to change |
 
-When something is missing it still opens and says what. `ops` starts it by the file `ops.json` here.
+When something is missing it still opens and says what. `ops` starts it by the file `ops.json` here, and `access` lets people in by `gate.json`.
 
 ## How it works
 
