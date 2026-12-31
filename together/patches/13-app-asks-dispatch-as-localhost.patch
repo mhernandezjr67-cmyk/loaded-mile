@@ -1,0 +1,13 @@
+diff --git a/app/parts/remote.go b/app/parts/remote.go
+index 0bbfa59..099d473 100644
+--- a/app/parts/remote.go
++++ b/app/parts/remote.go
+@@ -51,7 +51,7 @@ func (r *Remote) do(ctx context.Context, method, path string, headers map[string
+ 	}
+ 	base := strings.TrimSuffix(r.URL, "/")
+ 	if r.Handler != nil {
+-		base = "http://inside"
++		base = "http://localhost"
+ 	}
+ 	req, err := http.NewRequestWithContext(ctx, method, base+path, body)
+ 	if err != nil {

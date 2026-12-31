@@ -101,13 +101,21 @@ func (f *front) trip(id string) *world.Truth {
 	return nil
 }
 
-func (f *front) payerID(agency, oa string) string {
-	for _, a := range f.w.Set.Agencies {
-		for _, p := range a.Payers {
-			if a.AgencyID == agency && p.OfficeAllyID == oa {
-				return p.PayerID
+func (f *front) payer(agency, oa string) *parts.Payer {
+	for i := range f.w.Set.Agencies {
+		a := &f.w.Set.Agencies[i]
+		for j := range a.Payers {
+			if a.AgencyID == agency && a.Payers[j].OfficeAllyID == oa {
+				return &a.Payers[j]
 			}
 		}
+	}
+	return nil
+}
+
+func (f *front) payerID(agency, oa string) string {
+	if p := f.payer(agency, oa); p != nil {
+		return p.PayerID
 	}
 	return ""
 }

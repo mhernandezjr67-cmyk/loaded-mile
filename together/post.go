@@ -16,6 +16,7 @@ import (
 
 	"loadedmile/app/parts"
 	"loadedmile/app/world"
+	"loadedmile/claims/engine"
 	gp "loadedmile/gateway/pretend"
 )
 
@@ -101,14 +102,27 @@ func (h *held) Write(b []byte) (int, error) { return h.body.Write(b) }
 // name, is counted, and can be switched off to see what happens without it.
 func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) {
 	var q parts.CoverageQuestion
+	var more struct {
+		parts.CoverageQuestion
+		Other []map[string]string `json:"other_cards,omitempty"`
+	}
 	if json.Unmarshal(raw, &q) == nil && q.TripID != "" {
 		f.mu.Lock()
 		if c, ok := f.cards[q.TripID]; ok {
 			q.PayerName, q.MemberID, q.LastName = c.payer, c.number, c.last
-			raw, _ = json.Marshal(q)
-			r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
+		}
+		if t := f.trip(q.TripID); t != nil && f.helping["second_card"] {
+			for _, c := range t.Covers {
+				if p := f.payer(t.Agency, c.OA); p != nil && p.Kind == engine.MedicareSupp {
+					more.Other = append(more.Other, map[string]string{"payer_name": p.Name, "member_id": c.Number})
+					f.Helps["second_card"]++
+				}
+			}
 		}
 		f.mu.Unlock()
+		more.CoverageQuestion = q
+		raw, _ = json.Marshal(more)
+		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
 	}
 	got := &held{h: http.Header{}, code: 200}
 	f.to.ServeHTTP(got, r)
@@ -148,7 +162,7 @@ func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) 
 			}
 			if asked { // the plan may have answered at once
 				var again parts.Coverage
-				if err := post(f.gateway+"/eligibility", q, &again); err != nil {
+				if err := post(f.gateway+"/eligibility", more, &again); err != nil {
 					http.Error(w, err.Error(), 503)
 					return
 				}
@@ -176,20 +190,12 @@ func (f *front) help(c, truth *parts.Coverage) {
 			}
 		}
 		if at < 0 {
-			if f.helping["supplement"] && t.OfficeAllyID == "T0006" { // Medicare's answer does not name a supplement; the patient's second card does
-				c.Covers = append(c.Covers, t)
-				count("supplement")
-			}
 			continue
 		}
 		x := &c.Covers[at]
 		if f.helping["authorization"] && public(t.OfficeAllyID) && t.Authorization != nil && x.Authorization == nil {
 			x.Authorization = t.Authorization
 			count("authorization")
-		}
-		if f.helping["qmb_only"] && t.QMBOnly != nil && x.QMBOnly == nil {
-			x.QMBOnly = t.QMBOnly
-			count("qmb_only")
 		}
 	}
 }

@@ -88,6 +88,13 @@ func (p *payers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	r.MultipartForm, r.Form, r.PostForm = nil, nil, nil
 	house.Policies = list
+	for _, x := range list {
+		if h := p.parent(x.Number); h != nil { // the pretend payer has one parent for everybody; ours are all different
+			house.Fault = func(int, http.ResponseWriter, string) (bool, func(string) string) {
+				return false, strings.NewReplacer("9 PARENT ROAD", strings.ToUpper(h.Street), "HOUSTON*TX*77003", "HOUSTON*TX*"+h.Zip, "19850303*F", strings.ReplaceAll(h.Birth, "-", "")+"*"+h.Sex).Replace
+			}
+		}
+	}
 	house.ServeHTTP(w, r)
 }
 
@@ -160,6 +167,12 @@ func (p *payers) policies(q string) ([]pretend.Policy, error) {
 			if c.QMB {
 				n.Lines = append(n.Lines, "EB*R***QM*TX QMB Plan", "DTP*290*D8*20250101")
 			}
+			if p.kinds[oa] == engine.TexasMedicaid && len(known.Covers) > 1 {
+				n.Lines = append(n.Lines, "EB*1**30*QM", "DTP*291*D8*20180101") // full Medicaid, and Medicare's share too
+			}
+			if h := p.parent(n.Number); h != nil {
+				n.Insured = []string{strings.ToUpper(h.Last), strings.ToUpper(h.First)}
+			}
 			out = append(out, n)
 		}
 	}
@@ -171,6 +184,16 @@ func (p *payers) policies(q string) ([]pretend.Policy, error) {
 	}
 	p.mu.Unlock()
 	return out, nil
+}
+
+// parent is whose policy it is, when the patient is a child on it.
+func (p *payers) parent(number string) *world.Person {
+	for _, t := range p.w.Trips {
+		if t.Holder != nil && len(t.Covers) > 0 && clean(t.Covers[0].Number) == clean(number) {
+			return t.Holder
+		}
+	}
+	return nil
 }
 
 func mine(oa, number string, c world.Policy) bool {
