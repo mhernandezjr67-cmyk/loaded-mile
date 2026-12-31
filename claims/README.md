@@ -948,6 +948,12 @@ These could not be confirmed from an official page. The engine takes the careful
 
 Read on 2026-12-30. Rules change, so check them again before relying on them.
 
+**January 1, 2027** changes nothing that this engine does. Looked up on 2026-12-31:
+
+- Medicare's rule for 2027 only moves the end of the temporary add-ons to December 31, 2027 ([CMS](https://www.cms.gov/ambulance-news-announcements)). The add-ons and the new rates matter to the part that knows prices.
+- No ambulance code is new, changed or gone ([AAPC](https://www.aapc.com/blog/94568-2027-hcpcs-level-ii-update-key-changes-coders-need-to-know/)). None of the five new modifiers is about ambulances.
+- Medicaid may pay for at most two months before an application, down from three. That matters when coverage is looked up, not when a claim is written.
+
 | ID | Source | Part |
 |---|---|---|
 | `999-codes` | [CMS Encounter Data Submission guide, Appendix 4B, 999 acknowledgement](https://www.hhs.gov/guidance/sites/default/files/hhs-guidance-documents/Appendix_4B_Ack_Report_999_20190321.pdf) | IK5, AK9 |

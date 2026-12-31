@@ -255,3 +255,78 @@ func TestTheStateOrItsPlan(t *testing.T) {
 	x.Payers, x.PayerOrderProof = append(x.Payers[:1:1], star(emergency()).Payers[0]), "a letter"
 	stops(t, check(t, x), "payer_order", "On one day only one of them pays")
 }
+
+// The map may differ by exactly the agency's limit, either way.
+func TestMapLimit(t *testing.T) {
+	for mapped, ok := range map[string]bool{"8": true, "10": true, "7.9": false, "14.4": true, "14.6": false} { // the chart says 10 and 25% of the map is the limit
+		x := emergency()
+		x.Mileage = Mileage{Charted: q("10"), Mapped: q(mapped)}
+		if mapped[0] == '1' && len(mapped) > 2 {
+			x.Mileage.Charted = q("10.8")
+		}
+		r := check(t, x, func(b *Batch) { b.Agencies[0].MapTolerancePct = n(25) })
+		if got := !strings.Contains(holds(r), "limit of 25%"); got != ok {
+			t.Errorf("map %s: passes %v, want %v", mapped, got, ok)
+		}
+	}
+}
+
+// Each exception to a nursing stay under Part A counts only for a ride of its kind.
+func TestPartAExceptions(t *testing.T) {
+	home, nursing, hospital := emergency().Origin, discharge().Destination, emergency().Destination
+	nursing.Kind = "skilled_nursing"
+	for _, c := range []struct {
+		why      string
+		from, to Place
+		ok       bool
+	}{
+		{"admission_day", hospital, nursing, true}, {"admission_day", nursing, hospital, false},
+		{"discharge_home", nursing, home, true}, {"discharge_home", nursing, hospital, false}, {"discharge_home", hospital, nursing, false},
+		{"excluded_hospital_service", nursing, hospital, true}, {"excluded_hospital_service", hospital, nursing, true}, {"excluded_hospital_service", nursing, home, false},
+		{"", nursing, hospital, false},
+	} {
+		x := emergency()
+		x.Origin, x.Destination, x.SNFStay = c.from, c.to, &SNFStay{PartA: T(), Exclusion: c.why}
+		x.Destination.IsPatientsHome, x.Origin.IsPatientsHome = T(), T()
+		if got := !strings.Contains(holds(check(t, x)), "bill the facility"); got != c.ok {
+			t.Errorf("%q from %s to %s: goes %v, want %v", c.why, c.from.Kind, c.to.Kind, got, c.ok)
+		}
+	}
+}
+
+// Medicare pays two of these a day without a look. The trip itself, one that never
+// reached the payer, another patient's and another day's do not count.
+func TestTooManyTripsThatDay(t *testing.T) {
+	old := func(id string, change func(*PriorClaim)) PriorClaim {
+		p := PriorClaim{ClaimID: "C" + id, AgencyID: "GUL", TripID: id, MemberID: emergency().Payers[0].MemberID, DateOfService: "2026-12-01", HCPCS: "A0429", RouteModifier: "PH", Status: "sent"}
+		change(&p)
+		return p
+	}
+	same := func(*PriorClaim) {}
+	for name, c := range map[string]struct {
+		second PriorClaim
+		warns  bool
+	}{
+		"two others":      {old("2", same), true},
+		"the same again":  {old("1", same), false},
+		"rejected":        {old("2", func(p *PriorClaim) { p.Status = "rejected" }), false},
+		"another day":     {old("2", func(p *PriorClaim) { p.DateOfService = "2026-12-02" }), false},
+		"another patient": {old("2", func(p *PriorClaim) { p.MemberID = "0XX0XX0XX00" }), false},
+		"another code":    {old("2", func(p *PriorClaim) { p.HCPCS = "A0427" }), false},
+	} {
+		r := check(t, emergency(), func(b *Batch) { b.History = []PriorClaim{old("1", same), c.second} })
+		if got := noted(r, "on one day without a look"); got != c.warns {
+			t.Errorf("%s: warns %v", name, got)
+		}
+	}
+}
+
+func TestMilesToThePickup(t *testing.T) {
+	for miles, ok := range map[string]bool{"0": false, "0.1": true, "6.25": false, "9999": true, "9999.1": false} {
+		x := medicaid(emergency())
+		x.Outcome, x.Signature, x.Patient.DeathDate, x.Mileage = DiedBeforeLoading, &Signature{AssignsBenefits: T()}, x.DateOfService, Mileage{ToPickup: q(miles)}
+		if got := !strings.Contains(holds(check(t, x)), "no usable miles_to_pickup"); got != ok {
+			t.Errorf("%s miles: %v", miles, got)
+		}
+	}
+}
