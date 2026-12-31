@@ -107,6 +107,11 @@
     "again_days": 7,
     "slow_days": 60,
     "past_days": 700
+   },
+   "authorization_requests": {
+    "auth_payer_id": "MCD01",
+    "receiver_id": "PRETENDMCD",
+    "date_code": "AAH"
    }
   },
   {
@@ -137,7 +142,12 @@
    "future_days": 30,
    "contract_numbers": [
     "H1234"
-   ]
+   ],
+   "authorization_requests": {
+    "auth_payer_id": "ADV01",
+    "receiver_id": "PRETENDHUB",
+    "date_code": "AAH"
+   }
   },
   {
    "payer_id": "COM",
@@ -173,6 +183,11 @@
     "again_days": 7,
     "slow_days": 60,
     "past_days": 700
+   },
+   "authorization_requests": {
+    "auth_payer_id": "COM01",
+    "receiver_id": "PRETENDHUB",
+    "date_code": "AAH"
    }
   },
   {

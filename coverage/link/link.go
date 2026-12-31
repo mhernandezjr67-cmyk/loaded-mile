@@ -90,6 +90,11 @@ func (c *Core) ExchangeStatus(ctx context.Context, p *check.Payer, question []by
 	return c.carry(ctx, "X12_276_Request_005010X212", p.Status.ReceiverID, question)
 }
 
+// ExchangeAuth carries a request to approve rides.
+func (c *Core) ExchangeAuth(ctx context.Context, p *check.Payer, question []byte) ([]byte, error) {
+	return c.carry(ctx, "X12_278_Request_005010X217", p.Auth.ReceiverID, question)
+}
+
 func (c *Core) carry(ctx context.Context, kind, receiver string, question []byte) ([]byte, error) {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
@@ -116,6 +121,10 @@ func (c *Core) carry(ctx context.Context, kind, receiver string, question []byte
 		var u *url.Error
 		if errors.As(err, &u) {
 			err = u.Err // leave the address out of messages people see
+		}
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return nil, fmt.Errorf("%w: the payer's server could not be reached", check.ErrNotSent)
 		}
 		return nil, err
 	}

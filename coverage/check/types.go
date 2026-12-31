@@ -43,7 +43,15 @@ type Payer struct {
 	ServiceTypes []string       `json:"service_types,omitempty"`
 	Contracts    []string       `json:"contract_numbers,omitempty"` // Medicare Advantage, such as H1234
 	Separators   x12.Separators `json:"separators,omitzero"`
-	Status       *StatusSetup   `json:"claim_status,omitempty"` // left out: this payer cannot be asked about claims
+	Auth         *AuthSetup     `json:"authorization_requests,omitempty"` // left out: use the payer's form
+	Status       *StatusSetup   `json:"claim_status,omitempty"`           // left out: this payer cannot be asked about claims
+}
+
+// AuthSetup is how a payer takes requests to approve planned rides.
+type AuthSetup struct {
+	AskAs      string `json:"auth_payer_id"`
+	ReceiverID string `json:"receiver_id"`
+	DateCode   string `json:"date_code"` // AAH, or 472 when the payer wants that
 }
 
 // StatusSetup is how a payer takes questions about claims.
@@ -82,11 +90,22 @@ type Cover struct {
 	QMB           bool   `json:"qmb,omitempty"`
 	QMBOnly       *bool  `json:"qmb_only,omitempty"`
 
+	Authorization *Approval `json:"authorization,omitempty"` // this payer's decision about this trip, when we asked for one
+
 	PayerID   string   `json:"payer_id"`
 	Kind      string   `json:"kind"`
 	Insured   *Insured `json:"insured,omitempty"` // when the policy is someone else's
 	Corrected []string `json:"corrected"`         // facts the payer spells differently from the chart
 	Notes     []string `json:"notes"`
+}
+
+// Approval is spelled the way the app folder reads it.
+type Approval struct {
+	Number      string `json:"number"`
+	Decision    string `json:"decision"` // approved or denied
+	From        string `json:"valid_from"`
+	To          string `json:"valid_to"`
+	RequestedBy string `json:"requested_by"`
 }
 
 type Insured struct {
@@ -191,6 +210,9 @@ func (c *Config) Check() error {
 			if !has(s, "last_name") || !has(s, "member_id") && !(has(s, "first_name") && has(s, "birth_date")) {
 				bad("payer %s: a search needs a last name, and a member number or first name and birth date", p.PayerID)
 			}
+		}
+		if x := p.Auth; x != nil && (x.AskAs == "" || x.ReceiverID == "" || x.DateCode != "AAH" && x.DateCode != "472") {
+			bad("payer %s: authorization_requests needs auth_payer_id, receiver_id, and date_code AAH or 472", p.PayerID)
 		}
 		if x := p.Status; x != nil && (x.AskAs == "" || x.ReceiverID == "" || x.WaitDays < 0 || x.AgainDays < 1 || x.SlowDays < 0 || x.PastDays < 1 || c.SenderName == "") {
 			bad("payer %s: claim_status needs status_payer_id, receiver_id, again_days and past_days, and the setup needs sender_name", p.PayerID)

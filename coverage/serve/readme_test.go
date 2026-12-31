@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"loadedmile/coverage/auth"
 	"loadedmile/coverage/check"
 	"loadedmile/coverage/link"
 	"loadedmile/coverage/status"
@@ -37,7 +38,7 @@ func TestReadme(t *testing.T) {
 			walk(x.Field(i).Type)
 		}
 	}
-	for _, v := range []any{check.Config{}, check.Question{}, check.Result{}, check.Ruling{}, link.Settings{}, status.Question{}, status.Result{}} {
+	for _, v := range []any{check.Config{}, check.Question{}, check.Result{}, check.Ruling{}, link.Settings{}, status.Question{}, status.Result{}, auth.Request{}, auth.Result{}, auth.Decision{}} {
 		walk(reflect.TypeOf(v))
 	}
 	st, err := os.ReadFile("../status/status.go")

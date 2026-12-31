@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"loadedmile/coverage/auth"
 	"loadedmile/coverage/check"
 	"loadedmile/coverage/link"
 	"loadedmile/coverage/pretend"
@@ -32,6 +33,7 @@ type rig struct {
 	s     *serve.Store
 	dir   string
 	h     http.Handler
+	desk  *auth.Desk
 }
 
 func start(t *testing.T) *rig {
@@ -63,7 +65,13 @@ func (r *rig) open() {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	r.s, r.c.Keep, r.c.Rulings, r.h = s, s.Keep, s.Rulings, serve.Handler(r.c, &status.Asker{Config: r.c.Config, Carrier: r.c.Carrier.(*link.Core), Now: r.c.Now, Keep: s.KeepStatus}, s)
+	list, err := s.Auths()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.desk = &auth.Desk{Config: r.c.Config, Carrier: r.c.Carrier.(*link.Core), Now: r.c.Now, Keep: s.KeepAuth, Log: s.LogAuth}
+	r.desk.Load(list)
+	r.s, r.c.Keep, r.c.Rulings, r.h = s, s.Keep, s.Rulings, serve.Handler(r.c, &status.Asker{Config: r.c.Config, Carrier: r.c.Carrier.(*link.Core), Now: r.c.Now, Keep: s.KeepStatus}, r.desk, s)
 }
 
 func (r *rig) post(path string, v any) (int, map[string]any) {
@@ -74,6 +82,12 @@ func (r *rig) post(path string, v any) (int, map[string]any) {
 	out := map[string]any{}
 	json.Unmarshal(w.Body.Bytes(), &out)
 	return w.Code, out
+}
+
+func httptestPost(r *rig, path string, b []byte) int {
+	w := httptest.NewRecorder()
+	r.h.ServeHTTP(w, httptest.NewRequest("POST", "http://127.0.0.1"+path, bytes.NewReader(b)))
+	return w.Code
 }
 
 func (r *rig) check(q check.Question) *check.Result {

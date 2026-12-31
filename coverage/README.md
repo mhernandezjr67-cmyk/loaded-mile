@@ -1,10 +1,8 @@
 # Coverage
 
-Asks payers two things: who covered a patient on the day of a trip, and [what became of a claim](#what-became-of-a-claim).
+Asks payers three things: who covered a patient on the day of a trip, [what became of a claim](#what-became-of-a-claim), and [will they approve planned rides](#approval-of-planned-rides).
 
 For coverage it writes the X12 270 question, reads the 271 answer, follows one payer's answer to the next payer, and says "nobody" only when every payer really answered.
-
-TAKEN here, in this folder only: prior authorization (278), over the same payer connection. Claim status is done.
 
 **Made-up data only.** It has never spoken to a real payer. Read [Not verified](#not-verified) first.
 
@@ -137,6 +135,49 @@ Answer: `{"saved": true}`, or `422` with the reason. `GET /healthz` answers `{"o
 - **Two statuses at once** give the one that needs something from us. Decided and undecided together go to a person.
 - `paid_cents` is `null` when the payer did not say. The money is real only when the bank has it, so nothing here posts a payment.
 
+## Approval of planned rides
+
+`POST /v1/authorizations` asks a payer to approve rides (278). Emergencies are refused: they are never asked about first.
+
+```json
+{"request_id": "A1", "agency_id": "BAY", "trip_id": "T9", "payer_id": "COM", "last_name": "Stockard", "first_name": "Nell", "birth_date": "1950-05-05", "sex": "F", "member_id": "MH5510",
+ "code": "A0428", "from": "2027-01-04", "to": "2027-02-26", "rides": 48, "round_trip": true, "repetitive": true, "loaded_miles_tenths": 123, "diagnoses": ["N18.6", "Z99.2"],
+ "reason": "Cannot sit up because of a sacral wound", "moved_by_stretcher": true, "bed_confined": true, "physically_restrained": false,
+ "origin": {"letter": "R", "name": "Home", "street": "1 Example Street", "city": "Houston", "state": "TX", "zip": "77001"},
+ "destination": {"letter": "J", "name": "Example Dialysis", "street": "2 Example Way", "city": "Houston", "state": "TX", "zip": "77002"},
+ "certification": {"document_id": "D1", "signer_name": "A. Example", "signed_on": "2026-12-20", "certifies_necessity": true}}
+```
+
+Each way counts as one of `rides`. `reason` is the chart's own words. Leave out a yes/no fact nobody wrote down.
+
+```json
+{"request_id": "A1", "status": "approved", "why": "Meridian Health Plan approved it", "number": "AU7KQ2MX", "payer_file": "", "valid_from": "2027-01-04", "valid_to": "2027-02-26",
+ "codes": ["A1"], "decided_by": "Meridian Health Plan", "asked_on": "2026-12-30", "trace": "LM5K64JXWWKTZ70W6V"}
+```
+
+| `status` | |
+| --- | --- |
+| `approved` | In full, with a number. Put `number` on the claim |
+| `denied`, `not_needed` | The payer said so |
+| `pending` | The payer is looking. `payer_file` is its own number. Its letter comes later |
+| `needs_person` | Approved in part, changed, refused as written, or not clear |
+| `unsure` | No usable answer came, and the payer may have the request |
+| `never_arrived` | A person asked, and the payer has nothing. A new request may go |
+
+- **Nothing goes out without a signed physician certification** that says an ambulance was needed. For repeating rides it must be signed no more than 60 days before the first one. The condition codes sent are only those the records hold.
+- **Never two requests.** The request is saved before it is sent. The same `request_id` always gives the same answer. Another one for the same rides is refused, also for one half of a round trip. After `unsure` nothing is sent until a person has asked the payer.
+- **An approval must cover all of it:** every ride, both ways, every day, the same level. Anything less goes to a person.
+
+`POST /v1/authorizations/decisions` takes what a person read in a letter or heard on the phone. `decision` is `approved`, `denied` or `never_arrived`. Only an approval needs the number and dates:
+
+```json
+{"request_id": "A1", "decision": "approved", "number": "PA77", "valid_from": "2027-01-04", "valid_to": "2027-02-26", "person": "D. Biller", "date": "2026-12-30", "reason": "Letter of December 30"}
+```
+
+Errors: `422` (cannot be sent as it is), `409` (does not fit what is on file), `503` (it never left; send the same again).
+
+Once decided, the approval or denial shows in the coverage answer for that `trip_id`, as `authorization` with `number`, `decision`, `valid_from`, `valid_to` and `requested_by`, which is where `app` looks. It shows for that one trip only. For the later rides of a series, the caller puts the number on each trip.
+
 ## In: the setup file
 
 `testdata/setup.json` is a whole one.
@@ -155,6 +196,7 @@ Answer: `{"saved": true}`, or `422` with the reason. `GET /healthz` answers `{"o
 | `past_days`, `future_days` | How far the payer answers |
 | `service_types` | What to ask about. `30` is the whole plan, `45` hospice |
 | `contract_numbers` | A Medicare Advantage plan's, such as `H1234` |
+| `authorization_requests` | How the payer takes requests to approve rides: `auth_payer_id`, `receiver_id`, `date_code` (`AAH`, or `472` when the payer wants that). Left out: use its form |
 | `claim_status` | How the payer takes questions about claims. Left out: it cannot be asked |
 | `status_payer_id`, `receiver_id` | How that question names the payer, and where it goes |
 | `wait_days`, `again_days`, `slow_days`, `past_days` | When to ask first, when to ask again, when a claim has waited too long (0 for never), how far back the payer answers |
@@ -180,10 +222,13 @@ Answer: `{"saved": true}`, or `422` with the reason. `GET /healthz` answers `{"o
 - **X12's guide for the 270 and 271 is sold and was not read.** The reader follows Medicare's published guide and sample answer. The open-source checker used for `claims` has no map for these files.
 - **Texas Medicaid's guide was not read here.** Its separators, dates and managed care plans follow notes left by the chat that built `gateway`, which read it. How it shows QMB, and that ambulance claims go to the plan, must be checked with TMHP.
 - **The 276 and 277** follow Medicare's and CGS's public guides, X12's public code list and its answers to questions. X12's own guide was not read. Some payers want other facts first.
+- **The 278** is laid out like X12's published example for planned ambulance rides, with ICD-10 codes added. Medicare's public guide confirmed the meaning of the decisions. What each plan wants was not checked.
 - Medicare's rules here (number required, no sex or middle name, dates, bill options) come from its [270/271 guide, version 14.0](https://www.cms.gov/files/document/hets2025-4-hets-270-271-companion-guide-v14-0.pdf), November 2025.
 
 ## Not done
 
-- **Prior authorizations** are not in a 271. They need a 278, so the app's `authorization` stays empty.
+- **Papers with a 278.** The request says the certification is on file and does not send it. A payer that wants the paper answers `pending`, and a person sends it.
+- **Asking again about a pending request** (the 278 inquiry). A person enters the decision instead.
+- **Medicare's program for repeating rides** wants a 278 of its own kind with papers, sent through its own gateway. The sample setup leaves Medicare out.
 - `group_plan` and `texas_regulated_plan` are left out. Payers do not say them in a 271.
 - There is no sign-in. It answers programs on this computer only, until the `access` part sits in front.

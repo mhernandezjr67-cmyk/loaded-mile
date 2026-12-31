@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"loadedmile/coverage"
+	"loadedmile/coverage/auth"
 	"loadedmile/coverage/check"
 	"loadedmile/coverage/link"
 	"loadedmile/coverage/pretend"
@@ -152,7 +153,7 @@ func managed(addr string) error {
 		return err
 	}
 	who := &check.Checker{Config: c, Carrier: k, Now: time.Now, Keep: s.Keep, Rulings: s.Rulings}
-	return listen(addr, serve.Handler(who, claims(who, s), s))
+	return start(addr, who, s)
 }
 
 func service(setup, data, addr string) error {
@@ -168,12 +169,19 @@ func service(setup, data, addr string) error {
 		return err
 	}
 	c.Keep, c.Rulings = s.Keep, s.Rulings
-	return listen(addr, serve.Handler(c, claims(c, s), s))
+	return start(addr, c, s)
 }
 
-// claims asks about claims over the same connection.
-func claims(c *check.Checker, s *serve.Store) *status.Asker {
-	return &status.Asker{Config: c.Config, Carrier: c.Carrier.(*link.Core), Now: c.Now, Keep: s.KeepStatus}
+// start puts all three kinds of questions behind one address, over one connection.
+func start(addr string, c *check.Checker, s *serve.Store) error {
+	l := c.Carrier.(*link.Core)
+	d := &auth.Desk{Config: c.Config, Carrier: l, Now: c.Now, Keep: s.KeepAuth, Log: s.LogAuth}
+	list, err := s.Auths()
+	if err != nil {
+		return err
+	}
+	d.Load(list)
+	return listen(addr, serve.Handler(c, &status.Asker{Config: c.Config, Carrier: l, Now: c.Now, Keep: s.KeepStatus}, d, s))
 }
 
 func listen(addr string, h http.Handler) error {

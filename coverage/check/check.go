@@ -26,6 +26,15 @@ type StatusCarrier interface {
 	ExchangeStatus(ctx context.Context, p *Payer, question []byte) ([]byte, error)
 }
 
+// AuthCarrier carries requests to approve rides. An error that wraps ErrNotSent
+// means the request certainly never left. After any other error it may have.
+type AuthCarrier interface {
+	ExchangeAuth(ctx context.Context, p *Payer, question []byte) ([]byte, error)
+}
+
+// ErrNotSent marks a request that never reached the payer.
+var ErrNotSent = errors.New("not sent")
+
 // ErrSetup marks an error that trying again will not cure.
 var ErrSetup = errors.New("setup")
 

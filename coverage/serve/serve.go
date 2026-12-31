@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"loadedmile/coverage/auth"
 	"loadedmile/coverage/check"
 	"loadedmile/coverage/status"
 )
@@ -111,6 +112,31 @@ func (s *Store) KeepStatus(trace string, question, answer []byte) error {
 	return s.keep(trace, ".276", ".277", question, answer)
 }
 
+// KeepAuth does the same for requests to approve rides.
+func (s *Store) KeepAuth(trace string, question, answer []byte) error {
+	return s.keep(trace, ".278", ".278-answer", question, answer)
+}
+
+// LogAuth adds a line to the log of requests to approve rides.
+func (s *Store) LogAuth(e auth.Entry) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.write("authorizations.jsonl", e)
+}
+
+// Auths reads that log back.
+func (s *Store) Auths() (list []auth.Entry, err error) {
+	err = lines(filepath.Join(s.dir, "authorizations.jsonl"), func(b []byte) error {
+		var e auth.Entry
+		if err := json.Unmarshal(b, &e); err != nil {
+			return err
+		}
+		list = append(list, e)
+		return nil
+	})
+	return
+}
+
 func (s *Store) keep(trace, asked, told string, question, answer []byte) error {
 	base := filepath.Join(s.dir, "files", trace)
 	err := os.WriteFile(base+asked, question, 0o600)
@@ -187,7 +213,7 @@ type failure struct {
 }
 
 // Handler is the whole service. It has no sign-in, so it answers this computer only.
-func Handler(c *check.Checker, claims *status.Asker, s *Store) http.Handler {
+func Handler(c *check.Checker, claims *status.Asker, desk *auth.Desk, s *Store) http.Handler {
 	mux := http.NewServeMux()
 	send := func(w http.ResponseWriter, status int, v any) {
 		w.Header().Set("Content-Type", "application/json")
@@ -218,6 +244,12 @@ func Handler(c *check.Checker, claims *status.Asker, s *Store) http.Handler {
 		if err != nil {
 			send(w, 400, failure{Code: "bad_question", Message: err.Error()})
 			return nil
+		}
+		for i := range out.Covers {
+			x := &out.Covers[i]
+			if a := desk.For(q.AgencyID, x.PayerID, x.MemberID, q.TripID, q.ServiceDate); a != nil {
+				x.Authorization = &check.Approval{Number: a.Number, Decision: a.Status, From: a.ValidFrom, To: a.ValidTo, RequestedBy: "ambulance_company"}
+			}
 		}
 		if err := s.checked(q, out, c.Now()); err != nil {
 			send(w, 503, failure{Code: "not_saved", Message: "the result could not be saved, so it does not count"})
@@ -253,6 +285,41 @@ func Handler(c *check.Checker, claims *status.Asker, s *Store) http.Handler {
 	mux.HandleFunc("POST /v1/checks", func(w http.ResponseWriter, r *http.Request) {
 		if out := look(w, r); out != nil {
 			send(w, 200, out)
+		}
+	})
+	said := func(w http.ResponseWriter, out *auth.Result, err error) {
+		clean := func() string {
+			m := err.Error()
+			for _, p := range []string{"bad: ", "conflict: ", "not sent: ", "setup: "} {
+				m = strings.TrimPrefix(m, p)
+			}
+			return m
+		}
+		switch {
+		case err == nil:
+			send(w, 200, out)
+		case errors.Is(err, auth.ErrBad):
+			send(w, 422, failure{Code: "request_refused", Message: clean()})
+		case errors.Is(err, auth.ErrConflict):
+			send(w, 409, failure{Code: "does_not_fit", Message: clean()})
+		case errors.Is(err, check.ErrSetup):
+			send(w, 422, failure{Code: "not_set_up", Message: clean()})
+		default:
+			send(w, 503, failure{Code: "try_again", Message: clean()})
+		}
+	}
+	mux.HandleFunc("POST /v1/authorizations", func(w http.ResponseWriter, r *http.Request) {
+		var q auth.Request
+		if read(w, r, &q) {
+			out, err := desk.Ask(r.Context(), q)
+			said(w, out, err)
+		}
+	})
+	mux.HandleFunc("POST /v1/authorizations/decisions", func(w http.ResponseWriter, r *http.Request) {
+		var x auth.Decision
+		if read(w, r, &x) {
+			out, err := desk.Decide(x)
+			said(w, out, err)
 		}
 	})
 	mux.HandleFunc("POST /v1/claim-status", func(w http.ResponseWriter, r *http.Request) {

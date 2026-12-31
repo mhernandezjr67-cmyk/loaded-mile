@@ -1,6 +1,9 @@
 package pretend
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Claim is one claim a made-up payer holds, and what it says about it.
 type Claim struct {
@@ -48,4 +51,25 @@ func Claims() []Claim {
 	return []Claim{
 		mk("LM00001", "ICN1", "P1:20*20261220**1299.6"),
 	}
+}
+
+// approve answers a request for rides. By default it approves what was asked.
+func (h *House) approve(q string) (string, string) {
+	at := parts(q)
+	payer, trace := at("NM1X3", 9), at("BHT", 3)
+	body := []string{"ST*278*0001*005010X217", "BHT*0007*11*" + trace + "*20261230*0900*18", "HL*1**20*1", "NM1*X3*2*SAMPLE PAYER*****PI*" + payer, "HL*2*1*21*1", "NM1*1P*2*" + at("NM11P", 3) + "*****XX*" + at("NM11P", 9),
+		"HL*3*2*22*1", "NM1*IL*1*" + at("NM1IL", 3) + "*" + at("NM1IL", 4) + "****MI*" + at("NM1IL", 9), "DMG*D8*" + at("DMG", 2), "HL*4*3*EV*1", "TRN*2*" + trace + "*" + at("TRN", 3), "UM*HS*I*56*41:B"}
+	decision := []string{"HCR*A1*AU" + trace[len(trace)-6:]}
+	if h.Approve != nil {
+		decision = h.Approve(q)
+	}
+	body = append(body, decision...)
+	n := 4
+	for _, s := range strings.Split(q, q[105:106]) {
+		if strings.HasPrefix(s, "SV1"+q[3:4]) && h.Approve == nil {
+			n++
+			body = append(body, fmt.Sprintf("HL*%d*4*SS*0", n), strings.NewReplacer(q[3:4], "*", q[104:105], ":").Replace(s))
+		}
+	}
+	return seal(q, "HI", "005010X217", body), payer
 }

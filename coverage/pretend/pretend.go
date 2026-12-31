@@ -28,7 +28,8 @@ type House struct {
 	User, Password string
 	Policies       []Policy
 	Claims         []Claim
-	Medicare       string // this payer needs a number and never searches by name
+	Approve        func(q string) []string // the decision segments for a 278; nil approves in full
+	Medicare       string                  // this payer needs a number and never searches by name
 
 	mu    sync.Mutex
 	Asked []string // every question, raw
@@ -53,8 +54,13 @@ func (h *House) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	n, fault := len(h.Asked), h.Fault
 	h.mu.Unlock()
 	var raw, payer string
+	reply := "X12_271_Response_005010X279A1"
 	if strings.HasPrefix(f("PayloadType"), "X12_276") {
+		reply = "X12_277_Response_005010X212"
 		raw, payer = h.status(q)
+	} else if strings.HasPrefix(f("PayloadType"), "X12_278") {
+		reply = "X12_278_Response_005010X217"
+		raw, payer = h.approve(q)
 	} else {
 		raw, payer = h.answer(q)
 	}
@@ -69,7 +75,7 @@ func (h *House) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	m := multipart.NewWriter(w)
 	w.Header().Set("Content-Type", m.FormDataContentType())
-	for _, x := range [][2]string{{"PayloadType", map[bool]string{true: "X12_277_Response_005010X212", false: "X12_271_Response_005010X279A1"}[strings.HasPrefix(f("PayloadType"), "X12_276")]}, {"ProcessingMode", "RealTime"}, {"PayloadID", f("PayloadID")}, {"TimeStamp", time.Now().UTC().Format("2006-01-02T15:04:05Z")},
+	for _, x := range [][2]string{{"PayloadType", reply}, {"ProcessingMode", "RealTime"}, {"PayloadID", f("PayloadID")}, {"TimeStamp", time.Now().UTC().Format("2006-01-02T15:04:05Z")},
 		{"SenderID", f("ReceiverID")}, {"ReceiverID", f("SenderID")}, {"CORERuleVersion", "2.2.0"}, {"ErrorCode", "Success"}, {"ErrorMessage", ""}, {"Payload", raw}} {
 		m.WriteField(x[0], x[1])
 	}
