@@ -511,6 +511,10 @@ func (t *Tx) filing(tr *Trip) (Next, error) {
 			return stuck("already_billed", "Claim %s was already corrected by %s.", st.Replaces, c.ID), nil
 		}
 	}
+	if st.Forwarded != "" && st.ForwardedTo == p.key() && st.Replaces == "" {
+		return t.fileForwarded(tr, p)
+	}
+	st.Forwarded, st.ForwardedTo = "", "" // it went to a payer that was not active, or a person bills this one
 	if last, why := FileBy(p, tr.ServiceDate, answered); t.Today.After(last) && st.Replaces == "" && !tr.Chart.FileAnyway {
 		return stuck("too_late_to_file", "%s took claims for this trip until %s, %s.", p.Name, last.Format(time.DateOnly), why), nil
 	}
@@ -697,7 +701,14 @@ func (t *Tx) awaitingPayment(tr *Trip) (Next, *Call, error) {
 	agency, on := t.Agency.ID, t.Today.Format(time.DateOnly)
 	var got *ClaimAnswer
 	return Next{}, &Call{Service: serviceOf[AwaitingPayment],
-		Do: func(ctx context.Context) (err error) { got, err = t.svc.Out.Answer(ctx, agency, c.ID, on); return },
+		Do: func(ctx context.Context) (err error) {
+			id, by := c.askFor()
+			got, err = t.svc.Out.Answer(ctx, agency, id, by, on)
+			if got != nil {
+				got.ClaimID = c.ID
+			}
+			return
+		},
 		Then: func(t *Tx, tr *Trip, _ error) (Next, error) {
 			if got != nil {
 				return t.applyAnswer(tr, got)
@@ -705,6 +716,10 @@ func (t *Tx) awaitingPayment(tr *Trip) (Next, *Call, error) {
 			c, err := t.claim(tr, tr.State.ClaimID)
 			if err != nil {
 				return Next{}, err
+			}
+			if c.ForwardedFrom != "" && days(*c.SentOn, t.Today) >= daysUntilForwarded && tr.State.WaitUntil <= on {
+				return stuck("forwarded_silent", "On %s the first payer said it passed this claim on to %s, and %s has not answered. Call %s. Bill it yourself only if it never got the claim.",
+					c.SentOn.Format(time.DateOnly), c.Payer.Name, c.Payer.Name, c.Payer.Name), nil
 			}
 			if days(*c.SentOn, t.Today) >= daysUntilSilent && tr.State.WaitUntil <= on {
 				return stuck("payer_silent", "%s has not answered since %s. Call them.", c.Payer.Name, c.SentOn.Format(time.DateOnly)), nil
@@ -748,7 +763,7 @@ func (t *Tx) applyAnswer(tr *Trip, a *ClaimAnswer) (Next, error) {
 	}
 	on, _ := time.Parse(time.DateOnly, a.AnsweredOn)
 	if err := t.exec(`UPDATE claims SET status=$3, answered_on=$4, paid_cents=$5, adjustment_cents=$6, deductible_cents=$7, coinsurance_cents=$8, copay_cents=$9,
-		denial_reason=$10, denial_text=$11 WHERE agency_id=$1 AND claim_id=$2`, t.Agency.ID, c.ID, a.Result, on, a.Paid, a.Adjustment, a.Deductible, a.Coinsurance, a.Copay, a.DenialReason, a.DenialText); err != nil {
+		denial_reason=$10, denial_text=$11, forwarded=$12 WHERE agency_id=$1 AND claim_id=$2`, t.Agency.ID, c.ID, a.Result, on, a.Paid, a.Adjustment, a.Deductible, a.Coinsurance, a.Copay, a.DenialReason, a.DenialText, a.Forwarded); err != nil {
 		return Next{}, err
 	}
 	if err := t.audit(tr.ID, "worker", "claim."+a.Result, map[string]any{"claim_id": c.ID, "paid_cents": a.Paid, "denial_reason": a.DenialReason}); err != nil {
@@ -774,7 +789,12 @@ func (t *Tx) afterAnswer(tr *Trip, c *Claim) (Next, error) {
 	}
 	if c.Deductible+c.Coinsurance+c.Copay > 0 && tr.State.Payer+1 < len(tr.Chart.Payers) {
 		tr.State.Payer++
-		return goTo(InsuranceReview, "paid; the next payer is "+tr.payer().Name), nil
+		if note := "paid; the next payer is " + tr.payer().Name; !c.Forwarded {
+			return goTo(InsuranceReview, note), nil
+		} else {
+			tr.State.Forwarded, tr.State.ForwardedTo = c.ID, tr.payer().key()
+			return goTo(InsuranceReview, note+", and it has the claim already"), nil
+		}
 	}
 	return goTo(Invoicing, "paid "+Dollars(c.Paid)), nil
 }

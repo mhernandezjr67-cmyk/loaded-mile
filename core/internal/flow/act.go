@@ -77,7 +77,8 @@ var Reasons = map[string]struct {
 	"already_billed":       {"This payer already has a claim", []string{"to_patient", "close"}},
 	"too_late_to_file":     {"Too late to file", []string{"file_anyway", "close"}},
 	"claim_rejected":       {"The claim was refused", []string{"insurance", "resend", "close"}},
-	"payer_silent":         {"The payer has not answered", []string{"wait", "close"}},
+	"payer_silent":         {"The payer has not answered", []string{"wait", "enter_answer", "close"}},
+	"forwarded_silent":     {"A forwarded claim was never answered", []string{"wait", "enter_answer", "bill_it", "close"}},
 	"answer_unclear":       {"The payer's answer is unclear", []string{"enter_answer", "wait", "close"}},
 	"denied":               {"The claim was denied", []string{"appeal", "correct", "to_patient", "close"}},
 	"unexpected_answer":    {"An answer nobody expected", []string{"dismiss", "close"}},
@@ -300,8 +301,17 @@ func (t *Tx) act(tr *Trip, k *Task, who User, action string, f Form) (Next, stri
 		st.WaitUntil = t.Today.AddDate(0, 0, 14).Format(time.DateOnly)
 		return Next{At: t.Now.Add(time.Minute)}, "waiting until " + st.WaitUntil, nil
 
+	case "bill_it":
+		// The next payer never got it. The forwarded claim never counted, so our own
+		// is the first one that payer sees.
+		if err := t.exec("UPDATE claims SET status='rejected' WHERE agency_id=$1 AND claim_id=$2 AND forwarded_from<>'' AND status='sent'", t.Agency.ID, st.ClaimID); err != nil {
+			return fail(err)
+		}
+		st.Forwarded, st.ForwardedTo = "", ""
+		return Next{Stage: Filing}, "", nil
+
 	case "enter_answer":
-		a := &ClaimAnswer{MessageID: "person", AgencyID: t.Agency.ID, ClaimID: st.ClaimID, AnsweredOn: t.Today.Format(time.DateOnly), Result: "paid"}
+		a := &ClaimAnswer{MessageID: "person", AgencyID: t.Agency.ID, ClaimID: st.ClaimID, AnsweredOn: t.Today.Format(time.DateOnly), Result: "paid", Forwarded: f["forwarded"] != ""}
 		for _, x := range []struct {
 			name string
 			to   *int64

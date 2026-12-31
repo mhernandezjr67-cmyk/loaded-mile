@@ -186,7 +186,7 @@ type slowPayer struct {
 	pulls  atomic.Int64
 }
 
-func (s *slowPayer) Answer(ctx context.Context, _, _, _ string) (*ClaimAnswer, error) {
+func (s *slowPayer) Answer(ctx context.Context, _, _, _, _ string) (*ClaimAnswer, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
 }

@@ -17,6 +17,9 @@
 //	LATEPAY    answers after 60 days
 //	ODD        amounts that do not add up
 //	FULL       paid with nothing left for the patient
+//	FORWARD    Medicare that passes its answer on to the supplement, which then
+//	           pays the patient's share 20 days later
+//	FORGETS    says the same, but the supplement never answers
 //	TWOCARDS   answers after 20 days; as soon as the claim is in, the patient
 //	           tells patient billing about Medicaid as well
 //	NOCARD     the same, but the patient takes it back at once
@@ -275,6 +278,16 @@ func (h *House) answer(w http.ResponseWriter, r *http.Request) {
 		a.Paid = allowed * 8 / 10
 		a.Coinsurance = allowed - a.Paid
 		a.Adjustment = c - allowed
+	}
+	a.Forwarded = a.Result == "paid" && (has(&s.Payer, "FORWARD") || has(&s.Payer, "FORGETS"))
+	if by := r.URL.Query().Get("by"); by != "" { // the payer it was passed on to
+		later := sent.AddDate(0, 0, 40).Format(time.DateOnly)
+		if !a.Forwarded || has(&s.Payer, "FORGETS") || r.URL.Query().Get("on") < later {
+			reply(w, out)
+			return
+		}
+		share := a.Deductible + a.Coinsurance + a.Copay
+		a = &flow.ClaimAnswer{MessageID: a.MessageID + "-" + by, AgencyID: a.AgencyID, ClaimID: a.ClaimID, AnsweredBy: by, AnsweredOn: later, Result: "paid", Paid: share, Adjustment: c - share}
 	}
 	out["answer"] = a
 	reply(w, out)

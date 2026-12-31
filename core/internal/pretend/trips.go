@@ -42,6 +42,12 @@ var kinds = []struct {
 	{"medicare and supplement", 70, "paid_by_insurance", "", 2, func(t obj, n int) {
 		t["payers"] = list(payer("medicare_supplement", "Example Supplement", "TEST-SUPP", n), payer("medicare", "Medicare Part B", "TEST-PAID", n))
 	}},
+	{"Medicare passes the claim on", 15, "paid_by_insurance", "", 1, func(t obj, n int) {
+		t["payers"] = list(payer("medicare", "Medicare Part B", "TEST-FORWARD", n), payer("medicare_supplement", "Example Supplement", "TEST-SUPP", n))
+	}},
+	{"passed on and never answered", 5, "", "forwarded_silent", 1, func(t obj, n int) {
+		t["payers"] = list(payer("medicare", "Medicare Part B", "TEST-FORGETS", n), payer("medicare_supplement", "Example Supplement", "TEST-SUPP", n))
+	}},
 	{"no coverage", 60, "paid_by_patient", "", 0, func(t obj, n int) { t["payers"] = []any{} }},
 	{"coverage found by search", 25, "paid_by_patient", "", 1, func(t obj, n int) { t["payers"] = []any{}; name(t, "Findable") }},
 	{"wrong member number", 20, "paid_by_patient", "", 1, func(t obj, n int) { t["payers"] = list(payer("commercial", "Example Health Plan", "TEST-WRONGID", n)) }},

@@ -363,7 +363,7 @@ func report(ctx context.Context, s *flow.Service, made map[string][]pretend.Made
 	for a := range made {
 		var n, live, rec, lost, unknown int
 		check(s.In(ctx, a, func(t *flow.Tx) error {
-			return t.QueryRow(ctx, `SELECT (SELECT count(*) FROM claims WHERE agency_id=$1 AND sent_on IS NOT NULL), (SELECT count(*) FROM sends WHERE agency_id=$1 AND state='accepted'),
+			return t.QueryRow(ctx, `SELECT (SELECT count(*) FROM claims WHERE agency_id=$1 AND sent_on IS NOT NULL AND forwarded_from=''), (SELECT count(*) FROM sends WHERE agency_id=$1 AND state='accepted'),
 				(SELECT count(*) FROM audit_log WHERE agency_id=$1 AND action='recovered'), (SELECT count(*) FROM sends WHERE agency_id=$1 AND state='not_received'),
 				(SELECT count(*) FROM audit_log WHERE agency_id=$1 AND detail->>'note' LIKE 'asked, and it had arrived%')`, a).Scan(&n, &live, &rec, &lost, &unknown)
 		}))

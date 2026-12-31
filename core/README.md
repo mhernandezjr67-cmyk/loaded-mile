@@ -57,7 +57,7 @@ In both, every trip ended where it should, for the reason it should.
 
 Run again the same evening after the coding rules below were added, with `-freezers 20`: 513 freezes, 285 kills, 19 database crashes, 11 outages, 8,805 claims expected and accepted, 0 billed twice, 8,821 trips finished with no person and 1,179 sent to one. The totals differ because the made-up trips now include level 2 care, a nearer hospital, crew signatures and good and bad certifications.
 
-Run twice more on 2026-12-31. After the speed work below, which changed how the worker picks its next trip: 556 freezes, 320 kills, 19 database crashes, 8,805 claims expected and accepted, 0 billed twice. Then with 144 patients who send in another insurance card while a claim is still out, some of whom take it back: 497 freezes, 284 kills, 18 database crashes, 8,916 claims expected and accepted, 0 billed twice, and every one of the 144 handled.
+Run twice more on 2026-12-31. After the speed work below, which changed how the worker picks its next trip: 556 freezes, 320 kills, 19 database crashes, 8,805 claims expected and accepted, 0 billed twice. Then with 144 patients who send in another insurance card while a claim is still out, some of whom take it back: 497 freezes, 284 kills, 18 database crashes, 8,916 claims expected and accepted, 0 billed twice, and every one of the 144 handled. Then with 206 claims that Medicare passes on to a supplement by itself: 519 freezes, 296 kills, 18 database crashes, 8,929 claims expected and accepted, 0 billed twice, and none of the 206 sent again.
 
 This test found two real faults, both fixed, each now with its own small test:
 
@@ -93,7 +93,7 @@ To measure again, on the database a crash test left behind: `DATABASE_URL=... go
 | `coding` | Level, miles, places and price | `check_level`, `miles_disagree` (a nearer hospital), `no_price`, `missing_facts` |
 | `filing` | Makes the claim and freezes it | `too_late_to_file`, `already_billed` |
 | `transmission` | Sends it, once | `claim_rejected` |
-| `awaiting_payment` | Checks for an answer, even after asking a person about a silent payer; bills the next payer if there is one | `payer_silent` after 45 days, `answer_unclear`, `unexpected_answer`, `chart_changed` |
+| `awaiting_payment` | Checks for an answer, even after asking a person about a silent payer; bills the next payer if there is one, unless the first [passed the claim on](#in-post-v1answers) | `payer_silent` after 45 days, `forwarded_silent` after 30 (the first payer passed the claim on and the next never answered), `answer_unclear`, `unexpected_answer`, `chart_changed` |
 | `appeal` | If coverage had ended, looks for other coverage | `denied` |
 | `invoicing` | Passes the balance to patient billing and waits for the end. If the patient adds insurance, files again | |
 | `finished` | | |
@@ -325,9 +325,13 @@ A payer's decision that someone else read, such as the `payments` folder. For a 
   "coinsurance_cents": 20000,
   "copay_cents": 0,
   "denial_reason": "",
-  "denial_text": ""
+  "denial_text": "",
+  "forwarded": false,
+  "answered_by": ""
 }
 ```
+
+**Claims that a payer passes on.** Medicare sends most claims on to the Medicare supplement or Medicaid by itself. Billing that payer as well would be a duplicate, so set `forwarded` to `true` when the first payer says so: claim status 19, 20 or 21 in its payment file, or remark MA18 or N89. Core then records a claim that it does not send, tells you its number in a `claim.forwarded` event, and waits for the next payer. That payer only knows the first claim's number, so send its answer with that `claim_id` and with `answered_by` set to its kind, such as `medicare_supplement`. After 30 days without an answer a person is asked. Medicare wants at least 15 work days ([MLN Matters SE0504](https://www.cms.gov/outreach-and-education/medicare-learning-network-mln/mlnmattersarticles/downloads/se0504.pdf), [SE0909](https://www.hhs.gov/guidance/sites/default/files/hhs-guidance-documents/se0909.pdf)). What status 19 means: [X12](https://x12.org/resources/requests-for-interpretation/rfi-2025-835837payer-crossover-process).
 
 `result` is `paid` or `denied`. With `denied`, `denial_reason` is `not_covered`, `not_medically_necessary`, `provider_error`, `coverage_inactive` or `other`.
 
@@ -355,6 +359,7 @@ Every event has the first five fields. The rest depends on `type`:
 | `type` | Extra fields | What to do |
 | --- | --- | --- |
 | `document.needed` | `document` (`signature` or `physician_certification`), `why` (such as "there is none" or "it was signed 61 days before the trip, and the limit is 60"), `patient`, `date_of_service` | Find the paper, then send the chart again with it |
+| `claim.forwarded` | `claim_id` (ours, never sent), `forwarded_from`, `payer`, `payer_kind`, `date` | Expect the next payer's answer under the number in `forwarded_from` |
 | `claim.answered` | `claim_id`, `result`, `paid_cents`, `denial_reason` | For your records |
 | `trip.finished` | `outcome`, `by` (the name of the person who ended it, or empty) | For your records |
 
@@ -372,7 +377,7 @@ The pretend ones answer at `HOUSE_URL`. A real connection has to do the same wor
 | `POST /authorizations` | Approve this trip. The same `request_id` never opens two requests |
 | `POST /sends` | Here is a claim or an appeal |
 | `GET /sends/{agency_id}/{send_id}` | Did this arrive? How far have you caught up? |
-| `GET /answers/{agency_id}/{claim_id}?on=DATE` | Has the payer decided? |
+| `GET /answers/{agency_id}/{claim_id}?on=DATE&by=KIND` | Has the payer decided? With `by`, the question is about the payer of that kind that the claim was passed on to, and the answer must repeat it in `answered_by` |
 
 ### Health: `GET /v1/health`
 

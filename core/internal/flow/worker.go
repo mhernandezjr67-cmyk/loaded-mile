@@ -128,26 +128,34 @@ func (s *Service) LateAnswer(ctx context.Context, agencyID string) (bool, error)
 		return false, nil
 	}
 	limit := time.Now().Add(s.Tune.Send)
-	var claim, on string
+	var claim, by, on string
 	err := s.In(ctx, agencyID, func(t *Tx) error {
-		claim, on = "", t.Today.Format(time.DateOnly)
+		claim, by, on = "", "", t.Today.Format(time.DateOnly)
 		// The next look is saved first, so many workers do not ask at once.
 		err := t.QueryRow(ctx, `UPDATE trips SET next_at=$3 WHERE agency_id=$1 AND trip_id = (
 				SELECT t.trip_id FROM tasks k JOIN trips t USING (agency_id, trip_id)
-				WHERE k.agency_id=$1 AND k.closed_at IS NULL AND k.reason='payer_silent' AND t.status='needs_person' AND t.next_at <= $2
+				WHERE k.agency_id=$1 AND k.closed_at IS NULL AND k.reason IN ('payer_silent','forwarded_silent') AND t.status='needs_person' AND t.next_at <= $2
 				ORDER BY t.next_at LIMIT 1 FOR UPDATE OF t SKIP LOCKED)
 			RETURNING state->>'claim_id'`, agencyID, t.Now, t.Now.AddDate(0, 0, 3)).Scan(&claim)
 		if isNoRows(err) {
 			return nil
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		c := Claim{ID: claim}
+		if err := t.QueryRow(ctx, "SELECT forwarded_from, payer->>'kind' FROM claims WHERE agency_id=$1 AND claim_id=$2", agencyID, claim).Scan(&c.ForwardedFrom, &c.Payer.Kind); err != nil {
+			return err
+		}
+		claim, by = c.askFor()
+		return nil
 	})
 	if err != nil || claim == "" {
 		return false, err
 	}
 	do, cancel := context.WithDeadline(ctx, limit)
 	defer cancel()
-	got, err := s.Out.Answer(do, agencyID, claim, on)
+	got, err := s.Out.Answer(do, agencyID, claim, by, on)
 	if err != nil || got == nil {
 		return true, err
 	}
@@ -161,9 +169,9 @@ func (s *Service) LateAnswer(ctx context.Context, agencyID string) (bool, error)
 // nextTrip takes the trip that has waited longest. While a service is down,
 // thousands of trips can pile up behind it, all of them older than the ones that
 // can still move, so nextTripInOutage looks at each working stage on its own
-// instead of reading past the pile. The "status||”" is there on purpose: it
-// keeps PostgreSQL from using the indexes of moving trips and walking the pile
-// all the same.
+// instead of reading past the pile. Its status is glued to an empty text on
+// purpose: that keeps PostgreSQL from using the indexes of moving trips and walking
+// the pile all the same.
 const (
 	nextTrip = "SELECT " + tripColumns + ` FROM trips WHERE agency_id=$1 AND status='moving' AND next_at <= $2
 		AND lease_until <= clock_timestamp() ORDER BY next_at LIMIT 1 FOR UPDATE SKIP LOCKED`

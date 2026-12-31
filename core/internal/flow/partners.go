@@ -20,7 +20,9 @@ type Partners interface {
 	Authorize(context.Context, AuthAsk) (AuthAnswer, error)
 	Send(context.Context, SendAsk) (SendAnswer, error)
 	Lookup(ctx context.Context, agencyID, sendID string) (LookupAnswer, error)
-	Answer(ctx context.Context, agencyID, claimID, on string) (*ClaimAnswer, error)
+	// Answer asks whether a payer has decided. by is empty, or the kind of the
+	// payer that a claim was passed on to.
+	Answer(ctx context.Context, agencyID, claimID, by, on string) (*ClaimAnswer, error)
 	Bill(ctx context.Context, agencyID string, b PatientBalance) error
 	PatientStatus(ctx context.Context, agencyID, tripID string) (string, error)
 	PatientEvents(ctx context.Context, agencyID string) ([]json.RawMessage, error)
@@ -108,6 +110,13 @@ type ClaimAnswer struct {
 	Copay        int64  `json:"copay_cents"`
 	DenialReason string `json:"denial_reason"`
 	DenialText   string `json:"denial_text"`
+	// The payer passed the claim on to the next payer by itself. A payment file
+	// says so with claim status 19, 20 or 21, or remark MA18 or N89.
+	Forwarded bool `json:"forwarded"`
+	// Who answers, when it is the payer that a claim was passed on to: its kind,
+	// such as medicare_supplement. claim_id is then the number we gave the first
+	// claim, because the next payer knows no other. Empty for any other answer.
+	AnsweredBy string `json:"answered_by"`
 }
 
 // NotSent marks an error that happened before anything left this machine.
@@ -260,11 +269,14 @@ func (r *Remote) Lookup(ctx context.Context, agencyID, sendID string) (out Looku
 	return
 }
 
-func (r *Remote) Answer(ctx context.Context, agencyID, claimID, on string) (*ClaimAnswer, error) {
+func (r *Remote) Answer(ctx context.Context, agencyID, claimID, by, on string) (*ClaimAnswer, error) {
 	var out struct {
 		Answer *ClaimAnswer `json:"answer"`
 	}
-	err := r.call(ctx, "GET", r.House+"/answers/"+url.PathEscape(agencyID)+"/"+url.PathEscape(claimID)+"?on="+on, "", nil, &out)
+	err := r.call(ctx, "GET", r.House+"/answers/"+url.PathEscape(agencyID)+"/"+url.PathEscape(claimID)+"?on="+on+"&by="+url.QueryEscape(by), "", nil, &out)
+	if out.Answer != nil && out.Answer.AnsweredBy != by {
+		return nil, err // the first payer's answer again, from a service that does not know "by"
+	}
 	return out.Answer, err
 }
 

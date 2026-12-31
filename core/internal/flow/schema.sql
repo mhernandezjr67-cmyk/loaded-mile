@@ -104,6 +104,9 @@ CREATE TABLE IF NOT EXISTS claims (
 -- replacement per claim. A claim the clearinghouse refused never counted.
 CREATE UNIQUE INDEX IF NOT EXISTS claims_one_original ON claims (agency_id, trip_id, payer_key) WHERE frequency = '1' AND status <> 'rejected';
 CREATE UNIQUE INDEX IF NOT EXISTS claims_one_replacement ON claims (agency_id, replaces) WHERE replaces <> '' AND status <> 'rejected';
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS forwarded boolean NOT NULL DEFAULT false; -- its payer passed it on to the next one
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS forwarded_from text NOT NULL DEFAULT ''; -- we never sent this one: the payer of that claim did
+CREATE UNIQUE INDEX IF NOT EXISTS claims_forwarded ON claims (agency_id, forwarded_from) WHERE forwarded_from <> '';
 CREATE INDEX IF NOT EXISTS claims_trip ON claims (agency_id, trip_id);
 
 -- Every try at sending something. The row is saved BEFORE anything is sent, so

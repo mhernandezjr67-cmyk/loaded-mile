@@ -54,6 +54,7 @@ type ClaimStatus struct {
 	ChargeCents int64  `json:"charge_cents"`
 	PaidCents   int64  `json:"paid_cents"`
 	SentOn      string `json:"sent_on"`
+	From        string `json:"forwarded_from,omitempty"` // the claim whose payer passed it on
 }
 
 func (t *Tx) status(tr *Trip) (*Status, error) {
@@ -73,7 +74,7 @@ func (t *Tx) status(tr *Trip) (*Status, error) {
 		return nil, err
 	}
 	for _, c := range all {
-		cs := ClaimStatus{ClaimID: c.ID, Payer: c.Payer.Name, Status: c.Status, ChargeCents: c.Charge, PaidCents: c.Paid}
+		cs := ClaimStatus{ClaimID: c.ID, Payer: c.Payer.Name, Status: c.Status, ChargeCents: c.Charge, PaidCents: c.Paid, From: c.ForwardedFrom}
 		if c.SentOn != nil {
 			cs.SentOn = c.SentOn.Format(time.DateOnly)
 		}
@@ -312,6 +313,9 @@ func (s *Service) TakeAnswer(ctx context.Context, agencyID string, raw []byte) (
 	}
 	err = s.In(ctx, agencyID, func(t *Tx) error {
 		out, err = t.once(a.MessageID, raw, func() (any, error) {
+			if err := t.findForwarded(&a); err != nil {
+				return nil, err
+			}
 			var trip string
 			err := t.QueryRow(ctx, "SELECT trip_id FROM claims WHERE agency_id=$1 AND claim_id=$2", agencyID, a.ClaimID).Scan(&trip)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -333,7 +337,7 @@ func (s *Service) TakeAnswer(ctx context.Context, agencyID string, raw []byte) (
 				return nil, err
 			}
 			expected := tr.Stage == AwaitingPayment && tr.State.ClaimID == c.ID && oneOf(c.Status, "sent", "appealed") &&
-				(task == nil || oneOf(task.Reason, "payer_silent", "answer_unclear"))
+				(task == nil || oneOf(task.Reason, "payer_silent", "forwarded_silent", "answer_unclear"))
 			if !expected {
 				if same := c.Status == a.Result && c.Paid == a.Paid && c.Adjustment == a.Adjustment; same {
 					return t.status(tr) // told twice; nothing new

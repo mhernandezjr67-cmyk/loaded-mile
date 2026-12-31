@@ -239,6 +239,8 @@ type State struct {
 	RefileEventID string          `json:"refile_event_id,omitempty"` // patient billing asked for this claim
 	CheckChart    bool            `json:"check_chart,omitempty"`     // the chart changed while the claim was out
 	KnownPayers   int             `json:"known_payers,omitempty"`
+	Forwarded     string          `json:"forwarded,omitempty"`    // the claim its payer passed on to ForwardedTo
+	ForwardedTo   string          `json:"forwarded_to,omitempty"` // the next payer, by key
 }
 
 // Trip is one trip while it is being worked on.
@@ -338,19 +340,21 @@ type Claim struct {
 	Paid, Adjustment               int64
 	Deductible, Coinsurance, Copay int64
 	DenialReason, DenialText       string
+	Forwarded                      bool   // its payer passed it on to the next one
+	ForwardedFrom                  string // the claim whose payer sent this one, instead of us
 }
 
 func (t *Tx) claims(trip string) ([]Claim, error) {
 	rows, err := t.Query(t.ctx, `SELECT claim_id, trip_id, payer_key, payer, frequency, replaces, lines, charge_cents, status, payer_ref,
-		created_on, sent_on, answered_on, paid_cents, adjustment_cents, deductible_cents, coinsurance_cents, copay_cents, denial_reason, denial_text
-		FROM claims WHERE agency_id=$1 AND trip_id=$2 ORDER BY created_on, claim_id`, t.Agency.ID, trip)
+		created_on, sent_on, answered_on, paid_cents, adjustment_cents, deductible_cents, coinsurance_cents, copay_cents, denial_reason, denial_text,
+		forwarded, forwarded_from FROM claims WHERE agency_id=$1 AND trip_id=$2 ORDER BY created_on, claim_id`, t.Agency.ID, trip)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (c Claim, err error) {
 		var payer, lines []byte
 		if err = r.Scan(&c.ID, &c.TripID, &c.PayerKey, &payer, &c.Frequency, &c.Replaces, &lines, &c.Charge, &c.Status, &c.PayerRef,
-			&c.CreatedOn, &c.SentOn, &c.AnsweredOn, &c.Paid, &c.Adjustment, &c.Deductible, &c.Coinsurance, &c.Copay, &c.DenialReason, &c.DenialText); err != nil {
+			&c.CreatedOn, &c.SentOn, &c.AnsweredOn, &c.Paid, &c.Adjustment, &c.Deductible, &c.Coinsurance, &c.Copay, &c.DenialReason, &c.DenialText, &c.Forwarded, &c.ForwardedFrom); err != nil {
 			return
 		}
 		return c, errors.Join(json.Unmarshal(payer, &c.Payer), json.Unmarshal(lines, &c.Lines))
