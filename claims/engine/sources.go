@@ -136,6 +136,7 @@ var sources = map[string]Source{
 	"icd-list":                {Title: "ICD-10-CM code files of CMS and CDC, fiscal years 2024 to 2027", Section: "the list in force on the day of the trip", URL: "https://www.cms.gov/medicare/coding-billing/icd-10-codes"},
 	"icd-guidelines":          {Title: "ICD-10-CM Official Guidelines for Coding and Reporting", Section: "I.C.19.a, 7th characters", URL: "https://www.cms.gov/medicare/coding-billing/icd-10-codes"},
 	"zip-list":                {Title: "CMS ZIP code to carrier locality file, used to price ambulance trips", Section: "the year of the trip", URL: "https://www.cms.gov/medicare/payment/fee-schedules/ambulance"},
+	"payer-order-advantage":   {Title: "42 CFR 422.108, Medicare secondary payer (MSP) procedures", Section: "(b)(1)", URL: cfr("422.108")},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},

@@ -524,6 +524,7 @@ func (x *run) payerOrder() {
 		}
 		live = append(live, p)
 	}
+	live = x.once(live)
 	if len(live) == 0 {
 		x.hold(rule, "No active coverage is on file, so there is no payer to send a claim to.", "payer-order")
 		return
@@ -594,10 +595,18 @@ func (x *run) payerOrder() {
 		case Commercial:
 			rank[i] = 20
 			if hasMedicare {
-				first, reason, id, ok := x.groupPlanFirst(p, count[MedicareAdvantage] > 0)
+				first, reason, id, ok := x.groupPlanFirst(p)
+				ids := []string{id}
+				if count[MedicareAdvantage] > 0 {
+					ids = append(ids, "payer-order-advantage")
+				}
 				if !ok {
-					x.hold(rule, reason, id)
+					x.hold(rule, reason, ids...)
 					return
+				}
+				if count[MedicareAdvantage] > 0 {
+					src["payer-order-advantage"] = true
+					reason += " A Medicare Advantage plan stands where Medicare would."
 				}
 				if !first {
 					rank[i] = 40
@@ -691,12 +700,30 @@ func (x *run) payerOrder() {
 	x.pass(rule, reason)
 }
 
-// groupPlanFirst says whether an employer plan pays before Medicare.
-func (x *run) groupPlanFirst(p Payer, advantage bool) (first bool, reason, source string, ok bool) {
-	g, basis := p.GroupPlan, x.t.Patient.MedicareBasis
-	if advantage {
-		return false, "The records show a Medicare Advantage plan and " + p.Name + ". The rule for that pair was not found.", "U02", false
+// once drops a policy that is on the trip twice. The copy that the payer has answered
+// stays.
+func (x *run) once(live []Payer) []Payer {
+	out := []Payer{}
+	for _, p := range live {
+		i := slices.IndexFunc(out, func(o Payer) bool {
+			return o.Kind == p.Kind && o.OfficeAllyID == p.OfficeAllyID && MemberKey(o.MemberID) != "" && MemberKey(o.MemberID) == MemberKey(p.MemberID) && strings.EqualFold(strings.TrimSpace(o.GroupNumber), strings.TrimSpace(p.GroupNumber)) && (o.Adjudication == nil || p.Adjudication == nil)
+		})
+		if i < 0 {
+			out = append(out, p)
+			continue
+		}
+		if p.Adjudication != nil {
+			out[i] = p
+		}
+		x.fix("payer_order", "payers", p.Name, "removed", p.Name+" is on this trip twice with the same number, and counts once.", "payer-order")
 	}
+	return out
+}
+
+// groupPlanFirst says whether an employer plan pays before Medicare, or before the
+// Medicare Advantage plan that stands in its place.
+func (x *run) groupPlanFirst(p Payer) (first bool, reason, source string, ok bool) {
+	g, basis := p.GroupPlan, x.t.Patient.MedicareBasis
 	if g == nil {
 		return false, "The record does not say whether " + p.Name + " comes from a job. That decides whether it pays before Medicare.", "payer-order", false
 	}

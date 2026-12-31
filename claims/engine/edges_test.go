@@ -506,3 +506,28 @@ func TestTripsNeedTheirOwnNumber(t *testing.T) {
 	b.AsOf = ""
 	stops(t, b.Check().Results[1], "record", "what day it is")
 }
+
+// A policy listed twice counts once, and the copy with the payer's answer stays.
+func TestOnePolicyListedTwice(t *testing.T) {
+	x := commercial(emergency())
+	x.Payers = append(x.Payers, medicaid(emergency()).Payers...)
+	first := ready(t, check(t, x))
+	a := &Adjudication{Date: "2026-12-10"}
+	for _, l := range first.Lines {
+		a.Lines = append(a.Lines, AdjudicatedLine{l.HCPCS, 0, []Adjustment{{"PR", "1", l.ChargeCents}}})
+	}
+	again := x.Payers[0]
+	again.Adjudication, again.MemberID = a, strings.ToLower(again.MemberID)
+	x.Payers = append(x.Payers, again)
+	r := check(t, x)
+	if c := ready(t, r); c.Payer.Kind != TexasMedicaid || len(c.OtherPayers) != 1 || c.OtherPayers[0].Adjudication == nil {
+		t.Errorf("%+v", c.OtherPayers)
+	}
+	found := false
+	for _, f := range r.Fixes {
+		found = found || strings.Contains(f.Reason, "twice with the same number")
+	}
+	if !found {
+		t.Errorf("%+v", r.Fixes)
+	}
+}

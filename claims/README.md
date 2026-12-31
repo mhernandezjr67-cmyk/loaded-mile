@@ -688,7 +688,7 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 | Check | What it does |
 |---|---|
 | `record` | Needs a real date, a ground ambulance and two crew members with levels. |
-| `payer_order` | Drops coverage that was not active, then puts payers in order: injury insurance, job plan or Medicare by the employer-size and kidney rules, Medicare supplement, TRICARE, Medicaid last. VA has [its own rule](#veterans-affairs-and-tricare). |
+| `payer_order` | Drops coverage that was not active, counts a policy listed twice once, holds a trip with two different Medicare or Medicaid numbers, then puts payers in order: injury insurance, job plan or Medicare by the employer-size and kidney rules (a Medicare Advantage plan stands where Medicare would), Medicare supplement, TRICARE, Medicaid last. VA has [its own rule](#veterans-affairs-and-tricare). |
 | `patient_identity` | Compares the claim with the payer's own answer. One different detail is corrected. Two or more hold the trip. |
 | `level_of_service` | Works out the code from dispatch and care: A0428, A0429, A0426, A0427, A0433 or A0434. It never looks at price. |
 | `origin_destination` | Gives the two letters, checks that Medicare covers the route, and checks the nearest facility and hospital or nursing facility stays. |
@@ -1014,6 +1014,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `office-ally` | [Office Ally 837P Companion Guide, revised 01/25/2023](https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf) | 3 to 9 and appendices A to C |
 | `paper-medicare` | [Medicare Claims Processing Manual, chapter 24](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c24.pdf) | 90 |
 | `payer-order` | [42 CFR 411.20 and 411.32, Medicare as secondary payer](https://www.ecfr.gov/current/title-42/section-411.20) | 411.20(a), 411.32(a) |
+| `payer-order-advantage` | [42 CFR 422.108, Medicare secondary payer (MSP) procedures](https://www.ecfr.gov/current/title-42/section-422.108) | (b)(1) |
 | `payer-order-age` | [42 CFR 411.172, group health plans and age](https://www.ecfr.gov/current/title-42/section-411.172) | (a) |
 | `payer-order-disabled` | [42 CFR 411.101 and 411.206, large group health plans and disability](https://www.ecfr.gov/current/title-42/section-411.206) | 411.101, 411.206(a) |
 | `payer-order-esrd` | [42 U.S.C. 1395y(b)(1)(C) and 42 CFR 411.162](https://www.law.cornell.edu/uscode/text/42/1395y) | 30-month period |

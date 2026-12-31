@@ -190,7 +190,11 @@ func TestHolds(t *testing.T) {
 		}},
 		{"supplement alone", "payer_order", "no active Medicare", emergency(), func(t *Trip) { t.Payers[0].Kind = MedicareSupp }},
 		{"unknown kind", "payer_order", "not one this engine knows", emergency(), func(t *Trip) { t.Payers[0].Kind = "mystery" }},
-		{"two plans", "payer_order", "which pays first", commercial(emergency()), func(t *Trip) { p := t.Payers[0]; p.Name = "Second Plan"; t.Payers = append(t.Payers, p) }},
+		{"two plans", "payer_order", "which pays first", commercial(emergency()), func(t *Trip) {
+			p := t.Payers[0]
+			p.Name, p.MemberID = "Second Plan", "0RP999"
+			t.Payers = append(t.Payers, p)
+		}},
 		{"two injury payers", "payer_order", "which pays first", emergency(), func(t *Trip) {
 			t.Payers = append(t.Payers, Payer{Kind: AutoNoFault, Name: "Pelican Auto", Active: T(), CoversThisInjury: T()}, Payer{Kind: Liability, Name: "Heron Liability", Active: T(), CoversThisInjury: T()})
 		}},
@@ -204,7 +208,7 @@ func TestHolds(t *testing.T) {
 			ghp(50, F(), T())(t)
 			t.Patient.MedicareBasis, t.Patient.ESRDMedicareStart = "esrd", "2027-01-01"
 		}},
-		{"Advantage and job plan", "payer_order", "rule for that pair", emergency(), func(t *Trip) { ghp(50, F(), T())(t); t.Payers[0].Kind = MedicareAdvantage }},
+		{"Advantage and a plan nobody explained", "payer_order", "comes from a job", advantage(emergency()), func(t *Trip) { t.Payers = append(t.Payers, Payer{Kind: Commercial, Name: "Job Plan", Active: T()}) }},
 		{"all answered", "payer_order", "already answered", emergency(), func(t *Trip) { t.Payers[0].Adjudication = &Adjudication{Date: "2026-12-10"} }},
 		{"wrong one answered", "payer_order", "should have been billed first", emergency(), func(t *Trip) { ghp(50, F(), T())(t); t.Payers[0].Adjudication = &Adjudication{Date: "2026-12-10"} }},
 		{"four payers", "payer_order", "More than three", emergency(), func(t *Trip) {
@@ -558,6 +562,9 @@ func TestPayerOrder(t *testing.T) {
 		{"age, retired", "Medicare Part B", job(900, "age", F())},
 		{"disability, 100 employees", "Job Plan", job(100, "disability", T())},
 		{"disability, 99 employees", "Medicare Part B", job(99, "disability", T())},
+		{"Advantage, 20 employees", "Job Plan", func(t *Trip) { *t = advantage(*t); job(20, "age", T())(t) }},
+		{"Advantage, 19 employees", advantage(emergency()).Payers[0].Name, func(t *Trip) { *t = advantage(*t); job(19, "age", T())(t) }},
+		{"the same card twice", "Medicare Part B", func(t *Trip) { t.Payers = append(t.Payers, t.Payers[0]) }},
 		{"kidney, month 30", "Job Plan", func(t *Trip) { job(3, "esrd", F())(t); t.Patient.ESRDMedicareStart = "2024-07-01" }},
 		{"kidney, month 31", "Medicare Part B", func(t *Trip) { job(3, "esrd", F())(t); t.Patient.ESRDMedicareStart = "2024-06-01" }},
 		{"Medicaid listed first", "Medicare Part B", func(t *Trip) {
