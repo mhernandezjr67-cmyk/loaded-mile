@@ -24,7 +24,7 @@ import (
 // Letter is what the billing program hands over. The same letter_id is one letter, however often it comes.
 type Letter struct {
 	LetterID    string `json:"letter_id"`
-	Kind        string `json:"kind"` // appeal, records, question, refund or paper_request
+	Kind        string `json:"kind"` // appeal, records, question, refund, paper_request or bank_question
 	AgencyID    string `json:"agency_id"`
 	NPI         string `json:"npi"`
 	ClaimNumber string `json:"claim_number"`
@@ -34,7 +34,7 @@ type Letter struct {
 	Text        string `json:"text"`
 }
 
-var subjects = map[string]string{"appeal": "Appeal of a claim decision", "records": "Records you asked for", "question": "Question about a claim", "refund": "Refund of an overpayment", "paper_request": "Request for a signed document"}
+var subjects = map[string]string{"appeal": "Appeal of a claim decision", "records": "Records you asked for", "question": "Question about a claim", "refund": "Refund of an overpayment", "paper_request": "Request for a signed document", "bank_question": "Question about a payment"}
 
 const faxTries = 4
 
@@ -175,13 +175,9 @@ func (h *Hub) send(ctx context.Context, r row) error {
 		return h.toPerson(ctx, r, "The agency of this letter is no longer in the setup.")
 	}
 	if r.Channel == "" { // first try: find the way and print the letter
-		name, reach := "Records office", ag.Papers
-		if l.Kind != "paper_request" {
-			p := ag.payer(l.PayerID)
-			if p == nil {
-				return h.toPerson(ctx, r, fmt.Sprintf("The payer number %q is not in this agency's setup, so there is no address.", l.PayerID))
-			}
-			name, reach = p.Name, p.Reach
+		name, reach, why := ag.receiver(l)
+		if why != "" {
+			return h.toPerson(ctx, r, why)
 		}
 		channel, to := "fax", reach.Fax
 		if to == "" {
@@ -221,8 +217,11 @@ func (h *Hub) print(ag *Agency, l Letter, name, channel, to string) ([]byte, int
 		addr = append(addr, "Fax "+to)
 	}
 	about := [][2]string{{"Our claim number", l.ClaimNumber}, {"Your claim number", l.PayerClaim}, {"Letter", l.LetterID}}
-	if l.Kind == "paper_request" {
+	switch l.Kind {
+	case "paper_request":
 		about[0][0] = "Trip"
+	case "bank_question":
+		about[0][0] = "Payment number"
 	}
 	if l.AmountCents != 0 {
 		about = append(about, [2]string{"Amount", fmt.Sprintf("$%d.%02d", l.AmountCents/100, l.AmountCents%100)})
@@ -281,10 +280,7 @@ func (h *Hub) look(ctx context.Context, r row) error {
 	}
 	ag := h.Set.agency(r.Agency)
 	if ag != nil {
-		name, reach := "Records office", ag.Papers
-		if p := ag.payer(l.PayerID); l.Kind != "paper_request" && p != nil {
-			name, reach = p.Name, p.Reach
-		}
+		name, reach, _ := ag.receiver(l)
 		if len(reach.Mail) > 0 {
 			to := strings.Join(reach.Mail, "\n")
 			doc, pages := h.print(ag, l, name, "mail", to)
@@ -337,10 +333,8 @@ func (h *Hub) Resolve(ctx context.Context, agency, id, by, action, note, fax str
 			if ag == nil {
 				return no(409, "no_agency", "This agency is no longer in the setup.")
 			}
-			name := "Records office"
-			if p := ag.payer(l.PayerID); p != nil {
-				name = p.Name
-			}
+			name, _, _ := ag.receiver(l)
+			name = or(name, "To whom it may concern")
 			doc, pages := h.print(ag, l, name, channel, to)
 			sum := sha256.Sum256(doc)
 			if _, err := tx.Exec(ctx, `UPDATE letters SET status='waiting', channel=$2, sent_to=$3, document=$4, sha256=$5, pages=$6, tries=0, round=round+1, next_at=$7, since=$7, carrier_ref='', why='' WHERE letter_id=$1`, id, channel, to, doc, hex.EncodeToString(sum[:]), pages, h.Now()); err != nil {

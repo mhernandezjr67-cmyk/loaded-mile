@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strings"
 
 	"loadedmile/gateway/bank"
 )
@@ -48,6 +49,12 @@ type Account struct {
 	Format    string     `json:"format"` // bai2, ofx or csv. One account, one format: two formats of one line look like two lines
 	Rules     bank.Rules `json:"rules"`
 	NotPayers []string   `json:"not_from_payers"` // words that mark money that is not from a payer, such as the card processor
+	Bank      BankDesk   `json:"bank"`            // where questions about a deposit go
+}
+
+type BankDesk struct {
+	Name string `json:"name,omitempty"`
+	Reach
 }
 
 // Parse reads and checks a setup. Every address must be on this computer.
@@ -131,4 +138,33 @@ func (a *Agency) payer(id string) *Payer {
 		}
 	}
 	return nil
+}
+
+// receiver finds who a letter goes to. Empty reach means nobody has told us.
+func (a *Agency) receiver(l Letter) (name string, to Reach, why string) {
+	switch l.Kind {
+	case "paper_request":
+		return "Records office", a.Papers, ""
+	case "bank_question": // the question names a payment, not an account, so more than one bank is a question of its own
+		var desks []BankDesk
+		for _, x := range a.Accounts {
+			if x.Bank.Fax != "" || len(x.Bank.Mail) > 0 {
+				desks = append(desks, x.Bank)
+			}
+		}
+		if len(desks) == 0 {
+			return "", Reach{}, "The setup has no fax number and no address of this agency's bank."
+		}
+		for _, d := range desks[1:] {
+			if d.Fax != desks[0].Fax || strings.Join(d.Mail, "\n") != strings.Join(desks[0].Mail, "\n") {
+				return "", Reach{}, "This agency uses more than one bank. Say which one the question is for."
+			}
+		}
+		return or(desks[0].Name, "The bank"), desks[0].Reach, ""
+	}
+	p := a.payer(l.PayerID)
+	if p == nil {
+		return "", Reach{}, fmt.Sprintf("The payer number %q is not in this agency's setup, so there is no address.", l.PayerID)
+	}
+	return p.Name, p.Reach, ""
 }

@@ -46,7 +46,7 @@ An unknown field is an error, so a password cannot be left here by mistake.
     "address": ["100 Sample Street", "Houston, TX 77001"],
     "payers": [{"office_ally_payer_id": "SAMPLE1", "name": "Sample Payer", "fax": "713-555-0111", "mail": ["Appeals", "PO Box 1", "Dallas, TX 75001"]}],
     "paper_requests_to": {"fax": "713-555-0122"},
-    "accounts": [{"number": "000111221", "format": "bai2", "not_from_payers": ["CARD PROCESSOR"], "rules": {}}]
+    "accounts": [{"number": "000111221", "format": "bai2", "not_from_payers": ["CARD PROCESSOR"], "rules": {}, "bank": {"name": "Sample Bank", "fax": "713-555-0133"}}]
   }]
 }
 ```
@@ -81,7 +81,7 @@ The same `deposit_id` again, with a higher `seq`, **replaces** the earlier amoun
  "payer_claim_number": "9926001", "amount_cents": 48215, "text": "You denied this claim…"}
 ```
 
-`kind` is `appeal`, `records`, `question`, `refund` or `paper_request`. A `paper_request` has the trip in `claim_number`, and `signature` or `physician_certification` in `text`. It asks for the paper. It never fills one in.
+`kind` is `appeal`, `records`, `question`, `refund`, `paper_request` or `bank_question`. A `bank_question` has the payment number in `claim_number` and goes to the `bank` of the agency's accounts. If they have different banks, a person picks one. A `paper_request` has the trip in `claim_number`, and `signature` or `physician_certification` in `text`. It asks for the paper. It never fills one in.
 
 ### Bank files
 

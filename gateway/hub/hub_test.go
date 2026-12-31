@@ -380,6 +380,31 @@ func TestLetters(t *testing.T) {
 	}
 }
 
+// The app also writes to the bank. The question names a payment, so the bank has to be clear.
+func TestAQuestionForTheBank(t *testing.T) {
+	b := start(t)
+	ask := func(id string) *hub.LetterView {
+		if err := b.TakeLetter(context.Background(), hub.Letter{LetterID: id, Kind: "bank_question", AgencyID: "A", ClaimNumber: "82601", AmountCents: 100, Text: "Where is this payment?"}); err != nil {
+			t.Fatal(err)
+		}
+		b.pass(2 * time.Hour)
+		return b.state(id)
+	}
+	if v := ask("Q1"); v.Status != "needs_person" {
+		t.Fatalf("%+v", v)
+	}
+	acc := b.Set.Agencies[0].Accounts
+	acc[0].Bank = hub.BankDesk{Name: "Sample Bank", Reach: hub.Reach{Fax: "555-7"}}
+	acc[1].Bank = acc[0].Bank
+	if v := ask("Q2"); v.Status != "delivered" || v.SentTo != "555-7" {
+		t.Fatalf("%+v", v)
+	}
+	acc[1].Bank.Fax = "555-8"
+	if v := ask("Q3"); v.Status != "needs_person" {
+		t.Fatalf("%+v", v)
+	}
+}
+
 func TestALetterThatHangsIsShown(t *testing.T) {
 	b := start(t)
 	b.c.Plan("L1|555-1", "queued")
