@@ -539,3 +539,18 @@ func TestATripMedicareNeverCovers(t *testing.T) {
 		}
 	}
 }
+
+func TestTheEmergencyCode(t *testing.T) {
+	r := start(t)
+	b := sample.Batch()
+	b.WantEmergencyCodes = true
+	b.Trips = []engine.Trip{trip("E1", "2005", func(t *engine.Trip) { t.Diagnoses = []string{"I63.9"} })}
+	r.Load(b)
+	q := r.q(engine.AskEmergencyCode, "")
+	for text, ok := range map[string]bool{"I63.9": false, "": false, "r41.82": true} {
+		e, err := r.Try(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Text: text}, Basis: "run report: not awake"})
+		if (err == nil) != ok || ok && e.Ready != 1 {
+			t.Errorf("%q: %v %+v", text, err, e)
+		}
+	}
+}

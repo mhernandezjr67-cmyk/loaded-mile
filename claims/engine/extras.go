@@ -62,7 +62,7 @@ func (x *run) supplies() string {
 func (x *run) extraLines(base int64) []ClaimLine {
 	const rule = "claim_data"
 	t := x.t
-	if x.neverLoaded() || t.Outcome == NoTransport || x.inst != nil || !slices.ContainsFunc(extraCodes, x.paysExtra) {
+	if x.neverLoaded() || t.Outcome == NoTransport && !x.tip || x.inst != nil || !slices.ContainsFunc(extraCodes, x.paysExtra) {
 		return nil
 	}
 	src := []string{"tx-extras"}
@@ -100,8 +100,11 @@ func (x *run) extraLines(base int64) []ClaimLine {
 	if x.oxygen() {
 		add("A0422", "oxygen", "The chart shows it.", 1)
 	}
+	if x.tip && yes(t.InPlace.ByTelehealth) {
+		lines = append(lines, ClaimLine{HCPCS: "Q3014", Modifiers: x.mods, Units: 1000, ChargeCents: min(mostCents, max(0, x.a.PricesCents["Q3014"]))})
+	}
 	e := t.Extras
-	if e == nil {
+	if e == nil || x.tip {
 		return lines
 	}
 	if why := strings.TrimSpace(e.AttendantReason); why != "" && x.paysExtra("A0424") {

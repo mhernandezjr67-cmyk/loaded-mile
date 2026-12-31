@@ -15,7 +15,12 @@ var placeLetter = map[string]string{
 var letterWord = map[string]string{
 	"D": "a diagnostic or treatment site", "E": "a custodial or assisted living facility", "G": "hospital dialysis", "H": "a hospital", "I": "a transfer point",
 	"J": "a dialysis center", "N": "a skilled nursing facility", "P": "a doctor's office", "R": "a home", "S": "a scene", "X": "a stop at a doctor's office",
+	"C": "a community mental health center", "F": "a federally qualified health center", "O": "a doctor's office", "U": "an urgent care clinic",
 }
+
+// otherDoors are the places Texas Medicaid takes in place of an emergency room, on
+// a 911 call that turned out to be no emergency.
+var otherDoors = map[string]string{"community_mental_health": "C", "federally_qualified_health_center": "F", "physician_office": "O", "urgent_care": "U"}
 
 func (x *run) neverLoaded() bool { return x.t.Outcome == DiedBeforeLoading }
 
@@ -41,6 +46,12 @@ func (x *run) places() {
 		return
 	}
 	o, d := placeLetter[t.Origin.Kind], placeLetter[t.Destination.Kind]
+	if alt := otherDoors[t.Destination.Kind]; alt != "" && x.emerg && (x.texas() || x.texasPlan()) && has([]string{"D", "E", "J", "P", "R", "S"}, o) {
+		x.route = o + alt
+		x.pass(rule, x.route+": "+letterWord[o]+" to "+letterWord[alt]+". Texas Medicaid takes such a place in place of an emergency room.")
+		x.note(rule, "The agency needs an arrangement with this place made beforehand. If the place was closed or could not help and the crew went on to a hospital, bill one trip, to the hospital.", "tx-alternative")
+		return
+	}
 	if o == "" || d == "" || o == "X" {
 		bad := t.Origin
 		if o != "" && o != "X" {
@@ -230,7 +241,7 @@ func (x *run) partA(o, d, rule string) {
 }
 
 func routePair(m string) bool {
-	return len(m) == 2 && strings.Contains("DEGHIJNPRS", m[:1]) && strings.Contains("DEGHIJNPRSX", m[1:])
+	return len(m) == 2 && strings.Contains("DEGHIJNPRS", m[:1]) && strings.Contains("DEGHIJNPRSXCFOUW", m[1:])
 }
 
 func (x *run) modifiers() {
@@ -1187,6 +1198,7 @@ func (x *run) claim() *Claim {
 	} else if len(c.Diagnoses) > 12 {
 		edit("The trip has more than 12 diagnosis codes.")
 	}
+	x.emergencyCode(c)
 
 	// Lines and money
 	price := func(code string) int64 {

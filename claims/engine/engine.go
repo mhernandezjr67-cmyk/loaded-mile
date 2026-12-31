@@ -54,6 +54,7 @@ type run struct {
 	paper string       // why this payer takes the claim only on paper
 
 	denial  bool // Medicare is billed only so that it refuses
+	tip     bool // Texas Medicaid's treatment in place
 	noClaim bool // a person said Medicare is not billed for this trip
 }
 
@@ -90,6 +91,9 @@ func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 		x.r.Status = NotBillable
 		x.add("duplicate", "not_needed", why)
 		x.note("duplicate", why, "duplicates")
+		return x.r
+	}
+	if t.Outcome == NoTransport && t.InPlace != nil && x.treatedInPlace() {
 		return x.r
 	}
 	if t.Outcome == NoTransport || t.Outcome == DiedBeforeCall {
@@ -327,7 +331,7 @@ func (x *run) nothingToBill() {
 	x.add("level_of_service", "not_needed", why)
 	x.note("level_of_service", why, src...)
 	if has(src, "tx-no-transport") && t.Outcome == NoTransport {
-		x.note("level_of_service", "Texas Medicaid lets the agency bill the patient for a call without a transport, and wants the patient's signed acknowledgment. It pays for care given on the spot only under the ET3 program, which this engine does not bill.", "tx-no-transport")
+		x.note("level_of_service", "Texas Medicaid lets the agency bill the patient for a call without a transport, and wants the patient's signed acknowledgment. It pays for care given at the scene only when a clinician directed it. If one did, put treatment_in_place on the trip.", "tx-no-transport", "tx-in-place")
 	}
 }
 
@@ -705,7 +709,7 @@ func crystalloid(name string) bool {
 func (x *run) level() {
 	const rule = "level_of_service"
 	t := x.t
-	if t.Outcome != Transported && t.Outcome != DiedBeforeLoading && t.Outcome != DiedAfterLoading {
+	if t.Outcome != Transported && t.Outcome != DiedBeforeLoading && t.Outcome != DiedAfterLoading && t.InPlace == nil {
 		return
 	}
 	if unknown(t.Call.EmergencyLine) || (yes(t.Call.EmergencyLine) && unknown(t.Call.ImmediateResponse)) {

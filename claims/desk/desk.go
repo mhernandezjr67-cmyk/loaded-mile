@@ -414,6 +414,10 @@ func (d *Desk) check(may May, who Who, g Given) (*Answer, error) {
 			return nil, bad("Enter the nearer facility and its loaded miles from the pickup.")
 		}
 		a.Value.Text, a.Value.Miles = text, g.Value.Miles
+	case engine.AskEmergencyCode:
+		if a.Value.Text = strings.ToUpper(strings.ReplaceAll(text, ".", "")); !engine.EmergencyCode(a.Value.Text) {
+			return nil, bad("That is not on Texas Medicaid's list of emergency condition codes.")
+		}
 	case engine.AskLacked:
 		if text == "" {
 			return nil, bad("Enter the service the first hospital did not have.")

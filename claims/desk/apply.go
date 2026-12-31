@@ -73,6 +73,8 @@ func onTrip(t *engine.Trip, x *Answer) {
 		if t.NearestFacility == nil && x.Value.Miles != nil {
 			t.NearestFacility = &engine.NearerPlace{Name: x.Value.Text, LoadedMiles: *x.Value.Miles, Basis: x.Basis, AnsweredBy: x.AnsweredBy, AnsweredOn: x.AnsweredOn}
 		}
+	case engine.AskEmergencyCode:
+		t.EmergencyCode = x.Value.Text
 	case engine.AskLacked:
 		if t.ServiceLacked == "" {
 			t.ServiceLacked = x.Value.Text

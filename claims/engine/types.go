@@ -13,6 +13,8 @@ type Batch struct {
 	// claim, as the handbook asks. Whoever reads the claims must then expect more
 	// than one trip on a claim. Without it such trips are held.
 	JoinTexasDays bool `json:"join_texas_days,omitempty"`
+	// WantEmergencyCodes holds a Texas Medicaid emergency without one of its codes, instead of a note.
+	WantEmergencyCodes bool `json:"want_emergency_codes,omitempty"`
 
 	// Refile gives a trip a different last day to file, by trip_id. A payer that
 	// denied a claim sets its own day for the corrected one.
@@ -83,6 +85,7 @@ type Trip struct {
 	Vehicle            string          `json:"vehicle"`
 	Outcome            string          `json:"outcome"`
 	NoTransportReason  string          `json:"no_transport_reason,omitempty"`
+	InPlace            *InPlace        `json:"treatment_in_place,omitempty"`
 	Patient            Patient         `json:"patient"`
 	PatientsOnBoard    int             `json:"patients_on_board"`
 	OtherPatients      []OtherPatient  `json:"other_patients,omitempty"`
@@ -101,6 +104,7 @@ type Trip struct {
 	SNFStay            *SNFStay        `json:"snf_stay,omitempty"`
 	InpatientStay      *InpatientStay  `json:"inpatient_stay,omitempty"`
 	Diagnoses          []string        `json:"diagnoses"`
+	EmergencyCode      string          `json:"emergency_condition_code,omitempty"`
 	Accident           *Accident       `json:"accident,omitempty"`
 	PCS                *PCS            `json:"pcs,omitempty"`
 	PCSAttempts        []PCSAttempt    `json:"pcs_attempts,omitempty"`
@@ -531,9 +535,10 @@ const (
 
 // What can be asked about a trip, besides SeparateTrips and SignerIsNotCrew.
 const (
-	AskNearer     = "nearest_facility"
-	AskNotCovered = "medicare_never_covers" // answered by BillForDenial or NoMedicareClaim
-	AskLacked     = "service_first_hospital_lacked"
+	AskEmergencyCode = "emergency_condition_code"
+	AskNearer        = "nearest_facility"
+	AskNotCovered    = "medicare_never_covers" // answered by BillForDenial or NoMedicareClaim
+	AskLacked        = "service_first_hospital_lacked"
 )
 
 type Note struct {

@@ -219,6 +219,8 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `transport_reason` | text | `nearest_facility`, `preferred_physician`, `near_family`, `specialized_care` or `rehabilitation` |
 | `service_first_hospital_lacked` | text | For a Texas Medicaid non-emergency hospital transfer. At most 25 characters, because Texas Medicaid reads only 41 of a claim note |
 | `diagnoses` | list of text | ICD-10 codes, with or without the dot. The first is the main one |
+| `emergency_condition_code` | text | One of [Texas Medicaid's emergency codes](#texas-medicaids-emergency-codes), when none of the diagnoses is one. It goes on the claim as a further diagnosis |
+| `treatment_in_place` | object | Care [given at the scene](#texas-medicaid-treated-at-the-scene-or-taken-elsewhere) under a clinician, in place of a ride: `supervised_by` (a name), `supervisor_role` (`physician`, `physician_assistant` or `nurse_practitioner`), `by_telehealth` (yes/no) |
 | `repetitive_one_way_trips_before` | whole number | Earlier one-way trips in this repeating series |
 | `payer_order_proof` | text | How a person confirmed the payer order when no rule settles it |
 | `patient`, `call`, `crew`, `care` |  | [Below](#patient-call-crew-and-care) |
@@ -257,7 +259,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 
 | Field | Type | Meaning |
 |---|---|---|
-| `kind` | text | `diagnostic_site`, `custodial_facility`, `hospital_dialysis`, `hospital`, `transfer_point`, `dialysis_center`, `skilled_nursing`, `physician_office`, `residence`, `scene` or `physician_stop` |
+| `kind` | text | `diagnostic_site`, `custodial_facility`, `hospital_dialysis`, `hospital`, `transfer_point`, `dialysis_center`, `skilled_nursing`, `physician_office`, `residence`, `scene`, `physician_stop`, and for [Texas Medicaid emergencies](#texas-medicaid-treated-at-the-scene-or-taken-elsewhere) `urgent_care`, `community_mental_health` or `federally_qualified_health_center` |
 | `name`, `address` |  | For a scene, `street` may be a description |
 | `is_patients_home` | yes/no | For a residence or custodial facility |
 | `military_hospital` | yes/no | On the destination. TRICARE pays for a trip past a nearer civilian hospital only to one of these |
@@ -599,7 +601,7 @@ The `form` file holds the `claim` as printed, `errors` (empty), and `pages`. Eac
 
 ## The questions screen
 
-Only questions a billing office can answer are asked: a plan's terms, two trips or one, a signer who shares a crew member's name, a nearer facility, what a first hospital lacked, what to do with a trip Medicare never covers, and whether its denial is final. **Facts about the ride are never filled in here.** They are listed apart, under Waiting on others, and belong on the trip record.
+Only questions a billing office can answer are asked: a plan's terms, two trips or one, a signer who shares a crew member's name, a nearer facility, what a first hospital lacked, what to do with a trip Medicare never covers, Texas Medicaid's emergency code, and whether its denial is final. **Facts about the ride are never filled in here.** They are listed apart, under Waiting on others, and belong on the trip record.
 
 - An answer about a plan counts for every trip of that agency with that plan, between its two dates.
 - What the trip record or the contract already says is never overruled.
@@ -641,6 +643,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 |---|---|
 | `pays_without_transport`, `authorization_for_non_emergency`, `pcs_for_non_emergency` | `yes`: true or false |
 | `letters_without_transport` | `text`: `none` or `pickup_twice` |
+| `emergency_condition_code` | `text`: a code from Texas Medicaid's list |
 | `medicare_never_covers` | `text`: `bill_for_denial` or `no_medicare_claim` |
 | `claim_form` | `text`: `professional` or `institutional` |
 | `filing_limit_days` | `days`: 1 to 1100 |
@@ -730,6 +733,19 @@ Most people on Texas Medicaid have a health plan (STAR, STAR+PLUS, STAR Kids, ST
 
 A term in the plan's `contract` goes before these.
 
+## Texas Medicaid's emergency codes
+
+Texas Medicaid denies an emergency claim that has none of its 198 emergency condition codes among the diagnoses. Common ambulance diagnoses are not on the list, such as a hip fracture or a stroke. The list has general ones instead, such as pain, fever or a change in how awake the patient is.
+
+The engine writes "Expect a denial" in the notes and names close codes. With `want_emergency_codes` set to `true` on the batch, it holds the trip and asks for the code. **Turn that on once somebody can answer.** Only a code the chart supports may go on the claim. The engine never picks one.
+
+## Texas Medicaid treated at the scene, or taken elsewhere
+
+After a 911 call answered at once, Texas Medicaid and the plans that run it also pay when the patient does not go to an emergency room.
+
+- **Treated at the scene** under a physician, a physician assistant or a nurse practitioner who works with the agency: fill in `treatment_in_place` and leave `outcome` at `no_transport`. The claim has the emergency code for the care given, with W as the destination, and no miles. With telehealth it also has Q3014.
+- **Taken to urgent care, a community mental health center, a federally qualified health center or a doctor's office**: the claim has the letter U, C, F or O. The agency needs an arrangement with the place made beforehand.
+
 ## Supplies, oxygen and other extra lines
 
 Texas Medicaid pays these by themselves, once for each trip. Medicare counts them in the ride. The agency's `prices_cents` must have a price for each code. Without one the ride is billed alone, and a note says what was left out.
@@ -759,7 +775,7 @@ If the record is put right later and shows a covered trip, the answer no longer 
 
 ## Care without a transport
 
-The crew treats the patient, and nobody is taken anywhere. Medicare, Texas Medicaid and VA pay only for rides. TRICARE and some plans pay for this. The engine writes one line, A0998, at the agency's own price and without miles, when:
+The crew treats the patient, and nobody is taken anywhere. Medicare and VA pay only for rides, and Texas Medicaid pays only for [treatment under a clinician](#texas-medicaid-treated-at-the-scene-or-taken-elsewhere). TRICARE and some plans pay for this. The engine writes one line, A0998, at the agency's own price and without miles, when:
 
 - the payer is TRICARE, or its contract says `pays_without_transport`;
 - the chart shows care, and `no_transport_reason` says that the patient refused the ride or was stable;
@@ -841,6 +857,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U32 | Office Ally's payer IDs for hospital claims, which can differ from those for ambulance claims. | Uses the payer ID on the trip. Check it against the institutional column of Office Ally's payer list. |
 | U33 | The hospital claim beyond Medicare's ambulance chapter: the national code book (NUBC) is sold and was not read. That covers visit type, point of origin and patient status, accidents, and a hospital that is the second payer's biller. | Takes the codes from the hospital's own billing office. Holds work accidents, claims after another payer and care without a transport. |
 | U34 | Whether every health plan that runs Texas Medicaid wants the same ambulance modifiers and authorizations as Texas Medicaid itself. The state binds them all to its filing times and to paying emergencies without authorization. The policy on planned trips is one plan's, and the list of modifiers is another's. | Bills them all like Texas Medicaid: ET for an emergency, GM and the other patients' names, and an authorization for a planned trip. The plan's contract can say otherwise about the authorization, the certification and the days to file. |
+| U35 | What Texas Medicaid wants as the charge on Q3014, which it calls informational, when treatment in place was by telehealth. | Uses the agency's price for Q3014, or no charge when it has none. |
 
 ## Still open
 
@@ -920,15 +937,18 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tricare-pay` | [TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html) | 3.2 |
 | `tricare-policy` | [TRICARE Policy Manual 6010.60-M, chapter 8, section 1.1, change 130](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-08-02/AsOf/TP15/C8S1_1.html) | 3.5 |
 | `tricare-release` | [TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html) | 3.6.6 and 3.6.7 |
+| `tx-alternative` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.2.1, 2.4.4.2 and 2.4.7.1 |
 | `tx-authorization` | [1 Tex. Admin. Code 354.1115](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115) | (3) |
 | `tx-crossover` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.12.1 and 6.12.2 |
 | `tx-death` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.13 |
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
 | `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
+| `tx-emergency-codes` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.6 |
 | `tx-extras` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2, 2.2.5, 2.4.2.1, 2.4.9 and 2.4.11 |
 | `tx-file` | [Texas Medicaid 837P Companion Guide D00020, January 2025](https://www.tmhp.com/sites/default/files/file-library/edi/acute-care-companion-guides/2025/pdf/D00020_837P_Acute_Care_Companion_Guide.pdf) | 7 and 10 |
 | `tx-form` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3.2 and the claim form section |
 | `tx-handbook` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2 to 2.4 |
+| `tx-in-place` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.2.2, 2.2.6.10 and 2.4.7.2 |
 | `tx-nearest` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.1 |
 | `tx-no-transport` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.10 and 2.4.13 |
 | `tx-one-claim` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.4.2 (reminder) |
