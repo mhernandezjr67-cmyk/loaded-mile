@@ -63,6 +63,7 @@ type joinedScore struct {
 	LateMedicaid int               `json:"patients_who_told_of_medicaid_added_later"`
 	Ledger       *ledgerScore      `json:"ledger"`
 	Reports      *reportScore      `json:"reports"`
+	Checks       *paperScore       `json:"payments_on_paper"`
 	Free         *freeScore        `json:"help_with_bills"`
 	Storm        *stormScore       `json:"what_went_wrong_on_purpose,omitempty"`
 	Examples     map[string]string `json:"examples"`
@@ -85,6 +86,7 @@ type joined struct {
 	fixed  map[string]bool              // trips whose chart the crew has corrected
 	bank   map[string]map[string]string // deposits the bank dropped the trace of: agency, deposit, trace
 	books  *accountant
+	clerk  *checkClerk
 	w      *world.World
 	r      *joinedScore
 	houses map[string]*world.House
@@ -649,7 +651,10 @@ func (j *joined) outside(day string) error {
 			body := f.Body
 			kind := "replies received"
 			if strings.HasSuffix(f.Name, ".835") {
-				kind = "payment files received"
+				if kind = "payment files received"; j.clerk.mail(id, f) {
+					j.r.Files["checks with a paper notice"]++
+					continue
+				}
 			}
 			j.r.Files[kind]++
 			if err := put(filepath.Join(j.clear, "outbound", f.Name), []byte(body)); err != nil {
@@ -947,7 +952,7 @@ func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) 
 // ---- running it ----
 
 func runJoined(ctx context.Context, repo, work string, db *database, w *world.World, agencies []string, from string, days int, stormy bool) (*joinedScore, error) {
-	j := &joined{w: w, r: &joinedScore{Free: &freeScore{}, Agencies: agencies, From: from, Days: days, Files: map[string]int{}, Examples: map[string]string{}}, houses: map[string]*world.House{}, byNPI: map[string]string{}, byID: map[string]*world.Trip{}, seq: map[string]int64{}, deposits: map[string][]world.M{},
+	j := &joined{w: w, r: &joinedScore{Free: &freeScore{}, Checks: &paperScore{}, Agencies: agencies, From: from, Days: days, Files: map[string]int{}, Examples: map[string]string{}}, houses: map[string]*world.House{}, byNPI: map[string]string{}, byID: map[string]*world.Trip{}, seq: map[string]int64{}, deposits: map[string][]world.M{},
 		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, told: map[string]bool{}, heard: map[string]string{}, plans: map[string][]payment{}, need: map[string]*world.Need{}, pleaded: map[string]bool{}, letterOn: map[string]string{}, owing: map[string]int64{}, free: map[string]int64{}, freeOn: map[string]string{}, codes: map[string][2]string{}, client: &http.Client{Timeout: 60 * time.Second}}
 	dir := filepath.Join(work, "joined")
 	j.clear, j.mailbox = filepath.Join(dir, "clearinghouse"), filepath.Join(dir, "mail")
@@ -1099,6 +1104,10 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		return nil, err
 	}
 	defer j.books.db.Close()
+	if j.clerk, err = j.hireClerk(ctx, repo, dir, dsn, setup); err != nil {
+		return nil, err
+	}
+	defer j.clerk.quit()
 	quiet, month, late := 0, "", ""
 	for _, t := range j.trips {
 		if t.Added != "" {
