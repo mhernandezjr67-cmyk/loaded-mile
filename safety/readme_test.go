@@ -23,7 +23,7 @@ func TestReadme(t *testing.T) {
 		return strings.TrimPrefix(strings.SplitN(s, "?", 2)[0], "/api/agencies/{agency_id}")
 	}
 	has, says := map[string]bool{}, map[string]bool{}
-	for _, m := range regexp.MustCompile("(?:on|HandleFunc)\\(\"([A-Z]+) (/[^\"]*)\"").FindAllStringSubmatch(src, -1) {
+	for _, m := range regexp.MustCompile("(?:on|program|HandleFunc)\\(\"([A-Z]+) (/[^\"]*)\"").FindAllStringSubmatch(src, -1) {
 		has[m[1]+" "+clean(m[2])] = true
 	}
 	for _, m := range regexp.MustCompile("`(GET|POST|PUT) (/[^` ]*)`").FindAllStringSubmatch(string(b), -1) {
@@ -85,7 +85,7 @@ func TestGate(t *testing.T) {
 			t.Errorf("%s: the gate asks for %q, the code for %q", m[1], has[m[1]], want)
 		}
 	}
-	for _, m := range regexp.MustCompile(`HandleFunc\("([A-Z]+ /api/[^"]*)"`).FindAllStringSubmatch(src, -1) {
+	for _, m := range regexp.MustCompile(`(?:program|HandleFunc)\("([A-Z]+ /api/[^"]*)"`).FindAllStringSubmatch(src, -1) {
 		n++
 		if has[m[1]] == "" {
 			t.Errorf("the gate does not know %s", m[1])

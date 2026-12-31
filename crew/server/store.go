@@ -38,6 +38,8 @@ type Server struct {
 	Kick       chan struct{}
 	Access     *Access    // the shared sign-in part, if there is one
 	Protocols  *Protocols // the medical director's book, if there is one
+	Safety     *Program   // takes reports of injuries of the crews
+	Incidents  *Program   // takes reports of everything else that went wrong
 
 	mu    sync.Mutex
 	view  map[string]*view // agency_id -> what dispatch last said
@@ -58,6 +60,9 @@ type view struct {
 	Days   map[string]Board // date -> board
 	At     time.Time        // when dispatch last answered
 	OK     bool
+
+	Care   Care
+	careAt time.Time
 
 	loc     *time.Location
 	asked   map[string]time.Time
@@ -86,6 +91,8 @@ func New(ctx context.Context, db *pgxpool.Pool, d *Dispatch) (*Server, error) {
 			return json.Unmarshal(body, &v.Agency)
 		case what == "setup":
 			return json.Unmarshal(body, &v.Setup)
+		case what == "care":
+			return json.Unmarshal(body, &v.Care)
 		}
 		var b Board
 		if err := json.Unmarshal(body, &b); err != nil {
@@ -217,7 +224,7 @@ func (s *Server) Tick(ctx context.Context) error {
 		if fresh == nil {
 			errs = append(errs, s.relay(ctx, id))
 		}
-		errs = append(errs, s.watch(ctx, id), s.relayReads(ctx, id), s.refreshBook(ctx, id))
+		errs = append(errs, s.watch(ctx, id), s.relayReads(ctx, id), s.refreshBook(ctx, id), s.relayReports(ctx, id), s.refreshCare(ctx, id))
 	}
 	return errors.Join(append(errs, fresh, s.tellAccess(ctx))...)
 }

@@ -46,7 +46,10 @@ export function toast(text, action, run) {
     const b = document.createElement("button");
     b.textContent = action;
     b.onclick = () => { t.remove(); run(); };
-    t.append(b);
+    const x = document.createElement("button"); // it may cover something
+    x.textContent = "Not now";
+    x.onclick = () => t.remove();
+    t.append(b, x);
   }
   $("#toasts").append(t);
   if (!action) setTimeout(() => t.remove(), 5000);

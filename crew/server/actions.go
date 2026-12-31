@@ -143,7 +143,7 @@ func (s *Server) Take(ctx context.Context, p *Person, phone string, list []Actio
 			}
 			var who, state, detail string
 			var same bool
-			err := tx.QueryRow(ctx, `SELECT staff_id, state, detail, kind=$2 AND body=$3::jsonb FROM crew.actions WHERE action_id=$1`, a.ActionID, a.Kind, string(a.Body)).Scan(&who, &state, &detail, &same)
+			err := tx.QueryRow(ctx, `SELECT staff_id, state, detail, kind=$2 AND (body=$3::jsonb OR kind='report') FROM crew.actions WHERE action_id=$1`, a.ActionID, a.Kind, string(a.Body)).Scan(&who, &state, &detail, &same)
 			if err == nil {
 				if who != p.StaffID || !same {
 					out = append(out, Result{a.ActionID, "refused", "a different entry already has this action_id"})
@@ -155,6 +155,10 @@ func (s *Server) Take(ctx context.Context, p *Person, phone string, list []Actio
 				continue
 			} else if !errors.Is(err, pgx.ErrNoRows) {
 				return err
+			}
+			stored := string(a.Body)
+			if a.Kind == "report" { // its words are for another part, and not for the list of entries
+				stored = "{}"
 			}
 			now := s.Now()
 			if a.At.After(now.Add(time.Minute)) { // a phone cannot report the future; its clock is wrong
@@ -178,11 +182,15 @@ func (s *Server) Take(ctx context.Context, p *Person, phone string, list []Actio
 				return err
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO crew.actions (agency_id, action_id, staff_id, phone_id, n, kind, at, received_at, body, state, detail) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-				p.AgencyID, a.ActionID, p.StaffID, phone, a.N, a.Kind, a.At, now, string(a.Body), state, detail); err != nil {
+				p.AgencyID, a.ActionID, p.StaffID, phone, a.N, a.Kind, a.At, now, stored, state, detail); err != nil {
 				return err
 			}
 			if state == "refused" {
-				if err := s.item(ctx, tx, Item{AgencyID: p.AgencyID, Kind: "not_accepted", Key: a.ActionID, StaffID: p.StaffID, Message: fmt.Sprintf("%s's phone sent something that could not be used: %s.", p.Name, detail), Detail: map[string]any{"kind": a.Kind, "body": a.Body}}); err != nil {
+				shown := any(a.Body)
+				if a.Kind == "report" { // it may hold somebody's health, or what they did not want to sign
+					shown = nil
+				}
+				if err := s.item(ctx, tx, Item{AgencyID: p.AgencyID, Kind: "not_accepted", Key: a.ActionID, StaffID: p.StaffID, Message: fmt.Sprintf("%s's phone sent something that could not be used: %s.", p.Name, detail), Detail: map[string]any{"kind": a.Kind, "body": shown}}); err != nil {
 					return err
 				}
 			}
@@ -298,6 +306,8 @@ func (s *Server) apply(ctx context.Context, tx pgx.Tx, v *view, p *Person, a *Ac
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO crew.reads (action_id, agency_id, staff_id, version_id, answers, at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (staff_id, version_id) DO UPDATE SET action_id=excluded.action_id, answers=excluded.answers, at=excluded.at, state='taken', detail='' WHERE crew.reads.state='refused'`, a.ActionID, p.AgencyID, p.StaffID, b.VersionID, b.Answers, a.At)
 		return "", err
+	case "report":
+		return "", s.report(ctx, tx, v, p, a)
 	case "emergency":
 		b, err := read[emergencyBody](a.Body)
 		if err != nil {

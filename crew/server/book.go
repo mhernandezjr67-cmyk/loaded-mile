@@ -1,13 +1,9 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -62,52 +58,7 @@ type Book struct {
 }
 
 func (p *Protocols) call(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
-	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
-			return err
-		}
-		body = bytes.NewReader(b)
-	}
-	ctx, stop := context.WithTimeout(ctx, 30*time.Second)
-	defer stop()
-	r, err := http.NewRequestWithContext(ctx, method, p.URL+path, body)
-	if err != nil {
-		return err
-	}
-	if p.Key != "" {
-		r.SetBasicAuth("crew", p.Key)
-	}
-	res, err := p.HTTP.Do(r)
-	if err != nil {
-		return fmt.Errorf("protocols cannot be reached: %w", err)
-	}
-	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
-	if err != nil {
-		return fmt.Errorf("protocols cannot be reached: %w", err)
-	}
-	switch {
-	case res.StatusCode == 401:
-		return errors.New("protocols does not let this program in; LM_PROTOCOLS_KEY must be the same in both")
-	case res.StatusCode >= 500:
-		return fmt.Errorf("protocols has a problem: status %d", res.StatusCode)
-	case res.StatusCode >= 400:
-		var e struct{ Code, Error string }
-		if json.Unmarshal(b, &e) != nil || e.Code == "" {
-			return fmt.Errorf("protocols gave an answer that makes no sense: status %d", res.StatusCode)
-		}
-		return &Refused{res.StatusCode, e.Code, e.Error}
-	}
-	if raw, ok := out.(*[]byte); ok {
-		*raw = b
-		return nil
-	}
-	if out == nil {
-		return nil
-	}
-	return json.Unmarshal(b, out)
+	return (&Program{"protocols", p.URL, p.Key, "LM_PROTOCOLS_KEY", p.HTTP}).call(ctx, method, path, in, out)
 }
 
 func (p *Protocols) book(ctx context.Context, agency, staff string) (*Book, error) {

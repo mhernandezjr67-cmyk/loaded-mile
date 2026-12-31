@@ -439,3 +439,39 @@ func TestTheSampleAndSQLAgree(t *testing.T) {
 		t.Errorf("%d counts and %d by SQL", len(got), seen)
 	}
 }
+
+// The crew program reports for a phone, with its key.
+func TestFromAPhone(t *testing.T) {
+	r := start(t)
+	ask := func(method, path, key, body string, status int, words string) string {
+		t.Helper()
+		q, err := http.NewRequest(method, r.web.URL+path, strings.NewReader(body))
+		r.ok(err)
+		if key != "" {
+			q.SetBasicAuth("crew", key)
+		}
+		res, err := http.DefaultClient.Do(q)
+		r.ok(err)
+		defer res.Body.Close()
+		b, err := io.ReadAll(res.Body)
+		r.ok(err)
+		if res.StatusCode != status || !strings.Contains(string(b), words) {
+			t.Errorf("%s %s: %d %s", method, path, res.StatusCode, b)
+		}
+		return string(b)
+	}
+	r.s.Key = "k"
+	rep := `{"report_id":"a1","staff_id":"E1","unnamed":true,"facts":{"kind":"patient","at":"2026-06-19T15:00:00Z"},"form":{"happened":"The oxygen was empty"}}`
+	ask("POST", "/api/v1/reports?agency_id=A", "", rep, 401, "program_key")
+	ask("POST", "/api/v1/reports?agency_id=A", "wrong", rep, 401, "program_key")
+	one := ask("POST", "/api/v1/reports?agency_id=A", "k", rep, 200, "case_id")
+	if two := ask("POST", "/api/v1/reports?agency_id=A", "k", rep, 200, "case_id"); one != two {
+		t.Error("two cases from one report", one, two)
+	}
+	ask("POST", "/api/v1/reports?agency_id=NO", "k", rep, 404, "no_agency")
+	if l := fmt.Sprint(r.want("GET", "/cases?year=2026", nil, 200, "")); !strings.Contains(l, "Somebody who works here") || strings.Contains(l, "E1") {
+		t.Error("the name got out", l)
+	}
+	r.s.Key, r.s.Gated = "", true
+	ask("POST", "/api/v1/reports?agency_id=A", "", rep, 401, "program_key")
+}

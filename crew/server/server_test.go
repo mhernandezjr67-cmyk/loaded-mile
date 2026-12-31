@@ -882,3 +882,93 @@ func TestTheBookOfProtocols(t *testing.T) {
 		t.Error("the phone's book on the desk", code)
 	}
 }
+
+// Reports go from the phone to the part that looks into them, and leave no words here.
+func TestReportsFromTheRoad(t *testing.T) {
+	r := start(t)
+	_, day := r.sync(r.signIn("C1-A"))
+	r.want("nobody takes reports", fmt.Sprint(day["report_to"]), "[]")
+	var mu sync.Mutex
+	away, no, got := true, 0, map[string][]map[string]any{}
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		_, key, _ := q.BasicAuth()
+		switch {
+		case away:
+			w.WriteHeader(502)
+		case key != "k":
+			w.WriteHeader(401)
+		case no != 0:
+			w.WriteHeader(no)
+			w.Write([]byte(`{"code":"no_person","error":"There is no such person."}`))
+		case q.Method == "GET":
+			w.Write([]byte(`{"clinic":"Sample Hospital","officer":"Morgan","officer_phone":"555-0142"}`))
+		default:
+			var in map[string]any
+			json.NewDecoder(q.Body).Decode(&in)
+			part := strings.Split(q.URL.Path, "/")[1]
+			got[part] = append(got[part], in)
+			w.Write([]byte(`{"case_id":"X"}`))
+		}
+	}))
+	defer web.Close()
+	set := func(f func()) { mu.Lock(); defer mu.Unlock(); f() }
+	r.s.Safety = &Program{Name: "safety", URL: web.URL + "/safety", Key: "k", HTTP: http.DefaultClient}
+	c1 := r.signIn("C1-A")
+	send := func(more map[string]any) (Action, any) {
+		b := map[string]any{"part": "safety", "kind": "sharps", "happened": "Secret words", "where": "", "happened_at": r.s.Now().Add(-time.Hour), "staff_id": "", "blood": true, "victim": "", "injured": false, "damaged": false, "unnamed": false, "shift_id": "", "trip_id": ""}
+		for k, v := range more {
+			b[k] = v
+		}
+		a := r.act("report", b)
+		st, _ := r.sync(c1, a)
+		return a, st
+	}
+	_, st := send(map[string]any{"part": "incidents", "kind": "patient"})
+	r.want("nobody takes this one", st, "refused")
+	r.s.Incidents = &Program{Name: "incidents", URL: web.URL + "/incidents", Key: "k", HTTP: http.DefaultClient}
+	for _, bad := range []map[string]any{{"kind": "patient"}, {"happened": "  "}, {"staff_id": "C2-A"}, {"part": "incidents", "kind": "abuse"}, {"part": "incidents", "kind": "sharps"}, {"part": "elsewhere"}} {
+		if _, st := send(bad); st != "refused" {
+			t.Error("taken:", bad)
+		}
+	}
+	a, st := send(nil)
+	r.want("taken", st, "taken")
+	if r.tick() == nil {
+		t.Error("a part that is away went unseen")
+	}
+	st, _ = r.sync(c1, a)
+	r.want("sent twice", st, "already")
+	_, st = send(map[string]any{"part": "incidents", "kind": "vehicle", "unnamed": true, "trip_id": "T1"})
+	r.want("without a name", st, "taken")
+	r.want("they wait", r.count("crew.reports WHERE state='taken'"), 2)
+	set(func() { away = false })
+	r.pass(2 * time.Minute)
+	set(func() {
+		if len(got["safety"]) != 1 || len(got["incidents"]) != 1 {
+			t.Fatal(got)
+		}
+		s, i := got["safety"][0], got["incidents"][0]
+		r.want("who", s["staff_id"], "C1-A")
+		r.want("the phone's own ID", s["report_id"], a.ActionID)
+		if x := fmt.Sprint(i["form"]); strings.Contains(x, "T1") || i["unnamed"] != true || i["report_id"] == nil {
+			t.Error(i)
+		}
+	})
+	r.want("no words are left", r.count("crew.reports WHERE state='sent' AND body='{}'"), 2)
+	r.want("nor in the list of entries", r.count("crew.actions WHERE body::text LIKE '%Secret%'"), 0)
+	r.want("nor at the desk", r.count("crew.items WHERE detail::text LIKE '%Secret%' OR message LIKE '%Secret%'"), 0)
+	if _, d := r.sync(c1); d["care"].(map[string]any)["clinic"] != "Sample Hospital" || len(d["report_to"].([]any)) != 2 {
+		t.Error(d["care"], d["report_to"])
+	}
+	// Somebody whom the other part does not know yet: it waits a day, and then the desk hears of it.
+	set(func() { no = 404 })
+	send(nil)
+	r.pass(2 * time.Minute)
+	r.want("it waits", r.count("crew.reports WHERE state='taken'"), 1)
+	set(func() { no = 400 })
+	r.pass(2 * time.Minute)
+	r.want("refused", r.count("crew.reports WHERE state='refused' AND body='{}'"), 1)
+	r.want("the desk hears of it", r.count("crew.items WHERE message LIKE '%did not arrive in safety%'"), 1)
+}

@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS crew.sessions (
 CREATE TABLE IF NOT EXISTS crew.seen (
   agency_id text NOT NULL, what text NOT NULL, body jsonb NOT NULL, at timestamptz NOT NULL, PRIMARY KEY (agency_id, what));
 
--- Everything a phone ever sent, exactly as sent. Rows are only added.
+-- Everything a phone ever sent, exactly as sent. Rows are only added. Of a report only that there was one.
 CREATE TABLE IF NOT EXISTS crew.actions (
   seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   agency_id text NOT NULL, action_id uuid NOT NULL UNIQUE, staff_id text NOT NULL, phone_id text NOT NULL, n bigint NOT NULL,
@@ -71,3 +71,7 @@ CREATE INDEX IF NOT EXISTS looks_new ON crew.looks (at) WHERE told_at IS NULL;
 CREATE TABLE IF NOT EXISTS crew.reads (
   action_id uuid PRIMARY KEY, agency_id text NOT NULL, staff_id text NOT NULL, version_id text NOT NULL, answers jsonb NOT NULL, at timestamptz NOT NULL,
   state text NOT NULL DEFAULT 'taken' CHECK (state IN ('taken','sent','refused')), detail text NOT NULL DEFAULT '', UNIQUE (staff_id, version_id));
+-- Reports of injuries and incidents, until the part that looks into them has them. Then the words go.
+CREATE TABLE IF NOT EXISTS crew.reports (
+  action_id uuid PRIMARY KEY, agency_id text NOT NULL, staff_id text NOT NULL, part text NOT NULL, at timestamptz NOT NULL, body jsonb NOT NULL,
+  state text NOT NULL DEFAULT 'taken' CHECK (state IN ('taken','sent','refused')), detail text NOT NULL DEFAULT '');

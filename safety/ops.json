@@ -1,3 +1,4 @@
 {
+  "programKey": "LM_SAFETY_KEY",
   "usesKeysOf": ["dispatch"]
 }

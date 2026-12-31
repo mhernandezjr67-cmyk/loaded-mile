@@ -16,6 +16,7 @@ Then open http://127.0.0.1:8091. The sample is one agency with 12 people and two
 | `ADDR` or `-addr` | Where to listen; 127.0.0.1:8091 unless said |
 | `DISPATCH_URL`, `LM_DISPATCH_KEY` | The `dispatch` part. Agencies and people come from there, every minute |
 | `LM_TIMEZONE` | America/Chicago unless said. For agencies without a time zone of their own |
+| `LM_SAFETY_KEY` | The key of the crew program, whose phones report from the road. Without it, and without the shared sign-in, only this computer can ask |
 | `LM_ACCESS_KEYS` | The shared sign-in. Without it, only this computer can open the program |
 
 It changes nothing in dispatch. Begin in the setup: who the designated officer is, and where to go after an exposure at any hour.
@@ -61,6 +62,8 @@ IDs are text. Dates are `YYYY-MM-DD`, and none is `""`. Moments are in RFC 3339,
 | `GET /healthz` | `{"ok": true, "part": "safety"}` |
 | `GET /api/agencies` | The agencies this person may see, with `may_manage`, `zone` and `today` |
 | `POST /api/agencies` | `{"agency_id": "AGY-CEDAR", "name": "Cedar Fork EMS (sample)", "timezone": "America/Chicago"}` |
+| `GET /api/v1/care?agency_id=AGY-CEDAR` | For the crew program: `{"clinic": "Cedar Sample Hospital, 1 Example Road", "officer": "Morgan Fakewell", "officer_phone": "555-0142"}`, so that phones show it with no signal |
+| `POST /api/v1/reports?agency_id=AGY-CEDAR` | For the crew program: a report as below, with the `staff_id` of whoever made it. Answers `{"case_id": "CAS-1"}`. The key is the password of a Basic sign-in |
 | `GET /people` | People, the lists of causes and body parts, the clinic and the officer |
 | `POST /people` | `{"staff_id": "", "name": "Office Person", "job": "Office"}`. Answers `{"staff_id": "STF-1"}` |
 | `POST /reports` | below. The same `report_id` from the same person makes no second case |
@@ -133,6 +136,7 @@ Settings. `PUT` sends `version` and `settings`.
 - **The log, added up twice:** 300 random cases on top of the sample, by the program and by one SQL question. The same numbers came out for both years.
 - **Every screen in a browser:** Chromium and WebKit, at desktop and phone size, light and dark, with axe looking for accessibility faults. The first answer to a report gets lost on the way, and the second try makes no second case.
 - **With the real `dispatch` program:** its agencies and people arrived.
+- **With the real `crew` program:** a report of each of the six kinds came from a phone, once each.
 
 The SQL question found a real mistake, now fixed: days still to come were counted already.
 

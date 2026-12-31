@@ -24,6 +24,17 @@ const part = createServer(async (q, r) => {
 });
 await new Promise((ok) => part.listen(0, "127.0.0.1", ok));
 process.env.PROTOCOLS_URL = `http://127.0.0.1:${part.address().port}`;
+// The same for the safety and the incidents part.
+const TOLD = [];
+let roadAway = false;
+const road = createServer(async (q, r) => {
+  const u = new URL(q.url, "http://x");
+  if (roadAway) { r.statusCode = 503; return r.end(); }
+  if (q.method === "POST") { let b = ""; for await (const c of q) b += c; TOLD.push({ to: u.pathname.split("/")[1], ...JSON.parse(b) }); return r.end('{"case_id":"X-1"}'); }
+  r.end('{"clinic":"Cedar Sample Hospital, 1 Example Road","officer":"Morgan Fakewell","officer_phone":"555-0142"}');
+});
+await new Promise((ok) => road.listen(0, "127.0.0.1", ok));
+process.env.SAFETY_URL = `http://127.0.0.1:${road.address().port}/safety`; process.env.INCIDENTS_URL = `http://127.0.0.1:${road.address().port}/incidents`;
 const host = spawn(process.env.SIM || new URL("../sim/sim", import.meta.url).pathname, ["-real", "-start", "2027-03-01T09:00:00-06:00", "-web", new URL("../web", import.meta.url).pathname], { stdio: ["ignore", "pipe", "inherit"] });
 process.on("exit", () => host.kill());
 const URL_ = await new Promise((ok, no) => { host.stdout.on("data", (b) => { const m = /READY (\S+)/.exec(b); if (m) ok(m[1]); }); host.on("exit", () => no(new Error("the host stopped"))); });
@@ -52,7 +63,7 @@ async function shot(p, name) {
   const bad = await p.evaluate(() => {
     const out = [];
     if (document.documentElement.scrollWidth > innerWidth + 1) out.push("the page is wider than the phone");
-    for (const e of document.querySelectorAll("button, a, input:not([type=file],[type=radio]), textarea, .pick label")) {
+    for (const e of document.querySelectorAll("button, a, input:not([type=file],[type=radio],[type=checkbox]), textarea, .pick label")) {
       const r = e.getBoundingClientRect();
       if (!r.width || !r.height || getComputedStyle(e).visibility === "hidden") continue;
       if (r.height < 43.5 && !e.matches(".chip")) out.push(`"${e.textContent.trim().slice(0, 30)}" is only ${Math.round(r.height)} high`);
@@ -336,6 +347,48 @@ ok(/This changes on Mar 20/.test(await m.p.locator("#page").innerText()) && /spe
 await m.p.click('[data-tab="more"]'); await m.p.click('[data-do="sign_out"]'); await m.p.click("dialog [data-yes]", { timeout: 3000 }).catch(() => {}); await until("signed out", () => m.p.locator("[name=staff]").isVisible());
 ok(!(await m.p.evaluate(() => caches.has("crew-book"))), "the PDFs leave with the person");
 await m.c.close();
+
+// ---------- reports from the road ----------
+const g = await phone(false);
+await signIn(g.p, B);
+await until("the phone knows who takes reports", async () => { await g.p.click('[data-tab="more"]'); return g.p.locator('[data-do="report"]').isVisible(); });
+await until("and where to go after a needle stick", () => g.p.evaluate(async () => { const d = await new Promise((r) => { const q = indexedDB.open("loaded-mile-crew"); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const q = d.transaction("meta").objectStore("meta").get("day"); q.onsuccess = () => r(!!(q.result?.v ?? q.result)?.care?.clinic); }); }), 30000);
+await g.c.setOffline(true);
+await g.p.click('[data-do="report"]');
+await shot(g.p, "report");
+await g.p.click('[data-kind="sharps"]');
+ok(/Cedar Sample Hospital/.test(await g.p.locator(".careful").innerText()) && await g.p.locator('a[href="tel:5550142"]').count() === 1, "where to go comes first, with no signal");
+await g.p.fill("[name=happened]", "The needle slipped <b>twice</b>"); await g.p.fill("[name=where]", "Back of the unit"); await g.p.click("h1");
+await g.p.waitForTimeout(2300);
+ok(await g.p.inputValue("[name=where]") === "Back of the unit" && await g.p.inputValue("[name=happened]") === "The needle slipped <b>twice</b>", "what was typed stays while the page draws itself again");
+await shot(g.p, "report-needle");
+await g.p.click("[data-form=report] button.main");
+await until("it is kept", async () => (await g.p.locator("h1").innerText()) === "Kept" && /as soon as there is a signal/.test(await g.p.locator("#page").innerText()));
+await shot(g.p, "report-kept");
+await g.p.click('[data-do="leave_report"]');
+await g.p.click('[data-do="report"]'); await g.p.click('[data-kind="abuse"]');
+ok(/within 24 hours/.test(await g.p.locator(".careful").innerText()) && await g.p.locator('a[href="tel:18002525400"]').count() === 1, "about a child, they call within a day");
+await g.p.click('label:has-text("65 or more")');
+await until("about an older person, now", async () => /yourself, now/.test(await g.p.locator(".careful").innerText()));
+await shot(g.p, "report-abuse");
+await g.p.click('[data-do="report_back"]'); await g.p.click('[data-kind="vehicle"]');
+await g.p.fill("[name=happened]", "Bent the step"); await g.p.click('label:has-text("Leave my name out")');
+await g.p.click('fieldset:has-text("Was anybody hurt") label:has-text("No")');
+await g.p.click("[data-form=report] button.main");
+await until("the second is kept", async () => (await g.p.locator("h1").innerText()) === "Kept");
+await g.p.click('[data-do="leave_report"]');
+roadAway = true;
+await g.p.reload().catch(() => {}); await g.p.waitForTimeout(500);
+await g.c.setOffline(false);
+await until("the server has both", async () => (await sql(`SELECT count(*)::int AS n FROM crew.reports WHERE state='taken'`))[0].n === 2, 30000);
+ok(TOLD.length === 0, "while the other parts are away nothing arrives there");
+roadAway = false;
+await until("then each goes where it belongs", () => TOLD.length === 2, 60000);
+const [t1, t2] = [TOLD.find((x) => x.to === "safety"), TOLD.find((x) => x.to === "incidents")];
+ok(t1?.staff_id === B && t1.facts.kind === "sharps" && t1.facts.blood === true && t1.form.where === "Back of the unit" && Date.parse(t1.facts.at) <= Date.parse(t1.facts.known_at), "who, what, where and when");
+ok(t2?.unnamed === true && t2.facts.damaged === true && t2.facts.injured === false && !t2.form.vehicle_id && !t2.form.staff_ids && !t2.form.from, "without a name nothing else tells who it was");
+await until("and the words are gone from the crew server", async () => (await sql(`SELECT count(*)::int AS n FROM crew.reports WHERE state='sent' AND body='{}'`))[0].n === 2);
+await g.c.close();
 
 // ---------- a small old phone ----------
 const s = await phone(false, { width: 320, height: 568 });

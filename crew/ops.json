@@ -1,5 +1,5 @@
 {
   "programKey": "LM_CREW_KEY",
   "serviceKey": "LM_ACCESS_KEY",
-  "usesKeysOf": ["dispatch", "protocols"]
+  "usesKeysOf": ["dispatch", "protocols", "safety", "incidents"]
 }

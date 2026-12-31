@@ -26,6 +26,8 @@ Needs Go 1.26 or later and PostgreSQL 16 or later. Start `dispatch` with its sam
 | `-charting`, or `CHARTING_URL` | Address of `charting`. Without it, no chart button |
 | `-protocols`, or `PROTOCOLS_URL` | Address of [`protocols`](../protocols). Without it, no book on the phones |
 | `LM_PROTOCOLS_KEY` | The same long random text `protocols` has |
+| `-safety`, or `SAFETY_URL`, with `LM_SAFETY_KEY` | [`safety`](../safety) takes reports of injuries and exposures from the phones |
+| `-incidents`, or `INCIDENTS_URL`, with `LM_INCIDENTS_KEY` | [`incidents`](../incidents) takes reports of what else went wrong |
 | `-every` | How often to ask dispatch for news, `4s` |
 | `-tls-cert`, `-tls-key` | HTTPS. **Real phones need it**: without HTTPS a browser gives no location, no camera and no offline copy |
 | `-access`, `LM_ACCESS_KEY` | The shared sign-in part and the key from `access service-key crew` |
@@ -41,6 +43,7 @@ Needs Go 1.26 or later and PostgreSQL 16 or later. Start `dispatch` with its sam
 - **Odometer** at Patient loaded and At drop-off, with big number keys. A reading that goes backwards or jumps is questioned. "It really says this" sends it, and the desk sees the doubt.
 - **The chart** for the trip is one touch away from the moment Driving is pressed.
 - **Protocols:** the medical director's book, on the phone with its PDFs, so it opens with no signal. Any word finds a page. Steps for a higher level than the reader's are paler. What somebody still has to read stands on top, and their confirmation goes back to `protocols` with the time they gave it. A version that begins next week changes on that day by itself, also on a phone that has been without a signal since.
+- **Reports:** a needle stick, a hurt back, a crash, a complaint, a worry about a child. The phone says at once what comes first, such as where to go after a needle, whom to call, or that they call the state themselves, also with no signal. The report goes to `safety` or `incidents`. Those can leave the name out: then vehicle, trip and partner are left out too, and nothing in the two programs leads from one to the other except the time.
 - **Emergency** is held for 2 seconds. It goes out before anything else and is tried every 2 seconds. After a minute with no answer, or with no signal, the phone says to call 911 or use the radio.
 - **An emergency trip** fills the screen of every phone on the unit, with a siren, until someone touches Got it.
 - Clock in and out, a 15-point vehicle check with photos, breakdowns, sick calls, open shifts, and messages.
@@ -57,6 +60,7 @@ What a dispatcher sees on the desk: emergencies with a siren until someone takes
 - **Location only while clocked in.** The phone stops looking when the person clocks out, the server throws away anything outside the shift, and positions are deleted after 7 days.
 - **Patient details** are never in a text or a notification. They are covered after 2 minutes without a touch, need the PIN after a restart or 30 minutes away, show from one hour before the shift, and leave the phone when the trip is clear. Directions carry only a position, never a name.
 - **Who saw what:** each person who was shown a trip's patient details is written down before the answer goes out, and passed to `access`.
+- **When `safety` or `incidents` is away**, reports wait here and go out later. A report that they do not take is told to the desk, without its words.
 - **When `protocols` is away**, phones keep the book they have, and this server keeps the confirmations.
 - **When `dispatch` is away**, phones keep the last trips and this server keeps the steps until it is back.
 
@@ -121,7 +125,8 @@ The only call a phone needs. It may send the same entries any number of times.
     "messages": [{"message_id": 7, "staff_id": "CRW-CEDAR-01", "from_name": "Indigo Placeholt", "at": "2027-03-01T09:01:00-06:00", "text": "Use the east entrance", "read_at": null}],
     "emergency": null, "partner_emergency": null,
     "notices": [], "check_items": [{"key": "tires", "label": "Tires and wheels", "must": true}],
-    "chart_url": "https://charting.example", "book": "9f2c41d07a5e33b1", "answer_within_seconds": 60
+    "chart_url": "https://charting.example", "book": "9f2c41d07a5e33b1", "answer_within_seconds": 60,
+    "report_to": ["safety", "incidents"], "care": {"clinic": "Cedar Sample Hospital, 1 Example Road", "officer": "Morgan Fakewell", "officer_phone": "555-0142"}
   }
 }
 ```
@@ -141,6 +146,7 @@ The only call a phone needs. It may send the same entries any number of times.
 | `emergency` | `shift_id`, `trip_id`, `lat`, `lon`. Its `action_id` becomes the `emergency_id` |
 | `emergency_over` | `emergency_id` |
 | `read_page` | `version_id`, `answers`: a page of the protocols was read. `answers` are the numbers of the answers chosen, from 0 |
+| `report` | `part`: `safety` or `incidents`. `kind`, `happened`, `where`, `happened_at`. `staff_id`: to whom it happened, the reporter or their partner (`safety`). `blood` for `sharps`, `victim` (`child`, `adult`) for `abuse`, `injured` and `damaged` for `vehicle`, `unnamed`, `shift_id`, `trip_id`. The words are erased here once the other part has them, and the list of entries never holds them |
 
 ### PUT /api/v1/photos/{photo_id} (crew)
 
@@ -239,7 +245,8 @@ A phone asks for it when `book` in its day is not the `tag` it has. `tag` change
   The simulator counted 2 server errors. Both were its own made-up dispatcher, who pressed "ready" on a return trip that was cancelled in the same minute; dispatch said no, as it should.
 
   **No run reached 30 days in one piece.** The first was ended by a real fault, now fixed: a dispatcher was signed out after 30 days, also while they were working. The second was stopped by a time limit after day 28 with nothing lost in 2,260 trips. The table is the third. An earlier run of 7 days lost nothing either.
-- **Every screen in a browser:** 128 checks at 390 by 844 and 320 by 568, light and dark, in Chromium. The same test runs in WebKit, Safari's engine, without the restart with no signal.
+- **With the real `safety` and `incidents` programs:** a phone reported each of the 14 kinds, and each arrived once in the right one. The one without a name had no name there.
+- **Every screen in a browser:** 146 checks at 390 by 844 and 320 by 568, light and dark, in Chromium. The same test runs in WebKit, Safari's engine, without the restart with no signal.
 
 **Not tested:** a real iPhone or Android phone, a real dead battery, a real drive, and real people.
 

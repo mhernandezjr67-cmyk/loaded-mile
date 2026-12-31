@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -122,6 +123,40 @@ func (s *Server) Handler() http.Handler {
 			err = s.AddAgency(r.Context(), strings.TrimSpace(in.AgencyID), clip(in.Name, 100), strings.TrimSpace(in.Zone))
 		}
 		s.reply(w, r, ok, err)
+	})
+
+	// For the crew program, whose phones report from the road. Without a key and without the
+	// shared sign-in, only this computer can ask.
+	program := func(pattern string, f func(*Server, *http.Request, string) (any, error)) {
+		m.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			_, key, _ := r.BasicAuth()
+			if (s.Key != "" || s.Gated) && (s.Key == "" || subtle.ConstantTimeCompare([]byte(key), []byte(s.Key)) != 1) {
+				s.reply(w, r, nil, no(401, "program_key", "This address is for a program with the key in LM_INCIDENTS_KEY."))
+				return
+			}
+			agency := r.URL.Query().Get("agency_id")
+			one, err := s.at(r.Context(), agency)
+			if err != nil {
+				s.reply(w, r, nil, err)
+				return
+			}
+			out, err := f(one, r, agency)
+			s.reply(w, r, out, err)
+		})
+	}
+	program("POST /api/v1/reports", func(s *Server, r *http.Request, agency string) (any, error) {
+		in, err := read[struct {
+			ReportID string    `json:"report_id"`
+			StaffID  string    `json:"staff_id"`
+			Unnamed  bool      `json:"unnamed"`
+			Facts    law.Facts `json:"facts"`
+			Form     Form      `json:"form"`
+		}](ask{Request: r})
+		if err != nil {
+			return nil, err
+		}
+		c, err := s.Report(r.Context(), agency, in.StaffID, in.ReportID, in.Unnamed, in.Facts, in.Form)
+		return map[string]any{"case_id": c.CaseID}, err
 	})
 
 	list := func(l [][2]string) []map[string]string {
@@ -264,7 +299,7 @@ func (s *Server) Handler() http.Handler {
 
 	var h http.Handler = m
 	if s.Gated {
-		h = pass.FromEnv("incidents").Guard([]string{"/healthz"}, h)
+		h = pass.FromEnv("incidents").Guard([]string{"/healthz", "/api/v1/reports"}, h)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if status, code, words := site.Refused(r, s.Gated); status != 0 {

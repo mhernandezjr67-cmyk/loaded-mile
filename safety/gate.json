@@ -30,6 +30,7 @@
       {"on": "GET /api/agencies/{agency_id}/settings", "act": "look", "need": "people.manage", "say": "Setup of safety"},
       {"on": "PUT /api/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the setup of safety"},
       {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of safety"}
-    ]
+    ],
+    "closed": {"GET /api/v1/care": "Only for programs, with their key.", "POST /api/v1/reports": "Only for programs, with their key."}
   }
 }

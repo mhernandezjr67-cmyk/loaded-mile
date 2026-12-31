@@ -60,6 +60,8 @@ func run() error {
 	dispatch := flag.String("dispatch", env("DISPATCH_URL", "http://127.0.0.1:8090"), "address of the dispatch part")
 	charting := flag.String("charting", env("CHARTING_URL", ""), "address of the charting part, for opening a trip's chart")
 	protocols := flag.String("protocols", env("PROTOCOLS_URL", ""), "address of the protocols part, whose book the phones carry; its key goes in LM_PROTOCOLS_KEY")
+	safety := flag.String("safety", env("SAFETY_URL", ""), "address of the safety part, which takes reports of injuries; its key goes in LM_SAFETY_KEY")
+	incidents := flag.String("incidents", env("INCIDENTS_URL", ""), "address of the incidents part, which takes reports of what else went wrong; its key goes in LM_INCIDENTS_KEY")
 	every := flag.Duration("every", 4*time.Second, "how often to ask dispatch for news")
 	cert := flag.String("tls-cert", "", "HTTPS certificate; phones need HTTPS for location, camera and working with no signal")
 	key := flag.String("tls-key", "", "HTTPS private key")
@@ -84,6 +86,12 @@ func run() error {
 	s.ChartURL, s.Sample = strings.TrimRight(*charting, "/"), *sample
 	if *protocols != "" {
 		s.Protocols = &server.Protocols{URL: strings.TrimRight(*protocols, "/"), Key: os.Getenv("LM_PROTOCOLS_KEY"), HTTP: &http.Client{}}
+	}
+	if *safety != "" {
+		s.Safety = &server.Program{Name: "safety", URL: strings.TrimRight(*safety, "/"), Key: os.Getenv("LM_SAFETY_KEY"), KeyName: "LM_SAFETY_KEY", HTTP: &http.Client{}}
+	}
+	if *incidents != "" {
+		s.Incidents = &server.Program{Name: "incidents", URL: strings.TrimRight(*incidents, "/"), Key: os.Getenv("LM_INCIDENTS_KEY"), KeyName: "LM_INCIDENTS_KEY", HTTP: &http.Client{}}
 	}
 	if *access != "" {
 		key := os.Getenv("LM_ACCESS_KEY")

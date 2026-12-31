@@ -5,7 +5,7 @@ import { above, find, levelOf, parse } from "./book.js";
 import { siren, quiet, ping, canSound, wake, buzz } from "./sound.js";
 
 const COVER_AFTER = 120000, PIN_AFTER = 30 * 60000;
-let P, tab = "trip", look = null, leaf = null, words = "", kept = new Set(), keptFor = "", wrong = "", covered = false, needPin = false, touched = performance.now(), hiddenAt = 0, silent = new Set(), seenMessages = null, watch = null, gps = "", check = null, showSOS = true, storageProblem = "", turn;
+let P, tab = "trip", look = null, leaf = null, words = "", kept = new Set(), keptFor = "", wrong = "", covered = false, needPin = false, touched = performance.now(), hiddenAt = 0, silent = new Set(), seenMessages = null, watch = null, gps = "", check = null, report = null, showSOS = true, storageProblem = "", newer = null, turn;
 
 const zone = () => P.day?.agency.timezone;
 const fmt = (iso, o) => { try { return new Intl.DateTimeFormat("en-US", { timeZone: zone(), ...o }).format(new Date(iso)); } catch { return ""; } };
@@ -161,6 +161,7 @@ function moreTab(v) {
   const shift = (o, act) => `<li><span><strong>${day(o.start_at)}, ${time(o.start_at)} to ${time(o.end_at)}</strong><small>${esc(o.vehicle_name)}, ${esc(level(o.level).toLowerCase())}${o.with.filter((m) => m.staff_id !== P.person.staff_id).length ? `, with ${o.with.filter((m) => m.staff_id !== P.person.staff_id).map((m) => esc(m.name)).join(" and ")}` : ""}</small></span>${act}</li>`;
   return `<h1>${esc(P.person.name)}</h1>
     <div class="grid">${s?.on ? `<button class="plain" data-do="breakdown">Report a breakdown</button><button class="plain" data-do="check">${s.checked_by ? "Check the vehicle again" : "Check the vehicle"}</button><button class="plain" data-do="clock_out">Clock out</button>` : ""}</div>
+    ${d?.report_to?.length ? `<button class="plain wide" data-do="report">Report an injury, a complaint or something that went wrong</button>` : ""}
     ${d?.next_shifts.length ? `<h2>Your next shifts</h2><ul class="list">${d.next_shifts.map((o) => shift(o, sick.has(o.shift_id) ? "<em>Told dispatch</em>" : `<button class="plain" data-do="sick" data-shift="${o.shift_id}">I cannot work</button>`)).join("")}</ul>` : ""}
     ${s?.on ? `<button class="link" data-do="sick" data-shift="${s.shift_id}">I am sick and cannot finish this shift</button>` : ""}
     <h2>Open shifts</h2>${d?.open_shifts.length ? `<ul class="list">${d.open_shifts.map((o) => shift(o, o.asked || asked.has(o.shift_id) ? `<em>${{ waiting: "Asked", approved: "Yours", declined: "Declined" }[o.asked || "waiting"]}</em>` : `<button class="plain" data-do="ask" data-shift="${o.shift_id}">Ask for it</button>`)).join("")}</ul>` : '<p class="mute">None that fit around your own shifts.</p>'}
@@ -178,6 +179,43 @@ function checkPage(v) {
       return `<li data-k="${i.key}"><strong>${esc(i.label)}</strong><div class="pick">${b("ok", "Good")}${b("problem", "Problem")}${b("not_fitted", "Not fitted")}</div>${s === "problem" ? `<input data-note="${i.key}" maxlength="300" placeholder="What is wrong" aria-label="What is wrong with ${esc(i.label)}" value="${esc(check.note[i.key] || "")}">${i.must ? '<p class="warn small">Do not drive until dispatch answers.</p>' : ""}` : ""}</li>`; }).join("")}</ul>
     ${photoRow(check.photos)}
     <button class="main wide big" data-do="send_check" ${left || check.odometer == null ? "disabled" : ""}>${left ? `${left} left to look at` : check.odometer == null ? "Odometer missing" : "Finish the check"}</button>`;
+}
+// ---------- reports ----------
+
+const KINDS = {
+  safety: [["sharps", "A needle or something sharp"], ["splash", "Blood or fluid in the eyes, mouth or broken skin"], ["airborne", "Near a patient who may have TB, measles or the like"], ["injury", "Hurt"], ["illness", "Sick from the work"], ["near", "Nobody was hurt, but it was close"]],
+  incidents: [["patient", "Something went wrong with a patient"], ["device", "A device failed, or may have harmed somebody"], ["vehicle", "A crash or damage"], ["abuse", "A child, an older or a disabled person may be abused or neglected"], ["complaint", "Somebody complained"], ["property", "Something was lost or broken"], ["other", "Something else went wrong"], ["praise", "Somebody said thank you"]],
+};
+const HOTLINE = '<a class="plain wide" href="tel:18002525400">Call 1-800-252-5400</a>';
+const callState = (child) => `<div class="careful"><p><strong>You call the state yourself${child ? ", within 24 hours" : ", now"}.</strong> Nobody can do it for you, and this report does not replace the call. In danger, call 911 first.</p>${HOTLINE}</div>`;
+// What to do comes from the phone itself, because there may be no signal.
+function firstThing(r) {
+  const c = P.day?.care || {}, k = r.kind;
+  if (["sharps", "splash", "airborne"].includes(k)) return `<div class="careful"><p><strong>${k === "airborne" ? "Ask a doctor today." : "Wash or rinse it, and see a doctor now. If you need medicine, it works best when it starts soon."}</strong></p>${c.clinic ? `<p>Go to ${esc(c.clinic)}.</p>` : "<p>Ask dispatch where to go.</p>"}${c.officer ? `<p>${esc(c.officer)} is the person to call about it.</p>` : ""}${c.officer_phone ? `<a class="plain wide" href="tel:${esc(c.officer_phone.replace(/[^+\d]/g, ""))}">Call ${esc(c.officer_phone)}</a>` : ""}</div>`;
+  if (k === "injury" || k === "illness") return `<div class="careful"><p><strong>Get care first.</strong> In danger, call 911.</p></div>`;
+  if (k === "abuse") return callState(r.victim !== "adult");
+  if (k === "device") return '<div class="careful"><p><strong>Take the device out of use and keep it as it is.</strong> Do not clean it.</p></div>';
+  return "";
+}
+const localTime = (ms) => { const d = new Date(ms); return new Date(ms - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+function reportPage(v) {
+  const r = report, to = P.day.report_to;
+  if (r.done) return `<h1>Kept</h1>${firstThing(r)}<p class="after">${P.online === false ? "It goes out by itself as soon as there is a signal." : `The people who look into it get it now${r.unnamed ? ", without your name" : ""}.`}</p><button class="main big wide" data-do="leave_report">Back</button>`;
+  if (!P.mayType()) return `<button class="link" data-do="leave_report">Back</button><section class="empty"><h1>Report</h1><p>Stop the vehicle first.</p><button class="plain" data-do="not_driving">I am not driving</button></section>`;
+  if (!r.kind) return `<button class="link" data-do="leave_report">Back</button><h1>What happened?</h1>${[["safety", "To you or your partner"], ["incidents", "To a patient, a vehicle or somebody else"]].filter(([p]) => to.includes(p)).map(([p, t]) => `<h2>${t}</h2><ul class="rows kinds">${KINDS[p].map(([k, n]) => `<li><button data-do="report_kind" data-part="${p}" data-kind="${k}"><span><strong>${n}</strong></span></button></li>`).join("")}</ul>`).join("")}`;
+  const mates = v.shift?.partners || [];
+  const yes = (name, legend, now) => `<fieldset><legend>${legend}</legend><div class="pick"><label><input type="radio" name="${name}" value="yes"${now ? " checked" : ""} required><span>Yes</span></label><label><input type="radio" name="${name}" value="no"${now ? "" : " checked"}><span>No</span></label></div></fieldset>`;
+  return `<button class="link" data-do="report_back">Something else</button><h1>${KINDS[r.part].find(([k]) => k === r.kind)[1]}</h1>${firstThing(r)}
+    <form class="form" data-form="report" data-k="report-${r.kind}">
+    ${r.part === "safety" && mates.length ? `<fieldset><legend>Who?</legend><div class="pick">${[[P.person.staff_id, "Me"], ...mates.map((m) => [m.staff_id, m.name])].map(([id, n], i) => `<label><input type="radio" name="who" value="${esc(id)}"${i ? "" : " checked"}><span>${esc(n)}</span></label>`).join("")}</div></fieldset>` : ""}
+    ${r.kind === "abuse" ? `<fieldset><legend>Who is it about?</legend><div class="pick down"><label><input type="radio" name="victim" value="child" data-victim checked><span>A child</span></label><label><input type="radio" name="victim" value="adult" data-victim><span>Somebody of 65 or more, or with a disability</span></label></div></fieldset>` : ""}
+    <label>${r.kind === "praise" ? "What did they say?" : "In a few words"}<textarea name="happened" rows="4" maxlength="2000" required></textarea></label>
+    <label>Where<input name="where" maxlength="200" value="${esc(r.where)}"></label>
+    <label>When<input name="when" type="datetime-local" value="${esc(r.when)}" max="${localTime(P.realNow() + 60000)}" required></label>
+    ${r.kind === "sharps" ? yes("blood", "Had it touched another person\u2019s blood, or might it have?", true) : ""}
+    ${r.kind === "vehicle" ? yes("injured", "Was anybody hurt?", false) + yes("damaged", "Is the vehicle damaged, or was a patient aboard?", true) : ""}
+    ${r.part === "incidents" && !["praise", "complaint"].includes(r.kind) ? '<label class="tick"><input type="checkbox" name="unnamed"> Leave my name out</label><p class="mute small">The managers then see \u201cSomebody who works here\u201d, and no vehicle, trip or partner. Do not write a name into the text either. The crew server still notes that you sent a report, and when, but not what it said.</p>' : ""}
+    <button class="main big wide">Send the report</button></form>`;
 }
 const photoRow = (list) => `<div class="photos">${list.map((p) => `<img src="${p.url}" alt="Photo ${list.indexOf(p) + 1}">`).join("")}<label class="plain">Add a photo<input type="file" accept="image/*" capture="environment" data-photo></label></div>`;
 
@@ -200,9 +238,9 @@ function render() {
     return;
   }
   const v = P.view(), over = overlays(v), e = P.emergency();
-  const page = check ? checkPage(v) : { trip: nowTab, trips: tripsTab, book: bookTab, messages: messagesTab, more: moreTab }[tab](v);
+  const page = report && P.day ? reportPage(v) : check ? checkPage(v) : { trip: nowTab, trips: tripsTab, book: bookTab, messages: messagesTab, more: moreTab }[tab](v);
   morph($("#app"), `${top(v)}${storageProblem ? `<p class="bar red">${esc(storageProblem)}</p>` : ""}${e && !showSOS ? `<button class="bar ${e.state === "answered" ? "good" : "red"}" data-do="show_sos">${e.state === "answered" ? "Emergency answered" : "Emergency not answered yet"}. Touch to open.</button>` : ""}
-    <main id="page" data-k="${check ? "check" : tab}${look || ""}${tab === "book" && leaf ? leaf : ""}">${page}</main>${check ? "" : tab === "messages" ? writeBar() : tab === "book" ? "" : bigButton(v)}${check ? "" : bottom(v)}${over ? `<div data-k="over">${over}</div>` : ""}`);
+    <main id="page" data-k="${report ? `report${report.kind || ""}${report.done || ""}` : check ? "check" : tab}${look || ""}${tab === "book" && leaf ? leaf : ""}">${page}</main>${check || report ? "" : tab === "messages" ? writeBar() : tab === "book" ? "" : bigButton(v)}${check || report ? "" : bottom(v)}${over ? `<div data-k="over">${over}</div>` : ""}`);
   const loud = P.day?.partner_emergency && !silent.has(P.day.partner_emergency.emergency_id) || v.trips.some((t) => t.must_answer);
   if (loud) siren(); else quiet();
   locate(v);
@@ -341,6 +379,10 @@ const acts = {
     check = null; tab = "trip"; render();
   },
   breakdown,
+  report: () => { report = {}; render(); },
+  report_kind: (b) => { const c = P.view().current, at = localTime(P.realNow()); report = { part: b.dataset.part, kind: b.dataset.kind, at, when: at, where: c?.place > 1 && !c.hidden ? (c.place === 5 ? c.dropoff.name : c.place === 3 ? c.pickup.name : "In the ambulance") : "" }; render(); $("#page").scrollTop = 0; },
+  report_back: () => { report = {}; render(); },
+  leave_report: async () => { if (report?.done || !$("[data-form=report] textarea")?.value.trim() || await ask("Leave the report?", "What you wrote is not kept.", "Leave")) { report = null; render(); } },
   sick: async (b) => { if (await ask("Tell dispatch you cannot work?", "They will look for someone to take your place. You do not need to say why.", "Tell dispatch")) { await add("sick", { shift_id: b.dataset.shift, trip_id: "" }); toast(P.online === false ? "Saved. No signal: please call dispatch too." : "Dispatch has been told."); } },
   ask: async (b) => { await add("shift_request", { shift_id: b.dataset.shift, trip_id: "" }); toast("Asked. Dispatch decides."); },
   quick: async (b) => { await add("message", { text: b.textContent }); $("#page").scrollTop = 1e9; },
@@ -354,7 +396,7 @@ const acts = {
     if (P.view().shift?.on && !(await ask("Sign out while clocked in?", "You stay clocked in, but this phone stops telling you about trips.", "Sign out"))) return;
     if (!(await P.signOut())) return toast("Some entries have not been sent yet. Sign out when you have a signal.");
     globalThis.caches?.delete("crew-book").catch(() => {}); kept = new Set(); keptFor = "";
-    tab = "trip"; leaf = null; check = null; quiet(); render();
+    tab = "trip"; leaf = null; check = null; report = null; quiet(); render();
   },
 };
 
@@ -406,6 +448,12 @@ document.addEventListener("submit", async (e) => {
     f.text.value = "";
     render();
     $("#page").scrollTop = 1e9;
+  } else if (kind === "report") {
+    const v = P.view(), g = (k) => new FormData(f).get(k) || "", at = new Date(g("when")).getTime(), sent = { ...report, victim: g("victim") || "", unnamed: !!g("unnamed") };
+    await add("report", { part: sent.part, kind: sent.kind, happened: g("happened").trim(), where: g("where").trim(), happened_at: new Date(g("when") === sent.at ? P.realNow() : at).toISOString(), staff_id: g("who"), blood: g("blood") === "yes", victim: sent.victim, injured: g("injured") === "yes", damaged: g("damaged") === "yes", unnamed: sent.unnamed, shift_id: v.shift?.shift_id || "", trip_id: v.current?.place > 1 ? v.current.trip_id : "" });
+    report = { ...sent, done: true };
+    render();
+    $("#page").scrollTop = 0;
   } else if (kind === "read_page") {
     const p = P.pages().find((x) => x.doc_id === f.dataset.id), a = p?.ask;
     if (a?.version_id !== f.dataset.version) return render(); // another version came meanwhile
@@ -419,7 +467,8 @@ document.addEventListener("submit", async (e) => {
     try { await P.signIn(f.staff.value.trim().toUpperCase(), f.pin.value); covered = needPin = false; tab = "trip"; navigator.storage?.persist?.(); render(); soon(); } catch (x) { const el = $(".err", f); if (el) el.textContent = x.status || !(x instanceof TypeError) ? x.message : "No signal. The first sign-in needs one."; } finally { b.disabled = false; }
   }
 });
-document.addEventListener("input", (e) => { if (e.target.matches("[data-find]")) { words = e.target.value; render(); } if (e.target.dataset.note && check) check.note[e.target.dataset.note] = e.target.value; });
+document.addEventListener("input", (e) => { if (report && ["where", "when"].includes(e.target.name)) report[e.target.name] = e.target.value; if (e.target.matches("[data-find]")) { words = e.target.value; render(); } if (e.target.dataset.note && check) check.note[e.target.dataset.note] = e.target.value; });
+document.addEventListener("change", (e) => { if (e.target.matches("[data-victim]") && report) { report.victim = e.target.value; render(); } });
 document.addEventListener("change", async (e) => { if (e.target.matches("#page [data-photo]") && e.target.files[0] && check) { try { check.photos.push(await shrink(e.target.files[0])); } catch { toast("That photo could not be read."); } render(); } });
 
 addEventListener("pointerdown", () => { touched = performance.now(); }, true);
@@ -434,7 +483,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 addEventListener("online", () => soon());
-setInterval(() => { if (!P?.person) return; if (performance.now() - touched > COVER_AFTER) covered = true; render(); }, 1000);
+setInterval(() => { if (!P?.person) return; if (newer) { newer(); newer = null; } if (performance.now() - touched > COVER_AFTER) covered = true; render(); }, 1000);
 
 // ---------- location and screen ----------
 
@@ -472,7 +521,7 @@ async function send(method, path, body, token, signal) {
   render();
   soon();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").then((r) => {
-    const offer = (w) => w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) toast("A new version is ready.", "Use it", () => { navigator.serviceWorker.addEventListener("controllerchange", () => location.reload()); w.postMessage("use-new-version"); }); });
+    const offer = (w) => w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) newer = () => toast("A new version is ready.", "Use it", () => { navigator.serviceWorker.addEventListener("controllerchange", () => location.reload()); w.postMessage("use-new-version"); }); });
     if (r.installing) offer(r.installing);
     r.addEventListener("updatefound", () => offer(r.installing));
   }).catch(() => {});

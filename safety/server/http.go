@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -133,6 +134,43 @@ func (s *Server) Handler() http.Handler {
 	}
 	// Reporting has to be easy, so everyone who works in dispatch may. What became of it is
 	// about somebody's health, and only for those who manage people.
+	// For the crew program, whose phones report from the road. Without a key and without the
+	// shared sign-in, only this computer can ask.
+	program := func(pattern string, f func(*Server, *http.Request, string) (any, error)) {
+		m.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			_, key, _ := r.BasicAuth()
+			if (s.Key != "" || s.Gated) && (s.Key == "" || subtle.ConstantTimeCompare([]byte(key), []byte(s.Key)) != 1) {
+				s.reply(w, r, nil, no(401, "program_key", "This address is for a program with the key in LM_SAFETY_KEY."))
+				return
+			}
+			agency := r.URL.Query().Get("agency_id")
+			one, err := s.at(r.Context(), agency)
+			if err != nil {
+				s.reply(w, r, nil, err)
+				return
+			}
+			out, err := f(one, r, agency)
+			s.reply(w, r, out, err)
+		})
+	}
+	program("GET /api/v1/care", func(s *Server, r *http.Request, agency string) (any, error) {
+		set, _, err := s.settings(r.Context(), s.DB, agency)
+		return map[string]any{"clinic": set.Clinic, "officer": set.Officer, "officer_phone": set.Phone}, err
+	})
+	program("POST /api/v1/reports", func(s *Server, r *http.Request, agency string) (any, error) {
+		in, err := read[struct {
+			ReportID string    `json:"report_id"`
+			StaffID  string    `json:"staff_id"`
+			Facts    law.Facts `json:"facts"`
+			Form     Form      `json:"form"`
+		}](ask{Request: r})
+		if err != nil {
+			return nil, err
+		}
+		c, err := s.Report(r.Context(), agency, in.StaffID, in.ReportID, in.StaffID, in.Facts, in.Form)
+		return map[string]any{"case_id": c.CaseID}, err
+	})
+
 	on("GET "+a+"/people", look, func(s *Server, q ask) (any, error) {
 		p, err := s.people(q.Context(), q.agency)
 		if err != nil {
@@ -276,7 +314,7 @@ func (s *Server) Handler() http.Handler {
 
 	var h http.Handler = m
 	if s.Gated {
-		h = pass.FromEnv("safety").Guard([]string{"/healthz"}, h)
+		h = pass.FromEnv("safety").Guard([]string{"/healthz", "/api/v1/care", "/api/v1/reports"}, h)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if status, code, words := site.Refused(r, s.Gated); status != 0 {
