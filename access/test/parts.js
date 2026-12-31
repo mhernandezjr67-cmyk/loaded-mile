@@ -31,6 +31,11 @@ const parts = {
   hospital: ['.', [['demo']], ['serve', '-addr', '{a}']],
   response: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}']],
   safeguards: ['.', [['demo']], ['serve', '-addr', '{a}']],
+  estates: ['.', [['demo']], ['serve', '-addr', '{a}']],
+  veterans: ['.', [['demo']], ['serve', '-addr', '{a}']],
+  hours: ['.', [], ['serve', '-addr', '{a}', '-sample']],
+  safety: ['.', [], ['serve', '-addr', '{a}', '-sample']],
+  training: ['.', [], ['serve', '-addr', '{a}', '-sample']],
   state: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}', '-sample']],
 };
 let bad = 0, count = 0; const running = [];

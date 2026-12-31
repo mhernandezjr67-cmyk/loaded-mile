@@ -99,10 +99,16 @@
       {"on": "GET /a/{agency}/find", "act": "look", "need": "trips.look", "say": "Trip search"},
       {"on": "GET /a/{agency}/audit", "act": "look", "need": "log.look", "say": "Billing engine's own log"},
       {"on": "GET /a/{agency}/trip/{trip}", "act": "look", "need": "trips.look", "say": "Opened the trip"},
-      {"on": "POST /a/{agency}/trip/{trip}/{action}", "act": "change", "need": "trips.work", "say": "Acted on the trip"}
+      {"on": "POST /a/{agency}/trip/{trip}/{action}", "act": "change", "need": "trips.work", "say": "Acted on the trip"},
+      {"on": "GET /a/{agency}/settings", "act": "look", "need": "log.look", "say": "Opened the billing settings"},
+      {"on": "POST /a/{agency}/settings/{what}", "act": "change", "need": "people.manage", "say": "Changed the billing settings"},
+      {"on": "GET /new-agency", "act": "look", "need": "people.manage", "say": "Opened the form for a new agency"},
+      {"on": "POST /new-agency", "act": "change", "need": "people.manage", "say": "Added an agency to the billing engine"}
     ],
     "closed": {
-      "/v1/": "The other parts call these on this computer, with a key."
+      "/v1/": "The other parts call these on this computer, with a key.",
+      "GET /join": "People are let in here, in the shared sign-in.",
+      "POST /join": "People are let in here, in the shared sign-in."
     }
   },
   "patients": {
@@ -888,5 +894,117 @@
       {"on": "POST /v1/agencies/{agency_id}/trips/{trip_id}/found/{kind}/aside", "act": "change", "need": "bills.work", "say": "Set aside something the programs do not agree about"},
       {"on": "POST /v1/agencies/{agency_id}/trips/{trip_id}/found/{kind}/back", "act": "change", "need": "bills.work", "say": "Put it back on the list"}
     ]
+  },
+  "hours": {
+    "place": 38, "group": "Agencies", "name": "Hours and pay", "text": "Time worked, overtime, and what each pay period owes.", "opens": "dispatch.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/fix", "count": ["issues[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "agency": "pass", "say": "Agencies in hours"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to hours"},
+      {"on": "GET /api/agencies/{agency_id}/week", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Hours of the week"},
+      {"on": "GET /api/agencies/{agency_id}/fix", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Times to look at"},
+      {"on": "GET /api/agencies/{agency_id}/time", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Time worked"},
+      {"on": "POST /api/agencies/{agency_id}/duties", "act": "change", "need": "dispatch.work|people.manage", "say": "Added time worked"},
+      {"on": "PUT /api/agencies/{agency_id}/duties/{id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed time worked"},
+      {"on": "GET /api/agencies/{agency_id}/duties/{id}/changes", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "What changed in a time worked"},
+      {"on": "POST /api/agencies/{agency_id}/duties/{id}/remove", "act": "change", "need": "dispatch.work|people.manage", "say": "Removed time worked"},
+      {"on": "POST /api/agencies/{agency_id}/duties/{id}/okay", "act": "change", "need": "dispatch.work|people.manage", "say": "Said that a time worked is right"},
+      {"on": "POST /api/agencies/{agency_id}/shifts/{id}/not-worked", "act": "change", "need": "dispatch.work|people.manage", "say": "Said that a shift was not worked"},
+      {"on": "POST /api/agencies/{agency_id}/classes/{id}/not-work", "act": "change", "need": "dispatch.work|people.manage", "say": "Said that a class was not work"},
+      {"on": "GET /api/agencies/{agency_id}/periods", "act": "look", "need": "people.manage", "say": "Pay periods"},
+      {"on": "GET /api/agencies/{agency_id}/periods/{day}", "act": "look", "need": "people.manage", "say": "Opened a pay period"},
+      {"on": "POST /api/agencies/{agency_id}/periods/{day}/approve", "act": "change", "need": "people.manage", "say": "Approved a pay period"},
+      {"on": "GET /api/agencies/{agency_id}/others", "act": "look", "need": "people.manage", "say": "Other pay"},
+      {"on": "POST /api/agencies/{agency_id}/others", "act": "change", "need": "people.manage", "say": "Added other pay"},
+      {"on": "POST /api/agencies/{agency_id}/others/{id}/undo", "act": "change", "need": "people.manage", "say": "Took other pay back"},
+      {"on": "GET /api/agencies/{agency_id}/staff-hours", "act": "look", "need": "people.manage", "say": "Hours for the staffing part"},
+      {"on": "GET /api/agencies/{agency_id}/people", "act": "look", "need": "people.manage", "say": "People and their pay"},
+      {"on": "POST /api/agencies/{agency_id}/people", "act": "change", "need": "people.manage", "say": "Added a person to hours"},
+      {"on": "PUT /api/agencies/{agency_id}/people/{id}", "act": "change", "need": "people.manage", "say": "Changed a person in hours"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/rates", "act": "change", "need": "people.manage", "say": "Changed a rate of pay"},
+      {"on": "GET /api/agencies/{agency_id}/settings", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Rules for hours and pay"},
+      {"on": "PUT /api/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the rules for hours and pay"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of hours"}
+    ]
+  },
+  "safety": {
+    "place": 39, "group": "Agencies", "name": "Safety", "text": "Injuries and exposures of the crews, each deadline, and the OSHA log.", "opens": "dispatch.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/today", "count": ["due[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "agency": "pass", "say": "Agencies in safety"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to safety"},
+      {"on": "GET /api/agencies/{agency_id}/people", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened the form for a report"},
+      {"on": "POST /api/agencies/{agency_id}/reports", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Reported an injury, an exposure or a close call"},
+      {"on": "GET /api/agencies/{agency_id}/today", "act": "look", "need": "people.manage", "say": "What is due after injuries"},
+      {"on": "GET /api/agencies/{agency_id}/cases", "act": "look", "need": "people.manage", "say": "Injuries and exposures of a year"},
+      {"on": "GET /api/agencies/{agency_id}/cases/{id}", "act": "look", "need": "people.manage", "say": "Opened an injury or exposure"},
+      {"on": "PUT /api/agencies/{agency_id}/cases/{id}", "act": "change", "need": "people.manage", "say": "Changed an injury or exposure"},
+      {"on": "POST /api/agencies/{agency_id}/cases/{id}/close", "act": "change", "need": "people.manage", "say": "Closed an injury or exposure"},
+      {"on": "POST /api/agencies/{agency_id}/cases/{id}/reopen", "act": "change", "need": "people.manage", "say": "Opened a closed injury or exposure again"},
+      {"on": "POST /api/agencies/{agency_id}/steps/{of}/{step}", "act": "change", "need": "people.manage", "say": "Marked a step after an injury"},
+      {"on": "POST /api/agencies/{agency_id}/steps/{of}/{step}/undo", "act": "change", "need": "people.manage", "say": "Took a mark back after an injury"},
+      {"on": "POST /api/agencies/{agency_id}/cases/{id}/files", "act": "change", "need": "people.manage", "say": "Added a scan to an injury or exposure"},
+      {"on": "GET /api/agencies/{agency_id}/files/{id}", "act": "look", "need": "people.manage", "say": "Opened a scan of an injury or exposure"},
+      {"on": "GET /api/agencies/{agency_id}/log/{year}", "act": "look", "need": "people.manage", "say": "OSHA log of a year"},
+      {"on": "PUT /api/agencies/{agency_id}/log/{year}", "act": "change", "need": "people.manage", "say": "Typed the numbers of a year's log"},
+      {"on": "GET /api/agencies/{agency_id}/causes", "act": "look", "need": "people.manage", "say": "Causes of injuries"},
+      {"on": "POST /api/agencies/{agency_id}/people", "act": "change", "need": "people.manage", "say": "Added a person to safety"},
+      {"on": "GET /api/agencies/{agency_id}/settings", "act": "look", "need": "people.manage", "say": "Setup of safety"},
+      {"on": "PUT /api/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the setup of safety"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of safety"}
+    ]
+  },
+  "training": {
+    "place": 40, "group": "Agencies", "name": "Training", "text": "Certificates, cards and classes, and who may not work.", "opens": "dispatch.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/today", "count": ["shifts[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "agency": "pass", "say": "Agencies in training"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to training"},
+      {"on": "GET /api/agencies/{agency_id}/today", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Who may work today"},
+      {"on": "GET /api/agencies/{agency_id}/people/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened a person's certificates"},
+      {"on": "POST /api/agencies/{agency_id}/people", "act": "change", "need": "people.manage", "say": "Added a person to training"},
+      {"on": "PUT /api/agencies/{agency_id}/people/{id}", "act": "change", "need": "people.manage", "say": "Changed a person in training"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/papers", "act": "change", "need": "people.manage", "say": "Put a certificate on file"},
+      {"on": "POST /api/agencies/{agency_id}/papers/{id}/checked", "act": "change", "need": "people.manage", "say": "Looked a certificate up"},
+      {"on": "POST /api/agencies/{agency_id}/papers/{id}/undo", "act": "change", "need": "people.manage", "say": "Took a certificate back"},
+      {"on": "POST /api/agencies/{agency_id}/people/{id}/credits", "act": "change", "need": "people.manage", "say": "Added class hours"},
+      {"on": "POST /api/agencies/{agency_id}/credits/{id}/undo", "act": "change", "need": "people.manage", "say": "Took class hours back"},
+      {"on": "POST /api/agencies/{agency_id}/files/{of}", "act": "change", "need": "people.manage", "say": "Added a scan to training"},
+      {"on": "GET /api/agencies/{agency_id}/files/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened a scan of training"},
+      {"on": "GET /api/agencies/{agency_id}/classes", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Classes"},
+      {"on": "POST /api/agencies/{agency_id}/classes", "act": "change", "need": "people.manage", "say": "Planned a class"},
+      {"on": "PUT /api/agencies/{agency_id}/classes/{id}", "act": "change", "need": "people.manage", "say": "Changed a class"},
+      {"on": "POST /api/agencies/{agency_id}/classes/{id}/hold", "act": "change", "need": "people.manage", "say": "Said who came to a class"},
+      {"on": "POST /api/agencies/{agency_id}/classes/{id}/cancel", "act": "change", "need": "people.manage", "say": "Called a class off"},
+      {"on": "GET /api/agencies/{agency_id}/gaps", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Shifts of people who may not have worked"},
+      {"on": "GET /api/agencies/{agency_id}/current", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Who may work on a day"},
+      {"on": "GET /api/agencies/{agency_id}/staff-list", "act": "look", "need": "people.manage", "say": "List of state certificates"},
+      {"on": "POST /api/agencies/{agency_id}/kinds", "act": "change", "need": "people.manage", "say": "Added something people need"},
+      {"on": "PUT /api/agencies/{agency_id}/kinds/{id}", "act": "change", "need": "people.manage", "say": "Changed what people need"},
+      {"on": "POST /api/agencies/{agency_id}/import", "act": "change", "need": "people.manage", "say": "Read a pasted list of certificates"},
+      {"on": "POST /api/agencies/{agency_id}/from-dispatch", "act": "change", "need": "people.manage", "say": "Took certificates from dispatch"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of training"}
+    ],
+    "closed": {
+      "GET /api/v1/attended": "Only for programs, with their key."
+    }
   }
 }
