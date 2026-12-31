@@ -13,7 +13,7 @@ go build -o members .
 ./members serve      # http://127.0.0.1:8350
 ```
 
-The tables are made at the start, in a schema named `members`. Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it takes the signed pass from `access`: `bills.look` to read, `bills.work` to write.
+The tables are made at the start, in a schema named `members`. Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it takes the signed pass from `access`: `bills.look` to read, `bills.work` to write. Other programs then get in with the key in `LM_MEMBERS_KEY`, 24 letters or more, sent as the password.
 
 ## The rules it holds to
 

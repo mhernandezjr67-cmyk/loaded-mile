@@ -1,4 +1,5 @@
 {
+  "programKey": "LM_MEMBERS_KEY",
   "processes": [
     {
       "package": ".",
