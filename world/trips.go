@@ -241,8 +241,8 @@ func (t *Trip) route() string {
 func (w *World) tripsFor(a *Agency, n int, spec agencySpec) []*Trip {
 	var out []*Trip
 	d := Roll(w.Seed, "year", a.AgencyID)
-	first := fmt.Sprintf("%d-01-01", w.Year)
-	days := DaysBetween(first, fmt.Sprintf("%d-01-01", w.Year+1))
+	first := w.First
+	days := DaysBetween(first, w.Last) + 1
 	add := func(t *Trip) *Trip {
 		t.Agency, t.seq = a, len(out)
 		out = append(out, t)
@@ -278,7 +278,7 @@ func (w *World) tripsFor(a *Agency, n int, spec agencySpec) []*Trip {
 			k.auths = append(k.auths, [3]string{"PA" + d.digits(9), from, AddDays(day, 59)})
 		}
 		rides := 0
-		for day := k.from; day <= k.to && day < fmt.Sprintf("%d-01-01", w.Year+1) && len(out)+1 < kidney; day = AddDays(day, 1) {
+		for day := k.from; day <= k.to && day <= w.Last && len(out)+1 < kidney; day = AddDays(day, 1) {
 			wd := int(asTime(day).Weekday())
 			if wd != k.days[0] && wd != k.days[1] && wd != k.days[2] || d.Chance(600) { // in the hospital or skipped
 				continue
@@ -334,12 +334,17 @@ func (w *World) tripsFor(a *Agency, n int, spec agencySpec) []*Trip {
 		last[t.Patient] = t
 	}
 	w.together(out)
+	alive := map[*Trip]*Trip{} // each trip's rider's last one
+	for _, t := range out {
+		alive[t] = last[t.Patient]
+	}
+	w.turn(out)
 	for i, t := range out {
-		if last[t.Patient] != t && (t.DiedBeforeLoading || t.DiedAfterLoading) { // they call again later, so they lived
+		if alive[t] != t && (t.DiedBeforeLoading || t.DiedAfterLoading) { // they call again later, so they lived
 			t.DiedBeforeLoading, t.DiedAfterLoading, t.Code = false, false, "A0433"
 			t.Procs, t.Meds = append(append([]string{}, t.Problem.adv...), "shock"), nil
 		}
-		t.estate = last[t.Patient].DiedBeforeLoading || last[t.Patient].DiedAfterLoading
+		t.estate = alive[t].DiedBeforeLoading || alive[t].DiedAfterLoading
 		w.finish(t, i, out)
 	}
 	return out
@@ -497,7 +502,7 @@ func (w *World) finish(t *Trip, i int, all []*Trip) {
 	switch kind {
 	case "medicare":
 		if d.N(100) < []int{0, 62, 44, 30, 22, 16, 12, 9, 7, 6, 5, 4, 3}[month] && t.Kind != Dialysis {
-			t.Deductible = int64(d.Between(20, 283)) * 100
+			t.Deductible = int64(d.Between(20, int(feesOn(t.Date).deductible/100))) * 100
 		}
 	case "commercial":
 		if d.N(100) < 58-4*month {
@@ -640,6 +645,8 @@ func (w *World) plant(t *Trip, d *Dice, i int, all []*Trip) {
 		}
 	}
 	switch x := d.N(10000) * 100 / t.Agency.care; {
+	case t.Patient.since != "" && first.Payer.Kind == "commercial" && len(t.Covers) == 1 && x < 3500: // the old card is still in the wallet
+		t.flaw("old_coverage", d.Between(3, 12), "")
 	case x < 280:
 		t.flaw("member_id_typo", 0, swapDigits(first.Member, d))
 	case x < 480:

@@ -131,9 +131,9 @@ func (w *World) allowed(p *Payer, a *Agency, area, day string, lines []Line, dia
 		case p.Method == "percent_of_charge":
 			n = pct(l.Charge, p.PercentBps)
 		case p.Method == "fee_schedule" && p.RateBps == 10000:
-			b, m := medicareAllowed(base, area, 0, dialysis)
+			b, m := medicareAllowed(base, area, day, 0, dialysis)
 			if n = b; l.Code == "A0425" {
-				_, m = medicareAllowed(base, area, l.Tenths, dialysis)
+				_, m = medicareAllowed(base, area, day, l.Tenths, dialysis)
 				n = m
 			}
 			if slices.Contains(l.Mods, "GM") { // two on board: 75% each, and half the miles (42 CFR 414.610(c)(6))
@@ -141,9 +141,9 @@ func (w *World) allowed(p *Payer, a *Agency, area, day string, lines []Line, dia
 			}
 		case p.Method == "fee_schedule":
 			if l.Code == "A0425" {
-				n = perMile(pct(urbanMile, p.RateBps), l.Tenths)
+				n = perMile(pct(medicareFees[2026].urbanMile, p.RateBps), l.Tenths) // agreed on in 2026
 			} else {
-				n = pct(medicareBase[a.Town.key()][l.Code], p.RateBps)
+				n = pct(medicareFees[2026].base[a.Town.key()][l.Code], p.RateBps)
 			}
 		}
 		out[i] = min(n, l.Charge)

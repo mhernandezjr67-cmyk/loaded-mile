@@ -65,6 +65,8 @@ type Patient struct {
 	dialysis                                   *dialysis
 	Late                                       *LateMedicaid // someone without insurance whom the state takes on afterwards
 	asked                                      bool
+	number                                     string // the Medicare number, for someone whose plan changed
+	since, until                               string // the days this insurance is good for, when it changed at New Year
 }
 
 // LateMedicaid is Texas Medicaid that somebody applied for after the trip. The
@@ -157,7 +159,7 @@ func street(d *Dice) string {
 func (w *World) makeAgency(s agencySpec) *Agency {
 	d := Roll(w.Seed, "agency", s.id)
 	a := &Agency{AgencyID: s.id, Name: s.name, NPI: npi(d), TaxID: "00-" + d.digits(7), Street: s.street, Town: s.towns[0], Towns: s.towns, share: s.share, mix: s.mix, care: s.care, Prices: map[string]int64{"A0425": 1500 + 100*int64(d.N(9))}}
-	for code, fee := range medicareBase[a.Town.key()] {
+	for code, fee := range medicareFees[2026].base[a.Town.key()] {
 		a.Prices[code] = (fee*s.markup/100 + 250) / 500 * 500 // whole five dollars
 	}
 	place := func(kind, name string, i int) *Place {

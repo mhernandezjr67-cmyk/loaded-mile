@@ -9,6 +9,8 @@ import (
 type World struct {
 	Seed     uint64
 	Year     int
+	First    string // the days its trips fall on
+	Last     string
 	Agencies []*Agency
 	Payers   []*Payer
 	Trips    []*Trip // by agency, then by date
@@ -16,9 +18,13 @@ type World struct {
 	trip     map[string]*Trip
 }
 
-// Make builds a year with exactly n trips.
-func Make(seed uint64, n int) *World {
-	w := &World{Seed: seed, Year: 2026, Payers: makePayers(), payer: map[string]*Payer{}, trip: map[string]*Trip{}}
+// Make builds the year 2026 with exactly n trips.
+func Make(seed uint64, n int) *World { return MakeFrom(seed, n, "2026-01-01") }
+
+// MakeFrom builds a year of trips from any day on. One that begins in the middle
+// of 2026 crosses New Year, when Medicare's prices and deductible change.
+func MakeFrom(seed uint64, n int, first string) *World {
+	w := &World{Seed: seed, Year: number(first[:4]), First: first, Last: AddDays(fmt.Sprint(number(first[:4])+1)+first[4:], -1), Payers: makePayers(), payer: map[string]*Payer{}, trip: map[string]*Trip{}}
 	for _, p := range w.Payers {
 		w.payer[p.PayerID] = p
 	}
@@ -70,7 +76,7 @@ func (w *World) roster(a *Agency) {
 		if t.CopyOf != nil {
 			continue
 		}
-		start := DaysBetween(fmt.Sprintf("%d-01-01", w.Year), t.Date)*1440 + t.Minute
+		start := DaysBetween(w.First, t.Date)*1440 + t.Minute
 		_, _, arrive := t.times()
 		done := start - t.Minute + arrive + 20
 		c, u := 0, 0

@@ -26,7 +26,9 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
 | `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `approvals`, `recheck`, `checkup`, `gateway`, `series`, `facilities`, `accidents`, `owed`, `migrate`, `joined`, `storms`, `ops` |
-| `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
+| `-from` | `2026-01-01` | The first day of the year of trips. A year that begins on `2026-07-01` crosses New Year: Medicare's prices and yearly deductible for 2027 apply from January 1, and about one in ten people with a plan has another one from that day, some still with the old card in the wallet. Made for `claims_and_payments`, `owed`, `rulebook`, `learning`, `coverage` and `joined`; other parts look at the calendar year 2026 |
+| `-joined-from` | `2026-03-02` | The first day of trips the joined program gets. With `-from 2026-07-01 -joined-from 2026-12-21` it works through New Year |
+| `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
 | `-every`, `-pay-every` | `7`, `2` | Days between rounds in the billing office, and rounds between runs of payments |

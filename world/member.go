@@ -47,8 +47,8 @@ func bare(s string) string {
 // MedicareNumber is a patient's own Medicare number, which someone in a
 // Medicare Advantage plan has too. It is empty for people without Medicare.
 func (w *World) MedicareNumber(p *Patient) string {
-	if p.Basis == "" {
-		return ""
+	if p.Basis == "" || p.number != "" {
+		return p.number
 	}
 	for _, c := range p.Covers {
 		if c.Payer.Kind == "medicare" {
@@ -77,6 +77,7 @@ func (w *World) Members() *Desk {
 		}
 		if !seen[p] {
 			seen[p] = true
+			start := max(start, p.since)
 			r := Roll(w.Seed, "policy", p.PatientID)
 			own := person{p.Last, p.First, p.Birth, p.Sex}
 			if p.Basis != "" {
@@ -86,7 +87,7 @@ func (w *World) Members() *Desk {
 					fmt.Sscanf(p.Birth, "%d-%d", &y, &m)
 					since = fmt.Sprintf("%d-%02d-01", y+65, m)
 				}
-				add(&policy{w.payer["MEDICARE"], w.MedicareNumber(p), own, p, since, "", ""})
+				add(&policy{w.payer["MEDICARE"], w.MedicareNumber(p), own, p, max(since, p.since), p.until, ""})
 			}
 			for _, c := range p.Covers {
 				switch c.Payer.Kind {
@@ -96,7 +97,7 @@ func (w *World) Members() *Desk {
 					if p.Guardian != "" {
 						h = person{p.Last, p.Guardian, p.GuardianBirth, "F"}
 					}
-					add(&policy{c.Payer, c.Member, h, p, start, "", ""})
+					add(&policy{c.Payer, c.Member, h, p, start, p.until, ""})
 				case "medicaid_plan": // the state knows the person too, and says who runs it
 					from := fmt.Sprintf("%d-%02d-01", w.Year-1, r.Between(1, 12))
 					add(&policy{c.Payer, c.Member, own, p, from, "", ""})
@@ -104,7 +105,7 @@ func (w *World) Members() *Desk {
 				case "texas_medicaid":
 					add(&policy{c.Payer, c.Member, own, p, fmt.Sprintf("%d-%02d-01", w.Year-1, r.Between(1, 12)), "", ""})
 				default:
-					add(&policy{c.Payer, c.Member, own, p, start, "", ""})
+					add(&policy{c.Payer, c.Member, own, p, start, p.until, ""})
 				}
 			}
 		}
@@ -114,7 +115,11 @@ func (w *World) Members() *Desk {
 		}
 		if t.Has("old_coverage") { // the card in the wallet is from a plan that ended before the trip
 			h := t.holder()
-			add(&policy{w.Lapsed(t), "0Z" + t.Covers[0].Member[2:], h, p, fmt.Sprintf("%d-01-01", w.Year-2), AddDays(t.Date, -Roll(w.Seed, "ended", t.TripID).Between(3, 200)), ""})
+			ended := AddDays(t.Date, -Roll(w.Seed, "ended", t.TripID).Between(3, 200))
+			if p.since != "" { // it ended with the old year
+				ended = AddDays(p.since, -1)
+			}
+			add(&policy{w.Lapsed(t), "0Z" + t.Covers[0].Member[2:], h, p, fmt.Sprintf("%d-01-01", w.Year-2), ended, ""})
 		}
 	}
 	return d
@@ -301,7 +306,8 @@ func (d *Desk) find(p *Payer, q *inquiry) (*policy, string) {
 // benefits says what the policy is worth on a day.
 func (d *Desk) benefits(x *policy, day string) (out []string) {
 	when := "DTP*291*D8*" + compact(x.from)
-	if x.to != "" {
+	if x.to != "" && x.p.Kind != "medicare" { // Medicare goes on; only what stands beside it changed
+
 		when = "DTP*291*RD8*" + compact(x.from) + "-" + compact(x.to)
 	}
 	add := func(s ...string) { out = append(out, s...) }
@@ -320,7 +326,7 @@ func (d *Desk) benefits(x *policy, day string) (out []string) {
 				add("MSG*" + why)
 			}
 		}
-		add("EB*C**30*MB**23*257", "DTP*291*RD8*"+year+"0101-"+year+"1231", "EB*A**30*MB**27**.2", "DTP*291*RD8*"+year+"0101-"+year+"1231")
+		add("EB*C**30*MB**23*"+fmt.Sprint(feesOn(day).deductible/100), "DTP*291*RD8*"+year+"0101-"+year+"1231", "EB*A**30*MB**27**.2", "DTP*291*RD8*"+year+"0101-"+year+"1231")
 		if x.patient.QMB {
 			add("EB*R***QM*TX QMB Plan", "DTP*290*D8*"+year+"0101")
 		}

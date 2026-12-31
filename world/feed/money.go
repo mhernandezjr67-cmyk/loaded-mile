@@ -223,7 +223,7 @@ func (o *office) post() error {
 	o.payments++
 	o.newFiles, o.decisions, o.last = nil, nil, out
 	o.work(out)
-	if o.october == nil && o.day >= fmt.Sprintf("%d-10-01", o.w.Year) {
+	if o.october == nil && o.day >= world.AddDays(o.w.Last, -91) {
 		o.october = o.shoot()
 	}
 	return nil
@@ -318,7 +318,7 @@ func (o *office) work(out *payments.Output) {
 				o.after(o.flaw(f, "old_coverage").Fix, func() { // the person finds the right plan
 					o.settle(f, "old_coverage")
 					c := f.t.Covers[0]
-					o.addPaper(f, payments.Document{Kind: "eligibility", Date: o.day, PayerID: c.Payer.PayerID, MemberID: member(c.Member), From: fmt.Sprintf("%d-01-01", o.w.Year), To: fmt.Sprintf("%d-12-31", o.w.Year), Primary: true})
+					o.addPaper(f, payments.Document{Kind: "eligibility", Date: o.day, PayerID: c.Payer.PayerID, MemberID: member(c.Member), From: o.w.First, To: o.w.Last, Primary: true})
 				})
 				continue
 			}

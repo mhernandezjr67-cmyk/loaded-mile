@@ -118,7 +118,7 @@ func (j *joined) payPlans(ctx context.Context) error {
 			}
 			code := j.codes[t.TripID]
 			var no *notTaken
-			if err := j.card(ctx, fmt.Sprintf("plan-%s-%d", t.TripID, i), code[0], code[1], p.cents); errors.As(err, &no) {
+			if err := j.card(ctx, fmt.Sprintf("plan-%s-%s-%d", t.TripID, j.day, i), code[0], code[1], p.cents); errors.As(err, &no) {
 				delete(j.plans, t.TripID) // the payer took its money back meanwhile, and nothing is owed any more
 				j.r.Free.EndedPlans++
 				break
@@ -148,10 +148,15 @@ func (j *joined) reportToState(ctx context.Context, repo, dir, setup string, env
 			return fmt.Errorf("the supplement part does not build: %s", lastLines(out, 3))
 		}
 	}
+	year, end := j.r.From[:4], j.r.From[:4]+"-09-30" // the state's year ends in September
+	if j.r.From > end {
+		year = world.AddDays(end, 200)[:4]
+		end = year + "-09-30"
+	}
 	wrong, asks := newList(), newList()
 	for _, id := range j.r.Agencies {
 		book, out := filepath.Join(at, id+".json"), filepath.Join(at, id)
-		if o, err := commandContext(ctx, at, env, pull, "-agency", id, "-year", "2026", "-setup", setup, "-agency-file", filepath.Join(repo, "supplement", "cmd", "pull", "agency.example.json"), "-out", book); err != nil {
+		if o, err := commandContext(ctx, at, env, pull, "-agency", id, "-year", year, "-setup", setup, "-agency-file", filepath.Join(repo, "supplement", "cmd", "pull", "agency.example.json"), "-out", book); err != nil {
 			wrong.add("it could not read the books: "+plainReason(lastLines(o, 1)), id)
 			continue
 		}
@@ -182,7 +187,7 @@ func (j *joined) reportToState(ctx context.Context, repo, dir, setup string, env
 		}
 		var free, paid int64
 		for _, t := range j.trips {
-			if t.Agency.AgencyID == id && j.free[t.TripID] > 0 && len(t.Covers) == 0 && j.freeOn[t.TripID] <= "2026-09-30" {
+			if t.Agency.AgencyID == id && j.free[t.TripID] > 0 && len(t.Covers) == 0 && j.freeOn[t.TripID] <= end {
 				free += j.free[t.TripID]
 				paid += j.paid[t.TripID] + j.back[t.TripID] - j.refunded(t)
 			}
@@ -198,7 +203,7 @@ func (j *joined) reportToState(ctx context.Context, repo, dir, setup string, env
 		for _, f := range r.Findings {
 			if t := j.byID[f.About]; t != nil {
 				asks.add(f.Level+": "+f.Check, f.About)
-				if f.Level == "left_out" && j.free[f.About] > 0 && len(t.Covers) == 0 && j.freeOn[f.About] <= "2026-09-30" {
+				if f.Level == "left_out" && j.free[f.About] > 0 && len(t.Covers) == 0 && j.freeOn[f.About] <= end {
 					wrong.add("free care left out: "+f.Check, f.About+": "+f.What)
 				}
 			}

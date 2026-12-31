@@ -1395,6 +1395,9 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 	if strings.Contains(k.Why, "to Texas Medicaid by itself") && days < 50 { // it says so itself: Medicare passes it on
 		return wait()
 	}
+	if strings.Contains(k.Why, "nearer facility") && has("fix") && t.NearerMiles > 0 && n <= 4 { // looked up on the map
+		return "biller", &reply{Action: "fix", Words: "Measured the way to both hospitals on the map.", Fix: world.M{"nearest_facility": world.M{"name": "The nearer hospital", "loaded_miles": fmt.Sprintf("%d.%d", t.NearerMiles/10, t.NearerMiles%10), "basis": "both hospitals' road miles", "answered_by": "Bea Biller", "answered_on": j.day}}}
+	}
 	if strings.Contains(k.Why, "emergency condition code") && has("fix") && n <= 4 {
 		return "biller", &reply{Action: "fix", Words: "The chart supports this one.", Fix: world.M{"emergency_condition_code": t.EmergencyCode()}}
 	}

@@ -65,12 +65,14 @@ func run() error {
 	out := flag.String("out", "out", "where to write")
 	work := flag.String("work", "", "scratch folder (default: memory if there is room, or the temporary folder)")
 	repo := flag.String("repo", "", "the loaded-mile folder (default: found from here)")
-	until := flag.String("until", "2027-06-30", "last day played")
+	from := flag.String("from", "2026-01-01", "first day of the year of trips; one in the middle of 2026 crosses New Year, when Medicare's prices change")
+	until := flag.String("until", "", "last day played (default: half a year after the last trip, 2027-06-30)")
 	every := flag.Int("every", 7, "days between rounds of work in the billing office")
 	pay := flag.Int("pay-every", 2, "rounds between runs of the payments part")
 	parts := flag.String("parts", strings.Join(allParts, ","), "which parts to score")
 	together := flag.String("joined", "CDR,LNC", "agencies the joined program works for")
-	month := flag.Int("joined-days", 30, "days of trips the joined program gets, from 2026-03-02")
+	month := flag.Int("joined-days", 30, "days of trips the joined program gets")
+	begin := flag.String("joined-from", "2026-03-02", "the first of those days")
 	leave := flag.Bool("keep", false, "leave the scratch folder behind, to look into a result")
 	trip := flag.String("explain", "", "print all that happened to one trip, and stop")
 	flag.Parse()
@@ -115,7 +117,10 @@ func run() error {
 	}
 
 	say := func(f string, a ...any) { fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05 ")+f+"\n", a...) }
-	w := world.Make(*seed, *trips)
+	w := world.MakeFrom(*seed, *trips, *from)
+	if *until == "" {
+		*until = world.AddDays(w.Last, 181)
+	}
 	say("made %d trips for %d agencies", len(w.Trips), len(w.Agencies))
 	if *trip != "" {
 		return explain(os.Stdout, w, *trip, dir, *until, *every, *pay)
@@ -230,10 +235,10 @@ func run() error {
 	})
 	try("migrate", func() (any, error) { return move(ctx, *repo, dir, w) })
 	try("joined", withDB(func(db *database) (any, error) {
-		return runJoined(ctx, *repo, dir, db, w, strings.Split(*together, ","), "2026-03-02", *month, false)
+		return runJoined(ctx, *repo, dir, db, w, strings.Split(*together, ","), *begin, *month, false)
 	}))
 	try("storms", withDB(func(db *database) (any, error) {
-		return runJoined(ctx, *repo, filepath.Join(dir, "storms"), db, w, strings.Split(*together, ","), "2026-03-02", *month, true)
+		return runJoined(ctx, *repo, filepath.Join(dir, "storms"), db, w, strings.Split(*together, ","), *begin, *month, true)
 	}))
 	try("ops", func() (any, error) { return watch(ctx, *repo, dir) })
 

@@ -70,12 +70,13 @@ type accountant struct {
 	cards                      map[string]int64 // agency and month
 	closed                     []string
 	early                      map[string][]byte // reports made on a day, to be asked for again
+	ahead                      map[string]bool   // months that are still to come on the computer's own calendar
 }
 
 func newList() moveList { return moveList{map[string]int{}, map[string]string{}} }
 
 func (j *joined) hireAccountant(ctx context.Context, repo, dir, dsn, setup string) (*accountant, error) {
-	a := &accountant{j: j, dir: filepath.Join(dir, "accountant"), repo: repo, l: &ledgerScore{}, r: &reportScore{}, refused: newList(), differ: newList(), wrong: newList(), changed: newList(), check: newList(), cards: map[string]int64{}, early: map[string][]byte{},
+	a := &accountant{j: j, dir: filepath.Join(dir, "accountant"), repo: repo, l: &ledgerScore{}, r: &reportScore{}, refused: newList(), differ: newList(), wrong: newList(), changed: newList(), check: newList(), cards: map[string]int64{}, early: map[string][]byte{}, ahead: map[string]bool{},
 		env: []string{"DATABASE_URL=" + dsn + "?sslmode=disable", "APP_DATABASE_URL=" + dsn + "?sslmode=disable", "APP_SETUP=" + setup}}
 	if err := os.MkdirAll(a.dir, 0o700); err != nil {
 		return nil, err
@@ -138,7 +139,9 @@ func (a *accountant) close(ctx context.Context, month string) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if err != nil && !strings.Contains(out, "hold nothing for") {
+			if err != nil && strings.Contains(out, "is not over yet") { // it goes by the computer's own calendar, and this one runs ahead
+				a.ahead[id+" "+month] = true
+			} else if err != nil && !strings.Contains(out, "hold nothing for") {
 				a.refused.add(basis+": "+lastLines(out, 1), id+" "+month)
 			}
 		}
@@ -196,7 +199,7 @@ func (a *accountant) finish(ctx context.Context) error {
 	for _, id := range j.r.Agencies {
 		bank, seen := map[string]int64{}, map[any]bool{}
 		for _, d := range j.deposits[id] {
-			if seen[d["deposit_id"]] || d["date"].(string)[:7] > a.closed[len(a.closed)-1] { // told again, with its number
+			if seen[d["deposit_id"]] || d["date"].(string)[:7] > a.closed[len(a.closed)-1] || a.ahead[id+" "+d["date"].(string)[:7]] { // told again, with its number
 				continue
 			}
 			seen[d["deposit_id"]] = true
@@ -209,7 +212,7 @@ func (a *accountant) finish(ctx context.Context) error {
 			for _, m := range a.closed {
 				b, err := os.ReadFile(filepath.Join(a.dir, basis, "data", id, m+".json"))
 				if err != nil {
-					if bank[m] != 0 {
+					if bank[m] != 0 && !a.ahead[id+" "+m] {
 						a.differ.add(basis+": the bank has deposits and the month is not there", id+" "+m)
 					}
 					continue
@@ -259,7 +262,7 @@ func (a *accountant) finish(ctx context.Context) error {
 		}
 	}
 	for k, v := range a.cards {
-		if _, m, _ := strings.Cut(k, "|"); m <= a.closed[len(a.closed)-1] {
+		if id, m, _ := strings.Cut(k, "|"); m <= a.closed[len(a.closed)-1] && !a.ahead[id+" "+m] {
 			a.l.Cards += v
 		}
 	}

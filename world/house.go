@@ -645,7 +645,7 @@ func (h *House) pay(p *Payer) {
 	if check { // the number printed on the check
 		trace = fmt.Sprintf("%08d", number(p.RemitID[8:])*1000000+control%1000000)
 	}
-	body := file835(p, h.a, h.Day, trace, sum, list, extra, control, h.w.Year, check)
+	body := file835(p, h.a, h.Day, trace, sum, list, extra, control, number(h.Day[:4]), check)
 	h.Log["payment_files"]++
 	d := h.roll("remit", h.a.AgencyID, p.PayerID, h.Day)
 	f := File{Name: name, Day: AddDays(h.Day, 1), Body: body}
