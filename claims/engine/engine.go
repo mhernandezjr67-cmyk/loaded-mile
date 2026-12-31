@@ -237,6 +237,9 @@ func (x *run) hold(rule, why string, src ...string) {
 
 // ask is a hold the billing office can settle.
 func (x *run) ask(a Ask, rule, why string, src ...string) {
+	if !a.Answerable() {
+		why += " Put in the plan's Office Ally payer ID first: the answer is kept under it."
+	}
 	x.hold(rule, why, src...)
 	x.r.Holds[len(x.r.Holds)-1].Ask = &a
 }

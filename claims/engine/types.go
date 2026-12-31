@@ -552,6 +552,10 @@ type Ask struct {
 	TripIDs   []string `json:"trip_ids,omitempty"` // the trips it is about, in order
 }
 
+// Answerable says whether an answer has something to be kept under: the plan's payer
+// ID, or the trips. Without that the hold is one like any other.
+func (a *Ask) Answerable() bool { return a != nil && (a.PayerID != "" || len(a.TripIDs) > 0) }
+
 // How a payer wants a ride with several patients marked.
 const (
 	SharedGM   = "gm"

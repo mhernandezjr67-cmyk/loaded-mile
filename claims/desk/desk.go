@@ -100,7 +100,7 @@ func (d *Desk) ask(rep *engine.Report) (map[string]*Question, []*Question) {
 		mine := map[string]bool{}
 		others := 0
 		for _, h := range r.Holds {
-			if h.Ask == nil || (h.Ask.PayerID == "" && len(h.Ask.TripIDs) == 0) {
+			if !h.Ask.Answerable() {
 				others++
 				continue
 			}
@@ -171,7 +171,7 @@ func (d *Desk) totals(may May, agency string) Totals {
 			t.Ready++
 		case engine.Held:
 			t.Held++
-			if !slices.ContainsFunc(r.Holds, func(h engine.Hold) bool { return h.Ask == nil }) {
+			if !slices.ContainsFunc(r.Holds, func(h engine.Hold) bool { return !h.Ask.Answerable() }) {
 				t.WaitOnUs++
 			}
 		default:
@@ -488,7 +488,7 @@ func tally(count map[string]*Reason, r *engine.Result) {
 		}
 		seen[k] = true
 		if count[k] == nil {
-			count[k] = &Reason{Rule: h.Rule, Text: Plain(h.Reason), TripID: r.TripID, Ours: h.Ask != nil}
+			count[k] = &Reason{Rule: h.Rule, Text: Plain(h.Reason), TripID: r.TripID, Ours: h.Ask.Answerable()}
 		}
 		count[k].Trips++
 	}

@@ -3,10 +3,12 @@ package x12_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -56,6 +58,73 @@ func reply(r *rand.Rand, q *desk.Question) desk.Value {
 	return desk.Value{}
 }
 
+// recount counts the screen's numbers another way. Above all, each reason a trip waits
+// has to stand somewhere: as a question, or among the reasons for somebody else.
+func recount(d *desk.Desk, rep *engine.Report) string {
+	p := d.Questions(nil, "", 0, 500)
+	reasons := d.Elsewhere(nil, "")
+	var want desk.Totals
+	shown := map[string]map[string]bool{} // by question, the trips that wait on it
+	for _, q := range p.Questions {
+		shown[q.QuestionID] = map[string]bool{}
+		x, err := d.Question(nil, q.QuestionID)
+		if err != nil {
+			return err.Error()
+		}
+		for _, l := range x.Trips {
+			shown[q.QuestionID][l.TripID] = true
+		}
+	}
+	only, waiting := 0, map[string]int{}
+	for _, r := range rep.Results {
+		switch r.Status {
+		case engine.Ready:
+			want.Ready++
+			continue
+		case engine.NotBillable:
+			want.NotBillable++
+			continue
+		}
+		want.Held++
+		asked, others := map[string]bool{}, 0
+		for _, h := range r.Holds {
+			at := ""
+			for _, q := range p.Questions {
+				if a := h.Ask; a != nil && a.What == q.What && q.AgencyID == r.AgencyID && a.PayerID == q.PayerID && shown[q.QuestionID][r.TripID] && (a.PayerID != "" || reflect.DeepEqual(slices.Sorted(slices.Values(a.TripIDs)), slices.Sorted(slices.Values(q.AskedOf)))) {
+					at = q.QuestionID
+				}
+			}
+			if at != "" {
+				asked[at] = true
+				continue
+			}
+			others++
+			if !slices.ContainsFunc(reasons, func(x desk.Reason) bool { return x.Rule == h.Rule && x.Text == desk.Plain(h.Reason) }) {
+				return "nobody is told about " + r.TripID + ": " + h.Reason
+			}
+		}
+		for id := range asked {
+			waiting[id]++
+		}
+		if others == 0 {
+			want.WaitOnUs++
+			if len(asked) == 1 {
+				only++
+			}
+		}
+	}
+	want.Questions = len(p.Questions)
+	for _, q := range p.Questions {
+		if only -= q.Only; q.Waiting != waiting[q.QuestionID] || q.Only > q.Waiting {
+			return q.What + ": the number of trips is wrong"
+		}
+	}
+	if p.Totals != want || only != 0 || p.Total != want.Questions {
+		return fmt.Sprintf("the totals say %+v and the trips %+v; %d", p.Totals, want, only)
+	}
+	return ""
+}
+
 // Every question can be answered, and an answer that was taken settles it.
 func TestAnAnswerSettlesItsQuestion(t *testing.T) {
 	rounds := 1500
@@ -89,6 +158,9 @@ func TestAnAnswerSettlesItsQuestion(t *testing.T) {
 				}
 				if r.IntN(6) == 0 {
 					x.Payers[k].FilingCode = ""
+				}
+				if r.IntN(10) == 0 {
+					x.Payers[k].OfficeAllyID = ""
 				}
 			}
 			if r.IntN(3) == 0 {
@@ -146,6 +218,10 @@ func TestAnAnswerSettlesItsQuestion(t *testing.T) {
 			said, _ := json.Marshal(v)
 			t.Fatalf("round %d, %s about %v %s: %s\n%s\n%s\n%s", i, q.What, q.AskedOf, q.PayerName, why, said, q.Reason, rec)
 		}
+		if why := recount(d, b.Check()); why != "" {
+			rec, _ := json.Marshal(b)
+			t.Fatalf("round %d: %s\n%s", i, why, rec)
+		}
 		for step := 0; ; step++ {
 			p := d.Questions(nil, "", 0, 50)
 			if len(p.Questions) == 0 {
@@ -160,7 +236,21 @@ func TestAnAnswerSettlesItsQuestion(t *testing.T) {
 			taken := false
 			for range 60 {
 				v = reply(r, q)
-				_, err := d.Give(nil, desk.Who{Name: "Pat Example"}, desk.Given{QuestionID: q.QuestionID, Value: v, Basis: "asked", LastAnswer: q.LastAnswer})
+				g := desk.Given{QuestionID: q.QuestionID, Value: v, Basis: "asked", LastAnswer: q.LastAnswer}
+				before, waited := d.Questions(nil, "", 0, 0).Totals, q.Waiting
+				would, wrong := d.Try(nil, desk.Who{Name: "Pat Example"}, g)
+				did, err := d.Give(nil, desk.Who{Name: "Pat Example"}, g)
+				if (err == nil) != (wrong == nil) {
+					fail(q, fmt.Sprint("trying it says ", wrong, " and saving it says ", err), v)
+				}
+				if err == nil {
+					would.Answer, did.Answer = nil, nil
+					now := d.Questions(nil, "", 0, 0).Totals
+					if !reflect.DeepEqual(would, did) || did.Ready+did.Closed+did.Paper+did.Held != waited ||
+						did.Loosened == 0 && (now.Ready != before.Ready+did.Ready || now.NotBillable != before.NotBillable+did.Closed) {
+						fail(q, fmt.Sprintf("trying it says %+v and saving it %+v; %+v became %+v", would, did, before, now), v)
+					}
+				}
 				var no *desk.Problem
 				if err == nil {
 					taken = true
