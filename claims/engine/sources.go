@@ -104,6 +104,7 @@ var sources = map[string]Source{
 	"plan-authorization":      {Title: "Superior HealthPlan Clinical Policy TX.CP.MP.507, Non-emergency ambulance (STAR, STAR+PLUS, STAR Health, STAR Kids, CHIP)", Section: "Description and Policy A", URL: "https://www.ambetterhealth.com/content/dam/centene/Superior/Provider/clinical-policies/TX.CP.MP.507.pdf"},
 	"plan-dual":               {Title: "Superior HealthPlan policy TX.UM.10.07, Handling authorizations for transportation", Section: "C", URL: "https://Ambetter.SuperiorHealthPlan.com/content/dam/centene/Superior/policies/clinical-policies/Handling_Authorizations_for_Transportation_%20TX.UM.10.07%20-%20508.pdf"},
 	"plan-modifiers":          {Title: "Community Health Choice, Provider Claims and Billing Guidelines, January 2026", Section: "Services modifiers", URL: "https://provider.communityhealthchoice.org/wp-content/uploads/sites/2/2026/02/Provider-Claims-Billing-Guidelines-Jan-2026.pdf"},
+	"tx-extras":               {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2, 2.2.5, 2.4.2.1, 2.4.9 and 2.4.11", URL: urlTMHP},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},

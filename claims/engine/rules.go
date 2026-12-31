@@ -1205,6 +1205,10 @@ func (x *run) claim() *Claim {
 	if x.miles > 0 {
 		c.Lines = append(c.Lines, ClaimLine{HCPCS: "A0425", Modifiers: x.mods, Units: x.miles, ChargeCents: (price("A0425")*int64(x.miles) + 500) / 1000})
 	}
+	if x.code != noRideCode {
+		c.Lines = append(c.Lines, x.extraLines(c.Lines[0].ChargeCents)...)
+		c.Note = x.extra
+	}
 	for _, l := range c.Lines {
 		c.TotalCents += l.ChargeCents
 	}

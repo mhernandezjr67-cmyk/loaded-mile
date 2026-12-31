@@ -41,7 +41,8 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
   claims correct -in batch.json -settings s.json -corrected c.json -approved-by NAME
                                                         send claims that payments corrected after a denial
   claims print   -in batch.json -settings s.json -office office.json -claim ID,ID -out DIR
-                                                        fill in the paper form, CMS-1500, for these claims
+                                                        fill in the paper form, CMS-1500, for these claims.
+                                                        -claim paper-only takes all that can go no other way
   claims print   -align -office office.json -out DIR    a test sheet, to line the printer up
   claims mailed  -settings s.json -file DIR/ID.json -approved-by NAME
                                                         write down that a printed claim was mailed

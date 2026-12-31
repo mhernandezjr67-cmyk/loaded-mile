@@ -199,6 +199,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `map_tolerance_percent` | whole number | Optional. Your own limit for charted miles against the map |
 | `als_agreements` | list of text | Other agencies whose paramedics ride along under a written agreement. Their care then counts toward the level |
 | `bills_everyone_for_care_without_transport` | yes/no | The agency bills every patient it treats and does not transport. TRICARE pays only such agencies |
+| `bills_everyone_for_waiting` | yes/no | The agency charges every patient for long waits. Texas Medicaid pays for waiting only to such agencies |
 
 ### Trip
 
@@ -224,6 +225,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `origin`, `destination`, `mileage`, `necessity`, `snf_stay`, `inpatient_stay`, `accident` |  | [Below](#places-miles-and-need) |
 | `pcs`, `pcs_attempts`, `signature`, `authorizations` |  | [Below](#papers) |
 | `payers` | list | [Below](#payers) |
+| `extras` | object | What may be [billed beside the ride and the miles](#supplies-oxygen-and-other-extra-lines): `disposable_supplies_used` and `oxygen_given` (yes/no), `extra_attendant_reason`, `waiting_minutes` and `waiting_reason`. May be left out |
 | `answers` | list | [Below](#answers) |
 | `draft` |  | [Below](#draft) |
 
@@ -288,7 +290,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `crew_member`, `crew_statement_date`, `nobody_else_could_sign` |  | Crew signature |
 | `receiving_facility`, `received_date`, `received_time` |  | Crew signature: name and place, day and time of arrival |
 | `facility_proof`, `facility_proof_date` |  | `facility_statement`, `signed_trip_report`, `admission_sheet`, `medical_record`, `facility_log` or `other_internal_record`, and when you got it |
-| `number`, `decision`, `valid_from`, `valid_to`, `requested_by` |  | Authorization. `decision` must be `approved`. `requested_by` is `physician`, `facility` or `ambulance_company` |
+| `number`, `decision`, `valid_from`, `valid_to`, `requested_by` |  | Authorization. `decision` must be `approved`. `requested_by` is `physician`, `facility` or `ambulance_company`. `covers_extra_attendant` is `true` when the approval names one |
 
 ### Payers
 
@@ -308,7 +310,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `texas_medicaid_plan` | yes/no | On `other_medicaid`: a health plan runs this patient's [Texas Medicaid or CHIP](#texas-medicaid-run-by-a-health-plan) |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
-| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `medicare_denial_first` is `true` when the plan pays for a call without a transport only after Medicare has refused it. `claim_form` is `professional` or `institutional`, for ambulances a hospital owns. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
+| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `medicare_denial_first` is `true` when the plan pays for a call without a transport only after Medicare has refused it. `separate_lines` lists the codes the plan pays [beside the ride and the miles](#supplies-oxygen-and-other-extra-lines), such as `["A0398", "A0422"]`. `claim_form` is `professional` or `institutional`, for ambulances a hospital owns. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
 | `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`). `line_dates` gives a date for each line when they were answered on different days |
 
 ### Answers
@@ -728,6 +730,22 @@ Most people on Texas Medicaid have a health plan (STAR, STAR+PLUS, STAR Kids, ST
 
 A term in the plan's `contract` goes before these.
 
+## Supplies, oxygen and other extra lines
+
+Texas Medicaid pays these by themselves, once for each trip. Medicare counts them in the ride. The agency's `prices_cents` must have a price for each code. Without one the ride is billed alone, and a note says what was left out.
+
+| Code | What | Billed when |
+|---|---|---|
+| A0382, A0398 | Disposable supplies, on a BLS or ALS ride | The crew charted them, or gave a drug into a vein or oxygen. Not on a specialty care ride |
+| A0422 | Oxygen | The crew charted it, or it is among the drugs given |
+| A0424 | Extra attendant | The record says why the crew could not do it alone. On a planned trip the approval must cover the attendant |
+| A0420 | Waiting, in half-hours, two at most | More than 30 minutes, with a reason that fits in the claim note, by an agency that charges every patient for it, and for no more than the price of the ride |
+
+- `disposable_supplies_used` and `oxygen_given` go before what the drugs suggest, both ways.
+- Plans that run Texas Medicaid are billed the same way. Other plans get only the codes their contract lists in `separate_lines`.
+- The next payer gets the same lines, because its claim has to match the first payer's answer.
+- **Programs that read a claim must expect more than two lines.** In September 2018 Texas Medicaid set $18.69 for supplies, $14.37 for oxygen, $25.02 for an attendant and $10.07 for a half-hour. `rulebook` has the prices in force.
+
 ## Trips Medicare never covers
 
 Medicare pays for no ride to a doctor's office, for example. The next payer may still pay, and first wants to see that Medicare refused. The engine asks once for each trip:
@@ -907,6 +925,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tx-death` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.13 |
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
 | `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
+| `tx-extras` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2, 2.2.5, 2.4.2.1, 2.4.9 and 2.4.11 |
 | `tx-file` | [Texas Medicaid 837P Companion Guide D00020, January 2025](https://www.tmhp.com/sites/default/files/file-library/edi/acute-care-companion-guides/2025/pdf/D00020_837P_Acute_Care_Companion_Guide.pdf) | 7 and 10 |
 | `tx-form` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3.2 and the claim form section |
 | `tx-handbook` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2 to 2.4 |

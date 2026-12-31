@@ -45,7 +45,8 @@ type Agency struct {
 
 	ALSAgreements []string `json:"als_agreements,omitempty"` // agencies with a written agreement to share calls
 
-	BillsEveryoneForCare *bool `json:"bills_everyone_for_care_without_transport,omitempty"`
+	BillsEveryoneForCare    *bool `json:"bills_everyone_for_care_without_transport,omitempty"`
+	BillsEveryoneForWaiting *bool `json:"bills_everyone_for_waiting,omitempty"`
 
 	Institution *Institution `json:"institution,omitempty"` // only when institution_based is true
 }
@@ -110,6 +111,7 @@ type Trip struct {
 	Payers             []Payer         `json:"payers"`
 	PayerOrderProof    string          `json:"payer_order_proof,omitempty"`
 	Answers            []Answer        `json:"answers,omitempty"`
+	Extras             *Extras         `json:"extras,omitempty"`
 	Draft              *Draft          `json:"draft,omitempty"`
 }
 
@@ -291,12 +293,13 @@ type Signature struct {
 }
 
 type Authorization struct {
-	Kind        string `json:"kind"`
-	Number      string `json:"number"`
-	Decision    string `json:"decision"`
-	ValidFrom   Date   `json:"valid_from,omitempty"`
-	ValidTo     Date   `json:"valid_to,omitempty"`
-	RequestedBy string `json:"requested_by,omitempty"`
+	Kind           string `json:"kind"`
+	Number         string `json:"number"`
+	Decision       string `json:"decision"`
+	ValidFrom      Date   `json:"valid_from,omitempty"`
+	ValidTo        Date   `json:"valid_to,omitempty"`
+	RequestedBy    string `json:"requested_by,omitempty"`
+	ExtraAttendant *bool  `json:"covers_extra_attendant,omitempty"`
 }
 
 type Payer struct {
@@ -348,15 +351,16 @@ type GroupPlan struct {
 }
 
 type Contract struct {
-	Source              string `json:"source"`
-	FilingLimitDays     *int   `json:"filing_limit_days,omitempty"`
-	AuthForNonEmergency *bool  `json:"authorization_for_non_emergency,omitempty"`
-	PCSForNonEmergency  *bool  `json:"pcs_for_non_emergency,omitempty"`
-	PCSRepeatDays       *int   `json:"pcs_days_for_repeating_trips,omitempty"`
-	PaysNoTransport     *bool  `json:"pays_without_transport,omitempty"`
-	LettersNoTransport  string `json:"letters_without_transport,omitempty"` // none or pickup_twice
-	ClaimForm           string `json:"claim_form,omitempty"`                // professional or institutional
-	DenialFirst         *bool  `json:"medicare_denial_first,omitempty"`     // for a call without a transport: it wants Medicare's refusal first
+	Source              string   `json:"source"`
+	FilingLimitDays     *int     `json:"filing_limit_days,omitempty"`
+	AuthForNonEmergency *bool    `json:"authorization_for_non_emergency,omitempty"`
+	PCSForNonEmergency  *bool    `json:"pcs_for_non_emergency,omitempty"`
+	PCSRepeatDays       *int     `json:"pcs_days_for_repeating_trips,omitempty"`
+	PaysNoTransport     *bool    `json:"pays_without_transport,omitempty"`
+	LettersNoTransport  string   `json:"letters_without_transport,omitempty"` // none or pickup_twice
+	ClaimForm           string   `json:"claim_form,omitempty"`                // professional or institutional
+	DenialFirst         *bool    `json:"medicare_denial_first,omitempty"`     // for a call without a transport: it wants Medicare's refusal first
+	SeparateLines       []string `json:"separate_lines,omitempty"`            // codes beside the ride and the miles that the plan pays by themselves
 
 	TermSources map[string]string `json:"term_sources,omitempty"` // where one term was read, by its field name, when not in source
 }
@@ -395,6 +399,9 @@ func (c *Contract) sourced() *Contract {
 	}
 	if !blank(c.Per(AskForm)) {
 		x.ClaimForm = c.ClaimForm
+	}
+	if !blank(c.Per("separate_lines")) {
+		x.SeparateLines = c.SeparateLines
 	}
 	if !blank(c.Per(AskDenialFirst)) {
 		x.DenialFirst = c.DenialFirst

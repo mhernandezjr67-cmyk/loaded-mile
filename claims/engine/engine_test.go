@@ -324,7 +324,7 @@ func TestHolds(t *testing.T) {
 		{"outside dates", "authorization", "outside that", dialysis(), func(t *Trip) { t.Authorizations[0].ValidTo = "2026-11-30" }},
 		{"Medicaid, none", "authorization", "prior authorization number", medicaid(discharge()), nil},
 		{"Medicaid, asked by us", "authorization", "may not ask", medicaid(discharge()), func(t *Trip) {
-			t.Authorizations = []Authorization{{"texas_medicaid", "TESTPAN1", "approved", "2026-12-01", "2026-12-01", "ambulance_company"}}
+			t.Authorizations = []Authorization{{Kind: "texas_medicaid", Number: "TESTPAN1", Decision: "approved", ValidFrom: "2026-12-01", ValidTo: "2026-12-01", RequestedBy: "ambulance_company"}}
 		}},
 		{"plan terms missing", "authorization", "needs authorization for non-emergency", commercial(discharge()), func(t *Trip) { t.Payers[0].Contract = nil }},
 		{"plan wants one", "authorization", "none is on file", commercial(discharge()), func(t *Trip) { t.Payers[0].Contract.AuthForNonEmergency = T() }},
@@ -719,7 +719,7 @@ func TestRepeatingTripsFoundInHistory(t *testing.T) {
 func TestAuthorizationThatPasses(t *testing.T) {
 	trip := medicaid(discharge())
 	trip.Mileage.Charted = q("9.3")
-	trip.Authorizations = []Authorization{{"texas_medicaid", "TESTPAN1", "approved", "2026-12-01", "2026-12-01", "facility"}}
+	trip.Authorizations = []Authorization{{Kind: "texas_medicaid", Number: "TESTPAN1", Decision: "approved", ValidFrom: "2026-12-01", ValidTo: "2026-12-01", RequestedBy: "facility"}}
 	if c := ready(t, check(t, trip)); c.Authorization != "TESTPAN1" {
 		t.Error(c.Authorization)
 	}
@@ -728,7 +728,7 @@ func TestAuthorizationThatPasses(t *testing.T) {
 	trip = commercial(discharge())
 	ready(t, check(t, trip))
 	trip.Payers[0].Contract.AuthForNonEmergency = T()
-	trip.Authorizations = []Authorization{{"plan", "TESTAUTH", "approved", "2026-12-01", "2026-12-01", "facility"}}
+	trip.Authorizations = []Authorization{{Kind: "plan", Number: "TESTAUTH", Decision: "approved", ValidFrom: "2026-12-01", ValidTo: "2026-12-01", RequestedBy: "facility"}}
 	if c := ready(t, check(t, trip)); c.Authorization != "TESTAUTH" {
 		t.Error(c.Authorization)
 	}
