@@ -156,10 +156,27 @@ func (s *Store) Today(a book.Agency) string {
 
 /* ---- trips ---- */
 
+// kept is the new entry. The books do not say when a patient died, so a list without that
+// day leaves it as it was, as long as the birth date is the same.
+const kept = `(CASE WHEN t.dob = $3 AND t.doc#>'{patient,died_on}' IS NOT NULL AND $5::jsonb#>'{patient,died_on}' IS NULL THEN jsonb_set($5::jsonb, '{patient,died_on}', t.doc#>'{patient,died_on}') ELSE $5::jsonb END)`
+
 // SaveTrips adds trips or brings them up to date. A trip whose papers are gone stays as it is.
 func (s *Store) SaveTrips(ctx context.Context, agency string, list []book.Trip) error {
 	if len(list) > 5000 {
 		return no("too_many", "Send at most 5000 trips at once.")
+	}
+	// Most trips are the same as last time. Those are left alone.
+	ids := make([]string, len(list))
+	for i := range list {
+		ids[i] = list[i].TripID
+	}
+	have, err := docs[book.Trip](s.DB.Query(ctx, "SELECT doc FROM privacy.trips WHERE agency_id = $1 AND trip_id = ANY($2)", agency, ids))
+	if err != nil {
+		return err
+	}
+	old := map[string]book.Trip{}
+	for _, t := range have {
+		old[t.TripID] = t
 	}
 	batch := &pgx.Batch{}
 	for i := range list {
@@ -179,11 +196,21 @@ func (s *Store) SaveTrips(ctx context.Context, agency string, list []book.Trip) 
 				return no(name, "Trip %s: %s.", t.TripID, err)
 			}
 		}
+		same := *t
+		if o := old[t.TripID]; same.Patient.Died == "" && o.Patient.DOB == same.Patient.DOB {
+			same.Patient.Died = o.Patient.Died
+		}
+		if same == old[t.TripID] {
+			continue
+		}
 		b, _ := json.Marshal(t)
-		batch.Queue(`INSERT INTO privacy.trips AS t VALUES ($1,$2,$3,$4,false,$5) ON CONFLICT (agency_id, trip_id) DO UPDATE SET dob = $3, service_date = $4, doc = $5 WHERE NOT t.gone`, agency, t.TripID, t.Patient.DOB, t.Service, b)
+		batch.Queue(`INSERT INTO privacy.trips AS t VALUES ($1,$2,$3,$4,false,$5) ON CONFLICT (agency_id, trip_id) DO UPDATE SET dob = $3, service_date = $4, doc = `+kept+` WHERE NOT t.gone AND t.doc IS DISTINCT FROM `+kept, agency, t.TripID, t.Patient.DOB, t.Service, b)
 		// What went out before the trip was known can now be put with its patient.
 		p, _ := json.Marshal(t.Patient)
 		batch.Queue(`UPDATE privacy.sent SET dob = $3, doc = jsonb_set(doc, '{patient}', $4) WHERE agency_id = $1 AND trip_id = $2 AND dob = '' AND $3 <> ''`, agency, t.TripID, t.Patient.DOB, p)
+	}
+	if batch.Len() == 0 {
+		return nil
 	}
 	return s.in(ctx, func(tx pgx.Tx) error { return tx.SendBatch(ctx, batch).Close() })
 }

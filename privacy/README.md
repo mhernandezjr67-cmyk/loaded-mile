@@ -27,8 +27,9 @@ Needs Go 1.26 or newer and PostgreSQL 16 or newer.
 | `DATABASE_URL` | The database. Everything is in the schema `privacy`, made at the start |
 | `ADDR` or `-addr` | Where it listens. Only on this computer |
 | `-every` | How often the other parts are read. 5 minutes unless set |
-| `PACKETS_URL` | Address of `packets`, such as `http://privacy:KEY@127.0.0.1:8965`. What it sent out is read from `GET /releases` |
-| `TRIPS_FILE` | The mailroom's `trips.json`, which `app` writes. It says whose each trip is |
+| `APP_DATABASE_URL` | A login that can read the books of `app`. `ops` gives one that can change nothing. See [What it reads](#what-it-reads) |
+| `APP_SETUP` | The `setup.json` of `app`: the agencies, and which payers are Medicare |
+| `PACKETS_URL`, `LM_PACKETS_KEY` | Address and key of `packets`. What it sent out is read from `GET /releases` |
 | `LM_ACCESS_KEYS` | `data/keys/public.txt` of [`access`](../access). Then only signed-in people and programs with the key get in |
 | `LM_PRIVACY_KEY` | The key for other programs, 24 letters or more. They send it as the password in the address |
 
@@ -42,6 +43,20 @@ Needs Go 1.26 or newer and PostgreSQL 16 or newer.
 | `people.manage` at every agency | Work on breaches |
 | `log.look` at every agency | Read breaches |
 | Another program, with the key | Save trips, report a record that went out, ask whether one may go, hold papers, ask about one trip, read the lots |
+
+### What it reads
+
+Every five minutes, and once with `./privacy pull`:
+
+| From | What | What it is for |
+| --- | --- | --- |
+| `app`, `setup.json` | Agencies: name, address, state, time zone | Only an agency that is new here. Later changes are made on the Settings page and stay |
+| `app`, its books | Each trip's patient, birth date, day and payers | Whose trip it is |
+| | `books_closed`: the trip is closed and no question about it is open | Papers of open books are kept |
+| | `last_money_on`: the day of the last booking for the trip, of any kind | The six years for money paid back count from there |
+| `packets` | What went to a payer | The list of who got a patient's records |
+
+A closed trip opens again when `app` asks a new question about it, such as a payer who wants money back. A birth date that is no day counts as not known, and then the papers are kept. What is wrong with one agency does not keep the others waiting. Reading 100,000 trips takes 9 seconds here, and only what changed is written.
 
 ## The interface
 
@@ -90,7 +105,7 @@ Addresses for the whole company: `GET` and `POST /v1/breaches`, `GET /v1/breache
  "medicare": true, "books_closed": true, "last_money_on": "2027-02-01", "destroyed_on": "", "batch_id": ""}
 ```
 
-`books_closed` says that no more money is expected either way, and `last_money_on` is then the last payment, refund or takeback. Until a program says so, the papers are kept. The last two are filled in here.
+`books_closed` says that no more money is expected either way, and `last_money_on` is then the last payment, refund or takeback. Until a program says so, the papers are kept. The last two are filled in here. A list without `died_on` leaves the day as it is, unless the birth date is another one.
 
 ### Request and Event
 
@@ -169,7 +184,9 @@ Both drop the schema `privacy` first.
 - **Do the tests notice?** 40 rules were broken on purpose, one at a time. 37 were caught at once and 2 more after new tests. The last is a row lock with a second guard behind it: the database refuses a second event with the same number.
 - **The screen** in Chromium: 82 checks over every page and button, with axe, in light, dark and phone size.
 
-Not tried: real agencies, a real `packets` or `app` sending here, more than a few hundred trips at once, a screen reader used by a person, Safari and Firefox.
+- **The books.** The tests build the tables from `app`'s own file, so a change there shows here. A season of 400 made-up trips played by `app` itself was read, and then 100,000 copies of them. 18 breaks in the reading: 16 caught, 1 more after a better test. The last is the read-only setting, a second guard behind a login that cannot write.
+
+Not tried: real agencies, a running `packets`, a screen reader used by a person, Safari and Firefox.
 
 ## Not verified
 
@@ -184,7 +201,7 @@ The page **Settings** shows each rule, its source and how it was checked. These 
 
 ## Not done
 
-- **Nothing asks it yet.** `claims` and `packets` should ask `POST /may` before a record or a claim goes to a plan the patient paid around. `app` should send trips with `books_closed` and `last_money_on`. `audits` should send a hold for a claim under audit.
+- **Nothing asks it yet.** `claims` and `packets` should ask `POST /may` before a record or a claim goes to a plan the patient paid around. `audits` should send a hold for a claim under audit.
 - **No part can delete a trip's papers.** A finished lot is a list for a person, and the charts stay in the other parts' databases and backups.
 - Letters are printed, not sent. `gateway` could take them.
 - Fees are written down, not worked out. The fee schedule that has to be posted from July 19, 2027 is not made.

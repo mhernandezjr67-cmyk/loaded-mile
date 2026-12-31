@@ -19,7 +19,10 @@ import (
 	"time"
 	_ "time/tzdata" // Windows and small servers have no time zones of their own
 
+	"github.com/jackc/pgx/v5"
+
 	"loadedmile/privacy/book"
+	"loadedmile/privacy/books"
 	"loadedmile/privacy/door"
 	"loadedmile/privacy/fake"
 	"loadedmile/privacy/store"
@@ -30,7 +33,7 @@ const help = `privacy: patients' requests, who got which record, how long papers
 
   privacy serve [-addr 127.0.0.1:8370] [-every 5m]
   privacy demo                  fill an empty database with made-up agencies
-  privacy pull                  read the other parts once: PACKETS_URL and TRIPS_FILE
+  privacy pull                  read the other parts once: APP_DATABASE_URL and PACKETS_URL
 
 DATABASE_URL names a PostgreSQL database. Made-up data only.
 `
@@ -111,61 +114,59 @@ func run(args []string) error {
 	return nil
 }
 
-// pull reads what the other parts know: the mailroom's list of trips, and what packets
-// sent out. Reading twice changes nothing.
+// pull reads what the other parts know: the trips in the joined program's books, and
+// what packets sent out. Reading twice changes nothing.
 func pull(ctx context.Context, s *store.Store) error {
-	ags, err := s.Agencies(ctx)
-	if err != nil {
-		return err
+	err := trips(ctx, s, os.Getenv("APP_DATABASE_URL"), os.Getenv("APP_SETUP"))
+	ags, err2 := s.Agencies(ctx)
+	if err2 != nil {
+		return err2
 	}
-	return errors.Join(trips(ctx, s, ags, os.Getenv("TRIPS_FILE")), packets(ctx, s, ags, os.Getenv("PACKETS_URL")))
+	return errors.Join(err, packets(ctx, s, ags, os.Getenv("PACKETS_URL"), os.Getenv("LM_PACKETS_KEY")))
 }
 
-// trips reads the list that app writes for the mailroom. It does not say whether a trip's
-// books are closed, so on its own it never lets papers go.
-func trips(ctx context.Context, s *store.Store, ags map[string]book.Agency, file string) error {
-	if file == "" {
+func trips(ctx context.Context, s *store.Store, dsn, setup string) error {
+	if dsn == "" {
 		return nil
 	}
-	b, err := os.ReadFile(file)
+	if setup == "" {
+		return errors.New("APP_DATABASE_URL is set, so APP_SETUP has to name app's setup.json")
+	}
+	list, err := books.Setup(setup)
 	if err != nil {
 		return err
 	}
-	var in struct {
-		Trips []struct {
-			AgencyID string       `json:"agency_id"`
-			TripID   string       `json:"trip_id"`
-			Patient  book.Patient `json:"patient"`
-			Service  string       `json:"service_date"`
-		} `json:"trips"`
+	db, err := books.Connect(ctx, dsn)
+	if err != nil {
+		return err
 	}
-	if err := json.Unmarshal(b, &in); err != nil {
-		return fmt.Errorf("%s: %w", file, err)
+	defer db.Close(ctx)
+	have, err := s.Agencies(ctx)
+	if err != nil {
+		return err
 	}
-	by := map[string][]book.Trip{}
-	for _, t := range in.Trips {
-		if _, ok := ags[t.AgencyID]; !ok {
-			continue
-		}
-		// What a better source said about it stays.
-		if old, err := s.Trip(ctx, t.AgencyID, t.TripID); err == nil && (old.Closed || old.Patient == t.Patient && old.Service == t.Service) {
-			continue
-		}
-		by[t.AgencyID] = append(by[t.AgencyID], book.Trip{TripID: t.TripID, Patient: t.Patient, Service: t.Service})
-	}
-	for a, list := range by {
-		for len(list) > 0 {
-			n := min(len(list), 1000)
-			if err := s.SaveTrips(ctx, a, list[:n]); err != nil {
-				return fmt.Errorf("%s: %w", file, err)
-			}
-			list = list[n:]
+	// What is wrong with one agency does not keep the others waiting.
+	var wrong []error
+	for _, a := range list {
+		if err := agency(ctx, s, db, a, have); err != nil {
+			wrong = append(wrong, fmt.Errorf("the books of %s: %w", a.AgencyID, err))
 		}
 	}
-	return nil
+	return errors.Join(wrong...)
 }
 
-func packets(ctx context.Context, s *store.Store, ags map[string]book.Agency, at string) error {
+func agency(ctx context.Context, s *store.Store, db *pgx.Conn, a books.Agency, have map[string]book.Agency) error {
+	// A new agency starts with what the setup says. After that, a person's settings stay.
+	if _, ok := have[a.AgencyID]; !ok {
+		if err := s.SaveAgency(ctx, "app", a.Agency); err != nil {
+			return err
+		}
+	}
+	_, err := books.Trips(ctx, db, a, func(t []book.Trip) error { return s.SaveTrips(ctx, a.AgencyID, t) })
+	return err
+}
+
+func packets(ctx context.Context, s *store.Store, ags map[string]book.Agency, at, key string) error {
 	if at == "" {
 		return nil
 	}
@@ -183,6 +184,9 @@ func packets(ctx context.Context, s *store.Store, ags map[string]book.Agency, at
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, at+"/releases?"+url.Values{"agency_id": {id}, "after": {fmt.Sprint(after)}}.Encode(), nil)
 			if err != nil {
 				return err
+			}
+			if key != "" {
+				req.SetBasicAuth("privacy", key)
 			}
 			res, err := c.Do(req)
 			if err != nil {
