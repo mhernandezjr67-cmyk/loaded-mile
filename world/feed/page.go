@@ -110,6 +110,9 @@ func (c *Card) markdown() string {
 		says := x.Why
 		if x.Status == "scored" {
 			says = c.line(name)
+			if x.From != "" {
+				says += ". (Run by itself: " + x.From + ")"
+			}
 		}
 		rows = append(rows, []string{strings.ReplaceAll(name, "_", " "), strings.ReplaceAll(x.Status, "_", " "), says})
 	}

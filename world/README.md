@@ -34,6 +34,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | `-every`, `-pay-every` | `7`, `2` | Days between rounds in the billing office, and rounds between runs of payments |
 | `-work`, `-keep` | `/dev/shm`, off | Scratch folder, and whether to leave it behind |
 | `-repo` | found | The loaded-mile folder |
+| `-page` | | Makes one scorecard of several `scorecard.json` files, with commas between, in the folder `-out`. The full year and the joined program need more than 8 GB of memory together, so each runs by itself |
 | `-explain` | | One trip number |
 
 ## How a year goes

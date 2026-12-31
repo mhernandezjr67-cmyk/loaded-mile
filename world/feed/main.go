@@ -28,6 +28,7 @@ import (
 type part struct {
 	Status string `json:"status"` // scored or not_run
 	Why    string `json:"why,omitempty"`
+	From   string `json:"from_another_run,omitempty"` // when one page was made of several runs
 	Score  any    `json:"score,omitempty"`
 }
 
@@ -75,7 +76,11 @@ func run() error {
 	begin := flag.String("joined-from", "2026-03-02", "the first of those days")
 	leave := flag.Bool("keep", false, "leave the scratch folder behind, to look into a result")
 	trip := flag.String("explain", "", "print all that happened to one trip, and stop")
+	pages := flag.String("page", "", "make one scorecard of several scorecard.json files, with commas between, and stop")
 	flag.Parse()
+	if *pages != "" {
+		return onePage(*pages, *out)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
