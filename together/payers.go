@@ -26,16 +26,16 @@ type payers struct {
 	kinds    map[string]string // Office Ally number to kind
 
 	mu       sync.Mutex
-	approved map[string]bool // by trip: this plan has the question about the ride
-	Rides    int             `json:"rides_asked_about"`
-	Asked    int             `json:"questions"`
-	Found    int             `json:"found"`
-	Nobody   map[string]int  `json:"not_found"` // by payer
-	Broken   []string        `json:"not_understood"`
+	approved map[int]bool   // by the world's number of a trip: this plan has the question about the ride
+	Rides    int            `json:"rides_asked_about"`
+	Asked    int            `json:"questions"`
+	Found    int            `json:"found"`
+	Nobody   map[string]int `json:"not_found"` // by payer
+	Broken   []string       `json:"not_understood"`
 }
 
 func newPayers(w *world.World, password string) *payers {
-	p := &payers{w: w, world: w.Connections().Outside, password: password, names: map[string]string{}, kinds: map[string]string{}, Nobody: map[string]int{}, approved: map[string]bool{}}
+	p := &payers{w: w, world: w.Connections().Outside, password: password, names: map[string]string{}, kinds: map[string]string{}, Nobody: map[string]int{}, approved: map[int]bool{}}
 	for _, a := range w.Set.Agencies {
 		for _, x := range a.Payers {
 			p.names[askAs(x)], p.kinds[x.OfficeAllyID] = x.OfficeAllyID, x.Kind

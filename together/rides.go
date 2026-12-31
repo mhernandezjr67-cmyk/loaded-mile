@@ -20,9 +20,14 @@ type ride struct {
 }
 
 // approval does what a scheduler does before a planned ride: it asks the plan,
-// through the coverage part (278). app does not ask by itself yet (FOUND.md).
+// through the coverage part (278). Rides booked in dispatch are asked about by the
+// approvals part (approve.go). This is for rides that a crew charted and nobody
+// booked: no part sees them before they are driven.
 // It returns an error when the question has to wait.
 func (f *front) approval(q parts.CoverageQuestion, c parts.Cover) error {
+	if f.schedule != nil && f.schedule.has(q.TripID, f.payerID(q.AgencyID, c.OfficeAllyID)) {
+		return nil // approvals asked before the ride
+	}
 	f.mu.Lock()
 	x := f.rides[q.TripID]
 	f.mu.Unlock()
@@ -69,7 +74,7 @@ func (f *front) settleRides(p *payers, today string, did map[string]int) (n int,
 	for _, x := range list {
 		d := auth.Decision{RequestID: x.req.RequestID, Decision: "approved", Number: x.number, ValidFrom: x.req.From, ValidTo: x.req.To, Person: "D. Clerk", Date: today, Reason: "The payer's letter"}
 		p.mu.Lock()
-		got := p.approved[x.req.TripID]
+		got := p.approved[f.trip(x.req.TripID).N]
 		p.mu.Unlock()
 		if x.status == "unsure" && !got {
 			d = auth.Decision{RequestID: x.req.RequestID, Decision: "never_arrived", Person: "D. Clerk", Date: today, Reason: "They have nothing on file"}
@@ -151,10 +156,10 @@ func (p *payers) approve(q string) []string {
 				continue
 			}
 			p.mu.Lock()
-			p.approved[t.TripID] = true
+			p.approved[t.N] = true
 			p.mu.Unlock()
 			if i%6 == 0 {
-				return []string{"HCR*A4", "REF*NT*CASE" + t.TripID[4:]}
+				return []string{"HCR*A4", fmt.Sprintf("REF*NT*CASE%d", t.N)}
 			}
 			out := []string{"HCR*A1*" + t.AuthNo}
 			for n, l := range lines {

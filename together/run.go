@@ -128,6 +128,7 @@ func (p *part) halt() {
 type Run struct {
 	Plan
 	World       *world.World
+	Schedule    *scheduler
 	DB          *pg.Server
 	DSN         map[string]string // by part
 	Parts       map[string]*part
@@ -403,7 +404,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	at, err := ports(14) // five for app, one each for gateway, coverage, clients, enroll, coding, owed, series, rounds and collections
+	at, err := ports(15) // five for app, one each for gateway, coverage, clients, enroll, coding, owed, series, rounds, collections and approvals
 	if err != nil {
 		return r, err
 	}
@@ -484,7 +485,10 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err := r.healthy(ctx, "collections", r.Collections+"/healthz"); err != nil {
 		return r, err
 	}
-	return r, r.startErrands(ctx, host, n+8)
+	if err := r.startErrands(ctx, host, n+8); err != nil {
+		return r, err
+	}
+	return r, r.startApprovals(ctx, fmt.Sprintf("%s:%d", host, n+14))
 }
 
 func (r *Run) hopeless() error {
@@ -545,7 +549,7 @@ func (r *Run) Rough(ctx context.Context) {
 		return
 	}
 	d := rand.New(rand.NewPCG(r.Seed, 31))
-	names := []string{"app", "gateway", "coverage", "clients", "enroll", "coding", "owed", "series", "rounds", "collections"}
+	names := []string{"app", "gateway", "coverage", "clients", "enroll", "coding", "owed", "series", "rounds", "collections", "approvals"}
 	go func() {
 		for {
 			select {
@@ -804,6 +808,10 @@ func send(at, name string, body []byte, out any) error {
 func (r *Run) desk(agencies []string) (n int, err error) {
 	today := r.time().Format(time.DateOnly)
 	if n, err = r.Front.settleRides(r.Payers, today, r.Desk); err != nil {
+		return n, err
+	}
+	m, err := r.Schedule.settle(r.Payers, r.Desk)
+	if n += m; err != nil {
 		return n, err
 	}
 	for _, a := range append([]string{""}, agencies...) {

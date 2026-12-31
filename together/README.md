@@ -38,6 +38,7 @@ Needs Go 1.26 or newer, Git and PostgreSQL 16 or newer. With Tesseract and Poppl
 | `clients` | Asks the agencies for papers, takes them in on its own pages, reads `app`'s books and closes each month |
 
 | `collections` | Follows the patients' accounts inside `app` and puts out files for a made-up collection agency, which reads them and says it has them |
+| `approvals` | Lists the rides booked in `dispatch` that a private plan has to approve, asks the plan through `coverage` when a person says so, and writes the number into `dispatch`. Here the crew waits for that before it drives |
 | `rounds` | Goes round `enroll`, `coding`, `owed` and `series` by the clock, all four running as programs too. One agency is shut out of Medicare for six days, so there is something to find |
 | `reports`, `ledger` | Read the finished books |
 
@@ -54,6 +55,7 @@ Everything `app prove` checks, and between the parts:
 - `reports` works out its numbers a second way on these books, and `ledger` closes every month and ends where the books end, account by account.
 - `rounds` names exactly the trips Medicare will not pay for, worked out a second way from the books.
 - Every debt an approver sent to collections is with `collections`, for the amount in the books.
+- Every booked ride that a plan has to approve was on the list of `approvals`, the plan was asked once, and `dispatch` has each number once.
 - Every letter reached its reader, once.
 - The mailroom tied no paper to a wrong trip.
 - No patient with insurance was billed before the insurance was.
@@ -81,7 +83,7 @@ No part does these yet. `-help-with` does them, by name, and counts them.
 | `signature_form` | The mailroom has no such kind of paper, so it cannot reach `app` (FOUND 5) |
 | `authorization` | Medicare's and Texas Medicaid's approvals come from the kidney center or hospital. Nothing takes them in yet |
 
-A clerk also asks plans to approve rides, because no part does it yet (FOUND 9), and answers `app`'s work list with what patients and nursing homes say on the telephone.
+A clerk also asks plans to approve rides that a crew charted and nobody booked, because `approvals` cannot see those, and answers `app`'s work list with what patients and nursing homes say on the telephone.
 
 ## Limits
 

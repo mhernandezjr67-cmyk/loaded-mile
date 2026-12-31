@@ -31,6 +31,7 @@ type front struct {
 	gateway  string
 	w        *world.World
 	rides    map[string]*ride
+	schedule *scheduler
 
 	mu      sync.Mutex
 	letters map[string]parts.Letter
@@ -141,7 +142,11 @@ func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) 
 		f.mu.Unlock()
 	} else if len(f.helping) > 0 {
 		var c, truth parts.Coverage
-		if json.Unmarshal(body, &c) == nil && post(f.world+"/eligibility", q, &truth) == nil {
+		whole := q // the real part finds people by name too, where the made-up one wants the number
+		if t := f.trip(q.TripID); t != nil && len(t.Covers) > 0 && t.CardWay == "no_number" {
+			whole.MemberID = t.Covers[0].Number
+		}
+		if json.Unmarshal(body, &c) == nil && post(f.world+"/eligibility", whole, &truth) == nil {
 			asked := false
 			for _, t := range truth.Covers {
 				for _, x := range c.Covers {

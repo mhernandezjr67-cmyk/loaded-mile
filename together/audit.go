@@ -27,7 +27,7 @@ func (r *Run) tell() error {
 	for n, p := range r.Parts {
 		died[n] = p.Died.Load()
 	}
-	v := map[string]any{"made_up_days": r.SimDays, "real_minutes": r.Took.Minutes(), "seed": r.Seed, "died": died, "payers": r.Payers, "front": r.Front, "bank": &r.Bank, "mailroom": r.Papers, "clients": r.Office, "desk": r.Desk, "letters_written": letters, "letters_arrived": arrived}
+	v := map[string]any{"made_up_days": r.SimDays, "real_minutes": r.Took.Minutes(), "seed": r.Seed, "died": died, "payers": r.Payers, "front": r.Front, "bank": &r.Bank, "mailroom": r.Papers, "clients": r.Office, "desk": r.Desk, "approvals": r.Schedule, "letters_written": letters, "letters_arrived": arrived}
 	raw, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
@@ -45,7 +45,11 @@ func (r *Run) audit(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, n := range []string{"rounds", "collections", "app"} { // the books are copied below, and that wants everybody out
+	approvals, err := r.approvalsAgree(ctx)
+	if err != nil {
+		return err
+	}
+	for _, n := range []string{"approvals", "rounds", "collections", "app"} { // the books are copied below, and that wants everybody out
 		r.Parts[n].halt()
 	}
 	if r.Papers.bin != "" { // app's list of trips went to the real mailroom; its own check looks beside the world
@@ -88,7 +92,7 @@ func (r *Run) audit(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, x := range append(list, errands, debts) {
+	for _, x := range append(list, errands, debts, approvals) {
 		line(x.name, x.wrong, x.good)
 	}
 	insured := []string{}
