@@ -169,7 +169,7 @@ func TestJudge(t *testing.T) {
 				t.Errorf("%s: %+v", name, o)
 			}
 			for _, a := range o.Ask {
-				if words[a] == "" && a != "custody" && a != "crime" && a != "county" && a != "emergency_detention" {
+				if words[a] == "" && questions[a] == "" {
 					t.Errorf("%s: nobody knows the question %s", name, a)
 				}
 			}
@@ -435,6 +435,9 @@ func TestSite(t *testing.T) {
 	}
 	// The form shows again what was saved.
 	_, b := ask("GET", at, "", "", "")
+	if strings.Contains(b, "2026-12-31T") || strings.Index(b, "The jail or the police") < strings.Index(b, "The crime victims") {
+		t.Error("what needs somebody does not come first, or a time is written for machines")
+	}
 	for _, w := range []string{`<option value="assault" selected>`, `value="Bexar"`, `<option value="yes" selected>`, `Hold the patient`} {
 		if !strings.Contains(b, w) {
 			t.Errorf("the page lacks %s", w)

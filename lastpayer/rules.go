@@ -420,7 +420,7 @@ func (r *Ride) county(f *Facts, o *Option, steps []Step, counties []County, toda
 		}
 	}
 	if o.State == "do" && (c == nil || c.PaysEMS == "") {
-		o.Do += " Ask at once whether it pays for ambulances: the law leaves that to each county. Write the answer in the settings."
+		o.Do += " Ask at once whether it pays for ambulances: the law leaves that to each county. Write the answer on the page Counties."
 	}
 }
 

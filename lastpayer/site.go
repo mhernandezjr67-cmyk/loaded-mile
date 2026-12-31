@@ -38,12 +38,46 @@ var words = map[string]string{
 	"detention_agreement": "Is there a written agreement with that police department?", "reported_to_police": "Was the crime reported to the police?",
 }
 
+var isoDay = regexp.MustCompile(`\b20\d\d-\d\d-\d\d\b`)
+
+// questions are those whose short name already means something else above.
+var questions = map[string]string{
+	"custody": "Was the patient held by somebody, such as a jail or the police?", "emergency_detention": "Did a peace officer have the patient taken under emergency detention?",
+	"crime": "Was the patient hurt by a crime?", "county": "Which county does the patient live in, and on which day did we learn it?",
+}
+
 var pages = template.Must(template.New("").Funcs(template.FuncMap{
 	"day": func(s string) string {
 		if t, err := time.Parse(time.DateOnly, s); err == nil {
 			return t.Format("Mon Jan 2, 2006")
 		}
 		return s
+	},
+	"days": func(s string) string { // the days inside a sentence, as people write them
+		return isoDay.ReplaceAllStringFunc(s, func(x string) string {
+			if t, err := time.Parse(time.DateOnly, x); err == nil {
+				return t.Format("January 2, 2006")
+			}
+			return x
+		})
+	},
+	"clock": func(s string) string {
+		if t, err := time.Parse(time.RFC3339, s); err == nil {
+			return t.In(texas).Format("Mon Jan 2, 2006, 3:04 PM")
+		}
+		return s
+	},
+	"question": func(s string) string {
+		if q := questions[s]; q != "" {
+			return q
+		}
+		return words[s]
+	},
+	"first": func(l []Option) []Option { // what needs somebody stands above the rest
+		l = slices.Clone(l)
+		rank := func(o Option) int { return slices.Index([]string{"do", "ask", "wait", "granted"}, o.State) & 7 }
+		slices.SortStableFunc(l, func(a, b Option) int { return rank(a) - rank(b) })
+		return l
 	},
 	"money": func(c int64) string {
 		s := strconv.FormatInt(c/100, 10)
