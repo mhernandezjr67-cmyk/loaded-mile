@@ -230,7 +230,11 @@ func (w *World) decide(t *Truth, c claim) {
 			w.deny(t, c, "CO", "252")
 			return
 		case "not_covered":
-			w.deny(t, c, "CO", "204")
+			if c.OA == oaMedicaid { // its patients never owe for this
+				w.deny(t, c, "CO", "204")
+			} else {
+				w.deny(t, c, "PR", "204")
+			}
 			return
 		case "ended":
 			w.deny(t, c, "PR", "27")
@@ -377,7 +381,11 @@ func (w *World) fees(t *Truth, c claim) map[string]int64 {
 	for _, l := range c.Lines {
 		charges[l.Code] = l.Cents
 		if l.Code == "A0425" {
-			miles, _ = rulebook.ParseMiles(fmt.Sprintf("%d.%d", l.Tenths/10, l.Tenths%10))
+			n := l.Tenths
+			if c.OA == oaMedicaid { // counts whole miles; Medicare's claim before it may show tenths
+				n = (n + 9) / 10 * 10
+			}
+			miles, _ = rulebook.ParseMiles(fmt.Sprintf("%d.%d", n/10, n%10))
 		}
 	}
 	doses, none := 0, []string{}
@@ -406,6 +414,14 @@ func (w *World) fees(t *Truth, c claim) map[string]int64 {
 func (w *World) decideSecond(t *Truth, c claim) {
 	if t.decided[c.OA] == 0 && t.Second == "deny" {
 		w.deny(t, c, "CO", "50")
+		return
+	}
+	if t.Payer == "not_covered" { // the first one paid nothing, so this is a claim like any other
+		if c.OA == oaMedicaid {
+			w.say(t, c, w.price(t, c, 0))
+		} else { // a supplement follows what Medicare decided
+			w.deny(t, c, "PR", "204")
+		}
 		return
 	}
 	a := answer{status: "2"}

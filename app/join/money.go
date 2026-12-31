@@ -952,6 +952,11 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 				continue
 			}
 		}
+		if at := slices.Index(r.Order, f.Payer); a.Result == "denied" && a.DenialReason == "not_covered" && at >= 0 && at+1 < len(r.Order) {
+			// Core would stop here and offer to bill the patient. Another insurance
+			// comes first, so core hears that all of it is left for the next payer.
+			a.Result, a.DenialReason, a.Coinsurance = "paid", "", charge
+		}
 		if err := t.exec("UPDATE filings SET answer=$3, status = CASE WHEN $4='paid' THEN 'answered' ELSE status END WHERE agency_id=$1 AND filing_id=$2", t.Agency.AgencyID, f.ID, mustJSON(a), a.Result); err != nil {
 			return err
 		}

@@ -57,7 +57,7 @@ func (w *World) open(ctx context.Context, t *Truth, l post) error {
 	if t.protected() && l.BalanceCents > 0 {
 		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: a patient Medicaid protects was sent a bill for %d cents", t.TripID, l.BalanceCents))
 	}
-	if len(t.Covers) > 1 && t.Second != "silent" && t.Payer != "not_covered" && t.decided[t.Covers[1].OA] == 0 && l.BalanceCents > 0 {
+	if len(t.Covers) > 1 && t.Second != "silent" && t.decided[t.Covers[1].OA] == 0 && l.BalanceCents > 0 {
 		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: the patient was billed before the second insurance had decided", t.TripID))
 	}
 	if t.Patient == "never" && t.Hidden == nil {
@@ -309,7 +309,7 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 			t.appeals++
 			return say("biller", "appeal", "The records support this trip. Please look again.")
 		}
-		if t.Payer == "ended" || t.Payer == "not_covered" {
+		if t.Payer == "ended" || t.Payer == "not_covered" && !(len(t.Covers) > 0 && t.Covers[0].OA == oaMedicaid) {
 			return say("biller", "to_patient", "The plan did not cover this trip.")
 		}
 		return say("approver", "close", "The payer upheld its answer. We are not billing the patient.")

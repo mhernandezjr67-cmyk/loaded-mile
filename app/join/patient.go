@@ -85,6 +85,42 @@ func (a *App) patientRoutes(m *http.ServeMux) {
 	})
 }
 
+// mayBill stops a bill for a refused claim when insurance could still be the one
+// that owes it, or when the payer said the patient does not.
+func (tr *Trip) mayBill(bill map[string]any) error {
+	cv, _ := bill["coverage"].(map[string]any)
+	if cv["claim_status"] != "denied" {
+		return nil
+	}
+	no := func(code, text string, a ...any) error {
+		return &parts.Refused{Status: 409, Code: code, Text: fmt.Sprintf(text, a...)}
+	}
+	if cv["denial_reason"] == "coverage_inactive" && len(tr.Rec.covers()) > 0 {
+		return no("coverage_conflict", "The payer says the coverage was not active, and our newest search says it was. Settle that before the patient is billed.")
+	}
+	asked, err := rowsOf[string](tr.t, "SELECT DISTINCT payer_id FROM filings WHERE agency_id=$1 AND trip_id=$2", tr.t.Agency.AgencyID, tr.ID)
+	if err != nil {
+		return err
+	}
+	for _, id := range tr.Rec.Order {
+		if !slices.Contains(asked, id) {
+			return no("other_insurance", "%s also covers this patient and has not been billed.", tr.t.Agency.Payer(id).Name)
+		}
+		list, err := tr.answers(id)
+		if err != nil {
+			return err
+		}
+		for _, p := range standing(list) {
+			for _, j := range p.Adjustments {
+				if p.PaidCents == 0 && j.Group == "CO" && j.AmountCents == p.ChargeCents && p.ChargeCents > 0 {
+					return no("not_the_patients", "%s refused this under code CO-%s, which means the patient does not owe it. Appeal it, correct it, or write it off.", tr.t.Agency.Payer(id).Name, j.Reason)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // billPatient checks core's balance against the books and passes it on.
 func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json.RawMessage, error) {
 	var b map[string]any
@@ -118,16 +154,21 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 		if cents("charge_cents") != tr.charged() {
 			return &parts.Refused{Status: 409, Code: "charge_differs", Text: fmt.Sprintf("Core bills %s and the books say %s.", Dollars(cents("charge_cents")), Dollars(tr.charged()))}
 		}
-		if cv, _ := b["coverage"].(map[string]any); cv["claim_status"] == "denied" && cv["denial_reason"] == "coverage_inactive" && len(tr.Rec.covers()) > 0 {
-			// Never bill someone whose insurance our own search still shows as active.
-			return &parts.Refused{Status: 409, Code: "coverage_conflict", Text: "The payer says the coverage was not active, and our newest search says it was. Settle that before the patient is billed."}
-		}
 		in, err := t.payInput([]*Trip{tr})
 		if err != nil {
 			return err
 		}
 		out, err := payments.Run(in)
 		if err != nil {
+			return err
+		}
+		if cv, ok := b["coverage"].(map[string]any); ok && cv["claim_status"] == "paid" && cents("insurance_paid_cents") == 0 && out.Claims[0].OpenDeniedCents > 0 {
+			// Core was told "all of it is left" so it would ask the next payer. That
+			// one refused too, so the bill says what happened: refused, not paid.
+			cv["claim_status"], cv["denial_reason"] = "denied", "not_covered"
+			amounts["coinsurance_cents"], amounts["copay_cents"], amounts["deductible_cents"] = 0, 0, 0
+		}
+		if err := tr.mayBill(b); err != nil {
 			return err
 		}
 		// Payments and patients each have rules on what a patient owes. Both must
