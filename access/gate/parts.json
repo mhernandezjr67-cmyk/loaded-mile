@@ -38,6 +38,7 @@
       {"on": "GET /fonts/{file}", "act": "open"},
       {"on": "GET /api/agencies", "act": "open", "keep": {"list": "agencies", "need": "dispatch.look"}},
       {"on": "GET /api/agencies/{agency_id}/setup", "act": "look", "need": "dispatch.look", "say": "Staff, places and patients list"},
+      {"on": "GET /api/agencies/{agency_id}/shifts", "act": "look", "need": "dispatch.look", "say": "Shifts list"},
       {"on": "GET /api/agencies/{agency_id}/board", "act": "look", "need": "dispatch.look", "shows": ["trips[]"], "say": "Trip board"},
       {"on": "GET /api/agencies/{agency_id}/patients", "act": "look", "need": "dispatch.look", "say": "Looked for a patient"},
       {"on": "GET /api/agencies/{agency_id}/repeats", "act": "look", "need": "dispatch.look", "say": "Repeat rides list"},
