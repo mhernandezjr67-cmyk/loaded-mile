@@ -1,0 +1,73 @@
+package pass_test
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"math/rand/v2"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"loadedmile/access/pass"
+	mangle "loadedmile/access/zzstress"
+)
+
+// A pass that was changed in any way must be worth nothing, or say exactly what
+// the real one said.
+func TestStressPass(t *testing.T) {
+	public, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, other, _ := ed25519.GenerateKey(nil)
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	real := pass.Pass{Part: "core", UserID: "u1", Name: "Pat Example", SessionID: "s1", May: map[string][]string{"BAY": {"claims.look"}}, Method: "GET", Path: "/a/BAY", Expires: now.Add(20 * time.Second).Unix()}
+	good := pass.Sign(real, "k1", private)
+	keys := pass.Keys{"k1": public}
+	req := httptest.NewRequest("GET", "/a/BAY", nil)
+	if _, err := pass.Check(good, "core", req, keys, now); err != nil {
+		t.Fatal(err)
+	}
+	f := strings.Split(good, ".")
+	mangle.Loop(t, "access/pass", func(r *rand.Rand) []byte {
+		switch r.IntN(5) {
+		case 0: // other words under the same signature
+			raw, _ := base64.RawURLEncoding.DecodeString(f[2])
+			return []byte(f[0] + "." + f[1] + "." + base64.RawURLEncoding.EncodeToString(mangle.JSON(r, raw)) + "." + f[3])
+		case 1: // well signed, by somebody else
+			p := real
+			p.May = map[string][]string{"*": {"claims.look", "claims.work"}}
+			return []byte(pass.Sign(p, "k1", other))
+		case 2: // well signed by us, for something else
+			p := real
+			switch r.IntN(5) {
+			case 0:
+				p.Part = "patients"
+			case 1:
+				p.Path = "/a/CFA"
+			case 2:
+				p.Method = "POST"
+			case 3:
+				p.Expires = now.Add(-time.Second).Unix()
+			default:
+				p.Expires = now.Add(24 * time.Hour).Unix()
+			}
+			return []byte(pass.Sign(p, "k1", private))
+		}
+		return mangle.Text(r, []byte(good))
+	}, func(in []byte) error {
+		p, err := pass.Check(string(in), "core", req, keys, now)
+		if err != nil {
+			return err
+		}
+		got, _ := json.Marshal(p)
+		want, _ := json.Marshal(real)
+		if !bytes.Equal(got, want) {
+			return mangle.Break("a changed pass is accepted: %s", got)
+		}
+		return nil
+	})
+}

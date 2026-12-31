@@ -101,7 +101,12 @@ func readers(ctx context.Context, root, out string, each time.Duration, seed uin
 		folder := filepath.Join(home, inside)
 		if !copied[j.module] {
 			copied[j.module] = true
-			if err := os.CopyFS(folder, os.DirFS(filepath.Join(root, j.module))); err != nil {
+			if _, err := os.Stat(folder); err != nil { // it may be here already, as a neighbour
+				if err := os.CopyFS(folder, os.DirFS(filepath.Join(root, j.module))); err != nil {
+					return nil, err
+				}
+			}
+			if err := neighbours(root, work, j.module); err != nil {
 				return nil, err
 			}
 			dir := filepath.Join(folder, "zzstress")
@@ -135,6 +140,32 @@ func readers(ctx context.Context, root, out string, each time.Duration, seed uin
 		all = append(all, list...)
 	}
 	return all, nil
+}
+
+// neighbours copies the parts that a part builds with, such as "replace loadedmile/claims => ../claims".
+func neighbours(root, work, module string) error {
+	b, err := os.ReadFile(filepath.Join(root, module, "go.mod"))
+	if err != nil {
+		return nil // it belongs to the module at the top
+	}
+	for l := range strings.Lines(string(b)) {
+		_, to, ok := strings.Cut(l, "=> ../")
+		if !ok {
+			continue
+		}
+		name := strings.Fields(to)[0]
+		at := filepath.Join(work, name)
+		if _, err := os.Stat(at); err == nil || !filepath.IsLocal(name) {
+			continue
+		}
+		if err := os.CopyFS(at, os.DirFS(filepath.Join(root, name))); err != nil {
+			return err
+		}
+		if err := neighbours(root, work, name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func try(ctx context.Context, dir, pkg, out string, each time.Duration, seed uint64) ([]Result, error) {

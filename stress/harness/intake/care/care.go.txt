@@ -1,0 +1,76 @@
+package care_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/rand/v2"
+	"testing"
+
+	"loadedmile/intake/care"
+	"loadedmile/intake/desk"
+	"loadedmile/intake/fake"
+	"loadedmile/intake/nemsis"
+	mangle "loadedmile/intake/zzstress"
+)
+
+func TestStressReports(t *testing.T) {
+	set := fake.Make(60, 3)
+	var seeds [][]byte
+	r := rand.New(rand.NewPCG(3, 3))
+	for _, a := range set.Agencies {
+		var mine []*fake.Trip
+		for _, x := range set.Trips {
+			if x.Agency == a && len(mine) < 3 {
+				mine = append(mine, x)
+			}
+		}
+		if len(mine) > 0 {
+			seeds = append(seeds, fake.Write(a, mine, r))
+		}
+	}
+	if len(seeds) == 0 {
+		t.Fatal("no made-up files")
+	}
+	agency := &care.Agency{AgencyID: "BAY", TimeZone: "America/Chicago"}
+	mangle.Loop(t, "intake/reports", func(r *rand.Rand) []byte {
+		b := bytes.ReplaceAll(seeds[r.IntN(len(seeds))], []byte("><"), []byte(">\n<"))
+		return mangle.Text(r, b)
+	}, func(in []byte) error {
+		files, err := desk.Files("in.xml", in)
+		if err != nil {
+			return err
+		}
+		var last error
+		for _, b := range files {
+			f, faults, err := nemsis.Read(nemsis.Blank(b))
+			if err != nil {
+				last = err
+				continue
+			}
+			if f == nil && len(faults) == 0 {
+				return mangle.Break("no file and no fault")
+			}
+			if len(faults) > 0 || f == nil {
+				last = nemsis.ErrFile
+				continue
+			}
+			for _, rep := range f.Reports {
+				if len(rep.Faults) > 0 {
+					continue
+				}
+				if nemsis.Hash(rep.Root) != rep.Hash {
+					return mangle.Break("the same report has two hashes")
+				}
+				c, err := care.ReadChart(agency, "T1", rep)
+				if err != nil {
+					last = err
+					continue
+				}
+				if _, err := json.Marshal(care.AsCharting(c, rep.Root, agency.TimeZone)); err != nil {
+					return mangle.Break("a chart cannot be written down: %v", err)
+				}
+			}
+		}
+		return last
+	})
+}

@@ -20,6 +20,7 @@ stress doors     send broken requests to every part that ops is running
 stress walls     ask for one agency's data as another agency
 stress twins     send the same request many times in the same instant
 stress load      more work than usual, and what it takes from the computer
+stress soak      hours of ordinary work, to see what grows and never shrinks
 
 Run "stress COMMAND -h" for the settings of one command.`
 
@@ -44,6 +45,7 @@ func run(ctx context.Context, args []string) error {
 	only := fs.String("only", "", "parts to try, with commas. Empty means all")
 	page := fs.String("ops", "http://127.0.0.1:7070", "doors: the ops status page")
 	n := fs.Int("n", 60, "doors: changed examples for each address")
+	data := fs.String("data", "", "soak: the data folder of ops, to watch the disk")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -62,6 +64,8 @@ func run(ctx context.Context, args []string) error {
 		return walls(ctx, *root, *page, *seed, parts)
 	case "twins":
 		return twins(ctx, *root, *page, *seed, parts)
+	case "soak":
+		return soak(ctx, *root, *page, *data, *out, *each, max(*each/200, 5*time.Second), *seed)
 	case "load":
 		return load(ctx, *root, *page, *out, *each)
 	case "doors":

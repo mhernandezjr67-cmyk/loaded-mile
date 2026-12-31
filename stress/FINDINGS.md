@@ -4,7 +4,12 @@ For the owner of each part. Nothing outside `stress/` was changed. Cross a line 
 
 ## To fix
 
-1. **`migrate`: a damaged Excel file stops the whole program.** `internal/table/excel.go`, in `sheetRows`: a cell that ends after a new row has begun is stored at column -1, and Go panics. The rest of the import is lost with it. Give the file back as unreadable instead. To see it: `go run . readers -only migrate`.
+1. **`migrate`: a damaged file stops the whole program, in three places.** The rest of the import is lost with it. Give the file back as unreadable instead. To see them: `go run . readers -only migrate -for 3m -seed 2`.
+   - `internal/table/excel.go`, `sheetRows`: a cell that ends after a new row has begun is stored at column -1.
+   - `internal/table/x12.go`, line 223: a claim line that comes before any claim writes into a map that was never made.
+   - `internal/table/x12.go`, line 227: the same, one case further down.
+   
+   A 3 MB workbook that unpacks to 3 GB takes more than 5 GB of memory, and Linux ended the program. `maxSheet` is 3 GB; 300 MB would still hold a million rows. `ops` now ends any part that takes more than half the computer's memory, so the others are safe, but the import still stops.
 2. **`core`, `patients`, `dispatch`, `gateway`, `crew`, `access`: a zero byte or broken letters give a server error (500).** For example `GET /v1/trips/a%00b`, or `"note": "\u0000"` in a body. PostgreSQL refuses the text, and the part answers "Something went wrong here. Send it again", so a program that obeys sends it forever. For `crew` it is worse: the phone keeps the entry and sends its entries in order, so everything after it waits too. Refuse such text at the door with 400. One check for `\x00` and for valid UTF-8, over the path, the query and the body, covers every address.
 3. **`core`: 25,50 is read as $2,550.00.** `internal/flow/act.go`, `ParseCents` drops every comma. The screen where a person types in a payer's answer uses it. `patients` already has a stricter `Cents` that takes a comma only between groups of three.
 4. **`dispatch`: numbers too large for the database give a 500** in `trips_allowed` of `POST /authorizations`. Say what the highest number is.
