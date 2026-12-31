@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -676,6 +675,12 @@ func (m *mover) books(at string) error {
 	if missing > 0 {
 		m.wrong.n["payments: entries missing or too many"] += missing
 	}
+	secret := map[string]bool{}
+	for _, s := range o.Secret {
+		if len(s) == 11 && s[3] == '-' && s[6] == '-' {
+			secret[s] = true
+		}
+	}
 	return filepath.WalkDir(m.work, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -684,8 +689,8 @@ func (m *mover) books(at string) error {
 		if err != nil {
 			return err
 		}
-		for _, s := range o.Secret {
-			if strings.Contains(s, "-") && bytes.Contains(b, []byte(s)) {
+		for i := 0; i+11 <= len(b); i++ { // each number looked for by itself would take a quarter of an hour in a full year
+			if b[i+3] == '-' && b[i+6] == '-' && secret[string(b[i:i+11])] {
 				r.Leaks++
 				m.wrong.add("a Social Security number was written down", d.Name())
 				break
