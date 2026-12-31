@@ -145,6 +145,9 @@ type Coverage struct {
 	// ClaimNumbers are the other numbers this payer was given for this claim. A
 	// second payer's claim usually goes out under a number of its own.
 	ClaimNumbers []string `json:"claim_numbers,omitempty"`
+	// AllowedCents is the exact price of each line, by line_id, when a rulebook
+	// has priced this claim. It stands in for the rates of a fee_schedule.
+	AllowedCents map[string]int64 `json:"allowed_cents,omitempty"`
 }
 
 type ClaimLine struct {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -172,6 +173,12 @@ func (in *Input) Validate() error {
 				bad("claim %s: payer_id %q is not known", c.ClaimID, v.PayerID)
 			}
 			day("claim "+c.ClaimID, v.SubmittedOn, false)
+			for id, n := range v.AllowedCents {
+				cents("claim "+c.ClaimID+" allowed for line "+id, n)
+				if !slices.ContainsFunc(c.Lines, func(l ClaimLine) bool { return l.LineID == id }) {
+					bad("claim %s: allowed_cents names line %q, which is not on the claim", c.ClaimID, id)
+				}
+			}
 			for _, n := range v.ClaimNumbers {
 				if o, ok := numbers[n]; ok && o != c.ClaimID {
 					bad("claim number %q belongs to claims %s and %s", n, o, c.ClaimID)

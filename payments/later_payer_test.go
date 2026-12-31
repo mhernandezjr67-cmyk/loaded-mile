@@ -659,3 +659,46 @@ func TestClaimNumbersAreChecked(t *testing.T) {
 		}
 	}
 }
+
+// A rulebook prices this 10-mile trip at $133.44. One price per mile, $13.38,
+// would make it $133.80 and accuse a payer that paid right.
+func TestExactPriceOfALine(t *testing.T) {
+	first := payments.Payer{Kind: "medicare"}
+	first.Contracts = []payments.Contract{{ContractID: "K1", From: "2026-01-01", Method: "fee_schedule", RatesCents: map[string]int64{"A0427": 70000, "A0425": 1338}, CoinsuranceBps: 2000}}
+	try := func(allowed int64, exact map[string]int64) *payments.Output {
+		in := pair(first, supplement)
+		in.Claims[0].Coverages[0].AllowedCents = exact
+		x := paidFirst
+		share := (allowed*2000 + 5000) / 10000
+		x.miles, x.milesWhy = allowed-share, fmt.Sprintf("CO-45:%d PR-2:%d", 20000-allowed, share)
+		answer(in, x)
+		return posted(t, in)
+	}
+	price := map[string]int64{"2": 13344}
+	for _, c := range []struct {
+		name    string
+		allowed int64
+		exact   map[string]int64
+		odd     string
+	}{
+		{"paid right, no exact price", 13344, nil, "short"}, // the false alarm this field is for
+		{"paid right", 13344, price, ""},
+		{"36 cents short", 13308, price, "short"},
+		{"36 cents over", 13380, price, "paid_above"},
+	} {
+		o := try(c.allowed, c.exact)
+		if short := len(o.Underpayments) > 0; short != (c.odd == "short") {
+			t.Errorf("%s: %+v", c.name, o.Underpayments)
+		}
+		if above := flagged(o, "paid_above_contract"); above != (c.odd == "paid_above") {
+			t.Errorf("%s: %+v", c.name, o.Exceptions)
+		}
+	}
+	for name, exact := range map[string]map[string]int64{"a line that is not there": {"9": 100}, "below zero": {"2": -1}} {
+		in := pair(first, supplement)
+		in.Claims[0].Coverages[0].AllowedCents = exact
+		if err := in.Validate(); err == nil {
+			t.Errorf("%s was taken", name)
+		}
+	}
+}

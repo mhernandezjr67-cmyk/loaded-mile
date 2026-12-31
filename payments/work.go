@@ -703,7 +703,7 @@ func (e *engine) underpaid(s *claimState) (tooMuch bool) {
 					kinds = addOnce(kinds, "patient_share_not_covered")
 				}
 			} else {
-				allowed, ok := e.allowed(k, s, l, t)
+				allowed, ok := e.allowed(k, v, s, l, t)
 				if !ok {
 					continue
 				}
@@ -770,11 +770,14 @@ func (e *engine) underpaid(s *claimState) (tooMuch bool) {
 	return
 }
 
-func (e *engine) allowed(k *Contract, s *claimState, l *lineState, t *Trip) (int64, bool) {
+func (e *engine) allowed(k *Contract, v Coverage, s *claimState, l *lineState, t *Trip) (int64, bool) {
 	switch k.Method {
 	case "percent_of_charge":
 		return percent(l.l.ChargeCents, k.PercentBps), true
 	case "fee_schedule":
+		if n, ok := v.AllowedCents[l.l.LineID]; ok {
+			return min(n, l.l.ChargeCents), true
+		}
 		rate, ok := k.RatesCents[l.l.Code]
 		var first, firstRate int64 // miles at a price of their own
 		if a := k.area(t.PickupZip); a != nil {

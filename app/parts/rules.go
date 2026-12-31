@@ -22,8 +22,17 @@ type Opinion struct {
 	Code   string           `json:"code,omitempty"`
 	Miles  string           `json:"miles,omitempty"`
 	Rates  map[string]int64 `json:"rates,omitempty"` // price of one unit, by code
+	Fees   map[string]Fee   `json:"fees,omitempty"`  // the exact price of each line, by code
 	Why    []string         `json:"why,omitempty"`
 	Used   []string         `json:"used,omitempty"` // rule versions
+}
+
+// Fee is what a payer allows for one line. Miles do not all cost the same: the
+// first 17 from a rural place pay more, and a dialysis ride pays less. So the
+// whole line is kept, and never worked out again from an average.
+type Fee struct {
+	Tenths int64 `json:"units_tenths"`
+	Cents  int64 `json:"cents"`
 }
 
 // Rulebook asks the rulebook part directly.
@@ -104,7 +113,7 @@ func (r *Rulebook) Look(a *Agency, t *engine.Trip, c *engine.Claim) (*Opinion, e
 		q.Trip.SNFPartAStay = t.SNFStay.PartA
 	}
 	ans := r.Book.Ask(q)
-	o := &Opinion{Status: ans.Status, Why: ans.Why, Rates: map[string]int64{}}
+	o := &Opinion{Status: ans.Status, Why: ans.Why, Rates: map[string]int64{}, Fees: map[string]Fee{}}
 	if v, ok := ans.Result["hcpcs"].(string); ok {
 		o.Code = v
 	}
@@ -134,6 +143,7 @@ func (r *Rulebook) Look(a *Agency, t *engine.Trip, c *engine.Claim) (*Opinion, e
 				continue
 			}
 			o.Rates[l.HCPCS] = int64(math.Round(float64(l.Fee) * 1000 / float64(u)))
+			o.Fees[l.HCPCS] = Fee{int64(u) / 100, l.Fee}
 		}
 	}
 	return o, nil

@@ -37,14 +37,15 @@ type Record struct {
 	GivenSum string   `json:"given_sum,omitempty"` // of the last one
 	Asked    []string `json:"asked,omitempty"`     // papers we have asked for
 
-	Order    []string                     `json:"order,omitempty"` // payers in billing order
-	Lines    []payments.ClaimLine         `json:"lines,omitempty"`
-	Emerg    bool                         `json:"emergency,omitempty"`
-	Rates    map[string]map[string]int64  `json:"rates,omitempty"` // official prices, by payer and code
-	Prepared map[string]string            `json:"prepared,omitempty"`
-	Actions  []payments.Action            `json:"actions,omitempty"`
-	Shown    map[string]payments.Proposal `json:"shown,omitempty"`
-	Decide   []payments.Decision          `json:"decide,omitempty"` // a person's answers the payments part has not seen yet
+	Order    []string                        `json:"order,omitempty"` // payers in billing order
+	Lines    []payments.ClaimLine            `json:"lines,omitempty"`
+	Emerg    bool                            `json:"emergency,omitempty"`
+	Rates    map[string]map[string]int64     `json:"rates,omitempty"` // official prices, by payer and code
+	Fees     map[string]map[string]parts.Fee `json:"fees,omitempty"`  // the same for each whole line, to the cent
+	Prepared map[string]string               `json:"prepared,omitempty"`
+	Actions  []payments.Action               `json:"actions,omitempty"`
+	Shown    map[string]payments.Proposal    `json:"shown,omitempty"`
+	Decide   []payments.Decision             `json:"decide,omitempty"` // a person's answers the payments part has not seen yet
 
 	Money      bool              `json:"money,omitempty"`      // something about money changed
 	AskCover   bool              `json:"ask_cover,omitempty"`  // a coverage question is on its way; after a crash it is asked again

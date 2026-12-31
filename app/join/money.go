@@ -138,7 +138,7 @@ func (t *Tx) payInput(trips []*Trip) (*payments.Input, error) {
 	for _, p := range a.Payers {
 		x := payments.Payer{PayerID: p.PayerID, Name: p.Name, Kind: paymentKinds[p.Kind], RemitIDs: p.RemitIDs, PayDays: p.PayDays, AppealDays: p.AppealDays, FilingDays: p.FilingDays,
 			CorrectionDays: p.CorrectionDays, TakebackDisputeDays: p.DisputeDays, AcceptsReplacement: p.AcceptsReplacement, Contracts: []payments.Contract{}}
-		c := payments.Contract{ContractID: p.ContractID, From: "2024-01-01"}
+		c := payments.Contract{ContractID: p.ContractID, From: "2024-01-01", Authorization: p.AuthNonEmergency}
 		switch {
 		case p.Kind == engine.MedicareSupp:
 			c.Method, c.PercentBps = "patient_share", 10000
@@ -320,6 +320,17 @@ func (tr *Trip) payTrip(in *payments.Input) error {
 			}
 		}
 		cv.Authorization = now
+		if p.Kind == engine.Medicare && !r.Emerg && f.Call.Repetitive != nil && !*f.Call.Repetitive {
+			doc("authorization_not_needed", day, payments.Document{PayerID: id, From: day, To: day, Reference: "CMS MLN6805343", Facts: []string{"Medicare asks for prior authorization only for scheduled, repeating trips, and this was not one"}})
+		}
+		for _, l := range r.Lines { // the exact official price, when it was worked out for these same units
+			if fee, ok := r.Fees[id][l.Code]; ok && fee.Tenths == l.UnitsTenths {
+				if cv.AllowedCents == nil {
+					cv.AllowedCents = map[string]int64{}
+				}
+				cv.AllowedCents[l.LineID] = fee.Cents
+			}
+		}
 		for _, g := range list { // what was really filed stands over today's records
 			if g.Payer != id || g.SentOn == "" {
 				continue

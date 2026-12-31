@@ -458,6 +458,10 @@ func (tr *Trip) takeClaim(q sendAsk) (*sendAnswer, error) {
 	}
 	if len(o.Rates) > 0 {
 		tr.Rec.Rates[p.PayerID] = o.Rates
+		if tr.Rec.Fees == nil {
+			tr.Rec.Fees = map[string]map[string]parts.Fee{}
+		}
+		tr.Rec.Fees[p.PayerID] = o.Fees
 	}
 	var before string
 	if _, err := t.one("SELECT filing_id FROM filings WHERE agency_id=$1 AND trip_id=$2 AND payer_id=$3 ORDER BY attempt DESC LIMIT 1", []any{a.AgencyID, tr.ID, p.PayerID}, &before); err != nil {

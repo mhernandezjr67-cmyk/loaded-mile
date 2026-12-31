@@ -89,7 +89,7 @@ type Taken struct {
 var (
 	firsts = []string{"Avery", "Blair", "Casey", "Devon", "Emery", "Finley", "Harper", "Indigo", "Jules", "Kendall", "Lane", "Marlow", "Nico", "Oakley", "Perry", "Quinn", "Reese", "Sage", "Tatum", "Vale", "Wren", "Arden", "Briar", "Cleo", "Dorian", "Ellis", "Frances", "Greer", "Hollis", "Ira"}
 	lasts  = []string{"Testwood", "Samplin", "Mockridge", "Fakenham", "Demoray", "Placeholt", "Pretenda", "Trialsen", "Exampleton", "Fixturio", "Stubbs", "Dummond", "Madeup", "Notreal", "Inventado", "Fictor", "Shammond", "Fauxley", "Ersatzky", "Mocker"}
-	homes  = []string{"77089", "77062", "77036", "77004", "77058", "77060", "77002"}
+	homes  = []string{"77089", "77062", "77036", "77004", "77058", "77060", "77002", "77320"} // the last is rural, where Medicare pays more for the first 17 miles
 	number = "ACDEFGHJKMNPQRTUVWXY"
 )
 

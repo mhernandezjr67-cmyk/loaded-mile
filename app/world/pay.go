@@ -179,6 +179,14 @@ type adj struct {
 	cents         int64
 }
 
+// adds adds up an answer that was priced and not sent.
+func (a answer) adds() (n int64) {
+	for _, l := range a.lines {
+		n += l.paid
+	}
+	return
+}
+
 func (w *World) newICN(oa string) string {
 	w.icn++
 	return fmt.Sprintf("%s9%09d", oa[4:], w.icn)
@@ -657,6 +665,11 @@ func (w *World) letter(r *http.Request) (any, error) {
 			c.OA = l.PayerID
 		}
 		second := c.OA != t.first()
+		if l.Kind == "appeal" && !second {
+			if right := w.price(t, c, 0); right.adds() > 0 && t.PayerPaid[c.OA] == right.adds() {
+				w.Problems = append(w.Problems, fmt.Sprintf("trip %s: a payer that had paid the right price was told it paid %s short", t.TripID, dollars(l.AmountCents)))
+			}
+		}
 		w.later(25+w.r.IntN(8), func() {
 			switch {
 			case l.Kind == "question" && t.decided[c.OA] > 0:
