@@ -140,6 +140,7 @@ Settings. `PUT` sends `version` and `settings`.
 - **Who may see what:** somebody who may only report, a reviewer, a manager, and a manager who was part of it, at every address.
 - **Every screen in a browser:** Chromium and WebKit, at desktop and phone size, light and dark, with axe looking for accessibility faults. The first answer to a report gets lost on the way, and the second try makes no second incident.
 - **With the real `dispatch` program:** 27 people and 6 vehicles of one sample agency arrived, 45 and 10 of the other. `ops test incidents` passes.
+- **Behind the real sign-in**, in a scratch copy of `access`: it opens, says how many steps wait, and answers nobody who goes around the gate.
 
 **Not tested:** a real complaint, the state's or the FDA's forms and websites. No lawyer, medical director or insurer has looked at any of it.
 
