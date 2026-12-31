@@ -112,7 +112,7 @@ func splitWide(s string, sep byte, usual int) []Row {
 	line, i := 1, 0
 	for i < len(s) {
 		start, at := i, line
-		cells, next, lines, open := oneRow(s, i, sep)
+		cells, next, lines, open, odd := oneRow(s, i, sep)
 		if usual > 0 && lines > 1 && len(cells) != usual {
 			open = true
 		}
@@ -130,6 +130,9 @@ func splitWide(s string, sep byte, usual int) []Row {
 			next, lines = min(end+1, len(s)), 1
 		} else {
 			r.Cells = cells
+			if odd {
+				r.Odd = "a quotation mark stands inside a quoted value. Two rows may have run together"
+			}
 		}
 		rows = append(rows, r)
 		i = next
@@ -146,7 +149,7 @@ func splitWide(s string, sep byte, usual int) []Row {
 // maxQuoted keeps one stray quotation mark from joining thousands of rows.
 const maxQuoted = 200
 
-func oneRow(s string, i int, sep byte) (cells []string, next, lines int, open bool) {
+func oneRow(s string, i int, sep byte) (cells []string, next, lines int, open, odd bool) {
 	for {
 		if i < len(s) && s[i] == '"' {
 			var b strings.Builder
@@ -154,7 +157,7 @@ func oneRow(s string, i int, sep byte) (cells []string, next, lines int, open bo
 			inside := 0
 			for {
 				if i >= len(s) || inside > maxQuoted {
-					return nil, 0, 0, true
+					return nil, 0, 0, true, false
 				}
 				c := s[i]
 				if c == '"' {
@@ -168,6 +171,7 @@ func oneRow(s string, i int, sep byte) (cells []string, next, lines int, open bo
 						break
 					}
 					// A quote in the middle, such as 5'10" tall.
+					odd = true
 					b.WriteByte('"')
 					i++
 					continue
@@ -196,14 +200,14 @@ func oneRow(s string, i int, sep byte) (cells []string, next, lines int, open bo
 			i++
 		}
 		if i >= len(s) {
-			return cells, i, lines + 1, false
+			return cells, i, lines + 1, false, odd
 		}
 		if s[i] == '\n' {
-			return cells, i + 1, lines + 1, false
+			return cells, i + 1, lines + 1, false, odd
 		}
 		i++ // the separator
 		if i >= len(s) {
-			return append(cells, ""), i, lines + 1, false
+			return append(cells, ""), i, lines + 1, false, odd
 		}
 	}
 }

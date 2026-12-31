@@ -322,8 +322,8 @@ func contains(s []string, w string) bool {
 	return false
 }
 
-// allowed: which fields a table of each kind can feed.
-func allowed(kind, field string) bool {
+// Allowed says which fields a table of each kind can feed.
+func Allowed(kind, field string) bool {
 	head, _, _ := strings.Cut(field, ".")
 	if field == "agency" {
 		return kind != "notes" && kind != "insurance"
@@ -561,7 +561,7 @@ func assign(kind string, names []string, hs [][]string, ss []sample) ([]Column, 
 			cols[i].State, cols[i].Why = Blank, "The column is empty."
 		}
 		for _, f := range Fields {
-			if !allowed(kind, f.Name) {
+			if !Allowed(kind, f.Name) {
 				continue
 			}
 			h := meets(hs[i], f.Name, kind)

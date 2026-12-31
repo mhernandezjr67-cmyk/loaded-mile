@@ -250,8 +250,13 @@ func (r *reader) person() (p *Patient, ok bool) {
 	p.OldNumbers = []string{}
 	id := []string{value.Key(p.LastName), value.Key(p.FirstName), value.Key(p.MiddleName), p.Suffix, p.BirthDate, p.Sex, value.Digits(p.Phone), value.Key(p.Address.Street), p.Address.Zip}
 	if p.BirthDate == "" {
-		// Not enough to say two such rows are one person.
-		id = append(id, r.id("trip.no"), r.id("claim.no"), r.from())
+		// Not enough to say two such rows are one person. The key holds nothing about
+		// where the row stands, since that changes with every export.
+		no := r.id("trip.no") + "|" + r.id("claim.no")
+		if no == "|" {
+			no = strings.Join(r.row.Cells, "|")
+		}
+		id = append(id, no)
 	}
 	p.key = "who:" + Hash(strings.Join(id, "|")) + Hash("2"+strings.Join(id, "|"))
 	return p, true

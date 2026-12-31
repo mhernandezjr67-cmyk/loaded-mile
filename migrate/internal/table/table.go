@@ -45,6 +45,7 @@ type Row struct {
 	Cells []string
 	Bad   string // why it can not be used: wrong_width, cut_off, bad_cell
 	Note  string
+	Odd   string // it was read, but something about it looks wrong
 }
 
 // Left is a piece of the file that is not a record.

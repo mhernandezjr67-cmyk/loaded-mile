@@ -846,5 +846,8 @@ func (o *Office) Live() (*books.Data, int, error) {
 	return d, n, err
 }
 
+// LiveVersion is the live version's number, or 0.
+func (o *Office) LiveVersion() (int, error) { return o.shelf().Live() }
+
 // Log is what has been done and by whom.
 func (o *Office) Log() ([]books.Event, error) { return o.shelf().Log() }

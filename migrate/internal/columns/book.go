@@ -118,7 +118,7 @@ func (b *Book) Plan(ts []*table.Table) []*Mapping {
 			}
 			for i := range m.Columns {
 				c := &m.Columns[i]
-				if _, ok := names[strings.ToLower(c.Name)]; !ok && c.Field != "" && (taken[c.Field] || !allowed(m.Holds, c.Field)) {
+				if _, ok := names[strings.ToLower(c.Name)]; !ok && c.Field != "" && (taken[c.Field] || !Allowed(m.Holds, c.Field)) {
 					c.Field, c.State, c.Why = "", Check, "A new column. Its best meaning is already taken."
 				}
 			}
@@ -255,7 +255,7 @@ func (b *Book) Approve(a Answer) (*Mapping, error) {
 		if c.Field == "" {
 			continue
 		}
-		if !allowed(m.Holds, c.Field) {
+		if !Allowed(m.Holds, c.Field) {
 			return fail("a table of %s can not hold %q (column %q)", m.Holds, c.Field, c.Name)
 		}
 		if o := seen[c.Field]; o != "" {

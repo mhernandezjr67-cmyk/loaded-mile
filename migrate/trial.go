@@ -158,5 +158,3 @@ func trialCommand(out string, trips int, seed int64, style, today string) error 
 	}
 	return err
 }
-
-func serve(*office.Office, string) error { _ = os.Stdout; return errors.New("not built yet") }

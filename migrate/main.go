@@ -3,18 +3,22 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"loadedmile/migrate/internal/columns"
 	"loadedmile/migrate/internal/load"
 	"loadedmile/migrate/internal/office"
 	"loadedmile/migrate/internal/value"
+	"loadedmile/migrate/internal/web"
 )
 
 const help = `migrate moves billing records from an old system into Loaded Mile.
@@ -32,7 +36,7 @@ const help = `migrate moves billing records from an old system into Loaded Mile.
   migrate compare  -in DIR -work DIR [-activity FILE]    old and new, side by side
   migrate finish   -work DIR -person NAME       end the side by side time
   migrate hand     -work DIR                    write files for the other parts
-  migrate serve    -in DIR -work DIR [-addr 127.0.0.1:8793]
+  migrate serve    -in DIR -work DIR [-addr 127.0.0.1:8793] [-fresh DIR] [-activity FILE]
   migrate samples  -out DIR [-trips N] [-seed N] [-style a|b|c]
   migrate trial    -out DIR [-trips N] [-seed N] [-style a|b|c]      samples, a whole move, and its score
   migrate damage   -out DIR [-trips N] [-seed N] [-style a|c] -count N    break one thing at a time and see if it is noticed
@@ -79,6 +83,7 @@ func run(args []string) error {
 	note := f.String("note", "", "")
 	pair := f.String("pair", "", "")
 	activity := f.String("activity", "", "")
+	fresh := f.String("fresh", "", "")
 	addr := f.String("addr", "127.0.0.1:8793", "")
 	out := f.String("out", "", "")
 	trips := f.Int("trips", 2000, "")
@@ -191,7 +196,9 @@ func run(args []string) error {
 	case "hand":
 		return done(o.Hand())
 	case "serve":
-		return serve(o, *addr)
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return web.Serve(ctx, *addr, o, web.Fresh{Dir: *fresh, Activity: *activity})
 	}
 	return fmt.Errorf("there is no command %q. Run migrate help", args[0])
 }

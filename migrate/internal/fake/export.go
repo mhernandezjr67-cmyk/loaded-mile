@@ -464,6 +464,7 @@ func (c *company) files(in string) (*Key, map[string]any, error) {
 		nt.rows = append(nt.rows, []string{fmt.Sprint(i + 1), c.claims[x.claim].no, us(x.date), x.who, x.text})
 	}
 	k.learn(nt)
+	tot["insurance"], tot["payment_entries"], tot["notes"] = len(ins.rows), len(c.entries), len(nt.rows)
 	if err := put(nt.name, []byte(text(nt, ','))); err != nil {
 		return nil, nil, err
 	}

@@ -18,6 +18,9 @@ type Totals struct {
 	Patients   *int64 `json:"patients,omitempty"`
 	Trips      *int64 `json:"trips,omitempty"`
 	Claims     *int64 `json:"claims,omitempty"`
+	Insurance  *int64 `json:"insurance,omitempty"` // rows in the list of insurances
+	Payments   *int64 `json:"payment_entries,omitempty"`
+	Notes      *int64 `json:"notes,omitempty"`
 	OpenClaims *int64 `json:"open_claims,omitempty"`
 	Charge     *int64 `json:"charge_cents,omitempty"`
 	Paid       *int64 `json:"paid_cents,omitempty"`
@@ -358,6 +361,28 @@ func Prove(tables []*table.Table, mapping func(*table.Table) *columns.Mapping, r
 		line("Patients", false, old.Patients, int64(people), int64(a.Patients))
 		line("Trips", false, old.Trips, int64(len(d.Trips)), int64(a.Trips))
 		line("Claims", false, old.Claims, int64(len(d.Claims)), int64(a.Claims), int64(all.Claims))
+		rows := func(kind string) (in, aside int64) {
+			for _, t := range tables {
+				m := mapping(t)
+				if m == nil || m.Holds != kind || t.Fixed {
+					continue
+				}
+				for _, c := range p.Rows {
+					if c.Table == t.ID {
+						in += int64(c.BroughtIn + c.Matched)
+						aside += int64(c.SetAside)
+					}
+				}
+			}
+			return in, aside
+		}
+		for _, x := range []struct {
+			what, kind string
+			want       *int64
+		}{{"Insurances", "insurance", old.Insurance}, {"Payment entries", "payments", old.Payments}, {"Notes", "notes", old.Notes}} {
+			in, aside := rows(x.kind)
+			line(x.what, false, x.want, in, aside)
+		}
 		line("Open claims", false, old.OpenClaims, int64(all.OpenClaims), int64(a.OpenClaims))
 		line("Charges", true, old.Charge, all.Charge, a.Charge, listed)
 		line("Payments", true, old.Paid, all.Paid+loosePaid, a.Paid)

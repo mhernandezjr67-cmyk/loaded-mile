@@ -193,7 +193,7 @@ func (b *builder) gaps(t *table.Table, m *columns.Mapping) {
 				}
 			}
 		}
-		if empty > 0 && n >= 50 && empty*200 <= n {
+		if n >= 50 && empty > 0 && (empty == 1 || empty*200 <= n) {
 			more := ""
 			if empty > len(at) {
 				more = " and more"
@@ -280,6 +280,14 @@ func (b *builder) oneRow(r *reader, row *table.Row, do func(*reader)) {
 		return
 	}
 	do(r)
+	if row.Odd != "" {
+		b.problem("row_odd", r.from(), r, r.label(), row.Odd, 0)
+	}
+	for i, c := range r.m.Columns {
+		if c.Field == "" && i < len(row.Cells) && excelError(row.Cells[i]) {
+			b.problem("value_unreadable", r.from()+c.Name, r, r.label(), fmt.Sprintf("%s is %q", c.Name, row.Cells[i]), 0)
+		}
+	}
 	for _, f := range r.bad {
 		c := r.t.Columns[r.at[f]]
 		b.problem("value_unreadable", r.from()+f, r, r.label(), fmt.Sprintf("%s is %q", c, r.row.Cells[r.at[f]]), 0)
@@ -718,9 +726,21 @@ func (b *builder) readClaim(r *reader, flat bool) *Claim {
 	if c.Old.Charge != nil {
 		c.Charge = *c.Old.Charge
 	}
-	c.Order, _ = columns.Order(r.str("claim.order"))
+	if s := r.str("claim.order"); s != "" {
+		n, ok := columns.Order(s)
+		if c.Order = n; !ok {
+			r.miss("claim.order")
+		}
+	}
 	if s := r.str("claim.diagnoses"); s != "" {
 		c.Diagnoses = strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == ',' || r == ';' || r == '|' })
+		for _, d := range c.Diagnoses {
+			if !icd.MatchString(strings.ToUpper(d)) {
+				r.miss("claim.diagnoses")
+				c.Diagnoses = []string{}
+				break
+			}
+		}
 	}
 	c.Insurance = r.insurance()
 	if c.Insurance == nil {
@@ -773,8 +793,13 @@ func (b *builder) claimRow(r *reader) {
 			b.problem("claim_without_trip", "claim"+c.OldNumber+c.tripNo, r, c.OldNumber, strings.TrimSpace("claim "+c.OldNumber+" names trip "+c.tripNo), c.Charge)
 		}
 	}
-	if c.trip != nil && c.patient == "" {
-		c.patient = c.trip.patient
+	if c.trip != nil && c.trip.patient != "" && c.patient != c.trip.patient {
+		if c.patient != "" && !b.samePerson(c.patient, c.trip.patient) && r.has("patient.no") {
+			b.problem("patient_differs", "claim"+c.OldNumber, r, c.OldNumber, fmt.Sprintf("claim %s names patient %s, and its trip %s has patient %s", c.OldNumber, r.id("patient.no"), c.trip.OldNumber, strings.TrimPrefix(c.trip.patient, "no:")), c.Charge)
+		}
+		if b.patients[c.patient] == nil {
+			c.patient = c.trip.patient
+		}
 	}
 	if c.trip == nil && b.patients[c.patient] == nil {
 		b.problem("no_patient", "claim"+c.OldNumber, r, c.OldNumber, "claim "+c.OldNumber+" has no patient in the files", c.Charge)
@@ -921,6 +946,9 @@ func (b *builder) standardClaim(r *reader, c *Claim) {
 			h.Diagnoses = c.Diagnoses
 		}
 		if h.trip != nil {
+			if d := r.date("trip.date"); d != "" && h.trip.Date != "" && d != h.trip.Date {
+				b.problem("facts_differ", "837date"+c.OldNumber, r, c.OldNumber, fmt.Sprintf("date of the trip: %s was kept, the 837 says %s", h.trip.Date, d), 0)
+			}
 			if h.trip.Miles == 0 {
 				h.trip.Miles = r.tenths("trip.miles")
 			}
@@ -1011,6 +1039,10 @@ func (b *builder) lineRow(r *reader) {
 	l := Line{LineNo: r.id("line.no"), Code: strings.ToUpper(r.str("line.code")), Modifiers: mods(r.str("line.modifiers")), Units: r.tenths("line.units"), From: r.from()}
 	if m := codeOnly.FindString(l.Code); m != "" {
 		l.Code = m
+	} else if l.Code != "" {
+		r.miss("line.code") // the old text stays with the claim
+		join(&c.Extra, map[string]string{"code on line " + r.from(): l.Code})
+		l.Code = ""
 	}
 	if n := r.money("line.charge"); n != nil {
 		l.Charge = *n
@@ -1024,6 +1056,9 @@ func (b *builder) lineRow(r *reader) {
 	c.Lines = append(c.Lines, l)
 	b.in1(r)
 }
+
+// ICD-10, or the older ICD-9 that long-gone trips carry.
+var icd = regexp.MustCompile(`^([A-Z]\d[0-9A-Z](\.?[0-9A-Z]{1,4})?|[EV]?\d{3}(\.?\d{1,2})?)$`)
 
 var codeOnly = regexp.MustCompile(`^[A-Z]\d{4}|^\d{5}`)
 
@@ -1190,6 +1225,9 @@ func (b *builder) replyRow(r *reader) {
 			b.aside(r, "same_number_other_facts", "payment "+check+" was sent twice with different contents")
 		}
 		return
+	}
+	if d := r.date("trip.date"); c != nil && c.trip != nil && d != "" && c.trip.Date != "" && !dayApart(d, c.trip.Date) {
+		b.problem("facts_differ", "835date"+c.OldNumber, r, c.OldNumber, fmt.Sprintf("date of the trip: %s was kept, the 835 says %s", c.trip.Date, d), 0)
 	}
 	mark := &Payment{Written: amount, claim: c}
 	b.payNos["835:"+no] = mark
