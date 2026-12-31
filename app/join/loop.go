@@ -266,7 +266,7 @@ func (a *App) stepTrip(ctx context.Context, agency, id string) error {
 				if err != nil {
 					return err
 				}
-				tr.Rec.Coverage = got
+				tr.Rec.Coverage, tr.Rec.AskCover = got, false
 				return joinErr(tr.step("the program", "coverage.checked", map[string]any{"found": len(got.Covers)}), tr.save())
 			}); err != nil {
 				return err
@@ -302,6 +302,15 @@ func (tr *Trip) work() (*parts.CoverageQuestion, bool, error) {
 		tr.wake(t.Now.AddDate(0, 0, daysForChart))
 		return nil, true, joinErr(t.ask(tr.ID, ask{Code: "no_chart", Subject: "chart", Why: "The trip was completed and no finished chart has come.", Actions: []string{"asked_the_crew"}}), tr.save())
 	}
+	if tr.Rec.AskCover { // we died before the answer was saved
+		x, err := tr.facts()
+		if err != nil {
+			return nil, false, err
+		}
+		q := tr.question(x)
+		tr.wake(t.Now)
+		return &q, false, tr.save()
+	}
 	if tr.Rec.Changed && (tr.Stage == Preparing || tr.Stage == InCore) {
 		if err := tr.prepare(); err != nil {
 			return nil, false, err
@@ -320,6 +329,8 @@ func (tr *Trip) work() (*parts.CoverageQuestion, bool, error) {
 				return nil, false, err
 			}
 			q := tr.question(x)
+			tr.Rec.AskCover = true
+			tr.wake(t.Now)
 			return &q, false, tr.save()
 		}
 		if err := tr.refile(f); err != nil {

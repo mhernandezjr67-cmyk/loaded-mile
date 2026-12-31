@@ -189,7 +189,7 @@ func (a *App) eligibility(ctx context.Context, q eligibilityAsk) (*eligibilityAn
 	var hits []hit
 	if err := a.In(ctx, q.AgencyID, func(t *Tx) error {
 		hits = nil
-		ids, err := rowsOf[string](t, "SELECT trip_id FROM trips WHERE agency_id=$1 AND person=$2 AND service_date=$3 ORDER BY trip_id", q.AgencyID, person, q.DateOfService)
+		ids, err := rowsOf[string](t, "SELECT trip_id FROM trips WHERE agency_id=$1 AND service_date=$3 AND (person=$2 OR record->>'core_knows'=$2) ORDER BY trip_id", q.AgencyID, person, q.DateOfService)
 		if err != nil {
 			return err
 		}

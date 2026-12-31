@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS trips (
 );
 CREATE INDEX IF NOT EXISTS trips_wake ON trips (agency_id, wake_at) WHERE wake_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS trips_person ON trips (agency_id, person, service_date);
+CREATE INDEX IF NOT EXISTS trips_day ON trips (agency_id, service_date);
 
 -- Every step of every trip, in order. Nobody edits it.
 CREATE TABLE IF NOT EXISTS steps (

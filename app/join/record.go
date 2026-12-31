@@ -46,10 +46,12 @@ type Record struct {
 	Shown    map[string]payments.Proposal `json:"shown,omitempty"`
 	Decide   []payments.Decision          `json:"decide,omitempty"` // a person's answers the payments part has not seen yet
 
-	Money      bool              `json:"money,omitempty"`     // something about money changed
-	Rechecked  []string          `json:"rechecked,omitempty"` // denials for which we asked the payer again who is covered
-	Held       []string          `json:"held,omitempty"`      // what compliance wants a person to decide
-	Released   []string          `json:"released,omitempty"`  // what a person let go
+	Money      bool              `json:"money,omitempty"`      // something about money changed
+	AskCover   bool              `json:"ask_cover,omitempty"`  // a coverage question is on its way; after a crash it is asked again
+	CoreKnows  string            `json:"core_knows,omitempty"` // the patient under the name core was given
+	Rechecked  []string          `json:"rechecked,omitempty"`  // denials for which we asked the payer again who is covered
+	Held       []string          `json:"held,omitempty"`       // what compliance wants a person to decide
+	Released   []string          `json:"released,omitempty"`   // what a person let go
 	LetGoBy    string            `json:"let_go_by,omitempty"`
 	LetGoWords string            `json:"let_go_words,omitempty"`
 	Waiting    string            `json:"waiting,omitempty"`    // a corrected claim that waits for compliance's question

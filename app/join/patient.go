@@ -118,6 +118,10 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 		if cents("charge_cents") != tr.charged() {
 			return &parts.Refused{Status: 409, Code: "charge_differs", Text: fmt.Sprintf("Core bills %s and the books say %s.", Dollars(cents("charge_cents")), Dollars(tr.charged()))}
 		}
+		if cv, _ := b["coverage"].(map[string]any); cv["claim_status"] == "denied" && cv["denial_reason"] == "coverage_inactive" && len(tr.Rec.covers()) > 0 {
+			// Never bill someone whose insurance our own search still shows as active.
+			return &parts.Refused{Status: 409, Code: "coverage_conflict", Text: "The payer says the coverage was not active, and our newest search says it was. Settle that before the patient is billed."}
+		}
 		in, err := t.payInput([]*Trip{tr})
 		if err != nil {
 			return err
@@ -177,7 +181,7 @@ func (a *App) billPatient(ctx context.Context, agency string, body []byte) (json
 func patientShare(bill map[string]any, a *payments.ClaimAccount) int64 {
 	n := a.OpenPatientCents + a.PatientPaidCents - a.PatientCreditCents
 	if cv, _ := bill["coverage"].(map[string]any); cv != nil && cv["claim_status"] == "denied" {
-		n += a.OpenDeniedCents
+		n += a.OpenDeniedCents + a.OpenPayerCents // a claim we gave up never got an answer
 	}
 	return n
 }

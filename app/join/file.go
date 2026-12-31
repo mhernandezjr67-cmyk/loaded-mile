@@ -710,8 +710,12 @@ func (t *Tx) judge(list []*filing, trips map[string]*Trip, replies map[string][]
 	defer done()
 	byEngine, swap := map[string]*filing{}, []string{}
 	names := []string{}
+	latest := map[string]int{}
 	for _, f := range list {
-		if byEngine[f.Engine] != nil {
+		latest[f.Engine] = max(latest[f.Engine], f.Attempt)
+	}
+	for _, f := range list {
+		if f.Attempt < latest[f.Engine] {
 			continue // an earlier try for the same payer; its story is over
 		}
 		byEngine[f.Engine] = f

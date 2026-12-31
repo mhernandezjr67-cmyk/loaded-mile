@@ -54,8 +54,11 @@ func (w *World) mail(ctx context.Context) error {
 
 // open is one patient with one letter.
 func (w *World) open(ctx context.Context, t *Truth, l post) error {
-	if t.QuickQMB() && l.BalanceCents > 0 {
+	if t.protected() && l.BalanceCents > 0 {
 		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: a patient Medicaid protects was sent a bill for %d cents", t.TripID, l.BalanceCents))
+	}
+	if len(t.Covers) > 1 && t.Second != "silent" && t.Payer != "not_covered" && t.decided[t.Covers[1].OA] == 0 && l.BalanceCents > 0 {
+		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: the patient was billed before the second insurance had decided", t.TripID))
 	}
 	if t.Patient == "never" && t.Hidden == nil {
 		return nil
@@ -126,9 +129,12 @@ func (w *World) open(ctx context.Context, t *Truth, l post) error {
 	return pay(l.BalanceCents, "test_ok")
 }
 
-// QuickQMB says whether the law forbids billing this patient for covered care.
-func (t *Truth) QuickQMB() bool {
-	return len(t.Covers) > 0 && t.Payer != "ended" && (t.Covers[0].OA == oaMedicare && t.Person.QMB || t.Covers[0].OA == oaMedicaid)
+// protected says whether the law forbids billing this patient for covered care.
+func (t *Truth) protected() bool {
+	if len(t.Covers) == 0 || t.Payer == "ended" {
+		return false
+	}
+	return t.Covers[0].OA == oaMedicare && t.Person.QMB || t.Covers[0].OA == oaMedicaid || len(t.Covers) > 1 && t.Covers[1].OA == oaMedicaid
 }
 
 func (w *World) signIn(ctx context.Context, l post) (string, error) {
@@ -350,7 +356,7 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return say("biller", "answer", "That insurance did not cover the trip.")
 	case "patients needs_review":
 		owed, err := w.owed(ctx, k)
-		if t.QuickQMB() {
+		if t.protected() {
 			owed = 0
 		}
 		return "biller", &reply{Action: "review", Words: "Checked with the chart and the payer's answer.", Fields: map[string]string{"cents": fmt.Sprint(max(0, owed))}}, err

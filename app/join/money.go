@@ -711,6 +711,8 @@ func (tr *Trip) account() (*parts.CoverageQuestion, error) {
 				return nil, err
 			}
 			q := tr.question(f)
+			r.AskCover = true
+			tr.wake(t.Now)
 			return &q, tr.save()
 		}
 	}
@@ -860,11 +862,11 @@ var denialWords = map[string]string{"eligibility": "coverage_inactive", "wrong_p
 // but only once the bank confirms the money and no correction is on its way.
 func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) error {
 	t, r := tr.t, &tr.Rec
-	list, err := t.filings("trip_id=$2 AND status IN ('accepted','crossed_over')", tr.ID)
+	list, err := t.filings("trip_id=$2 AND status IN ('sent','received','at_payer','accepted','crossed_over')", tr.ID)
 	if err != nil {
 		return err
 	}
-	for _, f := range list {
+	for _, f := range list { // a payer that answered has the claim, whatever its front door told us
 		if len(f.Answer) > 0 || r.Waiting == f.ID || !tr.newAnswer(f, out.State.Postings) {
 			continue
 		}

@@ -323,7 +323,7 @@ func (tr *Trip) prepare() error {
 		return nil // nothing core would see differently
 	}
 	r.Given++
-	r.GivenSum = mark
+	r.GivenSum, r.CoreKnows = mark, tr.Person
 	id := fmt.Sprintf("join-%s-%d", tr.ID, r.Given)
 	if len(id) > 64 {
 		id = fmt.Sprintf("join-%s-%d", sum(tr.ID), r.Given)
