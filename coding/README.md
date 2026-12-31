@@ -1,0 +1,3 @@
+# Coding (being built now)
+
+TAKEN by the chat that built `charting` and `crew`: reads a finished chart, the crew's own words included, and proposes level of service, mileage, places and diagnosis codes, each with the exact words that support it. Checks every code against the official ICD-10-CM, HCPCS and ZIP code lists for the day of the trip (the gap `claims` lists as U22). This is the part of the old `intake` job that nobody built; coverage, papers and the portal are with `coverage`, `mailroom` and `clients`. It proposes, a person or another part decides. Everything stays in this folder. The full README replaces this note when the work lands. Made-up data only.
