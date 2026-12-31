@@ -28,16 +28,18 @@ func (x *run) nobodyRode() {
 	x.r.Holds, x.r.Fixes, x.r.Checks = []Hold{}, []Fix{}, []Check{}
 	x.r.Status = Held
 	open := x.mayPayNoTransport()
-	pays := map[string]bool{}
+	pays, asked := map[string]bool{}, []*Payer{}
 	for _, p := range open {
 		if c := p.Contract.sourced(); p.Kind == Tricare || (c != nil && yes(c.PaysNoTransport)) {
 			pays[p.Kind+"|"+p.OfficeAllyID] = true
 			continue
 		}
 		x.ask(Ask{What: AskNoTransport, PayerID: p.OfficeAllyID, PayerName: p.Name}, rule, "Nobody was transported. Whether "+p.Name+" pays for that is not on file. One answer from the plan's contract settles the later trips too.", x.planSourceOf(p.Kind))
+		asked = append(asked, p)
 	}
 	switch {
 	case len(x.r.Holds) > 0:
+		x.whileAsking(asked)
 	case len(open) == 0:
 		x.hold(rule, "Nobody was transported, and no payer is on file.", "U03")
 	case x.payer == nil:
@@ -48,6 +50,29 @@ func (x *run) nobodyRode() {
 		}
 	}
 	x.finishChecks()
+}
+
+// whileAsking gives the first filing deadline of the plans that are asked whether they
+// pay, so that nobody sits on the question until it is too late. A day that has passed
+// holds the trip, because an answer no longer helps.
+func (x *run) whileAsking(plans []*Payer) {
+	if x.at > 0 {
+		return // an earlier payer's answer started the clock, and a person bills the next one
+	}
+	payer, checks, notes := x.payer, x.r.Checks, x.r.Notes
+	first := Date("")
+	for _, p := range plans {
+		n := len(x.r.Holds)
+		x.payer, x.r.FilingDeadline = p, ""
+		x.deadline()
+		if last := x.r.FilingDeadline; last != "" && (first == "" || last.Before(first)) {
+			first = last
+		}
+		if len(x.r.Holds) > n && x.r.Holds[n].Ask != nil {
+			x.r.Holds = x.r.Holds[:n] // how long the plan gives is a question for when it pays
+		}
+	}
+	x.payer, x.r.Checks, x.r.Notes, x.r.FilingDeadline = payer, checks, notes, first
 }
 
 // treated writes the claim for care on the spot.

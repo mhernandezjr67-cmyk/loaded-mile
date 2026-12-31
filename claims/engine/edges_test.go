@@ -623,3 +623,33 @@ func TestDayOfAdmission(t *testing.T) {
 		}
 	}
 }
+
+// The clock runs while a plan has not said whether it pays for care without a ride.
+func TestDeadlineWhileAsking(t *testing.T) {
+	limit := 100
+	call := func(day Date, terms *Contract, more ...Payer) Trip {
+		x := commercial(emergency())
+		x.DateOfService, x.Outcome, x.NoTransportReason = day, NoTransport, "refused_after_care"
+		x.Payers[0].Contract = terms
+		x.Payers = append(x.Payers, more...)
+		return x
+	}
+	known := func() *Contract { return &Contract{Source: "contract", FilingLimitDays: &limit} }
+	r := check(t, call("2026-12-01", known()))
+	stops(t, r, "record", "pays for that is not on file")
+	if r.FilingDeadline != "2027-03-11" || len(r.Holds) != 1 || len(r.Notes) != 0 {
+		t.Error(r.FilingDeadline, r.Holds, r.Notes)
+	}
+	r = check(t, call("2026-12-01", nil)) // the limit is asked once the plan pays
+	if r.FilingDeadline != "" || len(r.Holds) != 1 {
+		t.Error(r.FilingDeadline, r.Holds)
+	}
+	r = check(t, call("2026-08-01", known()))
+	stops(t, r, "filing_deadline", "days ago")
+	second := Payer{Kind: Commercial, Name: "Second Plan", OfficeAllyID: "T0099", MemberID: "S2", Active: T(), Contract: &Contract{Source: "contract", FilingLimitDays: new(int)}}
+	*second.Contract.FilingLimitDays = 60
+	r = check(t, call("2026-12-01", known(), second))
+	if r.FilingDeadline != "2027-01-30" || len(r.Holds) != 2 {
+		t.Error(r.FilingDeadline, r.Holds)
+	}
+}

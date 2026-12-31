@@ -585,3 +585,28 @@ func TestGivingUpALiabilityClaim(t *testing.T) {
 		t.Errorf("%+v", c.Payer)
 	}
 }
+
+// One trip that is almost too late goes before many that have time.
+func TestDeadlinesComeFirst(t *testing.T) {
+	r := start(t)
+	b := batch()
+	limit := 100
+	b.AsOf = "2026-12-30"
+	b.Trips = append(b.Trips, trip("OLD", "2001", func(x *engine.Trip) {
+		x.DateOfService, x.Outcome = "2026-10-01", engine.NoTransport // file by 2027-01-09
+		x.Payers = plan("TESTZ", &engine.Contract{Source: "contract", FilingLimitDays: &limit, AuthForNonEmergency: no(), PCSForNonEmergency: no()})
+	}), trip("LATE", "2001", func(x *engine.Trip) { // too late already
+		x.DateOfService, x.Outcome = "2026-08-01", engine.NoTransport
+		x.Payers = plan("TESTY", &engine.Contract{Source: "contract", FilingLimitDays: &limit, AuthForNonEmergency: no(), PCSForNonEmergency: no()})
+	}))
+	r.Load(b)
+	l := r.Questions(nil, "", 0, 100).Questions
+	if !l[0].Hurry || l[0].PayerID != "TESTZ" || l[0].Due != "2027-01-09" || l[0].Waiting != 1 {
+		t.Errorf("%+v", l[0])
+	}
+	for _, q := range l[1:] {
+		if q.Hurry || q.PayerID == "TESTY" && q.Due != "" {
+			t.Errorf("%+v", q)
+		}
+	}
+}

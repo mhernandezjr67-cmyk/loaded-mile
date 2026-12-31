@@ -58,7 +58,8 @@ type Question struct {
 	Waiting    int             `json:"trips_waiting"`
 	Only       int             `json:"trips_with_nothing_else"` // trips this answer alone may free
 	FirstTrip  engine.Date     `json:"first_trip_date"`
-	Due        engine.Date     `json:"file_by,omitempty"` // the nearest filing deadline among them
+	Due        engine.Date     `json:"file_by,omitempty"` // the nearest filing deadline among them that can still be met
+	Hurry      bool            `json:"hurry,omitempty"`   // that is no more than hurry days away
 	LastAnswer string          `json:"last_answer_id,omitempty"`
 
 	trips []int // places in the report
@@ -89,6 +90,9 @@ func questionID(agency string, a *engine.Ask) string {
 	h := sha256.Sum256([]byte(strings.Join(append([]string{agency, a.What, a.PayerID}, about...), "\x00")))
 	return "q" + hex.EncodeToString(h[:8])
 }
+
+// hurry is how many days before a filing deadline a question goes to the top.
+const hurry = 14
 
 func (d *Desk) ask(rep *engine.Report) (map[string]*Question, []*Question) {
 	names := map[string]string{}
@@ -133,13 +137,21 @@ func (d *Desk) ask(rep *engine.Report) (map[string]*Question, []*Question) {
 			if on := d.batch.Trips[i].DateOfService; on != "" && (q.FirstTrip == "" || on.Before(q.FirstTrip)) {
 				q.FirstTrip = on
 			}
-			if r.FilingDeadline != "" && (q.Due == "" || r.FilingDeadline.Before(q.Due)) {
+			if r.FilingDeadline != "" && !r.FilingDeadline.Before(rep.AsOf) && (q.Due == "" || r.FilingDeadline.Before(q.Due)) {
 				q.Due = r.FilingDeadline
+				q.Hurry = engine.Days(rep.AsOf, q.Due) <= hurry
 			}
 		}
 	}
-	sort.SliceStable(order, func(i, j int) bool { // the answers that free the most trips first
+	// What would soon be too late comes first, then the answers that free the most trips.
+	sort.SliceStable(order, func(i, j int) bool {
 		a, b := order[i], order[j]
+		if a.Hurry != b.Hurry {
+			return a.Hurry
+		}
+		if a.Hurry && a.Due != b.Due {
+			return a.Due.Before(b.Due)
+		}
 		if a.Only != b.Only {
 			return a.Only > b.Only
 		}

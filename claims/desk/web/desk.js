@@ -101,7 +101,7 @@ async function questions(id, saved) {
   if (turn !== shown) return;
   $('#count').textContent = p.totals.questions || '';
   const t = p.totals, list = el('section', { class: 'list', 'aria-label': 'Questions' }, el('div', { class: 'top' }, el('h1', { tabindex: -1 }, plural(p.total, 'open question')), el('p', { class: 'mute small' }, `${plural(t.trips_waiting_on_answers, 'trip')} wait only for these answers. ${t.ready.toLocaleString('en-US')} can be billed, ${t.held.toLocaleString('en-US')} are held.`)),
-    el('ul', {}, p.questions.map(q => el('li', {}, el('a', { href: `#/questions/${q.question_id}`, 'aria-current': q.question_id === id ? 'true' : null }, el('b', {}, kind(q.what).title(q)), el('span', {}, [q.agency_name, q.trip_ids?.length ? q.trip_ids.join(' and ') : plural(q.trips_waiting, 'trip'), q.file_by && `file by ${day(q.file_by)}`].filter(Boolean).join(' · ')))))),
+    el('ul', {}, p.questions.map(q => el('li', {}, el('a', { href: `#/questions/${q.question_id}`, 'aria-current': q.question_id === id ? 'true' : null }, el('b', {}, kind(q.what).title(q)), el('span', {}, [q.agency_name, q.trip_ids?.length ? q.trip_ids.join(' and ') : plural(q.trips_waiting, 'trip'), q.file_by && !q.hurry && `file by ${day(q.file_by)}`].filter(Boolean).join(' · '), q.hurry && el('strong', { class: 'soon' }, ` · File by ${day(q.file_by)}`)))))),
     p.total > p.questions.length && el('p', { class: 'empty small' }, `The ${p.questions.length} most useful are shown. More appear as these are answered.`));
   const one = el('section', { class: 'one', 'aria-label': 'The question' }), pair = el('div', { class: 'pair' + (id || saved ? ' on' : '') }, list, one);
   if (saved) {
@@ -118,7 +118,7 @@ async function questions(id, saved) {
         answerForm(q, e => { say('Saved. ' + effectWords(e)); if (location.hash !== '#/questions') { history.replaceState(null, '', '#/questions'); } questions('', e).then(() => $('#saved')?.focus(), show); }),
         !first && trips, pastList(q.past_answers)].filter(Boolean));
     } catch (x) { one.append(el('a', { class: 'back', href: '#/questions' }, 'All questions'), el('p', { class: 'err', role: 'alert' }, x.message)); }
-  } else one.append(p.total ? el('p', { class: 'mute' }, 'Choose a question. The ones that free the most trips are on top.') : el('p', {}, 'No question is open. Trips that are still held wait on facts from others.'));
+  } else one.append(p.total ? el('p', { class: 'mute' }, 'Choose a question. Those with a filing deadline in the next 14 days are on top, then the ones that free the most trips.') : el('p', {}, 'No question is open. Trips that are still held wait on facts from others.'));
   main.replaceChildren(pair);
 }
 
