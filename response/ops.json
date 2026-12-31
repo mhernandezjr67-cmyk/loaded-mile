@@ -1,0 +1,4 @@
+{
+  "programKey": "LM_RESPONSE_KEY",
+  "usesKeysOf": ["dispatch"]
+}

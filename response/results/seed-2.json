@@ -1,0 +1,30 @@
+{
+  "seed": 2,
+  "days": 400,
+  "calm": false,
+  "calls": 12122,
+  "what_happened": {
+    "answers lost": 118,
+    "arrivals put in by hand": 109,
+    "calls in the hour that comes twice": 1,
+    "calls sent again, now whole": 51,
+    "corrected reports": 11,
+    "crashes": 101,
+    "daily files": 1200,
+    "exemptions asked for": 346,
+    "exemptions granted": 199,
+    "exemptions refused": 143,
+    "old calls sent again": 214,
+    "reports": 39,
+    "the city changed its mind": 45,
+    "zones put in by hand": 40
+  },
+  "calls_by_state": {
+    "late": 3398,
+    "left_out": 343,
+    "on_time": 28753,
+    "unclear": 291
+  },
+  "figures_compared": 283546,
+  "wrong": []
+}
