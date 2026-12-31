@@ -307,7 +307,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `star_plus` | yes/no | The Texas Medicaid patient is in STAR+PLUS, so its own authorization is asked for even after Medicare paid |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
-| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `claim_form` is `professional` or `institutional`, for ambulances a hospital owns. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
+| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `medicare_denial_first` is `true` when the plan pays for a call without a transport only after Medicare has refused it. `claim_form` is `professional` or `institutional`, for ambulances a hospital owns. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
 | `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`). `line_dates` gives a date for each line when they were answered on different days |
 
 ### Answers
@@ -316,7 +316,7 @@ What a person found out, so the same question does not come back. An answer coun
 
 | Field | Type | Meaning |
 |---|---|---|
-| `question` | text | `separate_trips`: these really were different trips. `signer_is_not_crew`: the signer of the certification only shares a name with a crew member. `copy_of`: this trip is a second entry of the one trip named, so it is not billed. `medicare_denial_is_final`: Medicare's denial stands, because a judge has decided the appeal, or because it was for no Part B or for the destination |
+| `question` | text | `separate_trips`: these really were different trips. `signer_is_not_crew`: the signer of the certification only shares a name with a crew member. `copy_of`: this trip is a second entry of the one trip named, so it is not billed. `medicare_denial_is_final`: Medicare's denial stands, because a judge has decided the appeal, or because it was for no Part B or for the destination. `bill_for_denial` and `no_medicare_claim`: Medicare never covers this trip, and [what to do](#trips-medicare-never-covers) |
 | `trip_ids` | list of text | For `separate_trips`: the other trips |
 | `basis` | text | What the answer rests on, such as two run reports |
 | `answered_by`, `answered_on` | text, date | Who, and when |
@@ -596,7 +596,7 @@ The `form` file holds the `claim` as printed, `errors` (empty), and `pages`. Eac
 
 ## The questions screen
 
-Only questions a billing office can answer are asked: a plan's terms, two trips or one, a signer who shares a crew member's name, a nearer facility, what a first hospital lacked, and whether Medicare's denial is final. **Facts about the ride are never filled in here.** They are listed apart, under Waiting on others, and belong on the trip record.
+Only questions a billing office can answer are asked: a plan's terms, two trips or one, a signer who shares a crew member's name, a nearer facility, what a first hospital lacked, what to do with a trip Medicare never covers, and whether its denial is final. **Facts about the ride are never filled in here.** They are listed apart, under Waiting on others, and belong on the trip record.
 
 - An answer about a plan counts for every trip of that agency with that plan, between its two dates.
 - What the trip record or the contract already says is never overruled.
@@ -638,6 +638,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 |---|---|
 | `pays_without_transport`, `authorization_for_non_emergency`, `pcs_for_non_emergency` | `yes`: true or false |
 | `letters_without_transport` | `text`: `none` or `pickup_twice` |
+| `medicare_never_covers` | `text`: `bill_for_denial` or `no_medicare_claim` |
 | `claim_form` | `text`: `professional` or `institutional` |
 | `filing_limit_days` | `days`: 1 to 1100 |
 | `claim_filing_code` | `text`: two letters or digits |
@@ -673,7 +674,7 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 | `patient_identity` | Compares the claim with the payer's own answer. One different detail is corrected. Two or more hold the trip. |
 | `level_of_service` | Works out the code from dispatch and care: A0428, A0429, A0426, A0427, A0433 or A0434. It never looks at price. |
 | `origin_destination` | Gives the two letters, checks that Medicare covers the route, and checks the nearest facility and hospital or nursing facility stays. |
-| `modifiers` | Origin and destination letters, QL for a death before loading, GM for shared rides, ET for Texas Medicaid emergencies. |
+| `modifiers` | Origin and destination letters, QL for a death before loading, GM for shared rides, ET for Texas Medicaid emergencies, GY when Medicare is asked to refuse. |
 | `mileage` | Loaded miles from the odometer or chart. Medicare rounds up to a tenth below 100 miles and to a whole mile from 100. A payer after Medicare gets the miles Medicare was billed. More than 250 miles is held for Medicare, which would deny it. |
 | `medical_necessity` | Needs a charted reason why other transport was unsafe. |
 | `pcs` | Who signed the physician certification, when, and what to do when nobody would. Medicare Advantage plans that want one are held to the same 60 days for repeating trips, unless the contract gives another number. |
@@ -714,6 +715,17 @@ Medicare wants the hospital's own claim for these trips: the 837I, with the hosp
 
 If the same hospital also treated the patient that day, its billing office may have to put the trip on the claim for the visit. The engine says so on every such claim and cannot check it.
 
+## Trips Medicare never covers
+
+Medicare pays for no ride to a doctor's office, for example. The next payer may still pay, and first wants to see that Medicare refused. The engine asks once for each trip:
+
+- **`bill_for_denial`**: Medicare gets the claim with modifier GY on every line. No certification or authorization is needed for that. Medicare refuses it and leaves the charge to the patient (PR 96), and the next payer is billed for the same miles.
+- **`no_medicare_claim`**: the trip is marked `not_billable`. The agency may charge the patient, and needs no advance notice (ABN) for it.
+
+The same two answers settle a trip whose chart gives no reason why a wheelchair van would not have done. The engine never offers them there, because the crew may only have left the reason out. Write the answer on the trip.
+
+If the record is put right later and shows a covered trip, the answer no longer counts, and Medicare is billed as usual. A hospital's own ambulance does this with condition code 21, and a person bills it.
+
 ## Care without a transport
 
 The crew treats the patient, and nobody is taken anywhere. Medicare, Texas Medicaid and VA pay only for rides. TRICARE and some plans pay for this. The engine writes one line, A0998, at the agency's own price and without miles, when:
@@ -723,7 +735,7 @@ The crew treats the patient, and nobody is taken anywhere. Medicare, Texas Medic
 - for TRICARE, the agency bills every patient for such calls, not only those with TRICARE;
 - `letters_without_transport` says how the payer wants the origin and destination letters. Some refuse the claim with them, others without. It is asked once for each plan.
 
-Medicare and the others that pay for rides alone are passed over. When another plan comes first and does not pay, or one has already answered, a person bills it.
+Medicare and the others that pay for rides alone are passed over. Some plans want Medicare's refusal first. Say so with `medicare_denial_first` in that plan's contract: Medicare then gets A0998 with GY, and the plan is billed once Medicare has refused. When another plan comes first and does not pay, or has already answered, a person bills it.
 
 `lines[].modifiers` can be empty on these claims. **Programs that read a claim must not expect one.**
 
@@ -824,6 +836,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `form-pickup-zip` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 |
 | `form-texas` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.5 |
 | `ground-to-air` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10.5 B |
+| `gy` | [CMS Transmittal 1003 (One-Time Notification), Change Request 7489, effective January 1, 2012](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1003otn.pdf) | All |
 | `inpatient` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.4 |
 | `institutional` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 and 30.2 |
 | `institutional-attending` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.1 F |
@@ -842,6 +855,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `multiple-patients` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (modifier GM) |
 | `nearest` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10.3 and 10.3.5 |
 | `necessity` | [42 CFR 410.40, Coverage of ambulance services](https://www.ecfr.gov/current/title-42/section-410.40) | (e)(1) |
+| `not-a-benefit` | [CMS Program Memorandum AB-03-106, July 2003](https://www.cms.gov/Regulations-and-Guidance/Guidance/Transmittals/downloads/AB03106.pdf) | 2.d |
 | `note-field` | [CMS Medicare Billing training for the CMS-1500 and 837P](https://www.cms.gov/Outreach-and-Education/MLN/WBT/MLN4462429-MLN-WBT-1500/1500/lesson05/03/index.html) | Key Fields in Loop 2300, loop 2300 NTE and item 19 |
 | `npi` | [45 CFR 162.406, Standard unique health identifier for health care providers](https://www.ecfr.gov/current/title-45/section-162.406) | (a) |
 | `office-ally` | [Office Ally 837P Companion Guide, revised 01/25/2023](https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf) | 3 to 9 and appendices A to C |

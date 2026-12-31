@@ -369,6 +369,11 @@ func (d *Desk) check(may May, who Who, g Given) (*Answer, error) {
 			return nil, bad("Choose how the payer wants the letters.")
 		}
 		a.Value.Text = text
+	case engine.AskNotCovered:
+		if text != engine.BillForDenial && text != engine.NoMedicareClaim {
+			return nil, bad("Choose whether Medicare is billed for its refusal.")
+		}
+		a.Value.Text = text
 	case engine.AskForm:
 		if text != engine.Professional && text != engine.Institutional {
 			return nil, bad("Choose one of the two claims.")

@@ -25,14 +25,16 @@ func cfr(section string) string {
 }
 
 const (
-	urlCh15  = "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf"
-	urlCh1   = "https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf"
-	urlCh10  = "https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf"
-	urlEdits = "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r1947otn.pdf"
-	urlRSNAT = "https://www.cms.gov/files/document/mln6805343-repetitive-scheduled-non-emergent-ambulance-transport-prior-authorization-model.pdf"
-	urlTMHP  = "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf"
-	urlTMHP6 = "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf"
-	urlOA    = "https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf"
+	urlCh15    = "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf"
+	urlCh1     = "https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf"
+	urlCh10    = "https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf"
+	urlEdits   = "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r1947otn.pdf"
+	urlRSNAT   = "https://www.cms.gov/files/document/mln6805343-repetitive-scheduled-non-emergent-ambulance-transport-prior-authorization-model.pdf"
+	urlTMHP    = "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf"
+	urlR1003   = "https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1003otn.pdf"
+	urlAB03106 = "https://www.cms.gov/Regulations-and-Guidance/Guidance/Transmittals/downloads/AB03106.pdf"
+	urlTMHP6   = "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf"
+	urlOA      = "https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf"
 )
 
 var sources = map[string]Source{
@@ -95,6 +97,8 @@ var sources = map[string]Source{
 	"joint-response":          {Title: "Medicare Benefit Policy Manual, chapter 10", Section: "10.5 A", URL: urlCh10},
 	"ground-to-air":           {Title: "Medicare Benefit Policy Manual, chapter 10", Section: "10.5 B", URL: urlCh10},
 	"tx-crossover":            {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.12.1 and 6.12.2", URL: urlTMHP6},
+	"gy":                      {Title: "CMS Transmittal 1003 (One-Time Notification), Change Request 7489, effective January 1, 2012", Section: "All", URL: urlR1003},
+	"not-a-benefit":           {Title: "CMS Program Memorandum AB-03-106, July 2003", Section: "2.d", URL: urlAB03106},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},

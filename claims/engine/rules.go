@@ -82,20 +82,9 @@ func (x *run) places() {
 		return
 	}
 
-	facility := func(l string) bool { return l == "H" || l == "N" }
-	dialysis := func(l string) bool { return l == "G" || l == "J" }
-	home := func(p Place, l string) (is, known bool) {
-		if l != "R" && l != "E" {
-			return false, true
-		}
-		return yes(p.IsPatientsHome), p.IsPatientsHome != nil
-	}
-	oHome, oKnown := home(t.Origin, o)
-	dHome, dKnown := home(t.Destination, d)
-	covered, need := false, ""
+	covered, need := x.listed(o, d)
 	switch {
-	case facility(d):
-		covered = true
+	case covered:
 	case d == "I" && yes(t.HandedToAir):
 		x.partA(o, d, rule)
 		x.pass(rule, x.route+": "+words+", where an air ambulance took over. Medicare pays the care given and the miles to that point.")
@@ -107,6 +96,48 @@ func (x *run) places() {
 	case d == "I" || o == "I":
 		x.hold(rule, "This trip starts or ends at a transfer point. Whether it is covered depends on the other leg, so a person must look at both.", "places", "U07")
 		return
+	}
+	if need != "" {
+		x.hold(rule, need, "places")
+		return
+	}
+	if !covered {
+		x.neverCovered(rule, "Medicare does not list "+words+" ("+x.route+") as a covered trip.")
+		return
+	}
+	if unknown(t.NearestAppropriate) {
+		x.hold(rule, "The record does not say whether this was the nearest facility able to give the care. Medicare pays only that far.", "nearest")
+		return
+	}
+	if no(t.NearestAppropriate) {
+		if !x.nearer(rule, "Medicare", "nearest") {
+			return
+		}
+		x.partA(o, d, rule)
+		x.pass(rule, x.route+": "+words+". The miles stop at the nearer place able to give the care.")
+		return
+	}
+	x.partA(o, d, rule)
+	x.pass(rule, x.route+": "+words+", the nearest place able to give the care.")
+}
+
+// listed says whether Medicare lists the route as a covered trip, or what the
+// record has to say first.
+func (x *run) listed(o, d string) (covered bool, need string) {
+	t := x.t
+	facility := func(l string) bool { return l == "H" || l == "N" }
+	dialysis := func(l string) bool { return l == "G" || l == "J" }
+	home := func(p Place, l string) (is, known bool) {
+		if l != "R" && l != "E" {
+			return false, true
+		}
+		return yes(p.IsPatientsHome), p.IsPatientsHome != nil
+	}
+	oHome, oKnown := home(t.Origin, o)
+	dHome, dKnown := home(t.Destination, d)
+	switch {
+	case facility(d):
+		covered = true
 	case dialysis(d) || dialysis(o):
 		other, isHome, known := o, oHome, oKnown
 		if dialysis(o) {
@@ -130,28 +161,7 @@ func (x *run) places() {
 	if o == "N" && (d == "D" || d == "P") {
 		covered = true // the nearest supplier of care the nursing facility does not have
 	}
-	if need != "" {
-		x.hold(rule, need, "places")
-		return
-	}
-	if !covered {
-		x.hold(rule, "Medicare does not list "+words+" ("+x.route+") as a covered trip.", "places")
-		return
-	}
-	if unknown(t.NearestAppropriate) {
-		x.hold(rule, "The record does not say whether this was the nearest facility able to give the care. Medicare pays only that far.", "nearest")
-		return
-	}
-	if no(t.NearestAppropriate) {
-		if !x.nearer(rule, "Medicare", "nearest") {
-			return
-		}
-		x.partA(o, d, rule)
-		x.pass(rule, x.route+": "+words+". The miles stop at the nearer place able to give the care.")
-		return
-	}
-	x.partA(o, d, rule)
-	x.pass(rule, x.route+": "+words+", the nearest place able to give the care.")
+	return covered, need
 }
 
 const transferNote = "1ST HOSP LACKED "
@@ -171,9 +181,10 @@ func (x *run) noteRoom() int {
 }
 
 // billedInFull names the payer that was billed for all the miles before this one.
-// Medicare is not one: its claim stopped at the nearer facility too.
+// Medicare is not one, unless it was billed for a refusal: its claim stopped at the
+// nearer facility too.
 func (x *run) billedInFull() string {
-	if x.at == 0 || x.before(Medicare) {
+	if x.at == 0 || x.before(Medicare) && !x.refusalWanted() {
 		return ""
 	}
 	return x.ordered[0].Name
@@ -234,6 +245,11 @@ func (x *run) modifiers() {
 	} else {
 		x.mods, why = []string{x.route}, x.route+" says where the trip started and ended."
 	}
+	if x.denial {
+		x.mods = append(x.mods, "GY")
+		why += " GY says that Medicare never covers the trip, and asks for its refusal."
+		ids = append(ids, "gy")
+	}
 	if t.PatientsOnBoard < 1 {
 		x.hold(rule, "The record does not say how many patients were on board.", "multiple-patients")
 		return
@@ -274,7 +290,7 @@ func (x *run) modifiers() {
 		ids = append(ids, "tx-handbook")
 	}
 	if dr := t.Draft; dr != nil && len(dr.Modifiers) > 0 && !same(dr.Modifiers, x.mods) {
-		known := map[string]bool{"QL": true, "GM": true, "ET": true, "QM": true, "QN": true}
+		known := map[string]bool{"QL": true, "GM": true, "ET": true, "QM": true, "QN": true, "GY": x.denial}
 		for _, m := range dr.Modifiers {
 			if !routePair(m) && !known[m] {
 				x.hold(rule, "Someone added modifier "+m+". Nothing in the record proves or disproves it, so a person must decide.", "modifiers")
@@ -440,7 +456,7 @@ func (x *run) mileage() {
 			id = "tx-handbook"
 		}
 	}
-	if x.medicare() && x.miles > mostMiles {
+	if x.medicare() && !x.denial && x.miles > mostMiles {
 		x.hold(rule, fmt.Sprintf("%s Medicare denies a line of more than %s miles by itself. Check the miles. If they are right, a person must file this trip.", how, mostMiles), "mue")
 		return
 	}
@@ -468,6 +484,10 @@ func (x *run) necessity() {
 		x.pass(rule, "The chart shows the care that was given.")
 		return
 	}
+	if x.denial {
+		x.notNeeded(rule, "Medicare is billed only for its refusal.")
+		return
+	}
 	if blank(x.t.Necessity.Reason) {
 		x.hold(rule, "The chart does not say why another way of travelling was unsafe.", "necessity")
 		return
@@ -483,7 +503,7 @@ func (x *run) nonEmergency() bool { return x.code == "A0428" || x.code == "A0426
 // isRepetitive uses the crew's word, and the trip history can prove it on its own:
 // three round trips in 10 days, or a round trip in each of three weeks.
 func (x *run) isRepetitive() {
-	if !x.nonEmergency() || x.neverLoaded() || !(x.medicare() || x.planWantsRepeatPCS()) {
+	if x.denial || !x.nonEmergency() || x.neverLoaded() || !(x.medicare() || x.planWantsRepeatPCS()) {
 		return
 	}
 	days := []int{0}
@@ -544,6 +564,10 @@ func (x *run) certification() {
 	const rule = "pcs"
 	t, p := x.t, x.t.PCS
 	if x.code == "" || x.payer == nil {
+		return
+	}
+	if x.denial {
+		x.notNeeded(rule, "Medicare is billed only for its refusal.")
 		return
 	}
 	if !x.nonEmergency() || x.neverLoaded() {
@@ -808,6 +832,8 @@ func (x *run) authorization() {
 		return
 	}
 	switch {
+	case x.denial:
+		x.notNeeded(rule, "Medicare is billed only for its refusal.")
 	case x.medicare():
 		if !x.repet || !x.nonEmergency() {
 			x.notNeeded(rule, "Medicare asks for prior authorization only on scheduled, repeating, non-emergency trips.")

@@ -519,3 +519,23 @@ func TestAFinalMedicareDenial(t *testing.T) {
 		t.Fatalf("%v %+v %+v", err, e, r.report.Results[0].Holds)
 	}
 }
+
+// A ride to a doctor's office is asked about once, and either answer settles it.
+func TestATripMedicareNeverCovers(t *testing.T) {
+	for text, want := range map[string]string{engine.BillForDenial: engine.Ready, engine.NoMedicareClaim: engine.NotBillable} {
+		r := start(t)
+		b := sample.Batch()
+		b.Trips = []engine.Trip{trip("P1", "2001", func(t *engine.Trip) { t.Destination.Kind = "physician_office" })}
+		r.Load(b)
+		q := r.q(engine.AskNotCovered, "")
+		if q.Only != 1 {
+			t.Fatalf("%+v", r.report.Results[0].Holds)
+		}
+		if _, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Text: "maybe"}, Basis: "the run report"}); err == nil {
+			t.Error("took an answer that is none")
+		}
+		if e, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Text: text}, Basis: "the run report"}); err != nil || e.Held != 0 || r.status("P1") != want {
+			t.Errorf("%s: %v %+v %s %+v", text, err, e, r.status("P1"), r.report.Results[0].Holds)
+		}
+	}
+}

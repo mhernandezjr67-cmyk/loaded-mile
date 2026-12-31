@@ -112,6 +112,8 @@ func ReadBatch(r io.Reader) (*Batch, error) {
 	return b, b.validate()
 }
 
+var questions = []string{SeparateTrips, SignerIsNotCrew, CopyOf, DenialIsFinal, BillForDenial, NoMedicareClaim}
+
 func (b *Batch) validate() error {
 	if b.AsOf == "" {
 		return fmt.Errorf("as_of is missing: deadlines need today's date")
@@ -141,8 +143,8 @@ func (b *Batch) validate() error {
 			}
 		}
 		for _, a := range t.Answers {
-			if !has([]string{SeparateTrips, SignerIsNotCrew, CopyOf, DenialIsFinal}, a.Question) {
-				return fmt.Errorf("trip %q answers a question called %q. The questions are %s, %s, %s and %s", t.TripID, a.Question, SeparateTrips, SignerIsNotCrew, CopyOf, DenialIsFinal)
+			if !has(questions, a.Question) {
+				return fmt.Errorf("trip %q answers a question called %q. The questions are %s", t.TripID, a.Question, strings.Join(questions, ", "))
 			}
 		}
 	}

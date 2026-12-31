@@ -118,6 +118,8 @@ const (
 	SeparateTrips   = "separate_trips"           // these really were different trips
 	SignerIsNotCrew = "signer_is_not_crew"       // the certification's signer only shares a name with the crew
 	CopyOf          = "copy_of"                  // this trip is a second entry of the trip named, so it is not billed
+	BillForDenial   = "bill_for_denial"          // Medicare never covers this trip, and is billed so that it says so
+	NoMedicareClaim = "no_medicare_claim"        // Medicare never covers this trip, and is not billed
 	DenialIsFinal   = "medicare_denial_is_final" // a judge has decided the appeal, or the denial was for no Part B or for the destination
 )
 
@@ -353,6 +355,7 @@ type Contract struct {
 	PaysNoTransport     *bool  `json:"pays_without_transport,omitempty"`
 	LettersNoTransport  string `json:"letters_without_transport,omitempty"` // none or pickup_twice
 	ClaimForm           string `json:"claim_form,omitempty"`                // professional or institutional
+	DenialFirst         *bool  `json:"medicare_denial_first,omitempty"`     // for a call without a transport: it wants Medicare's refusal first
 
 	TermSources map[string]string `json:"term_sources,omitempty"` // where one term was read, by its field name, when not in source
 }
@@ -391,6 +394,9 @@ func (c *Contract) sourced() *Contract {
 	}
 	if !blank(c.Per(AskForm)) {
 		x.ClaimForm = c.ClaimForm
+	}
+	if !blank(c.Per(AskDenialFirst)) {
+		x.DenialFirst = c.DenialFirst
 	}
 	return &x
 }
@@ -512,12 +518,14 @@ const (
 	AskPCS         = "pcs_for_non_emergency"
 	AskDeadline    = "filing_limit_days"
 	AskFilingCode  = "claim_filing_code"
+	AskDenialFirst = "medicare_denial_first"
 )
 
 // What can be asked about a trip, besides SeparateTrips and SignerIsNotCrew.
 const (
-	AskNearer = "nearest_facility"
-	AskLacked = "service_first_hospital_lacked"
+	AskNearer     = "nearest_facility"
+	AskNotCovered = "medicare_never_covers" // answered by BillForDenial or NoMedicareClaim
+	AskLacked     = "service_first_hospital_lacked"
 )
 
 type Note struct {

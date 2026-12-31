@@ -52,6 +52,9 @@ type run struct {
 	near  bool         // only the miles to a nearer facility are billed
 	inst  *Institution // set when this payer wants the institutional claim
 	paper string       // why this payer takes the claim only on paper
+
+	denial  bool // Medicare is billed only so that it refuses
+	noClaim bool // a person said Medicare is not billed for this trip
 }
 
 // Check runs every rule on every trip. It does not change the batch.
@@ -105,6 +108,9 @@ func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 	x.form()
 	x.level()
 	x.places()
+	if x.refusal(); x.noClaim {
+		return x.r
+	}
 	x.modifiers()
 	x.mileage()
 	x.necessity()

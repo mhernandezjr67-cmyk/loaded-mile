@@ -54,6 +54,16 @@ func (x *run) nobodyRode() {
 func (x *run) treated(pays map[string]bool) *Claim {
 	const rule = "level_of_service"
 	for x.at > 0 || !pays[x.payer.Kind+"|"+x.payer.OfficeAllyID] {
+		if x.at > 0 && pays[x.payer.Kind+"|"+x.payer.OfficeAllyID] && x.onlyRefusals() {
+			break // Medicare has refused, as it had to
+		}
+		if x.at == 0 && x.medicare() && x.payer.Adjudication == nil && len(x.ordered) > 1 {
+			if c := x.ordered[1].Contract.sourced(); c != nil && yes(c.DenialFirst) && pays[x.ordered[1].Kind+"|"+x.ordered[1].OfficeAllyID] {
+				x.denial = true
+				x.note("payer_order", x.ordered[1].Name+" pays for this and wants Medicare's refusal first, per "+c.Per(AskDenialFirst)+". Medicare will refuse this claim (PR 96).", "gy")
+				break
+			}
+		}
 		if x.at > 0 || x.payer.Adjudication != nil {
 			x.hold("payer_order", "An earlier payer has answered this call without a transport. A person must bill the next one.", "U30")
 			return nil
@@ -63,7 +73,7 @@ func (x *run) treated(pays map[string]bool) *Claim {
 			x.hold("payer_order", x.payer.Name+" comes first and does not pay for care without a transport. The next payer may want its refusal first, so a person must bill this.", "U30")
 			return nil
 		}
-		x.note("payer_order", x.payer.Name+" pays only for a transport, so it is not on this claim. The next payer may still ask for its refusal.", "transport-only", "U30")
+		x.note("payer_order", x.payer.Name+" pays only for a transport, so it is not on this claim. If the next payer wants its refusal first, set medicare_denial_first in that plan's contract.", "transport-only", "gy", "U30")
 		if len(x.ordered) == 1 {
 			return nil // cannot happen: somebody pays
 		}
@@ -79,6 +89,9 @@ func (x *run) treated(pays map[string]bool) *Claim {
 	switch {
 	case !ok:
 		x.hold(rule, "Nobody was transported. The record does not say whether the patient refused the ride after care, or was stable and needed none.", src)
+	case x.denial:
+		x.code = noRideCode
+		x.pass(rule, why+" That is A0998.")
 	case x.kind() == Tricare && !yes(x.a.BillsEveryoneForCare):
 		x.hold(rule, "TRICARE pays for care without a transport only to an agency that bills every patient for it. The agency record does not say that it does.", src)
 	default:
@@ -97,6 +110,21 @@ func (x *run) treated(pays map[string]bool) *Claim {
 	return x.claim()
 }
 
+// onlyRefusals says whether every payer so far is Medicare, and paid nothing.
+func (x *run) onlyRefusals() bool {
+	for _, p := range x.ordered[:x.at] {
+		if p.Kind != Medicare || p.Adjudication == nil {
+			return false
+		}
+		for _, l := range p.Adjudication.Lines {
+			if l.PaidCents != 0 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func (x *run) noRideLetters() {
 	const rule = "modifiers"
 	c := x.contract()
@@ -104,10 +132,13 @@ func (x *run) noRideLetters() {
 	if c != nil {
 		how = c.LettersNoTransport
 	}
-	switch how {
-	case NoLetters:
+	switch {
+	case x.denial:
+		x.mods = []string{"GY"}
+		x.pass(rule, "GY says that Medicare never covers this, and asks for its refusal.")
+	case how == NoLetters:
 		x.pass(rule, x.payer.Name+" wants no origin and destination letters when nobody was transported, per "+c.Per(AskLetters)+".")
-	case PickupTwice:
+	case how == PickupTwice:
 		l := placeLetter[x.t.Origin.Kind]
 		if l == "" || l == "X" {
 			x.hold(rule, "The kind of place for \""+x.t.Origin.Name+"\" is \""+x.t.Origin.Kind+"\". No confirmed letter fits it.", "modifiers", "U06")
