@@ -1,4 +1,5 @@
 {
+  "programKey": "LM_SALESTAX_KEY",
   "processes": [
     {
       "package": ".",

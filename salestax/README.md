@@ -28,7 +28,7 @@ export SALESTAX_DB=postgres://user@127.0.0.1:5432/salestax
 go build -o salestax . && ./salestax demo && ./salestax serve
 ```
 
-The screen is at http://127.0.0.1:8370. `DATABASE_URL` and `ADDR` work too. With `LM_ACCESS_KEYS` set, everybody comes through the shared sign-in. The books belong to the billing company, so they open only for people with `bills.look` or `bills.work` for **every** agency.
+The screen is at http://127.0.0.1:8370. `DATABASE_URL` and `ADDR` work too. With `LM_ACCESS_KEYS` set, everybody comes through the shared sign-in. The books belong to the billing company, so they open only for people with `bills.look` or `bills.work` for **every** agency. Other programs then get in with the key in `LM_SALESTAX_KEY`, 24 letters or more, sent as the password.
 
 ## JSON
 
