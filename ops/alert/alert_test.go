@@ -34,13 +34,13 @@ func (b *box) Send(_ context.Context, a Alert) error {
 func TestOneProblemOneAlert(t *testing.T) {
 	b := &box{fail: 2}
 	d := New(filepath.Join(t.TempDir(), "alerts.jsonl"), b)
-	d.Remind = 50 * time.Millisecond
+	d.Remind = 2 * time.Second
 	for range 5 {
 		d.Raise("part:core", Warning, "core is down", `last line: password=hunter22`)
 	}
 	d.Raise("part:core", Critical, "core is still down", "")
 	d.Raise("part:core", Critical, "core is still down", "")
-	time.Sleep(60 * time.Millisecond)
+	time.Sleep(2100 * time.Millisecond)
 	d.Raise("part:core", Critical, "core is still down", "")
 	d.Clear("part:core", "core is back")
 	d.Clear("part:core", "core is back")

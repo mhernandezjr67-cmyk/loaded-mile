@@ -39,6 +39,9 @@ func TestSampleGoesInOnce(t *testing.T) {
 		if err := u.prepare(context.Background(), time.Minute); err != nil {
 			t.Errorf("%s: it ran again: %v", c.name, err)
 		}
+		if err := u.log.Close(); err != nil { // Windows removes no file that is open
+			t.Error(err)
+		}
 	}
 }
 

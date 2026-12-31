@@ -107,8 +107,12 @@ func CopyFolder(ctx context.Context, from, to string) error {
 			return err
 		}
 		if _, err := io.Copy(out, in); err != nil {
-			out.Close()
-			return err
+			// Windows lets nobody read a file that a program holds a lock on. An empty
+			// one is only the lock itself, so an empty copy is a true copy.
+			if st, e := d.Info(); e != nil || st.Size() > 0 || !heldByOther(err) {
+				out.Close()
+				return fmt.Errorf("%s: %w", rel, err)
+			}
 		}
 		return out.Close()
 	})

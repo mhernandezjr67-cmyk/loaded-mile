@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -101,14 +102,7 @@ func testOne(ctx context.Context, srv *pg.Server, src string, p parts.Part, race
 		if err != nil {
 			os.Stdout.Write(out[max(0, len(out)-20000):])
 			if os.Getenv("GITHUB_ACTIONS") != "" { // shown beside the commit, without opening the log
-				var why []string
-				for line := range strings.Lines(string(out)) {
-					if !strings.HasPrefix(line, "ok ") && !strings.Contains(line, "[no test files]") {
-						why = append(why, line)
-					}
-				}
-				said := strings.Join(why[max(0, len(why)-40):], "")
-				fmt.Printf("::error title=%s::%s\n", p.Name, strings.NewReplacer("%", "%25", "\r", "", "\n", "%0A").Replace(said))
+				fmt.Printf("::error title=%s::%s\n", p.Name, strings.NewReplacer("%", "%25", "\r", "", "\n", "%0A").Replace(reasons(string(out))))
 			}
 			return fmt.Errorf("go %s: %w", args[0], err)
 		}
@@ -117,4 +111,24 @@ func testOne(ctx context.Context, srv *pg.Server, src string, p parts.Part, race
 		}
 	}
 	return nil
+}
+
+var tells = regexp.MustCompile(`^\s*--- FAIL|^\s+\w+_test\.go:\d+: |^panic: |^FAIL|DATA RACE|^\S+\.go:\d+:\d+: `)
+
+// reasons picks the lines that say why a test failed out of everything the parts print while they run.
+func reasons(out string) string {
+	var why, rest []string
+	for line := range strings.Lines(out) {
+		if len(line) > 600 {
+			line = line[:600] + "\n"
+		}
+		switch {
+		case strings.HasPrefix(line, "ok ") || strings.Contains(line, "[no test files]") || strings.HasPrefix(line, "go: downloading"):
+		case tells.MatchString(line):
+			why = append(why, line)
+		default:
+			rest = append(rest, line)
+		}
+	}
+	return strings.Join(append(why[:min(len(why), 40)], rest[max(0, len(rest)-max(5, 25-len(why))):]...), "")
 }
