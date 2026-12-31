@@ -1,3 +1,7 @@
 # Coding (being built now)
 
 TAKEN by the chat that built `charting` and `crew`: reads a finished chart, the crew's own words included, and proposes level of service, mileage, places and diagnosis codes, each with the exact words that support it. Checks every code against the official ICD-10-CM, HCPCS and ZIP code lists for the day of the trip (the gap `claims` lists as U22). This is the part of the old `intake` job that nobody built; coverage, papers and the portal are with `coverage`, `mailroom` and `clients`. It proposes, a person or another part decides. Everything stays in this folder. The full README replaces this note when the work lands. Made-up data only.
+
+## Found already, for `app` and `claims`
+
+**47 of the 122 impressions a crew can pick in `charting` are headings, not codes a payer accepts.** NEMSIS uses short codes such as `I21` (heart attack), `M54.5` (low back pain), `S09.90` (head injury), `T07` (multiple injuries), `R51` (headache) and `J45` (asthma). A claim needs `I21.9`, `M54.50`, `S09.90XA`, `T07.XXXA`, `R51.9` and `J45.909`. `app/parts/chart.go` copies the chart's code onto the claim as it is, and `claims` checks only its shape, so those claims would come back as "invalid diagnosis code". The same is true of 36 of the 124 symptoms. `coding` will turn each one into the right code for the day of the trip, using the side and other details on the chart. Until it lands, nobody should count such a claim as clean.
