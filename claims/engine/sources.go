@@ -119,6 +119,7 @@ var sources = map[string]Source{
 	"comp-deadline":           {Title: "28 TAC 133.20, Medical Bill Submission by Health Care Provider (Texas workers' compensation)", Section: "(b)", URL: "https://www.law.cornell.edu/regulations/texas/28-Tex-Admin-Code-SS-133-20"},
 	"comp-electronic":         {Title: "28 TAC 133.502, Electronic Medical Billing Supplemental Data Requirements", Section: "(a)", URL: "https://regulations.justia.com/states/texas/title-28/part-2/chapter-133/subchapter-g/section-133-502"},
 	"comp-fee":                {Title: "Texas DWC medical fee dispute decision M4-25-0536, June 13, 2025 (ground ambulance)", Section: "Findings", URL: "https://www.tdi.texas.gov/medcases/medfee25/m4250536.pdf"},
+	"tx-110-days":             {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.1.4", URL: urlTMHP6},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},
@@ -224,4 +225,5 @@ var Unverified = []UnverifiedItem{
 	{"U36", "How long a Medicare Advantage plan must give an agency it has no contract with. UnitedHealthcare's 2026 guide says such plans have to allow 365 days from the service. No CMS page that says so was found.", "Uses 365 days when the coverage says no_contract. A limit under the plan's contract goes first."},
 	{"U37", "Whether Texas workers' compensation wants an authorization for a planned ambulance ride. The Division's rule lists the services that need one, and the list itself was not read here.", "Does not ask for one, and says so in a note on a planned ride. An authorization on file goes on the claim."},
 	{"U38", "Whether Office Ally passes a work accident claim on to Texas insurers with the employer as the policy holder and the insurer's claim number in the patient's part (REF Y4). The X12 guide for these claims is sold and was not read. The outside checker accepts the file.", "Writes them that way, and UNKNOWN when nobody knows the claim number, as Texas asks."},
+	{"U39", "How an electronic claim tells Texas Medicaid that another insurer has not answered in 110 days. The guide to claim files has places for a payment, a denial and a denial by phone, and none for silence.", "Puts such a claim on paper, with a statement of the day the insurer was billed."},
 }

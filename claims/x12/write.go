@@ -205,7 +205,7 @@ func (w *writer) places(amb engine.Ambulance) {
 func (w *writer) insurersForTexas(c *engine.Claim) {
 	n := 0
 	for _, o := range c.OtherPayers {
-		if o.Adjudication == nil || o.Kind == engine.Medicare || o.Kind == engine.MedicareAdvantage {
+		if o.Adjudication == nil && o.PhoneDenial == nil || o.Kind == engine.Medicare || o.Kind == engine.MedicareAdvantage {
 			continue
 		}
 		n++
@@ -225,6 +225,12 @@ func (w *writer) insurersForTexas(c *engine.Claim) {
 		if a := o.Address; a != nil && len(phone) == 10 && len(a.State) == 2 {
 			put("A5Q", phone+cut("payer's street", a.Street, 18))
 			put("A5R", fmt.Sprintf("%-20s%s%s", cut("payer's city", a.City, 20), strings.ToUpper(a.State), zip(a.Zip)))
+		}
+		if no := o.PhoneDenial; o.Adjudication == nil {
+			put("V5X", fmt.Sprintf(" %-10s %-25s %s", phone, cut("the person's name", no.SpokeWith, 25), no.On.Compact()))
+			put("V5Y", cut("the reason", no.Reason, 30))
+			put("B8Z", no.On.Compact())
+			continue
 		}
 		put("B8Z", o.Adjudication.Date.Compact())
 	}

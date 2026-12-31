@@ -50,6 +50,8 @@ type Agency struct {
 	BillsEveryoneForCare    *bool `json:"bills_everyone_for_care_without_transport,omitempty"`
 	BillsEveryoneForWaiting *bool `json:"bills_everyone_for_waiting,omitempty"`
 
+	TexasMedicaidSince Date `json:"texas_medicaid_enrolled_on,omitempty"` // the day Texas Medicaid finished the enrollment of a new agency
+
 	Institution *Institution `json:"institution,omitempty"` // only when institution_based is true
 }
 
@@ -330,6 +332,8 @@ type Payer struct {
 	TexasRegulated   *bool         `json:"texas_regulated_plan,omitempty"`
 	Contract         *Contract     `json:"contract,omitempty"`
 	Adjudication     *Adjudication `json:"adjudication,omitempty"`
+	BilledOn         Date          `json:"billed_on,omitempty"` // when this payer was billed, while it has not answered
+	PhoneDenial      *PhoneDenial  `json:"phone_denial,omitempty"`
 
 	Phone   string   `json:"payer_phone,omitempty"` // Texas Medicaid wants both when this payer went first
 	Address *Address `json:"payer_address,omitempty"`
@@ -426,6 +430,13 @@ func (c *Contract) sourced() *Contract {
 		x.DenialFirst = c.DenialFirst
 	}
 	return &x
+}
+
+// PhoneDenial is an insurer's no, given by phone. Texas Medicaid takes one.
+type PhoneDenial struct {
+	On        Date   `json:"on"`
+	SpokeWith string `json:"spoke_with"`
+	Reason    string `json:"reason"`
 }
 
 type Adjudication struct {
@@ -638,6 +649,8 @@ type ClaimPayer struct {
 	Relationship  string        `json:"patient_relationship_code"`
 	Subscriber    ClaimPerson   `json:"subscriber"`
 	Adjudication  *Adjudication `json:"adjudication,omitempty"`
+	BilledOn      Date          `json:"billed_on,omitempty"` // silent for 110 days
+	PhoneDenial   *PhoneDenial  `json:"phone_denial,omitempty"`
 
 	Phone   string   `json:"payer_phone,omitempty"`
 	Address *Address `json:"payer_address,omitempty"`

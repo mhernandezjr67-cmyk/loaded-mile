@@ -125,6 +125,7 @@ func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 	x.duplicates()
 	x.deadline()
 	x.afterMedicare()
+	x.afterSilence()
 	claim := x.claim()
 	if x.paper != "" && !b.OnPaper {
 		if x.r.PaperOnly = len(x.r.Holds) == 0; x.r.PaperOnly {
@@ -236,6 +237,9 @@ func (x *run) texasComp() bool { return x.kind() == WorkersComp && yes(x.payer.T
 func (x *run) paperSource() string {
 	if x.kind() == WorkersComp {
 		return "comp-form"
+	}
+	if x.at > 0 && x.silent(&x.ordered[x.at-1]) != "" {
+		return "tx-110-days"
 	}
 	return "tx-crossover"
 }
@@ -529,7 +533,7 @@ func (x *run) payerOrder() {
 	}
 	x.at = -1
 	for i := range x.ordered {
-		if x.ordered[i].Adjudication == nil {
+		if x.ordered[i].Adjudication == nil && !x.goesOnWithout(i) {
 			x.at = i
 			break
 		}

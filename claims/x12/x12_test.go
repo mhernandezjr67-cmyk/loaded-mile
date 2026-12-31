@@ -668,3 +668,25 @@ func TestWorkAccidentFile(t *testing.T) {
 	contains(t, got, "HL*2*1*22*0", "REF*Y4*AU-5", "*AA:::TX")
 	clean(got)
 }
+
+// A denial by phone, in the places Texas Medicaid's guide gives it.
+func TestPhoneDenialForTexasMedicaid(t *testing.T) {
+	c := *claims(t)[0]
+	first := c.Payer
+	first.Kind, first.Name, first.FilingCode, first.InsuranceType, first.Phone = engine.Commercial, "Pretend Health", "CI", "", "(555) 555-0123"
+	first.Address = &engine.Address{Street: "300 Pretend Way", City: "Exampleton", State: "TX", Zip: "750010002"}
+	first.PhoneDenial = &engine.PhoneDenial{On: "2026-12-29", SpokeWith: "Marla Dent-Okonkwo-Fitzgerald", Reason: "coverage ended 5/31"}
+	c.Payer.Kind, c.Payer.FilingCode, c.Payer.Position, c.Payer.InsuranceType, c.OtherPayers = engine.TexasMedicaid, "MC", "S", "", []engine.ClaimPayer{first}
+	got := write(t, &c)
+	contains(t, got, "PWK*EB*EL***AC*A5Q15555550123300 PRETEND WAY", "PWK*EB*EL***AC*V5X1 5555550123 MARLA DENT-OKONKWO-FITZGE 20261229", "PWK*EB*EL***AC*V5Y1COVERAGE ENDED 5/31", "PWK*EB*EL***AC*B8Z120261229")
+	if strings.Contains(got, "SVD*") || strings.Contains(got, "AMT*D*") {
+		t.Error("a payment that never was")
+	}
+	f, err := x12.Parse([]byte(got))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bad := x12.CheckSet(f, f.Transactions()[0]); len(bad) > 0 {
+		t.Errorf("%+v", bad)
+	}
+}

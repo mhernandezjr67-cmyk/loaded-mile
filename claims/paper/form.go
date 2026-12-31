@@ -227,21 +227,26 @@ func (f *Form) others(p *page, c *engine.Claim, medicare, medicaid bool) {
 		p.put("7 state", a.State)
 		p.put("7 ZIP", digits(a.Zip))
 	}
-	var before []engine.ClaimPayer // payers that have answered
+	var before []engine.ClaimPayer // payers that went first
+	names := []string{}            // those with a statement of their own
 	for _, x := range c.OtherPayers {
-		if x.Adjudication != nil {
-			before = append(before, x)
-		}
-	}
-	if len(before) > 0 {
-		names := []string{}
-		for _, x := range before {
+		switch d := x.PhoneDenial; {
+		case x.Adjudication != nil:
 			names = append(names, x.Name)
+		case d != nil:
+			f.hand("Attach a signed note: %s denied this trip by phone on %s. Say who said it (%s), the phone number and the reason (%s).", x.Name, d.On, d.SpokeWith, d.Reason)
+		case x.BilledOn != "":
+			f.hand("Attach a signed statement: %s was billed on %s and has not answered in 110 days. Ask for the 110-day rule.", x.Name, x.BilledOn)
+		default:
+			continue
 		}
+		before = append(before, x)
+	}
+	if len(names) > 0 {
 		f.hand("Attach the payment statement or denial from %s.", strings.Join(names, " and "))
 	}
 	if len(before) > 1 {
-		f.hand("Two payers have answered, and the form has room for one. Check boxes 9 to 11 by hand.")
+		f.hand("Two payers went first, and the form has room for one. Check boxes 9 to 11 by hand.")
 	}
 	switch {
 	case medicare && len(before) == 0:

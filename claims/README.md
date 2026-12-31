@@ -199,6 +199,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `map_tolerance_percent` | whole number | Optional. Your own limit for charted miles against the map |
 | `als_agreements` | list of text | Other agencies whose paramedics ride along under a written agreement. Their care then counts toward the level |
 | `bills_everyone_for_care_without_transport` | yes/no | The agency bills every patient it treats and does not transport. TRICARE pays only such agencies |
+| `texas_medicaid_enrolled_on` | date | For a new agency: the day Texas Medicaid finished its enrollment. The 95 days for earlier trips run from it |
 | `bills_everyone_for_waiting` | yes/no | The agency charges every patient for long waits. Texas Medicaid pays for waiting only to such agencies |
 
 ### Trip
@@ -309,6 +310,8 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `group_plan` | object | Job plans: `from_current_employment`, `employer_size`, `multi_employer` |
 | `payer_phone`, `payer_address` | text, object | The insurer's own. Texas Medicaid wants them on its claim when this insurer was billed first |
 | `covers_this_injury` | yes/no | Auto, liability and workers' compensation |
+| `billed_on` | date | When this payer was billed, as long as it has not answered. [Texas Medicaid takes the claim after 110 days](#insurers-that-keep-silent) |
+| `phone_denial` | object | The payer said no by phone: `on` (the day), `spoke_with` and `reason` (at most 25 and 30 characters go on the claim) |
 | `claim_number` | text | The insurer's own number for this accident. Not the claim's `claim_id` |
 | `employer` | object | On `workers_comp`: `name` and `address`. The insurance belongs to the employer |
 | `qmb_only` | yes/no | Texas Medicaid pays only Medicare cost sharing |
@@ -487,7 +490,7 @@ Everything the 837P carries, so it can be compared and sent again.
 |---|---|---|
 | `claim_id`, `agency_id`, `trip_id`, `test_data`, `date_of_service`, `filing_deadline` |  |  |
 | `agency`, `patient` | object | As in the batch, after fixes |
-| `payer`, `other_payers` |  | Each has `position` (`P`, `S`, `T`), `insurance_type_code` when Medicare is second, and `subscriber`. For an accident also `claim_number` and `employer` |
+| `payer`, `other_payers` |  | Each has `position` (`P`, `S`, `T`), `insurance_type_code` when Medicare is second, and `subscriber`. For an accident also `claim_number` and `employer`. `billed_on` or `phone_denial` when it went first and sent no statement |
 | `lines` | list | `hcpcs`, `modifiers`, `units`, `charge_cents` |
 | `total_cents` | whole number |  |
 | `trips` | list | Only when the claim holds several trips, first ride first: `trip_id`, `ambulance`, `authorization`, `claim_note` and `diagnosis_pointers` (places in `diagnoses`, from 1). Each of the `lines` then has a `trip_id`. The claim's own `trip_id` and `ambulance` are the first trip's |
@@ -727,6 +730,17 @@ Medicare wants the hospital's own claim for these trips: the 837I, with the hosp
 
 If the same hospital also treated the patient that day, its billing office may have to put the trip on the claim for the visit. The engine says so on every such claim and cannot check it.
 
+## Insurers that keep silent
+
+Texas Medicaid pays last, and wants to see what the other insurer said. Two ways lead around an insurer that sends nothing:
+
+- **110 days of silence.** Put `billed_on` on that payer. From day 110 the trip goes to Texas Medicaid, on paper, with a statement of the day the insurer was billed. The claim has to arrive within 365 days of the trip.
+- **A denial by phone.** Put `phone_denial` on that payer, with who said it, when and why, and its `payer_phone` and `payer_address`. The claim goes out in a file at once. The 95 days run from the call.
+
+Neither works for Medicare or a Medicare Advantage plan.
+
+**Other days Texas Medicaid counts from:** a new agency's enrollment (`texas_medicaid_enrolled_on`), and the day Medicaid was added for the patient (`eligibility_added_date`). Both end 365 days after the trip. An agency outside Texas has 365 days.
+
 ## Texas Medicaid run by a health plan
 
 Most people on Texas Medicaid have a health plan (STAR, STAR+PLUS, STAR Kids, STAR Health, CHIP), and the plan gets the claim. Use `other_medicaid` with `texas_medicaid_plan`. The state sets the terms, so nobody has to type in a contract:
@@ -884,6 +898,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U36 | How long a Medicare Advantage plan must give an agency it has no contract with. UnitedHealthcare's 2026 guide says such plans have to allow 365 days from the service. No CMS page that says so was found. | Uses 365 days when the coverage says no_contract. A limit under the plan's contract goes first. |
 | U37 | Whether Texas workers' compensation wants an authorization for a planned ambulance ride. The Division's rule lists the services that need one, and the list itself was not read here. | Does not ask for one, and says so in a note on a planned ride. An authorization on file goes on the claim. |
 | U38 | Whether Office Ally passes a work accident claim on to Texas insurers with the employer as the policy holder and the insurer's claim number in the patient's part (REF Y4). The X12 guide for these claims is sold and was not read. The outside checker accepts the file. | Writes them that way, and UNKNOWN when nobody knows the claim number, as Texas asks. |
+| U39 | How an electronic claim tells Texas Medicaid that another insurer has not answered in 110 days. The guide to claim files has places for a payment, a denial and a denial by phone, and none for silence. | Puts such a claim on paper, with a statement of the day the insurer was billed. |
 
 ## Still open
 
@@ -969,6 +984,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tricare-pay` | [TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html) | 3.2 |
 | `tricare-policy` | [TRICARE Policy Manual 6010.60-M, chapter 8, section 1.1, change 130](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-08-02/AsOf/TP15/C8S1_1.html) | 3.5 |
 | `tricare-release` | [TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html) | 3.6.6 and 3.6.7 |
+| `tx-110-days` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.1.4 |
 | `tx-alternative` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.2.1, 2.4.4.2 and 2.4.7.1 |
 | `tx-authorization` | [1 Tex. Admin. Code 354.1115](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115) | (3) |
 | `tx-crossover` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.12.1 and 6.12.2 |

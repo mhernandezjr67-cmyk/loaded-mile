@@ -99,7 +99,8 @@ func (x *run) deadlineVA() (last Date, limit, src string) {
 	}
 	if x.at > 0 {
 		prev := x.ordered[x.at-1]
-		return prev.Adjudication.Date.Add(90), "90 days after " + prev.Name + "'s answer", "va-90-days"
+		on, what := x.answeredOn(&prev)
+		return on.Add(90), "90 days after " + what, "va-90-days"
 	}
 	if soon := day.Add(30); !x.b.AsOf.After(soon) {
 		return soon, "30 days after an emergency trip that VA had not approved", "va-travel"

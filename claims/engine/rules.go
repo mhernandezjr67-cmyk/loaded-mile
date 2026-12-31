@@ -1149,8 +1149,7 @@ func (x *run) deadline() {
 	}
 	start, startWord := t.DateOfService, "the trip"
 	if x.at > 0 {
-		prev := x.ordered[x.at-1]
-		start, startWord = prev.Adjudication.Date, prev.Name+"'s answer"
+		start, startWord = x.answeredOn(&x.ordered[x.at-1])
 	}
 	var last Date
 	limit, src := "", ""
@@ -1158,6 +1157,9 @@ func (x *run) deadline() {
 	case p.Kind == Medicare:
 		last, limit, src = MedicareDeadline(t.DateOfService), "one calendar year after the trip", "deadline-medicare"
 	case p.Kind == TexasMedicaid:
+		if since := x.a.TexasMedicaidSince; x.at == 0 && since.After(start) {
+			start, startWord = since, "the day the agency's enrollment was complete"
+		}
 		if x.at == 0 && p.AddedDate != "" && p.AddedDate.After(start) {
 			start, startWord = p.AddedDate, "the day Medicaid was added"
 		}
@@ -1166,6 +1168,10 @@ func (x *run) deadline() {
 			last, limit = t.DateOfService.Add(365), "365 days after the trip"
 		}
 		last = nextWorkday(last, false)
+		if outer := t.DateOfService.Add(365); x.a.Address.State != "TX" && x.b.AsOf.After(last) && !x.b.AsOf.After(outer) {
+			last, limit = outer, "365 days after the trip, for an agency outside Texas"
+			x.note(rule, "Texas Medicaid gives an agency outside Texas 365 days. It may not count one near the border as outside, so confirm that it does.", "tx-110-days")
+		}
 	case p.Kind == Tricare:
 		last, limit, src = yearAfter(t.DateOfService), "one year after the trip", "tricare-deadline"
 	case p.Kind == VA && (x.contract() == nil || x.contract().FilingLimitDays == nil):
@@ -1390,7 +1396,7 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	const rule = "claim_data"
 	p, pt := x.ordered[i], x.t.Patient
 	cp := ClaimPayer{Position: []string{"P", "S", "T"}[i], Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: MemberKey(p.MemberID), GroupNumber: p.GroupNumber,
-		Relationship: "18", Subscriber: ClaimPerson{pt.LastName, pt.FirstName, pt.MiddleName, pt.BirthDate, pt.DeathDate, pt.Sex, pt.Address}, Adjudication: p.Adjudication, Phone: p.Phone, Address: p.Address, ClaimNumber: strings.TrimSpace(p.ClaimNumber)}
+		Relationship: "18", Subscriber: ClaimPerson{pt.LastName, pt.FirstName, pt.MiddleName, pt.BirthDate, pt.DeathDate, pt.Sex, pt.Address}, Adjudication: p.Adjudication, BilledOn: x.silent(&p), PhoneDenial: x.deniedByPhone(&p), Phone: p.Phone, Address: p.Address, ClaimNumber: strings.TrimSpace(p.ClaimNumber)}
 	if p.Kind == WorkersComp && p.Employer != nil {
 		cp.Employer = p.Employer
 	}
@@ -1476,7 +1482,7 @@ func (x *run) texasFile(c *Claim) {
 	}
 	for _, p := range c.OtherPayers {
 		switch {
-		case p.Adjudication == nil:
+		case p.Adjudication == nil && p.PhoneDenial == nil:
 		case p.Kind == MedicareAdvantage:
 			x.note(rule, "Texas Medicaid wants "+p.Name+"'s explanation of benefits as an electronic attachment to this claim. Ask Office Ally how to send it. If this claim has to be corrected later, that one must go on paper.", "tx-file", "U31")
 		case p.Kind != Medicare && !p.contact():
