@@ -1,9 +1,25 @@
-diff --git a/app/join/cards_test.go b/app/join/cards_test.go
+diff --git a/app/join/intake.go b/app/join/intake.go
+index 2d6b6bc..f61e7aa 100644
+--- a/app/join/intake.go
++++ b/app/join/intake.go
+@@ -308,7 +308,10 @@ func (tr *Trip) question(f *Facts) parts.CoverageQuestion {
+ 		switch {
+ 		case c.PayerName+c.MemberID == "": // the card was right and the name was not
+ 		case q.MemberID != "" && (c.Another || i > 0 && c.PayerName != ""): // one insurance's card never takes the place of another's
+-			q.OtherCards = append(q.OtherCards, c.Card)
++			// Two payers may have one patient under two names. This one is for this card.
++			q.OtherCards = append(q.OtherCards, parts.Card{PayerName: c.PayerName, MemberID: c.MemberID, LastName: c.LastName, FirstName: c.FirstName})
++			q.BirthDate = or(c.BirthDate, q.BirthDate)
++			continue
+ 		default:
+ 			q.PayerName, q.MemberID = or(c.PayerName, q.PayerName), c.MemberID
+ 		}
+diff --git a/app/join/two_names_test.go b/app/join/two_names_test.go
 new file mode 100644
-index 0000000..ccd0271
+index 0000000..e86a748
 --- /dev/null
-+++ b/app/join/cards_test.go
-@@ -0,0 +1,35 @@
++++ b/app/join/two_names_test.go
+@@ -0,0 +1,22 @@
 +package join
 +
 +import (
@@ -12,82 +28,20 @@ index 0000000..ccd0271
 +	"loadedmile/app/parts"
 +)
 +
-+// A patient has Medicare and a supplement, and coverage asks for both cards, one
-+// after the other. The second one read out must not push out the first.
-+func TestTwoCardsReadOut(t *testing.T) {
++// She married. The supplement has the new name and Medicare the old one. The name read
++// off one card goes with that card, and the other payer is still asked by its own.
++func TestNameStaysWithItsCard(t *testing.T) {
 +	tr := &Trip{t: &Tx{Agency: &parts.Agency{AgencyID: "BAY"}}, Stage: Preparing, Rec: Record{Chart: &parts.ChartDoc{}}}
-+	read := func(payer, number, last string) {
-+		if err := tr.takeCard("Bea", Reply{Action: "new_card", Fields: map[string]string{"payer_name": payer, "member_id": number, "last_name": last}}, nil); err != nil {
++	for _, c := range [][3]string{{"Medicare Part B", "0N71E06XT76", "Sample"}, {"Pelican Medicare Supplement", "T1", "Sample-Hale"}} {
++		if err := tr.takeCard("Bea", Reply{Action: "new_card", Fields: map[string]string{"payer_name": c[0], "member_id": c[1], "last_name": c[2]}}, nil); err != nil {
 +			t.Fatal(err)
 +		}
 +	}
-+	has := func(payer, number, last string, others ...string) {
-+		t.Helper()
-+		q := tr.question(&Facts{})
-+		got := []string{}
-+		for _, c := range q.OtherCards {
-+			got = append(got, c.MemberID+c.LastName)
-+		}
-+		if q.PayerName != payer || q.MemberID != number || q.LastName != last || len(got) != len(others) || len(got) > 0 && got[0] != others[0] {
-+			t.Errorf("asked with %q %q %q and %q", q.PayerName, q.MemberID, q.LastName, got)
-+		}
++	q := tr.question(&Facts{})
++	if q.MemberID != "0N71E06XT76" || q.LastName != "Sample" || len(q.OtherCards) != 1 || q.OtherCards[0].MemberID != "T1" || q.OtherCards[0].LastName != "Sample-Hale" {
++		t.Errorf("%+v", q)
 +	}
-+	read("Medicare Part B", "0N71E06XT76", "Sample")
-+	has("Medicare Part B", "0N71E06XT76", "Sample")
-+	read("Pelican Medicare Supplement", "T1", "Sample-Hale")
-+	has("Medicare Part B", "0N71E06XT76", "Sample", "T1Sample-Hale")
-+	read("Pelican Medicare Supplement", "T2", "") // read wrong the first time
-+	has("Medicare Part B", "0N71E06XT76", "Sample", "T2")
 +}
-diff --git a/app/join/intake.go b/app/join/intake.go
-index b9214dd..9805c0e 100644
---- a/app/join/intake.go
-+++ b/app/join/intake.go
-@@ -252,12 +252,16 @@ func (tr *Trip) question(f *Facts) parts.CoverageQuestion {
- 	if b := tr.Rec.Booking; b != nil && b.PayerName != nil && b.MemberID != "" && clean(b.MemberID) != clean(q.MemberID) {
- 		q.OtherCards = append(q.OtherCards, parts.Card{PayerName: *b.PayerName, MemberID: b.MemberID}) // whoever booked the ride read another card
- 	}
--	if c := tr.Rec.Card; c != nil {
--		if q.MemberID != "" && c.Another {
--			q.OtherCards = append(q.OtherCards, c.Card)
--		} else {
--			q.PayerName, q.MemberID = c.PayerName, c.MemberID
-+	for i, c := range append(slices.Clone(tr.Rec.Cards), tr.Rec.Card) {
-+		if c == nil {
-+			continue
-+		}
-+		if q.MemberID != "" && (c.Another || i > 0) { // one insurance's card never takes the place of another's
-+			q.OtherCards = append(q.OtherCards, parts.Card{PayerName: c.PayerName, MemberID: c.MemberID, LastName: c.LastName, FirstName: c.FirstName})
-+			q.BirthDate = or(c.BirthDate, q.BirthDate)
-+			continue
- 		}
-+		q.PayerName, q.MemberID = c.PayerName, c.MemberID
- 		q.LastName, q.FirstName, q.BirthDate = or(c.LastName, q.LastName), or(c.FirstName, q.FirstName), or(c.BirthDate, q.BirthDate)
- 	}
- 	return q
-@@ -294,6 +298,10 @@ func (tr *Trip) takeCard(who string, r Reply, problems []parts.CoverProblem) err
- 		if f["member_id"]+f["payer_name"]+f["last_name"]+f["first_name"]+f["birth_date"] == "" {
- 			return no("need_card", "Give what the card says in \"fields\": payer_name and member_id, and the name or birth_date when the chart has them wrong.")
- 		}
-+		if old := tr.Rec.Card; old != nil {
-+			tr.Rec.Cards = append(tr.Rec.Cards, old)
-+		}
-+		tr.Rec.Cards = slices.DeleteFunc(tr.Rec.Cards, func(c *newCard) bool { return c.PayerName == "" || strings.EqualFold(c.PayerName, f["payer_name"]) })
- 		tr.Rec.Card = &newCard{Card: parts.Card{PayerName: f["payer_name"], MemberID: f["member_id"]}, Another: f["another"] == "yes", LastName: f["last_name"], FirstName: f["first_name"], BirthDate: f["birth_date"]}
- 		return nil
- 	}
-diff --git a/app/join/record.go b/app/join/record.go
-index 00d461e..e00e0d5 100644
---- a/app/join/record.go
-+++ b/app/join/record.go
-@@ -30,6 +30,7 @@ type Record struct {
- 	Papers   []Paper         `json:"papers,omitempty"`
- 	Coverage *parts.Coverage `json:"coverage,omitempty"`
- 	Card     *newCard        `json:"card,omitempty"`    // the card as a person read it later
-+	Cards    []*newCard      `json:"cards,omitempty"`   // cards of other insurances, read before that one
- 	Rulings  []parts.Ruling  `json:"rulings,omitempty"` // for the coverage part, before it is asked again
- 	Added    []parts.Cover   `json:"added,omitempty"`   // insurance the patient told us about later
- 	Fixes    json.RawMessage `json:"fixes,omitempty"`   // a person's corrections, laid over the claims trip
 diff --git a/app/parts/outside.go b/app/parts/outside.go
 index c236e0d..3b02433 100644
 --- a/app/parts/outside.go
