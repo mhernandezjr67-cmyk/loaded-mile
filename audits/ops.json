@@ -1,0 +1,10 @@
+{
+  "processes": [
+    {
+      "package": ".",
+      "args": ["serve", "-addr", "{addr}"],
+      "localSetup": ["demo"],
+      "health": "/healthz"
+    }
+  ]
+}
