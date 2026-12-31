@@ -199,34 +199,68 @@ func Write(e Envelope, claims []*engine.Claim) (*Output, error) {
 	return out, nil
 }
 
-// ride writes how far and why, for the claim or for one line.
-func (w *writer) ride(amb engine.Ambulance) {
-	if !amb.Transported {
-		return
+// ride writes how far and why, for the claim or for one line. A line repeats nothing
+// that the claim already says: the guide wants only what differs there. claim is the
+// claim's own ride, or nil when this is it.
+func (w *writer) ride(amb engine.Ambulance, claim *engine.Ambulance) {
+	how := func(a *engine.Ambulance) []string {
+		if a == nil || !a.Transported {
+			return nil
+		}
+		unit, weight := "", ""
+		if a.WeightLb > 0 {
+			unit, weight = "LB", fmt.Sprint(a.WeightLb)
+		}
+		return []string{"CR1", unit, weight, "", a.TransportCode, "DH", a.Miles.String()}
 	}
-	unit, weight := "", ""
-	if amb.WeightLb > 0 {
-		unit, weight = "LB", fmt.Sprint(amb.WeightLb)
+	if s := how(&amb); s != nil && !slices.Equal(s, how(claim)) {
+		w.seg(s...)
 	}
-	w.seg("CR1", unit, weight, "", amb.TransportCode, "DH", amb.Miles.String())
-	if len(amb.ConditionCodes) > 0 {
+	if amb.Transported && len(amb.ConditionCodes) > 0 && (claim == nil || !slices.Equal(amb.ConditionCodes, claim.ConditionCodes)) {
 		w.seg(append([]string{"CRC", "07", "Y"}, amb.ConditionCodes...)...)
 	}
 }
 
-// places writes the pickup and drop-off, for the claim or for one line.
-func (w *writer) places(amb engine.Ambulance) {
-	if at := amb.Destination; w.texas && amb.Transported && engine.IsHospital(at.Kind) && engine.NPIValid(at.NPI) && len(zip(at.Address.Zip)) == 9 {
+// places writes the hospital, the pickup and the drop-off, for the claim or for one
+// line, which again says only what differs.
+func (w *writer) places(amb engine.Ambulance, claim *engine.Ambulance) {
+	at := amb.Destination
+	if w.texas && servedAt(&amb) && (claim == nil || !servedAt(claim) || claim.Destination.NPI != at.NPI) {
 		w.seg("NM1", "77", "2", w.text("hospital's name", at.Name, 60), "", "", "", "", "XX", at.NPI)
 		w.address("hospital", at.Address)
 	}
-	w.seg("NM1", "PW", "2")
-	w.address("pickup", amb.Origin.Address)
-	if amb.Transported {
-		w.seg("NM1", "45", "2", w.text("drop-off name", amb.Destination.Name, 60))
-		w.address("drop-off", amb.Destination.Address)
+	if claim == nil || claim.Origin.Address != amb.Origin.Address {
+		w.seg("NM1", "PW", "2")
+		w.address("pickup", amb.Origin.Address)
+	}
+	if amb.Transported && (claim == nil || !claim.Transported || claim.Destination.Address != at.Address || claim.Destination.Name != at.Name) {
+		w.seg("NM1", "45", "2", w.text("drop-off name", at.Name, 60))
+		w.address("drop-off", at.Address)
 	}
 }
+
+// servedAt says whether a ride ended at a hospital that the claim can name in full.
+func servedAt(a *engine.Ambulance) bool {
+	at := a.Destination
+	return a.Transported && engine.IsHospital(at.Kind) && engine.NPIValid(at.NPI) && len(zip(at.Address.Zip)) == 9
+}
+
+// left is what an insurer's answer leaves to the patient, which is what the next payer
+// is asked for. The guide calls it the remaining patient liability.
+func left(list []engine.Adjustment) int64 {
+	sum := int64(0)
+	for _, a := range list {
+		if a.Group == "PR" {
+			sum += a.AmountCents
+		}
+	}
+	return max(0, sum)
+}
+
+// HolderDetails sends the policy holder's address, birth date and sex also when the
+// patient is somebody else. The guide wants them only when they are the same person.
+// It stays on until the made-up payers of the world part look for the patient's own.
+var HolderDetails = true
 
 // insurersForTexas writes who paid first the way Texas Medicaid's guide lays it
 // out: fixed positions inside attachment numbers. Medicare's own claims come to it
@@ -328,8 +362,10 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		w.address("employer", e.Address)
 	} else {
 		w.person("IL", p.Subscriber, "MI", w.text("member ID", p.MemberID, 80))
-		w.address("policy holder", p.Subscriber.Address)
-		w.seg("DMG", "D8", p.Subscriber.BirthDate.Compact(), p.Subscriber.Sex)
+		if self || HolderDetails {
+			w.address("policy holder", p.Subscriber.Address)
+			w.seg("DMG", "D8", p.Subscriber.BirthDate.Compact(), p.Subscriber.Sex)
+		}
 		if self {
 			w.accidentClaim(p)
 		}
@@ -401,7 +437,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		w.seg("NTE", "ADD", w.text("claim note", c.Note, 80))
 	}
 	amb := c.Ambulance
-	w.ride(amb)
+	w.ride(amb, nil)
 	hi := []string{"HI"}
 	for i, d := range c.Diagnoses {
 		k := "ABF:"
@@ -416,7 +452,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 			w.seg("HI", "BG:02") // the condition comes from the job
 		}
 	}
-	w.places(amb)
+	w.places(amb, nil)
 
 	w.others(c, assigns)
 
@@ -445,7 +481,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		w.seg("LX", fmt.Sprint(i+1))
 		w.seg("SV1", code, engine.Dollars(l.ChargeCents), "UN", l.Units.String(), "", "", point)
 		if other != nil {
-			w.ride(amb)
+			w.ride(amb, &c.Ambulance)
 		}
 		w.seg("DTP", "472", "D8", c.DateOfService.Compact())
 		if amb.PatientsOnBoard > 1 {
@@ -460,7 +496,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 				w.seg("NTE", "ADD", w.text("line note", other.Note, 80))
 				noted[l.TripID] = true
 			}
-			w.places(amb)
+			w.places(amb, &c.Ambulance)
 		}
 		for _, o := range c.OtherPayers {
 			if o.Adjudication == nil {
@@ -488,6 +524,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 				on = o.Adjudication.Dates[i]
 			}
 			w.seg("DTP", "573", "D8", on.Compact())
+			w.seg("AMT", "EAF", engine.Dollars(left(a.Adjustments)))
 		}
 	}
 	w.seg("SE", fmt.Sprint(w.count+1), s.SetControl)
@@ -524,6 +561,13 @@ func (w *writer) others(c *engine.Claim, assigns string) {
 				w.adjusted(a) // a hospital's claim has the insurer's answer once, for the whole claim
 			}
 			w.seg("AMT", "D", engine.Dollars(paid))
+			if c.Institutional != nil {
+				owed := int64(0)
+				for _, l := range a.Lines {
+					owed += left(l.Adjustments)
+				}
+				w.seg("AMT", "EAF", engine.Dollars(owed))
+			}
 		} else if silent != "" {
 			w.seg("CAS", "OA", "192", engine.Dollars(c.TotalCents))
 			w.seg("AMT", "D", "0")

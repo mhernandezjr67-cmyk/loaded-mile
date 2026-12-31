@@ -581,3 +581,11 @@ func TestTwoCommercialPlans(t *testing.T) {
 		t.Error(c.Payer.Name)
 	}
 }
+
+func TestMemberNumberOfOneLetter(t *testing.T) {
+	x := commercial(emergency())
+	x.Payers[0].MemberID = "M"
+	stops(t, check(t, x), "claim_data", "one character long")
+	x.Payers[0].MemberID = "M1"
+	ready(t, check(t, x))
+}

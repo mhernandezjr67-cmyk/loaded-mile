@@ -939,6 +939,7 @@ These could not be confirmed from an official page. The engine takes the careful
 
 ## Still open
 
+- **A policy holder who is not the patient.** The guide to claim files wants the holder's address, birth date and sex only when the holder is the patient ([Stedi's copy of the guide's rules](https://www.stedi.com/edi/hipaa/transaction-set/837-Q1), loop 2010BA). The file still sends them for a child or a spouse, because the made-up payers in `world` look a child up by them (`read837`: `DMG` after `NM1*IL`). When `world` also takes them from the patient (`DMG` after `NM1*QC`), set `HolderDetails` in `x12/write.go` to false. The outside checker takes the file both ways.
 - **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent waits until Texas Medicaid has decided that claim. Then a person sends both with `add-trips`. `correct` can change one trip of such a claim when the change names its `trip_id`. A change of payer for a whole day is still done by hand.
 - **The questions screen stands by itself.** `app` does not show it or use its answers yet, and the sign-in part does not list its addresses. `desk.Routes()` lists them, and `(*desk.Answers).Apply` puts the answers on a batch.
 

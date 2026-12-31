@@ -40,6 +40,11 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			bad(i, element, "5")
 		}
 	}
+	id := func(i, element int) { // an ID has at least two characters
+		if size(i, element, 80); len(t.Segments[i].At(element)) == 1 {
+			bad(i, element, "4")
+		}
+	}
 	seen := map[string]int{}
 	total, lines := int64(0), int64(0)
 	claimAt := -1
@@ -85,7 +90,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			case "1000A", "1000B":
 				size(i, 3, 60)
 				oneOf(i, 8, "46")
-				size(i, 9, 80)
+				id(i, 9)
 			case "2010AA":
 				size(i, 3, 60)
 				oneOf(i, 8, "XX")
@@ -96,11 +101,11 @@ func CheckSet(f *File, t Transaction) []FieldError {
 					break
 				}
 				oneOf(i, 8, "MI")
-				size(i, 9, 80)
+				id(i, 9)
 			case "2010BB", "2330B":
 				size(i, 3, 60)
 				oneOf(i, 8, "PI")
-				size(i, 9, 80)
+				id(i, 9)
 			case "2310E":
 				if len(s) > 3 {
 					bad(i, 3, "I10") // not used here
@@ -252,9 +257,11 @@ func CheckSet(f *File, t Transaction) []FieldError {
 				answered += cents(s.At(n))
 			}
 		case "AMT":
-			oneOf(i, 1, "D")
+			oneOf(i, 1, "D EAF")
 			match(i, 2, reMoney)
-			amtAt, answered = i, answered+cents(s.At(2))
+			if s.At(1) == "D" { // EAF says what is left, and is part of what CAS says
+				amtAt, answered = i, answered+cents(s.At(2))
+			}
 		}
 	}
 	answer()

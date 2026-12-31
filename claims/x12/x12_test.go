@@ -141,7 +141,7 @@ func TestEveryOptionalPart(t *testing.T) {
 		{HCPCS: "A0425", PaidCents: 20680}}}
 	c.OtherPayers = []engine.ClaimPayer{first}
 	c.Payer.Position, c.Payer.InsuranceType = "S", "12"
-	contains(t, write(t, &c), "SBR*S*18***12****MB", "SBR*P*18*******CI", "AMT*D*1206.8", "OI***Y***Y", "NM1*PR*2*JOB PLAN*****PI*T0009", "SVD*T0009*1000*HC:A0427:RH**1", "CAS*CO*45*400**97*50", "CAS*PR*2*200", "SVD*T0009*206.8*HC:A0425:RH**9.4", "DTP*573*D8*20261228")
+	contains(t, write(t, &c), "SBR*S*18***12****MB", "SBR*P*18*******CI", "AMT*D*1206.8", "OI***Y***Y", "NM1*PR*2*JOB PLAN*****PI*T0009", "SVD*T0009*1000*HC:A0427:RH**1", "CAS*CO*45*400**97*50", "CAS*PR*2*200~DTP*573*D8*20261228~AMT*EAF*200", "SVD*T0009*206.8*HC:A0425:RH**9.4~DTP*573*D8*20261228~AMT*EAF*0")
 
 	// Died before loading: no trip details, no mileage.
 	c = *claims(t)[0]
@@ -462,7 +462,10 @@ func TestSeveralTripsOnOneClaim(t *testing.T) {
 	}
 	for i, l := range lines {
 		second := i >= 2
-		if strings.Contains(l, "CR1*") != second || strings.Contains(l, "NM1*PW*2~") != second || strings.Contains(l, "NM1*45*2*") != second || strings.Contains(l, "REF*G1*PAN2~") != second {
+		if strings.Contains(l, "CR1*") || strings.Contains(l, "CRC*") { // the ride home was as long, for the same reason
+			t.Errorf("line %d says again what the claim says: %s", i+1, l)
+		}
+		if strings.Contains(l, "NM1*PW*2~") != second || strings.Contains(l, "NM1*45*2*") != second || strings.Contains(l, "REF*G1*PAN2~") != second {
 			t.Errorf("line %d: %s", i+1, l)
 		}
 	}
@@ -475,6 +478,16 @@ func TestSeveralTripsOnOneClaim(t *testing.T) {
 	}
 	if bad := x12.CheckSet(f, f.Transactions()[0]); len(bad) > 0 {
 		t.Errorf("%+v", bad)
+	}
+	// A ride home that was longer, from the same door to another one, says just that.
+	longer := *c
+	longer.Trips = append([]engine.ClaimTrip(nil), c.Trips...)
+	longer.Trips[1].Ambulance.Miles = 10100
+	longer.Trips[1].Ambulance.Origin = c.Ambulance.Origin
+	body = write(t, &longer)
+	last := body[strings.Index(body, "LX*4~"):]
+	if !strings.Contains(last, "CR1****") || !strings.Contains(last, "*DH*10.1~") || strings.Contains(last, "CRC*") || strings.Contains(last, "NM1*PW*") || !strings.Contains(last, "NM1*45*2*") {
+		t.Error(last)
 	}
 	broken := *c
 	broken.Lines = append([]engine.ClaimLine(nil), c.Lines...)
@@ -633,7 +646,7 @@ func TestHospitalNPIForTexasMedicaid(t *testing.T) {
 	give(&c.Trips[0].Ambulance.Destination)
 	give(&c.Trips[1].Ambulance.Destination)
 	body := write(t, c)
-	if n := strings.Count(body, "NM1*77*2*"); n != 3 || strings.Index(body, "NM1*77*2*") > strings.Index(body, "NM1*PW*2~") {
+	if n := strings.Count(body, "NM1*77*2*"); n != 1 || strings.Index(body, "NM1*77*2*") > strings.Index(body, "NM1*PW*2~") {
 		t.Errorf("%d in %s", n, strings.ReplaceAll(body, "~", "~\n"))
 	}
 	f, err := x12.Parse([]byte(body))
@@ -752,5 +765,23 @@ func TestHospitalAfterAnotherInsurer(t *testing.T) {
 	plan.Adjudication.Lines[1].PaidCents = 2000
 	if _, err := x12.Write(envelope(), []*engine.Claim{&c}); err == nil {
 		t.Error("an answer that does not add up went out")
+	}
+}
+
+// The guide wants the policy holder's address and birth date only when the holder is
+// the patient.
+func TestHolderWhoIsNotThePatient(t *testing.T) {
+	defer func(was bool) { x12.HolderDetails = was }(x12.HolderDetails)
+	x12.HolderDetails = false
+	c := *claims(t)[0]
+	own := write(t, &c)
+	c.Payer.Relationship = "19"
+	c.Payer.Subscriber = engine.ClaimPerson{LastName: "Pickering", FirstName: "Marjorie", BirthDate: "1946-01-02", Sex: "F", Address: c.Patient.Address}
+	body := write(t, &c)
+	if !strings.Contains(own, "MI*0F62HN3DA80~N3*") || !strings.Contains(own, "~DMG*") {
+		t.Error(own)
+	}
+	if !strings.Contains(body, "MI*0F62HN3DA80~NM1*PR*") || !strings.Contains(body, "NM1*QC*1*PICKERING*DALE~N3*") || strings.Contains(body, "19460102") || strings.Count(body, "DMG*") != 1 {
+		t.Error(body)
 	}
 }

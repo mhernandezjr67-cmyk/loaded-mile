@@ -133,7 +133,7 @@ func read(f *x12.File, t x12.Transaction) *claim {
 				c.patient = s.At(3) + "," + s.At(4)
 			}
 		case "DMG":
-			if where == "IL" && c.birth == "" {
+			if where == "IL" && c.birth == "" || where == "QC" && c.birth == "" { // the patient's own, when the holder is somebody else
 				c.birth, c.sex = s.At(2), s.At(3)
 			}
 		case "N4":

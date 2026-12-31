@@ -1546,6 +1546,8 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	}
 	if blank(p.Name) || blank(p.MemberID) && !(p.Kind == WorkersComp && yes(p.TexasRegulated)) {
 		x.hold(rule, "A payer on this trip has no name or member ID.", "edits")
+	} else if n := len(strings.TrimSpace(p.MemberID)); n == 1 {
+		x.hold(rule, "The member ID for "+p.Name+" is one character long, and a claim file needs at least two.", "edits")
 	}
 	if p.Kind == Medicare && i > 0 {
 		first := x.ordered[0].Kind
