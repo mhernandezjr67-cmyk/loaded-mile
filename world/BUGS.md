@@ -24,6 +24,31 @@ To see one trip from start to end:
 | 10 | `core` | **ALS trips are billed as BLS for any agency added with `add-agency`.** It always writes the same two skills, "IV access" and "Cardiac monitor", and no command changes them. Names in the `claims` format (`iv_access`) do not match | In a first run 259 of 839 claims had too low a level. The score uses a list put in by hand |
 | 11 | `mailroom` | **Fixed since, in `4c4c5e4`.** The same 150 papers now give 43 of 43 right dates. Before: **the reply date on some denial letters was wrong, and the letter is sent on as clear.** "Date of this notice" is not known as a label, so the date of service is taken as the letter's date. The date comes out too early, and for an old trip it would already be past | 15 of 43 reply dates. Letter dated 12/20/2026, 90 days: it says 2027-02-27 and should say 2027-03-20 |
 
+## The joined program (`app`)
+
+Found on the evening of 2026-12-30 by playing part of this world through `app`: crews' charts in at one end, money out at the other, with a careful made-up office answering every question. Two agencies, 30 days of trips, 1,588 trips, `app` as of `77a53cb`. It collected **90.7%** of what it should have. Its books matched the payers to the cent on every trip.
+
+To play it: `cd world/feed && go run . -parts joined -joined CDR,LNC -joined-days 30`.
+
+| # | What happens | Evidence |
+| --- | --- | --- |
+| 32 | **One trip can stop every payment of an agency.** `money.go` hands `payments` a signature paper dated `SignedDate`. A crew member's signature has `crew_statement_date` instead, so the date is empty and `payments.Run` refuses the whole input. `readInbox` stops at the first error and tries the same file for ever, so no later payment or reply is read either, and `/v1/idle` never catches up | `LNC-26-001306`: a person entered the crew's signature through `fix`. The log then repeats `document LNC-26-001306-signature-3: date "" is not YYYY-MM-DD`. The world now adds a date to get past it |
+| 33 | **A payment file with line breaks is put aside and nobody is told.** `isPayment` looks for `~ST*835*`. Many payers end each segment with `~` and a new line. The file goes to `unsorted` as "It names no agency we know", which no question and no screen shows. The only sign is a deposit nobody can explain | 20 of 20 files put aside in a two-day run with wrapped files. The world now takes the line breaks out |
+| 34 | **A trip a crew member signed for cannot be billed.** `TranslateChart` skips a signature by a crew member (`4512001`, `4512003`), so `core` asks for a form that does not exist. Answering `paper` with `signature` moves `core` on, but tells `claims` nothing, and the claim is refused each time | 80 trips, $44,887.92, the largest single loss. `CDR-26-002200`, `CDR-26-002272` |
+| 35 | **When a claim core made is refused for a missing fact, nobody can give the fact.** The question `claim_rejected` offers `insurance`, `resend` and `close`. `books` questions have `fix`, this one does not | 135 trips closed this way, 34, 36, 38 and 46 among them |
+| 36 | **A wife may not sign for her husband.** `relations` in `parts/chart.go` holds 9 of the chart's 26 choices. It has `4514049` (uncle) where `4514051` (wife) was probably meant. Wife, sister, brother, aunt, grandparent and other relative all count as "not someone who may sign", though 42 CFR 424.36(b) allows a relative who arranges the patient's care | 21 trips, $12,602.04. `CDR-26-002333` |
+| 37 | **The reason a patient could not sign is on the chart and is not read.** The chart holds it as the status on the patient's own line, such as `4515013`, not signed because of mental state. `app` reads only the free notes of the other signature, which `charting` never asks for | 86 charts had to be corrected by the crew first |
+| 38 | **Texas Medicaid as second payer on a planned trip is a dead end.** `claims` no longer asks for a Texas Medicaid authorization once the first payer covered the trip (16 below is fixed), but `compliance` still stops the claim for it | 20 trips, `CDR-26-002427` |
+| 39 | **A claim cannot be sent again after its chart changed.** `compliance` compares with the chart it first saw and wants each change labelled. `app` never passes it any (`changes`), so a crew's correction or a person's `fix` blocks every later replacement | `CDR-26-002334`: "The chart is not the one checked on 2026-03-06. No labelled change explains: call, care, origin, ..." |
+| 40 | **A child on a parent's plan is refused by the plan.** `Cover` has no policy holder, so the claim names the child as the insured. The only way out is to type the whole payer list as JSON into `fix` | 26 trips refused with A7:505, `CDR-26-002221` |
+| 41 | **Every car insurance and work injury claim needs a person.** `claims` must know whether the policy covers this injury, and `Cover` cannot say | 82 of 82 trips |
+| 42 | **Every ride home needs a person.** The chart says "closest facility". For a home, `claims` wants a reason, and no chart choice for one is translated | 145 of 145 trips |
+| 43 | **Critical care is billed as ALS and nobody is asked.** The chart's highest level of care (`transport.care_level`, `4232009`) is not read | 9 of 9 trips billed A0426 instead of A0434, $556.90 less each for `LNC-26-001262` |
+| 44 | **Short payments by most plans go unseen.** A contract in the setup can only be a percent of the charge. One with a price for each code cannot be entered, so there is nothing to compare with | 11 trips, about $1,430. `CDR-26-002270`: Gulf Meridian paid $750.36 of $864.74 |
+| 45 | **`core` uses its own filing limits, not the payer's in the setup.** Car insurance gets 95 days where the setup says 365. `file_anyway` helps, but the day shown is wrong | `CDR-26-003018` |
+| 46 | **Two real trips on one day cannot be confirmed** once `claims` refuses the second. `core` asks and is told "separate", and that never reaches `claims` | `LNC-26-001143`, `CDR-26-002402` |
+| 47 | **A wrong answer looks like a broken database.** Billing a child without naming a parent gives 503, "The database did not answer. Try again." The real message, "Name the parent or guardian to bill", is only in the log | `CDR-26-002335` |
+
 ## Work it gives people that it could avoid
 
 | # | Folder | What happens | Evidence |
@@ -51,7 +76,7 @@ To see one trip from start to end:
 | 27 | `rulebook` | It will not price most Texas Medicaid trips, because the rule for parts of a mile is not confirmed. `claims` bills tenths all the same. The two should agree. 8,619 trips |
 | 28 | `core` | Trip authorizations of kind `medicare_rsnat` and `plan`, which the `claims` format uses, do not match core's kinds, so it asks the payer again |
 | 29 | `mailroom` | **Fixed since, in `4c4c5e4`.** It had no README |
-| 30 | `app` | Its own test fails on GitHub at `092116f`: `TestSeason` in `app/prove` gets a 404 for trip `NLM/TRP-IUX2G4NBLT3D`. The two runs before it that finished failed too |
+| 30 | `app` | **Fixed since.** Its own test fails on GitHub at `092116f`: `TestSeason` in `app/prove` gets a 404 for trip `NLM/TRP-IUX2G4NBLT3D`. The two runs before it that finished failed too |
 | 31 | - | Nothing turns a finished chart from `charting` into the trip that `claims` and `core` read. The world makes both itself |
 
 ## No fault found
