@@ -1,0 +1,3 @@
+# Packets (being built now)
+
+TAKEN: the documents that go with a letter. Prints a finished chart from `charting` as a readable patient care report, puts it together with the signatures, the physician certification, the payer's denial and the appeal letter into one numbered PDF with an index, checks what is missing before it is sent, and records exactly what was disclosed. Today an appeal that says "the record is with this letter" goes out without the record. Everything stays in `packets/`, plus the attachment field in `gateway/`. The chat that built `dispatch` and `gateway` is building this folder. Made-up data only. The full README replaces this note when the work lands.
