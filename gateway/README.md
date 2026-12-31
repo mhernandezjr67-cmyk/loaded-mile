@@ -29,13 +29,13 @@ To connect `app`, give it `http://127.0.0.1:8960` as its outside address, and pu
 | A deposit without a payment number | Still goes on, under a name starting `BANK-` |
 | A letter | Is one letter however often it is handed over. The same `letter_id` with other words is refused |
 | A fax | Counts as delivered only when every page arrived. It is tried 4 times, then goes by mail |
-| A letter that says "enclosed" | Never leaves without its papers. It asks [`packets`](../packets) for them, waits while one is missing, and goes out by itself when they are there. Without `packets`, a person is asked |
+| A letter that says "enclosed" | Never leaves without its papers. It asks [`packets`](../packets) for them, waits while one is missing, and goes out by itself when they are there. Without `packets` it goes out alone, and its history and the page say so |
 | A letter that fails or hangs | Is shown to a person: at once when it fails, after 1 day for a fax and 21 days for mail when nobody can say |
 | Coverage | The answer of `coverage` goes through unchanged. Half an answer becomes `503`, never "no coverage" |
 
 ## Setup: `data/setup.json`
 
-An unknown field is an error, so a password cannot be left here by mistake. An empty `packets_url` means that a letter which speaks of enclosed papers goes to a person.
+An unknown field is an error, so a password cannot be left here by mistake.
 
 ```json
 {
@@ -104,6 +104,8 @@ The same `deposit_id` again, with a higher `seq`, **replaces** the earlier amoun
 | `POST /questions/{id}/close` | `{"agency_id", "by", "note"}`, for `bank` questions | `{"ok": true}` |
 | `GET /agencies` | | Agencies, their payers, and what is connected |
 
+`packets_url` is called at `POST /printed`, see `packets/README.md`.
+
 ### What a mail and fax service has to offer
 
 `POST /jobs` with `{"key", "channel": "fax", "to", "pages", "pdf": "base64"}` answers `{"ref"}`. **The same `key` again must not send again.** `GET /jobs/{ref}` answers `{"state", "pages", "at", "why"}`, where `state` is `queued`, `delivered`, `busy`, `no_answer`, `failed`, `wrong_number` or `returned`. A real vendor needs a small translator to this. If a vendor has no such key, a crash at the wrong moment can send a letter twice.
@@ -145,7 +147,7 @@ The same `deposit_id` again, with a higher `seq`, **replaces** the earlier amoun
 ## Not done and not verified
 
 - **A request for a signature names only the trip number.** `app` gives no patient name, so the office that gets it may not know who is meant.
-- **No sign-in.** It answers only on this computer. Names typed on the page are not checked.
+- **No sign-in of its own.** Alone, it answers everyone on this computer, and typed names are not checked. For real people put it behind [`access`](../access): set `LM_ACCESS_KEYS` to that program's `data/keys/public.txt`. Then people need its pass and see only their own agencies, names come from the sign-in, and bank files need the right at every agency. `app` and the other programs then need `LM_GATEWAY_KEY`, 24 letters or more, as the password in the address: `http://app:KEY@127.0.0.1:8960`.
 - **No real bank's files have been read.** BAI2 and OFX follow the public descriptions. Banks differ, above all in type codes and where they put the payment number. Try a month of a bank's real files before trusting it.
 - **Files are not fetched.** Somebody or something has to hand them over. There is no SFTP.
 - **A spreadsheet cut exactly between two rows looks whole.** Its missing rows come with the next download. BAI2 and OFX show such a cut.

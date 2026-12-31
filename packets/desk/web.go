@@ -12,12 +12,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"loadedmile/packets/bundle"
+	"loadedmile/packets/door"
+	"loadedmile/packets/letter"
 )
 
 //go:embed web
 var web embed.FS
 
-// Handler serves the JSON interface and one page. There is no sign-in yet, so it answers only on this computer.
+// Handler serves the JSON interface and one page. It answers only on this computer. Who may do what is in the door package.
 func (d *Desk) Handler() http.Handler {
 	mux := http.NewServeMux()
 	on := func(route string, f func(r *http.Request) (any, error)) {
@@ -38,12 +42,29 @@ func (d *Desk) Handler() http.Handler {
 		})
 	}
 	q := func(r *http.Request, k string) string { return r.URL.Query().Get(k) }
+	refused := no(403, "not_allowed", "You are not allowed to do this here.")
+	// look is for reading an agency's papers, by people and by the other parts.
+	look := func(r *http.Request) error {
+		if door.Program(r.Context()) || door.Person(r.Context(), q(r, "agency_id"), "mail.look") {
+			return nil
+		}
+		return refused
+	}
+	work := func(r *http.Request, agency string) error {
+		if door.Person(r.Context(), agency, "mail.work") {
+			return nil
+		}
+		return refused
+	}
 
 	// What the gateway calls before a letter leaves.
 	on("POST /enclosures", func(r *http.Request) (any, error) {
 		l, err := body[Letter](r)
 		if err != nil {
 			return nil, err
+		}
+		if !door.Program(r.Context()) && work(r, l.AgencyID) != nil {
+			return nil, refused
 		}
 		p, raw, err := d.Enclose(r.Context(), l)
 		if err != nil {
@@ -55,15 +76,54 @@ func (d *Desk) Handler() http.Handler {
 		return map[string]any{"packet_id": p.PacketID, "pages": p.Pages, "sha256": p.SHA256, "items": p.Items, "pdf": base64.StdEncoding.EncodeToString(raw)}, nil
 	})
 
+	// The whole letter, printed, with its papers behind it.
+	on("POST /printed", func(r *http.Request) (any, error) {
+		in, err := body[struct {
+			Letter Letter       `json:"letter"`
+			Sheet  letter.Sheet `json:"sheet"`
+		}](r)
+		if err != nil {
+			return nil, err
+		}
+		if !door.Program(r.Context()) && work(r, in.Letter.AgencyID) != nil {
+			return nil, refused
+		}
+		p, raw, err := d.Enclose(r.Context(), in.Letter)
+		if err != nil {
+			return nil, err
+		}
+		if p.Status == "waiting" {
+			return nil, no(422, "papers_missing", "%s", p.Need())
+		}
+		in.Sheet.Papers, in.Sheet.Enclosed = raw, nil
+		for _, x := range p.Items {
+			in.Sheet.Enclosed = append(in.Sheet.Enclosed, x.Title+", "+x.Date)
+		}
+		doc, pages, err := in.Sheet.Whole()
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"packet_id": p.PacketID, "papers": len(p.Items), "pages": pages, "sha256": bundle.Sum(doc), "pdf": base64.StdEncoding.EncodeToString(doc)}, nil
+	})
+
 	on("GET /packets", func(r *http.Request) (any, error) {
+		if err := look(r); err != nil {
+			return nil, err
+		}
 		list, err := d.List(r.Context(), q(r, "agency_id"), q(r, "status"))
 		return map[string]any{"packets": list}, err
 	})
 	on("GET /packets/{letter_id}", func(r *http.Request) (any, error) {
+		if err := look(r); err != nil {
+			return nil, err
+		}
 		p, _, err := d.Get(r.Context(), q(r, "agency_id"), r.PathValue("letter_id"))
 		return p, err
 	})
 	pdf("GET /packets/{letter_id}/document", func(r *http.Request) ([]byte, error) {
+		if err := look(r); err != nil {
+			return nil, err
+		}
 		p, raw, err := d.Get(r.Context(), q(r, "agency_id"), r.PathValue("letter_id"))
 		if err == nil && p.Status != "ready" {
 			err = no(404, "not_ready", "The papers of this letter are not bound.")
@@ -83,25 +143,42 @@ func (d *Desk) Handler() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		return d.Decide(r.Context(), in.AgencyID, r.PathValue("letter_id"), in.By, in.Action, in.Doubt, in.TripID, in.Kinds, in.Note)
+		if err := work(r, in.AgencyID); err != nil {
+			return nil, err
+		}
+		return d.Decide(r.Context(), in.AgencyID, r.PathValue("letter_id"), door.Name(r.Context(), in.By), in.Action, in.Doubt, in.TripID, in.Kinds, in.Note)
 	})
 	on("POST /records", func(r *http.Request) (any, error) {
 		in, err := body[Answer](r)
 		if err != nil {
 			return nil, err
 		}
+		if err := work(r, in.AgencyID); err != nil {
+			return nil, err
+		}
+		in.By = door.Name(r.Context(), in.By)
 		id, err := d.Send(r.Context(), in)
 		return map[string]string{"letter_id": id}, err
 	})
 
 	on("GET /documents", func(r *http.Request) (any, error) {
+		if err := look(r); err != nil {
+			return nil, err
+		}
 		list, err := d.Docs(r.Context(), q(r, "agency_id"), q(r, "trip_id"))
 		return map[string]any{"documents": list}, err
 	})
 	pdf("GET /documents/{id}/file", func(r *http.Request) ([]byte, error) {
+		if err := look(r); err != nil {
+			return nil, err
+		}
 		return d.DocFile(r.Context(), q(r, "agency_id"), r.PathValue("id"))
 	})
 	mux.HandleFunc("POST /documents", func(w http.ResponseWriter, r *http.Request) {
+		if err := work(r, q(r, "agency_id")); err != nil {
+			reply(w, r, nil, err)
+			return
+		}
 		if r.Header.Get("X-File-Name") == "" { // a page on another site cannot send this header
 			reply(w, r, nil, no(400, "missing", "Name the file in the header X-File-Name."))
 			return
@@ -111,7 +188,7 @@ func (d *Desk) Handler() http.Handler {
 			reply(w, r, nil, no(413, "too_big", "The file is larger than 40 MB."))
 			return
 		}
-		out, err := d.Add(r.Context(), Doc{AgencyID: q(r, "agency_id"), TripID: q(r, "trip_id"), Kind: q(r, "kind"), Reference: q(r, "reference"), Title: q(r, "title"), Date: q(r, "date"), Signer: q(r, "signer"), AddedBy: q(r, "by"), FileName: r.Header.Get("X-File-Name")}, raw)
+		out, err := d.Add(r.Context(), Doc{AgencyID: q(r, "agency_id"), TripID: q(r, "trip_id"), Kind: q(r, "kind"), Reference: q(r, "reference"), Title: q(r, "title"), Date: q(r, "date"), Signer: q(r, "signer"), AddedBy: door.Name(r.Context(), q(r, "by")), FileName: r.Header.Get("X-File-Name")}, raw)
 		reply(w, r, out, err)
 	})
 	on("POST /documents/{id}/remove", func(r *http.Request) (any, error) {
@@ -123,12 +200,21 @@ func (d *Desk) Handler() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]bool{"ok": true}, d.Remove(r.Context(), in.AgencyID, r.PathValue("id"), in.By, in.Why)
+		if err := work(r, in.AgencyID); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, d.Remove(r.Context(), in.AgencyID, r.PathValue("id"), door.Name(r.Context(), in.By), in.Why)
 	})
 	pdf("GET /print/{kind}", func(r *http.Request) ([]byte, error) {
+		if err := look(r); err != nil {
+			return nil, err
+		}
 		return d.Print(r.Context(), q(r, "agency_id"), q(r, "trip_id"), r.PathValue("kind"))
 	})
 	on("GET /releases", func(r *http.Request) (any, error) {
+		if err := look(r); err != nil {
+			return nil, err
+		}
 		after, err := strconv.ParseInt(or(q(r, "after"), "0"), 10, 64)
 		if err != nil {
 			return nil, no(400, "bad_number", "after must be a whole number.")
@@ -142,10 +228,17 @@ func (d *Desk) Handler() http.Handler {
 			Name string `json:"name"`
 		}
 		out := []agency{}
+		you := ""
+		if door.Signed(r.Context()) {
+			you = door.Name(r.Context(), "")
+		}
 		for _, a := range d.Set.Agencies {
+			if !door.Person(r.Context(), a.AgencyID, "mail.look") {
+				continue
+			}
 			out = append(out, agency{a.AgencyID, a.Name})
 		}
-		return map[string]any{"agencies": out, "kinds": kinds, "printable": Printable, "connected": map[string]bool{"charting": d.Set.Charting != "", "dispatch": d.Set.Dispatch != "", "gateway": d.Set.Gateway != ""}}, nil
+		return map[string]any{"agencies": out, "you": you, "kinds": kinds, "printable": Printable, "connected": map[string]bool{"charting": d.Set.Charting != "", "dispatch": d.Set.Dispatch != "", "gateway": d.Set.Gateway != ""}}, nil
 	})
 	on("GET /healthz", func(r *http.Request) (any, error) {
 		var n int
@@ -153,6 +246,7 @@ func (d *Desk) Handler() http.Handler {
 	})
 	files, _ := fs.Sub(web, "web")
 	mux.Handle("GET /", http.FileServerFS(files))
+	inside := d.Door.Guard([]string{"/healthz"}, mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
@@ -165,7 +259,7 @@ func (d *Desk) Handler() http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
-		mux.ServeHTTP(w, r)
+		inside.ServeHTTP(w, r)
 	})
 }
 

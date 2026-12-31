@@ -2,7 +2,9 @@ package hub_test
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -11,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -21,8 +24,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"loadedmile/gateway/bank"
+	"loadedmile/gateway/door"
 	"loadedmile/gateway/hub"
 	"loadedmile/gateway/letter"
+	"loadedmile/gateway/pass"
 	"loadedmile/gateway/pretend"
 	"loadedmile/gateway/prove"
 )
@@ -417,29 +422,27 @@ func TestALetterWaitsForItsPapers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	say("L0") // nothing is connected that could add them
+	say("L0") // the packets part is not connected: it goes out as before, and says so
 	b.pass(2 * time.Hour)
-	if v := b.state("L0"); v.Status != "needs_person" || len(b.c.Jobs) != 0 {
+	if v := b.state("L0"); v.Status != "delivered" || !strings.Contains(fmt.Sprint(v.History), "goes without them") {
 		t.Fatalf("%+v", v)
 	}
-	papers, n, err := letter.Sheet{Date: "2026-03-02", Subject: "RUN REPORT", Text: "x"}.Whole()
-	if err != nil {
-		t.Fatal(err)
-	}
+	b.c.Jobs = map[string]*pretend.Job{}
+	doc, n := letter.Sheet{Date: "2026-03-02", Subject: "LETTER AND RUN REPORT", Text: strings.Repeat("x\n", 100)}.PDF()
 	state := "missing"
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch sum := sha256.Sum256(papers); state {
+		switch sum := sha256.Sum256(doc); state {
 		case "missing":
 			w.WriteHeader(422)
 			fmt.Fprint(w, `{"code":"papers_missing","message":"The letter promises the run report."}`)
 		case "down":
 			w.WriteHeader(503)
 		case "damaged":
-			json.NewEncoder(w).Encode(map[string]any{"pages": n, "sha256": hex.EncodeToString(sum[:]), "pdf": papers[:100]})
+			json.NewEncoder(w).Encode(map[string]any{"pages": n, "sha256": hex.EncodeToString(sum[:]), "pdf": doc[:100]})
 		case "none":
-			fmt.Fprint(w, `{"pages":0,"pdf":""}`)
+			json.NewEncoder(w).Encode(map[string]any{"papers": 0, "pages": n, "sha256": hex.EncodeToString(sum[:]), "pdf": doc})
 		default:
-			json.NewEncoder(w).Encode(map[string]any{"pages": n, "sha256": hex.EncodeToString(sum[:]), "pdf": papers, "items": []map[string]string{{"title": "Run report", "date": "2026-03-01"}}})
+			json.NewEncoder(w).Encode(map[string]any{"pages": n, "sha256": hex.EncodeToString(sum[:]), "pdf": doc, "papers": 1})
 		}
 	}))
 	defer s.Close()
@@ -452,7 +455,7 @@ func TestALetterWaitsForItsPapers(t *testing.T) {
 			t.Fatalf("%s: %+v", x, v)
 		}
 	}
-	if q := b.open("A"); len(q) != 2 || !strings.Contains(q[1].Text, "waits for its papers") {
+	if q := b.open("A"); len(q) != 1 || !strings.Contains(q[0].Text, "waits for its papers") {
 		t.Fatalf("%+v", q)
 	}
 	// A person who gives another fax number does not get around the papers.
@@ -466,14 +469,14 @@ func TestALetterWaitsForItsPapers(t *testing.T) {
 	state = "ready"
 	b.pass(2 * time.Hour)
 	v := b.state("L1")
-	if v.Status != "delivered" || v.SentTo != "555-9" || v.Pages != 2+n || len(b.open("A")) != 1 {
+	if v.Status != "delivered" || v.SentTo != "555-9" || v.Pages != n || len(b.open("A")) != 0 {
 		t.Fatalf("%+v %+v", v, b.open("A"))
 	}
-	// When the fax fails, the letter goes by mail with the same papers and no cover page.
+	// When the fax fails, the letter goes by mail, printed again without a cover page.
 	b.c.Plan("L2|555-1", "wrong_number")
 	say("L2")
 	b.pass(96 * time.Hour)
-	if v := b.state("L2"); v.Status != "delivered" || v.Channel != "mail" || v.Pages != 1+n {
+	if v := b.state("L2"); v.Status != "delivered" || v.Channel != "mail" || v.Pages != n {
 		t.Fatalf("%+v", v)
 	}
 	state = "none"
@@ -621,5 +624,77 @@ func TestProof(t *testing.T) {
 	if len(r.Wrong) > 0 || r.Crashes == 0 || r.FilesDamaged == 0 || r.TakenBack == 0 {
 		raw, _ := json.MarshalIndent(r, "", " ")
 		t.Fatal(string(raw))
+	}
+}
+
+// Behind the sign-in, a person sees one agency, a program does only what programs do, and a typed name is worth nothing.
+func TestBehindTheSignIn(t *testing.T) {
+	b := start(t)
+	pub, key, _ := ed25519.GenerateKey(nil)
+	file := filepath.Join(t.TempDir(), "public.txt")
+	os.WriteFile(file, []byte("k "+base64.StdEncoding.EncodeToString(pub)+"\n"), 0o600)
+	const program = "a-long-enough-key-for-programs"
+	t.Setenv("LM_ACCESS_KEYS", file)
+	t.Setenv("LM_GATEWAY_KEY", program)
+	b.Door = door.FromEnv("gateway", "LM_GATEWAY_KEY")
+	s := httptest.NewServer(b.Handler())
+	defer s.Close()
+	b.write("L1", "WHO") // it needs a person
+	b.pass(2 * time.Hour)
+	call := func(may map[string][]string, method, path, body string) (int, string) {
+		req, _ := http.NewRequest(method, s.URL+path, strings.NewReader(body))
+		if may == nil {
+			req.SetBasicAuth("app", program)
+		} else if len(may) > 0 {
+			req.Header.Set(pass.Header, pass.Sign(pass.Pass{Part: "gateway", UserID: "ms", Name: "Maya Salinas", May: may, Method: method, Path: req.URL.EscapedPath(), Expires: time.Now().Add(20 * time.Second).Unix()}, "k", key))
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-File-Name", "f")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(raw)
+	}
+	mailA := map[string][]string{"A": {"mail.look", "mail.work"}}
+	billsA := map[string][]string{"A": {"bills.look", "bills.work"}}
+	reads := map[string][]string{"*": {"mail.look", "bills.look"}}
+	none := map[string][]string{}
+	resolve := `{"agency_id":"A","by":"Somebody Else","action":"close","note":"x","fax":"","mail":[]}`
+	for _, c := range []struct {
+		who                map[string][]string
+		method, path, body string
+		want               int
+		has                string
+	}{
+		{none, "GET", "/letters?agency_id=A", "", 401, ""},
+		{none, "GET", "/healthz", "", 200, ""},
+		{mailA, "GET", "/letters?agency_id=A", "", 200, "L1"},
+		{mailA, "GET", "/letters?agency_id=B", "", 403, ""},
+		{mailA, "GET", "/letters/L1?agency_id=B", "", 403, ""},
+		{billsA, "GET", "/letters/L1/document?agency_id=A", "", 403, ""},
+		{mailA, "GET", "/questions?agency_id=A", "", 200, "WHO"},
+		{billsA, "GET", "/questions?agency_id=A", "", 200, `"questions":[]`},
+		{mailA, "GET", "/questions?agency_id=", "", 200, `"questions":[]`},
+		{mailA, "GET", "/agencies", "", 200, `"you":"Maya Salinas"`},
+		{billsA, "GET", "/bank/files", "", 200, `"files":[]`},
+		{billsA, "POST", "/bank/files", "x", 403, ""},
+		{reads, "POST", "/bank/files", "x", 403, ""},
+		{mailA, "POST", "/letters", "{}", 403, ""},
+		{mailA, "GET", "/bank/deposits?agency_id=A", "", 403, ""},
+		{mailA, "POST", "/eligibility", "{}", 403, ""},
+		{nil, "GET", "/bank/deposits?agency_id=A", "", 200, "deposits"},
+		{nil, "GET", "/letters?agency_id=A", "", 403, ""},
+		{nil, "POST", "/letters/L1/resolve", resolve, 403, ""},
+		{reads, "POST", "/letters/L1/resolve", resolve, 403, ""},
+		{mailA, "POST", "/letters/L1/resolve", strings.Replace(resolve, `"A"`, `"B"`, 1), 403, ""},
+		{mailA, "POST", "/letters/L1/resolve", resolve, 200, ""},
+		{mailA, "GET", "/letters/L1?agency_id=A", "", 200, "Maya Salinas"},
+	} {
+		if got, body := call(c.who, c.method, c.path, c.body); got != c.want || !strings.Contains(body, c.has) || strings.Contains(body, "Somebody Else") {
+			t.Errorf("%v %s %s: %d %.200s, want %d with %q", c.who, c.method, c.path, got, body, c.want, c.has)
+		}
 	}
 }

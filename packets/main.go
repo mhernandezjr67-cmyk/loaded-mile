@@ -26,6 +26,7 @@ import (
 	_ "time/tzdata" // Windows has no list of time zones
 
 	"loadedmile/packets/desk"
+	"loadedmile/packets/door"
 	"loadedmile/packets/record"
 )
 
@@ -55,6 +56,7 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	set.User, set.PIN = os.Getenv("PACKETS_CHARTING_USER"), os.Getenv("PACKETS_CHARTING_PIN")
+	set.DispatchKey, set.GatewayKey = os.Getenv("LM_DISPATCH_KEY"), os.Getenv("LM_GATEWAY_KEY")
 	if args[0] == "print" { // needs no database
 		d := desk.New(nil, set, time.Now)
 		n := 0
@@ -99,7 +101,9 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Handler: desk.New(db, set, time.Now).Handler(), ReadHeaderTimeout: 10 * time.Second}
+	d := desk.New(db, set, time.Now)
+	d.Door = door.FromEnv("packets", "LM_PACKETS_KEY")
+	srv := &http.Server{Handler: d.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		late, stop := context.WithTimeout(context.Background(), 10*time.Second)

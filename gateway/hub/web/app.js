@@ -51,9 +51,10 @@ async function load() {
 let state = '';
 const a = await api('/agencies').catch(e => { $('state').className = 'bad'; $('state').textContent = e.message; });
 if (a) {
+  if (a.you) { $('by').value = a.you; $('by').readOnly = true; }
   agencies = a.agencies;
   $('agency').append(...agencies.map(x => h('option', { value: x.agency_id }, x.name)));
   $('agency').onchange = () => { shown = ''; load(); };
-  state = 'Test systems only. ' + (a.trial ? 'This is a trial on a copy: nothing is sent.' : [a.connected.coverage ? '' : 'The coverage part is not connected. ', a.connected.mail_and_fax ? '' : 'No mail and fax service is connected, so letters wait.'].join(''));
+  state = 'Test systems only. ' + (a.trial ? 'This is a trial on a copy: nothing is sent.' : [a.connected.coverage ? '' : 'The coverage part is not connected. ', a.connected.papers ? '' : 'The packets part is not connected, so letters go without the papers they speak of. ', a.connected.mail_and_fax ? '' : 'No mail and fax service is connected, so letters wait.'].join(''));
   $('state').textContent = state; load(); setInterval(load, 5000);
 }

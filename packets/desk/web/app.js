@@ -86,7 +86,7 @@ for (const b of document.querySelectorAll('nav button')) b.onclick = () => go(b.
 let state = '';
 const a = await api('/agencies').catch(e => { $('state').className = 'bad'; $('state').textContent = e.message; });
 if (a) {
-  info = a;
+  info = a; if (a.you) { $('by').value = a.you; $('by').readOnly = true; }
   $('agency').append(...a.agencies.map(x => h('option', { value: x.agency_id }, x.name)));
   $('agency').onchange = () => { shown = ''; load(); };
   const off = Object.entries(a.connected).filter(x => !x[1]).map(x => x[0]);

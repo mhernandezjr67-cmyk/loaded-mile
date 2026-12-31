@@ -9,15 +9,18 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+
+	"loadedmile/gateway/door"
 )
 
 //go:embed web
 var web embed.FS
 
 // Handler serves the three addresses the app part calls, the rest of the JSON interface and one page.
-// There is no sign-in yet, so it answers only requests made to this computer by its own name.
+// It answers only requests made to this computer by its own name. Who may do what is in the door package.
 func (h *Hub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	on := func(route string, f func(r *http.Request) (any, error)) {
@@ -27,10 +30,15 @@ func (h *Hub) Handler() http.Handler {
 		})
 	}
 	ok := func(err error) (any, error) { return map[string]bool{"ok": true}, err }
+	refused := no(403, "not_allowed", "You are not allowed to do this here.")
+	const mail, mailWork, bills, billsWork = "mail.look", "mail.work", "bills.look", "bills.work"
 
 	// What the app part calls.
 	mux.HandleFunc("POST /eligibility", h.passOn)
 	on("GET /bank/deposits", func(r *http.Request) (any, error) {
+		if !door.Program(r.Context()) {
+			return nil, refused
+		}
 		after, err := number(r, "after")
 		if err != nil {
 			return nil, err
@@ -39,6 +47,9 @@ func (h *Hub) Handler() http.Handler {
 		return map[string]any{"deposits": list}, err
 	})
 	on("POST /letters", func(r *http.Request) (any, error) {
+		if !door.Program(r.Context()) {
+			return nil, refused
+		}
 		l, err := body[Letter](r)
 		if err != nil {
 			return nil, err
@@ -47,11 +58,18 @@ func (h *Hub) Handler() http.Handler {
 	})
 
 	// The bank.
-	on("GET /bank/files", func(r *http.Request) (any, error) {
+	on("GET /bank/files", func(r *http.Request) (any, error) { // a file can hold the accounts of several agencies
+		if !door.Person(r.Context(), "", bills) {
+			return map[string]any{"files": []BankFile{}}, nil
+		}
 		list, err := h.BankFiles(r.Context())
 		return map[string]any{"files": list}, err
 	})
 	mux.HandleFunc("POST /bank/files", func(w http.ResponseWriter, r *http.Request) {
+		if !door.Person(r.Context(), "", billsWork) {
+			reply(w, r, nil, refused)
+			return
+		}
 		name := r.Header.Get("X-File-Name") // a browser on another site cannot send this header
 		if name == "" {
 			reply(w, r, nil, no(400, "missing", "Name the file in the header X-File-Name."))
@@ -68,14 +86,24 @@ func (h *Hub) Handler() http.Handler {
 
 	// Letters.
 	on("GET /letters", func(r *http.Request) (any, error) {
+		if !door.Person(r.Context(), r.URL.Query().Get("agency_id"), mail) {
+			return nil, refused
+		}
 		list, err := h.Letters(r.Context(), r.URL.Query().Get("agency_id"), r.URL.Query().Get("status"))
 		return map[string]any{"letters": list}, err
 	})
 	on("GET /letters/{id}", func(r *http.Request) (any, error) {
+		if !door.Person(r.Context(), r.URL.Query().Get("agency_id"), mail) {
+			return nil, refused
+		}
 		v, _, err := h.OneLetter(r.Context(), r.URL.Query().Get("agency_id"), r.PathValue("id"))
 		return v, err
 	})
 	mux.HandleFunc("GET /letters/{id}/document", func(w http.ResponseWriter, r *http.Request) {
+		if !door.Person(r.Context(), r.URL.Query().Get("agency_id"), mail) {
+			reply(w, r, nil, refused)
+			return
+		}
 		_, doc, err := h.OneLetter(r.Context(), r.URL.Query().Get("agency_id"), r.PathValue("id"))
 		if err == nil && len(doc) == 0 {
 			err = no(404, "not_printed", "This letter has not been printed yet.")
@@ -99,12 +127,24 @@ func (h *Hub) Handler() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		return ok(h.Resolve(r.Context(), in.AgencyID, r.PathValue("id"), in.By, in.Action, in.Note, in.Fax, in.Mail))
+		if !door.Person(r.Context(), in.AgencyID, mailWork) {
+			return nil, refused
+		}
+		return ok(h.Resolve(r.Context(), in.AgencyID, r.PathValue("id"), door.Name(r.Context(), in.By), in.Action, in.Note, in.Fax, in.Mail))
 	})
 
 	// What waits for a person.
 	on("GET /questions", func(r *http.Request) (any, error) {
-		list, err := h.Questions(r.Context(), r.URL.Query().Get("agency_id"))
+		agency := r.URL.Query().Get("agency_id")
+		letters, money := door.Person(r.Context(), agency, mail), door.Person(r.Context(), agency, bills)
+		if !letters && !money {
+			if agency == "" { // the page asks for these too, and most people have none
+				return map[string]any{"questions": []Question{}}, nil
+			}
+			return nil, refused
+		}
+		list, err := h.Questions(r.Context(), agency)
+		list = slices.DeleteFunc(list, func(q Question) bool { return q.Kind == "letter" && !letters || q.Kind == "bank" && !money })
 		return map[string]any{"questions": list}, err
 	})
 	on("POST /questions/{id}/close", func(r *http.Request) (any, error) {
@@ -117,7 +157,10 @@ func (h *Hub) Handler() http.Handler {
 			return nil, err
 		}
 		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-		return ok(h.CloseQuestion(r.Context(), in.AgencyID, id, in.By, in.Note))
+		if !door.Person(r.Context(), in.AgencyID, billsWork) {
+			return nil, refused
+		}
+		return ok(h.CloseQuestion(r.Context(), in.AgencyID, id, door.Name(r.Context(), in.By), in.Note))
 	})
 	on("GET /agencies", func(r *http.Request) (any, error) {
 		type payer struct {
@@ -131,13 +174,16 @@ func (h *Hub) Handler() http.Handler {
 		}
 		out := []agency{}
 		for _, a := range h.Set.Agencies {
+			if !door.Person(r.Context(), a.AgencyID, mail, bills) {
+				continue
+			}
 			x := agency{a.AgencyID, a.Name, []payer{}}
 			for _, p := range a.Payers {
 				x.Payers = append(x.Payers, payer{p.OfficeAllyID, p.Name})
 			}
 			out = append(out, x)
 		}
-		return map[string]any{"agencies": out, "connected": map[string]bool{"coverage": h.Set.Coverage != "", "mail_and_fax": h.Set.Carrier != ""}, "trial": h.Quiet}, nil
+		return map[string]any{"agencies": out, "connected": map[string]bool{"coverage": h.Set.Coverage != "", "mail_and_fax": h.Set.Carrier != "", "papers": h.Set.Packets != ""}, "trial": h.Quiet, "you": signed(r)}, nil
 	})
 	on("GET /healthz", func(r *http.Request) (any, error) {
 		var n int
@@ -145,6 +191,7 @@ func (h *Hub) Handler() http.Handler {
 	})
 	files, _ := fs.Sub(web, "web")
 	mux.Handle("GET /", http.FileServerFS(files))
+	inside := h.Door.Guard([]string{"/healthz"}, mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.Host)
 		if err != nil {
@@ -157,8 +204,16 @@ func (h *Hub) Handler() http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
-		mux.ServeHTTP(w, r)
+		inside.ServeHTTP(w, r)
 	})
+}
+
+// signed is the name from the sign-in, or empty when people type it.
+func signed(r *http.Request) string {
+	if door.Signed(r.Context()) {
+		return door.Name(r.Context(), "")
+	}
+	return ""
 }
 
 func number(r *http.Request, name string) (int64, error) {
@@ -202,6 +257,10 @@ func reply(w http.ResponseWriter, r *http.Request, out any, err error) {
 
 // passOn hands a coverage question to the coverage part and its answer back, word for word.
 func (h *Hub) passOn(w http.ResponseWriter, r *http.Request) {
+	if !door.Program(r.Context()) {
+		reply(w, r, nil, no(403, "not_allowed", "Only the billing program asks this."))
+		return
+	}
 	if h.Set.Coverage == "" || h.Quiet {
 		reply(w, r, nil, no(503, "not_connected", "The coverage part is not connected yet."))
 		return

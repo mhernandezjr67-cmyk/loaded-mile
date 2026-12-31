@@ -50,8 +50,6 @@ CREATE TABLE IF NOT EXISTS letters (
   channel     text NOT NULL DEFAULT '' CHECK (channel IN ('','fax','mail')),
   sent_to     text NOT NULL DEFAULT '',
   document    bytea,
-  enclosure   bytea,                      -- the papers that go with it, bound by the packets part. NULL: not asked yet
-  enclosed    text[] NOT NULL DEFAULT '{}',
   sha256      text NOT NULL DEFAULT '',
   pages       int NOT NULL DEFAULT 0,
   tries       int NOT NULL DEFAULT 0,     -- on this channel
@@ -62,7 +60,6 @@ CREATE TABLE IF NOT EXISTS letters (
   why         text NOT NULL DEFAULT '',
   CHECK (status <> 'delivered' OR (delivered_at IS NOT NULL AND sha256 <> '' AND carrier_ref <> ''))
 );
-ALTER TABLE letters ADD COLUMN IF NOT EXISTS enclosure bytea, ADD COLUMN IF NOT EXISTS enclosed text[] NOT NULL DEFAULT '{}'; -- for a database from before
 CREATE INDEX IF NOT EXISTS letters_due ON letters (next_at) WHERE next_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS letter_history (

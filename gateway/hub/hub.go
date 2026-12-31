@@ -10,6 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"loadedmile/gateway/door"
 )
 
 //go:embed schema.sql
@@ -19,7 +21,8 @@ type Hub struct {
 	DB    *pgxpool.Pool
 	Set   *Setup
 	Now   func() time.Time
-	Quiet bool // a trial on a copy of the data: nothing leaves
+	Quiet bool       // a trial on a copy of the data: nothing leaves
+	Door  *door.Door // who gets in. Without one, everybody on this computer
 
 	Crash func(where string) // the proof kills the program here
 }

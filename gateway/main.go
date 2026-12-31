@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"loadedmile/gateway/bank"
+	"loadedmile/gateway/door"
 	"loadedmile/gateway/hub"
 	"loadedmile/gateway/pretend"
 	"loadedmile/gateway/prove"
@@ -105,7 +106,7 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	h := &hub.Hub{DB: db, Set: set, Now: time.Now, Quiet: os.Getenv("LM_TRIAL") != ""}
+	h := &hub.Hub{DB: db, Set: set, Now: time.Now, Quiet: os.Getenv("LM_TRIAL") != "", Door: door.FromEnv("gateway", "LM_GATEWAY_KEY")}
 	if args[0] == "bank" {
 		raw, err := os.ReadFile(*file)
 		if err != nil {
@@ -157,7 +158,7 @@ func run(ctx context.Context, args []string) error {
 // setup reads the setup. The first start writes a made-up one.
 func setup(path string) (*hub.Setup, error) {
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		s := hub.Setup{MadeUp: true, Coverage: "http://127.0.0.1:8970"}
+		s := hub.Setup{MadeUp: true, Coverage: "http://127.0.0.1:8970", Packets: "http://127.0.0.1:8965"}
 		for i, name := range []string{"Bayou Sample EMS", "Hill Country Sample Ambulance"} {
 			id := fmt.Sprintf("AG%d", i+1)
 			s.Agencies = append(s.Agencies, hub.Agency{AgencyID: id, Name: name, NPI: "1234567893", Address: []string{fmt.Sprintf("%d Sample Street", 100*(i+1)), "Houston, TX 77001"}, Phone: "713-555-0100",

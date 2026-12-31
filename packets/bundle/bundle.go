@@ -25,6 +25,7 @@ import (
 func rules() *model.Configuration {
 	c := model.NewStatelessConfiguration() // touches nothing in the user's own folders
 	c.ValidationMode = model.ValidationRelaxed
+	c.WriteObjectStream, c.WriteXRefStream = false, false // plain PDFs, which old fax machines' programs read too
 	return c
 }
 

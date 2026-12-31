@@ -21,6 +21,8 @@ type Setup struct {
 	Agencies []Agency `json:"agencies"`
 
 	User, PIN string `json:"-"` // charting's billing sign-in, from the environment
+	// The keys this program shows to dispatch and to the gateway, when those are behind the sign-in.
+	DispatchKey, GatewayKey string `json:"-"`
 }
 
 type Agency struct {

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"loadedmile/packets/bundle"
+	"loadedmile/packets/door"
 	"loadedmile/packets/paper"
 )
 
@@ -23,10 +24,11 @@ import (
 var schema string
 
 type Desk struct {
-	DB  *pgxpool.Pool
-	Set *Setup
-	Now func() time.Time
-	src *source
+	DB   *pgxpool.Pool
+	Set  *Setup
+	Now  func() time.Time
+	Door *door.Door // who gets in. Without one, everybody on this computer
+	src  *source
 }
 
 func New(db *pgxpool.Pool, set *Setup, now func() time.Time) *Desk {
@@ -609,7 +611,7 @@ func (d *Desk) Send(ctx context.Context, x Answer) (string, error) {
 		fmt.Fprintf(&b, "- %s of %s (%s-%s-1)\n", strings.ToUpper(k[:1])+words(k[1:]), got.Date, x.TripID, k)
 	}
 	l := Letter{LetterID: "records-" + x.RequestID, Kind: "records", AgencyID: x.AgencyID, NPI: a.NPI, ClaimNumber: or(x.ClaimNumber, x.TripID), PayerID: x.PayerID, PayerClaim: x.PayerClaim, Text: b.String()}
-	raw, code, err := fetch(ctx, "POST", strings.TrimSuffix(d.Set.Gateway, "/")+"/letters", "", l)
+	raw, code, err := fetch(ctx, "POST", strings.TrimSuffix(d.Set.Gateway, "/")+"/letters", "program:"+d.Set.GatewayKey, l)
 	if err != nil {
 		return "", err
 	}

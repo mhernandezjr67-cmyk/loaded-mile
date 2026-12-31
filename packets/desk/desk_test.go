@@ -3,6 +3,8 @@ package desk
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,6 +31,8 @@ import (
 	"loadedmile/charting/setup"
 
 	"loadedmile/packets/bundle"
+	"loadedmile/packets/door"
+	"loadedmile/packets/pass"
 	"loadedmile/packets/record"
 )
 
@@ -527,5 +531,60 @@ func TestTogether(t *testing.T) {
 	}
 	if rel, _ := b.Releases(context.Background(), "BAY", "", 0); len(rel) != 1 {
 		t.Error(len(rel))
+	}
+}
+
+func TestBehindTheSignIn(t *testing.T) {
+	b := start(t)
+	pub, key, _ := ed25519.GenerateKey(nil)
+	file := filepath.Join(t.TempDir(), "public.txt")
+	os.WriteFile(file, []byte("k "+base64.StdEncoding.EncodeToString(pub)+"\n"), 0o600)
+	const program = "a-long-enough-key-for-programs"
+	t.Setenv("LM_ACCESS_KEYS", file)
+	t.Setenv("LM_PACKETS_KEY", program)
+	b.Door = door.FromEnv("packets", "LM_PACKETS_KEY")
+	s := httptest.NewServer(b.Handler())
+	defer s.Close()
+	letter, _ := json.Marshal(appeal("L1", "- Contract of 2026-01-01 (K-1)\n"))
+	work, look := map[string][]string{"BAY": {"mail.look", "mail.work"}}, map[string][]string{"BAY": {"mail.look"}}
+	for _, c := range []struct {
+		who                map[string][]string
+		method, path, body string
+		want               int
+	}{
+		{map[string][]string{}, "GET", "/packets?agency_id=BAY", "", 401},
+		{nil, "POST", "/enclosures", string(letter), 422},
+		{look, "POST", "/enclosures", string(letter), 403},
+		{look, "GET", "/packets/L1?agency_id=BAY", "", 200},
+		{look, "GET", "/packets/L1?agency_id=CFA", "", 403},
+		{look, "GET", "/print/run_report?agency_id=BAY&trip_id=" + trip, "", 200},
+		{look, "GET", "/print/run_report?agency_id=NLM&trip_id=" + trip, "", 403},
+		{look, "POST", "/documents?agency_id=BAY&kind=contract&reference=K-1&date=2026-01-01&by=Somebody", string(picture()), 403},
+		{nil, "POST", "/documents?agency_id=BAY&kind=contract&reference=K-1&date=2026-01-01&by=Somebody", string(picture()), 403},
+		{work, "POST", "/documents?agency_id=CFA&kind=contract&reference=K-1&date=2026-01-01&by=Somebody", string(picture()), 403},
+		{work, "POST", "/documents?agency_id=BAY&kind=contract&reference=K-1&date=2026-01-01&by=Somebody", string(picture()), 200},
+		{nil, "GET", "/releases?agency_id=BAY", "", 200},
+	} {
+		req, _ := http.NewRequest(c.method, s.URL+c.path, strings.NewReader(c.body))
+		if c.who == nil {
+			req.SetBasicAuth("gateway", program)
+		} else if len(c.who) > 0 {
+			req.Header.Set(pass.Header, pass.Sign(pass.Pass{Part: "packets", UserID: "ms", Name: "Maya Salinas", May: c.who, Method: c.method, Path: req.URL.EscapedPath(), Expires: time.Now().Add(20 * time.Second).Unix()}, "k", key))
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-File-Name", "f.png")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != c.want {
+			t.Errorf("%v %s %s: %d %.200s, want %d", c.who, c.method, c.path, resp.StatusCode, raw, c.want)
+		}
+	}
+	docs, err := b.Docs(context.Background(), "BAY", "")
+	if err != nil || len(docs) != 1 || docs[0].AddedBy != "Maya Salinas" {
+		t.Fatalf("%+v %v", docs, err)
 	}
 }

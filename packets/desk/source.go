@@ -49,7 +49,9 @@ func fetch(ctx context.Context, method, u, token string, in any) ([]byte, int, e
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if token != "" {
+	if key, ok := strings.CutPrefix(token, "program:"); ok && key != "" {
+		req.SetBasicAuth("packets", key)
+	} else if token != "" && !ok {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := client.Do(req)
@@ -131,7 +133,7 @@ func (s *source) call(ctx context.Context, a *Agency, trip string) (*record.Call
 	if s.set.Dispatch == "" {
 		return nil, nil
 	}
-	raw, code, err := fetch(ctx, "GET", s.set.Dispatch+"/api/agencies/"+url.PathEscape(a.DispatchID)+"/trips/"+url.PathEscape(trip), "", nil)
+	raw, code, err := fetch(ctx, "GET", s.set.Dispatch+"/api/agencies/"+url.PathEscape(a.DispatchID)+"/trips/"+url.PathEscape(trip), "program:"+s.set.DispatchKey, nil)
 	switch {
 	case err != nil:
 		return nil, err
