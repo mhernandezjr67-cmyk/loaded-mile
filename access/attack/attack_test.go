@@ -851,7 +851,7 @@ func TestProof(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := ask("/v1/proof?check=yes", keys["safeguards"])
-	want(t, "the proof", r, 200, `"idle_minutes":15`, `"longest_hours":12`, `"left_open":0`, `"failed_30_days":1`, `"checked":true`, `"trouble":""`, `"user_id":"dispatcher"`, `"state":"removed"`)
+	want(t, "the proof", r, 200, `"idle_minutes":15`, `{"agency_id":"BAY","name":"Bayline"}`, `"longest_hours":12`, `"left_open":0`, `"failed_30_days":1`, `"checked":true`, `"trouble":""`, `"user_id":"dispatcher"`, `"state":"removed"`)
 	for _, secret := range []string{"T7", "Secret", "@sample", "hash"} {
 		if r.has(secret) {
 			t.Errorf("%s is in the proof", secret)

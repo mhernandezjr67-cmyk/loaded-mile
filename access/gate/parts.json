@@ -524,7 +524,10 @@
       {"on": "POST /v1/breaches/{breach_id}/change", "act": "change", "need": "people.manage", "agency": "all", "say": "Changed a breach"},
       {"on": "POST /v1/breaches/{breach_id}/events", "act": "change", "need": "people.manage", "agency": "all", "say": "Worked on a breach"},
       {"on": "GET /v1/breaches/{breach_id}/letters/{n}", "act": "look", "need": "people.manage|log.look", "agency": "all", "say": "Opened a letter about a breach"}
-    ]
+    ],
+    "closed": {
+      "GET /v1/counts": "Only for programs, with their key."
+    }
   },
   "migrate": {
     "place": 21, "group": "This program", "name": "Import", "text": "An old billing system taken over, checked and undone if need be.", "opens": "trips.work", "everywhere": true,

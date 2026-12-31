@@ -15,6 +15,7 @@ import (
 type Proof struct {
 	At          time.Time     `json:"at"`
 	People      []ProofPerson `json:"people"`
+	Agencies    []ProofAgency `json:"agencies"`
 	IdleMinutes int           `json:"idle_minutes"`   // a screen nobody uses is signed out after this long
 	LongestHour int           `json:"longest_hours"`  // and any session after this long
 	LeftOpen    int           `json:"left_open"`      // sessions of people who were removed. It has to be 0
@@ -35,6 +36,12 @@ type ProofPerson struct {
 	SeenAt    *time.Time `json:"seen_at"`
 	RemovedAt *time.Time `json:"removed_at"`
 	Passkeys  int        `json:"passkeys"`
+}
+
+// ProofAgency is one agency whose records are here.
+type ProofAgency struct {
+	AgencyID string `json:"agency_id"`
+	Name     string `json:"name"`
 }
 
 // ProofAlerts counts the alerts about odd behavior.
@@ -73,6 +80,10 @@ func (d *Door) Prove(ctx context.Context, keys pass.Keys) (*Proof, error) {
 			(SELECT count(*) FROM passkeys k WHERE k.user_id = p.user_id) FROM people p WHERE state <> 'removed' OR removed_at > $1 ORDER BY name, user_id`, now.AddDate(-1, 0, 0))
 		var err error
 		if p.People, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ProofPerson]); err != nil {
+			return err
+		}
+		rows, _ = tx.Query(ctx, "SELECT agency_id, name FROM agencies ORDER BY name, agency_id")
+		if p.Agencies, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ProofAgency]); err != nil {
 			return err
 		}
 		rows, _ = tx.Query(ctx, "SELECT user_id, agency_id, starts_at, reason FROM emergencies WHERE starts_at > $1 ORDER BY starts_at", now.AddDate(0, 0, -90))

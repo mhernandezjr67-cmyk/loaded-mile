@@ -227,6 +227,7 @@ Only for the part [`safeguards`](../safeguards). What an auditor may want to see
 ```json
 {"at": "2026-12-31T09:00:00Z", "idle_minutes": 15, "longest_hours": 12, "left_open": 0, "failed_30_days": 3, "refused_30_days": 1,
  "people": [{"user_id": "tnguyen", "name": "T. Nguyen", "state": "active", "grants": [{"role": "dispatcher", "agency_id": "AGY-CEDAR"}], "added_at": "2026-12-01T15:00:00Z", "seen_at": "2026-12-31T08:00:00Z", "removed_at": null, "passkeys": 1}],
+ "agencies": [{"agency_id": "AGY-CEDAR", "name": "Cedar Fork EMS (sample)"}],
  "alerts": {"open": 1, "oldest_open_at": "2026-12-30T04:10:00Z", "closed_30_days": 4},
  "emergencies_90_days": [{"user_id": "tnguyen", "agency_id": "CFA", "at": "2026-12-20T02:00:00Z", "reason": "Their dispatcher collapsed and a crew is waiting"}],
  "log": {"lines": 81234, "since": "2026-01-02T15:00:00Z", "sealed_at": "2026-12-31T08:59:30Z", "checked": true, "trouble": ""}}
