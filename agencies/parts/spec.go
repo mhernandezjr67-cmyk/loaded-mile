@@ -118,6 +118,10 @@ var Specs = []Spec{
 		}},
 	{Name: "costs", Does: "What a ride costs, and which contracts carry their share", Web: true, Key: "LM_COSTS_KEY", Wants: always,
 		Must: func(p *profile.Profile) []Put { return []Put{{"name", p.Name}, {"timezone", p.TimeZone}} }},
+	{Name: "orders", Does: "Rides that nursing homes and hospitals order online, with the certification signed before the ride", Web: true, Key: "LM_ORDERS_KEY", Wants: always,
+		Must: func(p *profile.Profile) []Put {
+			return []Put{{"name", p.Name}, {"timezone", p.TimeZone}, {"phone", p.Phone}}
+		}},
 }
 
 func app(p *profile.Profile) []Put {
@@ -195,6 +199,7 @@ func Steps(p *profile.Profile) []Step {
 		{"terms", "Our fee is in the clients part, approved by two people", "Clients, Contracts: " + feeWords(p.Fee), ""},
 		{"intake", "The intake part knows the agency, if it uses other charting software", "Run: intake setup " + p.AgencyID + ".json", string(intakeFile(p))},
 		{"state", "The state part knows the agency, if we send its reports to the state", "Run: state agency " + p.AgencyID + " \"" + strings.ReplaceAll(p.Name, `"`, "'") + "\". Then fill in the agency's data there", ""},
+		{"orders", "Nursing homes and hospitals can order rides online, if the agency wants that", "Online orders, Settings: a dispatcher's staff ID that is only for this. Then add each facility and one person there who leads", ""},
 		{"trial", "Ten trips went through, and a person read each claim", "Pick different kinds: an emergency, a planned ride, dialysis, a refusal", ""},
 	}
 	if p.Address.State == "TX" {

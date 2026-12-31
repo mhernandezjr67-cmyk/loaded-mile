@@ -47,6 +47,7 @@ var all = []part{
 	{"facilities", "./cmd/facilities", []string{"serve", "-addr", "{addr}"}, "/healthz", true, "SELECT count(*) FROM facilities.agencies WHERE agency_id='NEW' AND billed_through='2026-12-31'"},
 	{"accidents", "./cmd/accidents", []string{"serve", "-addr", "{addr}"}, "/healthz", true, "SELECT count(*) FROM accidents.agencies WHERE agency_id='NEW'"},
 	{"costs", "./cmd/costs", []string{"serve", "-addr", "{addr}"}, "/healthz", true, "SELECT count(*) FROM costs.agencies WHERE agency_id='NEW'"},
+	{"orders", "./cmd/orders", []string{"serve", "-addr", "{addr}"}, "/healthz", true, "SELECT count(*) FROM orders.agencies WHERE agency_id='NEW' AND name='Sample EMS 5 (made up)' AND dispatcher=''"},
 }
 
 type running struct {
@@ -139,7 +140,7 @@ func TestRealParts(t *testing.T) {
 		return
 	}
 	env := func(dsn, data, addr string) []string {
-		return append(os.Environ(), "DATABASE_URL="+dsn, "DATA_DIR="+data, "ADDR="+addr, "LM_TEST=1", "LM_CLIENTS_KEY="+key, "LM_FACILITIES_KEY="+key, "LM_ACCIDENTS_KEY="+key, "LM_COSTS_KEY="+key, "LM_ACCESS_KEYS=")
+		return append(os.Environ(), "DATABASE_URL="+dsn, "DATA_DIR="+data, "ADDR="+addr, "LM_TEST=1", "LM_CLIENTS_KEY="+key, "LM_FACILITIES_KEY="+key, "LM_ACCIDENTS_KEY="+key, "LM_COSTS_KEY="+key, "LM_ORDERS_KEY="+key, "LM_ACCESS_KEYS=")
 	}
 	start := func(p part, exe, dsn, data, addr string) *running {
 		t.Helper()

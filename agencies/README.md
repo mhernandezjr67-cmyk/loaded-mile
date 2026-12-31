@@ -49,7 +49,7 @@ Mistakes keep a profile from being approved. The rest is shown, and a person dec
 | --- | --- | --- |
 | `app` | Its `setup.json`. `reports`, `rounds`, `privacy`, `approvals` and `supplement` read the agency from there too | The people who may decide |
 | `coverage`, `gateway`, `packets`, `collections`, `drugs` | Their `setup.json` | Bank accounts, collection agencies, safes and drugs, days and limits |
-| `clients`, `facilities`, `accidents`, `costs` | `PUT /v1/agencies/ID` | The first month to close, the day it was billed through, contracts |
+| `clients`, `facilities`, `accidents`, `costs`, `orders` | `PUT /v1/agencies/ID` | The first month to close, the day it was billed through, contracts |
 
 - **Only named fields change.** Everything else in a file stays as it was: other agencies, fields this program does not know, their order, and numbers digit for digit. [parts/spec.go](parts/spec.go) is the whole list.
 - **A file is replaced in one step**, after a copy of the old one was put beside it (`setup.json.before-...`, the last 20). If somebody saved the file in the meantime, theirs is read first and nothing is lost.
@@ -254,7 +254,7 @@ The first wipes that database, so its name must end in "test". The second needs 
 
 ### Results on December 31, 2026
 
-- **With the real parts:** `app`, `gateway`, `packets`, `collections`, `drugs`, `clients`, `facilities`, `accidents` and `costs` were built from this repository and started. Each wrote its own setup, got a new agency from here, and started again with it. `coverage` answers for the new agency and refuses one it was not given. `intake` and `state` took what the page says a person should do. Nothing else in any file had changed.
+- **With the real parts:** `app`, `gateway`, `packets`, `collections`, `drugs`, `clients`, `facilities`, `accidents`, `costs` and `orders` were built from this repository and started. Each wrote its own setup, got a new agency from here, and started again with it. `coverage` answers for the new agency and refuses one it was not given. `intake` and `state` took what the page says a person should do. Nothing else in any file had changed.
 - **Killed while writing:** 25 agencies with three versions each, five files and one web part that fails every fifth time, and the program killed 13 times in the middle. No file was ever broken, not for a moment, and every part ended with the newest version.
 - **Checks:** 40 single mistakes, each found by name. 300 agencies without a mistake raise nothing.
 - **Pages:** 24 page views without an error, nothing wider than the screen, and a label on every field. 3,080 forms with broken text, huge numbers and impossible dates gave no server error and kept the page working.

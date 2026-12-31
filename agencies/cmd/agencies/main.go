@@ -32,7 +32,7 @@ const usage = `agencies: starts new ambulance agencies in every part at once, an
 
 The database is in DATABASE_URL. Files of other parts: APP_SETUP, COVERAGE_SETUP, GATEWAY_SETUP, PACKETS_SETUP,
 COLLECTIONS_SETUP, DRUGS_SETUP. Addresses and keys of other parts: CLIENTS_URL and LM_CLIENTS_KEY, FACILITIES_URL and
-LM_FACILITIES_KEY, ACCIDENTS_URL and LM_ACCIDENTS_KEY, COSTS_URL and LM_COSTS_KEY. LM_AGENCIES_KEY lets other programs in here.
+LM_FACILITIES_KEY, ACCIDENTS_URL and LM_ACCIDENTS_KEY, COSTS_URL and LM_COSTS_KEY, ORDERS_URL and LM_ORDERS_KEY. LM_AGENCIES_KEY lets other programs in here.
 `
 
 func main() {
