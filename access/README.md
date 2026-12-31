@@ -42,6 +42,8 @@ Open http://127.0.0.1:8300. `-sample` adds seven made-up people and prints their
 ## How it behaves
 
 - **Signing in** takes an email, a password and a code from an authenticator app. A code works once. Ten spare codes cover a lost phone.
+- **Passkeys** replace all three with a finger, a face or a PIN on a device the person added under **My sign-in**. The device signs only for this site, so a page that imitates it gets nothing. Up to ten each. A new phone link takes them all out, and one that seems copied stops working and the owners are told. Browsers allow them only at a name with HTTPS, or at `localhost`: open the sign-in as `http://localhost:8300` with `-site hub=http://localhost:8300` to try it.
+- **Where you are signed in** lists each browser, and signs any of them out.
 - **Guessing.** Five wrong tries lock that email for 15 minutes, whether or not it exists. A browser that signed in before has its own count, so a stranger cannot lock the real person out. One address gets 30 tries.
 - **Leaving a desk.** After 15 minutes without a key or a mouse move, the person is signed out and every open page is covered. A page that refreshes itself does not count as use. After 12 hours everyone signs in again.
 - **Forgotten password.** The link alone is not enough. It also takes a code.
@@ -203,7 +205,7 @@ Who works at an agency, for a part that lets people hand work to each other. No 
     TEST_DATABASE_URL=postgres://.../access_test go test ./...
     DATABASE_URL=.../access_test DISPATCH_DATABASE_URL=.../dispatch_test node test/open.js
 
-The names of the databases must end in `test`: tables are dropped. `attack/` breaks in, against real pages, the real gate and a real database: guessing, used codes, old cookies, forged names, other agencies, raised jobs, other web sites, borrowed links and a rewritten log. `test/open.js` puts the real work screen and the real dispatch behind the gate in a real browser.
+The names of the databases must end in `test`: tables are dropped. `attack/` breaks in, against real pages, the real gate and a real database: guessing, used codes, old cookies, forged names, other agencies, raised jobs, other web sites, borrowed links, false passkeys and a rewritten log. `test/open.js` puts the real work screen, dispatch and mailroom behind the gate in a real browser, and signs in with a passkey.
 
 ## Before real patients
 
@@ -211,9 +213,9 @@ An outside security firm has to test this. It was attacked only by its own maker
 
 1. **The parts that do not accept the pass yet**, and whether anyone can reach their ports.
 2. **The database's administrator.** Row rules and triggers bind the program, not the person who runs the server. Send the seals to a place that person cannot change.
-3. **Phishing.** A person can still be talked into typing a password and a code on a false page. Passkeys would stop that and are not built.
+3. **Phishing.** A person without a passkey can still be talked into typing a password and a code on a false page. Decide who must use a passkey only. That rule is not built.
 4. **The keys** are files on the server. Real use needs a key service or a hardware module.
 5. **What the parts themselves log and cache**, and what they do with addresses the gate lets through.
 6. **Letters.** A real mail service has to be connected and tested, or nobody can set a password.
 
-Also not built: signing in with a company account (SSO), a list of a person's own browsers, and blocking someone automatically after an alert. How long to keep the log, what counts as odd, and who may use emergency access are choices for a health care lawyer and your compliance person.
+Also not built: signing in with a company account (SSO), and blocking someone automatically after an alert. How long to keep the log, what counts as odd, and who may use emergency access are choices for a health care lawyer and your compliance person.

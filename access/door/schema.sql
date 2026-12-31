@@ -103,6 +103,21 @@ CREATE TABLE IF NOT EXISTS spare_codes (
   PRIMARY KEY (user_id, code_hash)
 );
 
+CREATE TABLE IF NOT EXISTS passkeys (      -- the public half only
+  credential_id bytea PRIMARY KEY,
+  user_id text NOT NULL REFERENCES people,
+  public_key bytea NOT NULL,
+  count bigint NOT NULL,                 -- how often the device says it was used
+  label text NOT NULL,
+  added_at timestamptz NOT NULL,
+  used_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS challenges (    -- numbers a device was asked to sign
+  challenge_hash bytea PRIMARY KEY,
+  user_id text NOT NULL,                 -- empty when nobody is signed in yet
+  expires_at timestamptz NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS emergencies (
   emergency_id text PRIMARY KEY,
   user_id text NOT NULL REFERENCES people,

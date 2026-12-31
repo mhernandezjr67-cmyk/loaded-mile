@@ -33,6 +33,7 @@ type Person struct {
 	Grants  []Grant    `json:"grants"`
 	Names   []PartName `json:"names"`
 	Session int        `json:"signed_in"` // browsers signed in now
+	Keys    int        `json:"passkeys"`
 }
 
 // PartName is what another part calls a person at an agency.
@@ -72,11 +73,11 @@ const peopleSQL = `SELECT user_id, name, email, state, secret IS NOT NULL, (SELE
 	seen_at,
 	coalesce((SELECT jsonb_agg(jsonb_build_object('role', role, 'agency_id', agency_id) ORDER BY role, agency_id) FROM grants g WHERE g.user_id = p.user_id), '[]'),
 	coalesce((SELECT jsonb_agg(jsonb_build_object('part', part, 'agency_id', agency_id, 'their_id', their_id) ORDER BY part, agency_id) FROM names n WHERE n.user_id = p.user_id), '[]'),
-	(SELECT count(*) FROM sessions s WHERE s.user_id = p.user_id) FROM people p `
+	(SELECT count(*) FROM sessions s WHERE s.user_id = p.user_id), (SELECT count(*) FROM passkeys k WHERE k.user_id = p.user_id) FROM people p `
 
 func scanPerson(r pgx.CollectableRow) (p Person, err error) {
 	var g, n []byte
-	if err = r.Scan(&p.UserID, &p.Name, &p.Email, &p.State, &p.Phone, &p.Spare, &p.Seen, &g, &n, &p.Session); err == nil {
+	if err = r.Scan(&p.UserID, &p.Name, &p.Email, &p.State, &p.Phone, &p.Spare, &p.Seen, &g, &n, &p.Session, &p.Keys); err == nil {
 		err = errors.Join(json.Unmarshal(g, &p.Grants), json.Unmarshal(n, &p.Names))
 	}
 	return
@@ -266,7 +267,7 @@ func (d *Door) Remove(ctx context.Context, who *Who, userID string) error {
 		if _, err := tx.Exec(ctx, "UPDATE people SET state = 'removed', removed_at = $2, password_hash = '', secret = NULL WHERE user_id = $1", userID, d.Now()); err != nil {
 			return "", err
 		}
-		for _, t := range []string{"sessions", "grants", "links", "spare_codes", "devices", "names"} {
+		for _, t := range []string{"sessions", "grants", "links", "spare_codes", "devices", "names", "passkeys"} {
 			if _, err := tx.Exec(ctx, "DELETE FROM "+t+" WHERE user_id = $1", userID); err != nil {
 				return "", err
 			}
@@ -507,6 +508,17 @@ func (d *Door) UseLink(ctx context.Context, token, password, code, address strin
 				return err
 			}
 		}
+		// A new phone, or starting over, mostly means the old one is gone, and its
+		// passkey with it.
+		if l.Kind != "password" {
+			t, err := tx.Exec(ctx, "DELETE FROM passkeys WHERE user_id = $1", a.id)
+			if err != nil {
+				return err
+			}
+			if t.RowsAffected() > 0 {
+				what += ". The passkeys were taken out"
+			}
+		}
 		if err := d.forgive(ctx, tx, "email "+a.email); err != nil {
 			return err
 		}
@@ -675,4 +687,64 @@ func (d *Door) Staff(ctx context.Context, agencyID string) ([]Member, error) {
 		out = []Member{}
 	}
 	return out, err
+}
+
+// Browser is one place a person is signed in.
+type Browser struct {
+	SessionID string    `json:"session_id"`
+	Name      string    `json:"name"`
+	Address   string    `json:"address"`
+	Since     time.Time `json:"since"`
+	Used      time.Time `json:"used_at"`
+	This      bool      `json:"this"`
+}
+
+// Browsers lists where someone is signed in now, the newest use first.
+func (d *Door) Browsers(ctx context.Context, who *Who) ([]Browser, error) {
+	now := d.Now()
+	rows, err := d.DB.Query(ctx, "SELECT session_id, browser, address, made_at, used_at, session_id = $2 FROM sessions WHERE user_id = $1 AND ends_at > $3 AND used_at > $4 ORDER BY used_at DESC, session_id", who.UserID, who.SessionID, now, now.Add(-d.Limits.Idle))
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Browser])
+	for i := range list {
+		list[i].Name = browserName(list[i].Name)
+	}
+	return list, err
+}
+
+// SignOutOne ends one of a person's own sessions.
+func (d *Door) SignOutOne(ctx context.Context, who *Who, sessionID string) error {
+	return d.in(ctx, func(tx pgx.Tx) error {
+		t, err := tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1 AND session_id = $2", who.UserID, sessionID)
+		if err != nil {
+			return err
+		}
+		if t.RowsAffected() == 0 {
+			return bad("browser", "That browser is signed out already.")
+		}
+		return logIn(ctx, tx, d.Now(), Line{UserID: who.UserID, SessionID: sessionID, Part: "access", Action: "sign_out", What: "Signed out from another browser", Address: who.Address})
+	})
+}
+
+// browserName turns what a browser says about itself into words. The order matters: most
+// of them also claim to be Chrome or Safari.
+func browserName(agent string) string {
+	find := func(list ...[2]string) string {
+		for _, x := range list {
+			if strings.Contains(agent, x[0]) {
+				return x[1]
+			}
+		}
+		return ""
+	}
+	name := find([2]string{"Edg", "Edge"}, [2]string{"OPR/", "Opera"}, [2]string{"SamsungBrowser", "Samsung Internet"}, [2]string{"Firefox/", "Firefox"}, [2]string{"FxiOS", "Firefox"}, [2]string{"CriOS", "Chrome"}, [2]string{"Chrome/", "Chrome"}, [2]string{"Safari/", "Safari"})
+	on := find([2]string{"iPhone", "an iPhone"}, [2]string{"iPad", "an iPad"}, [2]string{"Android", "Android"}, [2]string{"Windows", "Windows"}, [2]string{"CrOS", "a Chromebook"}, [2]string{"Mac OS X", "a Mac"}, [2]string{"Linux", "Linux"})
+	if name == "" {
+		name = "A browser"
+	}
+	if on == "" {
+		return name
+	}
+	return name + " on " + on
 }

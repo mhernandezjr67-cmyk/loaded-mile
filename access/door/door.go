@@ -253,7 +253,6 @@ func (d *Door) SignIn(ctx context.Context, t Try) (token, device string, err err
 		stored = a.password
 	}
 	good := checkPassword(stored, t.Password)
-	sid := newID("S")
 	line := Line{Part: "access", Action: "sign_in_failed", What: "Wrong password or code", Address: t.Address}
 	if a != nil {
 		line.UserID = a.id
@@ -268,40 +267,19 @@ func (d *Door) SignIn(ctx context.Context, t Try) (token, device string, err err
 		if !good {
 			return logIn(ctx, tx, d.Now(), line)
 		}
-		now := d.Now()
-		token, device = newToken(), t.Device
-		if _, err := tx.Exec(ctx, "INSERT INTO sessions VALUES ($1,$2,$3,$4,$4,$5,$4,$6,$7)", sid, hash(token), a.id, now, now.Add(d.Limits.Longest), t.Address, short(t.Browser, 200)); err != nil {
-			return err
-		}
-		if !known {
-			device = newToken()
-			if _, err := tx.Exec(ctx, "INSERT INTO devices VALUES ($1,$2,$3)", hash(device), a.id, now); err != nil {
-				return err
-			}
-			if err := d.mail(ctx, tx, a.email, "New sign-in to Loaded Mile", fmt.Sprintf("Someone signed in as you from a browser we have not seen before, on %s, from address %s.\n\nIf that was not you, tell an owner now and set a new password: %s/forgot", now.Format("January 2, 15:04 MST"), t.Address, d.Hub)); err != nil {
-				return err
-			}
-		}
-		line.Action, line.What, line.SessionID = "sign_in", "Signed in", sid
+		what := "Signed in"
 		if spare {
 			var left int
 			if err := tx.QueryRow(ctx, "SELECT count(*) FROM spare_codes WHERE user_id = $1", a.id).Scan(&left); err != nil {
 				return err
 			}
-			line.What = fmt.Sprintf("Signed in with a spare code, %d left", left)
+			what = fmt.Sprintf("Signed in with a spare code, %d left", left)
 		}
 		if err := d.forgive(ctx, tx, key); err != nil {
 			return err
 		}
-		// A good sign-in takes back its own try only. Otherwise one real account could
-		// be used to wipe the count while guessing at others.
-		if _, err := tx.Exec(ctx, "UPDATE tries SET failed = failed - 1 WHERE what = $1 AND locked_until IS NULL", "address "+t.Address); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "UPDATE people SET seen_at = $2 WHERE user_id = $1", a.id, now); err != nil {
-			return err
-		}
-		return logIn(ctx, tx, now, line)
+		token, device, err = d.begin(ctx, tx, a, t, known, what)
+		return err
 	})
 	if err != nil {
 		return "", "", err
@@ -310,6 +288,33 @@ func (d *Door) SignIn(ctx context.Context, t Try) (token, device string, err err
 		return "", "", ErrSignIn
 	}
 	return token, device, nil
+}
+
+// begin starts a session for someone who has shown who they are.
+func (d *Door) begin(ctx context.Context, tx pgx.Tx, a *account, t Try, known bool, what string) (token, device string, err error) {
+	now, sid := d.Now(), newID("S")
+	token, device = newToken(), t.Device
+	if _, err := tx.Exec(ctx, "INSERT INTO sessions VALUES ($1,$2,$3,$4,$4,$5,$4,$6,$7)", sid, hash(token), a.id, now, now.Add(d.Limits.Longest), t.Address, short(t.Browser, 200)); err != nil {
+		return "", "", err
+	}
+	if !known {
+		device = newToken()
+		if _, err := tx.Exec(ctx, "INSERT INTO devices VALUES ($1,$2,$3)", hash(device), a.id, now); err != nil {
+			return "", "", err
+		}
+		if err := d.mail(ctx, tx, a.email, "New sign-in to Loaded Mile", fmt.Sprintf("Someone signed in as you from a browser we have not seen before, on %s, from address %s.\n\nIf that was not you, tell an owner now and set a new password: %s/forgot", now.Format("January 2, 15:04 MST"), t.Address, d.Hub)); err != nil {
+			return "", "", err
+		}
+	}
+	// A good sign-in takes back its own try only. Otherwise one real account could
+	// be used to wipe the count while guessing at others.
+	if _, err := tx.Exec(ctx, "UPDATE tries SET failed = failed - 1 WHERE what = $1 AND locked_until IS NULL", "address "+t.Address); err != nil {
+		return "", "", err
+	}
+	if _, err := tx.Exec(ctx, "UPDATE people SET seen_at = $2 WHERE user_id = $1", a.id, now); err != nil {
+		return "", "", err
+	}
+	return token, device, logIn(ctx, tx, now, Line{UserID: a.id, SessionID: sid, Part: "access", Action: "sign_in", What: what, Address: t.Address})
 }
 
 func short(s string, n int) string {

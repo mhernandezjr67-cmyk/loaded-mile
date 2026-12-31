@@ -29,7 +29,7 @@ const up = async u => { for (let i = 0; i < 200; i++) { try { if ((await fetch(u
   const password = fs.readFileSync(path.join(data, 'sample-password.txt'), 'utf8').trim(), axe = process.env.AXE && fs.readFileSync(process.env.AXE, 'utf8');
 
   const browser = await chromium.launch(), errors = [];
-  const person = async (opts = {}) => { const c = await browser.newContext({ viewport: { width: 1366, height: 728 }, ...opts }), p = await c.newPage(); p.on('pageerror', e => errors.push(p.url() + ' ' + e)); p.on('console', m => { if (m.type() === 'error' && !/status of (4|5)\d\d/.test(m.text())) errors.push(p.url() + ' ' + m.text()); }); return p; };
+  const person = async (opts = {}) => { const c = await browser.newContext({ viewport: { width: 1366, height: 728 }, ...opts }), p = await c.newPage(); p.on('pageerror', async e => { const at = p.url(); /* A covered page has nothing left on it for the part's own script to write in. */ if (!await p.locator('h1:has-text("You are signed out")').count().catch(() => 1)) errors.push(at + ' ' + e); }); p.on('console', m => { if (m.type() === 'error' && !/status of (4|5)\d\d/.test(m.text())) errors.push(p.url() + ' ' + m.text()); }); return p; };
   const shot = async (p, n) => { if (process.env.SHOTS) { fs.mkdirSync(shots, { recursive: true }); await p.screenshot({ path: path.join(shots, n + '.png') }); } };
   const code = async who => { for (;;) { const h = await (await fetch(hub + '/letters')).text(), m = h.match(new RegExp(who + '@sample\\.example</span></td><td>[^<]*</td><td class="mono">(\\d{6})<')); if (m) return m[1]; await new Promise(r => setTimeout(r, 1000)); } };
   const fill = async (p, who, pw = password) => { await p.getByLabel('Email').fill(who + '@sample.example'); await p.getByLabel('Password').fill(pw); await p.getByLabel(/^Code from/).fill(await code(who)); await p.keyboard.press('Enter'); };
@@ -109,6 +109,17 @@ const up = async u => { for (let i = 0; i < 200; i++) { try { if ((await fetch(u
   ok('and an open page is covered, with no patient left on it', !/AGY|Trip|Patient/i.test(await d.innerText('body')), await d.innerText('body'));
   await o.goto(work + '/'); await o.waitForSelector('.answers'); await o.waitForTimeout(700); await o.evaluate(() => document.querySelector('div[style*="2147483000"]').shadowRoot.querySelector('button').click()); await o.waitForSelector('h1:has-text("You are signed out")'); ok('Sign out in the corner works', true);
   await o.goto(hub + '/people'); ok('and it counts everywhere', o.url().startsWith(hub + '/signin'), o.url());
+
+  /* ---- a passkey, on a second sign-in that has a name, since browsers refuse them on 127.0.0.1 ---- */
+  const named = 'http://localhost:8340'; run('access', ['serve', '-addr', '127.0.0.1:8340', '-data', data, '-sample', '-site', 'hub=' + named]); await up(named + '/healthz');
+  const k = await person(), cdp = await k.context().newCDPSession(k); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  await k.goto(named + '/signin'); ok('a passkey is offered', await k.getByRole('button', { name: 'Use a passkey' }).isVisible()); await shot(k, 'signin-passkey'); await check(k, 'sign-in with a passkey');
+  await fill(k, 'jwhitcomb'); await k.waitForSelector('h1:has-text("Hello")'); await k.goto(named + '/account'); await k.getByLabel('Name for this device').fill('Test phone'); await k.getByRole('button', { name: 'Add a passkey' }).click(); await k.waitForSelector('.ok'); await shot(k, 'account'); await check(k, 'my sign-in');
+  ok('the browser saved one', /Test phone/.test(await k.innerText('.keys')));
+  await k.evaluate(() => fetch('/_access/out', { method: 'POST' })); await k.goto(named + '/account'); await k.getByRole('button', { name: 'Use a passkey' }).click(); await k.waitForSelector('.keys');
+  ok('and signs in with it, with no password or code, to the page they wanted', /Last used/.test(await k.innerText('.keys')) && k.url() === named + '/account', k.url());
+  await k.getByRole('button', { name: 'Take out Test phone' }).click(); await k.waitForSelector('.ok'); await k.evaluate(() => fetch('/_access/out', { method: 'POST' })); await k.goto(named + '/signin'); await k.getByRole('button', { name: 'Use a passkey' }).click(); await k.waitForSelector('#passkey-say:not([hidden])');
+  ok('once taken out, it does not', /did not work here/.test(await k.innerText('#passkey-say')), await k.innerText('#passkey-say'));
 
   /* ---- other sizes and colors ---- */
   for (const [name, opts] of [['dark', { colorScheme: 'dark' }], ['phone', { viewport: { width: 360, height: 740 } }]]) { const q = await person(opts); await q.goto(hub + '/'); await fill(q, 'jwhitcomb'); await q.waitForSelector('.cards'); await shot(q, 'home-' + name); await check(q, name + ' first page'); await q.goto(hub + '/log'); await shot(q, 'log-' + name); await check(q, name + ' log'); await q.goto(hub + '/letters'); await check(q, name + ' letters'); }

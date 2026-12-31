@@ -80,6 +80,9 @@ type view struct {
 	Letters                                               []door.Letter
 	Actions                                               [][2]string
 	Samples                                               []door.SamplePerson
+	Passkeys                                              []door.Passkey
+	Browsers                                              []door.Browser
+	CanPasskey                                            bool // browsers allow them at this address
 }
 
 var actions = [][2]string{{"look", "Opened a record"}, {"list", "Was shown a list"}, {"change", "Asked for a change"}, {"changed", "Changed"}, {"not_changed", "Change did not happen"}, {"not_shown", "Asked, and got nothing"}, {"refused", "Turned away"}, {"emergency", "Emergency access"},
@@ -188,7 +191,7 @@ func read(r *http.Request, name string) string {
 }
 
 func (h *Hub) render(w http.ResponseWriter, status int, name string, v *view) {
-	v.Sample = h.Sample
+	v.Sample, v.CanPasskey = h.Sample, h.Door.PasskeySite() != ""
 	if v.F == nil {
 		v.F = url.Values{}
 	}
@@ -350,6 +353,7 @@ func (h *Hub) Handler() (http.Handler, error) {
 		}()
 		h.render(w, 200, "forgot", &view{Title: "New password", Slim: true, Done: "If that email has a sign-in here, a link is on its way. It works for 30 minutes."})
 	})
+	h.passkeys(m)
 	m.HandleFunc("GET /set", func(w http.ResponseWriter, r *http.Request) { h.set(w, r, r.URL.Query().Get("link"), 200, "") })
 	m.HandleFunc("POST /set", h.useLink)
 	m.HandleFunc("GET /letters", h.letters)
@@ -408,14 +412,19 @@ func (h *Hub) signIn(w http.ResponseWriter, r *http.Request) {
 		h.render(w, status, "signin", &view{Title: "Sign in", Slim: true, Next: next, Err: text, F: url.Values{"email": {r.PostFormValue("email")}}})
 		return
 	}
-	if old := read(r, h.cookie("in")); old != "" { // never carry on with an older session
+	h.begin(w, r, token, device)
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// begin gives the browser its new session, and never carries on with an older one.
+func (h *Hub) begin(w http.ResponseWriter, r *http.Request, token, device string) {
+	if old := read(r, h.cookie("in")); old != "" {
 		if who, err := h.Door.Session(r.Context(), old, false); err == nil {
 			h.Door.SignOut(r.Context(), who) //nolint:errcheck // it ends by itself soon
 		}
 	}
 	h.setCookie(w, "in", token, 0)
 	h.setCookie(w, "device", device, 400*24*3600)
-	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 func (h *Hub) set(w http.ResponseWriter, r *http.Request, token string, status int, problem string) {
@@ -541,14 +550,25 @@ func (h *Hub) showAccount(w http.ResponseWriter, r *http.Request, v *view, err e
 		h.render(w, status, "note", h.with(v, "Try again", text))
 		return
 	}
+	if v.Browsers, err = h.Door.Browsers(r.Context(), v.Who); err == nil {
+		v.Passkeys, err = h.Door.Passkeys(r.Context(), v.Who.UserID)
+	}
+	if err != nil {
+		status, text := explain(err)
+		h.render(w, status, "note", h.with(v, "Try again", text))
+		return
+	}
 	v.Me = me
+	if v.Done == "" && r.URL.Query().Get("done") == "passkey" {
+		v.Done = "Your passkey is saved. Next time, choose Use a passkey."
+	}
 	h.render(w, status, "account", v)
 }
 
 func (h *Hub) changeAccount(w http.ResponseWriter, r *http.Request, v *view) {
 	do := r.PostForm.Get("do")
 	var err error
-	if do != "others" {
+	if do != "others" && do != "browser" {
 		err = h.confirm(r, v)
 	}
 	if err == nil {
@@ -563,6 +583,12 @@ func (h *Hub) changeAccount(w http.ResponseWriter, r *http.Request, v *view) {
 				h.render(w, 200, "spares", v)
 				return
 			}
+		case "passkey":
+			err = h.Door.RemovePasskey(r.Context(), v.Who, r.PostForm.Get("id"))
+			v.Done = "That passkey no longer works here."
+		case "browser":
+			err = h.Door.SignOutOne(r.Context(), v.Who, r.PostForm.Get("id"))
+			v.Done = "That browser is signed out."
 		case "others":
 			err = h.Door.SignOutOthers(r.Context(), v.Who)
 			v.Done = "Every other browser is signed out."
