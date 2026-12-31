@@ -49,6 +49,7 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
                                                         send a Texas Medicaid claim again with trips of that day found later
   claims desk    -in batch.json -answers answers.jsonl [-addr 127.0.0.1:8795]
                                                         open the screen that asks people what holds up claims
+  claims connect -settings s.json                       check the connection to the clearinghouse, send nothing
   claims status  -settings s.json                       list where every claim stands
   claims read    -file REPLY                            turn one reply file into JSON
   claims pretend -dir DIR [-port 2222]                  run the pretend clearinghouse
@@ -299,6 +300,19 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			}
 		}
 		return err
+	case "connect":
+		s, err := readSettings(*settings)
+		if err != nil {
+			return err
+		}
+		t := oa.Try(s.Connector)
+		if err := show(t); err != nil {
+			return err
+		}
+		if !t.OK {
+			return fmt.Errorf("the connection is not ready")
+		}
+		return nil
 	case "desk":
 		return openDesk(*inFile, *answers, *addr, out)
 	case "read":

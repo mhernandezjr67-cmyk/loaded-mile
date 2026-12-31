@@ -145,3 +145,41 @@ func TestServerStaysInItsFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestTry(t *testing.T) {
+	_, good, dir := server(t)
+	if r := oa.Try(good); !r.OK || len(r.Steps) != 5 || !strings.HasPrefix(r.Print, "SHA256:") {
+		t.Fatalf("%+v", r)
+	}
+	if l, _ := os.ReadDir(filepath.Join(dir, "inbound")); len(l) != 0 {
+		t.Error("the check left something on the server")
+	}
+	other, _, _ := server(t)
+	for want, change := range map[string]func(*oa.Config){
+		"allow_live":            func(c *oa.Config) { c.Host = oa.OfficeAllyHost },
+		"No password was sent":  func(c *oa.Config) { c.HostKey = "" },
+		"could not sign in":     func(c *oa.Config) { c.HostKey = other.HostKey },
+		"could not sign in to ": func(c *oa.Config) { c.Username = "someone" },
+		"could not reach":       func(c *oa.Config) { c.Port = 1 },
+		"file does not exist":   func(c *oa.Config) { c.Inbound = "nowhere" },
+		"could not list":        func(c *oa.Config) { c.Outbound = "nowhere" },
+	} {
+		c := good
+		change(&c)
+		r := oa.Try(c)
+		last := ""
+		for _, s := range r.Steps {
+			if !s.OK {
+				last += s.Detail + "\n"
+			}
+		}
+		if r.OK || !strings.Contains(last, want) {
+			t.Errorf("want %q: %+v", want, r)
+		}
+	}
+	c := good
+	c.HostKey = ""
+	if r := oa.Try(c); strings.TrimSpace(r.ServerKey) != strings.TrimSpace(good.HostKey) {
+		t.Errorf("%q and not %q", r.ServerKey, good.HostKey)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"loadedmile/claims/desk"
 	"loadedmile/claims/engine"
 	"loadedmile/claims/flow"
+	"loadedmile/claims/oa"
 	"loadedmile/claims/paper"
 	"loadedmile/claims/pretend"
 	"loadedmile/claims/sample"
@@ -66,6 +67,7 @@ func TestCommands(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(dir, o.Name)); err != nil || !strings.Contains(o.Name, "OATEST") || !strings.HasPrefix(string(b), "ISA*") {
 		t.Error("no preview file", err)
 	}
+	call(t, &oa.Trial{}, "connect", "-settings", settings)
 	call(t, nil, "send", "-in", "-", "-settings", settings)
 	made, err := srv.Work()
 	if err != nil || len(made) != 5 {
@@ -170,7 +172,7 @@ func TestReadmeIsComplete(t *testing.T) {
 			walk(f.Type)
 		}
 	}
-	for _, v := range []any{engine.Batch{}, engine.Report{}, x12.Reply{}, x12.Output{}, flow.State{}, flow.SendResult{}, flow.PollResult{}, flow.FileResult{}, flow.CorrectResult{}, desk.Page{}, desk.Detail{}, desk.Effect{}, Settings{}, Printed{}, paper.Office{}, paper.Form{}} {
+	for _, v := range []any{engine.Batch{}, engine.Report{}, x12.Reply{}, x12.Output{}, flow.State{}, flow.SendResult{}, flow.PollResult{}, flow.FileResult{}, flow.CorrectResult{}, desk.Page{}, desk.Detail{}, desk.Effect{}, Settings{}, Printed{}, paper.Office{}, paper.Form{}, oa.Trial{}} {
 		walk(reflect.TypeOf(v))
 	}
 	for _, s := range engine.AllSources() {

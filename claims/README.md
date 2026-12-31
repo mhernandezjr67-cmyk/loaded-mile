@@ -41,6 +41,7 @@ Every command prints JSON. Errors go to standard error, and the exit code is 1.
 | `print -in batch.json -settings s.json -office office.json -claim ID,ID -out DIR` | Fills in the paper form for these claims. `-align` prints a test sheet instead. See [Claims on paper](#claims-on-paper) | Batch, Settings, [Office](#office) | [Printed](#printed) |
 | `mailed -settings s.json -file DIR/ID.json -approved-by NAME` | Writes down that a printed claim was mailed, so it is not sent again | Settings, a printed claim | [Summary](#poll-result) |
 | `desk -in batch.json -answers answers.jsonl` | Opens the questions screen until stopped. `-addr` changes the address, which must be on this computer. Batch file changes are picked up by themselves | Batch, [Answer file](#answer-file) | A web page and its [addresses](#its-addresses) |
+| `connect -settings s.json` | Checks the connection step by step. It sends, reads and deletes nothing. Without a `host_key` it shows the server's key and leaves before any password is sent | Settings | `ok`, `steps` (`step`, `ok`, `detail`), `server_key`, `key_fingerprint` |
 | `status -settings s.json` | Lists where every claim stands | Settings | [Summary](#poll-result) |
 | `read -file REPLY` | Turns one reply file into JSON | A 999, 277CA, TA1 or text report | [Reply](#reply) |
 | `pretend -dir DIR` | Runs the pretend clearinghouse until stopped. Its password comes from `CLAIMS_PRETEND_PASSWORD` | none | Connector settings |
@@ -749,7 +750,7 @@ Any other code, a 999 format error, a possible duplicate, a late filing, or repl
 
 The connector follows Office Ally's 837P guide: host `ftp10.officeally.com`, port 22, claim files into `inbound`, replies from `outbound`, `837P` in every file name, and `OATEST` in every test name. Without `OATEST`, Office Ally treats a test as real. The 999 and 277CA files come only if you ask Office Ally to turn them on. Without them, this engine can show refusals but cannot correct them.
 
-Before anyone goes live: get Office Ally's host key from Office Ally itself, send test files and have Office Ally confirm them, settle every item under Not verified that applies, and have a certified coder and a compliance person review the rules.
+Before anyone goes live: get Office Ally's host key from Office Ally itself, compare it with what `connect` shows, send test files and have Office Ally confirm them, settle every item under Not verified that applies, and have a certified coder and a compliance person review the rules.
 
 ## Not verified
 
