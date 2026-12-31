@@ -66,12 +66,11 @@ A person can also close a finding with a name and a note. It opens again only wh
 
 | Address | Who |
 | --- | --- |
-| `GET /` | `bills.look` or `bills.work`. Everybody sees only their own agencies |
+| `GET /`, `GET /v1/work` | `bills.look` or `bills.work`. Everybody sees only their own agencies. Programs with `LM_RECHECK_KEY` see all of them |
 | `POST /checks/{check_id}/done` | `bills.work` at that agency |
-| `GET /v1/work` | Programs, with `LM_RECHECK_KEY` |
 | `GET /healthz`, `GET /style.css` | Everybody |
 
-Alone on one computer everybody gets in, and a typed name is written down, not checked. With `LM_ACCESS_KEYS` set, people need a pass from `access`, and programs the key as the password. `LM_DISPATCH_KEY` and `LM_COVERAGE_KEY` are sent to those two when they are set.
+Alone on one computer everybody gets in, and a typed name is written down, not checked. With `LM_ACCESS_KEYS` set, people need a pass from `access` ([gate.json](gate.json) is its door there), and programs the key as the password. `LM_DISPATCH_KEY` and `LM_COVERAGE_KEY` are sent to those two when they are set.
 
 ## Not done
 

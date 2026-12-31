@@ -862,5 +862,16 @@
       {"on": "GET /v1/days/{day}", "act": "look", "need": "log.look|people.manage", "agency": "all", "say": "Opened an old day in safeguards"},
       {"on": "POST /v1/again", "act": "change", "need": "people.manage", "agency": "all", "say": "Asked the other parts for their proof"}
     ]
+  },
+  "recheck": {
+    "place": 36, "group": "Every day", "name": "Insurance of booked rides", "text": "Patients whose insurance changed before a ride that is booked.", "opens": "bills.look",
+    "waits": [{"get": "/v1/work", "count": ["findings[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Booked rides whose insurance changed"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/work", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Booked rides whose insurance changed"},
+      {"on": "POST /checks/{check_id}/done", "act": "change", "need": "bills.work", "agency": "pass", "say": "Closed a question about a booked ride's insurance"}
+    ]
   }
 }

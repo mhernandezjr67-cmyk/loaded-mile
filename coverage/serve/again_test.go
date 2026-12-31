@@ -333,6 +333,11 @@ func TestTwoTransfersOnOneDay(t *testing.T) {
 	if code, out := r.auth(ride("B2", two, three)); code != 200 || out.Status != "pending" {
 		t.Error("the second transfer cannot be asked about:", out.Why)
 	}
+	for id, q := range map[string]auth.Request{"B5": ride("B5", one, three), "B6": ride("B6", three, two)} { // one end is the same
+		if code, out := r.auth(q); code != 200 {
+			t.Error(id, out.Why)
+		}
+	}
 	for name, q := range map[string]auth.Request{"the same ride": ride("B3", one, two), "the same, spelled another way": ride("B4", at("1 FIRST RD", "77001-1234"), at("2 second st.", "77002"))} {
 		if code, _ := r.auth(q); code != 409 {
 			t.Errorf("%s was asked about twice", name)

@@ -484,6 +484,12 @@ func TestPage(t *testing.T) {
 	if _, body := ask(h, "GET", "/", nil, as("CFA", look, work)); strings.Contains(body, "Ravenel") {
 		t.Error("another agency sees the patient")
 	}
+	for agency, want := range map[string]int{"BAY": 1, "CFA": 0} {
+		var got Work
+		if _, body := ask(h, "GET", "/v1/work", nil, as(agency, look)); json.Unmarshal([]byte(body), &got) != nil || len(got.Findings) != want || len(got.ReadAt) != want {
+			t.Errorf("%s sees %+v", agency, got)
+		}
+	}
 	for _, x := range []struct {
 		name, method, path string
 		form               url.Values
@@ -492,7 +498,6 @@ func TestPage(t *testing.T) {
 	}{
 		{"nobody", "GET", "/", nil, nil, 401},
 		{"health", "GET", "/healthz", nil, nil, 200},
-		{"a person at the programs' address", "GET", "/v1/work", nil, as("BAY", look, work), 403},
 		{"a program", "GET", "/v1/work", nil, key("a-key-for-programs-that-is-long"), 200},
 		{"a wrong key", "GET", "/v1/work", nil, key("a-key-for-programs-that-is-lonG"), 401},
 		{"may only look", "POST", at, form, as("BAY", look), 404},

@@ -70,11 +70,7 @@ func (d *Desk) site(gate *door.Door, lacks string) http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { send(w, 200, map[string]bool{"ok": true, "test": true}) })
 	mux.HandleFunc("GET /style.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "style.css") })
 	mux.HandleFunc("GET /v1/work", func(w http.ResponseWriter, r *http.Request) {
-		if !door.Program(r.Context()) {
-			send(w, 403, map[string]string{"code": "not_allowed", "message": "This address is for programs."})
-			return
-		}
-		send(w, 200, d.work(func(string) bool { return true }))
+		send(w, 200, d.work(func(a string) bool { return door.Program(r.Context()) || door.Person(r.Context(), a, look, work) }))
 	})
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { show(w, r, 200, "") })
 	mux.HandleFunc("POST /checks/{check_id}/done", func(w http.ResponseWriter, r *http.Request) {
