@@ -13,6 +13,7 @@ type policy struct {
 	holder   person
 	patient  *Patient
 	from, to string // to is empty while it goes on
+	added    string // the day the payer entered it, when that was later
 }
 
 // Desk is where payers answer "who is covered?" (270 in, 271 out).
@@ -22,6 +23,7 @@ type Desk struct {
 	byName   map[string][]*policy // payer|last|first|birth of the patient
 	of       map[*Patient][]*policy
 	died     map[*Patient]string
+	Today    string // when set, nobody hears of a policy before the payer entered it
 	Log      map[string]int
 }
 
@@ -67,7 +69,7 @@ func (w *World) Members() *Desk {
 		d.byName[k] = append(d.byName[k], x)
 	}
 	start := fmt.Sprintf("%d-01-01", w.Year)
-	seen := map[*Patient]bool{}
+	seen, late := map[*Patient]bool{}, map[*Patient]bool{}
 	for _, t := range w.Trips {
 		p := t.Patient
 		if t.DiedBeforeLoading || t.DiedAfterLoading {
@@ -84,7 +86,7 @@ func (w *World) Members() *Desk {
 					fmt.Sscanf(p.Birth, "%d-%d", &y, &m)
 					since = fmt.Sprintf("%d-%02d-01", y+65, m)
 				}
-				add(&policy{w.payer["MEDICARE"], w.MedicareNumber(p), own, p, since, ""})
+				add(&policy{w.payer["MEDICARE"], w.MedicareNumber(p), own, p, since, "", ""})
 			}
 			for _, c := range p.Covers {
 				switch c.Payer.Kind {
@@ -94,21 +96,25 @@ func (w *World) Members() *Desk {
 					if p.Guardian != "" {
 						h = person{p.Last, p.Guardian, p.GuardianBirth, "F"}
 					}
-					add(&policy{c.Payer, c.Member, h, p, start, ""})
+					add(&policy{c.Payer, c.Member, h, p, start, "", ""})
 				case "medicaid_plan": // the state knows the person too, and says who runs it
 					from := fmt.Sprintf("%d-%02d-01", w.Year-1, r.Between(1, 12))
-					add(&policy{c.Payer, c.Member, own, p, from, ""})
-					add(&policy{w.payer["TXMEDICAID"], c.Member, own, p, from, ""})
+					add(&policy{c.Payer, c.Member, own, p, from, "", ""})
+					add(&policy{w.payer["TXMEDICAID"], c.Member, own, p, from, "", ""})
 				case "texas_medicaid":
-					add(&policy{c.Payer, c.Member, own, p, fmt.Sprintf("%d-%02d-01", w.Year-1, r.Between(1, 12)), ""})
+					add(&policy{c.Payer, c.Member, own, p, fmt.Sprintf("%d-%02d-01", w.Year-1, r.Between(1, 12)), "", ""})
 				default:
-					add(&policy{c.Payer, c.Member, own, p, start, ""})
+					add(&policy{c.Payer, c.Member, own, p, start, "", ""})
 				}
 			}
 		}
+		if l := p.Late; l != nil && t.Date >= l.From && !late[p] {
+			late[p] = true
+			add(&policy{p: w.payer["TXMEDICAID"], member: l.Member, holder: person{p.Last, p.First, p.Birth, p.Sex}, patient: p, from: l.From, added: l.Added})
+		}
 		if t.Has("old_coverage") { // the card in the wallet is from a plan that ended before the trip
 			h := t.holder()
-			add(&policy{w.Lapsed(t), "0Z" + t.Covers[0].Member[2:], h, p, fmt.Sprintf("%d-01-01", w.Year-2), AddDays(t.Date, -Roll(w.Seed, "ended", t.TripID).Between(3, 200))})
+			add(&policy{w.Lapsed(t), "0Z" + t.Covers[0].Member[2:], h, p, fmt.Sprintf("%d-01-01", w.Year-2), AddDays(t.Date, -Roll(w.Seed, "ended", t.TripID).Between(3, 200)), ""})
 		}
 	}
 	return d
@@ -232,6 +238,14 @@ func (d *Desk) Answer(raw string) (string, error) {
 // find looks a person up the way payers do. Medicare never searches by name.
 func (d *Desk) find(p *Payer, q *inquiry) (*policy, string) {
 	in := func(x *policy) bool { return x.from <= q.day && (x.to == "" || q.day <= x.to) }
+	known := func(list []*policy) (out []*policy) {
+		for _, x := range list {
+			if x.added == "" || x.added <= d.Today {
+				out = append(out, x)
+			}
+		}
+		return
+	}
 	best := func(list []*policy) *policy {
 		if len(list) == 0 {
 			return nil
@@ -247,7 +261,7 @@ func (d *Desk) find(p *Payer, q *inquiry) (*policy, string) {
 		if p.Kind == "medicare" {
 			return nil, "72"
 		}
-		list := d.byName[p.PayerID+"|"+bare(q.last)+"|"+bare(q.first)+"|"+q.birth]
+		list := known(d.byName[p.PayerID+"|"+bare(q.last)+"|"+bare(q.first)+"|"+q.birth])
 		people := map[*Patient]bool{}
 		for _, x := range list {
 			people[x.patient] = true
@@ -260,7 +274,7 @@ func (d *Desk) find(p *Payer, q *inquiry) (*policy, string) {
 		}
 		return nil, "68" // two people with one name and birth date
 	}
-	list := d.byNumber[p.PayerID+"|"+bare(q.member)]
+	list := known(d.byNumber[p.PayerID+"|"+bare(q.member)])
 	if len(list) == 0 {
 		return nil, "72"
 	}
@@ -370,10 +384,10 @@ type Card struct{ Last, First, Birth, Sex, PayerName, Member string }
 func (w *World) CardFor(t *Trip) Card {
 	p := t.Patient
 	c := Card{Last: p.Last, First: p.First, Birth: p.Birth, Sex: p.Sex}
-	if len(t.Covers) == 0 || t.Has("coverage_unknown") {
+	if len(t.Shown()) == 0 || t.Has("coverage_unknown") {
 		return c
 	}
-	c.PayerName, c.Member = t.Covers[0].Payer.Name, t.Covers[0].Member
+	c.PayerName, c.Member = t.Shown()[0].Payer.Name, t.Shown()[0].Member
 	if len(p.Covers) > 0 && t.Covers[0].Payer != p.Covers[0].Payer { // an injury: they still show their health card
 		c.PayerName, c.Member = p.Covers[0].Payer.Name, p.Covers[0].Member
 		return c
@@ -415,7 +429,11 @@ func (w *World) TrueCard(t *Trip) Card {
 // pays for one injury answers no such questions.
 func (d *Desk) Policies(t *Trip) (out []Held) {
 	seen := map[*Payer]bool{} // someone in a health plan that runs Medicaid is billed to the plan, not to the state
-	for _, c := range append(append([]Cover{}, t.Covers...), t.Patient.Covers...) {
+	covers := t.Covers
+	if t.Added != "" && d.Today < t.Added {
+		covers = t.Shown()
+	}
+	for _, c := range append(append([]Cover{}, covers...), t.Patient.Covers...) {
 		if !seen[c.Payer] {
 			seen[c.Payer] = true
 			out = append(out, Held{c.Payer, c.Member, c.Payer.Kind != "medicare_supplement" && c.Payer.Kind != "auto_no_fault" && c.Payer.Kind != "workers_comp"})

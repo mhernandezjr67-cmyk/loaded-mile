@@ -272,7 +272,7 @@ func (t *Trip) closed() string {
 		return "A valid physician certification never came, and nothing proves it was asked for."
 	case never("no_authorization"):
 		return "The payer never approved the trip, and it had to."
-	case len(t.Covers) > 0 && t.ChartDone > t.Covers[0].Payer.FileBy(t.Date):
+	case len(t.Covers) > 0 && t.ChartDone > t.FileBy(t.Covers[0].Payer):
 		return "The crew finished the chart after the filing deadline."
 	}
 	return ""
@@ -286,7 +286,7 @@ func (w *World) answer(t *Trip) *Key {
 	}
 	if len(t.Covers) > 0 {
 		k.FirstPayer = t.Covers[0].Payer.PayerID
-		k.FileBy = t.Covers[0].Payer.FileBy(t.Date)
+		k.FileBy = t.FileBy(t.Covers[0].Payer)
 	}
 	if k.Why = t.closed(); k.Why != "" {
 		return k
@@ -314,7 +314,7 @@ func (w *World) answer(t *Trip) *Key {
 		}
 		k.PatientOwes = owed(last)
 	}
-	if t.Patient.Medicaid || t.Patient.QMB {
+	if t.Patient.Medicaid || t.Patient.QMB || len(t.Covers) > 0 && t.Covers[0].Payer.Kind == "texas_medicaid" {
 		k.Protected, k.PatientOwes = true, 0
 	}
 	if t.DiedBeforeLoading || t.DiedAfterLoading {

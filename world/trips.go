@@ -125,6 +125,7 @@ const (
 type Trip struct {
 	Agency            *Agency
 	TripID, Date      string
+	Added             string // the day Texas Medicaid added the patient, when that was after the trip
 	Kind              string
 	Minute            int // of the day, when dispatched
 	Patient           *Patient
@@ -465,7 +466,19 @@ func (w *World) finish(t *Trip, i int, all []*Trip) {
 		t.Minute -= leave - 1439
 	}
 	t.ChartDone = AddDays(t.Date, d.weigh(62, 24, 9, 5))
+	if p.Late == nil && len(p.Covers) == 0 && t.Kind == Emergency && !p.asked {
+		p.asked = true
+		if l := Roll(w.Seed, "late medicaid", p.PatientID); l.Chance(1400) { // the state's yes counts from the first of the month
+			p.Late = &LateMedicaid{From: t.Date[:8] + "01", Added: AddDays(t.Date, l.Between(20, 210)), Member: "0" + l.digits(8)}
+		}
+	}
 	t.Covers = append([]Cover{}, p.Covers...)
+	if l := p.Late; l != nil && t.Date >= l.From {
+		t.Covers = []Cover{{Payer: w.payer["TXMEDICAID"], Member: l.Member}}
+		if t.Date < l.Added {
+			t.Added = l.Added
+		}
+	}
 	if t.Kind == Emergency && t.Problem.crash && d.Chance(6000) {
 		t.Covers = append([]Cover{{Payer: w.payer["ROADRUNNER"], Member: "0-" + d.digits(9)}}, t.Covers...)
 	}
@@ -499,13 +512,24 @@ func (w *World) finish(t *Trip, i int, all []*Trip) {
 		t.Sign = "representative"
 	}
 	t.pays = d.N(100) < 58
-	if len(t.Covers) == 0 {
+	if len(t.Shown()) == 0 {
 		t.pays = d.N(100) < 9
 	}
 	t.pays = t.pays && !t.estate
 	if t.transported() {
+		real := t.Covers
+		t.Covers = t.Shown() // the record is made by people who know no better
 		w.papers(t, d)
 		w.plant(t, d, i, all)
+		if t.CopyOf != nil { // another trip's patient, entered again
+			t.Added = t.CopyOf.Added
+		} else if t.Added != "" {
+			t.Covers = real
+			if p := real[0].Payer; t.needsApproval(p) && t.Auth == nil { // the manual lets it be asked for once the state has added the patient
+				t.Auth = &Auth{"PA" + d.digits(9), t.Date, AddDays(t.Date, 7)}
+				t.flaw("no_authorization", d.Between(5, 16), "")
+			}
+		}
 	}
 	t.Key = w.answer(t)
 }
@@ -719,3 +743,30 @@ func swapLetters(s string) string {
 	}
 	return s + "e"
 }
+
+// Shown is the insurance anybody could know of on the day of the trip.
+func (t *Trip) Shown() []Cover {
+	if t.Added == "" {
+		return t.Covers
+	}
+	out := []Cover{}
+	for _, c := range t.Covers {
+		if c.Payer.Kind != "texas_medicaid" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// FileBy is a payer's last day for this trip. Texas Medicaid counts from the day
+// it added the patient (1 TAC 354.1003), and never past a year.
+func (t *Trip) FileBy(p *Payer) string {
+	if t.Added != "" && p.Kind == "texas_medicaid" {
+		return min(AddDays(t.Added, 95), AddDays(t.Date, 365))
+	}
+	return p.FileBy(t.Date)
+}
+
+// PaysBeforeMedicaid says whether the patient pays a bill that came before Texas
+// Medicaid did. That money has to go back.
+func (t *Trip) PaysBeforeMedicaid() bool { return t.Added != "" && t.pays }

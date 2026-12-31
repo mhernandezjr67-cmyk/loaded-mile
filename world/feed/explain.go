@@ -35,6 +35,13 @@ func explain(out io.Writer, w *world.World, trip, dir, until string, every, pay 
 			show("payer", map[string]any{"payer_id": p.PayerID, "state": state, "denial": denial, "paid_cents": o.h.Got[trip+"|"+p.PayerID]})
 		}
 	}
+	for _, m := range o.stores {
+		for id, rec := range m.run.Store.Claims {
+			if rec.TripID == trip {
+				show("claim "+id, map[string]any{"status": rec.Status, "reason": rec.Reason, "attempts": len(rec.Attempts), "answers": rec.Attempts[len(rec.Attempts)-1].Answers})
+			}
+		}
+	}
 	for _, p := range last.State.Postings {
 		if p.TripID == trip {
 			show("posted", p)

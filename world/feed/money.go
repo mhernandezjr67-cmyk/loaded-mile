@@ -67,6 +67,10 @@ func (o *office) addMoney(f *file, lines []world.Line) {
 			if p.Medicaid {
 				x.Protections = append(x.Protections, payments.Protection{Kind: "medicaid", From: start})
 			}
+			if l := p.Late; l != nil && (t.Added == "" || f.settled["late_medicaid"]) {
+				x.Protections = append(x.Protections, payments.Protection{Kind: "medicaid", From: l.From})
+				o.once("late medicaid", p.PatientID)
+			}
 			if p.QMB {
 				x.Protections = append(x.Protections, payments.Protection{Kind: "qmb", From: start})
 			}
@@ -108,7 +112,7 @@ func (o *office) claim(id string) *payments.Claim {
 
 func (o *office) coverages(f *file) []payments.Coverage {
 	out := []payments.Coverage{}
-	for i, c := range f.t.Covers {
+	for i, c := range covers(f) {
 		p, m := c.Payer, member(c.Member)
 		if i == 0 && f.t.Has("old_coverage") && !f.settled["old_coverage"] {
 			p, m = o.w.Lapsed(f.t), "0Z"+c.Member[2:]
@@ -139,8 +143,8 @@ func (o *office) moneyTrip(f *file) payments.Trip {
 	if t.PCS != nil {
 		doc(payments.Document{Kind: "physician_certification", Date: t.PCS.Signed, Signed: true, Facts: []string{"Signed by " + t.PCS.Signer}})
 	}
-	if len(t.Covers) > 0 {
-		c := t.Covers[0]
+	if len(covers(f)) > 0 {
+		c := covers(f)[0]
 		doc(payments.Document{Kind: "signature", Date: t.Date, Signed: true})
 		if t.Auth != nil {
 			doc(payments.Document{Kind: "prior_authorization", Date: t.Auth.From, PayerID: c.Payer.PayerID, Reference: t.Auth.Number, From: t.Auth.From, To: t.Auth.To})
@@ -623,11 +627,16 @@ func (o *office) statement(s payments.Statement) {
 	}
 	k := f.t.Key
 	o.billed[k.TripID] = s.AmountCents
-	if s.AmountCents > k.PatientOwes-o.patientMoney[k.TripID] {
+	pays := k.PatientPays
+	if f.t.Added != "" && !f.settled["late_medicaid"] { // nobody could know yet, and one in eleven pays
+		if pays = 0; f.t.PaysBeforeMedicaid() {
+			pays = s.AmountCents
+		}
+	} else if s.AmountCents > k.PatientOwes-o.patientMoney[k.TripID] {
 		o.mistake("patient_billed_too_much", k.TripID)
 	}
 	cents := s.AmountCents - o.paying[k.TripID]
-	if k.PatientPays == 0 || cents <= 0 {
+	if pays == 0 || cents <= 0 {
 		return
 	}
 	o.paying[k.TripID] += cents

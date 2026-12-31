@@ -444,12 +444,12 @@ func (h *House) decide(ac *account) {
 	ac.answered = h.Day
 	say := func(r remit, what string) { h.Log[what]++; h.later(ac, r) }
 	// Reasons to deny that are the biller's fault.
-	deadline := p.FileBy(t.Date)
+	deadline := t.FileBy(p)
 	if len(c.Prior) > 0 {
 		deadline = AddDays(c.Day, 540)
 	}
 	switch {
-	case ac.place < 0:
+	case ac.place < 0, t.Added > ac.received && p.Kind == "texas_medicaid":
 		ac.denial = "27"
 		say(deny(c, "CO", "27"), "denied_no_coverage")
 		return

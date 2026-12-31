@@ -89,8 +89,11 @@ func rules(w *world.World) (*ruleScore, error) {
 				return ok && gap >= -1 && gap <= 1
 			})
 		}
+		if t.Added != "" { // counted from another day, which the question has no room for
+			continue
+		}
 		ask("filing_deadline", &s.Deadline, func(r map[string]any) bool {
-			due, by := fmt.Sprint(r["due"]), t.Covers[0].Payer.FileBy(t.Date)
+			due, by := fmt.Sprint(r["due"]), t.FileBy(t.Covers[0].Payer)
 			return due >= by && world.DaysBetween(by, due) <= 4 // a weekend or holiday moves it
 		})
 	}

@@ -305,14 +305,20 @@ func (m *mover) whole(first bool) error {
 			m.after.add("asked only after everything was approved", m.a.AgencyID+" "+l.Tables[0]+": "+strings.Join(l.Ask, "; "))
 		}
 	}
-	if err := m.must(nil, "practice", "-in", m.in); err != nil {
+	if no, err := m.ask(nil, "practice", "-in", m.in); err != nil {
 		return err
+	} else if no != "" {
+		m.refused.add("a practice run is refused after every question was answered", m.a.AgencyID+": "+no)
+		return nil
 	}
 	if err := m.people(); err != nil {
 		return err
 	}
-	if err := m.must(nil, "practice", "-in", m.in); err != nil {
+	if no, err := m.ask(nil, "practice", "-in", m.in); err != nil {
 		return err
+	} else if no != "" {
+		m.refused.add("a practice run is refused after every question was answered", m.a.AgencyID+": "+no)
+		return nil
 	}
 	var s struct {
 		Open []blocker `json:"open"`

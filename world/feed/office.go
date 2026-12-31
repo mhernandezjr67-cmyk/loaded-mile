@@ -97,6 +97,7 @@ type file struct {
 	with      *file             // the trip whose claim carries this one
 	day       []*file           // the other trips this one's claim carries
 	twins     []string          // other trips of the same day a person has confirmed
+	selfPaid  bool              // billed to the patient, before Texas Medicaid was known
 	numbers   map[string]string // the claim number each later payer knows
 }
 
@@ -180,6 +181,11 @@ func newOffice(w *world.World, agency, dir string, keep func(kind, name, body st
 		o.byID[t.TripID] = f
 	}
 	o.openPayments()
+	for _, f := range o.trips {
+		if a := f.t.Added; a != "" { // the hospital or the patient tells, some time after the state did
+			o.later = append(o.later, job{world.AddDays(a, world.Roll(w.Seed, "told of late medicaid", f.t.TripID).Between(3, 60)), func() { o.lateMedicaid(f) }})
+		}
+	}
 	if err := o.openStatus(); err != nil {
 		return nil, err
 	}
@@ -301,6 +307,11 @@ func (o *office) year(last string, every, payEvery int) error {
 			}
 		}
 	}
+	for _, f := range o.trips {
+		if f.t.Added != "" && o.patientMoney[f.t.TripID] > 0 {
+			o.mistake("kept_the_money_of_a_patient_on_medicaid", f.t.TripID)
+		}
+	}
 	return nil
 }
 
@@ -324,7 +335,7 @@ func (o *office) bill() error {
 	order := []string{}
 	for _, f := range o.trips {
 		if (f.state == "new" || f.state == "waiting") && f.since <= o.day {
-			if len(f.t.Covers) == 0 {
+			if len(covers(f)) == 0 {
 				if f.state == "new" {
 					o.selfPay(f)
 				}
@@ -496,7 +507,10 @@ func (o *office) sent(f *file, r *engine.Result) {
 	o.byNo[c.ClaimID] = f
 	key := member(c.Payer.MemberID)
 	o.past[key] = append(o.past[key], engine.PriorClaim{ClaimID: c.ClaimID, AgencyID: c.AgencyID, TripID: c.TripID, MemberID: c.Payer.MemberID, NPI: c.Agency.NPI, DateOfService: c.DateOfService, HCPCS: c.Lines[0].HCPCS, RouteModifier: c.Lines[0].Route(), TotalCents: c.TotalCents, Status: "accepted"})
-	if f.stage == 0 {
+	if f.stage == 0 && f.selfPaid { // the patient was billed first; the books keep that account
+		o.check(f, c)
+		o.rebook(f, c.ClaimID, moneyLines(c))
+	} else if f.stage == 0 {
 		f.claimID = c.ClaimID
 		o.check(f, c)
 		o.addMoney(f, moneyLines(c))
@@ -541,7 +555,7 @@ func (o *office) held(f *file, r *engine.Result) {
 		return
 	}
 	f.state, f.since = "waiting", o.day
-	if r.ClaimID != "" && f.stage == 0 {
+	if r.ClaimID != "" && f.stage == 0 && !f.selfPaid {
 		f.claimID = r.ClaimID
 	}
 	if r.PaperOnly { // nothing is wrong with it; this payer takes it only in the mail
@@ -739,7 +753,9 @@ func (o *office) filed(f *file, c *world.Filed, receipt string) {
 		f.firstSent = o.day
 	}
 	o.byNo[claimID] = f
-	if f.stage == 0 {
+	if f.stage == 0 && f.selfPaid {
+		o.rebook(f, claimID, c.Lines)
+	} else if f.stage == 0 {
 		f.claimID = claimID
 		o.addMoney(f, c.Lines)
 	} else {
@@ -995,4 +1011,49 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// covers is the insurance the office knows of today.
+func covers(f *file) []world.Cover {
+	if f.settled["late_medicaid"] {
+		return f.t.Covers
+	}
+	return f.t.Shown()
+}
+
+// lateMedicaid is the day somebody tells the office that the state has taken the
+// patient on, from before the trip. From here on the patient owes nothing.
+func (o *office) lateMedicaid(f *file) {
+	f.settled["late_medicaid"], f.in = true, nil
+	if !f.t.Key.Payable {
+		return
+	}
+	o.touch(f.t.TripID, "heard_of_medicaid_added_later")
+	o.protect(f)
+	if f.state == "sent" { // the patient has the bill
+		f.selfPaid, f.state, f.since = true, "waiting", o.day
+	}
+}
+
+// protect tells the books that the patient may not be billed any more.
+func (o *office) protect(f *file) {
+	for i := range o.pay.Patients {
+		if p := &o.pay.Patients[i]; p.PatientID == f.t.Patient.PatientID && o.once("late medicaid", p.PatientID) {
+			p.Protections = append(p.Protections, payments.Protection{Kind: "medicaid", From: f.t.Patient.Late.From})
+		}
+	}
+}
+
+// rebook turns the account of a patient who was billed into one of Texas Medicaid.
+func (o *office) rebook(f *file, number string, lines []world.Line) {
+	id := f.t.Covers[0].Payer.PayerID
+	if f.numbers == nil {
+		f.numbers = map[string]string{}
+	}
+	f.numbers[id] = number
+	o.addMoney(f, lines)
+	if k := o.claim(f.claimID); k != nil {
+		k.Coverages = o.coverages(f)
+		k.Coverages[0].ClaimNumbers = append(k.Coverages[0].ClaimNumbers, number)
+	}
 }

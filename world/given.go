@@ -203,8 +203,15 @@ func (w *World) Given(t *Trip, settled func(kind string) bool, before []Answered
 	}
 
 	payers, order := []M{}, []string{}
-	for i, c := range t.Covers {
+	covers := t.Covers
+	if !settled("late_medicaid") {
+		covers = t.Shown()
+	}
+	for i, c := range covers {
 		x := w.givenPayer(t, i, c, open)
+		if t.Added != "" && c.Payer.Kind == "texas_medicaid" {
+			x["eligibility_added_date"] = t.Added
+		}
 		if last, ok := x["_patient_last"]; ok {
 			patient["last_name"], patient["birth_date"] = last, x["_patient_birth"]
 			delete(x, "_patient_last")
@@ -219,7 +226,7 @@ func (w *World) Given(t *Trip, settled func(kind string) bool, before []Answered
 		order = append(order, x["name"].(string))
 	}
 	g["payers"] = payers
-	if !t.transported() || len(t.Covers) == 0 {
+	if !t.transported() || len(covers) == 0 {
 		return g
 	}
 	// What the crew or a biller had already coded.

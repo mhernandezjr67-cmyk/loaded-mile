@@ -54,6 +54,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | Bank | Deposits that come days after the file. Three payers mail paper checks. Someone takes the stack to the bank on Fridays, and the bank shows one deposit |
 | Agencies | Charts finished late, some after the filing deadline. The same call entered twice |
 | Patients | Some do not pay. Some die during the year. Some lose or change coverage |
+| Medicaid that comes later | About one in seven people without insurance whom an ambulance takes to a hospital applies for Texas Medicaid. The state says yes 20 to 210 days after the trip, and the yes counts from the first of that month. Until then nobody can know: the patient gets the bill, and one in eleven pays it. Then the patient tells the office. Nothing may be billed to them any more, what they paid goes back, a planned ride needs an approval asked for afterwards, and the claim has 95 days from the day the state added them (1 TAC 354.1003), at most a year from the trip |
 | Shared rides | Some people hurt in the same crash ride in the same ambulance. Medicare then pays 75% of the base rate and half the miles for each, Texas Medicaid 80% and half the miles. The other payers here pay their usual price |
 | Texas Medicaid | Denies an emergency that names none of its emergency condition codes, or has no `ET`. After Medicare it pays the patient's whole share of an ambulance ride, with no limit at its own fee. Eight in ten people who have only Medicaid are in a health plan, which gets the claim and keeps the state's rules and fees. Asked about such a person, the state names the plan |
 
@@ -258,6 +259,7 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
         "what_was_said_when_a_trip_was_given_up": [{"what": "core: The claims rules hold it: …", "count": 49, "example": "CDR-26-002200"}],
         "questions_a_careful_person_could_not_answer": [{"what": "core too late to file: …", "count": 3, "example": "CDR-26-003018"}],
         "trips_where_the_books_match_the_payers": 1170, "trips_where_they_do_not": 0, "difference_cents": 0,
+        "patients_who_told_of_medicaid_added_later": 9,
         "ledger": {"months_closed": 20, "refused": [], "events_that_came_after_their_month_was_closed": 0, "deposits_in_the_bank_cents": 13494994, "deposits_in_the_journals_cents": 13494994,
                    "card_payments_cents": 1687667, "card_payments_in_the_journals_cents": 1687667, "months_that_differ_from_the_bank": [], "journals_that_do_not_balance": 0,
                    "books_where_accrual_and_cash_disagree": 0, "files_that_name_a_patient": 0},

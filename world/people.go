@@ -63,7 +63,13 @@ type Patient struct {
 	GuardianBirth                              string
 	Doctor                                     string
 	dialysis                                   *dialysis
+	Late                                       *LateMedicaid // someone without insurance whom the state takes on afterwards
+	asked                                      bool
 }
+
+// LateMedicaid is Texas Medicaid that somebody applied for after the trip. The
+// state says yes weeks later, and the yes counts from the first of the month.
+type LateMedicaid struct{ From, Added, Member string }
 
 type dialysis struct {
 	center     *Place

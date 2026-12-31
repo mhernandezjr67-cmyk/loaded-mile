@@ -111,7 +111,7 @@ func learn(w *world.World, offices []*office) (*learnScore, error) {
 			if !t.Key.Payable || len(t.Covers) == 0 {
 				continue
 			}
-			switch by := t.Covers[0].Payer.FileBy(t.Date); {
+			switch by := t.FileBy(t.Covers[0].Payer); {
 			case f.firstSent == "" || f.firstSent > s.AsOf:
 				if by < s.AsOf {
 					real[t.TripID] = learning.MissedDeadline

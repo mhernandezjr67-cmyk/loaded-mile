@@ -299,8 +299,9 @@ func members(ctx context.Context, repo, work string, w *world.World, most int) (
 		}
 		seen[t.Patient] = true
 		r.Checks++
+		line.desk.Today = t.Date
 		truth := map[string]string{}
-		hidden := len(t.Covers) > 0
+		hidden := len(t.Shown()) > 0
 		for _, h := range line.desk.Policies(t) {
 			if h.Findable {
 				truth[h.Payer.PayerID], hidden = h.Member, false

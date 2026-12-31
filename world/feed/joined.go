@@ -33,38 +33,39 @@ import (
 // joinedScore is how the joined program did with this world's trips, from the
 // crew's chart to the last payment.
 type joinedScore struct {
-	Agencies   []string          `json:"agency_ids"`
-	From       string            `json:"from"`
-	Days       int               `json:"days_of_trips"`
-	Played     int               `json:"days_played"`
-	Trips      int               `json:"trips"`
-	Closed     int               `json:"trips_closed"`
-	Open       int               `json:"trips_still_open"`
-	Due        int64             `json:"payers_should_have_paid_cents"`
-	Got        int64             `json:"payers_paid_cents"`
-	Missing    int64             `json:"payers_still_owe_cents"`
-	Extra      int64             `json:"payers_paid_that_was_not_owed_cents"`
-	PatientDue int64             `json:"patients_would_have_paid_cents"`
-	PatientGot int64             `json:"patients_paid_cents"`
-	Bps        int64             `json:"collected_in_hundredths_of_a_percent"`
-	Short      int               `json:"trips_with_money_missing"`
-	WhyShort   []joinedGap       `json:"why_money_is_missing"`
-	Mistakes   []Count           `json:"mistakes"`
-	Late       int               `json:"payable_claims_that_missed_the_filing_deadline"`
-	Questions  int               `json:"questions_people_answered"`
-	Asked      int               `json:"trips_with_a_question"`
-	Per100     float64           `json:"questions_per_100_trips"`
-	Reasons    []Count           `json:"questions_by_kind"`
-	Stuck      []Count           `json:"what_was_said_when_a_trip_was_given_up"`
-	Surprises  []Count           `json:"questions_a_careful_person_could_not_answer"`
-	Agree      int               `json:"trips_where_the_books_match_the_payers"`
-	Differ     int               `json:"trips_where_they_do_not"`
-	DifferBy   int64             `json:"difference_cents"`
-	Files      map[string]int    `json:"files"`
-	World      map[string]int    `json:"what_the_payers_did"`
-	Ledger     *ledgerScore      `json:"ledger"`
-	Reports    *reportScore      `json:"reports"`
-	Examples   map[string]string `json:"examples"`
+	Agencies     []string          `json:"agency_ids"`
+	From         string            `json:"from"`
+	Days         int               `json:"days_of_trips"`
+	Played       int               `json:"days_played"`
+	Trips        int               `json:"trips"`
+	Closed       int               `json:"trips_closed"`
+	Open         int               `json:"trips_still_open"`
+	Due          int64             `json:"payers_should_have_paid_cents"`
+	Got          int64             `json:"payers_paid_cents"`
+	Missing      int64             `json:"payers_still_owe_cents"`
+	Extra        int64             `json:"payers_paid_that_was_not_owed_cents"`
+	PatientDue   int64             `json:"patients_would_have_paid_cents"`
+	PatientGot   int64             `json:"patients_paid_cents"`
+	Bps          int64             `json:"collected_in_hundredths_of_a_percent"`
+	Short        int               `json:"trips_with_money_missing"`
+	WhyShort     []joinedGap       `json:"why_money_is_missing"`
+	Mistakes     []Count           `json:"mistakes"`
+	Late         int               `json:"payable_claims_that_missed_the_filing_deadline"`
+	Questions    int               `json:"questions_people_answered"`
+	Asked        int               `json:"trips_with_a_question"`
+	Per100       float64           `json:"questions_per_100_trips"`
+	Reasons      []Count           `json:"questions_by_kind"`
+	Stuck        []Count           `json:"what_was_said_when_a_trip_was_given_up"`
+	Surprises    []Count           `json:"questions_a_careful_person_could_not_answer"`
+	Agree        int               `json:"trips_where_the_books_match_the_payers"`
+	Differ       int               `json:"trips_where_they_do_not"`
+	DifferBy     int64             `json:"difference_cents"`
+	Files        map[string]int    `json:"files"`
+	World        map[string]int    `json:"what_the_payers_did"`
+	LateMedicaid int               `json:"patients_who_told_of_medicaid_added_later"`
+	Ledger       *ledgerScore      `json:"ledger"`
+	Reports      *reportScore      `json:"reports"`
+	Examples     map[string]string `json:"examples"`
 }
 
 type joinedGap struct {
@@ -108,6 +109,8 @@ type joined struct {
 	token    map[string]string
 	lastMail time.Time
 	seenMail map[string]bool
+	told     map[string]bool      // trips whose patient has told us of Medicaid
+	codes    map[string][2]string // the code and birth date on a letter
 
 	at      [5]string // the program's five addresses
 	client  *http.Client
@@ -401,7 +404,11 @@ func (j *joined) eligibility(r *http.Request) (any, error) {
 		return world.M{"checked_on": j.day, "covers": covers}, nil
 	}
 	p := t.Patient
-	for i, c := range t.Covers {
+	list := t.Covers
+	if j.day < t.Added {
+		list = t.Shown()
+	}
+	for i, c := range list {
 		x := world.M{"office_ally_payer_id": c.Payer.ClearingID, "member_id": c.Member, "last_name": p.Last, "first_name": p.First, "birth_date": p.Birth, "sex": p.Sex}
 		switch c.Payer.Kind {
 		case "medicare", "medicare_advantage":
@@ -411,6 +418,9 @@ func (j *joined) eligibility(r *http.Request) (any, error) {
 			}
 		case "texas_medicaid":
 			x["qmb_only"] = p.QMBOnly
+			if t.Added != "" {
+				x["eligibility_added_date"] = t.Added
+			}
 		case "commercial":
 			x["group_plan"], x["texas_regulated_plan"] = world.M{"from_current_employment": true, "employer_size": 400, "multi_employer": false}, true
 		}
@@ -791,6 +801,17 @@ func (j *joined) mail(ctx context.Context) error {
 			j.paid[l.TripID] -= back - j.back[l.TripID]
 			j.back[l.TripID] = back
 		}
+		if t.Added != "" && !j.told[l.TripID] { // Medicaid is still to come
+			j.codes[l.TripID] = [2]string{l.Code, l.BirthDate}
+			if t.PaysBeforeMedicaid() {
+				if err := j.card(ctx, l.ID, l.Code, l.BirthDate, l.BalanceCents); err != nil {
+					return fmt.Errorf("trip %s: %w", l.TripID, err)
+				}
+				j.paid[l.TripID] += l.BalanceCents
+				j.books.cards[l.AgencyID+"|"+j.day[:7]] += l.BalanceCents
+			}
+			continue
+		}
 		if owes := k.PatientOwes; j.paid[l.TripID]+l.BalanceCents > owes {
 			switch {
 			case k.Protected:
@@ -815,9 +836,38 @@ func (j *joined) mail(ctx context.Context) error {
 	return nil
 }
 
-func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) error {
+// hearOfMedicaid is the day a patient who had no insurance tells the billing
+// office, on its website, that the state has taken them on.
+func (j *joined) hearOfMedicaid(ctx context.Context) error {
+	for _, t := range j.trips {
+		if t.Added == "" || j.told[t.TripID] || !t.Key.Payable || j.day < world.AddDays(t.Added, world.Roll(j.w.Seed, "told of late medicaid", t.TripID).Between(3, 60)) {
+			continue
+		}
+		code := j.codes[t.TripID]
+		if code[0] == "" {
+			continue // no letter came yet to answer
+		}
+		j.told[t.TripID] = true
+		j.r.LateMedicaid++
+		at, _, err := j.visit(ctx, code[0], code[1])
+		if err != nil {
+			return fmt.Errorf("trip %s: %w", t.TripID, err)
+		}
+		where, err := at("/bill/insurance", url.Values{"kind": {"medicaid"}, "payer": {"Texas Medicaid"}, "member": {t.Covers[0].Member}, "who": {"self"}, "start": {t.Patient.Late.From}})
+		if err != nil {
+			return err
+		}
+		if !strings.HasPrefix(where, "/bill?done=") {
+			j.odd["the patient's website did not take the new insurance"] = t.TripID + " " + where
+		}
+	}
+	return nil
+}
+
+// visit signs in on the patients' website with the code on a letter.
+func (j *joined) visit(ctx context.Context, code, birth string) (post func(path string, v url.Values) (string, error), cookie string, err error) {
 	c := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	post := func(path, cookie string, v url.Values) (*http.Response, error) {
+	send := func(path string, v url.Values) (*http.Response, error) {
 		q, err := http.NewRequestWithContext(ctx, "POST", j.at[1]+path, strings.NewReader(v.Encode()))
 		if err != nil {
 			return nil, err
@@ -833,27 +883,42 @@ func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) 
 		}
 		return p, err
 	}
-	p, err := post("/", "", url.Values{"code": {code}, "birth": {birth}})
+	p, err := send("/", url.Values{"code": {code}, "birth": {birth}})
 	if err != nil {
-		return err
+		return nil, "", err
 	}
 	for _, k := range p.Cookies() {
 		if k.Name == "bill" && k.Value != "" {
-			p, err = post("/bill/pay", k.Value, url.Values{"amount": {fmt.Sprintf("%d.%02d", cents/100, cents%100)}, "card": {"test_ok"}, "once": {fmt.Sprintf("%s-%d", id, cents)}})
-			if err == nil && !strings.HasPrefix(p.Header.Get("Location"), "/bill?done=") {
-				err = fmt.Errorf("the patient site did not take the payment (%d)", p.StatusCode)
-			}
-			return err
+			cookie = k.Value
+			return func(path string, v url.Values) (string, error) {
+				p, err := send(path, v)
+				if err != nil {
+					return "", err
+				}
+				return p.Header.Get("Location"), nil
+			}, cookie, nil
 		}
 	}
-	return fmt.Errorf("the code on the letter does not open the bill (%d)", p.StatusCode)
+	return nil, "", fmt.Errorf("the code on the letter does not open the bill (%d)", p.StatusCode)
+}
+
+func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) error {
+	at, _, err := j.visit(ctx, code, birth)
+	if err != nil {
+		return err
+	}
+	where, err := at("/bill/pay", url.Values{"amount": {fmt.Sprintf("%d.%02d", cents/100, cents%100)}, "card": {"test_ok"}, "once": {fmt.Sprintf("%s-%d", id, cents)}})
+	if err == nil && !strings.HasPrefix(where, "/bill?done=") {
+		err = fmt.Errorf("the patient site did not take the payment (%s)", where)
+	}
+	return err
 }
 
 // ---- running it ----
 
 func runJoined(ctx context.Context, repo, work string, db *database, w *world.World, agencies []string, from string, days int) (*joinedScore, error) {
 	j := &joined{w: w, r: &joinedScore{Agencies: agencies, From: from, Days: days, Files: map[string]int{}, Examples: map[string]string{}}, houses: map[string]*world.House{}, byNPI: map[string]string{}, byID: map[string]*world.Trip{}, seq: map[string]int64{}, deposits: map[string][]world.M{},
-		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, client: &http.Client{Timeout: 60 * time.Second}}
+		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, told: map[string]bool{}, codes: map[string][2]string{}, client: &http.Client{Timeout: 60 * time.Second}}
 	dir := filepath.Join(work, "joined")
 	j.clear, j.mailbox = filepath.Join(dir, "clearinghouse"), filepath.Join(dir, "mail")
 	for _, d := range []string{"clearinghouse", "mail/clear", "lists", "data"} {
@@ -971,7 +1036,12 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		return nil, err
 	}
 	defer j.books.db.Close()
-	quiet, month := 0, ""
+	quiet, month, late := 0, "", ""
+	for _, t := range j.trips {
+		if t.Added != "" {
+			late = max(late, world.AddDays(t.Added, 65))
+		}
+	}
 	for n := 0; n < days+400; n++ {
 		at := first.AddDate(0, 0, n)
 		j.day, j.r.Played = at.Format(time.DateOnly), n+1
@@ -987,7 +1057,7 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		if err := j.crews(ctx); err != nil {
 			return nil, err
 		}
-		if err := j.mail(ctx); err != nil {
+		if err := errors.Join(j.mail(ctx), j.hearOfMedicaid(ctx)); err != nil {
 			return nil, err
 		}
 		if err := settle(at.Add(22 * time.Hour)); err != nil {
@@ -1007,7 +1077,7 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		if n%30 == 0 {
 			fmt.Fprintf(os.Stderr, "%s   joined: %s, %d open, %d questions answered\n", time.Now().Format("15:04:05"), j.day, open, j.r.Questions)
 		}
-		if quiet++; did > 0 || open > 0 || j.next < len(j.trips) || len(j.riding) > 0 {
+		if quiet++; j.day < late || did > 0 || open > 0 || j.next < len(j.trips) || len(j.riding) > 0 {
 			quiet = 0
 		}
 		if quiet > 45 { // long enough for a payer to take money back
@@ -1515,7 +1585,10 @@ func (j *joined) count(ctx context.Context) error {
 			g.Cents += missing
 		}
 		r.PatientDue += k.PatientPays
-		r.PatientGot += j.paid[t.TripID]
+		r.PatientGot += min(j.paid[t.TripID], k.PatientPays)
+		if t.Added != "" && j.paid[t.TripID]+j.back[t.TripID] > j.refunded(t) {
+			j.mark("kept the money of a patient on Medicaid", t.TripID, dollars(j.paid[t.TripID]))
+		}
 		// Do its books say what the payers say?
 		if books := s.Books["payer_cash_due"] + s.Books["bank"]; s.Books != nil && (books != 0 || all != 0) {
 			// Two trips of one patient on one day can look the same to a payer, so they are compared together.

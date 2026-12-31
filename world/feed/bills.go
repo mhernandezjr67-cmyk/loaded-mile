@@ -181,7 +181,7 @@ func patients(ctx context.Context, repo, work string, db *database, offices []*o
 					}
 				}
 				s.Asked++
-				guarded := f.t.Patient.QMB || f.t.Patient.Medicaid
+				guarded := f.t.Patient.QMB || f.t.Patient.Medicaid || f.t.Patient.Late != nil && len(f.t.Covers) > 0 && f.t.Covers[0].Payer.Texas()
 				if guarded {
 					s.Protected++
 				}

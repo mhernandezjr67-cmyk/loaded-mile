@@ -120,8 +120,8 @@ func (w *World) Chart(t *Trip) []M {
 	home := p.home()
 	enter("patient/last_name", p.Last, "patient/first_name", p.First, "patient/birth_date", p.Birth, "patient/sex", sex, "patient/weight_kg", tenth(int64(p.WeightLb)*10*4536/10000), "patient/address", home.Street, "patient/home_zip", home.Town.zip, "patient/home_city", home.Town.city, "patient/home_state", "TX", "patient/home_county", "48201")
 	method := map[string]string{"medicare": "2601005", "medicare_advantage": "2601005", "texas_medicaid": "2601003", "medicaid_plan": "2601003", "commercial": "2601001", "auto_no_fault": "2601001", "workers_comp": "2601013"}
-	if len(t.Covers) > 0 {
-		c := t.Covers[0]
+	if len(t.Shown()) > 0 {
+		c := t.Shown()[0]
 		id := c.Member
 		if f := t.flawAt["member_id_typo"]; f != nil {
 			id = f.Note
