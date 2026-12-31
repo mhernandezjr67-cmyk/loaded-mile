@@ -1,0 +1,56 @@
+{
+  "cities": 40,
+  "trips_learned_from": 477849,
+  "emergencies_later": 488502,
+  "promises": [
+    {
+      "may_wait_percent": 1,
+      "waited_percent_in_the_weeks_learned_from": 0.82,
+      "waited_percent_later": 0.96,
+      "worst_city_percent": 1.5,
+      "cities_within_one_and_a_half_times": 40,
+      "crew_hours_a_week": 1414.9
+    },
+    {
+      "may_wait_percent": 2,
+      "waited_percent_in_the_weeks_learned_from": 1.81,
+      "waited_percent_later": 2,
+      "worst_city_percent": 3.21,
+      "cities_within_one_and_a_half_times": 39,
+      "crew_hours_a_week": 1291.05
+    },
+    {
+      "may_wait_percent": 5,
+      "waited_percent_in_the_weeks_learned_from": 4.53,
+      "waited_percent_later": 4.89,
+      "worst_city_percent": 5.96,
+      "cities_within_one_and_a_half_times": 40,
+      "crew_hours_a_week": 1133.9
+    },
+    {
+      "may_wait_percent": 10,
+      "waited_percent_in_the_weeks_learned_from": 9.11,
+      "waited_percent_later": 9.55,
+      "worst_city_percent": 11.99,
+      "cities_within_one_and_a_half_times": 40,
+      "crew_hours_a_week": 1006.95
+    },
+    {
+      "may_wait_percent": 20,
+      "waited_percent_in_the_weeks_learned_from": 17.68,
+      "waited_percent_later": 18.08,
+      "worst_city_percent": 21.88,
+      "cities_within_one_and_a_half_times": 40,
+      "crew_hours_a_week": 879.3
+    }
+  ],
+  "same_hours_at_better_times": {
+    "cities": 40,
+    "crew_hours_against_before": 0.99,
+    "waited_percent_before": 11.4,
+    "waited_percent_after": 6.97,
+    "cities_where_fewer_waited": 40
+  },
+  "busy_ambulances_off_by": 0.23,
+  "paid_hours_above_the_fewest_possible_percent": 5.04
+}

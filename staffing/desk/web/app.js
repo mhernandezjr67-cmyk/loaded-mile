@@ -1,0 +1,89 @@
+const $ = id => document.getElementById(id);
+const h = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v === true ? '' : v); }
+  e.append(...kids.flat(5).filter(x => x != null && x !== false && x !== '')); return e;
+};
+const count = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many || one + 's'}`;
+const share = n => `${(n / 100).toLocaleString('en-US', { maximumFractionDigits: 1 })}%`;
+const money = c => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const day = s => new Date(s + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const clock = n => `${(n + 11) % 12 + 1} ${n % 24 < 12 ? 'am' : 'pm'}`;
+const long = s => s < 60 ? `${s} seconds` : count(Math.round(s / 60), 'minute');
+const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const hours = n => `${Math.round(n).toLocaleString('en-US')} crew hours`;
+let all = [], asked = 0, rules = {}, plan;
+const at = () => { const [agency_id, fleet_id] = $('fleet').value.split('|'); return { agency_id, fleet_id }; };
+const fleet = () => all.find(a => a.agency_id === at().agency_id).fleets.find(f => f.fleet_id === at().fleet_id);
+const link = more => new URLSearchParams({ ...at(), ...rules, ...more });
+function say(s, bad) { $('state').className = bad ? 'bad' : ''; $('state').textContent = s; }
+const wage = n => fleet().crew_hour_cents > 0 && money(n);
+
+function card(title, x, note, ours) {
+  return h('section', { class: 'card' + (ours ? ' ours' : '') }, h('h3', {}, title), x.emergencies ? [h('p', { class: 'share' }, share(x.waited_hundredths_percent)), h('p', {}, `of the emergencies had no ambulance free at once: ${x.waited.toLocaleString('en-US')} of ${x.emergencies.toLocaleString('en-US')}.`), x.waited > 0 && h('p', {}, `They waited ${long(x.average_wait_seconds)} for one, the longest ${long(x.longest_wait_seconds)}.`)] : h('p', {}, 'There were no emergencies.'),
+    x.booked_rides > 0 && h('p', {}, `${x.rides_over_15_minutes_late.toLocaleString('en-US')} of ${count(x.booked_rides, 'booked ride')} more than 15 minutes late.`), x.never_reached > 0 && h('p', { class: 'err' }, `${count(x.never_reached, 'trip')} got no ambulance at all.`),
+    h('p', {}, h('b', {}, hours(x.crew_hours_a_week)), ` a week, ${x.busy_percent}% of them with a patient or on the way. ${hours(x.overtime_hours_a_week)} after the end of a shift.`), wage(x.cost_a_week_cents) && h('p', {}, `${wage(x.cost_a_week_cents)} a week.`), note && h('p', { class: 'meta' }, note));
+}
+
+function table(name, head, rows, cls) {
+  return h('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': name }, h('table', { class: cls }, h('thead', {}, h('tr', {}, head.map((x, i) => h('th', { scope: 'col', class: i > 0 && 'n' }, x)))), h('tbody', {}, rows)));
+}
+
+function map(p) {
+  const cell = (d, k) => {
+    const x = p.hours[d * 24 + k], n = Math.round(x.now - x.need), c = n < 0 ? 's' + Math.min(3, -n) : n > 0 ? 'm' + Math.min(3, n) : '';
+    return h('td', { class: c, title: `${names[d]} ${clock(k)}: ${x.now} on duty now, ${x.need} needed, ${x.plan} in this plan. ${x.busy} busy on average.` }, n > 0 ? '+' + n : n < 0 ? '−' + -n : '0');
+  };
+  return [h('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': 'Ambulances on duty now against what each hour needs' }, h('table', { class: 'map' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Hour'), [...Array(24).keys()].map(k => h('th', { scope: 'col' }, clock(k).replace(' ', ''))))),
+    h('tbody', {}, names.map((n, d) => h('tr', {}, h('th', { scope: 'row' }, n), [...Array(24).keys()].map(k => cell(d, k))))))),
+  h('p', { class: 'key' }, h('span', {}, h('i', { class: 's2' }), '−2 means two too few'), h('span', {}, h('i', { class: 'ok' }), '0 is right'), h('span', {}, h('i', { class: 'm2' }), '+2 means two more than needed'))];
+}
+
+function form(p) {
+  const r = p.rules, err = h('p', { class: 'err', role: 'alert' });
+  const number = (name, label, hint, min, max) => h('label', {}, label, h('span', { class: 'hint' }, hint), h('input', { type: 'number', name, value: r[name], min, max, required: true }));
+  const many = (name, title, list, text) => h('fieldset', {}, h('legend', {}, title), h('div', { class: 'pick' }, list.map(n => h('label', {}, h('input', { type: 'checkbox', name, value: n, checked: r[name].includes(n) }), text(n)))));
+  const f = h('form', { class: 'rules', onsubmit: e => {
+    e.preventDefault(); const d = new FormData(f), next = {};
+    for (const k of ['wait_percent', 'at_least', 'different_shifts', 'ready_minutes']) next[k] = d.get(k);
+    for (const k of ['shift_hours', 'shift_starts']) { next[k] = d.getAll(k).join(','); if (!next[k]) { err.textContent = k === 'shift_hours' ? 'Choose at least one length.' : 'Choose at least one start.'; return; } }
+    err.textContent = ''; const was = rules; rules = next; load().then(ok => { if (!ok) { rules = was; err.textContent = $('state').textContent; } });
+  } }, number('wait_percent', 'May find no free ambulance', 'So many of 100 emergencies, and as many booked rides over 15 minutes late.', 1, 50), number('at_least', 'Always on duty', 'Ambulances, at every hour.', 0, 50), number('different_shifts', 'Different shifts', 'A start and a length are one kind.', 1, 30), number('ready_minutes', 'Minutes to get ready', 'Paid time of a shift for checks and handing over.', 0, 120),
+  many('shift_hours', 'Hours a shift may last', [...new Set([8, 10, 12, 16, 24, ...r.shift_hours])].sort((a, b) => a - b), n => String(n)), many('shift_starts', 'Shifts may start at', [...Array(24).keys()], clock), err,
+  h('div', { class: 'end' }, h('button', { class: 'go' }, 'Work it out again'), Object.keys(rules).length > 0 && h('button', { type: 'button', onclick: () => { rules = {}; load(); } }, 'Back to our usual rules')));
+  return f;
+}
+
+function body(p) {
+  const b = p.plan, now = p.now, had = now.crew_hours_a_week > 0, c = [...p.others, b].sort((x, y) => x.wait_percent - y.wait_percent), missed = b.learned_wait_hundredths_percent > b.wait_percent * 100;
+  const more = Math.round(b.crew_hours_a_week - now.crew_hours_a_week);
+  return [h('p', { class: 'lead' }, `${hours(b.crew_hours_a_week)} a week. In the last ${p.weeks} weeks ${share(b.learned_wait_hundredths_percent)} of the emergencies would have found no ambulance free${missed ? `. That is more than the ${b.wait_percent}% you allow, and these shifts can do no better` : ''}. `, had && (Math.abs(more) < 1 ? 'That is as many hours as now.' : `That is ${hours(Math.abs(more))} ${more > 0 ? 'more' : 'fewer'} than now.`)),
+    p.made_up && h('p', { class: 'meta' }, 'This is made-up work, to try the page out. No dispatch is connected.'),
+    h('h2', {}, `Tried on ${p.tried_weeks} weeks it had not seen`), h('p', { class: 'none' }, `${day(p.tried_from)} to ${day(p.to)}. The same trips, given to other crews. The plans tried here were made from the weeks before.`),
+    h('div', { class: 'cards' }, had && card('The shifts you had', now), had && p.same_hours && card('The same hours, at better times', p.same_hours.tried, 'The best plan with no more crew hours than you had.'), card('This plan', b.tried, `Made from all ${p.weeks} weeks, it now has ${hours(b.crew_hours_a_week)}.`, true)),
+    h('div', { class: 'bar' }, h('h2', {}, 'The shifts of this plan'), h('a', { class: 'button', href: '/v1/plan.csv?' + link() }, 'Download for a spreadsheet')), h('p', { class: 'none' }, 'Ambulances that start on each day.'),
+    table('The shifts of this plan', ['Shift', ...names.map(n => n.slice(0, 3))], b.shifts.map(r => h('tr', {}, h('td', {}, `${clock(+r.start.slice(0, 2))} to ${clock(+r.end.slice(0, 2))}, ${r.hours} hours`), r.each_day.map(n => h('td', { class: n ? 'n' : 'n zero' }, String(n))))), 'week'),
+    b.paid_hours_a_week > b.fewest_paid_hours_possible && h('p', { class: 'meta' }, `${count(b.shifts_a_week, 'shift')} a week. With more different shifts it could save up to ${Math.round(b.paid_hours_a_week - b.fewest_paid_hours_possible)} paid hours with the same ambulances at every hour.`),
+    had && [h('h2', {}, 'Where the shifts you had were short'), h('p', { class: 'none' }, 'Ambulances on duty, less what the hour needs.'), map(p)],
+    h('h2', {}, 'What another promise costs'), table('What another promise costs', ['May wait', 'Crew hours a week', ...(fleet().crew_hour_cents ? ['Cost a week'] : []), 'Waited when tried', 'Rides late when tried'], c.map(x => h('tr', { class: x === b && 'this' }, h('td', {}, `${x.wait_percent}%`), h('td', { class: 'n' }, x.crew_hours_a_week.toLocaleString('en-US')), wage(x.cost_a_week_cents) && h('td', { class: 'n' }, wage(x.cost_a_week_cents)), h('td', { class: 'n' }, x.tried.emergencies ? share(x.tried.waited_hundredths_percent) : 'None'), h('td', { class: 'n' }, x.tried.booked_rides ? share(x.tried.rides_over_15_minutes_late / x.tried.booked_rides * 10000) : 'None')))),
+    h('h2', {}, 'Change the rules'), form(p),
+    h('h2', {}, 'What it rests on'), h('p', {}, `${count(p.trips, 'finished trip')} from ${day(p.from)} to ${day(p.to)}. ${p.trips_without_times ? `${count(p.trips_without_times, 'trip')} could not be counted, because a time is missing. ` : ''}The last ${p.tried_weeks} weeks had ${p.trips_change_percent === 0 ? 'as many trips a week as' : `${Math.abs(p.trips_change_percent)}% ${p.trips_change_percent > 0 ? 'more' : 'fewer'} trips a week than`} the weeks before.`),
+    h('p', {}, 'It does not know: longer or shorter ways when an ambulance starts from another place, vehicles that break down, who can work when, meal breaks, and holidays or storms to come. This plan changes nothing in dispatch. A person enters the shifts there.'),
+    h('p', {}, h('button', { type: 'button', onclick: () => load({ again: 'yes' }) }, 'Read dispatch again'))];
+}
+
+async function load(more) {
+  const me = ++asked; $('main').className = 'old'; say('Working it out.');
+  try {
+    const r = await fetch('/v1/plan?' + link(more)), out = await r.json(); if (me !== asked) return true;
+    if (!r.ok) throw new Error(out.message);
+    plan = out; $('main').replaceChildren(h('div', {}, body(plan))); $('main').className = ''; say(''); return true;
+  } catch (e) { if (me === asked) { say(e.message, true); if (plan) $('main').className = ''; } return false; }
+}
+
+$('fleet').onchange = () => { rules = {}; plan = null; $('main').replaceChildren(); load(); };
+try {
+  const r = await fetch('/v1/fleets'), out = await r.json(); if (!r.ok) throw new Error(out.message);
+  all = out.agencies; $('fleet').append(...all.flatMap(a => a.fleets.map(f => h('option', { value: `${a.agency_id}|${f.fleet_id}` }, all.length > 1 ? `${a.name}: ${f.name}` : f.name))));
+  if (all.length) await load(); else say('There is no agency here that you may see.');
+} catch (e) { say(e.message, true); }

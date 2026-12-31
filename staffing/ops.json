@@ -1,0 +1,4 @@
+{
+  "programKey": "LM_STAFFING_KEY",
+  "usesKeysOf": ["dispatch"]
+}
