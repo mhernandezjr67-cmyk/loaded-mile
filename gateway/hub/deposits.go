@@ -200,7 +200,7 @@ func (h *Hub) bankLine(ctx context.Context, tx pgx.Tx, rep *Import, l bank.Line,
 		}
 		if d == "" {
 			use, dep = "question", ""
-			if err := ask("The bank took back %s on %s, and it is not clear which deposit that was.", money, l.Date); err != nil {
+			if err := ask("The bank took back %s on %s (payment number %s), and it is not clear which deposit that was. Take the money off by hand in the billing program.", money, l.Date, or(trace, "not given")); err != nil {
 				return err
 			}
 			break
