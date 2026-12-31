@@ -726,8 +726,11 @@ func (x *run) signature() {
 		switch {
 		case s.SignedDate == "" || !yes(s.AuthorizesBilling):
 			x.hold(rule, "The patient's form is not dated, or does not say that it lets the agency bill Medicare.", "signature")
+		case s.SignedDate.Before(t.DateOfService) && yes(s.CoversLaterTrips):
+			x.pass(rule, "The patient signed on "+string(s.SignedDate)+" a form that holds until the patient takes it back.")
+			x.note(rule, "Keep the signed form. Medicare lets one statement on file cover later trips.", "signature-on-file")
 		case s.SignedDate.Before(t.DateOfService):
-			x.hold(rule, "The patient signed before this trip. Whether that form covers later trips was not confirmed.", "signature", "U24")
+			x.hold(rule, "The patient signed before this trip. That counts only when the form says that it covers later trips too. Read the form, and mark covers_later_trips if it does.", "signature", "signature-on-file")
 		case s.SignedDate.After(x.b.AsOf):
 			x.hold(rule, "The patient's signature is dated in the future.", "signature")
 		default:

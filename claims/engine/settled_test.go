@@ -479,3 +479,20 @@ func TestMedicareLimits(t *testing.T) {
 		t.Errorf("%+v", r.Notes)
 	}
 }
+
+// One signed statement on file covers later trips when it says so.
+func TestSignatureOnFile(t *testing.T) {
+	x := emergency()
+	s := *x.Signature
+	s.SignedDate = "2026-03-02"
+	x.Signature = &s
+	stops(t, check(t, x), "signature", "covers later trips")
+	s.CoversLaterTrips = F()
+	stops(t, check(t, x), "signature", "covers later trips")
+	s.CoversLaterTrips = T()
+	if r := check(t, x); r.Claim == nil || !noted(r, "Keep the signed form") {
+		t.Errorf("%+v", r.Holds)
+	}
+	s.AuthorizesBilling = F()
+	stops(t, check(t, x), "signature", "does not say that it lets the agency bill")
+}

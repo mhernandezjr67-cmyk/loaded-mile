@@ -280,6 +280,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `kind` | text | Signature: `patient`, `representative` or `crew`. Authorization: `medicare_rsnat`, `texas_medicaid`, `va` or `plan` (also for TRICARE) |
 | `relationship` | text | Representative: `legal_guardian`, `benefits_payee`, `arranges_care` or `care_agency` |
 | `authorizes_billing`, `assigns_benefits`, `releases_information` | yes/no | What the signed form agrees to |
+| `covers_later_trips` | yes/no | The form the patient signed says that it holds for later trips, until it is taken back. Only then does a signature from before the trip count |
 | `why_patient_could_not_sign` | text | Needed when anyone else signed |
 | `crew_member`, `crew_statement_date`, `nobody_else_could_sign` |  | Crew signature |
 | `receiving_facility`, `received_date`, `received_time` |  | Crew signature: name and place, day and time of arrival |
@@ -781,7 +782,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U21 | Which 277CA identifiers Office Ally returns for a claim sent twice under one claim_id. | Matches the file number first. If two sends could match, a person decides. |
 | U22 | Whether each HCPCS, ICD-10 and ZIP code is real and active on the trip date. | Checks the format only. No code tables are included. |
 | U23 | Order among auto, liability and workers' compensation when more than one applies. | Holds unless payer_order_proof says how the order was confirmed. |
-| U24 | A patient signature dated before the trip that is meant to cover later trips. | Holds the trip. |
+| U24 | Whether a form that a representative signed before the trip covers later trips. Medicare says that a statement on file lasts until the patient or the representative takes it back, but it also wants to know why the patient could not sign that day. | Holds the trip. A form the patient signed counts when it says that it covers later trips. |
 | U25 | Whether Texas Medicaid ever wants its own authorization after Medicare or a Medicare Advantage plan has covered the trip. The handbook asks for one in case Medicare denies, and has a separate line for STAR+PLUS. | Does not ask once the first payer has covered every line, unless star_plus is marked. Asks after a denial. |
 | U26 | What each commercial, auto, liability and workers' compensation payer wants on its paper forms beyond the national instructions, and where it wants them mailed. | Follows the national instructions. Prints nothing without a mailing address that a person entered. |
 | U27 | Which of VA and the patient's other coverage to bill first when VA did not approve the trip. It depends on whether VA treats the condition as service-connected. | Holds unless payer_order_proof says how the order was confirmed. The payer listed first is then billed first. |
@@ -851,6 +852,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `rsnat` | [CMS MLN6805343, Repetitive Scheduled Non-Emergent Ambulance Transport Prior Authorization Model, January 2026](https://www.cms.gov/files/document/mln6805343-repetitive-scheduled-non-emergent-ambulance-transport-prior-authorization-model.pdf) | all |
 | `signature` | [42 CFR 424.36, Signature requirements](https://www.ecfr.gov/current/title-42/section-424.36) | (a) and (b) |
 | `signature-crew` | [42 CFR 424.36, Signature requirements](https://www.ecfr.gov/current/title-42/section-424.36) | (b)(6) |
+| `signature-on-file` | [Medicare Claims Processing Manual, chapter 26](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26pdf.pdf) | 10.3, item 12 |
 | `snf` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.2 |
 | `status-codes` | [X12 Claim Status Category Codes and Claim Status Codes](https://x12.org/codes/claim-status-category-codes) | A0 to A8 |
 | `transport-only` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10 and 10.2.6 |

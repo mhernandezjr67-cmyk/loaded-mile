@@ -262,6 +262,7 @@ type PCSAttempt struct {
 }
 
 type Signature struct {
+	CoversLaterTrips   *bool  `json:"covers_later_trips,omitempty"` // the form says it holds until it is taken back
 	Kind               string `json:"kind"`
 	SignerName         string `json:"signer_name,omitempty"`
 	Relationship       string `json:"relationship,omitempty"`
