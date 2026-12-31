@@ -173,6 +173,10 @@ func (t *Tx) load(first, last string) ([]*Month, error) {
 	}); err != nil {
 		return nil, err
 	}
+	var paid *string // the last day of pay that the hours part has sent, when it is read at all
+	if err := t.QueryRow(t.ctx, "SELECT max(until) FROM sources WHERE agency_id=$1 AND name='hours'", id).Scan(&paid); err != nil {
+		return nil, err
+	}
 	now := t.Now.Format("2006-01")
 	for i, m := range out {
 		m.Done = calc.Work(&m.In)
@@ -184,6 +188,7 @@ func (t *Tx) load(first, last string) ([]*Month, error) {
 		m.All.Judge()
 		m.hash = fingerprint(m)
 		m.ask(out[max(0, i-6):i])
+		m.unpaid(paid)
 		switch {
 		case m.Month >= now:
 			m.State = Running
@@ -308,6 +313,22 @@ func (m *Month) ask(before []*Month) {
 			}
 		}
 	}
+}
+
+// unpaid asks when the hours part has not sent the pay of the whole month.
+func (m *Month) unpaid(until *string) {
+	last, err := time.Parse(time.DateOnly, Months(m.Month, 1)+"-01")
+	if until == nil || err != nil || *until >= last.AddDate(0, 0, -1).Format(time.DateOnly) || len(m.In.Calls) == 0 {
+		return
+	}
+	q := Question{Key: "pay until " + *until, Text: "No pay period of this month is approved yet, so its pay is missing."}
+	if d, err := time.Parse(time.DateOnly, *until); err == nil && *until >= m.Month+"-01" {
+		q.Text = "Pay is here only up to " + d.Format("January 2") + ". The next pay period is not approved yet."
+	}
+	if x, ok := m.answers[q.Key]; ok {
+		q.Answer, q.By = x.Answer, x.By
+	}
+	m.Questions = append(m.Questions, q)
 }
 
 // Hours writes minutes as hours.

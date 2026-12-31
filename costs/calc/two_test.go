@@ -2,6 +2,7 @@ package calc_test
 
 import (
 	"math/rand/v2"
+	"os"
 	"testing"
 
 	"loadedmile/costs/calc"
@@ -12,7 +13,11 @@ import (
 func TestTwoWays(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
 	rides, most, worst := 0, 0.0, 0.0
-	for n := range 30000 {
+	months := 6000
+	if os.Getenv("LONG") != "" {
+		months = 30000
+	}
+	for n := range months {
 		m := calc.Random(r)
 		d := calc.Work(m)
 		sum, total := d.Left, int64(0)

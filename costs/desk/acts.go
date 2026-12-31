@@ -102,7 +102,12 @@ type Prices struct {
 }
 
 func (y *Year) prices() *Prices {
-	p := &Prices{AgencyID: y.Agency.ID, Cost: y.Floor.Base, Mile: y.Floor.Mile, Rides: y.Floor.Rides, Months: []string{}}
+	p := &Prices{AgencyID: y.Agency.ID, Cost: map[string]int64{}, Mile: y.Floor.Mile, Rides: map[string]int{}, Months: []string{}}
+	for k, v := range y.Floor.Base {
+		if k != "A0130" { // a van is no ambulance, and has no place on an ambulance contract
+			p.Cost[k], p.Rides[k] = v, y.Floor.Rides[k]
+		}
+	}
 	for _, m := range y.Used {
 		p.Months = append(p.Months, m.Month)
 	}

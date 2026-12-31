@@ -17,7 +17,9 @@ Needs Go 1.26 or newer and PostgreSQL 16 or newer.
 | `LM_COSTS_KEY` | Lets other programs in at `/v1/`. At least 24 letters |
 | `LM_ACCESS_KEYS` | The public key file of the `access` sign-in. With it, only requests that carry a pass from there get in |
 | `FACILITIES_URL`, `LM_FACILITIES_KEY` | Sends the lowest prices to `facilities` after each approval, until it takes them |
-| `LM_TRIAL` | When set, nothing is sent |
+| `DISPATCH_URL` with `LM_DISPATCH_KEY`, `HOURS_URL`, `FLEET_URL` | Where calls, hours on duty, pay, fuel and repairs come from by themselves |
+| `APP_DATABASE_URL`, `APP_SETUP` | A login that can read the books of `app`, and its setup file. What was charged and paid comes from there |
+| `LM_TRIAL` | When set, nothing is read and nothing is sent |
 
 **Who sees it:** only people with `people.manage` at the agency, because costs show what an agency pays its people. A biller does not.
 
@@ -53,6 +55,21 @@ Needs Go 1.26 or newer and PostgreSQL 16 or newer.
 - **By everything else:** in proportion to what a ride costs already.
 - **Bought for years:** an ambulance is written down once, as its price less what it will still sell for, and for how many months. A station shared with a fire department counts with the percent that ambulances use.
 - **Nothing is lost:** the program works in millionths of a cent and rounds once, at the end. All rides together cost exactly what was spent.
+
+## Where it comes from
+
+Every 15 minutes, for the last three months or so (`-read-every`). It only reads, and the same news twice changes nothing.
+
+| From | What | How it is used |
+| --- | --- | --- |
+| `dispatch` | Shifts | Hours on duty. A group is BLS, ALS, specialty care or wheelchair vans, by the vehicle. A shift held for an event is a group of its own |
+| `dispatch` | Trips | Minutes from leaving to being free, miles from the odometer or else the estimate, and the level by what was ordered. A trip that was called off while an ambulance was on its way is a call where nobody was carried. One called off before that cost nothing |
+| `app` | The books | Charged, paid and open for each trip, and who pays first. A trip that is not billed yet counts as open |
+| `facilities` | Trips a facility pays | The facility is the contract. Needs `LM_FACILITIES_KEY`; without it there are no contracts |
+| `hours` | Approved pay periods | Crews' pay. A period in two months is cut by its days. While a period of the month is not approved, the page asks |
+| `fleet` | Fuel, repairs, tires, insurance, supplies used | One sum a month for all vehicles |
+
+The rest is typed or comes in a file: payroll taxes and benefits, what ambulances lose in value, stations, the office. When a part does not answer, what it said before stays, and the page says so.
 
 ## What it answers
 
@@ -99,7 +116,7 @@ The file's first row names the columns `month`, `kind`, `amount`, and if you lik
 {"trips": [{"trip_id": "T-1", "version": 3, "service_date": "2026-11-02", "pool": "planned", "level": "A0428", "minutes": 74, "miles_tenths": 112, "empty_miles_tenths": 60, "payer": "Medicare", "contract": "Oak Hospital", "charge_cents": 98000, "paid_cents": 31250, "open_cents": 0, "gone": false}]}
 ```
 
-`pool` is any name for a group of ambulances that work alike, the same in `duties`. `level` is `A0428`, `A0429`, `A0426`, `A0427`, `A0433`, `A0434`, or empty when nobody was carried. `minutes` run from the call until the ambulance is free. `gone` takes a trip out again.
+`pool` is any name for a group of ambulances that work alike, the same in `duties`. `level` is `A0428`, `A0429`, `A0426`, `A0427`, `A0433`, `A0434`, `A0130` (a wheelchair van), or empty when nobody was carried. `minutes` run from the call until the ambulance is free. `gone` takes a trip out again.
 
 <!-- duties -->
 ```json
@@ -122,7 +139,7 @@ The answers take one more line each. `POST` of trips, duties or costs gives `{"t
 
 ## Test it
 
-    TEST_DATABASE_URL=postgres://owner:password@localhost/costs_test go test -race ./...
+    TEST_DATABASE_URL=postgres://owner:password@localhost/costs_test go test -race ./...     # LONG=1 for five times as many random months
     DATABASE_URL=.../costs_test ./costs-bin prove -dir /tmp/costs -agencies 8 -size 150 -kill-every 350ms
     ./costs-bin serve -demo & node test/pages.js http://127.0.0.1:8190
 
@@ -133,6 +150,7 @@ They wipe that database, so its name must end in "test".
 - **Twice the same rules:** [check/slow.go](check/slow.go) says the rules again, in fractions and one call at a time. In 220,780 rides of 10,000 random months, none was further than 0.98 cents from it, and every month added up exactly.
 - **Largest proof:** 8 agencies and 12 months, 109,660 calls, $56,322,125.43. The town forgets costs, types a zero too many, takes the wrong line back, and corrects trips after the approval. 4,518 messages, of which 1,643 were repeated or old. The program was killed 110 times. Every month added up to the cent, every contract got the right verdict, and `facilities` (a stand-in that refuses every third time) had the newest prices.
 - **Mistakes on purpose:** 20 small mistakes were put into the code, one at a time. The tests catch all 20, and the made-up town alone 8. At first the tests missed 4, and got what was missing.
+- **With the real parts:** `dispatch` played October and a part of November 2026 for its two sample agencies, and `hours` and `fleet` ran with their own samples. A separate script added up what the three say: 1,998 rides, minutes, miles, hours on duty and money were the same here, but for one cent of a pay period cut at the end of a month. The money of 1,456 trips that `app prove` left behind fits `app`'s books trip by trip.
 - **Pages:** 164 page views at two sizes without an error, down to 320 pixels wide, and a label on every field.
 - **Odd input:** 969 requests with broken text, huge numbers and impossible dates, without a server error.
 
@@ -150,7 +168,8 @@ From 2020 to 2024 Medicare picked agencies that had to report their costs for a 
 ## What other parts should know
 
 - **`access`:** [gate.json](gate.json) is ready to be copied into `access/gate/parts.json`.
-- **Nobody sends trips, hours and costs yet.** `dispatch` knows calls, minutes and miles, `app` the payer and the money, `hours` what crews earned, `fleet` fuel and repairs, `ledger` the rest. `rounds` could carry them here.
+- **`hours` and `fleet`** have no key for programs. With the sign-in on (`LM_ACCESS_KEYS`) they answer nobody but people, so this part cannot read them then, and says so. They need a `programKey` like `dispatch` has one.
+- **`dispatch`** counts no miles without a patient, so fuel is spread by miles with one.
 
 ## Limits
 
@@ -158,3 +177,5 @@ From 2020 to 2024 Medicare picked agencies that had to report their costs for a 
 - "More hours on duty" assumes calls spread out as they did in the busiest month. Calls that come all at once need more.
 - Which cost goes away when is the table above, the same for every agency.
 - The time a crew needs after a call counts only when it is in `minutes`.
+- The level is the one that was ordered, not the one that was billed. The two can differ after coding.
+- Reading `app` and `dispatch` of one running system at the same time was tried only with `ops up`, where there are few trips.

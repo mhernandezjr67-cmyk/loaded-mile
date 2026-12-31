@@ -359,7 +359,11 @@ func (w *server) year(x *visit) error {
 	if err != nil {
 		return err
 	}
-	return w.put(x, "year", y.Agency.Name, y)
+	l, err := w.s.Sources(x.q.Context(), x.id())
+	if err != nil {
+		return err
+	}
+	return w.put(x, "year", y.Agency.Name, map[string]any{"Y": y, "Sources": l})
 }
 
 type shownLine struct {

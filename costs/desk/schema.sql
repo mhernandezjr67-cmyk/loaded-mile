@@ -68,12 +68,17 @@ CREATE TABLE IF NOT EXISTS sends (
   agency_id text PRIMARY KEY REFERENCES agencies, body jsonb NOT NULL, sent_at timestamptz, tries int NOT NULL DEFAULT 0, next_at timestamptz NOT NULL, trouble text NOT NULL DEFAULT ''
 );
 
+-- The other parts this one reads by itself, and how that goes.
+CREATE TABLE IF NOT EXISTS sources (
+  agency_id text NOT NULL REFERENCES agencies, name text NOT NULL, at timestamptz, until text NOT NULL DEFAULT '', trouble text NOT NULL DEFAULT '', PRIMARY KEY (agency_id, name)
+);
+
 CREATE OR REPLACE FUNCTION no_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '% is only ever added to', TG_TABLE_NAME; END $$;
 DO $$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['log', 'approvals'] LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS no_change ON %I; CREATE TRIGGER no_change BEFORE UPDATE OR DELETE OR TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION no_change()', t, t);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['duties', 'trips', 'lines', 'answers', 'approvals', 'log', 'sends'] LOOP
+  FOREACH t IN ARRAY ARRAY['duties', 'trips', 'lines', 'answers', 'approvals', 'log', 'sends', 'sources'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY; ALTER TABLE %I FORCE ROW LEVEL SECURITY; DROP POLICY IF EXISTS own ON %I; CREATE POLICY own ON %I USING (agency_id = current_setting(''costs.agency_id'', true)) WITH CHECK (agency_id = current_setting(''costs.agency_id'', true))', t, t, t, t);
   END LOOP;
 END $$;

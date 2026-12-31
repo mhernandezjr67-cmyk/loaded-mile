@@ -38,6 +38,7 @@ func TestOffice(t *testing.T) {
 	}{
 		{shut, "PUT", "NEW", "short", first, 401, ""}, {srv, "PUT", "NEW", "", first, 401, ""}, {srv, "GET", "AAA", x.keys["AAA"], "", 401, ""},
 		{srv, "GET", "NEW", key, "", 404, ""}, {srv, "GET", "%00", key, "", 404, ""},
+		{srv, "GET", "AAA/rides?from=2026-01-01&to=2026-12-31", "", "", 401, ""}, {srv, "GET", "AAA/rides?from=2026-01-01&to=2026-12-31", key, "", 200, `{"rides":[`}, {srv, "GET", "AAA/rides?from=x", key, "", 400, ""}, {srv, "GET", "AAA/rides?from=%00", key, "", 404, ""},
 		{srv, "PUT", "OTHER", key, first, 400, ""}, {srv, "PUT", "NEW", key, `{"agency_id":"NEW","nme":"x"}`, 400, ""}, {srv, "PUT", "NEW", key, `{"agency_id":"NEW"}`, 400, ""},
 		{srv, "PUT", "NEW", key, first, 200, "New EMS"}, {srv, "PUT", "NEW", key, first, 200, "New EMS"},
 		{srv, "PUT", "NEW", key, second, 200, "Renamed EMS"}, {srv, "GET", "NEW", key, "", 200, `"billed_through":"2026-02-28"`},

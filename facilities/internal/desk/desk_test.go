@@ -619,6 +619,17 @@ func TestRowRules(t *testing.T) {
 	b.ok(err)
 	b.ok(b.s.Dispute(b.ctx, b.one, "AAA", inv.Charges[0].ID, "other", "They say so", "2026-06-01"))
 	b.ok(b.s.Credit(b.ctx, b.one, "AAA", inv.Charges[0].ID, Reduce, 5, "Goodwill"))
+	// $1 was paid and 5 cents were credited, once two people agree.
+	l, err := b.s.Rides(b.ctx, "AAA", "2026-01-01", "2026-12-31")
+	b.ok(err)
+	if len(l) != 2 || l[0].TripID != "t1" || l[1].Paid != 0 || l[1].Open != l[1].Cents || l[0].Paid != 100 || l[0].Cents != inv.Charges[0].Cents || l[0].Open != l[0].Cents-100 || l[0].Facility == "" {
+		t.Fatalf("%+v", l)
+	}
+	if l, err = b.s.Rides(b.ctx, "AAA", "2025-01-01", "2025-12-31"); err != nil || len(l) != 0 {
+		t.Fatal(l, err)
+	}
+	_, err = b.s.Rides(b.ctx, "AAA", "2026-13-01", "2026-12-31")
+	b.no(err, "bad_range")
 	b.ok(b.s.PutMeasured(b.ctx, Measured{AgencyID: "AAA", CostCents: map[string]int64{"A0428": 1}, Rides: map[string]int{"A0428": 10}, Months: []string{"2026-05"}}))
 	rows, err := b.s.DB.Query(b.ctx, "SELECT table_name::text FROM information_schema.columns WHERE table_schema='facilities' AND column_name='agency_id' AND table_name NOT IN ('agencies','api_keys')")
 	b.ok(err)

@@ -114,3 +114,28 @@ func (m *Measured) Higher(list *Terms) (out []string) {
 	}
 	return out
 }
+
+// Ride is a trip that a facility pays for, and how its money stands.
+type Ride struct {
+	TripID   string `json:"trip_id"`
+	Facility string `json:"facility"`
+	Cents    int64  `json:"cents"` // what it was billed, less what was credited
+	Paid     int64  `json:"paid_cents"`
+	Open     int64  `json:"open_cents"`
+}
+
+// Rides lists the trips of some days that a facility was billed for. The costs part asks for them.
+func (s *Service) Rides(ctx context.Context, agency, from, to string) (out []Ride, err error) {
+	if !goodDay(from) || !goodDay(to) || from > to {
+		return nil, bad("bad_range", "Give a from day and a to day, YYYY-MM-DD.")
+	}
+	err = s.In(ctx, agency, func(t *Tx) error {
+		out, err = rowsOf[Ride](t, `SELECT c.trip_id, f.name AS facility, c.cents - k.credited AS cents, p.paid, c.cents - k.credited - p.paid AS open
+			FROM charges c JOIN facilities f USING (agency_id, facility_id),
+			LATERAL (SELECT coalesce(sum(cents),0)::bigint AS credited FROM credits WHERE agency_id=c.agency_id AND charge_id=c.charge_id AND number IS NOT NULL) k,
+			LATERAL (SELECT coalesce(sum(cents),0)::bigint AS paid FROM applied WHERE agency_id=c.agency_id AND charge_id=c.charge_id) p
+			WHERE c.agency_id=$1 AND c.kind='trip' AND c.void_at IS NULL AND NOT c.released AND c.service_date BETWEEN $2::date AND $3::date ORDER BY c.trip_id`, agency, from, to)
+		return err
+	})
+	return out, err
+}

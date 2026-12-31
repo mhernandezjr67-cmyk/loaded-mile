@@ -82,7 +82,7 @@ func KindOf(key string) (Kind, bool) { k, ok := kinds[key]; return k, ok }
 func IncomeOf(key string) (Kind, bool) { k, ok := incomes[key]; return k, ok }
 
 // Levels are the billing codes of a ride, by what they cost as a rule.
-var Levels = []string{"A0428", "A0429", "A0426", "A0427", "A0433", "A0434"}
+var Levels = []string{"A0428", "A0429", "A0426", "A0427", "A0433", "A0434", "A0130"}
 
 // LevelWords say them plainly.
-var LevelWords = map[string]string{"A0428": "BLS, planned", "A0429": "BLS, emergency", "A0426": "ALS, planned", "A0427": "ALS, emergency", "A0433": "ALS, level 2", "A0434": "Specialty care", "": "Nobody carried"}
+var LevelWords = map[string]string{"A0428": "BLS, planned", "A0429": "BLS, emergency", "A0426": "ALS, planned", "A0427": "ALS, emergency", "A0433": "ALS, level 2", "A0434": "Specialty care", "A0130": "Wheelchair van", "": "Nobody carried"}

@@ -75,5 +75,13 @@ func Office(s *desk.Service, key string) http.Handler {
 		}
 		return map[string]bool{"done": true}, s.PutMeasured(q.Context(), c)
 	}))
+	m.HandleFunc("GET /v1/agencies/{id}/rides", open(func(q *http.Request, id string) (any, error) {
+		v := q.URL.Query()
+		if !keepable(v) || !keepable(map[string][]string{"": {id}}) {
+			return nil, desk.ErrNotFound
+		}
+		l, err := s.Rides(q.Context(), id, v.Get("from"), v.Get("to"))
+		return map[string]any{"rides": append([]desk.Ride{}, l...)}, err
+	}))
 	return m
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"loadedmile/costs/desk"
+	"loadedmile/costs/fetch"
 	"loadedmile/costs/pass"
 	"loadedmile/costs/web"
 	"loadedmile/costs/world"
@@ -101,6 +102,7 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 	}
 	addr := f.String("addr", def, "")
 	every := f.Duration("every", 30*time.Second, "")
+	again := f.Duration("read-every", 15*time.Minute, "")
 	pick := f.Bool("demo", false, "")
 	clockFile := f.String("clock-file", "", "")
 	if err := f.Parse(args); err != nil {
@@ -154,6 +156,23 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 		}
 	}()
 	defer func() { <-done }()
+	if f := reader(s); f != nil && os.Getenv("LM_TRIAL") == "" {
+		read := make(chan struct{})
+		go func() {
+			defer close(read)
+			for {
+				if err := f.All(ctx); err != nil && ctx.Err() == nil {
+					slog.Warn("reading the other parts", "trouble", err)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(*again):
+				}
+			}
+		}()
+		defer func() { <-read }()
+	}
 	h := &http.Server{Addr: *addr, Handler: web.New(s, keys, who, os.Getenv("LM_COSTS_KEY")), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
@@ -166,6 +185,25 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 		return err
 	}
 	return nil
+}
+
+// reader is where trips, hours and costs come from by themselves. nil when no other part is set up.
+func reader(s *desk.Service) *fetch.From {
+	part := func(name, where, key string, bearer bool) *fetch.Part {
+		if u := os.Getenv(where); u != "" {
+			return &fetch.Part{Name: name, URL: u, Key: os.Getenv(key), Bearer: bearer}
+		}
+		return nil
+	}
+	f := &fetch.From{S: s, Dispatch: part("dispatch", "DISPATCH_URL", "LM_DISPATCH_KEY", false), Hours: part("hours", "HOURS_URL", "LM_HOURS_KEY", false), Fleet: part("fleet", "FLEET_URL", "LM_FLEET_KEY", false),
+		Facilities: part("facilities", "FACILITIES_URL", "LM_FACILITIES_KEY", true), App: os.Getenv("APP_DATABASE_URL"), Setup: os.Getenv("APP_SETUP"), Zone: os.Getenv("LM_TIMEZONE"), Back: 100 * 24 * time.Hour}
+	if f.Facilities != nil && f.Facilities.Key == "" {
+		f.Facilities = nil // it lets no program in without a key, and the rest can be read without it
+	}
+	if f.Dispatch == nil && f.Hours == nil && f.Fleet == nil {
+		return nil
+	}
+	return f
 }
 
 // facilities hands the lowest prices to the part that checks contracts against them.
