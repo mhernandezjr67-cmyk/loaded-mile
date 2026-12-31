@@ -19,6 +19,20 @@ var letterWord = map[string]string{
 
 func (x *run) neverLoaded() bool { return x.t.Outcome == DiedBeforeLoading }
 
+// diedForTexas puts the day and time of death on the claim note, as Texas
+// Medicaid's handbook asks.
+func (x *run) diedForTexas(rule string) bool {
+	p := x.t.Patient
+	if p.DeathDate == "" || !clock.MatchString(p.DeathTime) {
+		x.hold(rule, "The patient died before loading. Texas Medicaid wants the day and time of death on the claim. Add death_date and death_time.", "tx-death")
+		return false
+	}
+	d := string(p.DeathDate)
+	x.extra = "DIED " + d[5:7] + "/" + d[8:] + "/" + d[:4] + " " + strings.ReplaceAll(p.DeathTime, ":", "")
+	x.note(rule, "Texas Medicaid's handbook does not say which modifier to use. The claim carries QL, as Medicare wants. Confirm it with TMHP.", "tx-death", "U17")
+	return true
+}
+
 func (x *run) places() {
 	const rule = "origin_destination"
 	t := x.t
@@ -300,6 +314,15 @@ func MedicareMiles(q Quantity) Quantity {
 func (x *run) mileage() {
 	const rule = "mileage"
 	t, m := x.t, x.t.Mileage
+	if x.neverLoaded() && x.texas() {
+		if m.ToPickup == nil || *m.ToPickup <= 0 || *m.ToPickup > 9_999_000 || *m.ToPickup%100 != 0 {
+			x.hold(rule, "The patient died before loading. Texas Medicaid pays the miles from the ambulance's start to the pickup, and the record has no usable miles_to_pickup.", "tx-death")
+			return
+		}
+		x.miles = *m.ToPickup
+		x.pass(rule, x.miles.String()+" miles to the pickup, where the patient died.")
+		return
+	}
 	if x.neverLoaded() {
 		if d := t.Draft; d != nil && d.MileageUnits != nil && *d.MileageUnits > 0 {
 			x.fix(rule, "mileage_units", d.MileageUnits.String(), "no mileage line", "The patient was never loaded, so there are no loaded miles.", "death", "loaded-mileage")
@@ -1086,7 +1109,7 @@ func (x *run) claim() *Claim {
 		return v
 	}
 	c.Lines = []ClaimLine{{HCPCS: x.code, Modifiers: x.mods, Units: 1000, ChargeCents: price(x.code)}}
-	if !x.nobodyRides() && x.miles > 0 {
+	if x.miles > 0 {
 		c.Lines = append(c.Lines, ClaimLine{HCPCS: "A0425", Modifiers: x.mods, Units: x.miles, ChargeCents: (price("A0425")*int64(x.miles) + 500) / 1000})
 	}
 	for _, l := range c.Lines {
@@ -1103,6 +1126,8 @@ func (x *run) claim() *Claim {
 		c.AssignsBenefit = *s.AssignsBenefits
 	} else if x.medicare() && (died || s != nil) {
 		c.AssignsBenefit = true // Medicare ambulance claims are always assigned
+	} else if x.texas() && died {
+		c.AssignsBenefit = true // Texas Medicaid pays nobody but the provider
 	} else {
 		edit("The record does not say whether the patient assigned the payment to the agency.")
 	}

@@ -435,3 +435,23 @@ func TestTexasAsksWhoPaidFirst(t *testing.T) {
 		t.Errorf("%+v", r.Notes)
 	}
 }
+
+// Texas Medicaid pays the base rate and the miles to a patient who died before loading.
+func TestTexasDeathBeforeLoading(t *testing.T) {
+	trip := medicaid(emergency())
+	trip.Outcome, trip.Signature, trip.Mileage = DiedBeforeLoading, nil, Mileage{}
+	trip.Patient.DeathDate = "2026-12-01"
+	stops(t, check(t, trip), "level_of_service", "day and time of death")
+	trip.Patient.DeathTime = "09:05"
+	stops(t, check(t, trip), "mileage", "miles_to_pickup")
+	trip.Mileage.ToPickup = q("6.2")
+	c := ready(t, check(t, trip))
+	if c.Note != "DIED 12/01/2026 0905" || len(c.Lines) != 2 || c.Lines[1].Units != 6200 || strings.Join(c.Lines[1].Modifiers, " ") != "QL ET" || c.Ambulance.Transported {
+		t.Errorf("%q %+v", c.Note, c.Lines)
+	}
+	trip = military(emergency())
+	trip.Outcome, trip.Signature, trip.Patient.DeathDate, trip.Mileage.ToPickup = DiedBeforeLoading, &Signature{AssignsBenefits: T()}, "2026-12-01", q("6.2")
+	if c = ready(t, check(t, trip)); len(c.Lines) != 1 || c.Lines[0].HCPCS != "A0429" || c.Lines[0].Modifiers[0] != "QL" {
+		t.Errorf("%+v", c.Lines)
+	}
+}

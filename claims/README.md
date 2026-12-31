@@ -229,6 +229,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 |---|---|---|
 | `last_name`, `first_name`, `middle_name` | text | As on the insurance card |
 | `birth_date`, `death_date` | date | `death_date` only if it applies |
+| `death_time` | time | Only needed when a Texas Medicaid patient died before loading. It goes in the claim note |
 | `sex` | text | `M`, `F` or `U` |
 | `address` | address | `street`, `city`, `state` (two letters), `zip` |
 | `weight_lb` | whole number | Optional |
@@ -254,6 +255,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `is_patients_home` | yes/no | For a residence or custodial facility |
 | `military_hospital` | yes/no | On the destination. TRICARE pays for a trip past a nearer civilian hospital only to one of these |
 | `odometer_at_pickup`, `odometer_at_destination`, `charted_miles`, `mapped_miles` | number | Loaded miles. Two readings beat the chart, and a disagreement holds the trip |
+| `miles_to_pickup` | number | From where the ambulance started to the pickup. Only used when a Texas Medicaid patient died before loading |
 | `cannot_get_up_without_help`, `cannot_walk`, `cannot_sit_in_chair` | yes/no | All three together mean bed-confined |
 | `why_other_transport_unsafe` | text | The charted reason |
 | `moved_by_stretcher`, `unconscious_or_in_shock`, `physically_restrained`, `visible_bleeding` | yes/no | Become condition codes on the claim |
@@ -753,7 +755,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U14 | The claim filing code for Medicare Advantage and other plans. | Holds unless claim_filing_code is entered. Medicare uses MB, which CMS requires. |
 | U15 | The published meanings of the ambulance condition codes (CRC) and transport reason codes (CR104). CMS lists the allowed values only. | Uses the meanings printed in public X12 code tables. Confirm them against the licensed guide. |
 | U16 | Whether Texas Medicaid wants ET before or after the origin and destination letters. | Puts the origin and destination letters first. |
-| U17 | Whether TMHP reads the electronic claim note for what the paper form asks in Block 19. Its guide says that only the first 41 characters are read, and does not mention ambulances. The Texas handbook only says to ask the software vendor. | Keeps the note within 41 characters, or sends the claim to paper. Holds a death before loading, because its miles to the pickup point are not in the record. |
+| U17 | Whether TMHP reads the electronic claim note for what the paper form asks in Block 19. Its guide says that only the first 41 characters are read, and does not mention ambulances. The Texas handbook only says to ask the software vendor. | Keeps the note within 41 characters, or sends the claim to paper. For a death before loading the note gives the day and time, and the modifier is Medicare's QL. |
 | U18 | Patient signature rules for payers other than Medicare. | Does not check the signature rule. It still needs the assignment and release answers that the 837P carries. |
 | U19 | Office Ally's own error code numbers and the section headings inside its text reports. | Shows the text to a person. Never corrects a claim from it. |
 | U20 | Whether Office Ally's inbound folder accepts a temporary name followed by a rename, and Office Ally's SSH host key. | Uploads under the final name and checks the size. Refuses to connect without a host key that a person entered. |
@@ -772,7 +774,6 @@ These could not be confirmed from an official page. The engine takes the careful
 ## Still open
 
 - **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent waits until Texas Medicaid has decided that claim. Then a person sends both with `add-trips`. A correction of miles or level on such a claim is still done by hand.
-- **A death before loading, Texas Medicaid.** The handbook covers it and asks for the time of death and the miles to the pickup point. The record has neither, so it goes to a person.
 - **The questions screen stands by itself.** `app` does not show it or use its answers yet, and the sign-in part does not list its addresses. `desk.Routes()` lists them, and `(*desk.Answers).Apply` puts the answers on a batch.
 
 ## Sources
@@ -835,6 +836,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tricare-policy` | [TRICARE Policy Manual 6010.60-M, chapter 8, section 1.1, change 130](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-08-02/AsOf/TP15/C8S1_1.html) | 3.5 |
 | `tricare-release` | [TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html) | 3.6.6 and 3.6.7 |
 | `tx-authorization` | [1 Tex. Admin. Code 354.1115](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115) | (3) |
+| `tx-death` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.13 |
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
 | `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
 | `tx-file` | [Texas Medicaid 837P Companion Guide D00020, January 2025](https://www.tmhp.com/sites/default/files/file-library/edi/acute-care-companion-guides/2025/pdf/D00020_837P_Acute_Care_Companion_Guide.pdf) | 7 and 10 |

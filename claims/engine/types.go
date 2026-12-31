@@ -116,6 +116,7 @@ type Patient struct {
 	MiddleName         string  `json:"middle_name,omitempty"`
 	BirthDate          Date    `json:"birth_date"`
 	DeathDate          Date    `json:"death_date,omitempty"`
+	DeathTime          string  `json:"death_time,omitempty"`
 	Sex                string  `json:"sex"`
 	Address            Address `json:"address"`
 	WeightLb           int     `json:"weight_lb,omitempty"`
@@ -186,6 +187,7 @@ type Mileage struct {
 	OdometerAtDestination *Quantity `json:"odometer_at_destination,omitempty"`
 	Charted               *Quantity `json:"charted_miles,omitempty"`
 	Mapped                *Quantity `json:"mapped_miles,omitempty"`
+	ToPickup              *Quantity `json:"miles_to_pickup,omitempty"` // only used when the patient died before loading
 }
 
 type Necessity struct {

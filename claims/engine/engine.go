@@ -687,17 +687,23 @@ func (x *run) level() {
 	why, source := "", "level-definitions"
 
 	if t.Outcome == DiedBeforeLoading {
-		if !x.medicare() {
-			id := "U03"
-			if x.texas() {
-				id = "U17"
+		switch {
+		case x.payer == nil:
+			return
+		case x.medicare() || x.kind() == Tricare:
+			x.code, why, source = pick("A0429", "A0428"), "The patient died after dispatch and before loading, so "+x.payer.Name+" pays the basic rate only.", "death"
+			if !x.medicare() {
+				source = "tricare-pay"
 			}
-			if x.payer != nil {
-				x.hold(rule, "The patient died before loading. How this payer wants that billed was not confirmed.", id)
+		case x.texas():
+			if !x.diedForTexas(rule) {
+				return
 			}
+			why, source = "The patient died after dispatch and before loading. Texas Medicaid pays the base rate and the miles to the pickup.", "tx-death"
+		default:
+			x.hold(rule, "The patient died before loading. How this payer wants that billed was not confirmed.", "U03")
 			return
 		}
-		x.code, why, source = pick("A0429", "A0428"), "The patient died after dispatch and before loading, so Medicare pays the basic rate only.", "death"
 	} else if s := t.Care.SpecialtyCare; s != nil {
 		if unknown(s.BeyondParamedicScope) || blank(s.Provider) || blank(s.Care) {
 			x.hold(rule, "Specialty care is charted, but not who gave it, what it was, or whether it was beyond what a paramedic may do.", "level-definitions")
