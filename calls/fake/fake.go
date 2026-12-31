@@ -40,6 +40,16 @@ func (b *Books) Agencies() []books.Agency { return agencies }
 
 func (b *Books) ago(n int) string { return b.Day.AddDate(0, 0, -n).Format(time.DateOnly) }
 
+// Count counts an agency's trips.
+func (b *Books) Count(_ context.Context, agency string) (n int, err error) {
+	for _, p := range b.People {
+		if p.AgencyID == agency {
+			n += len(p.Trips)
+		}
+	}
+	return
+}
+
 // Changed gives everybody, each time.
 func (b *Books) Changed(_ context.Context, agency string, _ time.Time, f func([]books.Entry) error) (time.Time, error) {
 	list := []books.Entry{}

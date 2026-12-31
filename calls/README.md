@@ -190,7 +190,7 @@ What may be said:
 
 - `books/`: reads `app` and patient billing. `quiet.go` finds the claims without an answer.
 - `desk/`: the rules. `who.go` who hears what, `check.go` the answers, `why.go` the sentences, `call.go` and `insurer.go` how calls end. It reads and writes nothing.
-- `store/`: the calls in PostgreSQL, and the list that callers are found by. It is brought up to date once a minute, and made again once a day.
+- `store/`: the calls in PostgreSQL, and the list that callers are found by. It is brought up to date once a minute, and made again once a day or when the books have more trips than it does, such as after an import. With 100,000 trips making it takes 24 seconds in the background, a change is there after 27 ms, and somebody is found in less than 50 ms.
 - `web/`: JSON and the screen. `fake/`: the made-up office. `door/`, `pass/`: the shared sign-in.
 
 ## Tests

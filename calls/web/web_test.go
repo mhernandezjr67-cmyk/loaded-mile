@@ -633,6 +633,7 @@ type watched struct {
 	*fake.Books
 	since []time.Time
 	fail  bool
+	quiet bool // changes nothing newer than since
 }
 
 func (w *watched) Changed(ctx context.Context, a string, since time.Time, f func([]books.Entry) error) (time.Time, error) {
@@ -643,8 +644,10 @@ func (w *watched) Changed(ctx context.Context, a string, since time.Time, f func
 	if w.fail {
 		return since, errors.New("away")
 	}
-	next, err := w.Books.Changed(ctx, a, since, f)
-	return next, err
+	if w.quiet && !since.IsZero() {
+		return since, nil
+	}
+	return w.Books.Changed(ctx, a, since, f)
 }
 
 func TestWhatIsReadAgain(t *testing.T) {
@@ -668,6 +671,26 @@ func TestWhatIsReadAgain(t *testing.T) {
 	if err := refresh(); err != nil || !w.since[3].IsZero() {
 		t.Error("once a day everything is read:", err, w.since)
 	}
+	// Trips that come in with an old date are no change, but the books have more than the list then.
+	w.quiet = true
+	came := w.People[0]
+	came.Key, came.First, came.Last, came.Trips = "p-bay-import", "Ivy", "Importson", []books.Trip{{TripID: "OLD-1", Day: "2025-01-02"}}
+	w.People = append(w.People, came)
+	n := len(w.since)
+	if err := refresh(); err != nil || len(w.since) != n+1 {
+		t.Error("a list that was just made is not made again:", err, w.since[n:])
+	}
+	o.wait(11 * time.Minute)
+	if err := refresh(); err != nil || len(w.since) != n+3 || !w.since[n+2].IsZero() {
+		t.Error("trips with an old date are missed:", err, w.since[n:])
+	}
+	o.wait(11 * time.Minute)
+	if err := refresh(); err != nil || len(w.since) != n+4 {
+		t.Error("everything is read again without a reason:", err, w.since[n:])
+	}
+	w.quiet = false
+	found := o.call("patient", nil)
+	o.want("somebody who came in", 200, "ann", biller, "POST", "/v1/calls/"+found+"/find", obj{"name": "Ivy Importson"}, "p-bay-import")
 	// A name that was put right is found under the new one, and no longer under the old one.
 	for i := range w.People {
 		if w.People[i].Key == ana {

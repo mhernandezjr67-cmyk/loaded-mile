@@ -29,7 +29,10 @@ func collect(t *testing.T, j *books.Joined, agency string, since time.Time) map[
 func TestWhoCanBeFound(t *testing.T) {
 	j := bookstest.Open(t)
 	all := collect(t, j, "A", time.Time{})
-	if len(all) != 4 { // T4 has no patient yet
+	if n, err := j.Count(t.Context(), "A"); n != 5 || err != nil {
+		t.Error(n, err)
+	}
+	if len(all) != 5 || all["T4"].Last != "" { // T4 has no patient yet
 		t.Fatal(all)
 	}
 	e := all["T1"]

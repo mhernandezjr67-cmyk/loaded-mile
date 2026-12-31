@@ -89,13 +89,32 @@ func (s *Store) Refresh(ctx context.Context) error {
 	return errors.Join(all...)
 }
 
+// refresh reads what changed. When the books have more trips than the list then, some came in with an old date, such as
+// from another system, and everything is read again.
 func (s *Store) refresh(ctx context.Context, agency string) error {
-	var since, whole time.Time
-	err := s.DB.QueryRow(ctx, "SELECT since, whole_at FROM calls.marks WHERE agency_id = $1", agency).Scan(&since, &whole)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	whole, err := s.read(ctx, agency, false)
+	if err != nil || s.Now().Sub(whole) < 10*time.Minute {
 		return err
 	}
-	if s.Now().Sub(whole) > 24*time.Hour {
+	there, err := s.Books.Count(ctx, agency)
+	if err != nil {
+		return err
+	}
+	var here int
+	if err := s.DB.QueryRow(ctx, "SELECT count(*) FROM calls.found WHERE agency_id = $1", agency).Scan(&here); err != nil || here == there {
+		return err
+	}
+	_, err = s.read(ctx, agency, true)
+	return err
+}
+
+func (s *Store) read(ctx context.Context, agency string, all bool) (whole time.Time, err error) {
+	var since time.Time
+	err = s.DB.QueryRow(ctx, "SELECT since, whole_at FROM calls.marks WHERE agency_id = $1", agency).Scan(&since, &whole)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return whole, err
+	}
+	if all || s.Now().Sub(whole) > 24*time.Hour {
 		since, whole = time.Time{}, s.Now()
 	}
 	next, err := s.Books.Changed(ctx, agency, since, func(list []books.Entry) error {
@@ -120,10 +139,10 @@ func (s *Store) refresh(ctx context.Context, agency string) error {
 		})
 	})
 	if err != nil {
-		return err
+		return whole, err
 	}
 	_, err = s.DB.Exec(ctx, "INSERT INTO calls.marks VALUES ($1, $2, $3) ON CONFLICT (agency_id) DO UPDATE SET since = excluded.since, whole_at = excluded.whole_at", agency, next, whole)
-	return err
+	return whole, err
 }
 
 func some(l []string) []string {
@@ -199,7 +218,7 @@ func (s *Store) Find(ctx context.Context, scope []string, q Query) (hits []Hit, 
 		return nil, false, no(400, "more", "Ask for the name and the birth date, or for the number on the letter.")
 	}
 	rows, err := s.DB.Query(ctx, `SELECT agency_id, person, (array_agg(last ORDER BY day DESC, trip_id DESC))[1], (array_agg(first ORDER BY day DESC, trip_id DESC))[1], (array_agg(born ORDER BY day DESC, trip_id DESC))[1]
-		FROM calls.found WHERE agency_id = ANY($1) AND `+strings.Join(where, " AND ")+` GROUP BY 1, 2 LIMIT 5000`, args...)
+		FROM calls.found WHERE agency_id = ANY($1) AND last <> '' AND `+strings.Join(where, " AND ")+` GROUP BY 1, 2 LIMIT 5000`, args...)
 	if err != nil {
 		return nil, false, err
 	}

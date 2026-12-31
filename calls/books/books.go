@@ -186,7 +186,10 @@ type Quiet struct {
 // Books is where a call's facts come from: the joined program, or made-up ones for a try.
 type Books interface {
 	Agencies() []Agency
-	// Changed gives entries of trips that changed since then, and the moment to ask from next time.
+	// Count is how many trips an agency has, so that one that slipped by is missed.
+	Count(ctx context.Context, agency string) (int, error)
+	// Changed gives entries of trips that changed since then, and the moment to ask from next time. A trip without a
+	// patient yet has an entry without a name.
 	Changed(ctx context.Context, agency string, since time.Time, f func([]Entry) error) (time.Time, error)
 	Person(ctx context.Context, agency string, trips []string) (*Person, error)
 	Quiet(ctx context.Context, agency, today string) ([]Quiet, error)
@@ -318,6 +321,14 @@ const changed = `SELECT t.trip_id, t.claim_id, t.person, n.last, n.first, n.born
 	FROM app.trips t ` + who + ` LEFT JOIN patients.accounts a ON a.agency_id = t.agency_id AND a.trip_id = t.trip_id
 	WHERE t.agency_id = $1 AND t.trip_id = ANY($2)`
 
+// Count counts an agency's trips.
+func (j *Joined) Count(ctx context.Context, agency string) (n int, err error) {
+	err = j.read(ctx, agency, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT count(*) FROM app.trips WHERE agency_id = $1", agency).Scan(&n)
+	})
+	return n, err
+}
+
 // Changed gives entries of the trips with a step since then. Every change of a trip writes a step.
 func (j *Joined) Changed(ctx context.Context, agency string, since time.Time, f func([]Entry) error) (next time.Time, err error) {
 	var ids []string
@@ -352,9 +363,8 @@ func (j *Joined) Changed(ctx context.Context, agency string, since time.Time, f 
 				if err := rows.Scan(&e.TripID, &e.ClaimID, &e.Person, &e.Last, &e.First, &e.Born, &e.Day, &e.Phones, &e.Numbers); err != nil {
 					return err
 				}
-				if e.Phones = phones(e.Phones); e.Last != "" {
-					list = append(list, e)
-				}
+				e.Phones = phones(e.Phones)
+				list = append(list, e)
 			}
 			return rows.Err()
 		}); err != nil {
