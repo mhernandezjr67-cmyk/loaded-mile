@@ -297,29 +297,6 @@ func (r *Reply) read277(f *File, t Transaction) {
 	}
 }
 
-// Meanings of the status codes this engine can act on or meets often, reworded
-// from X12's public claim status code list.
-var meaning = map[string]string{
-	"19": "it was received", "20": "it was accepted for processing", "33": "the member was not found", "54": "it repeats a claim already processed", "116": "it went to the wrong payer",
-	"157": "the sex does not match", "158": "the birth date does not match", "164": "the member number is wrong", "178": "the total charge is wrong", "252": "the authorization number is wrong",
-	"254": "the main diagnosis code is wrong", "255": "a diagnosis code is wrong", "400": "the amounts do not add up", "453": "a modifier is wrong", "454": "the service code is wrong", "476": "the units are wrong",
-	"500": "a ZIP code is wrong", "501": "a state is wrong", "502": "a city is wrong", "503": "a street address is wrong", "504": "a last name does not match", "505": "a first name does not match",
-	"535": "the claim frequency code is wrong", "562": "an NPI is wrong", "718": "it came after the filing deadline",
-}
-
-func plain(cs []StatusCode) string {
-	said := []string{}
-	for _, c := range cs {
-		if m := meaning[c.Code]; m != "" {
-			said = append(said, m)
-		}
-	}
-	if len(said) == 0 {
-		return "Status " + codeList(cs) + "."
-	}
-	return "The reply says " + strings.Join(said, " and ") + " (" + codeList(cs) + ")."
-}
-
 func codeList(cs []StatusCode) string {
 	s := []string{}
 	for _, c := range cs {
