@@ -130,6 +130,20 @@ func (b *Book) Plan(ts []*table.Table) []*Mapping {
 	return out
 }
 
+// Again redoes one waiting layout for the kind of table a person says it is.
+func (b *Book) Again(layout, holds string, ts []*table.Table) (*Mapping, error) {
+	if !contains(Kinds, holds) {
+		return nil, fmt.Errorf("%w: holds must be one of %s", ErrAnswer, strings.Join(Kinds, ", "))
+	}
+	_, by := Group(ts)
+	if by[layout] == nil || by[layout][0].Fixed {
+		return nil, fmt.Errorf("%w: there is no such layout to change", ErrAnswer)
+	}
+	m := GuessAs(by[layout], holds, b.Agencies)
+	b.put(m)
+	return m, nil
+}
+
 func (b *Book) near(m *Mapping) *Mapping {
 	var best *Mapping
 	top := 0.7

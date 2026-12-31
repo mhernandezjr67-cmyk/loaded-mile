@@ -52,9 +52,14 @@ func (r *reader) set(row *table.Row) (string, string) {
 				return "money_unreadable", fmt.Sprintf("%s is %q", r.t.Columns[i], row.Cells[i])
 			}
 		case "id":
-			if _, err := value.ID(row.Cells[i]); err != nil && (strings.HasSuffix(f, ".no") || f == "payment.check_no") {
+			if _, err := value.ID(row.Cells[i]); (err != nil || excelError(row.Cells[i])) && (strings.HasSuffix(f, ".no") || f == "payment.check_no") {
 				return "number_damaged", fmt.Sprintf("%s is %q", r.t.Columns[i], row.Cells[i])
 			}
+		}
+	}
+	for f, i := range r.at {
+		if excelError(row.Cells[i]) {
+			r.miss(f)
 		}
 	}
 	return "", ""
@@ -65,7 +70,19 @@ func (r *reader) raw(f string) string {
 	if !ok || i >= len(r.row.Cells) {
 		return ""
 	}
+	if excelError(r.row.Cells[i]) {
+		return ""
+	}
 	return r.row.Cells[i]
+}
+
+// excelError: what a spreadsheet leaves behind when a formula breaks.
+func excelError(s string) bool {
+	switch strings.TrimSpace(s) {
+	case "#REF!", "#VALUE!", "#NAME?", "#DIV/0!", "#NULL!", "#NUM!", "#####":
+		return true
+	}
+	return false
 }
 
 func (r *reader) str(f string) string {
@@ -82,7 +99,7 @@ func (r *reader) id(f string) string { s, _ := value.ID(r.raw(f)); return s }
 
 func (r *reader) miss(f string) {
 	r.bad = append(r.bad, f)
-	r.extra[r.t.Columns[r.at[f]]] = r.raw(f)
+	r.extra[r.t.Columns[r.at[f]]] = r.row.Cells[r.at[f]]
 }
 
 func (r *reader) date(f string) string {
@@ -189,7 +206,7 @@ func (r *reader) insurance() []Insurance {
 // person reads the patient in this row. ok is false when the row names nobody.
 func (r *reader) person() (p *Patient, ok bool) {
 	p = &Patient{MiddleName: r.name("patient.middle_name"), Suffix: value.Suffix(r.str("patient.suffix")), LastName: r.name("patient.last_name"), FirstName: r.name("patient.first_name"),
-		BirthDate: r.date("patient.birth_date"), DeathDate: r.date("patient.death_date"), Sex: r.try("patient.sex", value.Sex), Phone: r.str("patient.phone"), Email: r.str("patient.email"), Address: r.address("patient.")}
+		BirthDate: r.date("patient.birth_date"), DeathDate: r.date("patient.death_date"), Sex: r.try("patient.sex", value.Sex), Phone: r.try("patient.phone", phone), Email: r.try("patient.email", email), Address: r.address("patient.")}
 	no := r.id("patient.no")
 	if p.LastName == "" && r.has("patient.full_name") {
 		full := r.name("patient.full_name")
@@ -238,6 +255,27 @@ func (r *reader) person() (p *Patient, ok bool) {
 	}
 	p.key = "who:" + Hash(strings.Join(id, "|")) + Hash("2"+strings.Join(id, "|"))
 	return p, true
+}
+
+// phone and email stay as written, but only when they can be one.
+func phone(s string) (string, error) {
+	if value.Blank(s) {
+		return "", nil
+	}
+	if n := len(value.Digits(s)); n < 7 || n > 20 {
+		return "", value.ErrRead
+	}
+	return strings.TrimSpace(s), nil
+}
+
+func email(s string) (string, error) {
+	if value.Blank(s) {
+		return "", nil
+	}
+	if s = strings.TrimSpace(s); !strings.Contains(s, "@") || strings.ContainsAny(s, " ") {
+		return "", value.ErrRead
+	}
+	return s, nil
 }
 
 func isSSN(name string) bool {

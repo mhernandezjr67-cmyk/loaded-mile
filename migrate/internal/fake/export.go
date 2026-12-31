@@ -416,6 +416,7 @@ func (c *company) files(in string) (*Key, map[string]any, error) {
 	src := map[string]string{"payer": "INS", "patient": "PT"}
 	es := append([]entry(nil), c.entries...)
 	sort.SliceStable(es, func(i, j int) bool { return es[i].date < es[j].date })
+	unread := ""
 	year := map[string]*sheet{}
 	var years []string
 	for _, e := range es {
@@ -443,6 +444,7 @@ func (c *company) files(in string) (*Key, map[string]any, error) {
 			// be noticed.
 			r := append([]string(nil), x.rows[50]...)
 			e := c.byNo(r[0])
+			unread = e.no
 			good := line(x.rows[50], ',')
 			r[6] = strings.Replace(r[6], "0", "O", 1)
 			if !strings.Contains(r[6], "O") {
@@ -468,8 +470,13 @@ func (c *company) files(in string) (*Key, map[string]any, error) {
 	if err := put("claims-sample.837", []byte(c.x837(min(400, len(c.claims))))); err != nil {
 		return nil, nil, err
 	}
-	if err := put("payments-sample.835", []byte(c.x835(min(300, len(c.claims))))); err != nil {
+	x835, told := c.x835(min(300, len(c.claims)))
+	if err := put("payments-sample.835", []byte(x835)); err != nil {
 		return nil, nil, err
+	}
+	if told[unread] {
+		// The 835 still shows the payment whose amount the old list garbled.
+		k.Problems["not_in_old_ledger"]++
 	}
 	k.Problems["not_in_old_ledger"]++ // one payment in the 835 that nobody posted
 	return k, tot, put("charts-sample.xml", []byte(c.nemsis(min(200, len(c.trips)/10))))

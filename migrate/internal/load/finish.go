@@ -11,14 +11,8 @@ import (
 // money works out where each claim stands and checks it against what the old
 // system said.
 func (b *builder) money() {
-	alone := map[*Claim]bool{}
-	for _, c := range b.res.Claims {
-		if c.trip == nil {
-			alone[c] = true
-		}
-	}
-	for _, t := range b.res.Trips {
-		cs := append([]*Claim(nil), b.byTrip[t]...)
+	split := func(cs []*Claim) {
+		cs = append([]*Claim(nil), cs...)
 		sort.SliceStable(cs, func(i, j int) bool { return rank(cs[i]) < rank(cs[j]) })
 		var groups [][]*Claim
 	next:
@@ -36,9 +30,26 @@ func (b *builder) money() {
 			b.settle(g)
 		}
 	}
+	for _, t := range b.res.Trips {
+		split(b.byTrip[t])
+	}
+	// Claims whose trip is missing still belong together when they name the same one.
+	lost := map[string][]*Claim{}
 	for _, c := range b.res.Claims {
-		if alone[c] {
-			b.settle([]*Claim{c})
+		if c.trip == nil && c.tripNo != "" {
+			lost[c.tripNo+"|"+c.patient] = append(lost[c.tripNo+"|"+c.patient], c)
+		}
+	}
+	for _, c := range b.res.Claims {
+		if c.trip != nil {
+			continue
+		}
+		k := c.tripNo + "|" + c.patient
+		if c.tripNo == "" {
+			split([]*Claim{c})
+		} else if cs := lost[k]; cs != nil {
+			delete(lost, k)
+			split(cs)
 		}
 	}
 }

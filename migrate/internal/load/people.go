@@ -301,10 +301,25 @@ func (b *builder) people() {
 		return Brief{no, strings.TrimSpace(strings.Join([]string{p.LastName + ",", p.FirstName, p.MiddleName, p.Suffix}, " ")), p.BirthDate, p.Sex, p.Phone, p.Address, append([]Insurance{}, p.Insurance...), trips[p.key]}
 	}
 	b.res.Pairs = []Pair{}
+	// Ten records that may all be one person need nine questions, not forty-five:
+	// a pair is asked only when it links records no other question links yet.
+	linked := append([]int(nil), parent...)
+	var end func(int) int
+	end = func(i int) int {
+		for linked[i] != i {
+			linked[i] = linked[linked[i]]
+			i = linked[i]
+		}
+		return i
+	}
+	sort.SliceStable(asks, func(i, j int) bool { return said[asks[i]] != "" && said[asks[j]] == "" })
 	for _, l := range asks {
 		p, q := b.order[l.a], b.order[l.b]
-		if root(l.a) == root(l.b) && said[l] == "" {
-			continue // joined through a third record that proves both
+		if said[l] == "" {
+			if end(l.a) == end(l.b) {
+				continue
+			}
+			linked[end(l.a)] = end(l.b)
 		}
 		_, _, same, differ := Judge(p, q)
 		b.res.Pairs = append(b.res.Pairs, Pair{ID: PairID(p, q), A: brief(p), B: brief(q), Same: list(same), Differ: list(differ), Answer: said[l]})

@@ -171,6 +171,8 @@ func Clock(s string) (string, error) {
 	return "", ErrRead
 }
 
+var signs = strings.NewReplacer("$", "", " ", "", "\u00a0", "", "USD", "", "\u2212", "-")
+
 // Cents reads money exactly. It never goes through a floating point number.
 func Cents(s string) (int64, error) {
 	x := strings.TrimSpace(s)
@@ -199,7 +201,9 @@ func Cents(s string) (int64, error) {
 	case strings.HasSuffix(u, "DR"):
 		x = x[:len(x)-2]
 	}
-	x = strings.NewReplacer("$", "", " ", "", "\u00a0", "", "USD", "", "\u2212", "-").Replace(x)
+	if strings.ContainsFunc(x, func(r rune) bool { return r == '$' || r == ' ' || r == 'U' || r > 127 }) {
+		x = signs.Replace(x)
+	}
 	if strings.HasPrefix(x, "-") {
 		if !flip() {
 			return 0, ErrRead
@@ -391,12 +395,14 @@ func State(s string) (string, error) {
 	return "", ErrRead
 }
 
+var dashes = strings.NewReplacer("-", "", " ", "")
+
 // Zip returns 5 or 9 digits. Excel drops leading zeros, so 1201 is 01201.
 func Zip(s string) (string, error) {
 	if Blank(s) {
 		return "", nil
 	}
-	x := strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSuffix(strings.TrimSpace(s), ".0"))
+	x := dashes.Replace(strings.TrimSuffix(strings.TrimSpace(s), ".0"))
 	if !digits(x) {
 		return "", ErrRead
 	}

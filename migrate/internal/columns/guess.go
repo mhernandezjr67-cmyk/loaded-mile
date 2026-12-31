@@ -84,6 +84,7 @@ type sample struct {
 	ssn   float64
 	card  float64
 	words int
+	money bool // looks like amounts
 }
 
 const looked = 1500
@@ -125,6 +126,7 @@ func look(ts []*table.Table, col int) sample {
 	}
 	s.uniq, s.words = len(set), len(words)
 	if len(s.vals) > 0 {
+		s.money = moneyLike(s)
 		s.ssn, s.card = float64(ssn)/float64(len(s.vals)), float64(card)/float64(len(s.vals))
 	}
 	return s
@@ -433,11 +435,7 @@ func Guess(ts []*table.Table, agencies []Agency) *Mapping {
 		m.settle(ts, nil)
 		return m
 	}
-	ss := make([]sample, len(t.Columns))
-	hs := make([][]string, len(t.Columns))
-	for i, c := range t.Columns {
-		ss[i], hs[i] = look(ts, i), Reduce(c)
-	}
+	hs, ss := study(ts)
 	var best []Column
 	bestKind, top, second := "", -1.0, -1.0
 	for _, k := range Kinds {
@@ -474,6 +472,25 @@ func Guess(ts []*table.Table, agencies []Agency) *Mapping {
 	if len(Missing(bestKind, best)) > 0 {
 		m.Holding = min(m.Holding, 0.3)
 	}
+	m.settle(ts, nil)
+	return m
+}
+
+func study(ts []*table.Table) ([][]string, []sample) {
+	ss := make([]sample, len(ts[0].Columns))
+	hs := make([][]string, len(ts[0].Columns))
+	for i, c := range ts[0].Columns {
+		ss[i], hs[i] = look(ts, i), Reduce(c)
+	}
+	return hs, ss
+}
+
+// GuessAs works the columns out again after a person says what the table holds.
+func GuessAs(ts []*table.Table, holds string, agencies []Agency) *Mapping {
+	m := Guess(ts, agencies)
+	hs, ss := study(ts)
+	m.Holds, m.Holding, m.Words = holds, 1, map[string]map[string]string{}
+	m.Columns, _ = assign(holds, ts[0].Columns, hs, ss)
 	m.settle(ts, nil)
 	return m
 }
@@ -530,6 +547,7 @@ func assign(kind string, names []string, hs [][]string, ss []sample) ([]Column, 
 	}
 	var ps []pair
 	near := make([]bool, len(names))
+	fits := map[string]float64{}
 	cols := make([]Column, len(names))
 	done := make([]bool, len(names))
 	for i, n := range names {
@@ -551,7 +569,12 @@ func assign(kind string, names []string, hs [][]string, ss []sample) ([]Column, 
 			if h < 0.35 {
 				continue
 			}
-			v := fit(f.Type, f.Name, ss[i])
+			key := fmt.Sprint(f.Type, i)
+			v, ok := fits[key]
+			if !ok {
+				v = fit(f.Type, f.Name, ss[i])
+				fits[key] = v
+			}
 			if v < 0.6 {
 				continue
 			}
@@ -593,7 +616,7 @@ func assign(kind string, names []string, hs [][]string, ss []sample) ([]Column, 
 		// Money with no place, or a heading that nearly fits something, is worth a
 		// question. A person may still say to leave it out.
 		if cols[i].State == Unused && ss[i].full > 0 {
-			if moneyLike(ss[i]) {
+			if ss[i].money {
 				cols[i].State, cols[i].Why = Check, "It holds amounts, and nothing says which."
 			} else if near[i] {
 				cols[i].State, cols[i].Why = Check, "The heading is close to one we know. Its values would be kept beside each record."

@@ -32,7 +32,7 @@ var Fields = []Field{
 	{"patient.full_name", "fullname", "Full name in one column", []string{"patient name|patient full name|full name|patient", "@patients:name", "@claims,trips,payments,balances:name|client name|customer name"}},
 	{"patient.birth_date", "date", "Birth date", []string{"birth date|patient birth date|birthday|born|patient birth"}},
 	{"patient.death_date", "date", "Date of death", []string{"death date|deceased date|date deceased|patient death date"}},
-	{"patient.sex", "sex", "Sex", []string{"sex|gender|patient sex|patient gender"}},
+	{"patient.sex", "sex", "Sex", []string{"sex|gender|patient sex|patient gender|sex code|gender code"}},
 	{"patient.phone", "phone", "Phone", []string{"phone|patient phone|home phone|telephone|phone no|cell phone|mobile phone|primary phone|main phone|patient phone no|contact phone"}},
 	{"patient.email", "email", "Email", []string{"email|patient email|email address|email mail"}},
 	{"patient.street", "text", "Home street", []string{"patient address|patient street|home address|mailing address|patient address 1|patient address line 1|home street|residence address", "@patients,claims,balances,insurance:address|street|address 1|address line 1|street address|billing address", "?trips:address|street"}},
@@ -55,7 +55,7 @@ var Fields = []Field{
 	{"insurance3.payer_name", "payer", "Third insurance", []string{"tertiary payer|tertiary payer name"}},
 	{"insurance3.member_id", "member", "Third member number", []string{"tertiary policy no|tertiary member no|tertiary payer policy no|tertiary payer member no|tertiary policy"}},
 
-	{"trip.no", "id", "Trip number", []string{"trip no|trip|run report no|trip ticket no|trip record no|pcr no|epcr no|response no|leg no", "@trips:no|record no|call sign no"}},
+	{"trip.no", "id", "Trip number", []string{"trip no|trip|run report no|ticket no|trip ticket no|trip record no|pcr no|epcr no|response no|leg no", "@trips:no|record no|call sign no"}},
 	{"trip.incident_no", "id", "Incident number", []string{"incident no|cad no|incident|dispatch no|cad incident no|event no"}},
 	{"trip.date", "date", "Date of the trip", []string{"service date|trip date|date service|pickup date|incident date|transport date|service from date|response date|trip service date", "@trips:date|date time"}},
 	{"trip.pickup_time", "clock", "Pickup time", []string{"origin time|time origin|transport time|time left scene|depart scene time|left scene time"}},
@@ -90,9 +90,9 @@ var Fields = []Field{
 	{"claim.billed_on", "date", "Date billed", []string{"bill date|billed date|date billed|claim date|submit date|submitted date|date submitted|filed date|date filed|sent date|first bill date|invoice date|last bill date|submission date|first billed|last billed|billed|submitted", "@claims:date"}},
 	{"claim.payer_claim_no", "id", "Insurance's claim number", []string{"payer claim no|icn|dcn|payer control no|payer icn|payer claim control no|original reference no"}},
 	{"claim.auth_no", "id", "Authorization number", []string{"authorization no|authorization|prior authorization no|pa no|prior authorization|pre authorization no"}},
-	{"claim.diagnoses", "text", "Diagnosis codes", []string{"diagnosis|diagnosis code|icd 10|icd10|icd|icd code|dx|dx code|primary diagnosis|diagnosis codes"}},
+	{"claim.diagnoses", "text", "Diagnosis codes", []string{"diagnosis|diagnosis code|icd 10|icd10|icd|icd code|dx|dx code|primary diagnosis|diagnosis codes|primary icd 10|primary dx"}},
 
-	{"line.no", "id", "Line number", []string{"line no|line|charge line no|item no|charge no"}},
+	{"line.no", "id", "Line number", []string{"line no|line|charge line no|item no|charge no|item"}},
 	{"line.code", "code", "Billing code", []string{"procedure code|hcpcs|hcpcs code|cpt|cpt code|service code|charge code|billing code|procedure|hcpcs cpt"}},
 	{"line.modifiers", "text", "Modifiers", []string{"modifier|modifiers|mod|procedure modifier|modifier 1"}},
 	{"line.units", "miles", "Units", []string{"units|quantity|unit count|service units|billed units"}},
@@ -112,11 +112,11 @@ var Fields = []Field{
 
 	{"balance.as_of", "date", "Balance as of", []string{"as date|balance date|aging date|report date|as"}},
 	{"balance.payer", "money", "Owed by insurance", []string{"@balances:payer balance|payer due|payer|payer ar|payer responsibility"}},
-	{"balance.patient", "money", "Owed by the patient", []string{"@balances:patient balance|patient due|patient ar|patient responsibility|self pay"}},
+	{"balance.patient", "money", "Owed by the patient", []string{"@balances:patient balance|patient due|patient ar|patient responsibility|self pay|self payment balance|self payment"}},
 	{"balance.total", "money", "Owed altogether", []string{"@balances:balance|total balance|balance due|total due|total|amount due|outstanding|ar balance|total ar|open balance|amount"}},
 
 	{"note.no", "id", "Note number", []string{"note no|comment no", "@notes:no|record no"}},
-	{"note.date", "date", "Date of the note", []string{"note date|comment date|date entered|created date|entry date|date created|activity date", "@notes:date|created|entered"}},
+	{"note.date", "date", "Date of the note", []string{"note date|comment date|date entered|created date|entry date|date created|activity date|entry date time|note date time|date time", "@notes:date|created|entered"}},
 	{"note.author", "text", "Who wrote it", []string{"author|entered by|created by|user|note author|written by|staff|user name|note by|employee|biller", "@notes:by|initials|name"}},
 	{"note.text", "text", "The note", []string{"note|notes|comment|comments|note text|memo|remarks|activity note|billing note|billing notes|account note|account notes|comment text|narrative", "@notes:text|description|detail|details|message|body"}},
 }
@@ -138,7 +138,7 @@ var same = map[string]string{
 	"pt": "patient", "pat": "patient", "pnt": "patient", "ptnt": "patient", "patients": "patient",
 	"dob": "birth date", "bday": "birth date", "birthdate": "birth date", "bdate": "birth date", "dod": "death date", "deathdate": "death date",
 	"dt": "date", "dte": "date", "dates": "date",
-	"num": "no", "nbr": "no", "nr": "no", "number": "no", "id": "no", "key": "no", "ident": "no", "identifier": "no", "ids": "no", "recid": "record no", "rec": "record", "nmbr": "no", "offs": "off", "rcpt": "receipt", "rcpts": "receipt", "receipts": "receipt", "notes": "note", "comments": "comment", "ptno": "patient no", "ptid": "patient no", "custno": "customer no",
+	"num": "no", "nbr": "no", "nr": "no", "number": "no", "id": "no", "key": "no", "ident": "no", "identifier": "no", "ids": "no", "recid": "record no", "rec": "record", "nmbr": "no", "proc": "procedure", "fin": "financial", "contractuals": "contractual", "ext": "extended", "ldd": "loaded", "journal": "ledger", "cd": "code", "offs": "off", "rcpt": "receipt", "rcpts": "receipt", "receipts": "receipt", "notes": "note", "comments": "comment", "ptno": "patient no", "ptid": "patient no", "custno": "customer no",
 	"amt": "amount", "amnt": "amount", "ttl": "total", "tot": "total", "totals": "total",
 	"chg": "charge", "chrg": "charge", "charges": "charge", "chgs": "charge", "charged": "charge", "fee": "charge", "fees": "charge",
 	"pmt": "payment", "pymt": "payment", "paymt": "payment", "payments": "payment", "pmts": "payment", "pay": "payment", "remit": "remittance",
@@ -154,7 +154,7 @@ var same = map[string]string{
 	"pickup": "origin", "pu": "origin", "from": "origin", "sending": "origin", "orig": "origin", "org": "origin", "pick": "origin",
 	"dest": "destination", "dropoff": "destination", "receiving": "destination", "to": "destination", "drop": "destination", "dst": "destination", "rcv": "destination", "rcvg": "destination",
 	"fac": "facility", "loc": "location", "tm": "time", "arrive": "arrive", "arrival": "arrival",
-	"los": "service level", "lvl": "level", "mileage": "miles", "mi.": "miles", "mls": "miles", "ldd": "loaded",
+	"los": "service level", "lvl": "level", "mileage": "miles", "mls": "miles",
 	"clm": "claim", "claims": "claim", "inv": "invoice", "stat": "status", "sts": "status", "auth": "authorization",
 	"txn": "transaction", "trans": "transaction", "trx": "transaction", "tran": "transaction", "tx": "transaction", "chk": "check", "ck": "check", "cheque": "check", "ref": "reference", "refno": "reference no",
 	"qty": "quantity", "mods": "modifier", "typ": "type", "desc": "description", "descr": "description", "cat": "category", "acct": "account", "acc": "account", "acctno": "account no",
@@ -214,6 +214,13 @@ func Reduce(h string) []string {
 			case "3":
 				out[i] = "tertiary"
 			}
+		}
+	}
+	// "Loaded Mi" is about miles, not a middle initial.
+	for i := range out {
+		if i > 0 && out[i] == "middle" && (out[0] == "loaded" || out[0] == "trip" || out[0] == "total") {
+			out = append(append([]string{}, out[:i]...), "miles")
+			break
 		}
 	}
 	// "Zip code" is zip, and "phone 1" is phone.

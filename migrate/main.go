@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"loadedmile/migrate/internal/columns"
+	"loadedmile/migrate/internal/load"
 	"loadedmile/migrate/internal/office"
 	"loadedmile/migrate/internal/value"
 )
@@ -34,6 +35,7 @@ const help = `migrate moves billing records from an old system into Loaded Mile.
   migrate serve    -in DIR -work DIR [-addr 127.0.0.1:8793]
   migrate samples  -out DIR [-trips N] [-seed N] [-style a|b|c]
   migrate trial    -out DIR [-trips N] [-seed N] [-style a|b|c]      samples, a whole move, and its score
+  migrate damage   -out DIR [-trips N] [-seed N] [-style a|c] -count N    break one thing at a time and see if it is noticed
   migrate score    -truth FILE -work DIR        hold a practice run against the answer key
 
 Answers are JSON. Problems go to standard error, and the exit code is then 1.
@@ -52,6 +54,8 @@ func say(v any) error {
 	e.SetEscapeHTML(false)
 	return e.Encode(v)
 }
+
+func officeStops(kind string) bool { return load.KindOf(kind).Stops }
 
 func stamp() string { return time.Now().UTC().Format(time.RFC3339) }
 
@@ -96,6 +100,12 @@ func run(args []string) error {
 		return samples(*out, *trips, *seed, *style, *today)
 	case "score":
 		return scored(*truth, *work)
+	case "damage":
+		d, err := damage(*out, *trips, *seed, *style, *today, *count)
+		if err != nil {
+			return err
+		}
+		return say(d)
 	case "trial":
 		return trialCommand(*out, *trips, *seed, *style, *today)
 	}

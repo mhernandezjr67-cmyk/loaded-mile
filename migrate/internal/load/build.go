@@ -167,6 +167,39 @@ func (b *builder) start(t *table.Table) {
 	}
 	if m != nil {
 		b.printed(t, m)
+		b.gaps(t, m)
+	}
+}
+
+// gaps lists columns that are nearly always filled and are empty in a few rows.
+func (b *builder) gaps(t *table.Table, m *columns.Mapping) {
+	if t.Fixed {
+		return
+	}
+	for i, c := range m.Columns {
+		if c.Field == "" {
+			continue
+		}
+		n, empty := 0, 0
+		var at []string
+		for _, r := range t.Rows {
+			if r.Bad != "" {
+				continue
+			}
+			n++
+			if strings.TrimSpace(r.Cells[i]) == "" {
+				if empty++; empty <= 10 {
+					at = append(at, strconv.Itoa(r.At))
+				}
+			}
+		}
+		if empty > 0 && n >= 50 && empty*200 <= n {
+			more := ""
+			if empty > len(at) {
+				more = " and more"
+			}
+			b.add(Problem{Kind: "empty_here", Table: t.ID, Text: fmt.Sprintf("%s is empty in %d of %d rows: %s%s", c.Name, empty, n, strings.Join(at, ", "), more)}, t.ID+c.Name)
+		}
 	}
 }
 
@@ -249,7 +282,7 @@ func (b *builder) oneRow(r *reader, row *table.Row, do func(*reader)) {
 	do(r)
 	for _, f := range r.bad {
 		c := r.t.Columns[r.at[f]]
-		b.problem("value_unreadable", r.from()+f, r, r.label(), fmt.Sprintf("%s is %q", c, r.raw(f)), 0)
+		b.problem("value_unreadable", r.from()+f, r, r.label(), fmt.Sprintf("%s is %q", c, r.row.Cells[r.at[f]]), 0)
 	}
 }
 

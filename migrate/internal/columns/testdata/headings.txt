@@ -1,0 +1,115 @@
+# Headings the column guesser was not built with. They are made up, in the manner
+# of billing exports in general, and are not taken from any product.
+# table: what it holds, then one heading a line with the field it means and the kind of value.
+[demographics_dump] patients
+AcctNo | patient.no | id
+PatientLast | patient.last_name | last
+PatientFirst | patient.first_name | first
+PatientMI | patient.middle_name | initial
+BirthDt | patient.birth_date | date
+SexCd | patient.sex | sex
+SocSecNo |  | ssn
+MailingAddr1 | patient.street | street
+MailingAddr2 | patient.street2 | apt
+MailingCity | patient.city | city
+MailingSt | patient.state | state
+MailingZip | patient.zip | zip
+HomePhoneNo | patient.phone | phone
+RespPartyName |  | name
+RespPartyPhone |  | phone
+Employer |  | text
+DeceasedDt | patient.death_date | fewdate
+CreateDt |  | date
+[coverage list] insurance
+Account Number | patient.no | id
+Cov Seq | insurance.order | order
+Carrier Name | insurance.payer_name | payer
+Carrier Code | insurance.payer_no | code
+Fin Class | insurance.payer_kind | class
+Subscriber ID | insurance.member_id | member
+Grp Num | insurance.group_no | id
+Subscriber Name |  | name
+Rel to Subscriber |  | rel
+Eff Date |  | date
+Term Date |  | fewdate
+[run_history] trips
+Ticket Number | trip.no | id
+Dispatch Number | trip.incident_no | id2
+Transport Date | trip.date | date
+Account Number | patient.no | id3
+Unit |  | unit
+Crew 1 |  | name
+Crew 2 |  | name
+At Scene Time |  | clock
+Depart Scene Time | trip.pickup_time | clock
+At Destination Time | trip.dropoff_time | clock
+Begin Odometer |  | number
+End Odometer |  | number
+Loaded Mi | trip.miles | miles
+Service Lvl | trip.level | level
+Origin Facility | trip.origin_name | place
+Origin Address | trip.origin_street | street
+Origin City | trip.origin_city | city
+Origin Zip | trip.origin_zip | zip
+Receiving Facility | trip.dest_name | place
+Receiving Address | trip.dest_street | street
+Receiving City | trip.dest_city | city
+Receiving Zip | trip.dest_zip | zip
+Chief Complaint | trip.reason | text
+Outcome | trip.status | ended
+[invoice register] claims
+Invoice # | claim.no | id
+Ticket # | trip.no | id2
+Acct # | patient.no | id3
+Current Payer | insurance.payer_name | payer
+Policy Number | insurance.member_id | member
+Date Submitted | claim.billed_on | date
+Gross Amount | claim.charge | money
+Allowed Amount |  | money
+Ins Payments | claim.payer_paid | money
+Pt Payments | claim.patient_paid | money
+Contractuals | claim.adjusted | money
+Bad Debt W/O | claim.written_off | money
+Open Balance | claim.balance | money
+Acct Status | claim.status | stage
+Prior Auth # | claim.auth_no | id
+Primary ICD-10 | claim.diagnoses | icd
+Days Outstanding |  | days
+Last Statement Date |  | date
+Biller |  | initials
+[service detail] lines
+Invoice # | claim.no | id
+Item | line.no | seq
+Proc Code | line.code | hcpcs
+Mod 1 | line.modifiers | mod
+Qty | line.units | qty
+Unit Price |  | money
+Ext Amount | line.charge | money
+[cash journal] payments
+Journal ID | payment.no | id
+Invoice # | claim.no | id3
+Deposit Date | payment.date | date
+Entry Type | payment.kind | entry
+Paid By | payment.from | who
+Payor Name | payment.payer_name | payer
+Applied Amt | payment.amount | money
+Ck/EFT Number | payment.check_no | id
+Batch |  | seq
+Entry Notes | payment.reason | text
+[ar snapshot] balances
+Report Date | balance.as_of | date
+Invoice # | claim.no | id
+Account Name | patient.full_name | name
+Ins Bal | balance.payer | money
+Self Pay Bal | balance.patient | money
+0-30 |  | money
+31-60 |  | money
+61-90 |  | money
+91+ |  | money
+Tot Bal | balance.total | money
+[activity log] notes
+Invoice # | claim.no | id
+Entry Dt/Tm | note.date | stamp
+User ID | note.author | initials
+Remarks | note.text | long
+Follow Up Dt |  | date

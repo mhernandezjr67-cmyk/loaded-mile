@@ -299,6 +299,25 @@ func (o *Office) plan(f *Files) (*Plan, error) {
 	return p, books.WriteJSON(o.file("columns.json"), b)
 }
 
+// Again works out one layout's columns for another kind of table.
+func (o *Office) Again(layout, holds string) (*columns.Mapping, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	b, err := o.book()
+	if err != nil {
+		return nil, err
+	}
+	f, err := read(o.In)
+	if err != nil {
+		return nil, err
+	}
+	m, err := b.Again(layout, holds, f.Tables)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInput, err)
+	}
+	return m, books.WriteJSON(o.file("columns.json"), b)
+}
+
 // Columns returns the mappings from the last plan.
 func (o *Office) Columns() (*columns.Book, error) { return o.book() }
 

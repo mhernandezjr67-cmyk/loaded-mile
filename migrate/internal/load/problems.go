@@ -37,6 +37,7 @@ var ProblemKinds = []Kind{
 	{"name_differs", false, "The same patient number has two different names", "The patient list's name is kept."},
 	{"facts_differ", false, "Two rows for one record disagree on a detail", "The first is kept and the other is listed."},
 	{"value_unreadable", false, "A date, ZIP or other detail can not be read", "The record is brought in without it. The original text is kept."},
+	{"empty_here", false, "A column that is nearly always filled is empty in a few rows", "Look those rows up in the old system."},
 	{"no_birth_date", false, "Patients with no birth date", "Fill it in before billing."},
 	{"name_not_split", false, "A full name that can not be split for certain", "It is kept whole as the last name."},
 	{"dates_impossible", false, "Dates that can not be right", "A trip before birth, after death or in the future."},

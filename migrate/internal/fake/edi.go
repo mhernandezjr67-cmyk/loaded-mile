@@ -54,8 +54,9 @@ func (c *company) x837(n int) string {
 }
 
 // x835 writes n payments that are in the old ledger, and one that is not.
-func (c *company) x835(n int) string {
+func (c *company) x835(n int) (string, map[string]bool) {
 	var b []string
+	told := map[string]bool{}
 	st := 0
 	one := func(check, payer, date string, claim claim, paid, cut int64) {
 		st++
@@ -82,8 +83,9 @@ func (c *company) x835(n int) string {
 		n--
 		e, a := c.entries[x.entries[0]], c.entries[x.entries[1]]
 		one(e.check, e.payer, e.date, x, e.amount, a.amount)
+		told[e.no] = true
 	}
-	return isa("HP", "005010X221A1", b)
+	return isa("HP", "005010X221A1", b), told
 }
 
 func (c *company) nemsis(n int) string {
