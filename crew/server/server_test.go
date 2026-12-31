@@ -561,7 +561,7 @@ func TestWhoMayDoWhat(t *testing.T) {
 	for _, x := range []struct {
 		method, path, token string
 		want                int
-	}{{"GET", "/api/v1/desk", "", 401}, {"GET", "/api/v1/desk", "made-up", 401}, {"GET", "/api/v1/desk", a, 403}, {"GET", "/api/v1/hours?from=2027-03-01&to=2027-03-01", a, 403}, {"GET", "/api/v1/live", a, 403}, {"GET", "/api/v1/trips/T1/times", a, 403}, {"POST", "/api/v1/sync", d, 403}, {"GET", "/api/v1/nothing", a, 404}, {"GET", "/api/v1/hours?from=x&to=y", d, 400}, {"GET", "/api/v1/live", d, 200}} {
+	}{{"GET", "/api/v1/desk", "", 401}, {"GET", "/api/v1/desk", "made-up", 401}, {"GET", "/api/v1/desk", a, 403}, {"GET", "/api/v1/hours?from=2027-03-01&to=2027-03-01", a, 403}, {"GET", "/api/v1/live", a, 403}, {"GET", "/api/v1/trips/T1/times", a, 403}, {"POST", "/api/v1/sync", d, 403}, {"GET", "/api/v1/nothing", a, 404}, {"GET", "/api/v1/hours?from=x&to=y", d, 400}, {"GET", "/api/v1/live", d, 200}, {"GET", "/healthz", "", 200}} {
 		code, _ := r.call(x.method, x.path, x.token, map[string]any{})
 		r.want(x.method+" "+x.path, code, x.want)
 	}

@@ -36,10 +36,29 @@ func main() {
 	}
 }
 
+func env(name, or string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return or
+}
+
+// quietly writes a problem down once, and again when it changes or a while has passed.
+func quietly() func(error) {
+	var last string
+	var at time.Time
+	return func(err error) {
+		if err.Error() != last || time.Since(at) > 10*time.Minute {
+			last, at = err.Error(), time.Now()
+			log.Print(err)
+		}
+	}
+}
+
 func run() error {
-	addr := flag.String("addr", "127.0.0.1:8095", "address to listen on")
-	dispatch := flag.String("dispatch", "http://127.0.0.1:8090", "address of the dispatch part")
-	charting := flag.String("charting", "", "address of the charting part, for opening a trip's chart")
+	addr := flag.String("addr", env("ADDR", "127.0.0.1:8095"), "address to listen on")
+	dispatch := flag.String("dispatch", env("DISPATCH_URL", "http://127.0.0.1:8090"), "address of the dispatch part")
+	charting := flag.String("charting", env("CHARTING_URL", ""), "address of the charting part, for opening a trip's chart")
 	every := flag.Duration("every", 4*time.Second, "how often to ask dispatch for news")
 	cert := flag.String("tls-cert", "", "HTTPS certificate; phones need HTTPS for location, camera and working with no signal")
 	key := flag.String("tls-key", "", "HTTPS private key")
@@ -89,7 +108,11 @@ func run() error {
 	if err := s.Files(files); err != nil {
 		return err
 	}
-	go s.Run(ctx, *every, func(err error) { log.Print(err) })
+	if os.Getenv("LM_TRIAL") == "1" {
+		log.Print("a trial on a copy of the data: nothing is passed on to dispatch")
+	} else {
+		go s.Run(ctx, *every, quietly())
+	}
 	h := &http.Server{Addr: *addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()

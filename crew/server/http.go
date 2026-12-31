@@ -103,6 +103,12 @@ func (s *Server) Handler() http.Handler {
 	open("GET /api/v1/hello", func(http.ResponseWriter, *http.Request) (any, error) {
 		return map[string]any{"app": "loaded-mile-crew", "sample": s.Sample, "server_time": s.Now().UTC().Format(time.RFC3339Nano)}, nil
 	})
+	open("GET /healthz", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		if err := s.DB.Ping(r.Context()); err != nil {
+			return nil, problem{503, "database_away", "The database does not answer."}
+		}
+		return map[string]any{"ok": true, "part": "crew"}, nil
+	})
 	open("POST /api/v1/sign-in", s.postSignIn)
 	who("", "POST /api/v1/sign-out", func(p *Person, _ http.ResponseWriter, r *http.Request) (any, error) {
 		t, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")

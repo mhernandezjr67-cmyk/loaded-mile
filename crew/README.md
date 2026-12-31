@@ -20,14 +20,17 @@ Needs Go 1.26 or later and PostgreSQL 16 or later. Start `dispatch` with its sam
 | Setting | What it is |
 |---|---|
 | `DATABASE_URL` | PostgreSQL |
-| `-addr` | Where to listen, `127.0.0.1:8095` |
-| `-dispatch` | Address of `dispatch`, `http://127.0.0.1:8090` |
+| `-addr`, or `ADDR` | Where to listen, `127.0.0.1:8095` |
+| `-dispatch`, or `DISPATCH_URL` | Address of `dispatch`, `http://127.0.0.1:8090` |
 | `LM_DISPATCH_KEY` | The same long random text `dispatch` has, once `dispatch` stands behind the shared sign-in |
-| `-charting` | Address of `charting`. Without it, no chart button |
+| `-charting`, or `CHARTING_URL` | Address of `charting`. Without it, no chart button |
 | `-every` | How often to ask dispatch for news, `4s` |
 | `-tls-cert`, `-tls-key` | HTTPS. **Real phones need it**: without HTTPS a browser gives no location, no camera and no offline copy |
 | `-access`, `LM_ACCESS_KEY` | The shared sign-in part and the key from `access service-key crew` |
 | `-sample` | Made-up people with one PIN |
+| `LM_TRIAL=1` | A trial on a copy of the data. Nothing is passed on to `dispatch` |
+
+`GET /healthz` answers 200 when the database works. `ops` needs no settings for this part. To try it there with made-up people, add `"crew": {"processes": [{"package": ".", "args": ["-addr", "{addr}"], "localArgs": ["-sample"], "health": "/healthz"}]}` to its `parts.json`.
 
 ## What a crew sees
 

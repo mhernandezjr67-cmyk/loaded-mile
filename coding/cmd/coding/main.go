@@ -104,7 +104,11 @@ func run(args []string) error {
 		return show(coding.Find(strings.Join(args[2:], " "), args[1], 25))
 	case "serve":
 		f := flag.NewFlagSet("serve", flag.ContinueOnError)
-		addr := f.String("addr", "127.0.0.1:8096", "where to listen; it has no sign-in, so keep it on this computer")
+		where := os.Getenv("ADDR")
+		if where == "" {
+			where = "127.0.0.1:8096"
+		}
+		addr := f.String("addr", where, "where to listen; it has no sign-in, so keep it on this computer")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
