@@ -152,7 +152,9 @@ func TestMedicaidAfterMedicareNeedsNoAuthorization(t *testing.T) {
 	}
 	for name, change := range map[string]func(*Trip){
 		"star plus": func(x *Trip) { x.Payers[1].StarPlus = T() },
-		"denied":    func(x *Trip) { x.Payers[0].Adjudication.Lines[0] = AdjudicatedLine{"A0428", 0, []Adjustment{{"CO", "50", 87500}}} },
+		"denied": func(x *Trip) {
+			x.Payers[0].Adjudication.Lines[0] = AdjudicatedLine{"A0428", 0, []Adjustment{{"CO", "50", 87500}}}
+		},
 		"patient owes a noncovered line": func(x *Trip) {
 			x.Payers[0].Adjudication.Lines[0] = AdjudicatedLine{"A0428", 0, []Adjustment{{"PR", "96", 87500}}}
 		},

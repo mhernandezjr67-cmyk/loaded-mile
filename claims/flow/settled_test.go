@@ -416,3 +416,22 @@ func BenchmarkPoll(b *testing.B) {
 		b.ReportMetric(float64(fi.Size())/1e6, "state_MB")
 	}
 }
+
+// Each sign that a file arrived is enough by itself to stop a second sending.
+func TestEitherSignOfArrivalIsEnough(t *testing.T) {
+	for name, sign := range map[string]func(*Sheet, *Attempt){
+		"a file number": func(s *Sheet, _ *Attempt) { s.FileID = "700000001" },
+		"one reply": func(_ *Sheet, a *Attempt) {
+			a.Answers = append(a.Answers, Answer{Kind: "999", From: x12.FromClearinghouse, Status: x12.Received})
+		},
+	} {
+		w := start(t)
+		w.Box = &losingBox{Mailbox: w.Box}
+		file := w.send(sample.Batch()).Files[0].Name
+		w.clock = w.clock.Add(48 * time.Hour)
+		sign(w.Store.Files[file], w.rec("2003").last()) // about another claim in the file
+		if _, err := w.Release(sample.Batch(), w.rec("2001").ClaimID, true); err == nil || !strings.Contains(err.Error(), "did arrive") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

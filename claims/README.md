@@ -599,6 +599,13 @@ These could not be confirmed from an official page. The engine takes the careful
 | U24 | A patient signature dated before the trip that is meant to cover later trips. | Holds the trip. |
 | U25 | Whether Texas Medicaid ever wants its own authorization after Medicare or a Medicare Advantage plan has covered the trip. The handbook asks for one in case Medicare denies, and has a separate line for STAR+PLUS. | Does not ask once the first payer has covered every line, unless star_plus is marked. Asks after a denial. |
 
+## Still open
+
+- **Two Texas Medicaid trips on one day** go to a person, because Texas Medicaid wants one claim for the whole day and this engine makes one claim for each trip. It needs a claim that can hold several trips, which also changes how `app`, `payments` and `core` count claims. This is the open half of item 13 in `world/BUGS.md`.
+- **A death before loading, Texas Medicaid.** The handbook covers it and asks for the time of death and the miles to the pickup point. The record has neither, so it goes to a person.
+- **A shared ride, Texas Medicaid.** The names and numbers of the other patients on board still have to be added by hand.
+- **The answers need a screen.** `answers`, `nearest_facility`, `service_first_hospital_lacked` and `pays_without_transport` are read here. No other part asks a person for them yet.
+
 ## Sources
 
 Read on 2026-12-30. Rules change, so check them again before relying on them.
