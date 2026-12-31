@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"loadedmile/ops/disk"
 )
 
 // NewKeys gives every part a new database password, and new keys for the calls
@@ -31,7 +33,7 @@ func (r *Runner) NewKeys(ctx context.Context) error {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".secret") || e.Name() == "control.secret" {
 			continue
 		}
-		if err = os.Rename(filepath.Join(dir, e.Name()), filepath.Join(old, e.Name())); err != nil {
+		if err = disk.Rename(filepath.Join(dir, e.Name()), filepath.Join(old, e.Name())); err != nil {
 			break
 		}
 		moved = append(moved, e.Name())
@@ -45,7 +47,7 @@ func (r *Runner) NewKeys(ctx context.Context) error {
 		r.say("The new passwords and keys did not work: %s. Going back to the old ones", plain(err))
 		r.stopParts(r.live())
 		for _, n := range moved {
-			if e := os.Rename(filepath.Join(old, n), filepath.Join(dir, n)); e != nil {
+			if e := disk.Rename(filepath.Join(old, n), filepath.Join(dir, n)); e != nil {
 				return errors.Join(err, e)
 			}
 		}

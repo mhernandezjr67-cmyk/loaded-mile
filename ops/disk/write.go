@@ -1,8 +1,12 @@
 package disk
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"time"
 )
 
 // Write puts a file in place whole or not at all, also when the power goes in
@@ -20,7 +24,7 @@ func Write(path string, b []byte, perm os.FileMode) error {
 		err = e
 	}
 	if err == nil {
-		err = os.Rename(path+".new", path)
+		err = Rename(path+".new", path)
 	}
 	if err != nil {
 		_ = os.Remove(path + ".new")
@@ -28,6 +32,17 @@ func Write(path string, b []byte, perm os.FileMode) error {
 	}
 	SyncDir(filepath.Dir(path))
 	return nil
+}
+
+// Rename moves a file or folder. On Windows a virus scanner often still holds
+// what was written a moment ago, and then the move is tried again for a while.
+func Rename(from, to string) error {
+	err := os.Rename(from, to)
+	for end := time.Now().Add(30 * time.Second); err != nil && runtime.GOOS == "windows" && !errors.Is(err, fs.ErrNotExist) && time.Now().Before(end); {
+		time.Sleep(100 * time.Millisecond)
+		err = os.Rename(from, to)
+	}
+	return err
 }
 
 // SyncDir makes the names in a folder last. Windows has no such call and does it by itself.

@@ -18,6 +18,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // reads the database files some parts keep for themselves
+
+	"loadedmile/ops/disk"
 )
 
 // Folder is the files a part keeps outside PostgreSQL, such as charts and documents.
@@ -307,13 +309,13 @@ func SwapFolder(live, incoming, aside string) (kept string, err error) {
 	}
 	if _, err := os.Stat(live); err == nil {
 		kept = filepath.Join(aside, fmt.Sprintf("%s-%d", filepath.Base(live), time.Now().UnixMilli()))
-		if err := os.Rename(live, kept); err != nil {
+		if err := disk.Rename(live, kept); err != nil {
 			return "", err
 		}
 	}
-	if err := os.Rename(incoming, live); err != nil {
+	if err := disk.Rename(incoming, live); err != nil {
 		if kept != "" {
-			_ = os.Rename(kept, live)
+			_ = disk.Rename(kept, live)
 		}
 		return "", err
 	}

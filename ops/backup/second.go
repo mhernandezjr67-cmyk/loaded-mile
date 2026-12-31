@@ -119,7 +119,7 @@ func (s Store) copyOne(ctx context.Context, m Manifest, to string) (err error) {
 	if err := disk.Write(filepath.Join(tmp, "manifest.json"), b, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(to, m.ID))
+	return disk.Rename(tmp, filepath.Join(to, m.ID))
 }
 
 // copyChecked copies a file and reads the copy back, because a bad drive can

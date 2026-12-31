@@ -263,7 +263,7 @@ func (s Store) Make(ctx context.Context, srv *pg.Server, data, public, reason st
 	if err = disk.Write(filepath.Join(tmp, "manifest.json"), b, 0o600); err != nil {
 		return m, err
 	}
-	if err = os.Rename(tmp, filepath.Join(s.Dir, m.ID)); err != nil {
+	if err = disk.Rename(tmp, filepath.Join(s.Dir, m.ID)); err != nil {
 		return m, err
 	}
 	disk.SyncDir(s.Dir)

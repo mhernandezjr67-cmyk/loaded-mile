@@ -256,7 +256,7 @@ log_parameter_max_length_on_error = 0
 		if err := errors.Join(f.Sync(), f.Close()); err != nil {
 			return err
 		}
-		if err := os.Rename(half, s.data()); err != nil {
+		if err := disk.Rename(half, s.data()); err != nil {
 			return err
 		}
 		disk.SyncDir(s.Dir)
