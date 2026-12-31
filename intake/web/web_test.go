@@ -306,3 +306,21 @@ func TestAloneStaysAlone(t *testing.T) {
 		}
 	}
 }
+
+// Text no database can keep is the caller's mistake, not ours.
+func TestZeroBytes(t *testing.T) {
+	x := start(t)
+	a := x.set.Agencies[0].ID
+	for _, c := range [][3]string{{"GET", "/v1/agencies/" + a + "/trips/a%00b", ""}, {"GET", "/v1/agencies/" + a + "/trips?find=%00", ""}, {"GET", "/v1/agencies/" + a + "/trips?find=%ff", ""}, {"PUT", "/v1/agencies/" + a + "/staff", `{"staff":[{"name":"a\u0000b","numbers":["1"]}]}`},
+		{"PUT", "/v1/agencies/" + a + "/runs", `{"runs":[{"run_number":"a\u0000","date":"2026-01-01"}]}`}, {"POST", "/v1/agencies/" + a + "/runs/excuse", `{"run_key":"x","reason":"\u0000"}`}, {"GET", "/v1/agencies/" + a + "/feed?after=99999999999999999999", ""}} {
+		r, _ := http.NewRequest(c[0], x.url+c[1], strings.NewReader(c[2]))
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode < 400 || resp.StatusCode >= 500 {
+			t.Errorf("%s %s got %d", c[0], c[1], resp.StatusCode)
+		}
+	}
+}

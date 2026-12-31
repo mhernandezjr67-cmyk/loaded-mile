@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+	_ "time/tzdata" // Windows and small servers have no time zones of their own
 
 	"loadedmile/intake/care"
 	"loadedmile/intake/desk"
@@ -26,7 +27,7 @@ import (
 
 const help = `intake: care reports from any charting product, as trips for billing
 
-  intake serve   -listen 127.0.0.1:8330 [-drop FOLDER] [-behind-https]
+  intake serve   -addr 127.0.0.1:8330 [-drop FOLDER] [-behind-https]
   intake setup   agencies.json          add agencies, their people and places
   intake load    AGENCY FILE...         take in files by hand
   intake demo                           fill an empty database with made-up agencies and reports
@@ -43,8 +44,15 @@ func main() {
 	}
 }
 
+func or(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a
+}
+
 func open(ctx context.Context) (*desk.Desk, error) {
-	dsn := os.Getenv("INTAKE_DB")
+	dsn := or(os.Getenv("INTAKE_DB"), os.Getenv("DATABASE_URL"))
 	if dsn == "" {
 		return nil, errors.New("INTAKE_DB is not set. Name a PostgreSQL database, such as postgres://user@127.0.0.1:5432/intake")
 	}
@@ -59,8 +67,12 @@ func run(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	f := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	listen := f.String("listen", "127.0.0.1:8330", "address to listen on")
-	drop := f.String("drop", "", "folder where files for each agency arrive")
+	listen := f.String("addr", or(os.Getenv("ADDR"), "127.0.0.1:8330"), "address to listen on")
+	folder := ""
+	if d := os.Getenv("DATA_DIR"); d != "" {
+		folder = filepath.Join(d, "drop")
+	}
+	drop := f.String("drop", folder, "folder where files for each agency arrive")
 	behind := f.Bool("behind-https", false, "a door in front takes the HTTPS off and sets X-Forwarded-Proto")
 	out := f.String("out", "samples", "folder for the made-up files")
 	calls := f.Int("calls", 5000, "how many calls to make up")
@@ -83,6 +95,9 @@ func run(args []string) error {
 	defer d.Close()
 	switch args[0] {
 	case "serve":
+		if os.Getenv("LM_TRIAL") == "1" {
+			*drop = "" // a trial runs on a copy, and the files belong to the real one
+		}
 		return serve(ctx, d, *listen, *drop, *behind)
 	case "setup":
 		return setup(ctx, d, f.Args())

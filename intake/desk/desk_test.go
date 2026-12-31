@@ -283,6 +283,29 @@ func TestNewUUIDAndNewName(t *testing.T) {
 	b.want("the first one stands", p.Status, desk.Released)
 }
 
+// A trip that went on without the other rider's report is not called back when the
+// same report comes again.
+func TestWaitingForTheOtherReportEnds(t *testing.T) {
+	b := one(t)
+	x := *b.x
+	x.Riders = 2
+	r := b.report(&x)
+	id := r.Reports[0].TripID
+	b.want("waits first", r.Reports[0].Status, desk.Waiting)
+	now := b.d.Now()
+	b.d.Now = func() time.Time { return now.Add(25 * time.Hour) }
+	if _, _, err := b.d.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	b.want("then goes on", b.feed(), []string{id + " new"})
+	x.UUID = "00000000-0000-4000-8000-000000000009" // a new number for the same content
+	b.want("again", b.report(&x).Code, "repeated")
+	x.Words += " Spelling."
+	b.report(&x)
+	p, _ := b.trip(id)
+	b.want("still with billing", p.Status, desk.Released)
+}
+
 func TestPrivateNumbersAreNotKept(t *testing.T) {
 	b := one(t)
 	r := b.report(b.x)

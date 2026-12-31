@@ -80,7 +80,7 @@ func (d *Desk) SaveRuns(ctx context.Context, agency string, runs []Run, who stri
 
 // covered says whether a report came for run r. A unit is only compared when
 // dispatch sent more than one to the call, because the two systems may name it differently.
-const covered = `EXISTS (SELECT 1 FROM intake.trip t WHERE t.agency_id = r.agency_id AND (t.run = r.run OR t.incident = r.run)
+const covered = `EXISTS (SELECT 1 FROM intake.trip t WHERE t.agency_id = r.agency_id AND (t.run = r.run AND t.run <> '' OR t.incident = r.run AND t.incident <> '')
 	AND (t.day = '' OR abs(t.day::date - r.day::date) <= 1)
 	AND (r.unit = '' OR t.unit = '' OR lower(t.unit) = lower(r.unit) OR (SELECT count(*) FROM intake.run x WHERE x.agency_id = r.agency_id AND x.run = r.run AND x.day = r.day) = 1))`
 
@@ -176,12 +176,12 @@ func (d *Desk) Summary(ctx context.Context, agency string) (*Summary, error) {
 	if out.AllTrips, err = count(out.Trips, "SELECT status, count(*) FROM intake.trip WHERE agency_id = $1 GROUP BY 1", agency); err != nil {
 		return nil, err
 	}
-	if _, err = count(out.Asks, "SELECT q->>'code', count(*) FROM intake.trip, jsonb_array_elements(chart->'questions') q WHERE agency_id = $1 AND status <> 'set_aside' GROUP BY 1", agency); err != nil {
+	if _, err = count(out.Asks, "SELECT q, count(*) FROM intake.trip, unnest(asks) q WHERE agency_id = $1 AND status <> 'set_aside' GROUP BY 1", agency); err != nil {
 		return nil, err
 	}
 	var last *time.Time
 	if err := d.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM intake.trip WHERE agency_id = $1 AND billable), (SELECT max(at) FROM intake.file WHERE agency_id = $1),
-		(SELECT CASE WHEN EXISTS (SELECT 1 FROM intake.run WHERE agency_id = $1) THEN count(*) ELSE 0 END FROM intake.trip t WHERE t.agency_id = $1 AND NOT EXISTS (SELECT 1 FROM intake.run r WHERE r.agency_id = $1 AND (r.run = t.run OR r.run = t.incident)))`, agency).
+		(SELECT CASE WHEN EXISTS (SELECT 1 FROM intake.run WHERE agency_id = $1) THEN count(*) ELSE 0 END FROM intake.trip t WHERE t.agency_id = $1 AND NOT EXISTS (SELECT 1 FROM intake.run r WHERE r.agency_id = $1 AND r.run = ANY(ARRAY[t.run, t.incident])))`, agency).
 		Scan(&out.Billable, &last, &out.NoRun); err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (d *Desk) Tick(ctx context.Context) (handed, notes int, err error) {
 	var errs []error
 	for _, a := range all {
 		if err := d.change(ctx, a.AgencyID, func(j *job) error {
-			const waits = "(status = 'ready' OR status = 'waiting' AND chart->'questions' @> '[{\"code\":\"other_report_missing\",\"stops\":true}]')"
+			const waits = "(status = 'ready' OR status = 'waiting' AND 'other_report_missing' = ANY(asks))"
 			var before, after int
 			if err := j.tx.QueryRow(ctx, "SELECT coalesce(max(seq),0) FROM intake.feed WHERE agency_id = $1", a.AgencyID).Scan(&before); err != nil {
 				return err
@@ -281,7 +281,7 @@ func (d *Desk) Trips(ctx context.Context, agency, status, find string, offset, l
 	if err = d.DB.QueryRow(ctx, "SELECT count(*) FROM intake.trip WHERE "+where, agency, status, find).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := d.DB.Query(ctx, "SELECT trip_id, status, day, patient, run, unit, report, billable, version, chart->'questions' FROM intake.trip WHERE "+where+" ORDER BY day, trip_id OFFSET $4 LIMIT $5", agency, status, find, offset, limit)
+	rows, err := d.DB.Query(ctx, "SELECT trip_id, status, day, patient, run, unit, report, billable, version, chart->'questions' FROM intake.trip JOIN (SELECT trip_id FROM intake.trip WHERE "+where+" ORDER BY day, trip_id OFFSET $4 LIMIT $5) p USING (trip_id) WHERE agency_id = $1 ORDER BY day, trip_id", agency, status, find, offset, limit)
 	if err != nil {
 		return nil, 0, err
 	}

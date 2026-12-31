@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"loadedmile/intake/care"
 	"loadedmile/intake/desk"
 	"loadedmile/intake/pass"
@@ -463,6 +465,11 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	var p desk.Problem
 	if errors.As(err, &p) {
 		answer(w, p.Status, map[string]any{"code": p.Code, "error": p.Text})
+		return
+	}
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && strings.HasPrefix(pg.Code, "22") { // text or numbers no database can keep
+		answer(w, 400, map[string]any{"code": "bad_value", "error": "The request has a value that can not be kept, such as a zero byte or broken letters."})
 		return
 	}
 	slog.Error("a request failed", "path", r.URL.Path, "error", err)

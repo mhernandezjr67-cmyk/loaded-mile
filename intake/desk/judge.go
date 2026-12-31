@@ -43,15 +43,15 @@ type Answer struct {
 type row struct {
 	TripID, ReportKey, Status, Aside string
 	Version                          int
-	Updated                          time.Time
+	First, Updated                   time.Time
 	Answers                          []Answer
 	Released                         json.RawMessage
 }
 
 func (j *job) row(trip string) (*row, error) {
 	r := &row{TripID: trip}
-	err := j.tx.QueryRow(j.ctx, "SELECT report_key, version, status, aside, updated_at, answers, released FROM intake.trip WHERE agency_id = $1 AND trip_id = $2", j.agency, trip).
-		Scan(&r.ReportKey, &r.Version, &r.Status, &r.Aside, &r.Updated, &r.Answers, &r.Released)
+	err := j.tx.QueryRow(j.ctx, "SELECT report_key, version, status, aside, first_at, updated_at, answers, released FROM intake.trip WHERE agency_id = $1 AND trip_id = $2", j.agency, trip).
+		Scan(&r.ReportKey, &r.Version, &r.Status, &r.Aside, &r.First, &r.Updated, &r.Answers, &r.Released)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, Problem{404, "no_trip", "There is no such trip here."}
 	}
@@ -130,9 +130,10 @@ func (j *job) judge(trip string) error {
 	if err := settle(c, r.Answers); err != nil {
 		return err
 	}
-	stops := false
+	stops, asks := false, []string{}
 	for _, q := range c.Questions {
 		stops = stops || q.Stops
+		asks = append(asks, q.Code)
 	}
 	tripJSON := toJSON(c.Trip)
 	status := Waiting
@@ -147,8 +148,8 @@ func (j *job) judge(trip string) error {
 	case !stops:
 		status = Ready
 	}
-	if _, err := j.tx.Exec(j.ctx, `UPDATE intake.trip SET status = $3, day = $4, run = $5, incident = $6, unit = $7, patient = $8, billable = $9, chart = $10, report = $11 WHERE agency_id = $1 AND trip_id = $2`,
-		j.agency, trip, status, c.Trip.DateOfService, c.Run, c.Incident, c.Unit, strings.TrimSpace(c.Trip.Patient.LastName+", "+c.Trip.Patient.FirstName), c.Billable, toJSON(c), c.Report); err != nil {
+	if _, err := j.tx.Exec(j.ctx, `UPDATE intake.trip SET status = $3, day = $4, run = $5, incident = $6, unit = $7, patient = $8, billable = $9, chart = $10, report = $11, asks = $12 WHERE agency_id = $1 AND trip_id = $2`,
+		j.agency, trip, status, c.Trip.DateOfService, c.Run, c.Incident, c.Unit, strings.TrimSpace(c.Trip.Patient.LastName+", "+c.Trip.Patient.FirstName), c.Billable, toJSON(c), c.Report, asks); err != nil {
 		return err
 	}
 	if status == Ready && !j.now.Before(r.Updated.Add(time.Duration(s.HoldHours)*time.Hour)) {
@@ -226,7 +227,7 @@ func (j *job) together(c *care.Chart, r *row) error {
 	if n := c.Trip.PatientsOnBoard; c.Billable && n > riders {
 		// The other report usually follows within hours, and it changes this claim.
 		// After the agency's own time limit the trip goes on without it.
-		c.Questions = append(c.Questions, care.Question{Code: "other_report_missing", Field: "patients_on_board", Stops: j.now.Before(r.Updated.Add(time.Duration(j.set.LateHours) * time.Hour)),
+		c.Questions = append(c.Questions, care.Question{Code: "other_report_missing", Field: "patients_on_board", Stops: r.Released == nil && j.now.Before(r.First.Add(time.Duration(j.set.LateHours)*time.Hour)),
 			Text: fmt.Sprintf("The report says %d patients were on board, but only %d of their reports arrived.", n, riders)})
 	}
 	return nil
@@ -555,7 +556,7 @@ func (j *job) set1(c *care.Chart, a Reply, q *care.Question, by string, add func
 		if err := j.savePeople([]care.Person{*a.Person}, by); err != nil {
 			return err
 		}
-		_, err := j.rejudge("", "status = 'waiting' AND chart->'questions' @> '[{\"code\":\"crew_unknown\"}]'")
+		_, err := j.rejudge("", "status = 'waiting' AND 'crew_unknown' = ANY(asks)")
 		return err
 	case a.Place != nil:
 		if a.Place.Kind == "" || a.Place.Kind == care.NursingHome {
@@ -564,7 +565,7 @@ func (j *job) set1(c *care.Chart, a Reply, q *care.Question, by string, add func
 		if err := j.savePlaces([]care.Place{*a.Place}, by, true); err != nil {
 			return err
 		}
-		_, err := j.rejudge("", "status = 'waiting' AND chart->'questions' @> '[{\"code\":\"place_kind\"}]'")
+		_, err := j.rejudge("", "status = 'waiting' AND 'place_kind' = ANY(asks)")
 		return err
 	}
 	if a.Field == "" && q != nil {

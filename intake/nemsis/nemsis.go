@@ -288,7 +288,8 @@ func (l *lines) of(at int64) int {
 }
 
 // Hash is the same for two reports that say the same, whatever spaces and
-// comments the files have.
+// comments the files have. UUIDs do not count: some products make new ones for
+// every export.
 func Hash(n *Node) string {
 	h := sha256.New()
 	var walk func(*Node)
@@ -296,7 +297,9 @@ func Hash(n *Node) string {
 		fmt.Fprintf(h, "<%s|%q|%s|%s", n.Name, n.Text, n.NV, n.PN)
 		keys := make([]string, 0, len(n.Attr))
 		for k := range n.Attr {
-			keys = append(keys, k)
+			if k != "UUID" && k != "CorrelationID" {
+				keys = append(keys, k)
+			}
 		}
 		sort.Strings(keys)
 		for _, k := range keys {

@@ -577,6 +577,10 @@ func (b *builder) payerKind(g *nemsis.Node, name string) string {
 		return "auto_no_fault"
 	case "LM":
 		return "liability"
+	case "VA":
+		return "va"
+	case "CH":
+		return "tricare"
 	case "CI", "BL", "HM", "12", "13", "14", "15":
 		return "commercial"
 	case "":
@@ -590,6 +594,10 @@ func (b *builder) payerKind(g *nemsis.Node, name string) string {
 		return "medicare_advantage"
 	case strings.Contains(low, "medicaid"), strings.Contains(low, "tmhp"):
 		return medicaid()
+	case strings.Contains(low, "tricare"), strings.Contains(low, "champus"):
+		return "tricare"
+	case strings.Contains(low, "veterans"):
+		return "va"
 	}
 	return ""
 }
