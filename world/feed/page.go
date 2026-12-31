@@ -331,10 +331,14 @@ func (c *Card) line(name string) string {
 		return fmt.Sprintf("%s trips, %s of people who were hurt. %s of those held until the facts were known, %d other trips held. The right payers in the right order for %s", n(s.Trips), n(s.Hurt), n(s.Held), s.Needless, n(s.Right))
 	case "owed":
 		s := got[owedScore](c, name)
-		return fmt.Sprintf("Judged %s trips of private plans. Found %d of %d paid too little, %d named wrongly. The right penalty for %s of %s paid late, and one for %d paid in time", n(s.Asked), s.Found, s.Short, s.False, n(s.LateHit), n(s.Late), s.LateNot)
+		return fmt.Sprintf("Judged %s trips of private plans. Found %d of %d paid too little, %d named wrongly. The right penalty for %s of %s paid late (%s more go to a lawyer, with the right sum), and one for %d paid in time", n(s.Asked), s.Found, s.Short, s.False, n(s.LateHit), n(s.Late), n(s.Lawyer), s.LateNot)
 	case "joined":
 		s := got[joinedScore](c, name)
 		return fmt.Sprintf("%s trips from chart to closed, %s of %s collected. %s questions for people. Books match the payers on %s trips, differ on %s", n(s.Trips), cash(s.Got-s.Extra+s.PatientGot), cash(s.Due+s.PatientDue), n(s.Questions), n(s.Agree), n(s.Differ))
+	case "storms":
+		s := got[joinedScore](c, name)
+		w := s.Storm
+		return fmt.Sprintf("The same trips, with the program killed %d times, the database fallen over %d times, %d days without the clearinghouse, %d without the payers' website and %d connections cut in the middle: %s of %s collected, books match on %s trips, differ on %s", w.Kills, w.Falls, w.DeadDays, w.DeadWeb, w.Cuts, cash(s.Got-s.Extra+s.PatientGot), cash(s.Due+s.PatientDue), n(s.Agree), n(s.Differ))
 	case "ops":
 		s := got[opsScore](c, name)
 		if !s.UpOK || !s.ScanOK {

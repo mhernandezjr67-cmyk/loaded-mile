@@ -19,6 +19,7 @@ import (
 // database is a throwaway PostgreSQL server on this computer only.
 type database struct {
 	bin, dir, url string
+	port          int
 	as            *syscall.Credential
 	keep          bool // leave the files behind
 }
@@ -57,8 +58,14 @@ func startDatabase(dir string) (*database, error) {
 	if err := d.run("initdb", "-D", dir+"/data", "-U", "owner", "-A", "trust", "-E", "UTF8", "--no-sync"); err != nil {
 		return nil, err
 	}
-	d.url = fmt.Sprintf("postgres://owner@127.0.0.1:%d/", port)
-	return d, d.run("pg_ctl", "-D", dir+"/data", "-w", "-l", dir+"/log", "-o", fmt.Sprintf("-p %d -h 127.0.0.1 -k %s -c fsync=off -c synchronous_commit=off -c full_page_writes=off", port, dir), "start")
+	d.port, d.url = port, fmt.Sprintf("postgres://owner@127.0.0.1:%d/", port)
+	return d, d.up("off")
+}
+
+// up starts the server. With wait on, what it called saved outlives its own
+// crash. It would not outlive the computer's, and nothing here plays that.
+func (d *database) up(wait string) error {
+	return d.run("pg_ctl", "-D", d.dir+"/data", "-w", "-l", d.dir+"/log", "-o", fmt.Sprintf("-p %d -h 127.0.0.1 -k %s -c fsync=off -c synchronous_commit=%s -c full_page_writes=off", d.port, d.dir, wait), "start")
 }
 
 // spare is a port on this computer that nothing is using.

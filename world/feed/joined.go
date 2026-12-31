@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -21,7 +20,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"loadedmile/claims/engine"
@@ -65,6 +63,7 @@ type joinedScore struct {
 	LateMedicaid int               `json:"patients_who_told_of_medicaid_added_later"`
 	Ledger       *ledgerScore      `json:"ledger"`
 	Reports      *reportScore      `json:"reports"`
+	Storm        *stormScore       `json:"what_went_wrong_on_purpose,omitempty"`
 	Examples     map[string]string `json:"examples"`
 }
 
@@ -109,6 +108,7 @@ type joined struct {
 	token    map[string]string
 	lastMail time.Time
 	seenMail map[string]bool
+	heard    map[string]string    // why the program did not take an answer, by question
 	told     map[string]bool      // trips whose patient has told us of Medicaid
 	codes    map[string][2]string // the code and birth date on a letter
 
@@ -176,12 +176,13 @@ func (j *joined) setup(repo string) (world.M, error) {
 			if p.FilingDays == 0 {
 				x["filing_days"] = 365
 			}
-			if p.Kind != "medicare" && p.Kind != "texas_medicaid" { // the setup has no word yet for a plan that runs Texas Medicaid (BUGS.md 79)
+			if p.Kind != "medicare" && p.Kind != "texas_medicaid" {
 				x["contract_id"], x["in_network"], x["authorization_for_non_emergency"], x["pcs_for_non_emergency"] = p.PayerID+"-"+id, true, p.AuthNeeded, p.PCSNeeded
 				switch {
 				case p.Method == "percent_of_charge":
 					x["percent_bps"] = p.PercentBps
 				case p.Texas():
+					x["texas_medicaid_plan"] = true
 					x["rates_cents"] = j.w.Contracts(p, a)[1].Rates
 				case p.Method == "fee_schedule" && p.RateBps == 10000:
 					x["medicare_share_bps"] = p.RateBps
@@ -393,13 +394,23 @@ func (j *joined) serve() http.Handler {
 
 func (j *joined) eligibility(r *http.Request) (any, error) {
 	var q struct {
-		TripID string `json:"trip_id"`
+		TripID  string `json:"trip_id"`
+		Agency  string `json:"agency_id"`
+		Last    string `json:"last_name"`
+		First   string `json:"first_name"`
+		Birth   string `json:"birth_date"`
+		Service string `json:"service_date"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
 		return nil, err
 	}
 	covers := []world.M{}
 	t := j.byID[q.TripID]
+	for _, x := range j.trips { // a new card is looked up by the person and the day
+		if t == nil && x.Agency.AgencyID == q.Agency && x.Date == q.Service && x.Patient.Birth == q.Birth && strings.EqualFold(x.Patient.Last, q.Last) && strings.EqualFold(x.Patient.First, q.First) {
+			t = x
+		}
+	}
 	if t == nil {
 		return world.M{"checked_on": j.day, "covers": covers}, nil
 	}
@@ -916,9 +927,9 @@ func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) 
 
 // ---- running it ----
 
-func runJoined(ctx context.Context, repo, work string, db *database, w *world.World, agencies []string, from string, days int) (*joinedScore, error) {
+func runJoined(ctx context.Context, repo, work string, db *database, w *world.World, agencies []string, from string, days int, stormy bool) (*joinedScore, error) {
 	j := &joined{w: w, r: &joinedScore{Agencies: agencies, From: from, Days: days, Files: map[string]int{}, Examples: map[string]string{}}, houses: map[string]*world.House{}, byNPI: map[string]string{}, byID: map[string]*world.Trip{}, seq: map[string]int64{}, deposits: map[string][]world.M{},
-		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, told: map[string]bool{}, codes: map[string][2]string{}, client: &http.Client{Timeout: 60 * time.Second}}
+		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, told: map[string]bool{}, heard: map[string]string{}, codes: map[string][2]string{}, client: &http.Client{Timeout: 60 * time.Second}}
 	dir := filepath.Join(work, "joined")
 	j.clear, j.mailbox = filepath.Join(dir, "clearinghouse"), filepath.Join(dir, "mail")
 	for _, d := range []string{"clearinghouse", "mail/clear", "lists", "data"} {
@@ -946,7 +957,11 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 	sort.SliceStable(j.trips, func(a, b int) bool { return j.trips[a].ChartDone < j.trips[b].ChartDone })
 	j.r.Trips = len(j.trips)
 
-	dsn, err := db.create(ctx, "joined")
+	name := "joined"
+	if stormy {
+		name = "storms"
+	}
+	dsn, err := db.create(ctx, name)
 	if err != nil {
 		return nil, err
 	}
@@ -962,6 +977,24 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 	web := &http.Server{Handler: j.serve()}
 	go web.Serve(l)
 	defer web.Close()
+	house, payers := clearing.Port, l.Addr().String()
+	var bad *storm
+	if stormy {
+		j.r.Storm = &stormScore{}
+		bad = &storm{s: j.r.Storm, seed: w.Seed, db: db}
+		if bad.house, err = newWire(fmt.Sprintf("127.0.0.1:%d", house)); err != nil {
+			return nil, err
+		}
+		defer bad.house.l.Close()
+		if bad.web, err = newWire(payers); err != nil {
+			return nil, err
+		}
+		defer bad.web.l.Close()
+		house, payers = bad.house.port(), fmt.Sprintf("127.0.0.1:%d", bad.web.port())
+		if err := db.fall(); err != nil { // from now on it keeps what it calls saved
+			return nil, err
+		}
+	}
 	base, err := spareRun(5)
 	if err != nil {
 		return nil, err
@@ -975,7 +1008,7 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 	}
 	setup, config, clock := filepath.Join(dir, "setup.json"), filepath.Join(dir, "program.json"), filepath.Join(dir, "clock")
 	err = errors.Join(put(setup, set), put(config, world.M{"addr": fmt.Sprintf("127.0.0.1:%d", base), "database_url": dsn + "?sslmode=disable", "data_dir": filepath.Join(dir, "data"), "setup_file": setup, "clock_file": clock, "no_screen": true,
-		"outside": world.M{"outside": "http://" + l.Addr().String(), "host": "127.0.0.1", "port": clearing.Port, "user": "loadedmile", "host_key": clearing.HostKey, "mail_dir": j.mailbox, "exclusion_lists_dir": filepath.Join(dir, "lists")}}))
+		"outside": world.M{"outside": "http://" + payers, "host": "127.0.0.1", "port": house, "user": "loadedmile", "host_key": clearing.HostKey, "mail_dir": j.mailbox, "exclusion_lists_dir": filepath.Join(dir, "lists")}}))
 	if err != nil {
 		return nil, err
 	}
@@ -991,39 +1024,50 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		return nil, err
 	}
 	defer log.Close()
-	c := exec.Command(bin, "serve", "-config", config)
-	c.Dir, c.Env, c.Stdout, c.Stderr = dir, append(os.Environ(), "LM_APP_CLEARINGHOUSE_PASSWORD=made-up-password"), log, log
-	if err := c.Start(); err != nil {
+	app := &program{bin: bin, config: config, dir: dir, log: log}
+	if err := app.start(); err != nil {
 		return nil, err
 	}
-	gone := make(chan error, 1)
-	go func() { gone <- c.Wait() }()
-	defer func() {
-		c.Process.Signal(syscall.SIGTERM)
-		select {
-		case <-gone:
-		case <-time.After(20 * time.Second):
-			c.Process.Kill()
-		}
-	}()
+	defer func() { app.stop() }()
 	settle := func(now time.Time) error {
 		j.now = now
 		if err := put(clock, []byte(now.Format(time.RFC3339))); err != nil {
 			return err
 		}
-		for limit := time.Now().Add(10 * time.Minute); time.Now().Before(limit); time.Sleep(15 * time.Millisecond) {
+		began, killAt, all := time.Now(), time.Duration(0), false
+		if bad != nil {
+			killAt, all = bad.hour(now)
+		}
+		for limit := began.Add(10 * time.Minute); time.Now().Before(limit); time.Sleep(15 * time.Millisecond) {
+			if killAt == 0 && bad != nil && bad.dark() && time.Since(began) > 3*time.Second {
+				return nil // it keeps trying, as it should, and the day goes on
+			}
+			if killAt > 0 && time.Since(began) > killAt {
+				killAt = 0
+				bad.s.Kills++
+				app.kill()
+				if all {
+					bad.s.Falls++
+					if err := db.fall(); err != nil {
+						return err
+					}
+				}
+				if err := app.start(); err != nil {
+					return err
+				}
+			}
 			var at struct{ Clock time.Time }
 			q, _ := http.NewRequestWithContext(ctx, "GET", j.at[0]+"/v1/idle", nil)
 			if p, err := j.client.Do(q); err == nil {
 				err = json.NewDecoder(p.Body).Decode(&at)
 				p.Body.Close()
-				if err == nil && at.Clock.Equal(now) {
+				if err == nil && at.Clock.Equal(now) && killAt == 0 {
 					return nil
 				}
 			}
 			select {
-			case err := <-gone:
-				gone <- err
+			case err := <-app.gone:
+				app.gone <- err
 				return fmt.Errorf("the joined program stopped: %s", tailOf(log.Name()))
 			case <-ctx.Done():
 				return ctx.Err()
@@ -1050,6 +1094,9 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 			if err := put(filepath.Join(dir, "lists", "exclusions-"+m+"-01.csv"), []byte("LASTNAME,FIRSTNAME,MIDNAME,BUSNAME,NPI,DOB,EXCLDATE,REINDATE,WVRSTATE\nMadeupson,Barred,,,,19700101,20250115,,\n")); err != nil {
 				return nil, err
 			}
+		}
+		if bad != nil {
+			bad.morning(j.day)
 		}
 		if err := errors.Join(settle(at.Add(20*time.Hour)), j.outside(j.day)); err != nil {
 			return nil, err
@@ -1083,6 +1130,9 @@ func runJoined(ctx context.Context, repo, work string, db *database, w *world.Wo
 		if quiet > 45 { // long enough for a payer to take money back
 			break
 		}
+	}
+	if bad != nil {
+		bad.s.Cuts, bad.s.Turned = bad.house.cuts+bad.web.cuts, bad.house.turned+bad.web.turned
 	}
 	if err := j.books.finish(ctx); err != nil {
 		return nil, err
@@ -1149,6 +1199,7 @@ type jobItem struct {
 	Cents   int64    `json:"amount_cents"`
 	Actions []string `json:"actions"`
 	Detail  struct {
+		What  string `json:"what"`
 		Claim string `json:"claim_id"`
 		Form  string `json:"form"`
 	} `json:"detail"`
@@ -1168,6 +1219,9 @@ func (j *joined) office(ctx context.Context) (did int, err error) {
 			return did, err
 		}
 		for _, k := range in.Work {
+			if x := j.heard[k.WorkID]; x != "" { // the person has read why the last answer was not taken
+				k.Why += " " + x
+			}
 			who, r := j.think(k)
 			if r == nil {
 				continue
@@ -1177,6 +1231,7 @@ func (j *joined) office(ctx context.Context) (did int, err error) {
 			if errors.As(err, &no) {
 				if no.code != "nothing_waiting" {
 					j.strange(k, r.Action+" was refused: "+no.code+" "+plainReason(no.text))
+					j.heard[k.WorkID] = no.text
 				}
 				continue
 			}
@@ -1348,6 +1403,20 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		if k.Cents < 500 {
 			return say("approver", "reject", "Not worth a letter.")
 		}
+	case "books insurance_unknown":
+		if len(t.Shown()) == 0 {
+			return say("biller", "done", "Asked the hospital. Nobody knows of any insurance.")
+		}
+	case "books plan_term": // read once in the plan's contract
+		words := "The provider manual says so."
+		switch k.Detail.What {
+		case "shared_ride", "":
+			return say("biller", "plan_says", words, "value", "gm")
+		}
+	case "core too_late_to_file":
+		if t.Added != "" && has("file_anyway") {
+			return say("biller", "file_anyway", "The state added the patient on "+t.Added+". The days count from there (1 TAC 354.1003).")
+		}
 	case "core claim_rejected":
 		if has("fix") && n <= 3 {
 			return "biller", &reply{Action: "fix", Words: "Asked the crew and read the record.", Fix: j.record(t)}
@@ -1367,8 +1436,8 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		return say("biller", "review", "Checked with the payers' answers.", "cents", fmt.Sprint(max(0, j.owed(t))), "guardian", "Sample "+t.Patient.Last)
 	case "patients approval:write_off", "patients approval:refund", "patients approval:collections":
 		return say("approver", "approve", "Agreed.")
-	case "patients payer_pending":
-		return "", nil
+	case "patients payer_pending", "patients insurance": // the program looks a new card up by itself
+		return wait()
 	case "books mail_claim":
 		if err := j.post(k, t); err != nil {
 			j.strange(k, plainReason(err.Error()))

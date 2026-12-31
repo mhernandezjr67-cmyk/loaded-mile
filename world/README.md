@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `approvals`, `gateway`, `series`, `facilities`, `accidents`, `owed`, `migrate`, `joined`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `approvals`, `gateway`, `series`, `facilities`, `accidents`, `owed`, `migrate`, `joined`, `storms`, `ops` |
 | `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
@@ -84,6 +84,7 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `accidents` | Three months of one agency's trips, each on its day: first what the chart says, three days later the facts, then what each payer did | Who had to be held, who pays first and next, and that nobody protected is billed |
 | `owed` | What `payments` knew about every trip of a private plan, in October and at the end, with the plans' own receipts | Missing money found, and penalties against a count of our own: each part of the money, from the day it first came |
 | `joined` | The charts of two agencies for 30 days, sent from the crews' tablets to the whole program in `app`; then replies, payment files, deposits, mail, patients' card payments and people's answers until every trip is closed | Money, mistakes, deadlines, questions, and whether its books match the payers |
+| `storms` | The same as `joined`, on bad days. The program is killed in the middle of its work about once in five looks, sometimes together with its database. The clearinghouse or the payers' website is dead for a day or up to four, and some connections break after a few bytes | The same money, the same books and no second claim, as if nothing had happened |
 | `ledger`, `reports` (inside `joined`) | The joined program's database while it runs. Each month is closed on the third of the next, and reports are printed on the 20th and asked for again at the end | The bank's own deposits, the patients' card payments, what each payer paid, and whether a past day's report still says the same |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 
@@ -264,7 +265,8 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
                    "card_payments_cents": 1687667, "card_payments_in_the_journals_cents": 1687667, "months_that_differ_from_the_bank": [], "journals_that_do_not_balance": 0,
                    "books_where_accrual_and_cash_disagree": 0, "files_that_name_a_patient": 0},
         "reports": {"numbers_compared": 40, "numbers_right": 40, "wrong": [], "numbers_of_a_past_day_asked_again_later": 9000, "of_those_changed": [], "its_own_check_failed": []},
-        "files": {"claim files sent": 420}, "what_the_payers_did": {"payment_files": 288}, "examples": {"billed a trip nobody owes for": "LNC-26-001131: …"}
+        "files": {"claim files sent": 420}, "what_the_payers_did": {"payment_files": 288}, "what_went_wrong_on_purpose": {"times_the_program_was_killed": 210, "times_the_database_fell_over": 44, "days_without_the_clearinghouse": 31, "days_without_the_payers_website": 17, "connections_cut_in_the_middle": 130, "connections_turned_away": 900},
+        "examples": {"billed a trip nobody owes for": "LNC-26-001131: …"}
       }
     },
     "migrate": {
@@ -312,7 +314,7 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
 - `status` is `scored` or `not_run`. A part that could not run is never given a score.
 - Every count says in its name what it counts. `examples` give a trip or file to look at.
 - `by_agency` and `by_payer` split `total` the same way.
-- **`result_sha256` is the check that two runs are the same.** It leaves out `core`, which only runs against a real clock, `joined` and `ops`, which start real programs, and the times and commit.
+- **`result_sha256` is the check that two runs are the same.** It leaves out `core`, which only runs against a real clock, `joined`, `storms` and `ops`, which start real programs, and the times and commit.
 
 ## How far to trust it
 

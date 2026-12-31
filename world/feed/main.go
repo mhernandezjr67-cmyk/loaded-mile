@@ -46,11 +46,11 @@ type Card struct {
 	ResultSHA string           `json:"result_sha256"` // everything above that must repeat exactly
 }
 
-var allParts = []string{"claims_and_payments", "learning", "charting", "coding", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "coverage", "approvals", "gateway", "series", "facilities", "accidents", "migrate", "owed", "joined", "ops"}
+var allParts = []string{"claims_and_payments", "learning", "charting", "coding", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "coverage", "approvals", "gateway", "series", "facilities", "accidents", "migrate", "owed", "joined", "storms", "ops"}
 
 // loose parts run against a real clock or real programs, so they are left out
 // of result_sha256.
-var loose = []string{"core", "joined", "ops"}
+var loose = []string{"core", "joined", "storms", "ops"}
 
 func main() {
 	if err := run(); err != nil {
@@ -228,7 +228,10 @@ func run() error {
 	})
 	try("migrate", func() (any, error) { return move(ctx, *repo, dir, w) })
 	try("joined", withDB(func(db *database) (any, error) {
-		return runJoined(ctx, *repo, dir, db, w, strings.Split(*together, ","), "2026-03-02", *month)
+		return runJoined(ctx, *repo, dir, db, w, strings.Split(*together, ","), "2026-03-02", *month, false)
+	}))
+	try("storms", withDB(func(db *database) (any, error) {
+		return runJoined(ctx, *repo, filepath.Join(dir, "storms"), db, w, strings.Split(*together, ","), "2026-03-02", *month, true)
 	}))
 	try("ops", func() (any, error) { return watch(ctx, *repo, dir) })
 
