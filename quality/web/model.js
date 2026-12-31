@@ -37,15 +37,14 @@ export function strip(story) {
     if (!has.length) continue;
     const high = l.low ? TALL : SMALL, all = has.flatMap((v) => (l.low && v[l.low] !== null ? [v[l.key], v[l.low]] : [v[l.key]]));
     const from = Math.min(l.from, ...all), to = Math.max(l.to, ...all), y = (v) => top + 16 + (1 - (v - from) / (to - from)) * (high - 8);
-    let last = -Infinity;
-    const points = has.map((v, i) => {
-      const at = x(v.at), text = l.low && v[l.low] !== null ? `${num(v[l.key])}/${num(v[l.low])}` : num(v[l.key]);
-      const wide = text.length * 7.4 + 6, end = i === has.length - 1;
-      const next = has[i + 1] ? x(has[i + 1].at) : Infinity;
-      const show = at - last > wide && (end || next - at > wide * 0.5 || at - last > wide * 2); // a number only where it fits
-      if (show) last = at;
-      return { x: at, y: y(v[l.key]), low: l.low && v[l.low] !== null ? y(v[l.low]) : null, value: v[l.key], text, show, odd: !child && l.odd(v[l.key]), before: v.before, at: v.at };
+    const points = has.map((v) => {
+      const text = l.low && v[l.low] !== null ? `${num(v[l.key])}/${num(v[l.low])}` : num(v[l.key]);
+      return { x: x(v.at), y: y(v[l.key]), low: l.low && v[l.low] !== null ? y(v[l.low]) : null, value: v[l.key], text, show: false, odd: !child && l.odd(v[l.key]), before: v.before, at: v.at };
     });
+    // A number is shown only where it fits. The newest always is.
+    const wide = (p) => p.text.length * 7.6 + 6, newest = points.at(-1);
+    let edge = -Infinity;
+    for (const p of points) if (p === newest || (p.x >= edge && p.x + wide(p) <= newest.x)) { p.show = true; edge = p.x + wide(p); }
     lanes.push({ name: l.name, unit: l.unit, key: l.key, top, high: high + 16, points });
     top += high + 24;
   }

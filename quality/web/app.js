@@ -101,14 +101,14 @@ function stripHTML(story) {
   if (!s) return "";
   const off = offset(story.vitals[0]?.at || story.times[0]?.at || story.events[0]?.at);
   const say = s.lanes.map((l) => `${l.name}: ${l.points.map((p) => `${p.text} at ${clock(p.at)}`).join(", ")}`).join(". ");
-  return `<figure class="strip"><svg viewBox="0 0 ${s.wide} ${s.high}" role="img" aria-label="${esc(say || "The times of this call")}">
+  return `<figure class="strip"><div class="roll" tabindex="0" role="group" aria-label="The call over time"><svg viewBox="0 0 ${s.wide} ${s.high}" role="img" aria-label="${esc(say || "The times of this call")}">
     ${s.ticks.map((t) => `<line class="grid" x1="${t.x}" x2="${t.x}" y1="50" y2="${s.bottom}"/><text class="tick" x="${t.x}" y="${s.bottom + 17}" text-anchor="middle">${esc(tickClock(t.at, off))}</text>`).join("")}
     ${s.phases.filter((p) => p.text !== "At the patient").map((p) => { const right = p.x > s.wide - 130; return `<line class="phase" x1="${p.x}" x2="${p.x}" y1="6" y2="${s.bottom}"/><text class="phase" x="${p.x + (right ? -5 : 5)}" y="14"${right ? ' text-anchor="end"' : ""}>${esc(p.text)}</text>`; }).join("")}
     ${s.events.map((e) => `<g class="${e.kind}"><title>${esc(clock(e.at))} ${esc(e.text)}</title><path d="M${e.mark} 42 L${e.x} 54 V${s.bottom}"/><circle cx="${e.mark}" cy="33" r="9.5"/><text x="${e.mark}" y="37.5" text-anchor="middle">${e.n}</text></g>`).join("")}
     ${s.lanes.map((l) => `<g class="lane"><line class="base" x1="0" x2="${s.right}" y1="${l.top}" y2="${l.top}"/><text class="name" x="0" y="${l.top + l.high / 2 + 2}">${esc(l.name)}</text><text class="unit" x="0" y="${l.top + l.high / 2 + 17}">${esc(l.unit)}</text>
       ${l.key === "sbp" ? "" : `<polyline points="${l.points.map((p) => `${p.x},${p.y}`).join(" ")}"/>`}
       ${l.points.map((p) => `<g class="point${p.odd ? " odd" : ""}${p.before ? " before" : ""}"><title>${esc(l.name)} ${esc(p.text)} at ${esc(clock(p.at))}${p.before ? ", before this crew" : ""}</title><rect class="hit" x="${p.x - 12}" y="${l.top}" width="24" height="${l.high}"/>${p.low !== null ? `<line class="bar" x1="${p.x}" x2="${p.x}" y1="${p.y}" y2="${p.low}"/>` : `<circle cx="${p.x}" cy="${p.y}" r="4"/>`}${p.show ? `<text x="${p.x + 8}" y="${p.low !== null ? (p.y + p.low) / 2 + 5 : p.y - 5 < l.top + 11 ? p.y + 15 : p.y - 5}">${esc(p.text)}</text>` : ""}</g>`).join("")}</g>`).join("")}
-  </svg>${s.events.length ? `<figcaption><ol>${s.events.map((e) => `<li><b class="${e.kind}">${e.n}</b><span>${esc(clock(e.at))}</span> ${esc(e.text)}</li>`).join("")}</ol></figcaption>` : ""}</figure>`;
+  </svg></div>${s.events.length ? `<figcaption><ol>${s.events.map((e) => `<li><b class="${e.kind}">${e.n}</b><span>${esc(clock(e.at))}</span> ${esc(e.text)}</li>`).join("")}</ol></figcaption>` : ""}</figure>`;
 }
 
 const rowValue = (r) => esc(r.time ? clock(r.time) || r.value : r.value);
@@ -357,11 +357,11 @@ function route() {
   if (S.agency !== known.agency_id) Object.assign(S, { agency: known.agency_id, base: null, months: null, report: null, counts: null, list: null });
   const home = known.person?.role === "crew" ? "mine" : "reviews";
   if (a !== known.agency_id || !PAGES[page]) { location.replace(link(home)); return; }
-  const moved = S.page !== page || S.arg !== (arg || "") || S.more !== (more || "");
+  const first = !S.page, moved = S.page !== page || S.arg !== (arg || "") || S.more !== (more || "");
   Object.assign(S, { page, arg: arg || "", more: more || "", error: "" });
   if (moved) { S.review = S.call = S.measure = null; S.draft = {}; S.person = null; if (page !== "report") S.report = null; }
   draw();
-  if (moved) { scrollTo(0, 0); $("#main")?.focus({ preventScroll: true }); }
+  if (moved && !first) { scrollTo(0, 0); $("#main")?.focus({ preventScroll: true }); }
   document.title = `${{ reviews: "Reviews", report: "Report", tasks: "Follow-up", charts: "Find a chart", mine: "My calls", setup: "Setup", people: "People", log: "Record of use" }[page]}, quality review`;
   load();
 }
