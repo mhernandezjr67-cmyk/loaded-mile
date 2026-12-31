@@ -67,11 +67,12 @@ type history struct {
 	list     []PriorClaim
 	byMember map[string][]int
 	byClaim  map[string][]int
+	ids      map[string]int     // how often the batch has each trip
 	rides    map[string][]*Trip // rides of this batch that were no emergency, by member number
 }
 
 func (b *Batch) history() *history {
-	h := &history{b.History, map[string][]int{}, map[string][]int{}, map[string][]*Trip{}}
+	h := &history{b.History, map[string][]int{}, map[string][]int{}, map[string]int{}, map[string][]*Trip{}}
 	for i := range h.list {
 		c := &h.list[i]
 		key := MemberKey(c.MemberID)
@@ -80,6 +81,7 @@ func (b *Batch) history() *history {
 	}
 	for i := range b.Trips {
 		t := &b.Trips[i]
+		h.ids[t.AgencyID+"\x00"+t.TripID]++
 		if t.Outcome != Transported && t.Outcome != DiedAfterLoading || yes(t.Call.EmergencyLine) && yes(t.Call.ImmediateResponse) || t.answered(CopyOf, "", b.AsOf) != nil {
 			continue
 		}
@@ -144,8 +146,21 @@ func (b *Batch) Check() *Report {
 
 func checkTrip(b *Batch, h *history, t *Trip, a *Agency) *Result {
 	x := &run{b: b, h: h, t: t, a: a, r: &Result{AgencyID: t.AgencyID, TripID: t.TripID, Checks: []Check{}, Fixes: []Fix{}, Holds: []Hold{}, Notes: []Note{}}}
-	if a == nil { // one lost record must not stop everybody's claims
-		x.hold("record", "The batch has no record of the agency \""+t.AgencyID+"\".", "edits")
+	// ReadBatch refuses such a file. A program that builds its batch in memory comes
+	// here, and one bad record must not stop everybody's claims.
+	wrong := ""
+	switch {
+	case a == nil:
+		wrong = "The batch has no record of the agency \"" + t.AgencyID + "\"."
+	case b.AsOf == "":
+		wrong = "The batch does not say what day it is (as_of), so no deadline can be counted."
+	case blank(t.TripID):
+		wrong = "The trip has no number (trip_id). The claim's own number is made from it."
+	case h.ids[t.AgencyID+"\x00"+t.TripID] > 1:
+		wrong = "Two trips in this batch have the number " + t.TripID + ". Their claims could not be told apart."
+	}
+	if wrong != "" {
+		x.hold("record", wrong, "edits")
 		x.finishChecks()
 		x.r.Status = Held
 		return x.r

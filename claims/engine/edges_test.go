@@ -493,3 +493,16 @@ func TestLiabilityOrMedicareIsAsked(t *testing.T) {
 		t.Errorf("%+v", c.Payer)
 	}
 }
+
+// A program may build its batch without the reader that refuses such records.
+func TestTripsNeedTheirOwnNumber(t *testing.T) {
+	b := &Batch{AsOf: "2026-12-18", TestData: true, Agencies: []Agency{sampleAgency()}, Trips: []Trip{emergency(), discharge(), dialysis(), dialysis()}}
+	b.Trips[0].TripID = " "
+	rep := b.Check()
+	stops(t, rep.Results[0], "record", "no number")
+	ready(t, rep.Results[1])
+	stops(t, rep.Results[2], "record", "Two trips in this batch have the number 1003")
+	stops(t, rep.Results[3], "record", "Two trips in this batch have the number 1003")
+	b.AsOf = ""
+	stops(t, b.Check().Results[1], "record", "what day it is")
+}
