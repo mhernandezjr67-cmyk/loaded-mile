@@ -67,7 +67,7 @@ DO $$ BEGIN IF to_regclass('patients.agencies') IS NOT NULL THEN LOCK TABLE pati
 	for try := 1; ; try++ {
 		_, err = c.Exec(ctx, "BEGIN; SET LOCAL lock_timeout = 0; SELECT pg_advisory_xact_lock(7203111); SET LOCAL lock_timeout = '250ms';"+first+schema+"\nCOMMIT;")
 		var pg *pgconn.PgError
-		if err == nil || try == 200 || !errors.As(err, &pg) || pg.Code != "55P03" && pg.Code != "40P01" {
+		if err == nil || try == 200 || !errors.As(err, &pg) || pg.Code != "55P03" && pg.Code != "40P01" && !roleClash(pg) {
 			return err
 		}
 		if _, err := c.Exec(ctx, "ROLLBACK"); err != nil {
@@ -79,6 +79,13 @@ DO $$ BEGIN IF to_regclass('patients.agencies') IS NOT NULL THEN LOCK TABLE pati
 		case <-time.After(50*time.Millisecond + dice.N(150*time.Millisecond)):
 		}
 	}
+}
+
+// roleClash is another program making the same login role at the same moment.
+// Roles belong to the whole server, so the lock on our own database does not help.
+func roleClash(e *pgconn.PgError) bool {
+	return e.Code == "42710" || e.Code == "23505" && (e.TableName == "pg_authid" || e.TableName == "pg_auth_members") ||
+		e.Code == "XX000" && strings.HasPrefix(e.Message, "tuple concurrently")
 }
 
 // Open connects with the limited role, so agency separation and the

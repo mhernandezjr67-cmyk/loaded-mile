@@ -285,8 +285,12 @@ func TestCrashAtEveryPointOfASend(t *testing.T) {
 				}()
 			} else {
 				w.house.SetFaults(f.faults)
-				for w.count("SELECT count(*) FROM sends WHERE agency_id=$1") == 0 {
+				for try := 0; w.count("SELECT count(*) FROM sends WHERE agency_id=$1") == 0; try++ {
+					if try > 1000 {
+						t.Fatal("it never got to a send")
+					}
 					w.Step(w.ctx, w.agency)
+					w.now = w.now.Add(time.Minute) // on a slow machine a step can fail and be put off
 				}
 				w.house.SetFaults(pretend.Faults{})
 			}
