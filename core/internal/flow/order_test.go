@@ -30,7 +30,12 @@ func TestWhoPaysFirst(t *testing.T) {
 		"plan listed first, then the rest":        {`"medicare_basis":"age"`, `{"kind":"texas_medicaid","name":"Medicaid"},` + plan + `,"group_plan":` + small + `},{"kind":"medicare_supplement","name":"Supplement"},` + medicare, "Medicare, Job Plan, Supplement, Medicaid"},
 		"two job plans and Medicare":              {`"medicare_basis":"age"`, job(big) + `,{"kind":"commercial","name":"Other Plan"}`, "?"},
 		"two plans":                               {`"medicare_basis":"age"`, plan + `},{"kind":"commercial","name":"Other Plan"}`, "?"},
-		"Medicare Advantage and a job plan":       {`"medicare_basis":"age"`, `{"kind":"medicare_advantage","name":"Advantage"},` + plan + `,"group_plan":` + big + "}", "?"},
+		"Medicare Advantage and a job plan":       {`"medicare_basis":"age"`, `{"kind":"medicare_advantage","name":"Advantage"},` + plan + `,"group_plan":` + big + "}", "Job Plan, Advantage"},
+		"Medicare under two numbers":              {`"last_name":"x"`, medicare + `,{"kind":"texas_medicaid","name":"Medicaid"},{"kind":"medicare","name":"New card"}`, "Medicare, New card, Medicaid"},
+		"Medicare twice and a job plan":           {`"medicare_basis":"age"`, medicare + "," + job(big)[len(medicare)+1:] + `,{"kind":"medicare","name":"New card"}`, "Job Plan, Medicare, New card"},
+		"Medicare and Advantage":                  {`"last_name":"x"`, medicare + `,{"kind":"medicare_advantage","name":"Advantage"}`, "Advantage, Medicare"},
+		"the state and a Texas plan":              {`"last_name":"x"`, `{"kind":"texas_medicaid","name":"Medicaid"},{"kind":"other_medicaid","name":"Plan","texas_medicaid_plan":true}`, "Plan, Medicaid"},
+		"Medicaid of two states":                  {`"last_name":"x"`, `{"kind":"texas_medicaid","name":"Medicaid"},{"kind":"other_medicaid","name":"Other state"}`, "?"},
 		"workers' compensation before everything": {`"medicare_basis":"age"`, medicare + `,{"kind":"workers_comp","name":"Comp"}`, "Comp, Medicare"},
 	} {
 		var x Chart

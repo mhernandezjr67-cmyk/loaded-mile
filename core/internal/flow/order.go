@@ -25,14 +25,66 @@ func (c *Chart) moveOnTexasPlan(p *Payer) bool {
 // Who pays first. Two payers with the same rank need a rule or proof.
 var payRank = map[string]int{WorkersComp: 0, VA: 0, Auto: 1, Liability: 1, Medicare: 2, Advantage: 2, Commercial: 2, Supplement: 3, OtherMedicaid: 4, TexasMedicaid: 4}
 
+// cover names insurance that a patient has only once, whatever the chart lists: an
+// Advantage plan pays instead of Medicare (Social Security Act 1851(i)), and a Texas
+// plan instead of the state. first is the one to try first.
+func (p *Payer) cover() (name string, first bool) {
+	switch {
+	case p.Kind == Medicare || p.Kind == Advantage:
+		return "Medicare", p.Kind == Advantage
+	case p.Kind == TexasMedicaid || p.isTexasPlan():
+		return "Texas Medicaid", p.isTexasPlan()
+	}
+	return "", false
+}
+
+func (p *Payer) sameCover(o *Payer) bool {
+	name, _ := p.cover()
+	other, _ := o.cover()
+	return name != "" && name == other || p.MemberID != "" && p.key() == o.key()
+}
+
+// paidAlready finds an earlier payer that was active and is the same cover as the
+// one whose turn it is. Billing both would bill Medicare or Medicaid twice.
+func (c *Chart) paidAlready(turn int) *Payer {
+	for i := range min(turn, len(c.Payers)) {
+		if turn < len(c.Payers) && isTrue(c.Payers[i].Active) && c.Payers[i].sameCover(&c.Payers[turn]) {
+			return &c.Payers[i]
+		}
+	}
+	return nil
+}
+
 // inOrder puts payers in the order they pay. ask is a question for a person when
 // no rule settles it.
 func (c *Chart) inOrder() (list []Payer, ask string) {
-	list = slices.Clone(c.Payers)
 	if c.PayerOrderProof != "" {
-		return list, ""
+		return slices.Clone(c.Payers), ""
 	}
-	slices.SortStableFunc(list, func(a, b Payer) int { return payRank[a.Kind] - payRank[b.Kind] })
+	all := slices.Clone(c.Payers)
+	slices.SortStableFunc(all, func(a, b Payer) int {
+		if n := payRank[a.Kind] - payRank[b.Kind]; n != 0 {
+			return n
+		}
+		_, x := a.cover()
+		_, y := b.cover()
+		if x == y {
+			return 0
+		} else if x {
+			return -1
+		}
+		return 1
+	})
+	// Two entries for the same cover take one place. Which of them was active that
+	// day is asked later; nobody has to know it now.
+	var twins []Payer
+	for _, p := range all {
+		if slices.ContainsFunc(list, func(o Payer) bool { return o.sameCover(&p) }) {
+			twins = append(twins, p)
+		} else {
+			list = append(list, p)
+		}
+	}
 	for i := 1; i < len(list); i++ {
 		a, b := &list[i-1], &list[i]
 		if payRank[a.Kind] != payRank[b.Kind] {
@@ -40,9 +92,10 @@ func (c *Chart) inOrder() (list []Payer, ask string) {
 		}
 		why := ""
 		three := i+1 < len(list) && payRank[list[i+1].Kind] == payRank[b.Kind]
-		if !three && (a.Kind == Medicare && b.Kind == Commercial || a.Kind == Commercial && b.Kind == Medicare) {
+		care := func(p *Payer) bool { return p.Kind == Medicare || p.Kind == Advantage }
+		if !three && (care(a) && b.Kind == Commercial || a.Kind == Commercial && care(b)) {
 			job := a
-			if a.Kind == Medicare {
+			if care(a) {
 				job = b
 			}
 			first, unknown := c.jobPlanFirst(job)
@@ -56,11 +109,21 @@ func (c *Chart) inOrder() (list []Payer, ask string) {
 		}
 		return nil, fmt.Sprintf("Which pays first: %s or %s?%s", a.Name, b.Name, why)
 	}
+	for _, p := range twins {
+		at := 0
+		for i := range list {
+			if list[i].sameCover(&p) {
+				at = i + 1
+			}
+		}
+		list = slices.Insert(list, at, p)
+	}
 	return list, ""
 }
 
 // jobPlanFirst says whether a plan pays before Medicare (42 CFR 411.162, 411.172
-// and 411.206). unknown says which fact is missing.
+// and 411.206), or before an Advantage plan, by the same rules (42 CFR 422.108).
+// unknown says which fact is missing.
 //
 //   - Medicare for kidney failure: the plan pays first for 30 months, whether or
 //     not somebody still has the job.

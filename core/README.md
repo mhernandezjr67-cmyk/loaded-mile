@@ -127,7 +127,11 @@ These follow the [`claims`](../claims/README.md) folder, which names the officia
 | `disability` | The same, with 100 or more | [42 CFR 411.206](https://www.ecfr.gov/current/title-42/section-411.206) |
 | `esrd` | The trip is in the first 30 months from `esrd_medicare_start` | [42 CFR 411.162](https://www.ecfr.gov/current/title-42/section-411.162) |
 
-Otherwise Medicare pays first. When the chart leaves out a fact this needs, or a small employer shares its plan with others, a person is asked and told which fact is missing. Two job plans, or a job plan next to Medicare Advantage, always go to a person.
+Otherwise Medicare pays first. When the chart leaves out a fact this needs, or a small employer shares its plan with others, a person is asked and told which fact is missing. Two job plans always go to a person. Medicare Advantage follows the same rules as Medicare ([42 CFR 422.108](https://www.ecfr.gov/current/title-42/section-422.108)).
+
+**One cover is billed once.** A patient has Medicare once and Texas Medicaid once, but a chart can list two Medicare numbers, or Medicare next to an Advantage plan, or the state next to the health plan that runs Medicaid for it. core tries the Advantage or Texas plan first, bills the first one that was active that day, and leaves the other out. If the payer says that this coverage had ended, core goes on to the other. The chart has no field for hospice: when a patient in hospice has an Advantage plan, Medicare itself may be the one to bill, and a person has to know that.
+
+**Every payer is billed the same charge for the same ride.** The next payer compares its claim with the last one's answer. Medicare counts whole miles from 100 miles up; the charge stays what the first payer was billed, also when the agency's prices have changed since.
 
 **Filing deadlines.** A late claim goes to a person, who can close it or file it anyway and say why. Trips that wait for a person and run out of time within 30 days are at the top of the list, soonest first.
 

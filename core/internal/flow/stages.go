@@ -278,6 +278,14 @@ func (t *Tx) insuranceReview(tr *Trip) (Next, *Call, error) {
 		return goTo(Coding, "no coverage found"), nil, nil
 	}
 	p := tr.payer()
+	if o := c.paidAlready(st.Payer); o != nil {
+		st.Payer++
+		name, _ := p.cover()
+		if name == "" {
+			name = p.Name
+		}
+		return Next{Note: fmt.Sprintf("%s %s is left out: it is %s, and %s %s was active already", p.Name, p.MemberID, name, o.Name, o.MemberID)}, nil, nil
+	}
 	if p != nil && slices.Contains(st.Checked, p.key()) {
 		if st.ClaimID == "" && needsAuth(c, p) && !hasAuth(c, p) {
 			return goTo(Authorization, ""), nil, nil
@@ -391,13 +399,18 @@ func (t *Tx) coding(tr *Trip) (Next, error) {
 	// Medicare takes whole miles from 100 up. The next payer's claim must show
 	// the same miles as the one Medicare answered.
 	whole := tr.payer() != nil && tr.payer().Kind == Medicare
-	if !whole {
-		all, err := t.claims(tr.ID)
-		if err != nil {
-			return Next{}, err
-		}
-		whole = slices.ContainsFunc(all, func(k Claim) bool { return k.Payer.Kind == Medicare && k.Status == "paid" })
+	all, err := t.claims(tr.ID)
+	if err != nil {
+		return Next{}, err
 	}
+	// Payers that have decided. The next one compares its claim with their answers.
+	all = slices.DeleteFunc(all, func(k Claim) bool {
+		return !oneOf(k.Status, "paid", "denied") || k.DenialReason == "coverage_inactive" || tr.payer() == nil || k.PayerKey == tr.payer().key()
+	})
+	if !whole {
+		whole = slices.ContainsFunc(all, func(k Claim) bool { return k.Payer.Kind == Medicare })
+	}
+	charted := n
 	if whole && n >= 1000 {
 		n = (n + 9) / 10 * 10
 	}
@@ -408,7 +421,17 @@ func (t *Tx) coding(tr *Trip) (Next, error) {
 	line := func(code, qty string, cents int64) Line {
 		return Line{Code: code, Modifiers: from + to, Description: codeWords[code][0], Spanish: codeWords[code][1], Quantity: qty, ChargeCents: cents}
 	}
-	tr.State.Lines = []Line{line(level, "1", base), line("A0425", miles(n), (n*perMile+5)/10)}
+	lines := []Line{line(level, "1", base), line("A0425", miles(n), (n*perMile+5)/10)}
+	for _, k := range all { // the same ride costs the same, however each payer counts miles and whatever has changed since
+		for _, l := range k.Lines {
+			for i := range lines {
+				if l.Code == lines[i].Code && (l.Quantity == lines[i].Quantity || l.Code == "A0425" && l.Quantity == miles(charted)) {
+					lines[i].ChargeCents = l.ChargeCents
+				}
+			}
+		}
+	}
+	tr.State.Lines = lines
 	return coded(c, fmt.Sprintf("%s, %s miles", level, miles(n))), nil
 }
 
@@ -528,7 +551,9 @@ func (t *Tx) filing(tr *Trip) (Next, error) {
 		if c.Status == "paid" {
 			answered = c.AnsweredOn
 		}
-		if c.PayerKey == p.key() && c.Status != "rejected" && st.Replaces == "" {
+		// A last look, however the payers came to be in this order.
+		same := c.Payer.sameCover(p) && !oneOf(c.Status, "rejected", "replaced") && c.DenialReason != "coverage_inactive"
+		if (c.PayerKey == p.key() && c.Status != "rejected" || same) && st.Replaces == "" {
 			return stuck("already_billed", "%s already has claim %s for this trip.", p.Name, c.ID), nil
 		}
 		if st.Replaces != "" && c.Replaces == st.Replaces && c.Status != "rejected" {
@@ -835,6 +860,13 @@ func (t *Tx) appeal(tr *Trip) (Next, error) {
 		return Next{}, err
 	}
 	if c.DenialReason == "coverage_inactive" { // no argument to have: find who does cover it
+		list := slices.Clone(tr.Chart.Payers)
+		if st.Payer < len(list) {
+			list[st.Payer].Active = ptr(false)
+			if err := tr.fix("payers", list); err != nil {
+				return Next{}, err
+			}
+		}
 		st.Payer++
 		return goTo(InsuranceReview, "that coverage was not active; looking for another"), nil
 	}
