@@ -1,0 +1,3 @@
+# Fleet (being built now)
+
+TAKEN by the chat that built `charting`, `crew`, `coding`, `state` and `quality`: ambulances and what is on them. Service that is due by miles or by date, faults from the crews' daily checks and breakdowns until a mechanic signs them off, papers with an end date, what each vehicle costs a mile, and supplies: what is on each vehicle and shelf, by lot and expiry, used up by the finished charts and put back on a restock list. Controlled drugs are in `drugs/`, not here. Everything stays in `fleet/`, apart from one new read-only address in `crew/`, which is mine too. Made-up data only. The full README replaces this note when the work lands.
