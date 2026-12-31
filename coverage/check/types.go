@@ -51,7 +51,8 @@ type Payer struct {
 type AuthSetup struct {
 	AskAs      string `json:"auth_payer_id"`
 	ReceiverID string `json:"receiver_id"`
-	DateCode   string `json:"date_code"` // AAH, or 472 when the payer wants that
+	DateCode   string `json:"date_code"`         // AAH, or 472 when the payer wants that
+	Inquiry    string `json:"inquiry,omitempty"` // 28 or 51: how it takes the 278 inquiry; left out: it takes none
 }
 
 // StatusSetup is how a payer takes questions about claims.
@@ -236,8 +237,8 @@ func (c *Config) Check() error {
 				bad("payer %s: a search needs a last name, and a member number or first name and birth date", p.PayerID)
 			}
 		}
-		if x := p.Auth; x != nil && (x.AskAs == "" || x.ReceiverID == "" || x.DateCode != "AAH" && x.DateCode != "472") {
-			bad("payer %s: authorization_requests needs auth_payer_id, receiver_id, and date_code AAH or 472", p.PayerID)
+		if x := p.Auth; x != nil && (x.AskAs == "" || x.ReceiverID == "" || x.DateCode != "AAH" && x.DateCode != "472" || x.Inquiry != "" && x.Inquiry != "28" && x.Inquiry != "51") {
+			bad("payer %s: authorization_requests needs auth_payer_id, receiver_id, date_code AAH or 472, and inquiry 28, 51 or nothing", p.PayerID)
 		}
 		if x := p.Status; x != nil && (x.AskAs == "" || x.ReceiverID == "" || x.WaitDays < 0 || x.AgainDays < 1 || x.SlowDays < 0 || x.PastDays < 1 || c.SenderName == "") {
 			bad("payer %s: claim_status needs status_payer_id, receiver_id, again_days and past_days, and the setup needs sender_name", p.PayerID)

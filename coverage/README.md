@@ -177,6 +177,28 @@ Each way counts as one of `rides`. `reason` is the chart's own words. Leave out 
 {"request_id": "A1", "decision": "approved", "number": "PA77", "valid_from": "2027-01-04", "valid_to": "2027-02-26", "person": "D. Biller", "date": "2026-12-30", "reason": "Letter of December 30"}
 ```
 
+### Where does it stand?
+
+`GET /v1/authorizations/waiting?agency_id=BAY` lists every request nobody has decided, the earliest rides first. Without `agency_id` it lists all agencies.
+
+```json
+{"waiting": [{"agency_id": "BAY", "trip_id": "T9", "payer_id": "COM", "from": "2027-01-04", "to": "2027-02-26", "can_ask": true, "result": {"request_id": "A1", "status": "pending", "...": "as above"}}]}
+```
+
+`can_ask` means the payer takes the 278 inquiry (005010X215). Then `POST /v1/authorizations/again` asks it. This opens nothing at the payer, so it is safe also after a lost answer.
+
+```json
+{"request_id": "A1"}
+```
+
+The answer is the result above, as it stands now, with three more fields: `looked_at` (when we asked), `looked_trace` (the name of the saved question and answer) and `looked` (what came of it, in words).
+
+- **Only a case that is surely this request changes anything.** The payer's own file number settles it. Without one, it must be the only case for the same person, the same first and last day and the same ride code, and carry no number of another request of ours. Anything else leaves the status alone, and `looked` says why.
+- **An approval is held to the same rules** as one that came at once: a number, every day and every ride.
+- **"Nothing on file" does not free the rides for a new request.** The payer's system may be behind. A person calls and enters `never_arrived`.
+- Within an hour of the last question the answer on file comes back, and nothing is sent.
+- `409` when the request is decided already, `422` when the payer does not take this question.
+
 Errors: `422` (cannot be sent as it is), `409` (does not fit what is on file), `503` (it never left; send the same again).
 
 Once decided, the approval or denial shows in the coverage answer for that `trip_id`, as `authorization` with `number`, `decision`, `valid_from`, `valid_to` and `requested_by`, which is where `app` looks. It shows for that one trip only. For the later rides of a series, the caller puts the number on each trip.
@@ -199,7 +221,7 @@ Once decided, the approval or denial shows in the coverage answer for that `trip
 | `past_days`, `future_days` | How far the payer answers |
 | `service_types` | What to ask about. `30` is the whole plan, `45` hospice |
 | `contract_numbers` | A Medicare Advantage plan's, such as `H1234` |
-| `authorization_requests` | How the payer takes requests to approve rides: `auth_payer_id`, `receiver_id`, `date_code` (`AAH`, or `472` when the payer wants that). Left out: use its form |
+| `authorization_requests` | How the payer takes requests to approve rides: `auth_payer_id`, `receiver_id`, `date_code` (`AAH`, or `472` when the payer wants that). `inquiry` is `28` (search) or `51` (one numbered case) when it also says where a request stands; left out, a person calls. Without `authorization_requests`: use its form |
 | `claim_status` | How the payer takes questions about claims. Left out: it cannot be asked |
 | `status_payer_id`, `receiver_id` | How that question names the payer, and where it goes |
 | `wait_days`, `again_days`, `slow_days`, `past_days` | When to ask first, when to ask again, when a claim has waited too long (0 for never), how far back the payer answers |
@@ -225,6 +247,7 @@ Once decided, the approval or denial shows in the coverage answer for that `trip
 - **X12's guide for the 270 and 271 is sold and was not read.** The reader follows Medicare's published guide and sample answer. The open-source checker used for `claims` has no map for these files.
 - **Texas Medicaid's guide was not read here.** Its separators, dates and managed care plans follow notes left by the chat that built `gateway`, which read it. How it shows QMB, and that ambulance claims go to the plan, must be checked with TMHP.
 - **The 276 and 277** follow Medicare's and CGS's public guides, X12's public code list and its answers to questions. X12's own guide was not read. Some payers want other facts first.
+- **The 278 inquiry** follows the public guides of [UnitedHealthcare](https://www.uhcprovider.com/content/dam/provider/docs/public/resources/edi/EDI-278i-Companion-Guide-Non-HIPPA-005010X215.pdf) and [Cigna](https://www.cigna.com/static/www-cigna-com/docs/5010-278I-companion-guide.pdf). They differ: Cigna takes only a search (`28`), UnitedHealthcare also a question about one number (`51`), and it names the payer with `PR` where this program writes `X3`. X12's own book is not public and was not read. Try it with each payer's test system first.
 - **The 278** is laid out like X12's published example for planned ambulance rides, with ICD-10 codes added. Medicare's public guide confirmed the meaning of the decisions. What each plan wants was not checked.
 - Medicare's rules here (number required, no sex or middle name, dates, bill options) come from its [270/271 guide, version 14.0](https://www.cms.gov/files/document/hets2025-4-hets-270-271-companion-guide-v14-0.pdf), November 2025.
 
@@ -232,7 +255,7 @@ Once decided, the approval or denial shows in the coverage answer for that `trip
 
 - **Medicare before 65.** Someone with Medicare for a disability who shows only a private card looks finished without it. Medicare cannot be searched by name, and nothing in the plan's answer gives it away. The crew has to ask.
 - **Papers with a 278.** The request says the certification is on file and does not send it. A payer that wants the paper answers `pending`, and a person sends it.
-- **Asking again about a pending request** (the 278 inquiry). A person enters the decision instead.
+- **Nobody asks about pending requests by the clock yet.** `rounds` could: once a day, each one in `waiting` with `can_ask`.
 - **Medicare's program for repeating rides** wants a 278 of its own kind with papers, sent through its own gateway. The sample setup leaves Medicare out.
 - `group_plan` and `texas_regulated_plan` are left out. Payers do not say them in a 271.
 - There is no sign-in. It answers programs on this computer only, until the `access` part sits in front.

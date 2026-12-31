@@ -38,7 +38,7 @@ func TestReadme(t *testing.T) {
 			walk(x.Field(i).Type)
 		}
 	}
-	for _, v := range []any{check.Config{}, check.Question{}, check.Result{}, check.Ruling{}, link.Settings{}, status.Question{}, status.Result{}, auth.Request{}, auth.Result{}, auth.Decision{}} {
+	for _, v := range []any{check.Config{}, check.Question{}, check.Result{}, check.Ruling{}, link.Settings{}, status.Question{}, status.Result{}, auth.Request{}, auth.Result{}, auth.Decision{}, auth.Waiting{}} {
 		walk(reflect.TypeOf(v))
 	}
 	st, err := os.ReadFile("../status/status.go")

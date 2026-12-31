@@ -95,6 +95,11 @@ func (c *Core) ExchangeAuth(ctx context.Context, p *check.Payer, question []byte
 	return c.carry(ctx, "X12_278_Request_005010X217", p.Auth.ReceiverID, question)
 }
 
+// ExchangeInquiry carries a question about a request that was made before.
+func (c *Core) ExchangeInquiry(ctx context.Context, p *check.Payer, question []byte) ([]byte, error) {
+	return c.carry(ctx, "X12_278_Request_005010X215", p.Auth.ReceiverID, question)
+}
+
 func (c *Core) carry(ctx context.Context, kind, receiver string, question []byte) ([]byte, error) {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)

@@ -315,6 +315,18 @@ func Handler(c *check.Checker, claims *status.Asker, desk *auth.Desk, s *Store) 
 			said(w, out, err)
 		}
 	})
+	mux.HandleFunc("GET /v1/authorizations/waiting", func(w http.ResponseWriter, r *http.Request) {
+		send(w, 200, map[string]any{"waiting": desk.Waiting(r.FormValue("agency_id"))})
+	})
+	mux.HandleFunc("POST /v1/authorizations/again", func(w http.ResponseWriter, r *http.Request) {
+		var x struct {
+			RequestID string `json:"request_id"`
+		}
+		if read(w, r, &x) {
+			out, err := desk.Again(r.Context(), x.RequestID)
+			said(w, out, err)
+		}
+	})
 	mux.HandleFunc("POST /v1/authorizations/decisions", func(w http.ResponseWriter, r *http.Request) {
 		var x auth.Decision
 		if read(w, r, &x) {

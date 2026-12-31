@@ -67,3 +67,17 @@ func FuzzRead(f *testing.F) {
 		}
 	})
 }
+
+func TestInquiryNeedsItsNumber(t *testing.T) {
+	q := AuthInquiry{Envelope: question().Envelope, Purpose: "28", PayerName: "P", PayerNumber: "1", ProviderName: "A", NPI: "1999999919", Trace: "T1", LastName: "B", FirstName: "C", MemberID: "D", BirthDate: "1950-05-05", From: "2027-01-04", To: "2027-01-04"}
+	if _, err := q.Write(); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*AuthInquiry){func(q *AuthInquiry) { q.Purpose = "51" }, func(q *AuthInquiry) { q.Purpose = "13" }, func(q *AuthInquiry) { q.Number = "F1" }, func(q *AuthInquiry) { q.MemberID = "" }, func(q *AuthInquiry) { q.To = "" }, func(q *AuthInquiry) { q.NPI = "" }} {
+		x := q
+		change(&x)
+		if _, err := x.Write(); err == nil {
+			t.Errorf("%+v was written", x)
+		}
+	}
+}

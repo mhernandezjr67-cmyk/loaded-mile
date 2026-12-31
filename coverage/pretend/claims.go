@@ -73,3 +73,17 @@ func (h *House) approve(q string) (string, string) {
 	}
 	return seal(q, "HI", "005010X217", body), payer
 }
+
+// inquire answers where a request stands. By default nothing is on file.
+func (h *House) inquire(q string) (string, string) {
+	at := parts(q)
+	payer, trace := at("NM1X3", 9), at("BHT", 3)
+	body := []string{"ST*278*0001*005010X215", "BHT*0007*49*" + trace + "*20261230*0900", "HL*1**20*1", "NM1*X3*2*SAMPLE PAYER*****PI*" + payer, "HL*2*1*21*1", "NM1*1P*2*" + at("NM11P", 3) + "*****XX*" + at("NM11P", 9),
+		"HL*3*2*22*1", "NM1*IL*1*" + at("NM1IL", 3) + "*" + at("NM1IL", 4) + "****MI*" + at("NM1IL", 9), "DMG*D8*" + at("DMG", 2)}
+	if h.Inquire != nil {
+		body = append(body, h.Inquire(q)...)
+	} else {
+		body = append(body, "HL*4*3*EV*0", "TRN*2*"+trace+"*"+at("TRN", 3), "AAA*Y**AA*C")
+	}
+	return seal(q, "HI", "005010X215", body), payer
+}

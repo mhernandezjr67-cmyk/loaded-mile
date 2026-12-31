@@ -75,6 +75,10 @@ type Result struct {
 	DecidedBy string   `json:"decided_by"` // the payer, or the person who entered its decision
 	AskedOn   string   `json:"asked_on"`
 	Trace     string   `json:"trace"`
+
+	LookedAt    string `json:"looked_at,omitempty"`    // when we last asked where it stands
+	LookedTrace string `json:"looked_trace,omitempty"` // the name of that question's files
+	Looked      string `json:"looked,omitempty"`       // what came of it
 }
 
 // Decision is what a person read in a letter or heard on the phone.
@@ -92,7 +96,7 @@ type Decision struct {
 // Entry is one line of the log. The line is on disk before anything is sent.
 type Entry struct {
 	At      string   `json:"at"`
-	Event   string   `json:"event"` // asking, answer, person
+	Event   string   `json:"event"` // asking, answer, again, person
 	Request *Request `json:"request,omitempty"`
 	Result  *Result  `json:"result,omitempty"`
 	Person  string   `json:"person,omitempty"`

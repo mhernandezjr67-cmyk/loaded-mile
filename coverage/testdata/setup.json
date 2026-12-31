@@ -146,7 +146,8 @@
    "authorization_requests": {
     "auth_payer_id": "ADV01",
     "receiver_id": "PRETENDHUB",
-    "date_code": "AAH"
+    "date_code": "AAH",
+    "inquiry": "51"
    }
   },
   {
@@ -187,7 +188,8 @@
    "authorization_requests": {
     "auth_payer_id": "COM01",
     "receiver_id": "PRETENDHUB",
-    "date_code": "AAH"
+    "date_code": "AAH",
+    "inquiry": "28"
    }
   },
   {

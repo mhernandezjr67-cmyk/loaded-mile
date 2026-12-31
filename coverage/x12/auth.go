@@ -3,6 +3,7 @@ package x12
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -149,6 +150,7 @@ type Decision struct {
 	Rides                  string
 	From, To               string
 	Ref                    string // the payer's file number (REF*NT)
+	Before                 string // an authorization number named beside the decision (REF*BB)
 	Messages               []string
 }
 
@@ -157,13 +159,20 @@ type AuthAnswer struct {
 	Traces    []string
 	Rejects   []Reject
 	Person    Person
-	Whole     *Decision // about the event
+	Whole     *Decision   // about the event
+	Cases     []*AuthCase // every event with its rides; an inquiry can bring several
 	Lines     []*Decision
 	Diagnoses int
 }
 
 // ReadAuth reads a 278 response.
-func ReadAuth(raw []byte) (*AuthAnswer, error) {
+func ReadAuth(raw []byte) (*AuthAnswer, error) { return readAuth(raw, "005010X217", "11") }
+
+// ReadInquiry reads the answer to a 278 inquiry. Only Cases says what belongs together.
+func ReadInquiry(raw []byte) (*AuthAnswer, error) { return readAuth(raw, "005010X215", "49 52 11") }
+
+func readAuth(raw []byte, version, purposes string) (*AuthAnswer, error) {
+	inquiry := version == "005010X215"
 	x, err := Open(raw)
 	if err != nil {
 		return nil, err
@@ -172,7 +181,7 @@ func ReadAuth(raw []byte) (*AuthAnswer, error) {
 	if x.Kind == "TA1" || x.Kind == "999" {
 		return a, nil
 	}
-	if x.Kind != "278" || !strings.HasPrefix(x.Version, "005010X217") {
+	if x.Kind != "278" || !strings.HasPrefix(x.Version, version) {
 		return nil, fmt.Errorf("this is a %q %s, not an answer about an authorization", x.Kind, x.Version)
 	}
 	level := ""
@@ -180,7 +189,7 @@ func ReadAuth(raw []byte) (*AuthAnswer, error) {
 	for _, e := range x.Segments {
 		switch e[0] {
 		case "BHT":
-			if at(e, 2) != "11" {
+			if !slices.Contains(strings.Fields(purposes), at(e, 2)) {
 				return nil, errors.New("this is a request, not an answer")
 			}
 			a.Traces = append(a.Traces, at(e, 3))
@@ -189,14 +198,18 @@ func ReadAuth(raw []byte) (*AuthAnswer, error) {
 			switch level {
 			case "20", "21", "22", "23":
 			case "EV":
-				if a.Whole != nil {
+				if a.Whole != nil && !inquiry {
 					return nil, errors.New("the answer is about more than one request")
 				}
 				a.Whole = &Decision{}
 				d = a.Whole
+				a.Cases = append(a.Cases, &AuthCase{Whole: d})
 			case "SS":
 				d = &Decision{}
 				a.Lines = append(a.Lines, d)
+				if n := len(a.Cases); n > 0 {
+					a.Cases[n-1].Lines = append(a.Cases[n-1].Lines, d)
+				}
 			default:
 				return nil, fmt.Errorf("HL level %q is not known", level)
 			}
@@ -262,6 +275,9 @@ func ReadAuth(raw []byte) (*AuthAnswer, error) {
 		case "REF":
 			if d != nil && at(e, 1) == "NT" {
 				d.Ref = at(e, 2)
+			}
+			if d != nil && at(e, 1) == "BB" {
+				d.Before = at(e, 2)
 			}
 		case "MSG":
 			if d != nil {

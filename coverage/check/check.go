@@ -32,6 +32,7 @@ type StatusCarrier interface {
 // means the request certainly never left. After any other error it may have.
 type AuthCarrier interface {
 	ExchangeAuth(ctx context.Context, p *Payer, question []byte) ([]byte, error)
+	ExchangeInquiry(ctx context.Context, p *Payer, question []byte) ([]byte, error)
 }
 
 // ErrNotSent marks a request that never reached the payer.

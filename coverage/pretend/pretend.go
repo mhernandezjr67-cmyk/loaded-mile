@@ -29,6 +29,7 @@ type House struct {
 	Policies       []Policy
 	Claims         []Claim
 	Approve        func(q string) []string // the decision segments for a 278; nil approves in full
+	Inquire        func(q string) []string // the patient and the cases for a 278 inquiry; nil knows of none
 	Medicare       string                  // this payer needs a number and never searches by name
 
 	mu    sync.Mutex
@@ -72,6 +73,9 @@ func (h *House) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(f("PayloadType"), "X12_276") {
 		reply = "X12_277_Response_005010X212"
 		raw, payer = h.status(q)
+	} else if f("PayloadType") == "X12_278_Request_005010X215" {
+		reply = "X12_278_Response_005010X215"
+		raw, payer = h.inquire(q)
 	} else if strings.HasPrefix(f("PayloadType"), "X12_278") {
 		reply = "X12_278_Response_005010X217"
 		raw, payer = h.approve(q)
