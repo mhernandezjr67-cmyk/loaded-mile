@@ -570,8 +570,10 @@ document.addEventListener('keydown', ev => {
 /* ---------- start ---------- */
 try {
   S = await api('/api/session');
-  me = S.users.some(u => u.user_id === store.get('user')) ? store.get('user') : S.users[0].user_id;
+  me = S.you ? S.you : S.users.some(u => u.user_id === store.get('user')) ? store.get('user') : S.users[0].user_id;
   $('#user').innerHTML = S.users.map(u => `<option value="${esc(u.user_id)}" ${u.user_id === me ? 'selected' : ''}>${esc(u.name)}</option>`).join('');
+  /* Behind the sign-in, the person is who signed in. There is nothing to choose. */
+  if (S.you) { if (!S.users.some(u => u.user_id === me)) $('#user').innerHTML = `<option value="${esc(me)}">${esc(me)}</option>`; $('#user').value = me; $('#user').disabled = true; }
   $('#user').addEventListener('change', ev => { me = ev.target.value; store.set('user', me); counts = null; view.at = null; route(); });
   document.body.classList.toggle('nokeys', !keysOn);
   await route();

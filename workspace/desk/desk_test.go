@@ -84,14 +84,14 @@ func TestAnswerUndoAndTheJournal(t *testing.T) {
 	if p, _ := d.Trip(r.AgencyID, r.TripID); p.StatusNow.Status != "answered" || len(p.Notes) != 1 {
 		t.Fatal("a restart forgot something")
 	}
-	u, err := d.Undo("msalinas", "", "") // the note
+	u, err := d.Undo(nil, "msalinas", "", "") // the note
 	if err != nil || !strings.Contains(u.Says, "note") {
 		t.Fatal(u, err)
 	}
-	if _, err = d.Undo("msalinas", "", ""); err != nil { // the answer
+	if _, err = d.Undo(nil, "msalinas", "", ""); err != nil { // the answer
 		t.Fatal(err)
 	}
-	_, err = d.Undo("msalinas", "", "")
+	_, err = d.Undo(nil, "msalinas", "", "")
 	why(t, err, true, "nothing to undo")
 	d.Close()
 	d = open(t, path)
@@ -114,7 +114,7 @@ func TestTwoPeopleAtOnce(t *testing.T) {
 	// Undo never takes away what somebody else did afterwards.
 	a := do(t, d, "msalinas", Ask{Kind: "park", Items: []Pick{{r.ItemID, 0}}, Until: "2027-01-09"})
 	do(t, d, "dreyes", Ask{Kind: "unpark", Items: []Pick{{r.ItemID, 0}}})
-	_, err = d.Undo("msalinas", a.ChangeID, "")
+	_, err = d.Undo(nil, "msalinas", a.ChangeID, "")
 	why(t, err, true, "D. Reyes changed it after that")
 
 	x := first(t, d, Filter{Kind: "far"})
@@ -147,7 +147,7 @@ func TestBulk(t *testing.T) {
 	if len(res.Changed) != all.Total.Items-1 || d.List(f, "msalinas", 0, 1).Total.Items != 1 {
 		t.Fatal("the wrong number changed")
 	}
-	if u, err := d.Undo("msalinas", "", ""); err != nil || len(u.Changed) != all.Total.Items-1 {
+	if u, err := d.Undo(nil, "msalinas", "", ""); err != nil || len(u.Changed) != all.Total.Items-1 {
 		t.Fatal("one undo has to take the whole thing back", err)
 	}
 	births := d.List(Filter{Kind: "birth"}, "msalinas", 0, 500)
@@ -203,7 +203,7 @@ func TestDaysAndTypedAnswers(t *testing.T) {
 func TestSecondLook(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "j")
 	d := open(t, path)
-	a, err := d.Activity("coded", "", "", 0, 1)
+	a, err := d.Activity(nil, "coded", "", "", 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestSecondLook(t *testing.T) {
 	if _, err := d.Item(id); err != nil {
 		t.Fatal("a restart lost the second look")
 	}
-	if _, err := d.Undo("kpham", "", ""); err != nil {
+	if _, err := d.Undo(nil, "kpham", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.Item(id); err != ErrNoItem {
@@ -245,7 +245,7 @@ func TestDecisionsLeaveAfterTheHold(t *testing.T) {
 	for _, r := range l {
 		do(t, d, "msalinas", Ask{Kind: "answer", Items: one(r), AnswerID: "odometer"})
 	}
-	if _, err := d.Undo("msalinas", "change-2", ""); err != nil {
+	if _, err := d.Undo(nil, "msalinas", "change-2", ""); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := d.Collect(); n != 0 || len(d.Decisions(0, 10)) != 0 {
@@ -262,14 +262,14 @@ func TestDecisionsLeaveAfterTheHold(t *testing.T) {
 	if len(d.Decisions(1, 10)) != 1 {
 		t.Fatal("reading on from a number does not work")
 	}
-	_, err := d.Undo("msalinas", "change-1", "")
+	_, err := d.Undo(nil, "msalinas", "change-1", "")
 	why(t, err, true, "too late")
 }
 
 func TestSearch(t *testing.T) {
 	d := open(t, "")
 	r := first(t, d, Filter{})
-	find := func(q string) Hits { return d.Search(q, "", "", 0, 5) }
+	find := func(q string) Hits { return d.Search(nil, q, "", "", 0, 5) }
 	for _, q := range []string{r.TripID, r.ClaimID, strings.ToLower(r.ClaimID)} {
 		if h := find(q); h.Total < 1 || h.Rows[0].TripID != r.TripID {
 			t.Fatalf("%q did not find the trip first", q)
@@ -278,7 +278,7 @@ func TestSearch(t *testing.T) {
 	p, _ := d.Trip(r.AgencyID, r.TripID)
 	b := strings.Split(p.BirthDate, "-")
 	for _, q := range []string{p.PatientName, p.BirthDate, strings.ReplaceAll(p.MemberID, "-", ""), b[1] + "/" + b[2] + "/" + b[0] + " " + strings.Split(p.PatientName, ",")[0]} {
-		if h := d.Search(q, p.AgencyID, "", 0, 500); !slices.ContainsFunc(h.Rows, func(x Hit) bool { return x.TripID == p.TripID }) {
+		if h := d.Search(nil, q, p.AgencyID, "", 0, 500); !slices.ContainsFunc(h.Rows, func(x Hit) bool { return x.TripID == p.TripID }) {
 			t.Errorf("%q did not find the trip", q)
 		}
 	}
@@ -301,7 +301,7 @@ func TestAskOnlySaysWhatIsSaved(t *testing.T) {
 	for _, r := range rows {
 		trips = append(trips, [2]string{r.AgencyID, r.TripID})
 	}
-	for _, h := range d.Search("", "", "", 0, 300).Rows {
+	for _, h := range d.Search(nil, "", "", "", 0, 300).Rows {
 		trips = append(trips, [2]string{h.AgencyID, h.TripID})
 	}
 	for _, k := range trips {
@@ -311,7 +311,7 @@ func TestAskOnlySaysWhatIsSaved(t *testing.T) {
 			notes[x.ChangeID] = true
 		}
 		for i, q := range qs {
-			r, err := d.Ask(Question{q, k[0], k[1]}, "msalinas")
+			r, err := d.Ask(Question{Text: q, AgencyID: k[0], TripID: k[1]}, "msalinas")
 			if err != nil || !r.Answered || len(r.Lines) == 0 {
 				t.Fatalf("%s %q: %+v %v", k, q, r, err)
 			}
@@ -428,7 +428,7 @@ func BenchmarkList(b *testing.B) {
 	})
 	b.Run("search", func(b *testing.B) {
 		for b.Loop() {
-			d.Search("okonkwo pearl", "", "", 0, 50)
+			d.Search(nil, "okonkwo pearl", "", "", 0, 50)
 		}
 	})
 	b.Run("ask", func(b *testing.B) {

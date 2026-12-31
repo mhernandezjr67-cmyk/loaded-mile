@@ -248,9 +248,16 @@ func (d *Desk) agencyName(id string) string {
 	return id
 }
 
+// May says whether a person may see, or change, an agency. Nil is every agency.
+// The gate decides it. The desk only keeps to it.
+type May func(agencyID string) bool
+
+func (m May) ok(agencyID string) bool { return m == nil || m(agencyID) }
+
 // Filter chooses items. Empty fields choose everything, except State, where empty
 // means open, and Owner, where empty means anyone.
 type Filter struct {
+	May      May    `json:"-"`
 	Queue    string `json:"queue"`
 	Kind     string `json:"kind"`
 	AgencyID string `json:"agency_id"`
@@ -319,7 +326,7 @@ func (f Filter) owns(owner, me string) bool {
 // match says which of the four filters an item passes.
 func (d *Desk) match(it *item, s State, f Filter, me string, words []string) (rest, queue, agency, state bool) {
 	t := &d.trips[it.trip]
-	rest = (f.Kind == "" || it.Kind == f.Kind) && f.owns(s.OwnerID, me) && s.State != "gone" &&
+	rest = f.May.ok(t.AgencyID) && (f.Kind == "" || it.Kind == f.Kind) && f.owns(s.OwnerID, me) && s.State != "gone" &&
 		(f.Payer == "" || t.Payer == f.Payer) && (f.Due == "" || it.Due != "" && it.Due <= f.Due) && (len(words) == 0 || t.has(words))
 	return rest, f.Queue == "" || it.Queue == f.Queue, f.AgencyID == "" || t.AgencyID == f.AgencyID,
 		f.State == "all" || s.State == f.State || f.State == "" && s.State == "open"
@@ -584,7 +591,7 @@ type Activity struct {
 }
 
 // Activity is what the software did in the last 14 days, newest first.
-func (d *Desk) Activity(kind, agencyID, q string, offset, limit int) (Activity, error) {
+func (d *Desk) Activity(may May, kind, agencyID, q string, offset, limit int) (Activity, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	out := Activity{ByKind: map[string]int{}, Offset: offset, Rows: []Action{}}
@@ -592,7 +599,7 @@ func (d *Desk) Activity(kind, agencyID, q string, offset, limit int) (Activity, 
 	for _, x := range d.recent {
 		t := &d.trips[x.trip]
 		r := &t.Recent[x.n]
-		if agencyID != "" && t.AgencyID != agencyID || len(words) > 0 && !t.has(words) {
+		if !may.ok(t.AgencyID) || agencyID != "" && t.AgencyID != agencyID || len(words) > 0 && !t.has(words) {
 			continue
 		}
 		out.ByKind[r.Kind]++

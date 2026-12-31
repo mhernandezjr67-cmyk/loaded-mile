@@ -52,6 +52,7 @@ type Flag struct {
 
 // Ask is what the screen sends to change something.
 type Ask struct {
+	May       May    `json:"-"`
 	RequestID string `json:"request_id"` // sending the same one twice changes things once
 	Kind      string `json:"kind"`       // answer, assign, park, unpark, note or flag
 	Items     []Pick `json:"items"`
@@ -254,6 +255,7 @@ func (d *Desk) picks(me string, a Ask) ([]Pick, error) {
 		}), nil
 	}
 	out, words := []Pick{}, searchWords(a.Match.Q)
+	a.Match.May = a.May
 	except := map[string]bool{}
 	for _, id := range a.Match.Except {
 		except[id] = true
@@ -288,7 +290,7 @@ func (d *Desk) move(me string, a Ask, p Pick, many bool) (Move, error) {
 	}
 	t := &d.trips[it.trip]
 	was := d.state(it)
-	if was.State == "gone" {
+	if was.State == "gone" || !a.May.ok(t.AgencyID) {
 		return Move{}, refuse("There is no item %q.", p.ItemID)
 	}
 	if was.State == "done" {
@@ -377,7 +379,7 @@ func (d *Desk) note(me string, a Ask) (*Result, error) {
 	if a.Text == "" {
 		return nil, refuse("Write something first.")
 	}
-	if _, ok := d.byID[key(a.AgencyID, a.TripID)]; !ok {
+	if _, ok := d.byID[key(a.AgencyID, a.TripID)]; !ok || !a.May.ok(a.AgencyID) {
 		return nil, refuse("There is no such trip.")
 	}
 	c, err := d.save(Change{RequestID: a.RequestID, UserID: me, Kind: "note", Says: "Added a note", Text: a.Text, AgencyID: a.AgencyID, TripID: a.TripID})
@@ -390,7 +392,7 @@ func (d *Desk) note(me string, a Ask) (*Result, error) {
 // flag turns something the software did into an item for a second look.
 func (d *Desk) flag(me string, a Ask) (*Result, error) {
 	at, ok := d.byID[key(a.AgencyID, a.TripID)]
-	if !ok {
+	if !ok || !a.May.ok(a.AgencyID) {
 		return nil, refuse("There is no such trip.")
 	}
 	full, err := d.src.Trip(a.AgencyID, a.TripID)
@@ -439,7 +441,7 @@ func (d *Desk) flag(me string, a Ask) (*Result, error) {
 }
 
 // Undo takes back one change, or this person's newest one that can be undone.
-func (d *Desk) Undo(userID, changeID, requestID string) (*Result, error) {
+func (d *Desk) Undo(may May, userID, changeID, requestID string) (*Result, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if _, ok := d.user(userID); !ok {
@@ -467,6 +469,9 @@ func (d *Desk) Undo(userID, changeID, requestID string) (*Result, error) {
 		}
 	}
 	old := d.log[at]
+	if old.AgencyID != "" && !may.ok(old.AgencyID) || slices.ContainsFunc(old.Items, func(m Move) bool { return !may.ok(m.AgencyID) }) {
+		return nil, refuse("There is no change %q.", old.ChangeID)
+	}
 	switch {
 	case old.Kind == "undo" || old.Kind == "collect":
 		return nil, refuse("That cannot be undone.")

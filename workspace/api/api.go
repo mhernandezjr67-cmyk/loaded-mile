@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -20,17 +21,29 @@ import (
 	"time"
 
 	"loadedmile/workspace/desk"
+	"loadedmile/workspace/pass"
 	"loadedmile/workspace/records"
 )
 
 type server struct {
 	d     *desk.Desk
-	hosts []string // names this server answers to, besides local ones
+	hosts []string  // names this server answers to, besides local ones
+	keys  pass.Keys // when set, every request needs a pass from the gate
 }
 
 // Handler serves the API and the files of the screen.
 func Handler(d *desk.Desk, web fs.FS, hosts ...string) http.Handler {
-	s := &server{d, hosts}
+	s := &server{d: d, hosts: hosts}
+	// LM_ACCESS_KEYS names the gate's public.txt. With it, this server believes only the
+	// gate about who is asking, and shows only the agencies in the pass.
+	if file := os.Getenv("LM_ACCESS_KEYS"); file != "" {
+		k, err := pass.ReadKeys(file)
+		if err != nil {
+			log.Printf("nothing is shown until the gate's keys can be read: %v", err)
+			k = pass.Keys{}
+		}
+		s.keys = k
+	}
 	m := http.NewServeMux()
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		send(w, r, map[string]any{"ok": true, "part": "workspace"})
@@ -48,8 +61,22 @@ func Handler(d *desk.Desk, web fs.FS, hosts ...string) http.Handler {
 	m.HandleFunc("POST /api/decisions/collect", s.collect)
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fail(w, 404, "There is nothing at this address.") })
 	m.Handle("/", files(web))
+	if s.keys != nil {
+		return s.guard(pass.Guard("workspace", s.keys, []string{"/healthz"}, m))
+	}
 	return s.guard(m)
 }
+
+// may gives the agencies the pass opens for one kind of thing. Without a gate, all.
+func (s *server) may(r *http.Request, what string) desk.May {
+	if s.keys == nil {
+		return nil
+	}
+	p := pass.From(r.Context())
+	return func(agencyID string) bool { return p.Can(what, agencyID) }
+}
+
+const look, work = "trips.look", "trips.work"
 
 // guard keeps other web sites out. A page on the internet cannot send our
 // headers, and a name that was pointed at this computer is not one of ours.
@@ -122,6 +149,9 @@ func problem(w http.ResponseWriter, err error) {
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if p := pass.From(r.Context()); p != nil {
+		return p.UserID, true // the desk still refuses changes by someone it does not know
+	}
 	id := r.Header.Get("X-User-Id")
 	for _, u := range s.d.About().Users {
 		if u.UserID == id {
@@ -167,8 +197,14 @@ func page(w http.ResponseWriter, r *http.Request, def int) (offset, limit int, o
 }
 
 func (s *server) session(w http.ResponseWriter, r *http.Request) {
-	a := s.d.About()
-	send(w, r, map[string]any{"as_of": a.AsOf, "made_up": a.MadeUp, "agencies": a.Agencies, "users": a.Users, "queues": records.Queues, "statuses": records.Statuses, "activity_kinds": desk.ActivityKinds, "hold_seconds": int(desk.Hold / time.Second)})
+	a, may, you := s.d.About(), s.may(r, look), ""
+	if p := pass.From(r.Context()); p != nil {
+		you = p.UserID
+	}
+	if may != nil {
+		a.Agencies = slices.DeleteFunc(slices.Clone(a.Agencies), func(x records.Agency) bool { return !may(x.AgencyID) })
+	}
+	send(w, r, map[string]any{"you": you, "as_of": a.AsOf, "made_up": a.MadeUp, "agencies": a.Agencies, "users": a.Users, "queues": records.Queues, "statuses": records.Statuses, "activity_kinds": desk.ActivityKinds, "hold_seconds": int(desk.Hold / time.Second)})
 }
 
 func (s *server) inbox(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +217,7 @@ func (s *server) inbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	f := desk.Filter{Queue: q.Get("queue"), Kind: q.Get("kind"), AgencyID: q.Get("agency_id"), Payer: q.Get("payer"), Owner: q.Get("owner"), State: q.Get("state"), Q: q.Get("q"), Due: q.Get("due"), Sort: q.Get("sort")}
+	f := desk.Filter{May: s.may(r, look), Queue: q.Get("queue"), Kind: q.Get("kind"), AgencyID: q.Get("agency_id"), Payer: q.Get("payer"), Owner: q.Get("owner"), State: q.Get("state"), Q: q.Get("q"), Due: q.Get("due"), Sort: q.Get("sort")}
 	if !slices.Contains([]string{"", "open", "parked", "waiting", "done", "all"}, f.State) {
 		fail(w, 400, "state has to be open, parked, waiting, done or all.")
 		return
@@ -195,6 +231,9 @@ func (s *server) inbox(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) item(w http.ResponseWriter, r *http.Request) {
 	it, err := s.d.Item(r.PathValue("item_id"))
+	if may := s.may(r, look); err == nil && may != nil && !may(it.AgencyID) {
+		err = desk.ErrNoItem
+	}
 	if err != nil {
 		problem(w, err)
 		return
@@ -206,11 +245,15 @@ func (s *server) trips(w http.ResponseWriter, r *http.Request) {
 	offset, limit, ok := page(w, r, 50)
 	if ok {
 		q := r.URL.Query()
-		send(w, r, s.d.Search(q.Get("q"), q.Get("agency_id"), q.Get("status"), offset, limit))
+		send(w, r, s.d.Search(s.may(r, look), q.Get("q"), q.Get("agency_id"), q.Get("status"), offset, limit))
 	}
 }
 
 func (s *server) trip(w http.ResponseWriter, r *http.Request) {
+	if may := s.may(r, look); may != nil && !may(r.PathValue("agency_id")) {
+		problem(w, records.ErrNotFound)
+		return
+	}
 	t, err := s.d.Trip(r.PathValue("agency_id"), r.PathValue("trip_id"))
 	if err != nil {
 		problem(w, err)
@@ -225,7 +268,7 @@ func (s *server) activity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	a, err := s.d.Activity(q.Get("kind"), q.Get("agency_id"), q.Get("q"), offset, limit)
+	a, err := s.d.Activity(s.may(r, look), q.Get("kind"), q.Get("agency_id"), q.Get("q"), offset, limit)
 	if err != nil {
 		problem(w, err)
 		return
@@ -242,6 +285,7 @@ func (s *server) change(w http.ResponseWriter, r *http.Request) {
 	if !body(w, r, &a) {
 		return
 	}
+	a.May = s.may(r, work)
 	res, err := s.d.Do(me, a)
 	if err != nil {
 		problem(w, err)
@@ -262,7 +306,7 @@ func (s *server) undo(w http.ResponseWriter, r *http.Request) {
 	if !body(w, r, &a) {
 		return
 	}
-	res, err := s.d.Undo(me, a.ChangeID, a.RequestID)
+	res, err := s.d.Undo(s.may(r, work), me, a.ChangeID, a.RequestID)
 	if err != nil {
 		problem(w, err)
 		return
@@ -279,6 +323,7 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 	if !body(w, r, &q) {
 		return
 	}
+	q.May = s.may(r, look)
 	a, err := s.d.Ask(q, me)
 	if err != nil {
 		problem(w, err)

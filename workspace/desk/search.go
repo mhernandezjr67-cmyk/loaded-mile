@@ -70,7 +70,7 @@ func (d *Desk) hit(i int32) Hit {
 
 // Search looks through every trip. An exact trip or claim number comes first, then
 // the newest.
-func (d *Desk) Search(q, agencyID, status string, offset, limit int) Hits {
+func (d *Desk) Search(may May, q, agencyID, status string, offset, limit int) Hits {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	out := Hits{Offset: offset, Rows: []Hit{}}
@@ -80,7 +80,7 @@ func (d *Desk) Search(q, agencyID, status string, offset, limit int) Hits {
 		w := strings.TrimSpace(words[0])
 		for i := range d.trips {
 			t := &d.trips[i]
-			if (t.TripID == w || strings.EqualFold(t.ClaimID, w)) && (agencyID == "" || t.AgencyID == agencyID) && (status == "" || d.status(&t.Summary).Status == status) {
+			if may.ok(t.AgencyID) && (t.TripID == w || strings.EqualFold(t.ClaimID, w)) && (agencyID == "" || t.AgencyID == agencyID) && (status == "" || d.status(&t.Summary).Status == status) {
 				exact = int32(i)
 				break
 			}
@@ -96,7 +96,7 @@ func (d *Desk) Search(q, agencyID, status string, offset, limit int) Hits {
 	}
 	for i := range d.trips {
 		t := &d.trips[i]
-		if int32(i) == exact || agencyID != "" && t.AgencyID != agencyID || !t.has(words) || status != "" && !d.is(t, status) {
+		if int32(i) == exact || !may.ok(t.AgencyID) || agencyID != "" && t.AgencyID != agencyID || !t.has(words) || status != "" && !d.is(t, status) {
 			continue
 		}
 		put(int32(i))

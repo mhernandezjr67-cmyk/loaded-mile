@@ -16,6 +16,7 @@ import (
 
 // Question is what a person typed, and the trip on their screen if there is one.
 type Question struct {
+	May      May    `json:"-"`
 	Text     string `json:"question"`
 	AgencyID string `json:"agency_id"`
 	TripID   string `json:"trip_id"`
@@ -89,7 +90,7 @@ func (d *Desk) Ask(q Question, me string) (*Reply, error) {
 	}
 	at, which, named := d.whichTrip(text, q)
 	if !named {
-		if r := d.askBook(text, me, at >= 0); r != nil {
+		if r := d.askBook(q.May, text, me, at >= 0); r != nil {
 			return r, nil
 		}
 	}
@@ -113,7 +114,7 @@ func (d *Desk) Ask(q Question, me string) (*Reply, error) {
 // the trip on the screen.
 func (d *Desk) whichTrip(text string, q Question) (at int32, which *Hits, named bool) {
 	here := int32(-1)
-	if n, ok := d.byID[key(q.AgencyID, q.TripID)]; ok {
+	if n, ok := d.byID[key(q.AgencyID, q.TripID)]; ok && q.May.ok(q.AgencyID) {
 		here = n
 	}
 	find := []string{}
@@ -127,6 +128,9 @@ func (d *Desk) whichTrip(text string, q Question) (at int32, which *Hits, named 
 		}
 		if len(w) >= 6 && strings.ContainsAny(w, "0123456789") {
 			for i := range d.trips {
+				if !q.May.ok(d.trips[i].AgencyID) {
+					continue
+				}
 				if d.trips[i].TripID == w || strings.EqualFold(d.trips[i].ClaimID, w) {
 					return int32(i), nil, true
 				}
@@ -146,7 +150,7 @@ func (d *Desk) whichTrip(text string, q Question) (at int32, which *Hits, named 
 	last := int32(-1)
 	need, rest := []Hit{}, []Hit{} // trips that need a person are the likelier ones
 	for i := range d.trips {
-		if d.trips[i].has(find) {
+		if q.May.ok(d.trips[i].AgencyID) && d.trips[i].has(find) {
 			last = int32(i)
 			hits.Total++
 			if d.is(&d.trips[i], "needs_person") {
@@ -518,7 +522,7 @@ var (
 
 // askBook answers questions about the whole book. It returns nil when the
 // question is not one of those.
-func (d *Desk) askBook(text, me string, onTrip bool) *Reply {
+func (d *Desk) askBook(may May, text, me string, onTrip bool) *Reply {
 	if !measure.MatchString(text) && !topOne.MatchString(text) && !whoTop.MatchString(text) && !(software.MatchString(text) && strings.Contains(text, "today")) && !re(`\b(assigned|due (today|this week))\b`).MatchString(text) {
 		return nil
 	}
@@ -534,9 +538,12 @@ func (d *Desk) askBook(text, me string, onTrip bool) *Reply {
 		left = x.ReplaceAllString(left, " ")
 		return true
 	}
-	f := Filter{State: "open"}
+	f := Filter{May: may, State: "open"}
 	said := []string{}
 	for _, a := range d.about.Agencies {
+		if !may.ok(a.AgencyID) {
+			continue
+		}
 		if use(re(`\b`+regexp.QuoteMeta(strings.ToLower(a.Name))+`\b`)) || use(re(`\b`+strings.ToLower(regexp.QuoteMeta(wordsOf(a.Name)[0]))+`\b`)) {
 			f.AgencyID = a.AgencyID
 			said = append(said, "at "+a.Name)
@@ -550,7 +557,7 @@ func (d *Desk) askBook(text, me string, onTrip bool) *Reply {
 			}
 			n, cents := 0, int64(0)
 			for i := range d.trips {
-				if t := &d.trips[i]; (f.AgencyID == "" || t.AgencyID == f.AgencyID) && d.is(t, s.status) {
+				if t := &d.trips[i]; may.ok(t.AgencyID) && (f.AgencyID == "" || t.AgencyID == f.AgencyID) && d.is(t, s.status) {
 					n++
 					cents += t.BalanceCents
 				}
@@ -575,7 +582,7 @@ func (d *Desk) askBook(text, me string, onTrip bool) *Reply {
 		kinds, n := map[string]int{}, 0
 		for _, x := range d.recent {
 			t := &d.trips[x.trip]
-			if e := t.Recent[x.n]; e.At[:10] == d.about.AsOf && (f.AgencyID == "" || t.AgencyID == f.AgencyID) {
+			if e := t.Recent[x.n]; e.At[:10] == d.about.AsOf && may.ok(t.AgencyID) && (f.AgencyID == "" || t.AgencyID == f.AgencyID) {
 				kinds[e.Kind]++
 				n++
 			}
