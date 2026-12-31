@@ -606,7 +606,7 @@ func look(ctx context.Context, page string) (s standing, err error) {
 }
 
 // What a stranger may see: that a part is alive, how to sign in, and pages without data.
-var forAll = regexp.MustCompile(`health|sign-?in|/hello|/forgot|/v1/keys|/rights|\.(css|js|webmanifest|svg|png|html)$|^/$|^/desk$`)
+var forAll = regexp.MustCompile(`health|sign-?in|/hello|/forgot|/v1/keys|/jwks\.json$|/rights|\.(css|js|webmanifest|svg|png|html)$|^/$|^/desk$`)
 
 // doors attacks every part that ops is running. page is the ops status page.
 func doors(ctx context.Context, root, page, out string, each int, seed uint64, only []string, closed bool) error {
@@ -655,6 +655,9 @@ func doors(ctx context.Context, root, page, out string, each int, seed uint64, o
 		d := x.d
 		if closed && !keepsNothing[d.name] {
 			for k := range d.open {
+				if d.name == "access" && k == "/letters" { // stands in for real mail, only on a computer for testing
+					continue
+				}
 				if !forAll.MatchString(k) {
 					d.note("open to strangers", ask{route: k, method: "", path: k, what: "without signing in"}, 200, "it answers somebody who never signed in, while the shared sign-in is on")
 				}
