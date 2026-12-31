@@ -201,3 +201,53 @@ func TestKeysThatComeLater(t *testing.T) {
 		t.Errorf("once the keys are there: %d", code)
 	}
 }
+
+// Found by the stress part: each of these once gave "something went wrong", or an answer to a page on another site.
+func TestWhatTheDoorRefuses(t *testing.T) {
+	s := office(t)
+	h := Handler(s)
+	call := func(host, method, path, user, body string) (int, string) {
+		r := httptest.NewRequest(method, "http://"+host+"/", strings.NewReader(body))
+		r.URL.Path, _, _ = strings.Cut(path, "?")
+		_, r.URL.RawQuery, _ = strings.Cut(path, "?")
+		r.Header.Set("X-User-Id", user)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	list, err := s.Agencies(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := "/api/agencies/" + list[0].AgencyID
+	var boss string
+	if err := s.DB.QueryRow(context.Background(), `SELECT staff_id FROM staff WHERE agency_id=$1 AND role='dispatcher' AND active LIMIT 1`, list[0].AgencyID).Scan(&boss); err != nil {
+		t.Fatal(err)
+	}
+	const me = "127.0.0.1:8090"
+	for _, c := range []struct {
+		host, method, path, user, body string
+		want                           int
+	}{
+		{"evil.example", "GET", a + "/board", "x", "", 403},
+		{"127.0.0.1.evil.example:8090", "GET", a + "/board", "x", "", 403},
+		{"localhost:8090", "GET", a + "/board", "x", "", 200},
+		{"[::1]:8090", "GET", a + "/board", "x", "", 200},
+		{"192.168.1.20:8090", "GET", a + "/board", "x", "", 200},
+		{me, "GET", a + "/trips/a\x00b", "x", "", 400},
+		{me, "GET", a + "/board?date=%00", "x", "", 400},
+		{me, "GET", a + "/trips/a\xff", "x", "", 400},
+		{me, "POST", a + "/trips", "x\x00", "{}", 400},
+		{me, "POST", a + "/trips", "x", `{"reason":"a\u0000b"}`, 400},
+		{me, "POST", a + "/trips", "x", "{\"reason\":\"a\xffb\"}", 400},
+		{me, "POST", a + "/authorizations", boss, `{"trips_allowed":99999999999}`, 400},
+		{me, "POST", a + "/trips", boss, `{"priority":"emergency","level":"ALS","new_origin":{"name":"x","kind":"scene","address":"x","lat":1e300,"lon":5},"destination_id":"x"}`, 400},
+	} {
+		if got, body := call(c.host, c.method, c.path, c.user, c.body); got != c.want {
+			t.Errorf("%s %s %q %q: %d %s, want %d", c.host, c.method, c.path, c.body, got, body, c.want)
+		}
+	}
+	if _, body := call(me, "POST", a+"/trips", "x", `{"reason":"a\\u0000b"}`); strings.Contains(body, "bad_text") { // only a backslash and letters
+		t.Error(body)
+	}
+}

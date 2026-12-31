@@ -259,6 +259,10 @@ func (d *Desk) Handler() http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
+		if err := badText(r, 32<<20); errors.Is(err, errBadText) {
+			reply(w, r, nil, no(400, "bad_text", "%s", err))
+			return
+		}
 		inside.ServeHTTP(w, r)
 	})
 }

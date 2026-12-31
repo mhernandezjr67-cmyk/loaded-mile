@@ -3,12 +3,14 @@
 package bank
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Line is one movement on an account. Money out is negative.
@@ -44,7 +46,18 @@ type Rules struct {
 // Read recognises the format and reads the whole file. account is used for formats that do not name one.
 // rules gives the settings of one account by its exact number.
 func Read(raw []byte, account string, rules func(account string) Rules) ([]Line, error) {
-	s := strings.TrimLeft(string(raw), "\ufeff \r\n\t")
+	if bytes.IndexByte(raw, 0) >= 0 {
+		return nil, fmt.Errorf("the file is damaged: it holds a zero byte")
+	}
+	text := string(raw)
+	if !utf8.Valid(raw) { // an old alphabet, in which every byte is one letter
+		r := make([]rune, len(raw))
+		for i, c := range raw {
+			r[i] = rune(c)
+		}
+		text = string(r)
+	}
+	s := strings.TrimLeft(text, "\ufeff \r\n\t")
 	switch {
 	case s == "":
 		return nil, fmt.Errorf("the file is empty")

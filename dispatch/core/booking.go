@@ -152,6 +152,9 @@ func (s *Service) Book(ctx context.Context, agencyID, dispatcher string, b Booki
 			}
 			b.PatientID = o.s.NewID("PAT")
 			var weight *int
+			if b.NewPatient.Weight < 0 || b.NewPatient.Weight > 2000 {
+				return bad("bad_weight", "The weight is in pounds, from 1 to 2000. Leave it out when nobody knows it.")
+			}
 			if b.NewPatient.Weight > 0 {
 				weight = &b.NewPatient.Weight
 			}
@@ -182,6 +185,9 @@ func (s *Service) Book(ctx context.Context, agencyID, dispatcher string, b Booki
 			}
 			if n.Lat == 0 && n.Lon == 0 {
 				return bad("bad_place", "A new pickup address needs a map position.")
+			}
+			if math.Abs(n.Lat) > 90 || math.Abs(n.Lon) > 180 {
+				return bad("bad_place", "That map position is not on this planet.")
 			}
 			b.OriginID = o.s.NewID("PLC")
 			if err := o.exec(`INSERT INTO places (place_id, agency_id, name, kind, address, lat, lon) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -484,6 +490,9 @@ func (s *Service) RecordAuth(ctx context.Context, agencyID, dispatcher string, a
 	err = s.run(ctx, agencyID, true, func(o *op) error {
 		if err := o.dispatcher(dispatcher); err != nil {
 			return err
+		}
+		if a.TripsAllowed < 1 || a.TripsAllowed > 10000 {
+			return bad("bad_trips_allowed", "The number of trips allowed is from 1 to 10000.")
 		}
 		id = o.s.NewID("AUT")
 		if err := o.exec(`INSERT INTO authorizations VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, o.AgencyID, a.PatientID, a.PayerID,

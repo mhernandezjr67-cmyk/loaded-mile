@@ -9,8 +9,10 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"slices"
+	"strings"
 
 	"loadedmile/dispatch/core"
 	"loadedmile/dispatch/pass"
@@ -244,6 +246,22 @@ func Handler(s *core.Service) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
+		// Without passes, a web page elsewhere could give its own name the address of this computer and read the board
+		// from the dispatcher's browser. A name is needed for that, so only numbers and localhost are answered.
+		if door.gate == nil {
+			host, _, err := net.SplitHostPort(r.Host)
+			if err != nil {
+				host = r.Host
+			}
+			if host != "localhost" && net.ParseIP(strings.Trim(host, "[]")) == nil {
+				reply(w, r, nil, &core.Problem{Status: 403, Code: "wrong_name", Message: "Open this program at its number, such as 127.0.0.1, or as localhost."})
+				return
+			}
+		}
+		if err := badText(r, 1<<20); errors.Is(err, errBadText) {
+			reply(w, r, nil, &core.Problem{Status: 400, Code: "bad_text", Message: err.Error()})
+			return
+		}
 		inner.ServeHTTP(w, r)
 	})
 }

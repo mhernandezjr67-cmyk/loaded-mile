@@ -168,8 +168,8 @@ func (s *Service) Advance(ctx context.Context, agencyID, actor, tripID string, p
 				return conflict("unit_cannot", "%s cannot take this trip: %s.", u.VehicleName, u.cannot(t.job()))
 			}
 		}
-		if p.Odometer != nil && *p.Odometer < 0 {
-			return bad("bad_odometer", "The odometer reading cannot be negative.")
+		if err := reading(p.Odometer); err != nil {
+			return err
 		}
 		set := "status=$2, " + p.Status + "_at=$3"
 		args := []any{tripID, p.Status, o.now}
@@ -379,6 +379,8 @@ func (s *Service) SetVehicle(ctx context.Context, agencyID, dispatcher, vehicleI
 			return bad("bad_status", "Status is in_service or out_of_service.")
 		} else if strings.TrimSpace(v.Note) == "" {
 			return bad("reason_missing", "Say what is wrong with the vehicle.")
+		} else if err := reading(v.Odometer); err != nil {
+			return err
 		}
 		tag, err := o.Exec(o.ctx, `UPDATE vehicles SET status=$3, status_note=$4, back_at=$5 WHERE agency_id=$1 AND vehicle_id=$2`, o.AgencyID, vehicleID, v.Status, v.Note, v.BackAt)
 		if err != nil {
@@ -677,4 +679,12 @@ func (s *Service) SwapVehicle(ctx context.Context, agencyID, dispatcher, shiftID
 		return nil, err
 	}
 	return s.Tick(ctx, agencyID)
+}
+
+// reading checks an odometer, in tenths of a mile. No ambulance has driven a million miles.
+func reading(tenths *int64) error {
+	if tenths != nil && (*tenths < 0 || *tenths > 9_999_999) {
+		return bad("bad_odometer", "The odometer reading is in tenths of a mile, from 0 to 9999999.")
+	}
+	return nil
 }

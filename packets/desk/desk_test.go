@@ -502,6 +502,9 @@ func TestTheWeb(t *testing.T) {
 		{"GET", "/print/run_report?agency_id=BAY&trip_id=" + trip, "", "", "", "", 200},
 		{"GET", "/print/run_report?agency_id=CFA&trip_id=" + trip, "", "", "", "", 409},
 		{"GET", "/print/secrets?agency_id=BAY&trip_id=" + trip, "", "", "", "", 400},
+		{"GET", "/packets/a%00b?agency_id=BAY", "", "", "", "", 400},
+		{"POST", "/enclosures", "", j, "", `{"letter_id":"Z","agency_id":"BAY","text":"a\u0000b"}`, 400},
+		{"POST", "/documents?agency_id=BAY&kind=contract&reference=K%00&date=2026-01-01&by=Pat", "", "", "k.png", string(picture()), 400},
 	} {
 		if got, body := do(c.method, c.path, c.host, c.kind, c.file, c.body); got != c.want {
 			t.Errorf("%s %s: %d %.300s, want %d", c.method, c.path, got, body, c.want)

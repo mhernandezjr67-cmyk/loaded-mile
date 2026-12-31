@@ -264,6 +264,15 @@ func TestABankWithoutSums(t *testing.T) {
 	same(t, b.money("A"), map[string]int64{"T1": 1000, "T2": 2000})
 }
 
+// Banks write names in old alphabets, and a damaged file can hold a zero byte.
+func TestStrangeLettersInABankFile(t *testing.T) {
+	b := start(t)
+	raw := pretend.BAI2("111", "2026-03-02", []pretend.Entry{{Cents: 1000, Type: "142", Trace: "T1", Words: "NU\xd1EZ"}})
+	b.load(raw, "", "read")
+	same(t, b.money("A"), map[string]int64{"T1": 1000})
+	b.load([]byte(strings.Replace(string(raw), "EZ", "E\x00", 1)), "", "refused")
+}
+
 // Half a last row looks whole when the bank uses no quotes. Tomorrow's file would bring it again as another deposit.
 func TestASpreadsheetCutInItsLastRow(t *testing.T) {
 	b := start(t)
@@ -558,6 +567,11 @@ func TestTheWeb(t *testing.T) {
 		{"GET", "/letters/L1?agency_id=B", "", "", "", 404},
 		{"GET", "/letters/L1/document?agency_id=B", "", "", "", 404},
 		{"POST", "/eligibility", "", j, `{}`, 503},
+		// Found by the stress part: text the database cannot keep.
+		{"GET", "/letters/a%00b?agency_id=A", "", "", "", 400},
+		{"GET", "/letters?agency_id=%ff", "", "", "", 400},
+		{"POST", "/letters", "", j, `{"letter_id":"Z","agency_id":"A","kind":"appeal","text":"a\u0000b"}`, 400},
+		{"POST", "/letters", "", j, "{\"letter_id\":\"Z\",\"text\":\"\xff\"}", 400},
 	} {
 		if got, body := call(c.method, c.path, c.host, c.kind, c.body); got != c.want {
 			t.Errorf("%s %s: %d %s, want %d", c.method, c.path, got, body, c.want)
