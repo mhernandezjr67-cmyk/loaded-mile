@@ -33,7 +33,7 @@ func (w *World) GivenAgency(a *Agency) M {
 	}
 	return M{"agency_id": a.AgencyID, "name": a.Name, "npi": a.NPI, "tax_id": a.TaxID, "taxonomy": "341600000X",
 		"address": address(a.Street, a.Town, "0001"), "institution_based": false, "accepts_assignment": true,
-		"als_procedures": als, "bls_procedures": bls, "prices_cents": a.Prices, "bills_without_transport": false}
+		"als_procedures": als, "bls_procedures": bls, "prices_cents": a.Prices}
 }
 
 // Answered is an earlier payer's answer, given back to bill the next one.
@@ -129,9 +129,6 @@ func (w *World) Given(t *Trip, settled func(kind string) bool, before []Answered
 		}
 		if open("no_miles") {
 			m = M{}
-		}
-		if t.Has("nearer_hospital") && !open("nearer_hospital") {
-			m["miles_to_nearest"] = miles(t.NearerMiles)
 		}
 		g["mileage"] = m
 	} else {

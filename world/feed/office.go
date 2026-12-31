@@ -162,6 +162,8 @@ func newOffice(w *world.World, agency, dir string, keep func(kind, name, body st
 	if err := strict(w.GivenAgency(o.a), &o.agency); err != nil {
 		return nil, fmt.Errorf("the claims software does not read this agency: %w", err)
 	}
+	never := false
+	o.agency.BillsNoTransport = &never // what this office decided about refusals and cancelled calls
 	for _, t := range w.Of(agency) {
 		f := &file{t: t, settled: map[string]bool{}, asked: map[string]bool{}, state: "new", since: t.ChartDone}
 		if t.PCS != nil && t.PCS.Signed > f.since {
@@ -180,6 +182,13 @@ func (o *office) given(f *file) (*engine.Trip, error) {
 		var t engine.Trip
 		if err := strict(o.w.Given(f.t, func(k string) bool { return f.settled[k] }, f.before), &t); err != nil {
 			return nil, fmt.Errorf("trip %s: %w", f.t.TripID, err)
+		}
+		if f.settled["nearer_hospital"] && f.t.NearerMiles > 0 { // a person looked it up
+			var q engine.Quantity
+			if err := json.Unmarshal([]byte(fmt.Sprintf("%d.%d", f.t.NearerMiles/10, f.t.NearerMiles%10)), &q); err != nil {
+				return nil, err
+			}
+			t.Mileage.ToNearest = &q
 		}
 		if f.separate {
 			for _, g := range o.near(f.t) {
