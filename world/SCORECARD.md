@@ -218,3 +218,5 @@ Claims the software could not send, so a person filed or closed them:
 The result leaves out core and ops, which run against a real clock or real programs.
 
 Two complete runs on 2026-12-30 gave this same result.
+
+After these runs the mailroom part was changed. A new run of that part alone, at `4c4c5e4`, sent on 95 papers with no mistake, and all 43 reply dates were right.

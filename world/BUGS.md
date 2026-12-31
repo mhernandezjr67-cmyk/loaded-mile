@@ -22,7 +22,7 @@ To see one trip from start to end:
 | 8 | `core` | **Medicare is billed for all the miles when a nearer hospital could have helped.** `nearest_appropriate: false` is ignored. That is billing too much | 5 of 970 claims, such as `HBR-26-004557` |
 | 9 | `core` | **Any signature passes as a physician certification.** Who signed is not checked | `HBR-26-004443`: signed by someone who may not |
 | 10 | `core` | **ALS trips are billed as BLS for any agency added with `add-agency`.** It always writes the same two skills, "IV access" and "Cardiac monitor", and no command changes them. Names in the `claims` format (`iv_access`) do not match | In a first run 259 of 839 claims had too low a level. The score uses a list put in by hand |
-| 11 | `mailroom` | **The reply date on some denial letters is wrong, and the letter is sent on as clear.** "Date of this notice" is not known as a label, so the date of service is taken as the letter's date. The date comes out too early, and for an old trip it would already be past | 15 of 43 reply dates. Letter dated 12/20/2026, 90 days: it says 2027-02-27 and should say 2027-03-20 |
+| 11 | `mailroom` | **Fixed since, in `4c4c5e4`.** The same 150 papers now give 43 of 43 right dates. Before: **the reply date on some denial letters was wrong, and the letter is sent on as clear.** "Date of this notice" is not known as a label, so the date of service is taken as the letter's date. The date comes out too early, and for an old trip it would already be past | 15 of 43 reply dates. Letter dated 12/20/2026, 90 days: it says 2027-02-27 and should say 2027-03-20 |
 
 ## Work it gives people that it could avoid
 
@@ -50,8 +50,9 @@ To see one trip from start to end:
 | 26 | `rulebook`, `payments` | They differ by one cent on some dialysis miles, because one rounds twice. 1,828 prices |
 | 27 | `rulebook` | It will not price most Texas Medicaid trips, because the rule for parts of a mile is not confirmed. `claims` bills tenths all the same. The two should agree. 8,619 trips |
 | 28 | `core` | Trip authorizations of kind `medicare_rsnat` and `plan`, which the `claims` format uses, do not match core's kinds, so it asks the payer again |
-| 29 | `mailroom` | It has no README, so its input had to be read from the code |
-| 30 | - | Nothing turns a finished chart from `charting` into the trip that `claims` and `core` read. The world makes both itself |
+| 29 | `mailroom` | **Fixed since, in `4c4c5e4`.** It had no README |
+| 30 | `app` | Its own test fails on GitHub at `092116f`: `TestSeason` in `app/prove` gets a 404 for trip `NLM/TRP-IUX2G4NBLT3D`. The two runs before it that finished failed too |
+| 31 | - | Nothing turns a finished chart from `charting` into the trip that `claims` and `core` read. The world makes both itself |
 
 ## No fault found
 
