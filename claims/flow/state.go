@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"loadedmile/claims/engine"
+	"loadedmile/claims/hold"
 	"loadedmile/claims/x12"
 )
 
@@ -117,24 +118,22 @@ func newState() *State {
 // Store keeps the state on disk and lets one run at a time touch it.
 type Store struct {
 	Path string
-	lock string
+	lock *hold.Lock
 	*State
 }
 
 // OpenStore reads the state file, or starts a new one.
 func OpenStore(path string) (*Store, error) {
-	s := &Store{Path: path, lock: path + ".lock", State: newState()}
+	s := &Store{Path: path, State: newState()}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(s.lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return nil, fmt.Errorf("another run is using %s. If none is, delete %s and try again", path, s.lock)
-		}
+	var err error
+	if s.lock, err = hold.Take(path + ".lock"); errors.Is(err, hold.ErrHeld) {
+		return nil, fmt.Errorf("another run is using %s", path)
+	} else if err != nil {
 		return nil, err
 	}
-	f.Close()
 	raw, err := os.ReadFile(path)
 	if err == nil {
 		err = json.Unmarshal(raw, s.State)
@@ -142,7 +141,7 @@ func OpenStore(path string) (*Store, error) {
 		err = nil
 	}
 	if err != nil {
-		os.Remove(s.lock)
+		s.lock.Release()
 		return nil, fmt.Errorf("could not read %s: %w", path, err)
 	}
 	// A run that stopped halfway through an upload leaves this mark. Nobody
@@ -179,7 +178,7 @@ func (s *Store) Save() error {
 }
 
 // Close lets the next run in.
-func (s *Store) Close() { os.Remove(s.lock) }
+func (s *Store) Close() { s.lock.Release() }
 
 func (s *State) note(at time.Time, claimID, what string) {
 	if s.lastNote == nil {

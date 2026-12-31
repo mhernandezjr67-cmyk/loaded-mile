@@ -9,12 +9,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strconv"
-	"strings"
-	"syscall"
 
 	"loadedmile/claims/engine"
+	"loadedmile/claims/hold"
 )
 
 // Answer is one answer a person gave.
@@ -66,9 +63,10 @@ type line struct {
 type Answers struct {
 	List []*Answer // oldest first
 
-	path, lock string
-	f          *os.File
-	byID       map[string]*Answer
+	path string
+	lock *hold.Lock
+	f    *os.File
+	byID map[string]*Answer
 }
 
 // ReadAnswers reads the file without holding it, so a send can use the answers
@@ -123,11 +121,10 @@ func OpenAnswers(path string) (*Answers, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	lock := path + ".lock"
-	if err := hold(lock); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return nil, fmt.Errorf("another screen is using %s. If none is, delete %s and try again", path, lock)
-		}
+	lock, err := hold.Take(path + ".lock")
+	if errors.Is(err, hold.ErrHeld) {
+		return nil, fmt.Errorf("another screen is using %s", path)
+	} else if err != nil {
 		return nil, err
 	}
 	a, whole, err := read(path)
@@ -141,62 +138,17 @@ func OpenAnswers(path string) (*Answers, error) {
 		}
 	}
 	if err != nil {
-		os.Remove(lock)
+		lock.Release()
 		return nil, err
 	}
-	held[lock] = true
 	return a, nil
-}
-
-var held = map[string]bool{} // the locks of this program, which opens one at a time
-
-// hold makes the lock file. One left behind by a program that died does not count.
-func hold(lock string) error {
-	for range 2 {
-		l, err := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			_, err = fmt.Fprint(l, os.Getpid())
-			return errors.Join(err, l.Close())
-		}
-		if !errors.Is(err, os.ErrExist) {
-			return err
-		}
-		raw, _ := os.ReadFile(lock)
-		pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-		if err != nil || (pid != os.Getpid() && running(pid)) || (pid == os.Getpid() && held[lock]) {
-			return os.ErrExist
-		}
-		if err := os.Remove(lock); err != nil {
-			return err
-		}
-	}
-	return os.ErrExist
-}
-
-func running(pid int) bool {
-	p, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	if runtime.GOOS == "windows" {
-		return true // FindProcess already failed when there is none
-	}
-	// Inside a container a dead program can stay listed until its parent looks.
-	if raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid)); err == nil {
-		if i := bytes.LastIndexByte(raw, ')'); i > 0 && len(raw) > i+2 && raw[i+2] == 'Z' {
-			return false
-		}
-	}
-	err = p.Signal(syscall.Signal(0))
-	return err == nil || errors.Is(err, os.ErrPermission)
 }
 
 // Close lets the next screen in.
 func (a *Answers) Close() {
 	if a.f != nil {
 		a.f.Close()
-		os.Remove(a.lock)
-		delete(held, a.lock)
+		a.lock.Release()
 		a.f = nil
 	}
 }

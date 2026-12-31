@@ -1060,6 +1060,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `oa` | The SFTP connector |
 | `pretend` | The pretend clearinghouse |
 | `flow` | Sending, reading replies, correcting, and the state file |
+| `hold` | The lock that lets one run or one screen at a time use a file. One left by a program that died is taken over by itself |
 | `paper` | The CMS-1500 form on paper |
 | `desk`, `test` | The questions screen, and its browser test |
 | `pass` | A copy of the sign-in part's pass reader |

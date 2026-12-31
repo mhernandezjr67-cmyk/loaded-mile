@@ -527,3 +527,21 @@ func TestStateFileIsPrivateAndChecked(t *testing.T) {
 		t.Error("the lock was left behind")
 	}
 }
+
+// The computer lost power in the middle of a run. Nobody has to delete anything.
+func TestALockLeftByADeadProgram(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "state.json")
+	os.WriteFile(p+".lock", []byte("999999999"), 0o600)
+	st, err := OpenStore(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenStore(p); err == nil || !strings.Contains(err.Error(), "another run is using") {
+		t.Errorf("opened twice: %v", err)
+	}
+	st.Close()
+	if st, err = OpenStore(p); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+}
