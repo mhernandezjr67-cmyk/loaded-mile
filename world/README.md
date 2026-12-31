@@ -25,7 +25,8 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `joined`, `ops` |
+| `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
 | `-every`, `-pay-every` | `7`, `2` | Days between rounds in the billing office, and rounds between runs of payments |
@@ -69,9 +70,24 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `core` | 1,000 trips of one month, played over 100 days with nobody at the desk | Claims right, sent once, and why it stopped |
 | `workspace` | The whole year as one book | Items, searches, changes, questions |
 | `compliance` | Three months of one agency's claims, one in six made false on purpose, and a crew member on the exclusion list | False claims held; true ones let through |
+| `joined` | The charts of two agencies for 30 days, sent from the crews' tablets to the whole program in `app`; then replies, payment files, deposits, mail, patients' card payments and people's answers until every trip is closed | Money, mistakes, deadlines, questions, and whether its books match the payers |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 
-Not scored: `app`, which was still being built and plays its own outside world, and the demo program at the top of the repository, which takes no input.
+Not scored: the demo program at the top of the repository, which takes no input, and the folders begun on the evening of 2026-12-30 (`access`, `clients`, `coverage`, `crew`, `facilities`, `gateway`, `migrate`, `packets`, `stress`).
+
+### How the joined program is played
+
+`feed` builds `app` and starts it with a setup, a database and a clock of its own. Everything `app` talks to is this world, on this computer:
+
+| It asks | The world answers |
+| --- | --- |
+| `POST /eligibility` | `{"checked_on": "2026-03-02", "covers": [{"office_ally_payer_id": "WMCTX", "member_id": "…", "last_name": "…"}]}`, in the shape `app` reads |
+| `GET /bank/deposits?agency_id=CDR&after=7` | `[{"seq": 8, "deposit_id": "CDR-DEP-000004", "agency_id": "CDR", "date": "2026-03-28", "amount_cents": 154268, "trace": "PCGV26032500127"}]`. When asked about a deposit without a trace, the bank sends it again with one |
+| `POST /letters` | `{"received": true}`. An appeal is decided weeks later, a request for a paper brings the paper, a question brings a lost file |
+| Clearinghouse | An SFTP server with the same 999, 277CA and 835 files as above |
+| Mailroom | `clear/*.json` in its mail folder |
+
+The office here is one biller and one approver who know the true story and answer every question the way the question allows. When it does not allow the true answer, they try what is offered, then give up. That is what `what_was_said_when_a_trip_was_given_up` counts.
 
 ## Shared rules
 
@@ -200,6 +216,24 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
         "books": {"claims_where_the_books_match_the_payers": 91017, "claims_where_they_do_not": 327, "difference_cents": 4811169}
       }
     },
+    "joined": {
+      "status": "scored",
+      "score": {
+        "agency_ids": ["CDR", "LNC"], "from": "2026-03-02", "days_of_trips": 30, "days_played": 369, "trips": 1588, "trips_closed": 1588, "trips_still_open": 0,
+        "payers_should_have_paid_cents": 67602115, "payers_paid_cents": 60943500, "payers_still_owe_cents": 6730687, "payers_paid_that_was_not_owed_cents": 72072,
+        "patients_would_have_paid_cents": 12116734, "patients_paid_cents": 11432888, "collected_in_hundredths_of_a_percent": 9069,
+        "trips_with_money_missing": 138,
+        "why_money_is_missing": [{"why": "first payer: never; the program closed it as not billed", "trips": 104, "cents": 6028334, "example_trip_id": "LNC-26-001046"}],
+        "mistakes": [{"what": "billed a trip nobody owes for", "count": 1, "example": "LNC-26-001131"}],
+        "payable_claims_that_missed_the_filing_deadline": 47,
+        "questions_people_answered": 2019, "trips_with_a_question": 869, "questions_per_100_trips": 127.1,
+        "questions_by_kind": [{"what": "core claim rejected", "count": 540, "example": "CDR-26-002200"}],
+        "what_was_said_when_a_trip_was_given_up": [{"what": "core: The claims rules hold it: …", "count": 49, "example": "CDR-26-002200"}],
+        "questions_a_careful_person_could_not_answer": [{"what": "core too late to file: …", "count": 3, "example": "CDR-26-003018"}],
+        "trips_where_the_books_match_the_payers": 1170, "trips_where_they_do_not": 0, "difference_cents": 0,
+        "files": {"claim files sent": 420}, "what_the_payers_did": {"payment_files": 288}, "examples": {"billed a trip nobody owes for": "LNC-26-001131: …"}
+      }
+    },
     "mailroom": {"status": "not_run", "why": "tesseract is not installed; see README.md"}
   }
 }
@@ -208,11 +242,12 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
 - `status` is `scored` or `not_run`. A part that could not run is never given a score.
 - Every count says in its name what it counts. `examples` give a trip or file to look at.
 - `by_agency` and `by_payer` split `total` the same way.
-- **`result_sha256` is the check that two runs are the same.** It leaves out `core`, which only runs against a real clock, and `ops`, which starts real programs, and the times and commit.
+- **`result_sha256` is the check that two runs are the same.** It leaves out `core`, which only runs against a real clock, `joined` and `ops`, which start real programs, and the times and commit.
 
 ## How far to trust it
 
 - **The collected share is a best case.** The office in it is perfect and files by hand whatever the software cannot send. Read it together with the number of times a person was needed.
+- **The joined program's share is the more honest one.** Its office may only do what the program lets people do. Nothing is filed by hand.
 - **How often payers err is our guess.** The rates are in [payers.go](payers.go). Comparing two versions of the software is sound. The dollar figures are not a forecast.
 - **Fees.** Medicare uses the 2026 national figures for five Texas areas. Texas Medicaid uses the published fees and the change on 2026-09-01. Private plans are made up.
 - **A wrong belief about a rule would be in the key too.** The key and the software were both written from the same public rules. Have a billing specialist check a sample of the key.

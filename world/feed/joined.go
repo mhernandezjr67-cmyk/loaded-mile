@@ -53,6 +53,7 @@ type joinedScore struct {
 	Asked      int               `json:"trips_with_a_question"`
 	Per100     float64           `json:"questions_per_100_trips"`
 	Reasons    []Count           `json:"questions_by_kind"`
+	Stuck      []Count           `json:"what_was_said_when_a_trip_was_given_up"`
 	Surprises  []Count           `json:"questions_a_careful_person_could_not_answer"`
 	Agree      int               `json:"trips_where_the_books_match_the_payers"`
 	Differ     int               `json:"trips_where_they_do_not"`
@@ -71,6 +72,7 @@ type joinedGap struct {
 
 // joined plays the outside world for the joined program.
 type joined struct {
+	stuck  map[string]map[string]bool   // what was said when a person gave up, and the trips
 	back   map[string]int64             // refunds already counted
 	since  map[string]string            // when a person first saw a question
 	late   map[string][]world.M         // corrections the crews send next
@@ -203,6 +205,7 @@ func (j *joined) setup(repo string) (world.M, error) {
 // for a basic one, "altered mental status" for one that needs a paramedic's look.
 const plainCall, urgentCall = "2301051", "2301085"
 
+var madeUpName = regexp.MustCompile(`\bSample [A-Z][A-Za-z']+`)
 var traceIn = regexp.MustCompile(`[A-Z]{3,5}[0-9]{10,}`)
 
 // view is what the program shows about a trip.
@@ -816,7 +819,7 @@ func (j *joined) card(ctx context.Context, id, code, birth string, cents int64) 
 
 func runJoined(ctx context.Context, repo, work string, db *database, w *world.World, agencies []string, from string, days int) (*joinedScore, error) {
 	j := &joined{w: w, r: &joinedScore{Agencies: agencies, From: from, Days: days, Files: map[string]int{}, Examples: map[string]string{}}, houses: map[string]*world.House{}, byNPI: map[string]string{}, byID: map[string]*world.Trip{}, seq: map[string]int64{}, deposits: map[string][]world.M{},
-		back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, client: &http.Client{Timeout: 60 * time.Second}}
+		stuck: map[string]map[string]bool{}, back: map[string]int64{}, since: map[string]string{}, late: map[string][]world.M{}, fixed: map[string]bool{}, bank: map[string]map[string]string{}, letters: map[string]bool{}, asked: map[string]map[string]int{}, paid: map[string]int64{}, billed: map[string]int64{}, marks: map[string]map[string]string{}, odd: map[string]string{}, oddCount: map[string]int{}, token: map[string]string{}, seenMail: map[string]bool{}, client: &http.Client{Timeout: 60 * time.Second}}
 	dir := filepath.Join(work, "joined")
 	j.clear, j.mailbox = filepath.Join(dir, "clearinghouse"), filepath.Join(dir, "mail")
 	for _, d := range []string{"clearinghouse", "mail/clear", "lists", "data"} {
@@ -1111,6 +1114,13 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		days = world.DaysBetween(j.since[key], j.day)
 	}
 	stop := func(words string) (string, *reply) {
+		if t.Key.Payable && t.CopyOf == nil {
+			why := k.From + ": " + plainReason(madeUpName.ReplaceAllString(k.Why, "NAME"))
+			if j.stuck[why] == nil {
+				j.stuck[why] = map[string]bool{}
+			}
+			j.stuck[why][k.TripID] = true
+		}
 		for _, a := range []string{"close", "give_up", "write_off", "accept_it"} {
 			if has(a) {
 				return say("approver", a, words)
@@ -1428,6 +1438,11 @@ func (j *joined) count(ctx context.Context) error {
 	}
 	r.Mistakes = counts(n, example)
 	r.Reasons = counts(reasons, first)
+	n, example = map[string]int{}, map[string]string{}
+	for why, list := range j.stuck {
+		n[why], example[why] = len(list), sortedKeys(list)[0]
+	}
+	r.Stuck = counts(n, example)
 	for k := range j.odd {
 		if j.oddCount[k] == 0 {
 			j.oddCount[k] = 1

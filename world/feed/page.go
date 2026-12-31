@@ -183,9 +183,33 @@ func (c *Card) markdown() string {
 		p.table("False claim|Tried|Held|Let through", rows...)
 		p.counts("Why true claims were held|Claims|Example", h.Why, 8)
 	}
+	if j := got[joinedScore](c, "joined"); j != nil {
+		p.f("## The joined program\n")
+		p.f("Crews' charts go in at one end and money comes out at the other. %s trips of %s, from %s, played for %s days. A careful made-up office answers every question.\n", n(j.Trips), strings.Join(j.Agencies, " and "), j.From, n(j.Played))
+		p.table("The joined program|",
+			[]string{"Money that was due", cash(j.Due + j.PatientDue)},
+			[]string{"Money collected", fmt.Sprintf("%s (%d.%02d%%)", cash(j.Got-j.Extra+j.PatientGot), j.Bps/100, j.Bps%100)},
+			[]string{"Trips with money missing", n(j.Short)},
+			[]string{"Trips not closed at the end", n(j.Open)},
+			[]string{"Questions people answered", fmt.Sprintf("%s (%.1f per 100 trips)", n(j.Questions), j.Per100)},
+			[]string{"Trips where its books match the payers, and where not", n(j.Agree) + ", " + n(j.Differ)})
+		rows = nil
+		for _, g := range j.WhyShort {
+			rows = append(rows, []string{g.Why, n(g.Trips), cash(g.Cents), g.Example})
+		}
+		p.table("Why money is missing|Trips|Money|Example", rows...)
+		p.counts("Refused or closed because|Trips|Example", j.Stuck, 12)
+		p.counts("What it asked people|Times|Example", j.Reasons, 12)
+		if len(j.Mistakes) > 0 {
+			p.counts("Mistake|Trips|Example", j.Mistakes, 8)
+		}
+		if len(j.Surprises) > 0 {
+			p.counts("Question that could not be answered as asked|Times|Example", j.Surprises, 8)
+		}
+	}
 	p.f("## To check a run\n")
 	p.table("What|SHA-256", []string{"Answer key", "`" + c.WorldSHA + "`"}, []string{"Every file sent and received", "`" + c.FilesSHA + "`"}, []string{"This result", "`" + c.ResultSHA + "`"})
-	p.f("The result leaves out %s, which run against a real clock or real programs.", strings.Join(loose, " and "))
+	p.f("The result leaves out %s, which run against a real clock or real programs.", strings.Join(loose, ", "))
 	return p.String()
 }
 
