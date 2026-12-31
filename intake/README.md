@@ -193,7 +193,7 @@ What billing reads: every trip that may go on, in order. Lines are only added.
 
 The same hand wrote the exports and the program, so real files will do worse. These checks do not share that weakness:
 
-- **Our own charts.** 3,000 charts of `charting`, exported by its own code and read by intake, against `app`'s own reading of the same charts. Read through the shape of `charting`, every fact the file carries is the same but for: 310 reasons why a patient could not sign and 8 crew levels that only intake finds, and 18 towns that need a ZIP the chart does not have. `tools/crosscheck` repeats it.
+- **Our own charts.** 3,000 charts of `charting`, exported by its own code and read by intake, against `app`'s own reading of the same charts. Read through the shape of `charting`, every fact the file carries is the same but for: 310 reasons why a patient could not sign and 8 crew levels that only intake finds, 18 towns that need a ZIP the chart does not have, and 2 trips that left after midnight, which intake puts on the new day. `tools/crosscheck` repeats it.
 - **The official samples.** All 726 sample reports of the NEMSIS project, versions 3.4 to 3.5.1, are read, and `claims` can read each result.
 - **The official description of the web service**, with an independent SOAP client (`zeep`): every answer fits it, for good, repeated, broken and refused files.
 - **`app` and `coding`, unchanged**, read made-up reports from intake over the network.
