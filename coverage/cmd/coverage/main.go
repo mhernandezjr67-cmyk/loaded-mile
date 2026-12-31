@@ -181,7 +181,7 @@ func start(addr string, c *check.Checker, s *serve.Store) error {
 		return err
 	}
 	d.Load(list)
-	return listen(addr, serve.Handler(c, &status.Asker{Config: c.Config, Carrier: l, Now: c.Now, Keep: s.KeepStatus}, d, s))
+	return listen(addr, serve.Locked(serve.Handler(c, &status.Asker{Config: c.Config, Carrier: l, Now: c.Now, Keep: s.KeepStatus}, d, s)))
 }
 
 func listen(addr string, h http.Handler) error {

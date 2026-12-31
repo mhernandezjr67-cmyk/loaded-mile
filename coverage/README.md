@@ -258,4 +258,4 @@ Once decided, the approval or denial shows in the coverage answer for that `trip
 - **Nobody asks about pending requests by the clock yet.** `rounds` could: once a day, each one in `waiting` with `can_ask`.
 - **Medicare's program for repeating rides** wants a 278 of its own kind with papers, sent through its own gateway. The sample setup leaves Medicare out.
 - `group_plan` and `texas_regulated_plan` are left out. Payers do not say them in a 271.
-- There is no sign-in. It answers programs on this computer only, until the `access` part sits in front.
+- **Who may ask.** It answers this computer only. Alone, any program on it. Once `LM_ACCESS_KEYS` is set (people sign in through `access`) or `LM_COVERAGE_KEY` is, only a program that sends `LM_COVERAGE_KEY` (24 letters or more) as the password, such as `http://app:KEY@127.0.0.1:8970`. Everybody else gets `401` with `no_key`. `GET /healthz` stays open. There are no pages for people here.
