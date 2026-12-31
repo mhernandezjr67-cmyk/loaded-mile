@@ -175,6 +175,8 @@ func (f *Form) patient(p *page, c *engine.Claim, medicare, medicaid bool) {
 		box = "1 Medicare"
 	case medicaid:
 		box = "1 Medicaid"
+	case c.Payer.Kind == engine.Tricare:
+		box = "1 TRICARE"
 	case c.Payer.Kind == engine.Commercial && c.Payer.GroupNumber != "":
 		box = "1 Group Health Plan"
 	}

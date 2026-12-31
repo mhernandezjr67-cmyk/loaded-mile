@@ -41,6 +41,9 @@ func (x *run) places() {
 		if x.payer != nil && !x.texas() {
 			x.note(rule, "Only the letters were checked. This payer's list of covered places was not confirmed.", x.planSource())
 		}
+		if x.kind() == Tricare {
+			x.nearestTricare(rule)
+		}
 		if x.texas() && x.route == "HH" && !x.emerg {
 			lacked := strings.Join(strings.Fields(t.ServiceLacked), " ")
 			switch {
@@ -309,7 +312,8 @@ func (x *run) mileage() {
 	}
 	// A payer that comes after Medicare gets the same lines Medicare got, or its
 	// claim would not add up.
-	asMedicare := x.medicare() || x.before(Medicare)
+	// TRICARE follows Medicare's manual for ambulance trips.
+	asMedicare := x.medicare() || x.before(Medicare) || x.kind() == Tricare
 	if near := t.NearestFacility; x.near || (x.before(Medicare) && no(t.NearestAppropriate) && near != nil && near.LoadedMiles > 0 && signed(near.AnsweredBy, near.Basis, near.AnsweredOn, x.b.AsOf)) {
 		if near.LoadedMiles >= miles {
 			x.askTrip(AskNearer, rule, fmt.Sprintf("The nearer facility is entered as %s miles away, but the trip was %s miles. One of them is wrong.", near.LoadedMiles, miles), "loaded-mileage")
@@ -323,8 +327,10 @@ func (x *run) mileage() {
 	if asMedicare {
 		x.miles = MedicareMiles(miles)
 		how += ", billed as " + x.miles.String()
-		if !x.medicare() {
+		if x.before(Medicare) {
 			how += ", the same as Medicare was billed"
+		} else if x.kind() == Tricare {
+			id = "tricare-pay"
 		}
 		how += "."
 	} else {
@@ -443,6 +449,10 @@ func (x *run) certification() {
 	if !x.medicare() {
 		if x.texas() {
 			x.notNeeded(rule, "Texas Medicaid uses its own prior authorization for non-emergency trips.")
+			return
+		}
+		if x.kind() == VA {
+			x.notNeeded(rule, "VA decides about a non-emergency trip when it approves it.")
 			return
 		}
 		c := x.contract()
@@ -690,35 +700,13 @@ func (x *run) authorization() {
 	if x.code == "" || x.payer == nil {
 		return
 	}
-	find := func(kind string) (*Authorization, string) {
-		bad := ""
-		for i := range t.Authorizations {
-			a := &t.Authorizations[i]
-			if a.Kind != kind {
-				continue
-			}
-			switch {
-			case blank(a.Number):
-				bad = "The authorization has no number."
-			case a.Decision != "approved":
-				bad = "Authorization " + a.Number + " is marked " + a.Decision + ", not approved."
-			case a.ValidFrom == "" || a.ValidTo == "":
-				bad = "Authorization " + a.Number + " has no start or end date."
-			case t.DateOfService.Before(a.ValidFrom) || t.DateOfService.After(a.ValidTo):
-				bad = "Authorization " + a.Number + " runs from " + string(a.ValidFrom) + " to " + string(a.ValidTo) + ". The trip is outside that."
-			default:
-				return a, ""
-			}
-		}
-		return nil, bad
-	}
 	switch {
 	case x.medicare():
 		if !x.repet || !x.nonEmergency() {
 			x.notNeeded(rule, "Medicare asks for prior authorization only on scheduled, repeating, non-emergency trips.")
 			return
 		}
-		a, bad := find("medicare_rsnat")
+		a, bad := x.findAuth("medicare_rsnat")
 		if a != nil {
 			x.auth = a.Number
 			x.pass(rule, "Medicare approved these trips. Tracking number "+a.Number+" goes on the claim.")
@@ -753,7 +741,7 @@ func (x *run) authorization() {
 			x.note(rule, "Texas Medicaid's handbook asks for its own authorization in case Medicare denies the trip. "+first+" did not. Mark star_plus on the coverage when the patient is in STAR+PLUS, which has its own rule.", "tx-dual", "U25")
 			return
 		}
-		a, bad := find("texas_medicaid")
+		a, bad := x.findAuth("texas_medicaid")
 		if a == nil {
 			if bad == "" {
 				bad = "Texas Medicaid needs a prior authorization number for a non-emergency trip, and none is on file."
@@ -767,12 +755,14 @@ func (x *run) authorization() {
 		}
 		x.auth = a.Number
 		x.pass(rule, "Texas Medicaid approved the trip. Number "+a.Number+" goes on the claim.")
+	case x.kind() == VA:
+		x.authorizationVA(rule)
 	default:
 		if x.emerg {
 			x.notNeeded(rule, "This was an emergency. Authorization is checked only for non-emergency trips.")
 			return
 		}
-		a, bad := find("plan")
+		a, bad := x.findAuth("plan")
 		c := x.contract()
 		if a != nil {
 			x.auth = a.Number
@@ -956,6 +946,10 @@ func (x *run) deadline() {
 			last, limit = t.DateOfService.Add(365), "365 days after the trip"
 		}
 		last = nextWorkday(last, false)
+	case p.Kind == Tricare:
+		last, limit, src = yearAfter(t.DateOfService), "one year after the trip", "tricare-deadline"
+	case p.Kind == VA && (x.contract() == nil || x.contract().FilingLimitDays == nil):
+		last, limit, src = x.deadlineVA()
 	default:
 		c := x.contract()
 		switch {
@@ -975,6 +969,9 @@ func (x *run) deadline() {
 	left := Days(x.b.AsOf, last)
 	if left < 0 {
 		x.hold(rule, fmt.Sprintf("The filing deadline was %s, %s. That was %d days ago. A person must check whether an exception applies.", last, limit, -left), src)
+		if p.Kind == VA {
+			x.note(rule, "VA allows two years when the trip was for a service-connected condition. If that is proven, enter 730 days with its source under the payer's contract.", "va-two-years")
+		}
 		return
 	}
 	if left <= 30 {
@@ -1148,7 +1145,7 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	}
 	cp.FilingCode = p.FilingCode
 	if cp.FilingCode == "" {
-		cp.FilingCode = map[string]string{Medicare: "MB", TexasMedicaid: "MC", OtherMedicaid: "MC", WorkersComp: "WC", Commercial: "CI"}[p.Kind]
+		cp.FilingCode = map[string]string{Medicare: "MB", TexasMedicaid: "MC", OtherMedicaid: "MC", WorkersComp: "WC", Commercial: "CI", VA: "VA", Tricare: "CH"}[p.Kind]
 	}
 	if cp.FilingCode == "" {
 		x.ask(Ask{What: AskFilingCode, PayerID: p.OfficeAllyID, PayerName: p.Name}, rule, "The claim filing code for "+p.Name+" is not on file. The clearinghouse or plan can supply it.", "edits", "U14")
@@ -1158,6 +1155,9 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	}
 	if len(p.OfficeAllyID) < 2 {
 		x.hold(rule, "The Office Ally payer ID for "+p.Name+" is missing. Look it up on Office Ally's payer list.", "office-ally")
+	}
+	if p.Kind == VA {
+		x.memberVA(&p, i == x.at)
 	}
 	if blank(p.Name) || blank(p.MemberID) {
 		x.hold(rule, "A payer on this trip has no name or member ID.", "edits")

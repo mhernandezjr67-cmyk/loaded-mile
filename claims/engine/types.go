@@ -171,6 +171,8 @@ type Place struct {
 	Name           string  `json:"name"`
 	Address        Address `json:"address"`
 	IsPatientsHome *bool   `json:"is_patients_home,omitempty"`
+
+	MilitaryHospital *bool `json:"military_hospital,omitempty"`
 }
 
 type Mileage struct {

@@ -175,6 +175,9 @@ func TestInsuranceWithASecond(t *testing.T) {
 	c.Payer.GroupNumber, c.OtherPayers = "", nil
 	_, b = fill(t, c)
 	want(t, b, "1 Other", "X", "11d NO", "X", "9", "")
+	c.Payer.Kind = engine.Tricare
+	_, b = fill(t, c)
+	want(t, b, "1 TRICARE", "X", "1 Other", "")
 	c.Payer.Kind = engine.WorkersComp
 	f, b = fill(t, c)
 	want(t, b, "4", "", "7", "")

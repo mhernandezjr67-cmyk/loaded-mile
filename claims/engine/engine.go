@@ -17,6 +17,8 @@ const (
 	AutoNoFault       = "auto_no_fault"
 	Liability         = "liability"
 	WorkersComp       = "workers_comp"
+	VA                = "va"
+	Tricare           = "tricare"
 )
 
 // Trip outcomes.
@@ -269,6 +271,10 @@ func (x *run) nothingToBill() {
 		case Medicare, MedicareSupp:
 		case TexasMedicaid:
 			id, others = "tx-no-transport", true
+		case VA:
+			id, others = "va-emergency", true
+		case Tricare:
+			id, others = "tricare-release", true
 		default:
 			id, others = x.planSourceOf(p.Kind), true
 		}
@@ -309,6 +315,10 @@ func (x *run) nobodyRode() {
 	x.r.Holds, x.r.Fixes, x.r.Checks = []Hold{}, []Fix{}, []Check{}
 	open := x.mayPayNoTransport()
 	for _, p := range open {
+		if p.Kind == Tricare {
+			x.hold(rule, treatAndRelease, "tricare-release", "U29")
+			continue
+		}
 		if c := p.Contract.sourced(); c != nil && yes(c.PaysNoTransport) {
 			x.hold(rule, "Nobody was transported. "+p.Name+" pays for some calls like that, per "+c.Per(AskNoTransport)+". This engine does not write that kind of claim, so a person must.", x.planSourceOf(p.Kind))
 			continue
@@ -328,7 +338,8 @@ func (x *run) mayPayNoTransport() (open []*Payer) {
 	for i := range x.t.Payers {
 		p := &x.t.Payers[i]
 		switch {
-		case p.Kind == Medicare || p.Kind == MedicareSupp || p.Kind == TexasMedicaid:
+		case p.Kind == Medicare || p.Kind == MedicareSupp || p.Kind == TexasMedicaid || p.Kind == VA:
+		case p.Kind == Tricare && (x.t.Outcome == DiedBeforeCall || !x.t.Care.given()):
 		case p.Contract != nil && no(p.Contract.sourced().PaysNoTransport):
 		default:
 			open = append(open, p)
@@ -406,6 +417,10 @@ func (x *run) payerOrder() {
 		x.hold(rule, "No active coverage is on file, so there is no payer to send a claim to.", "payer-order")
 		return
 	}
+	live, vaFirst, ok := x.orderVA(x.noTricareAtWork(live))
+	if !ok {
+		return
+	}
 	rank := make(map[int]int, len(live))
 	why := []string{}
 	src := map[string]bool{}
@@ -438,6 +453,16 @@ func (x *run) payerOrder() {
 			rank[i] = 90
 			if len(live) > 1 {
 				why, src["medicaid-last"] = append(why, "Medicaid pays after every other payer."), true
+			}
+		case VA:
+			rank[i] = 85 // the law makes VA the second payer
+			if vaFirst {
+				rank[i] = 5
+			}
+		case Tricare:
+			rank[i] = 80
+			if len(live) > 1 {
+				why, src["tricare-last"] = append(why, "TRICARE pays after every other payer but Medicaid."), true
 			}
 		case Commercial:
 			rank[i] = 20

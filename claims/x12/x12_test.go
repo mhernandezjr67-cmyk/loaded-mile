@@ -483,3 +483,17 @@ func TestSeveralTripsOnOneClaim(t *testing.T) {
 		t.Error("a line of no trip was written")
 	}
 }
+
+// Veterans Affairs and TRICARE keep their own filing codes, and VA's approval number.
+func TestVAAndTricareFiles(t *testing.T) {
+	for kind, code := range map[string]string{engine.VA: "VA", engine.Tricare: "CH"} {
+		c := *claims(t)[0]
+		c.Payer.Kind, c.Payer.FilingCode, c.Payer.Name, c.Payer.MemberID, c.Authorization = kind, code, "Pretend "+code, "0012345678V123456", "VA0001234567"
+		got := write(t, &c)
+		for _, s := range []string{"*" + code + "~", "REF*G1*VA0001234567~", "*MI*0012345678V123456~"} {
+			if !strings.Contains(got, s) {
+				t.Errorf("%s: no %s in the file", kind, s)
+			}
+		}
+	}
+}

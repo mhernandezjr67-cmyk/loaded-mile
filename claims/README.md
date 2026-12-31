@@ -249,6 +249,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `kind` | text | `diagnostic_site`, `custodial_facility`, `hospital_dialysis`, `hospital`, `transfer_point`, `dialysis_center`, `skilled_nursing`, `physician_office`, `residence`, `scene` or `physician_stop` |
 | `name`, `address` |  | For a scene, `street` may be a description |
 | `is_patients_home` | yes/no | For a residence or custodial facility |
+| `military_hospital` | yes/no | On the destination. TRICARE pays for a trip past a nearer civilian hospital only to one of these |
 | `odometer_at_pickup`, `odometer_at_destination`, `charted_miles`, `mapped_miles` | number | Loaded miles. Two readings beat the chart, and a disagreement holds the trip |
 | `cannot_get_up_without_help`, `cannot_walk`, `cannot_sit_in_chair` | yes/no | All three together mean bed-confined |
 | `why_other_transport_unsafe` | text | The charted reason |
@@ -268,7 +269,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `signer_knows_patient`, `attending_physician_could_not_sign`, `certifies_necessity` | yes/no | Certification |
 | `signed_date`, `signed_time`, `obtained_date` | date, time | When it was signed, and when you got it |
 | `date`, `to`, `proof` |  | Certification attempts. `proof` is `signed_return_receipt` or `delivery_service_receipt` |
-| `kind` | text | Signature: `patient`, `representative` or `crew`. Authorization: `medicare_rsnat`, `texas_medicaid` or `plan` |
+| `kind` | text | Signature: `patient`, `representative` or `crew`. Authorization: `medicare_rsnat`, `texas_medicaid`, `va` or `plan` (also for TRICARE) |
 | `relationship` | text | Representative: `legal_guardian`, `benefits_payee`, `arranges_care` or `care_agency` |
 | `authorizes_billing`, `assigns_benefits`, `releases_information` | yes/no | What the signed form agrees to |
 | `why_patient_could_not_sign` | text | Needed when anyone else signed |
@@ -281,7 +282,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 
 | Field | Type | Meaning |
 |---|---|---|
-| `kind` | text | `medicare`, `medicare_advantage`, `medicare_supplement`, `texas_medicaid`, `other_medicaid`, `commercial`, `auto_no_fault`, `liability` or `workers_comp` |
+| `kind` | text | `medicare`, `medicare_advantage`, `medicare_supplement`, `texas_medicaid`, `other_medicaid`, `commercial`, `auto_no_fault`, `liability`, `workers_comp`, `va` or `tricare` |
 | `name`, `office_ally_payer_id`, `member_id`, `group_number` | text | The payer ID comes from Office Ally's payer list |
 | `active_on_date_of_service` | yes/no | From an eligibility check |
 | `claim_filing_code` | text | Needed for Medicare Advantage and other plans without a known code |
@@ -644,7 +645,7 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 | Check | What it does |
 |---|---|
 | `record` | Needs a real date, a ground ambulance, two crew members with levels, and an agency that bills the 837P. |
-| `payer_order` | Drops coverage that was not active, then puts payers in order: injury insurance, job plan or Medicare by the employer-size and kidney rules, Medicare supplement, Medicaid last. |
+| `payer_order` | Drops coverage that was not active, then puts payers in order: injury insurance, job plan or Medicare by the employer-size and kidney rules, Medicare supplement, TRICARE, Medicaid last. VA has [its own rule](#veterans-affairs-and-tricare). |
 | `patient_identity` | Compares the claim with the payer's own answer. One different detail is corrected. Two or more hold the trip. |
 | `level_of_service` | Works out the code from dispatch and care: A0428, A0429, A0426, A0427, A0433 or A0434. It never looks at price. |
 | `origin_destination` | Gives the two letters, checks that Medicare covers the route, and checks the nearest facility and hospital or nursing facility stays. |
@@ -655,8 +656,25 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 | `signature` | Patient, representative, or the crew's statement with all of its proof. |
 | `authorization` | Medicare's repeating trips, Texas Medicaid's non-emergency trips, and the plan's own terms. |
 | `duplicate` | Stops a claim already sent, and two trips that look like one. With `join_texas_days`, puts a Texas Medicaid day on one claim: the trips wait for each other until 14 days before the filing deadline, and go to a person if they disagree on the patient, policy or signature. |
-| `filing_deadline` | Medicare one calendar year, Texas Medicaid 95 days, Texas plans 95 days, or the plan's contract. |
+| `filing_deadline` | Medicare one calendar year, Texas Medicaid 95 days, Texas plans 95 days, TRICARE one year, VA by [the kind of trip](#veterans-affairs-and-tricare), or the plan's contract. |
 | `claim_data` | Everything else the 837P needs, including an earlier payer's payment that must add up. |
+
+## Veterans Affairs and TRICARE
+
+**Veterans Affairs** (`va`)
+
+- **Approved in advance:** the approval goes on file as an authorization of kind `va`, and its number on the claim. VA alone is billed, even when the patient has Medicare. The limit used is 180 days.
+- **Emergency, not approved:** the claim goes out, and the engine says that someone must tell VA within 72 hours. It gives 30 days to file, the shortest of VA's limits. When those have passed it gives 90 days from the trip. After that a person has to prove that the two years for service-connected conditions apply.
+- **Not an emergency, not approved:** held. VA will not pay for it.
+- **Another payer as well, and no approval:** held, because the order depends on whether the condition is service-connected. Put the right payer first and say how you know in `payer_order_proof`.
+- The member ID is VA's own number, 10 digits, a V and 6 digits, or the Social Security number. VA also wants the trip report, which goes separately.
+
+**TRICARE** (`tricare`)
+
+- It pays after every other payer except Medicaid, and nothing for a work injury that workers' compensation covers.
+- It follows Medicare on miles, and pays only as far as the closest hospital able to give the care, unless the trip went to a military hospital.
+- Whether a non-emergency trip needs approval comes from the contractor's list, entered under `contract` as for any plan.
+- **It pays for care without a transport** (A0998), which Medicare does not. Those trips go to a person, who writes the claim. If no care was given there is nothing to bill.
 
 ## Sending, replies and corrections
 
@@ -721,6 +739,9 @@ These could not be confirmed from an official page. The engine takes the careful
 | U24 | A patient signature dated before the trip that is meant to cover later trips. | Holds the trip. |
 | U25 | Whether Texas Medicaid ever wants its own authorization after Medicare or a Medicare Advantage plan has covered the trip. The handbook asks for one in case Medicare denies, and has a separate line for STAR+PLUS. | Does not ask once the first payer has covered every line, unless star_plus is marked. Asks after a denial. |
 | U26 | What each commercial, auto, liability and workers' compensation payer wants on its paper forms beyond the national instructions, and where it wants them mailed. | Follows the national instructions. Prints nothing without a mailing address that a person entered. |
+| U27 | Which of VA and the patient's other coverage to bill first when VA did not approve the trip. It depends on whether VA treats the condition as service-connected. | Holds unless payer_order_proof says how the order was confirmed. The payer listed first is then billed first. |
+| U28 | Whether the 180 days the law gives for care that VA approved also cover ambulance trips, and how VA wants miles rounded. | Uses 180 days and says so. Sends the recorded miles when they have at most one decimal. |
+| U29 | The newest TRICARE ambulance pages. TRICARE's manual site refused our reader, so older editions were read through a search service. | Uses the federal regulation for payer order, deadline and the closest facility. Uses the older manuals for miles, military hospitals and care without a transport. |
 
 ## Still open
 
@@ -781,6 +802,12 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `snf` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.2 |
 | `status-codes` | [X12 Claim Status Category Codes and Claim Status Codes](https://x12.org/codes/claim-status-category-codes) | A0 to A8 |
 | `transport-only` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10 and 10.2.6 |
+| `tricare-ambulance` | [32 CFR 199.4, Basic program benefits](https://www.ecfr.gov/current/title-32/section-199.4) | (d)(3)(v) |
+| `tricare-deadline` | [32 CFR 199.7, Claims submission, review, and payment](https://www.ecfr.gov/current/title-32/section-199.7) | (d) |
+| `tricare-last` | [32 CFR 199.8, Double coverage](https://www.ecfr.gov/current/title-32/section-199.8) | (c)(1) and (d) |
+| `tricare-pay` | [TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html) | 3.2 |
+| `tricare-policy` | [TRICARE Policy Manual 6010.60-M, chapter 8, section 1.1, change 130](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-08-02/AsOf/TP15/C8S1_1.html) | 3.5 |
+| `tricare-release` | [TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14](https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html) | 3.6.6 and 3.6.7 |
 | `tx-authorization` | [1 Tex. Admin. Code 354.1115](https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-354-1115) | (3) |
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
 | `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
@@ -789,6 +816,16 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tx-no-transport` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.10 and 2.4.13 |
 | `tx-one-claim` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.4.2 (reminder) |
 | `tx-shared` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.1 |
+| `va-180-days` | [38 U.S.C. 1703D, Prompt payment standard](https://www.law.cornell.edu/uscode/text/38/1703D) | (b) |
+| `va-90-days` | [38 CFR 17.1004, Filing claims](https://www.ecfr.gov/current/title-38/section-17.1004) | (d) |
+| `va-ambulance` | [VA, Types of Veteran care](https://department.va.gov/vha/community-care/types-of-veteran-care/) | Ambulance transport |
+| `va-claims` | [VA, Veteran care claims](https://www.va.gov/COMMUNITYCARE/revenue-ops/Veteran-Care-Claims.asp) | Before filing your claim |
+| `va-emergency` | [38 CFR 17.1003, Emergency transportation](https://www.ecfr.gov/current/title-38/section-17.1003) | (a) to (e) |
+| `va-limits` | [38 CFR 17.1005, Payment limitations](https://www.ecfr.gov/current/title-38/section-17.1005) | (a) |
+| `va-medicare` | [42 CFR 411.8, Services paid for by a Government entity](https://www.ecfr.gov/current/title-42/section-411.8) | (a) |
+| `va-notice` | [38 CFR 17.4020, Authorized non-VA care](https://www.ecfr.gov/current/title-38/section-17.4020) | (c) |
+| `va-travel` | [38 CFR 70.4 and 70.20, Beneficiary travel](https://www.ecfr.gov/current/title-38/section-70.20) | 70.4(d) and 70.20(c) |
+| `va-two-years` | [38 CFR 17.126, Timely filing](https://www.ecfr.gov/current/title-38/section-17.126) | (a) |
 
 ## Checking the files with another tool
 

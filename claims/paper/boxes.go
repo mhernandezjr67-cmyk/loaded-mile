@@ -25,7 +25,7 @@ const (
 type spot struct{ line, col, width int }
 
 var spots = map[string]spot{
-	"1 Medicare": {3, 1, 1}, "1 Medicaid": {3, 8, 1}, "1 Group Health Plan": {3, 31, 1}, "1 Other": {3, 45, 1}, "1a": {3, 50, 29},
+	"1 Medicare": {3, 1, 1}, "1 Medicaid": {3, 8, 1}, "1 TRICARE": {3, 15, 1}, "1 Group Health Plan": {3, 31, 1}, "1 Other": {3, 45, 1}, "1a": {3, 50, 29},
 	"2": {5, 1, 28}, "3 month": {5, 31, 2}, "3 day": {5, 34, 2}, "3 year": {5, 37, 4}, "3 M": {5, 42, 1}, "3 F": {5, 47, 1}, "4": {5, 50, 29},
 	"5": {7, 1, 28}, "6 Self": {7, 33, 1}, "6 Spouse": {7, 38, 1}, "6 Child": {7, 42, 1}, "6 Other": {7, 47, 1}, "7": {7, 50, 29},
 	"5 city": {9, 1, 24}, "5 state": {9, 26, 3}, "7 city": {9, 50, 23}, "7 state": {9, 74, 4},
