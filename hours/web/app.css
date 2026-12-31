@@ -39,9 +39,10 @@ input, select, textarea { font: inherit; color: var(--ink); background: var(--pa
 textarea { max-width: 620px; resize: vertical; display: block; }
 input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; flex: none; margin: 0; accent-color: var(--act); }
 input[inputmode] { max-width: 150px; } input[type="date"] { max-width: 180px; } input[type="datetime-local"] { max-width: 240px; } input[type="time"] { max-width: 140px; }
+.fields > .link { justify-self: start; }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 14px 22px; margin: 12px 0; max-width: 960px; align-items: end; } .fields label, .field { display: grid; gap: 4px; align-content: end; } .fields .wide { grid-column: 1 / -1; }
-td .link { padding: 0; } .tick { white-space: nowrap; }
-.buttons .tick { white-space: nowrap; }
+td .link { padding: 0; }
+.buttons
 .fields .tick, form > .tick { white-space: normal; }
 .tick, .fields .tick { display: flex; gap: 10px; align-items: center; min-height: 44px; }
 .sheet { background: var(--side); border-radius: 8px; padding: 18px 22px 20px; margin: 14px 0 22px; } .sheet > :last-child { margin-bottom: 0; }
