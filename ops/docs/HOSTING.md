@@ -117,7 +117,7 @@ HHS has proposed a stricter Security Rule: encryption and two-step sign-in witho
 
 ## What has not been tried
 
-Tried on one computer: every part behind Caddy, with HTTPS names under a made-up domain. Two made-up people signed in and opened all 35 of their pages. Certificates from a public authority were not part of that.
+Tried on one computer: every part behind Caddy, with HTTPS names under a made-up domain. Two made-up people signed in and opened their 37 pages. All worked but three, in two parts (`stress/FINDINGS.md`, 12 and 13). Certificates from a public authority were not part of that.
 
 Everything here was tested on ordinary computers and on GitHub's test machines. A managed cloud database has not been tried, only a local PostgreSQL with the same kind of limited administrator. Sending an alert to a real phone or mailbox has not been tried either. Steps 6 to 9 above are where both get proven, before any real data.
 
