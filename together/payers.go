@@ -150,8 +150,13 @@ func (p *payers) policies(q string) ([]pretend.Policy, error) {
 		if len(t.Covers) == 0 && t.Hidden != nil {
 			ask.TripID, ask.MemberID = "", t.Hidden.Number
 		}
-		if t.CardWay == "no_number" { // the world wants to hear the number; whether we may know it is coverage's business
+		if len(t.Covers) > 0 { // the world wants to hear the number; whether we may know it is coverage's business
 			ask.MemberID = t.Covers[0].Number
+		}
+		for _, c := range t.Covers {
+			if c.Name != "" && clean(c.Name) == clean(last) {
+				ask.LastName = c.Name
+			}
 		}
 		known, err := p.onFile(ask)
 		if err != nil {

@@ -143,7 +143,7 @@ func (f *front) eligibility(w http.ResponseWriter, r *http.Request, raw []byte) 
 	} else if len(f.helping) > 0 {
 		var c, truth parts.Coverage
 		whole := q // the real part finds people by name too, where the made-up one wants the number
-		if t := f.trip(q.TripID); t != nil && len(t.Covers) > 0 && t.CardWay == "no_number" {
+		if t := f.trip(q.TripID); t != nil && len(t.Covers) > 0 {
 			whole.MemberID = t.Covers[0].Number
 		}
 		if json.Unmarshal(body, &c) == nil && post(f.world+"/eligibility", whole, &truth) == nil {
