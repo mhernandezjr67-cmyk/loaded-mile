@@ -1,0 +1,148 @@
+package deal
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	mangle "loadedmile/events/zzstress"
+)
+
+// People do things in any order. The money stays right, and nothing is billed twice.
+func TestStressDeal(t *testing.T) {
+	type story struct {
+		Seed uint64
+		N    int
+	}
+	mangle.Loop(t, "events/deal", func(r *rand.Rand) []byte {
+		raw, _ := json.Marshal(story{r.Uint64(), 4 + r.IntN(40)})
+		return raw
+	}, func(in []byte) error {
+		var x story
+		if err := json.Unmarshal(in, &x); err != nil {
+			return err
+		}
+		r := rand.New(rand.NewPCG(x.Seed, 5))
+		less := int64(9000)
+		prices := []Price{{"als", "ALS ambulance", "hour", 15000 + r.Int64N(5000), &less, r.IntN(5) * 60, true}, {"tent", "First aid tent", "day", 25000, nil, 0, false}, {"cart", "Cart", "once", 5000, nil, 0, false}}
+		terms := Terms{Step: []int{1, 15, 30, 60}[r.IntN(4)], FreeCancel: r.IntN(3) * 24, Cancel: []string{"none", "least", "all"}[r.IntN(3)], PayDays: 30, Deposit: r.IntN(3) * 25, Valid: 30}
+		start := time.Date(2026, 12, 20, 8+r.IntN(8), 0, 0, 0, time.UTC)
+		facts := func() *Facts {
+			f := &Facts{Name: "Rodeo", Where: "Field", People: r.IntN(9000), Host: Host{Name: "Club", Address: "1 Rd", Phone: "555", Nonprofit: r.IntN(3) == 0}}
+			for i := range 1 + r.IntN(3) {
+				s := start.Add(time.Duration(r.IntN(300)) * time.Minute)
+				f.Posts = append(f.Posts, Post{string(rune('A' + i)), prices[r.IntN(3)].PriceID, 1 + r.IntN(3), s, s.Add(time.Duration(1+r.IntN(700)) * time.Minute)})
+			}
+			if err := f.Check(prices); err != nil {
+				return nil
+			}
+			return f
+		}
+		f := facts()
+		if f == nil {
+			return fmt.Errorf("not an event")
+		}
+		s, err := State{}.Do(Act{Kind: "ask", Facts: f})
+		if err != nil {
+			return mangle.Break("a good request is refused: %v", err)
+		}
+		no, paid, bills := 0, int64(0), 0
+		number := func(k string) string { no++; return fmt.Sprint(k, no) }
+		for range x.N {
+			was, _ := json.Marshal(s)
+			var a Act
+			unit := ""
+			if u := s.Facts.Units(); len(u) > 0 {
+				unit = u[r.IntN(len(u))]
+			}
+			switch r.IntN(14) {
+			case 0:
+				a = Act{Kind: "change", Facts: facts()}
+				if a.Facts == nil {
+					continue
+				}
+			case 1, 2:
+				a = Act{Kind: "quote", Paper: Quote(&s.Facts, s.Version, prices, terms, number("Q"), "2026-12-01", "2026-12-31")}
+			case 3, 4:
+				q := s.Offer()
+				if q == nil {
+					continue
+				}
+				a = Act{Kind: "agree", Agreed: &Agreed{q.Number, "Pat", "2026-12-02", "scan"}}
+			case 5, 6, 7, 8:
+				p := s.Facts.Post(unit)
+				w := &Worked{Arrived: p.Start.Add(time.Duration(r.IntN(3600)-1800) * time.Second), Released: p.End.Add(time.Duration(r.IntN(3600)) * time.Second), Note: "n"}
+				if r.IntN(3) == 0 {
+					b := w.Arrived.Add(time.Duration(r.IntN(3600)) * time.Second)
+					w.Away = []Away{{b, b.Add(time.Duration(r.IntN(7200)) * time.Second), "a call"}}
+				}
+				a = Act{Kind: "worked", Unit: unit, Worked: w}
+			case 9, 10:
+				p, err := s.Invoice(number("I"), "2026-12-28", "2027-01-27", "")
+				if err != nil {
+					continue
+				}
+				if p.Cents != total(p.Lines) || p.Cents <= 0 {
+					return mangle.Break("an invoice of %d", p.Cents)
+				}
+				if q := s.Quoted(); s.Cancelled != nil && p.Cents > q.Cents {
+					return mangle.Break("cancelling costs more than the event: %d and %d", p.Cents, q.Cents)
+				}
+				a = Act{Kind: "invoice", Paper: p}
+			case 11:
+				b := s.Billed()
+				if b == nil {
+					continue
+				}
+				c := *b
+				c.Kind, c.Of, c.Number = "credit", b.Number, number("C")
+				a = Act{Kind: "credit", Paper: &c}
+			case 12:
+				a = Act{Kind: "pay", Payment: &Payment{r.Int64N(400000) - 100000, "2026-12-29", "check 1"}}
+			default:
+				if r.IntN(6) > 0 {
+					continue
+				}
+				a = Act{Kind: "cancel", Cancelled: &Cancelled{[]string{"host", "agency"}[r.IntN(2)], start.Add(-time.Duration(r.IntN(80)) * time.Hour), "rain"}}
+			}
+			next, err := s.Do(a)
+			if now, _ := json.Marshal(s); string(now) != string(was) {
+				return mangle.Break("an act changed the state it was given: %s", a.Kind)
+			}
+			if err != nil {
+				continue
+			}
+			if a.Kind == "pay" {
+				paid += a.Payment.Cents
+			}
+			if a.Kind == "invoice" {
+				if bills++; s.Billed() != nil {
+					return mangle.Break("two invoices stand at once")
+				}
+			}
+			s = next
+			want := -paid
+			if b := s.Billed(); b != nil {
+				want += b.Cents
+			}
+			if s.Owed() != want || s.Paid() != paid || paid < 0 {
+				return mangle.Break("owed %d, and it should be %d", s.Owed(), want)
+			}
+		}
+		// Worked exactly as planned, the invoice is the quote.
+		if q := s.Quoted(); q != nil && s.Firm() && s.Billed() == nil && s.Cancelled == nil {
+			for _, u := range s.Facts.Units() {
+				p := s.Facts.Post(u)
+				if s, err = s.Do(Act{Kind: "worked", Unit: u, Worked: &Worked{Arrived: p.Start, Released: p.End}}); err != nil {
+					return mangle.Break("hours as planned are refused: %v", err)
+				}
+			}
+			if i, err := s.Invoice("LAST", "2026-12-28", "2027-01-27", ""); err != nil || i.Cents != q.Cents {
+				return mangle.Break("it was quoted for %d, worked as planned, and is billed otherwise: %v", q.Cents, err)
+			}
+		}
+		return nil
+	})
+}

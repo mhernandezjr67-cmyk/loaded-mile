@@ -1,0 +1,237 @@
+package pay
+
+import (
+	"encoding/json"
+	"math/big"
+	"math/rand/v2"
+	"slices"
+	"testing"
+	"time"
+
+	mangle "loadedmile/hours/zzstress"
+)
+
+type zzweek struct {
+	Rules  Rules
+	Zone   string
+	Duties []Duty
+	Rates  map[string]int64
+	Bonus  int64
+}
+
+func zzmake(r *rand.Rand) zzweek {
+	zone := []string{"America/Chicago", "America/Denver", "America/Phoenix", "UTC"}[r.IntN(4)]
+	z, _ := time.LoadLocation(zone)
+	// Near the days the clocks change, half of the time.
+	start := time.Date(2026, 3, 5, 0, 0, 0, 0, z)
+	switch r.IntN(4) {
+	case 0:
+		start = time.Date(2026, 10, 29, 0, 0, 0, 0, z)
+	case 1:
+		start = time.Date(2026, 6, 1+r.IntN(25), 0, 0, 0, 0, z)
+	}
+	x := zzweek{Zone: zone, Rates: map[string]int64{"ambulance": 1500 + int64(r.IntN(3000)), "office": 1200 + int64(r.IntN(1000))}, Bonus: int64(r.IntN(2)) * int64(r.IntN(20000)),
+		Rules: Rules{WeekDay: time.Weekday(r.IntN(7)), WeekStart: []int{0, 0, 420, 1080}[r.IntN(4)], Round: []int{0, 1, 5, 6, 15}[r.IntN(5)], After: 2400,
+			Sleep: Sleep{On: r.IntN(4) > 0, From: []int{1320, 1380, 0, 60}[r.IntN(4)], To: []int{360, 420, 300}[r.IntN(3)], Least: 300, OnePiece: r.IntN(3) == 0, AfterCall: int64(r.IntN(3) * 15)}}}
+	if r.IntN(2) == 0 {
+		x.Rules.Extras = append(x.Rules.Extras, Extra{Name: "Night", Cents: int64(r.IntN(400)), From: 1080, To: 360})
+	}
+	if r.IntN(3) == 0 {
+		x.Rules.Extras = append(x.Rules.Extras, Extra{Name: "Weekend", Cents: int64(r.IntN(400)), From: 0, To: 0, Weekdays: []time.Weekday{0, 6}})
+	}
+	at := start.Add(time.Duration(r.IntN(24*60*60)) * time.Second)
+	for i := range 1 + r.IntN(6) {
+		long := time.Duration(1+r.IntN(3)) * 12 * time.Hour
+		from := at.Add(time.Duration(r.IntN(900)-450) * time.Second)
+		to := at.Add(long).Add(time.Duration(r.IntN(1800)-900) * time.Second)
+		d := Duty{ID: string(rune('A' + i)), Kind: []string{"ambulance", "ambulance", "office"}[r.IntN(3)], From: from, To: to, Planned: &Between{at, at.Add(long)}, Agreed: r.IntN(4) > 0}
+		in := func(most int) Between {
+			a := from.Add(time.Duration(r.Int64N(int64(to.Sub(from)/time.Second))) * time.Second)
+			return Between{a, a.Add(time.Duration(1+r.IntN(most)) * time.Minute)}
+		}
+		for range r.IntN(8) {
+			d.Calls = append(d.Calls, in(180))
+		}
+		if r.IntN(3) == 0 {
+			d.Off = append(d.Off, in(70))
+		}
+		x.Duties = append(x.Duties, d)
+		at = at.Add(long + time.Duration(4+r.IntN(40))*time.Hour)
+	}
+	return x
+}
+
+func TestStressPay(t *testing.T) {
+	mangle.Loop(t, "hours/pay", func(r *rand.Rand) []byte {
+		raw, _ := json.Marshal(zzmake(r))
+		return raw
+	}, func(in []byte) error {
+		var x zzweek
+		if err := json.Unmarshal(in, &x); err != nil {
+			return err
+		}
+		z, err := time.LoadLocation(x.Zone)
+		if err != nil {
+			return err
+		}
+		x.Rules.Zone = z
+		var all []Part
+		for _, d := range x.Duties {
+			parts, _ := x.Rules.Count(d)
+			on := Between{Nearest(d.From, x.Rules.Round), Nearest(d.To, x.Rules.Round)}
+			at := on.From
+			var work int64
+			for _, p := range parts {
+				if !p.From.Equal(at) || !p.To.After(p.From) {
+					return mangle.Break("a duty has a hole or an overlap")
+				}
+				at = p.To
+				if p.Work {
+					work += p.Minutes()
+				}
+				if w := x.Rules.Week(p.From); !x.Rules.WeekEnd(w).After(p.From) || x.Rules.WeekEnd(w).Before(p.To) {
+					return mangle.Break("a part goes over the start of a workweek")
+				}
+			}
+			if on.To.After(on.From) && !at.Equal(on.To) {
+				return mangle.Break("the end of a duty is missing")
+			}
+			exact := zzwork(x.Rules, d, on, z) // seconds
+			if work*60 <= exact-60 {
+				return mangle.Break("minutes of work are lost: %d are counted, and it was %d min %d s, duty %s", work, exact/60, exact%60, d.ID)
+			}
+			if work*60 > exact+120*int64(len(d.Calls)+1) {
+				return mangle.Break("work counted in another way: %d minutes, and second by second it is %d min, duty %s", work, exact/60, d.ID)
+			}
+			all = append(all, parts...)
+		}
+		weeks := map[int64][]Part{}
+		for _, p := range all {
+			w := x.Rules.Week(p.From).Unix()
+			weeks[w] = append(weeks[w], p)
+		}
+		rate := func(kind string, _ time.Time) (int64, bool) { c, ok := x.Rates[kind]; return c, ok }
+		for w, parts := range weeks {
+			pay, err := x.Rules.WeekPay(time.Unix(w, 0), parts, rate, []Bonus{{"Month", x.Bonus}}, false)
+			if err != nil {
+				return err
+			}
+			var lines int64
+			for _, l := range pay.Lines {
+				lines += l.Cents
+			}
+			if lines != pay.Straight+pay.Premium {
+				return mangle.Break("the lines come to %d and the sums to %d", lines, pay.Straight+pay.Premium)
+			}
+			// The law, worked out once more: all pay over all hours, and half of it for each hour over 40.
+			exact, mins := new(big.Rat), int64(0)
+			for _, p := range parts {
+				if p.Work {
+					c := x.Rates[p.Kind]
+					if p.Extra > 0 {
+						c += x.Rules.Extras[p.Extra-1].Cents
+					}
+					exact.Add(exact, big.NewRat(p.Minutes()*c, 60))
+					mins += p.Minutes()
+				}
+			}
+			if mins != pay.Minutes || pay.Over != max(0, mins-2400) {
+				return mangle.Break("minutes: %d and %d over", pay.Minutes, pay.Over)
+			}
+			if mins == 0 {
+				continue
+			}
+			owed := new(big.Rat).Add(exact, new(big.Rat))
+			withBonus := new(big.Rat).Add(exact, big.NewRat(x.Bonus, 1))
+			owed.Add(owed, new(big.Rat).Mul(withBonus, big.NewRat(pay.Over, 2*mins)))
+			got := big.NewRat(pay.Straight+pay.Premium, 1)
+			diff := new(big.Rat).Sub(got, owed)
+			if diff.Cmp(big.NewRat(-3, 1)) < 0 || diff.Cmp(big.NewRat(5, 1)) > 0 {
+				f, _ := diff.Float64()
+				return mangle.Break("the week comes to another sum: %f cents apart", f)
+			}
+			// The order in which the week's work is listed must not matter.
+			back := slices.Clone(parts)
+			slices.Reverse(back)
+			if again, _ := x.Rules.WeekPay(time.Unix(w, 0), back, rate, []Bonus{{"Month", x.Bonus}}, false); !mangle.Same(again, pay) {
+				return mangle.Break("the order of the parts changes the pay")
+			}
+		}
+		return nil
+	})
+}
+
+// zzwork goes through a duty second by second.
+func zzwork(r Rules, d Duty, on Between, z *time.Location) (work int64) {
+	n := on.minutes()
+	if n <= 0 {
+		return 0
+	}
+	// Seconds matter for calls and meals, so count in seconds.
+	secs := make([]byte, n*60)
+	mark := func(b Between, v byte) {
+		a, e := int64(b.From.Sub(on.From)/time.Second), int64(b.To.Sub(on.From)/time.Second)
+		for i := max(0, a); i < min(e, n*60); i++ {
+			secs[i] = v
+		}
+	}
+	long := d.Planned != nil && d.Planned.To.Sub(d.Planned.From) >= 24*time.Hour
+	type cut struct{ a, b int64 }
+	var sleeps []cut
+	if r.Sleep.On && long && d.Agreed && n >= 24*60-15 {
+		for _, c := range d.Calls {
+			mark(Between{c.From, c.To.Add(time.Duration(r.Sleep.AfterCall) * time.Minute)}, 1)
+		}
+		for day := -1; day < 5; day++ {
+			l := on.From.In(z)
+			a := time.Date(l.Year(), l.Month(), l.Day()+day, 0, r.Sleep.From, 0, 0, z)
+			b := time.Date(l.Year(), l.Month(), l.Day()+day, 0, r.Sleep.To, 0, 0, z)
+			if r.Sleep.To <= r.Sleep.From {
+				b = time.Date(l.Year(), l.Month(), l.Day()+day+1, 0, r.Sleep.To, 0, 0, z)
+			}
+			if b.Sub(a) > 8*time.Hour {
+				b = a.Add(8 * time.Hour)
+			}
+			i, j := max(0, int64(a.Sub(on.From)/time.Second)), min(n*60, int64(b.Sub(on.From)/time.Second))
+			var pieces []cut
+			for k := i; k < j; k++ {
+				if secs[k] == 0 {
+					if len(pieces) > 0 && pieces[len(pieces)-1].b == k {
+						pieces[len(pieces)-1].b = k + 1
+					} else {
+						pieces = append(pieces, cut{k, k + 1})
+					}
+				}
+			}
+			var all, best int64
+			for _, p := range pieces {
+				all += (p.b - p.a) / 60
+				best = max(best, (p.b-p.a)/60)
+			}
+			if r.Sleep.OnePiece {
+				all = best
+			}
+			if all >= r.Sleep.Least {
+				sleeps = append(sleeps, pieces...)
+			}
+		}
+	}
+	clear(secs)
+	for _, s := range sleeps {
+		for k := s.a; k < s.b; k++ {
+			secs[k] = 1
+		}
+	}
+	for _, m := range d.Off {
+		a, b := later(m.From, on.From), earlier(m.To, on.To)
+		if int64(b.Sub(a)/time.Minute) >= 30 {
+			mark(Between{a, b}, 1)
+		}
+	}
+	for _, v := range secs {
+		if v == 0 {
+			work++
+		}
+	}
+	return work
+}

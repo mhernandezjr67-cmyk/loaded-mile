@@ -1,0 +1,211 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	mangle "loadedmile/paperpay/zzstress"
+)
+
+func zzcents(t string) (int64, bool) {
+	neg := strings.HasPrefix(t, "-")
+	whole, part, _ := strings.Cut(strings.TrimPrefix(t, "-"), ".")
+	if len(part) > 2 {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(whole+(part + "00")[:2], 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	if neg {
+		n = -n
+	}
+	return n, true
+}
+
+// A notice that has no trouble becomes a file that balances for anyone who reads it.
+func TestStressNotice(t *testing.T) {
+	type paper struct {
+		Claims map[string]*Claim
+		N      *Notice
+	}
+	mangle.Loop(t, "paperpay/notice", func(r *rand.Rand) []byte {
+		x := paper{Claims: map[string]*Claim{}, N: &Notice{ID: "N1", AgencyID: "BAY", PayerID: "P1", Kind: []string{"check", "transfer", "no_money"}[min(2, r.IntN(9)/3)], Number: "CHK1001", Date: "2026-12-20", Status: "draft"}}
+		names := []string{"Pena, Rosa", "O'Neil-Smith, Ann Marie", "Peña, José", "Doe*~:^, John", "SOLO"}
+		for i := range 1 + r.IntN(4) {
+			id := fmt.Sprintf("LMCLAIM%04d", i)
+			c := &Claim{ID: id, AgencyID: "BAY", PayerID: "P1", Patient: names[r.IntN(len(names))], Member: "MBR001", Day: "2026-11-02", Order: 1 + r.IntN(3)}
+			for j := range 1 + r.IntN(3) {
+				l := ClaimLine{LineID: fmt.Sprintf("%s-%d", id, j+1), Code: []string{"A0428", "A0425", "A0427"}[j], Mods: []string{"RH"}, Tenths: int64(1+r.IntN(500)), Cents: int64(1 + r.IntN(300000)), Day: c.Day}
+				c.Lines = append(c.Lines, l)
+				c.Cents += l.Cents
+			}
+			e := Entry{ClaimID: id, PayerClaim: "ICN" + strconv.Itoa(i)}
+			if r.IntN(6) == 0 {
+				c.Answered, e.Back = []string{"2026-12-01"}, true
+			}
+			why := func(cents int64) []Why {
+				var l []Why
+				for cents > 0 {
+					a := 1 + r.Int64N(cents)
+					w := Why{Kind: reasons[r.IntN(len(reasons))].Kind, Cents: a}
+					if r.IntN(5) == 0 {
+						w = Why{Kind: "code", Code: []string{"CO-253", "PI-A1", "PR-B7", "CO-45"}[r.IntN(4)], Cents: a}
+					}
+					l = append(l, w)
+					cents -= a
+				}
+				return l
+			}
+			paid := r.Int64N(c.Cents + 1)
+			if x.N.Kind == "no_money" {
+				paid = 0
+			}
+			if r.IntN(2) == 0 {
+				e.Lines, e.Split = spread(c, paid, why(c.Cents-paid)), true
+			} else {
+				for _, l := range c.Lines {
+					p := int64(0)
+					if x.N.Kind != "no_money" {
+						p = r.Int64N(l.Cents + 1)
+					}
+					e.Lines = append(e.Lines, Line{LineID: l.LineID, Paid: p, Why: why(l.Cents - p)})
+				}
+			}
+			x.Claims[id], x.N.Entries = c, append(x.N.Entries, e)
+		}
+		if r.IntN(3) == 0 {
+			x.N.Others = append(x.N.Others, Other{Kind: []string{"interest", "kept_back"}[r.IntN(2)], ClaimID: "LMCLAIM0000", Cents: int64(1 + r.IntN(5000))})
+		}
+		x.N.Total = x.N.sum()
+		raw, _ := json.Marshal(x)
+		if r.IntN(3) == 0 {
+			raw = mangle.JSON(r, raw)
+		}
+		return raw
+	}, func(in []byte) error {
+		var x paper
+		if err := json.Unmarshal(in, &x); err != nil {
+			return err
+		}
+		if x.N == nil {
+			return fmt.Errorf("nothing")
+		}
+		for _, c := range x.Claims {
+			if c == nil {
+				return fmt.Errorf("nothing")
+			}
+			for _, l := range c.Lines { // our own claims always add up
+				c.Cents -= l.Cents
+			}
+			if c.Cents != 0 {
+				return fmt.Errorf("not one of our claims")
+			}
+			for _, l := range c.Lines {
+				c.Cents += l.Cents
+			}
+		}
+		clean(x.N)
+		if bad := x.N.trouble(x.Claims, "2026-12-31"); len(bad) > 0 {
+			return fmt.Errorf("%s", bad[0])
+		}
+		raw := file835(x.N, x.Claims, Party{"Made-up Health * Plan", "P1"}, Party{"Bayline ~ EMS", "1234567893"}, 7, time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC))
+		var bpr, claims, plb int64
+		var clpCharge, clpPaid, cas, svcCharge, svcPaid, casLine int64
+		count, inside, open := 0, false, false
+		shut := func() error {
+			if !open {
+				return nil
+			}
+			open = false
+			if clpCharge != clpPaid+cas {
+				return mangle.Break("a claim does not balance: charged %d, paid %d, explained %d", clpCharge, clpPaid, cas)
+			}
+			if svcCharge != clpCharge || svcPaid != clpPaid {
+				return mangle.Break("the lines of a claim do not add up to it: %d and %d, %d and %d", svcCharge, clpCharge, svcPaid, clpPaid)
+			}
+			return nil
+		}
+		line := func() error {
+			if casLine != 0 {
+				return mangle.Break("a line does not balance: %d", casLine)
+			}
+			return nil
+		}
+		for _, l := range strings.Split(strings.ReplaceAll(raw, "\n", ""), "~") {
+			f := strings.Split(l, "*")
+			num := func(i int) int64 {
+				if i >= len(f) || f[i] == "" {
+					return 0
+				}
+				n, ok := zzcents(f[i])
+				if !ok {
+					n = 1 << 40
+				}
+				return n
+			}
+			if f[0] == "ST" {
+				inside = true
+			}
+			if inside {
+				count++
+			}
+			switch f[0] {
+			case "BPR":
+				bpr = num(2)
+			case "CLP":
+				if err := line(); err != nil {
+					return err
+				}
+				if err := shut(); err != nil {
+					return err
+				}
+				open = true
+				clpCharge, clpPaid, cas, svcCharge, svcPaid = num(3), num(4), 0, 0, 0
+				claims += clpPaid
+				if x.Claims[f[1]] == nil {
+					return mangle.Break("a claim number is broken by the file")
+				}
+			case "SVC":
+				if err := line(); err != nil {
+					return err
+				}
+				svcCharge += num(2)
+				svcPaid += num(3)
+				casLine = num(2) - num(3)
+			case "CAS":
+				cas += num(3)
+				casLine -= num(3)
+			case "PLB":
+				plb += num(4)
+			case "SE":
+				if err := line(); err != nil {
+					return err
+				}
+				if err := shut(); err != nil {
+					return err
+				}
+				if f[1] != strconv.Itoa(count) {
+					return mangle.Break("the count at the end is wrong")
+				}
+				inside = false
+			case "ISA":
+				if len(l) != 105 {
+					return mangle.Break("the first segment has %d letters", len(l))
+				}
+			case "ST", "GS", "TRN", "DTM", "N1", "LX", "NM1", "REF", "GE", "IEA", "":
+			default:
+				return mangle.Break("a segment nobody knows: %q", l)
+			}
+		}
+		if bpr != claims-plb || bpr != x.N.Total {
+			return mangle.Break("the check is %d, the claims %d and the rest %d", bpr, claims, plb)
+		}
+		return nil
+	})
+}

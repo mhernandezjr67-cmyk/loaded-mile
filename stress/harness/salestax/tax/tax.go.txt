@@ -1,0 +1,177 @@
+package tax
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"testing"
+
+	mangle "loadedmile/salestax/zzstress"
+)
+
+type zzcase struct {
+	C     Company
+	U     Customer
+	V     Invoice
+	Give  []int64
+	Paid  []int64
+	Files string
+}
+
+func zzmake(r *rand.Rand) zzcase {
+	var works []string
+	for _, w := range Works {
+		works = append(works, w.ID)
+	}
+	x := zzcase{C: Company{Name: "Made-up Billing", Accounts: []string{"accrual", "cash"}[r.IntN(2)], Files: []string{"monthly", "quarterly", "yearly"}[r.IntN(3)], Local: []Local{{From: "2026-01-01", Places: []Place{{"2101017", "Houston", int64(1 + r.IntN(100))}, {"3101990", "Houston MTA", int64(1 + r.IntN(100))}}}}},
+		U: Customer{AgencyID: "BAY", Name: "Bayline EMS", Kind: Kinds[r.IntN(len(Kinds))], Outside: int64(r.IntN(3)) * int64(r.IntN(5000))},
+		V: Invoice{InvoiceID: "I-1", AgencyID: "BAY", On: fmt.Sprintf("2026-%02d-15", 1+r.IntN(12))}}
+	if r.IntN(2) == 0 {
+		x.U.Proof = &Proof{What: "certificate", On: "2026-03-01", DocumentID: "D1"}
+	}
+	left := int64(10000)
+	d := Deal{From: "2026-01-01", Basis: "cost", Support: "S"}
+	for _, i := range r.Perm(len(works))[:1+r.IntN(4)] {
+		d.Shares = append(d.Shares, Share{works[i], 1})
+		left--
+	}
+	for left > 0 {
+		k := min(left, 1+r.Int64N(4000))
+		d.Shares[r.IntN(len(d.Shares))].Part += k
+		left -= k
+	}
+	x.U.Deals = []Deal{d}
+	for i := range 1 + r.IntN(4) {
+		l := Line{LineID: fmt.Sprint("L", i), Text: "Work", Cents: 1 + r.Int64N(2_000_000)}
+		if r.IntN(2) == 0 {
+			l.WorkID = works[r.IntN(len(works))]
+		}
+		x.V.Lines = append(x.V.Lines, l)
+	}
+	for range 6 {
+		x.Give = append(x.Give, r.Int64N(700_000))
+		x.Paid = append(x.Paid, r.Int64N(900_000))
+	}
+	return x
+}
+
+func TestStressTax(t *testing.T) {
+	mangle.Loop(t, "salestax/bill", func(r *rand.Rand) []byte {
+		raw, _ := json.Marshal(zzmake(r))
+		if r.IntN(3) == 0 {
+			raw = mangle.JSON(r, raw)
+		}
+		return raw
+	}, func(in []byte) error {
+		var x zzcase
+		if err := json.Unmarshal(in, &x); err != nil {
+			return err
+		}
+		if err := x.C.Check(); err != nil {
+			return err
+		}
+		if err := x.U.Check(); err != nil {
+			return err
+		}
+		b, err := x.C.Bill(&x.U, &x.V)
+		if err != nil {
+			return err
+		}
+		if again, err := x.C.Bill(&x.U, &x.V); err != nil || !mangle.Same(again, b) {
+			return mangle.Break("one invoice is taxed in two ways")
+		}
+		whole := func(b *Bill, what string) error {
+			var parts, taxed, local int64
+			for _, p := range b.Parts {
+				parts, taxed = parts+p.Cents, taxed+p.Taxed
+				if p.Cents >= 0 && (p.Taxed < 0 || p.Taxed > p.Cents) {
+					return mangle.Break("%s: more is taxed than was charged: %d of %d", what, p.Taxed, p.Cents)
+				}
+			}
+			for _, l := range b.Local {
+				local += l.Cents
+			}
+			switch {
+			case parts != b.Total || taxed != b.Taxed:
+				return mangle.Break("%s: the parts do not add up", what)
+			case b.State+local != b.Tax:
+				return mangle.Break("%s: state and local tax are not the tax", what)
+			case b.Due != b.Total+b.Tax:
+				return mangle.Break("%s: the sum to pay is wrong", what)
+			case b.Exempt != "" && b.Tax != 0:
+				return mangle.Break("%s: a customer who is free pays tax", what)
+			}
+			return nil
+		}
+		if err := whole(b, "bill"); err != nil {
+			return err
+		}
+		// Payments of any size settle the invoice in slices that add up to it.
+		if b.Due > 0 {
+			var at, tax, taxed, total int64
+			for i := 0; at < b.Due; i++ {
+				p := b.Due - at
+				if i < len(x.Paid) && x.Paid[i] > 0 {
+					p = min(p, x.Paid[i])
+				}
+				e := b.Slice(at, at+p)
+				at += p
+				tax, taxed, total = tax+e.Tax, taxed+e.Taxed, total+e.Total
+				local := int64(0)
+				for _, l := range e.Local {
+					local += l.Cents
+				}
+				if e.State+local != e.Tax || e.Total+e.Tax != p {
+					return mangle.Break("a payment is cut into parts that are not it")
+				}
+				if e.State < -1 && b.State >= 0 {
+					return mangle.Break("a payment brings state tax below zero: %d", e.State)
+				}
+			}
+			if tax != b.Tax || taxed != b.Taxed || total != b.Total {
+				return mangle.Break("the payments bring %d tax and the invoice has %d", tax, b.Tax)
+			}
+		}
+		// Credits, many small ones, give back no more and no less than the invoice took.
+		for _, l := range x.V.Lines {
+			if l.Cents <= 0 {
+				return nil
+			}
+		}
+		gone := map[string]int64{}
+		var tax, taxed int64
+		n := 0
+		for _, l := range x.V.Lines {
+			for i := 0; -gone[l.LineID] < l.Cents; i++ {
+				g := l.Cents + gone[l.LineID]
+				if i < len(x.Give) && x.Give[i] > 0 {
+					g = min(g, x.Give[i])
+				}
+				n++
+				c, err := b.Credit(&Invoice{InvoiceID: fmt.Sprint("C-", n), AgencyID: x.V.AgencyID, On: x.V.On, Credits: x.V.InvoiceID, Lines: []Line{{LineID: l.LineID, Cents: -g}}}, gone)
+				if err != nil {
+					return mangle.Break("a fair credit is refused: %v", err)
+				}
+				if err := whole(c, "credit"); err != nil {
+					return err
+				}
+				gone[l.LineID] -= g
+				tax, taxed = tax+c.Tax, taxed+c.Taxed
+			}
+		}
+		if taxed != -b.Taxed {
+			return mangle.Break("everything was given back, and %d is still taxed", b.Taxed+taxed)
+		}
+		if d := tax + b.Tax; d > int64(n+1) || d < -int64(n+1) {
+			return mangle.Break("everything was given back, and %d of tax is left after %d credits", d, n)
+		}
+		p, err := PeriodOf(x.C.Files, x.V.On)
+		if err != nil {
+			return mangle.Break("a day without a period: %v", err)
+		}
+		if q, err := ParsePeriod(p.ID); err != nil || q != p || x.V.On < p.From || x.V.On > p.To || p.Due <= p.To {
+			return mangle.Break("the period of %s is %+v", x.V.On, p)
+		}
+		return nil
+	})
+}

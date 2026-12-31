@@ -149,11 +149,17 @@ func neighbours(root, work, module string) error {
 		return nil // it belongs to the module at the top
 	}
 	for l := range strings.Lines(string(b)) {
+		if strings.HasSuffix(strings.TrimSpace(l), "=> ..") { // the module at the top
+			if err := top(root, work); err != nil {
+				return err
+			}
+			continue
+		}
 		_, to, ok := strings.Cut(l, "=> ../")
 		if !ok {
 			continue
 		}
-		name := strings.Fields(to)[0]
+		name, _, _ := strings.Cut(strings.Fields(to)[0], "/") // "../app/bridge/core" comes with app
 		at := filepath.Join(work, name)
 		if _, err := os.Stat(at); err == nil || !filepath.IsLocal(name) {
 			continue
@@ -163,6 +169,42 @@ func neighbours(root, work, module string) error {
 		}
 		if err := neighbours(root, work, name); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// top copies the module at the top: its own files, and the folders that are no modules of their own.
+func top(root, work string) error {
+	if _, err := os.Stat(filepath.Join(work, "go.mod")); err == nil {
+		return nil
+	}
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return err
+	}
+	for _, e := range ents {
+		from, to := filepath.Join(root, e.Name()), filepath.Join(work, e.Name())
+		switch _, own := os.Stat(filepath.Join(from, "go.mod")); {
+		case strings.HasPrefix(e.Name(), "."):
+		case e.IsDir() && own != nil:
+			if _, err := os.Stat(to); err == nil {
+				continue
+			}
+			if code, _ := filepath.Glob(filepath.Join(from, "*.go")); len(code) == 0 && e.Name() != "internal" {
+				continue
+			}
+			if err := os.CopyFS(to, os.DirFS(from)); err != nil {
+				return err
+			}
+		case e.Type().IsRegular():
+			b, err := os.ReadFile(from)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(to, b, 0o600); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
