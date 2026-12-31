@@ -844,9 +844,38 @@ func (e *engine) allowed(k *Contract, v Coverage, s *claimState, l *lineState, t
 				}
 			}
 		}
+		if n, ok = e.shared(n, k, v.PayerID, l.l, t); !ok {
+			return 0, false
+		}
 		return min(n, l.l.ChargeCents), true
 	}
 	return 0, false
+}
+
+// shared lowers a price for a ride that several patients shared. It says no when
+// it cannot know the right price: then nothing is called an underpayment.
+func (e *engine) shared(n int64, k *Contract, payer string, l *ClaimLine, t *Trip) (int64, bool) {
+	if t.PatientsOnBoard < 2 {
+		return n, !has(l.Modifiers, "GM") // the claim says several patients, and nobody says how many
+	}
+	r := k.SharedRide
+	if r == nil {
+		switch e.payer[payer].Kind {
+		case "medicare":
+			r = &SharedRide{TwoBaseBps: 7500, MoreBaseBps: 6000}
+		case "medicaid":
+			r = &SharedRide{TwoBaseBps: 8000, MoreBaseBps: 8000}
+		default:
+			return 0, false
+		}
+	}
+	switch {
+	case l.Code == "A0425":
+		return (n + int64(t.PatientsOnBoard)/2) / int64(t.PatientsOnBoard), true
+	case t.PatientsOnBoard == 2:
+		return percent(n, r.TwoBaseBps), true
+	}
+	return percent(n, r.MoreBaseBps), true
 }
 
 // area finds the prices for a pickup ZIP code. Only its five digits count.

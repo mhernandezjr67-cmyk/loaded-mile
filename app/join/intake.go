@@ -410,6 +410,9 @@ func (tr *Trip) prepare() error {
 func (tr *Trip) look(f *Facts) (why string, twins bool, err error) {
 	t, r := tr.t, &tr.Rec
 	r.SelfPay = len(f.Payers) == 0
+	if !r.SelfPay && f.Inexact != "" {
+		return f.Inexact, false, nil
+	}
 	if !r.SelfPay {
 		skip := []string{tr.ID}
 		if len(f.Payers) == 1 && f.Payers[0].Kind == engine.TexasMedicaid {

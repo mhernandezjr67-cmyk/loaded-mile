@@ -44,6 +44,7 @@ type Truth struct {
 	ALS             bool
 	Emergency       bool
 	Dx, Call        string
+	Side            string // of an injury, when the crew wrote it down
 	Leg             int
 	Crew, Slot      int  // which ambulance, and which hour of the day
 	Clash           int  // N of another trip charted with the same crew at the same time: the two may not both be billed
@@ -328,6 +329,10 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 				if t.ALS {
 					t.Dx, t.Call = pick(r, []string{"I20.9", "R07.9", "I63.9"}), pick(r, []string{"2301021", "2301067", "2301013"})
 				}
+				if k := len(w.Trips) % 11; t.Kind == "emergency" && k < 3 { // what crews really choose, and no payer takes
+					t.Dx = []string{"S79.91", "J96.9", "T07"}[k]
+					t.Side = []string{"left", "right", ""}[len(w.Trips)/11%3]
+				}
 			default:
 				t.Kind, t.From, t.To, t.SNF = "discharge", place(g, "hospital"), place(g, "skilled_nursing"), false
 				t.Dx, t.Call, t.Booked, t.PCSDay, t.AuthNo = "Z74.01", "2301071", r.IntN(2) == 0, date, fmt.Sprintf("AUTH%07d", len(w.Trips))
@@ -361,6 +366,14 @@ func (t *Truth) mate() string { return crewID(t.Agency, 2*t.Crew+1) }
 // carried says whether this is a one-way ride with a patient on board.
 func (t *Truth) carried() bool {
 	return !t.Cancelled && (t.Kind == "emergency" || t.Kind == "discharge")
+}
+
+// OwedSecond names the second payer when it surely had to pay as well.
+func (t *Truth) OwedSecond() string {
+	if len(t.Covers) < 2 || t.Second == "deny" || t.Second == "silent" {
+		return ""
+	}
+	return t.Covers[1].OA
 }
 
 // Owed says whether a payer surely had to pay for this trip in the end: somebody

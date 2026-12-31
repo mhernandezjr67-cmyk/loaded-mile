@@ -496,6 +496,8 @@ The chart, exactly as the claims engine reads it. The example under [check](#che
 | `snf_stay` | object | `part_a_covered`, `billing_exclusion` |
 | `inpatient_stay` | object | `admitted`, `discharged` |
 | `diagnoses` | list | ICD-10 codes |
+| `symptoms` | list | Optional. ICD-10 codes of what the crew found beside the diagnoses. They may be on the claim too |
+| `emergency_condition_code` | text | Optional. One of Texas Medicaid's emergency codes that a person said the chart supports. Give who said it, and when, under `changes` in the chart note |
 | `accident` | object | `kind`, `date`, `state` |
 | `pcs` | object | The physician certification: `signer_name`, `signer_role`, `signer_employer` (`attending_physician`, `treating_facility` or `ambulance_company`), `signer_knows_patient`, `attending_physician_could_not_sign`, `certifies_necessity`, `signed_date`, `signed_time`, `obtained_date` |
 | `pcs_attempts` | list | `date`, `to`, `proof`: `signed_return_receipt` or `delivery_service_receipt` |

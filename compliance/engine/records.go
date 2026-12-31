@@ -27,36 +27,40 @@ type Agency struct {
 }
 
 type Trip struct {
-	AgencyID           string          `json:"agency_id"`
-	TripID             string          `json:"trip_id"`
-	DateOfService      Date            `json:"date_of_service"`
-	PickupTime         string          `json:"pickup_time,omitempty"`
-	DropoffTime        string          `json:"dropoff_time,omitempty"`
-	Vehicle            string          `json:"vehicle"`
-	Outcome            string          `json:"outcome"`
-	Patient            Patient         `json:"patient"`
-	PatientsOnBoard    int             `json:"patients_on_board"`
-	Call               Call            `json:"call"`
-	Crew               []CrewMember    `json:"crew"`
-	Care               Care            `json:"care"`
-	Origin             Place           `json:"origin"`
-	Destination        Place           `json:"destination"`
-	NearestAppropriate *bool           `json:"nearest_appropriate"`
-	TransportReason    string          `json:"transport_reason,omitempty"`
-	Mileage            Mileage         `json:"mileage"`
-	Necessity          Necessity       `json:"necessity"`
-	SNFStay            *SNFStay        `json:"snf_stay,omitempty"`
-	InpatientStay      *InpatientStay  `json:"inpatient_stay,omitempty"`
-	Diagnoses          []string        `json:"diagnoses"`
-	Accident           *Accident       `json:"accident,omitempty"`
-	PCS                *PCS            `json:"pcs,omitempty"`
-	PCSAttempts        []PCSAttempt    `json:"pcs_attempts,omitempty"`
-	Signature          *Signature      `json:"signature,omitempty"`
-	Authorizations     []Authorization `json:"authorizations,omitempty"`
-	RepetitiveBefore   *int            `json:"repetitive_one_way_trips_before,omitempty"`
-	Payers             []Payer         `json:"payers"`
-	PayerOrderProof    string          `json:"payer_order_proof,omitempty"`
-	Draft              *Draft          `json:"draft,omitempty"`
+	AgencyID           string         `json:"agency_id"`
+	TripID             string         `json:"trip_id"`
+	DateOfService      Date           `json:"date_of_service"`
+	PickupTime         string         `json:"pickup_time,omitempty"`
+	DropoffTime        string         `json:"dropoff_time,omitempty"`
+	Vehicle            string         `json:"vehicle"`
+	Outcome            string         `json:"outcome"`
+	Patient            Patient        `json:"patient"`
+	PatientsOnBoard    int            `json:"patients_on_board"`
+	Call               Call           `json:"call"`
+	Crew               []CrewMember   `json:"crew"`
+	Care               Care           `json:"care"`
+	Origin             Place          `json:"origin"`
+	Destination        Place          `json:"destination"`
+	NearestAppropriate *bool          `json:"nearest_appropriate"`
+	TransportReason    string         `json:"transport_reason,omitempty"`
+	Mileage            Mileage        `json:"mileage"`
+	Necessity          Necessity      `json:"necessity"`
+	SNFStay            *SNFStay       `json:"snf_stay,omitempty"`
+	InpatientStay      *InpatientStay `json:"inpatient_stay,omitempty"`
+	Diagnoses          []string       `json:"diagnoses"`
+	// Symptoms are what the crew found beside the diagnoses. EmergencyCode is the
+	// one of Texas Medicaid's emergency codes that a person said the chart supports.
+	Symptoms         []string        `json:"symptoms,omitempty"`
+	EmergencyCode    string          `json:"emergency_condition_code,omitempty"`
+	Accident         *Accident       `json:"accident,omitempty"`
+	PCS              *PCS            `json:"pcs,omitempty"`
+	PCSAttempts      []PCSAttempt    `json:"pcs_attempts,omitempty"`
+	Signature        *Signature      `json:"signature,omitempty"`
+	Authorizations   []Authorization `json:"authorizations,omitempty"`
+	RepetitiveBefore *int            `json:"repetitive_one_way_trips_before,omitempty"`
+	Payers           []Payer         `json:"payers"`
+	PayerOrderProof  string          `json:"payer_order_proof,omitempty"`
+	Draft            *Draft          `json:"draft,omitempty"`
 }
 
 type Patient struct {

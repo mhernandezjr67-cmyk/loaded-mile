@@ -525,8 +525,18 @@ func (tr *Trip) addFiling(id, coreClaim, payer string, cover, attempt int, frequ
 	if err := t.route("claim", id); err != nil {
 		return err
 	}
-	return t.exec(`INSERT INTO filings (agency_id, filing_id, trip_id, core_claim, payer_id, cover, attempt, frequency, replaces_payer_no, status, engine_id, charge_cents, queued_at, heard, sent_on)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, agency, id, tr.ID, coreClaim, payer, cover, attempt, frequency, payerNo, status, c.ClaimID, c.TotalCents, t.Now, heard, sent)
+	if err := t.exec(`INSERT INTO filings (agency_id, filing_id, trip_id, core_claim, payer_id, cover, attempt, frequency, replaces_payer_no, status, engine_id, charge_cents, queued_at, heard, sent_on)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, agency, id, tr.ID, coreClaim, payer, cover, attempt, frequency, payerNo, status, c.ClaimID, c.TotalCents, t.Now, heard, sent); err != nil {
+		return err
+	}
+	if why := tr.onPaper[c.ClaimID]; why != "" && status == "queued" {
+		list, err := t.filings("filing_id=$2", id)
+		if err != nil {
+			return err
+		}
+		return tr.toMail(list[0], c, why)
+	}
+	return nil
 }
 
 // claimNow runs the full claims rules for one payer in the billing order.
@@ -549,7 +559,18 @@ func (tr *Trip) claimNow(cover int) (*engine.Claim, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	res := t.batch([]engine.Trip{f.Trip}, past).Check().Results[0]
+	b := t.batch([]engine.Trip{f.Trip}, past)
+	res := b.Check().Results[0]
+	if res.Claim == nil && res.PaperOnly && len(res.Holds) > 0 {
+		why := res.Holds[0].Reason
+		b.OnPaper = true
+		if res = b.Check().Results[0]; res.Claim != nil {
+			if tr.onPaper == nil {
+				tr.onPaper = map[string]string{}
+			}
+			tr.onPaper[res.Claim.ClaimID] = why
+		}
+	}
 	if res.Claim == nil {
 		why := []string{}
 		for _, h := range res.Holds {

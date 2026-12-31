@@ -71,6 +71,12 @@ func (w *World) sentClaim(copies map[string]string, id string) (claim, bool) {
 					case where == "85":
 						c.NPI = s.At(9)
 					}
+				case "HI":
+					for i := 1; i < 13; i++ {
+						if _, code, ok := strings.Cut(s.At(i), ":"); ok && slices.Contains([]string{"S7991", "J969", "T07", "S9991"}, code) {
+							w.Problems = append(w.Problems, "a claim went out with "+code+", which is only a heading in the code book")
+						}
+					}
 				case "CLM":
 					c.ID, c.Cents = s.At(1), money(s.At(2))
 					if p := strings.Split(s.At(5), ":"); len(p) == 3 {

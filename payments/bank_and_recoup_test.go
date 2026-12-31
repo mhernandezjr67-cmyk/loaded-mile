@@ -135,3 +135,44 @@ func TestDepositInMoreThanOneLine(t *testing.T) {
 		}
 	}
 }
+
+// Patients who share a ride are paid for at a lower price each. Asking for the
+// full price would be a wrong appeal.
+func TestSharedRideIsNotAnUnderpayment(t *testing.T) {
+	for _, x := range []struct {
+		name        string
+		kind        string
+		aboard      int
+		mods        []string
+		own         *payments.SharedRide
+		base, miles int64
+		short       int64
+	}{
+		{"Medicare, two", "medicare", 2, []string{"RH", "GM"}, nil, 60000, 8000, 0},
+		{"Medicare, three", "medicare", 3, []string{"RH", "GM"}, nil, 48000, 5333, 0},
+		{"Medicare, two, and it paid too little", "medicare", 2, []string{"RH", "GM"}, nil, 50000, 8000, 10000},
+		{"Medicaid, two", "medicaid", 2, []string{"RH"}, nil, 64000, 8000, 0},
+		{"a plan with its own rule", "commercial", 2, []string{"RH"}, &payments.SharedRide{TwoBaseBps: 9000, MoreBaseBps: 9000}, 72000, 8000, 0},
+		{"a plan that has not said", "commercial", 2, []string{"RH"}, nil, 40000, 1000, 0},
+		{"nobody says how many", "medicare", 0, []string{"RH", "GM"}, nil, 60000, 8000, 0},
+		{"alone", "medicare", 1, []string{"RH"}, nil, 60000, 8000, 28000},
+	} {
+		in := pair(payments.Payer{Kind: x.kind, Contracts: []payments.Contract{{ContractID: "K", From: "2024-01-01", Method: "fee_schedule", RatesCents: map[string]int64{"A0427": 80000, "A0425": 1600}, SharedRide: x.own}}}, payments.Payer{Kind: "commercial"})
+		c := in.Claims[0]
+		c.Coverages = c.Coverages[:1]
+		c.Lines = append([]payments.ClaimLine{}, c.Lines...)
+		for i := range c.Lines {
+			c.Lines[i].Modifiers = x.mods
+		}
+		in.Claims[0], in.Trips[0].PatientsOnBoard = c, x.aboard
+		answer(in, said{payer: "ONE", day: "2026-02-01", status: "1", number: "C1", payerNo: "PLAN001", base: x.base, miles: x.miles, baseWhy: fmt.Sprintf("CO-45:%d", 100000-x.base), milesWhy: fmt.Sprintf("CO-45:%d", 20000-x.miles)})
+		o := run(t, in)
+		var short int64
+		for _, u := range o.Underpayments {
+			short += u.ShortCents
+		}
+		if short != x.short {
+			t.Errorf("%s: %d cents short, not %d: %+v", x.name, short, x.short, o.Underpayments)
+		}
+	}
+}

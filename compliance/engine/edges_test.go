@@ -162,6 +162,15 @@ func TestEdges(t *testing.T) {
 		{"stretcher on the claim only", "medical_necessity|stop|by stretcher", sample.Emergency, func(i *sample.Item) { codes("04")(i); i.Trip.Necessity.Stretcher = nil }},
 		{"confined to a chair", "clear", sample.Dialysis, func(i *sample.Item) { i.Trip.Necessity.CannotSit = no }},
 		{"no diagnosis", "medical_necessity|review|no diagnosis", sample.Emergency, func(i *sample.Item) { i.Claim.Diagnoses = nil }},
+		{"a symptom the crew charted", "clear", sample.Emergency, func(i *sample.Item) {
+			i.Claim.Diagnoses, i.Trip.Symptoms = append([]string{}, append(i.Claim.Diagnoses, "R0602")...), []string{"R06.02"}
+		}},
+		{"a code a person chose from the state's list", "clear", sample.Emergency, func(i *sample.Item) {
+			i.Claim.Diagnoses, i.Trip.EmergencyCode = append([]string{}, append(i.Claim.Diagnoses, "R0602")...), "R06.02"
+		}},
+		{"a symptom nobody charted", "claim_lines|stop|not in the chart", sample.Emergency, func(i *sample.Item) {
+			i.Claim.Diagnoses, i.Trip.Symptoms = append([]string{}, append(i.Claim.Diagnoses, "R0602")...), []string{"R50.9"}
+		}},
 
 		// Certification.
 		{"signed 60 days before", "clear", sample.Dialysis, func(i *sample.Item) { i.Trip.PCS.SignedDate, i.Trip.PCS.ObtainedDate = sample.Day.Add(-60), sample.Day }},

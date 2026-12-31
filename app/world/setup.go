@@ -11,6 +11,7 @@ import (
 
 	"loadedmile/app/parts"
 	"loadedmile/claims/engine"
+	"loadedmile/claims/paper"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -54,7 +55,7 @@ func crewID(agency string, i int) string { return fmt.Sprintf("%s-%d", agency, 1
 func Setup() *parts.Setup {
 	s := &parts.Setup{MadeUp: true, Sender: parts.Sender{ID: "LOADEDMILE", Name: "LOADED MILE BILLING", ContactName: "TEST DESK", ContactPhone: "5550100100"}}
 	for _, a := range agencies {
-		g := parts.Agency{AgencyID: a.id, Phone: a.phone, Timezone: "America/Chicago", FormAssigns: true, FormReleases: true,
+		g := parts.Agency{AgencyID: a.id, Phone: a.phone, Timezone: "America/Chicago", PaperSigner: paper.Signer{SignatureOnFile: true, NameOnForm: "EMS OF " + a.id}, FormAssigns: true, FormReleases: true,
 			Billing: engine.Agency{AgencyID: a.id, Name: a.name, NPI: a.npi, TaxID: a.tax, Address: engine.Address{Street: a.street, City: "Houston", State: "TX", Zip: a.zip},
 				InstitutionBased: ptr(false), AcceptsAssignment: ptr(true),
 				ALSProcedures: []string{"IV, insertion", "ECG, 12 lead", "ECG, monitoring", "Cardiac monitoring", "endotracheal_intubation"},
@@ -68,7 +69,8 @@ func Setup() *parts.Setup {
 		yes, no := ptr(true), ptr(false)
 		g.Payers = []parts.Payer{
 			{PayerID: "MCR", Name: "Medicare Part B", Kind: engine.Medicare, OfficeAllyID: oaMedicare, RemitIDs: []string{"R0001"}, PayDays: 30, AppealDays: 120, FilingDays: 365, DisputeDays: 40},
-			{PayerID: "MCD", Name: "Texas Medicaid", Kind: engine.TexasMedicaid, OfficeAllyID: oaMedicaid, RemitIDs: []string{"R0002"}, PayDays: 30, AppealDays: 120, FilingDays: 95, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 120},
+			{PayerID: "MCD", Name: "Texas Medicaid", Kind: engine.TexasMedicaid, OfficeAllyID: oaMedicaid, RemitIDs: []string{"R0002"}, PayDays: 30, AppealDays: 120, FilingDays: 95, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 120,
+				PaperAddress: &paper.Address{Name: "Texas Medicaid", Street: "200 Pretend Way", City: "Austin", State: "TX", Zip: "787010002"}},
 			{PayerID: "ADV", Name: "Live Oak Advantage", Kind: engine.MedicareAdvantage, OfficeAllyID: oaAdvantage, RemitIDs: []string{"R0003"}, PayDays: 30, AppealDays: 60, FilingDays: 365, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
 				InNetwork: yes, AuthNonEmergency: yes, PCSNonEmergency: yes, ContractID: "ADV-2026", MedicareBps: 11000, FilingCode: "16"},
 			{PayerID: "GPH", Name: "Gulf Prairie Health", Kind: engine.Commercial, OfficeAllyID: oaCommercial, RemitIDs: []string{"R0004"}, PayDays: 30, AppealDays: 180, FilingDays: 180, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
@@ -93,6 +95,8 @@ func Setup() *parts.Setup {
 		} {
 			g.Places = append(g.Places, parts.Place{PlaceID: fmt.Sprintf("PLC-%s-%d", a.id, i+1), Kind: p.kind, Name: p.name, Address: engine.Address{Street: p.street, City: "Houston", State: "TX", Zip: p.zip}})
 		}
+		// Every agency in town takes people to this one, and they all call it the same.
+		g.Places = append(g.Places, parts.Place{PlaceID: "PLC-SHARED-CLINIC", Kind: "physician_office", Name: "Gulf Heron Clinic", Address: engine.Address{Street: "2 Heron Bay Ln", City: "Houston", State: "TX", Zip: "77030"}})
 		s.Agencies = append(s.Agencies, g)
 	}
 	return s

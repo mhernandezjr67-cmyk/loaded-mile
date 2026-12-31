@@ -144,6 +144,9 @@ func Audit(ctx context.Context, dsn, dir string) (*Report, error) {
 	if w.LostFiles > 0 {
 		r.Ways["clearinghouse: lost a claim file"] = w.LostFiles
 	}
+	if w.Paper > 0 {
+		r.Ways["payer: took a claim only on paper"] = w.Paper
+	}
 	if w.WholeDays > 0 {
 		r.Ways["Texas Medicaid: claims that carried more than one ride of a day"] = w.WholeDays
 	}
@@ -325,6 +328,8 @@ func (a *auditor) money(ctx context.Context) error {
 		if t.Owed() {
 			if owing++; payers <= 0 {
 				forgone = append(forgone, fmt.Sprintf("%s (%s)", k, t.Kind))
+			} else if o := t.OwedSecond(); o != "" && t.PayerPaid[o] <= 0 {
+				forgone = append(forgone, fmt.Sprintf("%s (%s) by its second payer", k, t.Kind))
 			}
 		}
 		if got := b["payer_cash_due"]; got != payers {

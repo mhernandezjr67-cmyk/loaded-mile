@@ -292,7 +292,7 @@ func (tr *Trip) payRecords(in *payments.Input) error {
 		return "S"
 	}
 	x := payments.Trip{TripID: tr.ID, AgencyID: a.AgencyID, PatientID: pid, ServiceDate: day, OriginType: letter(f.Origin.Kind), DestinationType: letter(f.Destination.Kind),
-		PickupZip: f.Origin.Address.Zip, Emergency: r.Emerg}
+		PickupZip: f.Origin.Address.Zip, Emergency: r.Emerg, PatientsOnBoard: f.PatientsOnBoard}
 	list, err := t.filings("trip_id=$2", tr.ID)
 	if err != nil {
 		return err

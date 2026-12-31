@@ -48,6 +48,7 @@ type World struct {
 	Letters   map[string]parts.Letter
 	LostFiles int
 	LetGo     int // takebacks a payer dropped for want of other claims
+	Paper     int // claims that came to a payer by mail
 	WholeDays int // claims that carried more than one ride
 	KeptBack  int // times a payer kept money back from a check for other claims
 
@@ -570,6 +571,14 @@ func (w *World) agency(id string) *parts.Agency {
 }
 
 // card is the number on the patient's card, which may be out of date.
+// hurt is what the crew wrote about an injured hip. Sometimes they forget the side.
+func (t *Truth) hurt() string {
+	if t.Dx != "S79.91" || t.Side == "" {
+		return ""
+	}
+	return " Pain in the " + t.Side + " hip after a fall."
+}
+
 func (t *Truth) card(i int) string {
 	if t.CardWay == "no_number" && i == 0 {
 		return ""
@@ -608,7 +617,7 @@ func (w *World) chart(t *Truth) []chart.Event {
 		"situation/complaint", "Made-up complaint", "situation/impression", t.Dx, "situation/possible_injury", "9922001", "situation/cardiac_arrest", "3001001",
 		"vitals/bbbb01/time", when(12), "vitals/bbbb01/sbp", 138, "vitals/bbbb01/dbp", 82, "vitals/bbbb01/hr", 88, "vitals/bbbb01/rr", 18, "vitals/bbbb01/spo2", 96, "vitals/bbbb01/avpu", "3326001",
 		"exams/cccc01/time", when(11), "exams/cccc01/mental", []string{"3519007"}, "exams/cccc01/could_sit", "yes_helped", "exams/cccc01/could_stand", "no", "exams/cccc01/could_walk", "no", "exams/cccc01/notes", "Could not stand or walk without help and needed care on the way",
-		"narrative/text", "Made-up report. The patient could not stand or walk and was moved by stretcher.")
+		"narrative/text", strings.TrimSpace("Made-up report. The patient could not stand or walk and was moved by stretcher."+t.hurt()))
 	if t.Said && len(t.Covers) > 0 {
 		method, name := "2601001", ""
 		for _, x := range w.agency(t.Agency).Payers {

@@ -107,6 +107,13 @@ func (t *Tx) dayReady(f *filing, trips map[string]*Trip, inLine map[string]bool)
 		if o.gaveUp() {
 			continue // the payer never had it
 		}
+		var mail bool // a form in the mail carries one ride, and nothing in a file can join it
+		if err := t.QueryRow(t.ctx, "SELECT EXISTS (SELECT 1 FROM asks WHERE agency_id=$1 AND trip_id=$2 AND code='mail_claim' AND subject=$3)", t.Agency.AgencyID, o.Trip, "filing:"+o.ID).Scan(&mail); err != nil {
+			return false, err
+		}
+		if mail {
+			continue
+		}
 		ready = false
 		if len(o.Answer) == 0 && o.Status != "answered" {
 			continue // the payer has not decided it yet, and changes nothing before it has

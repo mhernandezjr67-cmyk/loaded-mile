@@ -106,6 +106,7 @@ type Trip struct {
 	Rec                       Record
 	Wake                      *time.Time
 	steps                     int
+	onPaper                   map[string]string // claims just worked out that the payer takes only on paper, and why; not saved
 }
 
 const tripColumns = "trip_id, claim_id, stage, outcome, person, coalesce(service_date::text,''), record, wake_at, steps"
@@ -192,6 +193,7 @@ type Facts struct {
 	Words   string
 	Image   string
 	Review  []string
+	Inexact string // why the main diagnosis cannot go on a claim yet
 	NoRide  string
 	Unknown []string     // payers that are not on the agency's list
 	Late    []parts.Late // changes made after the crew finished the chart
@@ -207,7 +209,7 @@ func (tr *Trip) facts() (*Facts, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Image: c.Image, Review: c.Review, NoRide: c.NoRide, Late: append(c.Changes, r.Late...)}
+	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Image: c.Image, Review: c.Review, Inexact: c.Inexact, NoRide: c.NoRide, Late: append(c.Changes, r.Late...)}
 	t := &f.Trip
 	if b := r.Booking; b != nil {
 		if t.Necessity.Reason == "" {
@@ -288,6 +290,12 @@ func (tr *Trip) facts() (*Facts, error) {
 		}
 		f.Trip = fixed
 		t = &f.Trip
+		if patch["diagnoses"] != nil {
+			f.Inexact = ""
+			if len(t.Diagnoses) > 0 {
+				f.Inexact = parts.Heading(t.Diagnoses[0])
+			}
+		}
 	}
 	tr.ServiceDate = day
 	tr.Person = personKey(&t.Patient)
@@ -324,7 +332,7 @@ func personKey(p *engine.Patient) string {
 
 // batch wraps one trip the way the claims part wants to see it.
 func (t *Tx) batch(trips []engine.Trip, history []engine.PriorClaim) *engine.Batch {
-	return &engine.Batch{AsOf: engine.Date(t.Today), TestData: true, Agencies: []engine.Agency{t.Agency.Billing}, Trips: trips, History: history}
+	return &engine.Batch{AsOf: engine.Date(t.Today), TestData: true, WantEmergencyCodes: true, Agencies: []engine.Agency{t.Agency.Billing}, Trips: trips, History: history}
 }
 
 // history lists what we sent for the same people lately, for the duplicate and

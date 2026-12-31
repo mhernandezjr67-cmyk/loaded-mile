@@ -156,6 +156,8 @@ type chartDoc struct {
 		Impression *coded  `json:"impression"`
 		Others     []coded `json:"other_impressions"`
 		Symptom    *coded  `json:"symptom"`
+
+		MoreSymptoms []coded `json:"other_symptoms"`
 	} `json:"situation"`
 	Vitals []struct {
 		AVPU *coded `json:"avpu"`
@@ -247,6 +249,7 @@ type Charted struct {
 	MemberID  string
 	Method    string // medicare, medicaid, insurance, self_pay or "" when nobody wrote it
 	Review    []string
+	Inexact   string // why the main diagnosis cannot go on a claim as the chart has it
 	Image     string // SHA-256 of the signature as it was drawn
 	Words     string // the crew's own words, for appeals
 	Emergency bool
@@ -604,18 +607,37 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 	if tr.Moved != nil {
 		n.Stretcher = ptr(tr.Moved.is("9909013"))
 	}
-	seen := map[string]bool{}
-	icd := func(c *coded) {
-		if c != nil && c.Code != "" && !seen[c.Code] {
-			seen[c.Code] = true
-			t.Diagnoses = append(t.Diagnoses, c.Code)
+	seen, said := map[string]bool{}, strings.Join([]string{d.Situation.Complaint, d.Narrative.Text}, ". ")
+	for _, x := range d.Exams {
+		said += ". " + x.Notes
+	}
+	icd := func(to *[]string, c *coded) {
+		if c == nil || c.Code == "" {
+			return
+		}
+		full, ask := exact(c.Code, said)
+		if ask != "" && c == d.Situation.Impression {
+			out.Inexact = ask // the reason for the ride: without it there is no claim
+		}
+		if full != "" && !seen[full] {
+			seen[full] = true
+			*to = append(*to, full)
 		}
 	}
-	icd(d.Situation.Impression)
+	icd(&t.Diagnoses, d.Situation.Impression)
 	for i := range d.Situation.Others {
-		icd(&d.Situation.Others[i])
+		icd(&t.Diagnoses, &d.Situation.Others[i])
 	}
-	icd(d.Situation.Symptom)
+	// What the crew saw stands beside what they made of it, and counts for the claim
+	// when they made nothing of it, or when a payer wants a code of its own list.
+	found := &t.Symptoms
+	if d.Situation.Impression == nil {
+		found = &t.Diagnoses
+	}
+	icd(found, d.Situation.Symptom)
+	for i := range d.Situation.MoreSymptoms {
+		icd(found, &d.Situation.MoreSymptoms[i])
+	}
 	if len(t.Diagnoses) > 12 {
 		t.Diagnoses = t.Diagnoses[:12]
 	}

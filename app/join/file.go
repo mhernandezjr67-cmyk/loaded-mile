@@ -222,6 +222,14 @@ func (a *App) file(ctx context.Context, agency string) (did int, err error) {
 				if rec != nil && rec.Reason != "" {
 					why = rec.Reason
 				}
+				if c, _, err := tr.claimNow(f.Cover); err != nil {
+					return err
+				} else if c != nil && tr.onPaper[c.ClaimID] != "" { // nothing is wrong with it; this payer takes it only in the mail
+					if err := joinErr(tr.toMail(f, c, tr.onPaper[c.ClaimID]), tr.save()); err != nil {
+						return err
+					}
+					continue
+				}
 				f.Status = "needs_person"
 				if err := joinErr(t.saveFiling(f), tr.filingAsk(f, why), tr.step("claims", "claim.held", map[string]any{"claim_id": f.ID, "why": why}), tr.save()); err != nil {
 					return err

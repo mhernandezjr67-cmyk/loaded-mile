@@ -94,7 +94,14 @@ func (in *Input) Validate() error {
 			if !has(methods, c.Method) {
 				bad("contract %s: method %q is not known", c.ContractID, c.Method)
 			}
-			for _, b := range []int64{c.PercentBps, c.CoinsuranceBps, c.SequestrationBps, c.DialysisCutBps} {
+			own := []int64{c.PercentBps, c.CoinsuranceBps, c.SequestrationBps, c.DialysisCutBps}
+			if r := c.SharedRide; r != nil {
+				own = append(own, r.TwoBaseBps, r.MoreBaseBps)
+				if r.TwoBaseBps == 0 || r.MoreBaseBps == 0 {
+					bad("contract %s: shared_ride needs both two_base_bps and more_base_bps", c.ContractID)
+				}
+			}
+			for _, b := range own {
 				if b < 0 || b > 10000 {
 					bad("contract %s: %d basis points is out of range", c.ContractID, b)
 				}

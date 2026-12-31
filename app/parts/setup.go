@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"loadedmile/claims/engine"
+	"loadedmile/claims/paper"
 )
 
 // Clock is the only way any of this code learns the time.
@@ -53,6 +54,10 @@ type Agency struct {
 	// claim form has no word for "home", so a coder picks one. Empty: a person is
 	// asked for each ride.
 	HomeReason string `json:"reason_for_rides_home,omitempty"`
+	// PaperSigner is the agency's side of the paper claim form: its phone number,
+	// whether the billing office may sign for it, and a short name when its own is
+	// too long for the box.
+	PaperSigner paper.Signer `json:"paper_claims"`
 }
 
 // Payer is one insurer this agency bills. Kind uses the claims part's words.
@@ -79,6 +84,8 @@ type Payer struct {
 	// MedicareBps is a contract that pays a share of Medicare's own price for each
 	// trip, as many plans do. 10000 is the same price, 12500 a quarter more.
 	MedicareBps int64 `json:"medicare_share_bps,omitempty"`
+	// PaperAddress is where this payer takes claims on paper.
+	PaperAddress *paper.Address `json:"paper_address,omitempty"`
 }
 
 type Crew struct {

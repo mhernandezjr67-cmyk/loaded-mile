@@ -429,6 +429,9 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 						return joinErr(tr.filingAsk(list[0], "Compliance holds it. "+held), tr.save())
 					}
 				}
+				if c != nil && tr.onPaper[c.ClaimID] != "" {
+					return joinErr(tr.toMail(list[0], c, tr.onPaper[c.ClaimID]), t.freeRiders(body.ClaimID, who.Name, r), tr.save())
+				}
 				tag, err := t.Exec(t.ctx, "UPDATE filings SET status='queued', flow=NULL, refusals='{}', sent_on=NULL WHERE agency_id=$1 AND filing_id=$2 AND status='needs_person'", agency, body.ClaimID)
 				if err != nil {
 					return err
@@ -439,6 +442,10 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 				if err := t.freeRiders(body.ClaimID, who.Name, r); err != nil {
 					return err
 				}
+			}
+		case "mailed":
+			if err := tr.mailed(who.Name, body.ClaimID, r.Words); err != nil {
+				return err
 			}
 		case "separate_trips":
 			tr.Rec.Changed = true

@@ -275,8 +275,9 @@ func (x *exam) lines() {
 	if total != x.c.TotalCents {
 		x.say(k, stop, fmt.Sprintf("The lines add up to %s, but the total says %s.", dollars(total), dollars(x.c.TotalCents)), x.lie())
 	}
+	charted := append(append(slices.Clone(x.t.Diagnoses), x.t.Symptoms...), x.t.EmergencyCode)
 	for _, d := range x.c.Diagnoses {
-		if !slices.ContainsFunc(x.t.Diagnoses, func(e string) bool { return plain(e) == plain(d) }) {
+		if !slices.ContainsFunc(charted, func(e string) bool { return plain(e) == plain(d) }) {
 			x.say(k, stop, "Diagnosis "+d+" is on the claim but not in the chart.", "false-statement-any-plan", x.lie())
 		}
 	}

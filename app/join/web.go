@@ -202,6 +202,9 @@ func (a *App) Site() http.Handler {
 		})
 		return out, err
 	}))
+	m.HandleFunc("GET /v1/agencies/{agency_id}/claims/{claim_id}/paper", person(func(ctx context.Context, agency string, _ *parts.Person, r *http.Request) (any, error) {
+		return a.Paper(ctx, agency, r.PathValue("claim_id"))
+	}))
 	m.HandleFunc("GET /v1/agencies/{agency_id}/trips/{trip_id}", person(func(ctx context.Context, agency string, _ *parts.Person, r *http.Request) (any, error) {
 		out := struct {
 			TripID  string           `json:"trip_id"`

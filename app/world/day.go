@@ -1,8 +1,14 @@
 package world
 
 import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"loadedmile/claims/engine"
 )
 
 // Texas Medicaid takes one claim for all the rides of a patient's day. A second
@@ -139,4 +145,40 @@ func (r claimRef) aboutTrip(text string) *Truth {
 		}
 	}
 	return r.t
+}
+
+// postForm prints a claim, reads it as the payer's mail room will, and mails it.
+func (w *World) postForm(ctx context.Context, k work) error {
+	var d struct {
+		Claim string `json:"claim_id"`
+		Form  string `json:"form"`
+	}
+	if err := json.Unmarshal(k.Detail, &d); err != nil {
+		return err
+	}
+	var in struct {
+		PDF   string        `json:"pdf_base64"`
+		Claim *engine.Claim `json:"claim"`
+	}
+	if err := w.call(ctx, "GET", w.At.App+d.Form, w.as(k.AgencyID, "biller"), nil, &in); err != nil {
+		return fmt.Errorf("the form for claim %s: %w", d.Claim, err)
+	}
+	pdf, err := base64.StdEncoding.DecodeString(in.PDF)
+	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF")) || in.Claim == nil || in.Claim.ClaimID != d.Claim {
+		return fmt.Errorf("claim %s did not print", d.Claim)
+	}
+	p := in.Claim.Payer
+	c := claim{ID: d.Claim, Freq: "1", OA: p.OfficeAllyID, Member: p.MemberID, Last: in.Claim.Patient.LastName, First: in.Claim.Patient.FirstName, Day: string(in.Claim.DateOfService), NPI: in.Claim.Agency.NPI, Cents: in.Claim.TotalCents}
+	for i, l := range in.Claim.Lines {
+		c.Lines = append(c.Lines, svc{Code: l.HCPCS, Mods: strings.Join(l.Modifiers, ":"), ID: fmt.Sprintf("%s-%d", d.Claim, i+1), Tenths: int64(l.Units) / 100, Cents: l.ChargeCents})
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	t := w.find(c)
+	if t == nil {
+		return fmt.Errorf("paper claim %s is about nobody: %+v", d.Claim, c)
+	}
+	w.Paper++
+	w.later(4, func() { w.take(t, c) })
+	return nil
 }

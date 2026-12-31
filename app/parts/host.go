@@ -85,7 +85,17 @@ func SeedDispatch(ctx context.Context, s *dispatch.Service, set *Setup, from tim
 				if kind == "" {
 					kind = "clinic"
 				}
-				do("INSERT INTO places VALUES ($1,$2,$3,$4,$5,$6,$7)", p.PlaceID, id, p.Name, kind, p.Address.Street, 29.70+float64(i%9)*0.02, -95.50+float64(i%7)*0.03)
+				// Agencies of one city share hospitals, and may well give one the same
+				// number. In dispatch a number belongs to one agency, so the next one
+				// gets its own name in front.
+				number, taken := p.PlaceID, false
+				if err == nil {
+					err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM places WHERE place_id=$1)", number).Scan(&taken)
+				}
+				if taken {
+					number = id + ":" + number
+				}
+				do("INSERT INTO places VALUES ($1,$2,$3,$4,$5,$6,$7)", number, id, p.Name, kind, p.Address.Street, 29.70+float64(i%9)*0.02, -95.50+float64(i%7)*0.03)
 			}
 			for i := 1; i <= 2; i++ {
 				v := fmt.Sprintf("VEH-%s-%d", id, i)

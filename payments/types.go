@@ -64,9 +64,19 @@ type Contract struct {
 	SequestrationBps int64            `json:"sequestration_bps,omitempty"`
 	DialysisCutBps   int64            `json:"dialysis_cut_bps,omitempty"`
 	Areas            []Area           `json:"areas,omitempty"` // prices that depend on the pickup ZIP code
+	SharedRide       *SharedRide      `json:"shared_ride,omitempty"`
 	// Authorization says whether the plan wants one for a trip that is not an
 	// emergency. Leave it out when nobody has checked.
 	Authorization *bool `json:"authorization_for_non_emergency,omitempty"`
+}
+
+// SharedRide is what a payer pays for each patient when more than one is on board.
+// The miles are divided among them. Medicare's own rule (42 CFR 414.610(c)(6)) and
+// Texas Medicaid's (ambulance handbook, 2.2.6.1) are used when a contract with one
+// of them says nothing. For any other payer nothing is assumed.
+type SharedRide struct {
+	TwoBaseBps  int64 `json:"two_base_bps"`
+	MoreBaseBps int64 `json:"more_base_bps"`
 }
 
 // Area holds the prices of a fee schedule for some pickup ZIP codes. A code it
@@ -106,6 +116,7 @@ type Trip struct {
 	PickupZip        string     `json:"pickup_zip"`
 	LoadedMilesTenth int64      `json:"loaded_miles_tenths"`
 	Emergency        bool       `json:"emergency"`
+	PatientsOnBoard  int        `json:"patients_on_board,omitempty"` // 2 or more: they shared the ride, and payers pay less for each
 	Documents        []Document `json:"documents"`
 }
 

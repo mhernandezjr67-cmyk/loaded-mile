@@ -34,6 +34,8 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **payers**: `payer_id`, `name`, `kind` (`medicare`, `medicare_advantage`, `medicaid`, `commercial`, `auto`, `supplement`, `workers_comp`), `remit_ids` (numbers in the 835 that name this payer), `pay_days` (usual days to pay), `appeal_days`, `filing_days`, `correction_days`, `takeback_dispute_days`, `accepts_replacement` (takes frequency code 7), `contracts`.
 
+**Shared rides.** With `patients_on_board` of 2 or more, a fee schedule price is lowered for each patient and the miles are divided. Medicare pays 75 percent of the base for two and 60 percent for more (42 CFR 414.610(c)(6)), Texas Medicaid 80 percent. A contract may say otherwise in `shared_ride`: `two_base_bps`, `more_base_bps`. For other payers without it, or when a line has the modifier `GM` and nobody says how many were on board, nothing is called an underpayment.
+
 **contracts**: `contract_id`, `agency_id` (empty for all), `from`, `to`, `method`, `rates_cents` (by code; A0425 is per mile), `percent_bps`, `coinsurance_bps`, `sequestration_bps`, `dialysis_cut_bps`. Methods: `fee_schedule`, `percent_of_charge`, `patient_share` (a supplement that pays the first payer's coinsurance and copay). Two more fields are optional:
 
 - `areas`: prices that depend on the pickup ZIP code. Each has `zips` (five digits), `rates_cents` (codes it does not list keep the contract's price), and `first_miles_tenths` with `first_mile_cents` for the higher price of the first miles. Medicare pays more for the first 17 miles from a rural ZIP code, so 170 there.
@@ -41,7 +43,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **patients**: `patient_id`, `last_name`, `first_name`, `birth_date`, `guarantor_name`, `deceased`, `coverage_checked_on` (last look for Medicaid, QMB and other coverage), `protections` (`kind`, `from`, `to`; kinds `qmb`, `medicaid`, `workers_comp`, `bankruptcy`, `hardship`, `accident_claim`, `in_custody`, `membership`). Keep a protection on file after it ends: a closed bankruptcy still stops bills for older trips.
 
-**trips**: `trip_id`, `agency_id`, `patient_id`, `service_date`, `round_trip_id` (the same on both legs), `origin_type` and `destination_type` (one modifier letter each), `pickup_zip`, `loaded_miles_tenths`, `emergency`, `documents`.
+**trips**: `trip_id`, `agency_id`, `patient_id`, `service_date`, `round_trip_id` (the same on both legs), `origin_type` and `destination_type` (one modifier letter each), `pickup_zip`, `loaded_miles_tenths`, `emergency`, `patients_on_board` (2 or more when patients shared the ride), `documents`.
 
 **documents**: `document_id`, `kind`, `date`, `payer_id`, `member_id`, `reference`, `from`, `to`, `level_code` (the level a run report supports), `primary` (eligibility: this payer was first), `no_coverage_found`, `signed`, `supports` and `contradicts` (denial causes), `facts` (the record's own words; appeals quote only these). Kinds: `run_report`, `dispatch_record`, `physician_certification`, `signature`, `prior_authorization`, `authorization_not_needed` (what shows that this payer wanted none for this trip, such as a call reference or the plan's own page), `filing_acceptance`, `eligibility`, `abn`.
 

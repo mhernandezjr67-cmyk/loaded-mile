@@ -380,6 +380,11 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return say("approver", "explained", "Read the claims behind it. The calls really were like this.")
 	case "books compliance_exclusion":
 		return say("approver", "different_person", "Searched online with the full number. It is someone else with the same name.")
+	case "books mail_claim":
+		if err := w.postForm(ctx, k); err != nil {
+			return "", nil, err
+		}
+		return say("biller", "mailed", "Signed it, added Medicare's notice, and mailed it.")
 	case "books coverage_refused":
 		if t.CardWay == "no_number" {
 			_, r, err := say("biller", "new_card", "Called the patient and read the card together.")
@@ -463,6 +468,12 @@ func (w *World) fixClaim(t *Truth, k work, asked int) (string, *reply, error) {
 		}
 	}
 	fix := map[string]any{}
+	if strings.Contains(k.Why, "only a heading in the code book") {
+		fix["diagnoses"] = []string{"S79.912A"} // the crew remembers that it was the left one
+	}
+	if strings.Contains(k.Why, "emergency condition code") {
+		fix["emergency_condition_code"] = "R07.9"
+	}
 	if t.NoMiles {
 		fix["mileage"] = map[string]any{"charted_miles": json.Number(fmt.Sprintf("%d.%d", t.Miles/10, t.Miles%10))}
 	}
