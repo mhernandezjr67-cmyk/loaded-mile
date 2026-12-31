@@ -13,3 +13,4 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}.due{color:var(--re
 .bar h2{margin:0}dialog dl{margin-bottom:12px}
 nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}nav button{min-height:44px;padding:8px 14px}textarea{min-height:44px;resize:vertical}label.inline{display:flex;gap:8px;align-items:center;font-weight:400}label.inline input{width:auto;min-height:0;display:inline}.warn{color:var(--red)}.late{color:var(--red);font-weight:600}td .meta{display:block}fieldset{border:0;padding:0;margin:0}.hint{color:var(--mute);font-size:14px;margin:3px 0 0}
 li.rec{border-bottom:1px solid var(--line);padding:6px 0}li.rec .bar{margin:0;flex-wrap:nowrap}li.rec button{flex-shrink:0;min-height:30px;padding:2px 10px;font-weight:400}summary{cursor:pointer}
+input[type=file]{max-width:100%}

@@ -97,7 +97,7 @@ function inspection() {
 const byRecord = ['missing', 'left_over', 'never_received', 'too_much'], byTime = ['not_counted', 'expired', 'expires_soon', 'registration', 'inventory'];
 const question = q => h('li', { class: 'q' }, h('p', {}, q.text), h('div', {}, q.due_on && h('span', { class: q.due_on <= today() ? 'due' : 'meta' }, `By ${day(q.due_on)} `), q.vial_id && b('Look at it', () => life(q.vial_id), true), q.kind === 'not_counted' && b('Count now', () => { here = q.subject; does.count(); }, true),
   A().may_manage && !byRecord.includes(q.kind) && !byTime.includes(q.kind) && b('Settled', () => form('Settle this', q.text, [{ name: 'note', label: 'What did you find out or do?' }], f => api(`/v1/questions/${q.question_id}/close`, { agency_id: A().agency_id, by: A().people.find(p => p.person_id === $('by').value)?.name || '', note: f.note })))));
-const table = (head, rows, none) => rows.length ? h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, head.map(x => h('th', { class: x[0] === '#' && 'n' }, x.replace('#', ''))))), h('tbody', {}, rows))) : h('p', { class: 'none' }, none);
+const table = (head, rows, none) => rows.length ? h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, head.map(x => h('th', { class: x[0] === '#' && 'n' }, x.replace('#', ''))))), h('tbody', {}, rows))) : h('p', { class: 'none' }, none);
 const n = x => h('td', { class: 'n' }, x), t = (...x) => h('td', {}, ...x);
 const bad = m => { $('state').className = 'bad'; $('state').textContent = m; };
 
