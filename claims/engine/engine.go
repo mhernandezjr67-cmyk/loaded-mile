@@ -226,6 +226,10 @@ func (x *run) kind() string {
 func (x *run) medicare() bool { return x.kind() == Medicare }
 func (x *run) texas() bool    { return x.kind() == TexasMedicaid }
 
+// outside is a Medicare Advantage plan that the agency has no contract with. It
+// pays what Medicare would, on Medicare's terms.
+func (x *run) outside() bool { return x.kind() == MedicareAdvantage && yes(x.payer.NoContract) }
+
 // texasPlan is a health plan that runs a patient's Texas Medicaid or CHIP. The
 // state sets most of its claim terms.
 func (x *run) texasPlan() bool { return x.kind() == OtherMedicaid && yes(x.payer.TexasPlan) }

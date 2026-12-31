@@ -566,6 +566,9 @@ func (x *run) isRepetitive() {
 // any plan's contract may name its own number of days.
 func (x *run) planWantsRepeatPCS() bool {
 	c := x.contract()
+	if x.outside() && (c == nil || c.PCSForNonEmergency == nil) {
+		return true
+	}
 	return c != nil && yes(c.PCSForNonEmergency) && (x.kind() == MedicareAdvantage || c.PCSRepeatDays != nil)
 }
 
@@ -582,6 +585,8 @@ func (x *run) repeatPCS() (int, []string) {
 }
 
 var certifierRoles = []string{"physician_assistant", "nurse_practitioner", "clinical_nurse_specialist", "registered_nurse", "licensed_practical_nurse", "social_worker", "case_manager", "discharge_planner"}
+
+var always = true
 
 func (x *run) certification() {
 	const rule = "pcs"
@@ -610,6 +615,9 @@ func (x *run) certification() {
 		if x.texasPlan() && (c == nil || c.PCSForNonEmergency == nil) {
 			x.notNeeded(rule, "A plan that runs Texas Medicaid approves the trip beforehand, and its approval takes the place of a certification.")
 			return
+		}
+		if x.outside() && (c == nil || c.PCSForNonEmergency == nil) {
+			c = &Contract{Source: "Medicare's own rule, which holds for a plan without a contract", PCSForNonEmergency: &always}
 		}
 		if c == nil || c.PCSForNonEmergency == nil {
 			x.askPlan(AskPCS, rule, "Whether "+x.payer.Name+" wants a physician certification for non-emergency trips is not on file. Enter it from the plan's contract.", x.planSource())
@@ -928,6 +936,9 @@ func (x *run) authorization() {
 	default:
 		if x.emerg {
 			x.notNeeded(rule, "This was an emergency. Authorization is checked only for non-emergency trips.")
+			if x.outside() {
+				x.note(rule, x.payer.Name+" has to pay for an emergency whether or not the agency has a contract, and may not ask for authorization. It owes what Medicare would pay.", "ma-ambulance", "ma-no-contract")
+			}
 			return
 		}
 		a, bad := x.findAuth("plan")
@@ -1119,6 +1130,8 @@ func (x *run) deadline() {
 		last, limit, src = yearAfter(t.DateOfService), "one year after the trip", "tricare-deadline"
 	case p.Kind == VA && (x.contract() == nil || x.contract().FilingLimitDays == nil):
 		last, limit, src = x.deadlineVA()
+	case x.outside() && (x.contract() == nil || x.contract().FilingLimitDays == nil):
+		last, limit, src = t.DateOfService.Add(365), "365 days after the trip", "U36"
 	case x.texasPlan() && (x.contract() == nil || x.contract().FilingLimitDays == nil):
 		if x.at == 0 && p.AddedDate != "" && p.AddedDate.After(start) {
 			start, startWord = p.AddedDate, "the day Medicaid was added"
@@ -1265,7 +1278,7 @@ func (x *run) claim() *Claim {
 		c.ReleaseCode = "I"
 	}
 	c.AssignmentCode = "A"
-	if p.Kind != Medicare && p.Kind != TexasMedicaid && p.Kind != OtherMedicaid {
+	if p.Kind != Medicare && p.Kind != TexasMedicaid && p.Kind != OtherMedicaid && !x.outside() {
 		if a.AcceptsAssignment == nil {
 			edit("The agency record does not say whether it accepts the plan's payment terms.")
 		} else if !*a.AcceptsAssignment {

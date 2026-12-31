@@ -310,6 +310,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `covers_this_injury` | yes/no | Auto, liability and workers' compensation |
 | `qmb_only` | yes/no | Texas Medicaid pays only Medicare cost sharing |
 | `star_plus` | yes/no | The Texas Medicaid patient is in STAR+PLUS, so its own authorization is asked for even after Medicare paid |
+| `no_contract` | yes/no | On `medicare_advantage`: the agency has no contract with the plan. The plan then owes what Medicare would pay, on Medicare's terms: 365 days to file, no authorization for an emergency, and Medicare's certification for a planned trip. Whether it wants to approve planned trips is still asked once |
 | `texas_medicaid_plan` | yes/no | On `other_medicaid`: a health plan runs this patient's [Texas Medicaid or CHIP](#texas-medicaid-run-by-a-health-plan) |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
@@ -859,6 +860,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U33 | The hospital claim beyond Medicare's ambulance chapter: the national code book (NUBC) is sold and was not read. That covers visit type, point of origin and patient status, accidents, and a hospital that is the second payer's biller. | Takes the codes from the hospital's own billing office. Holds work accidents, claims after another payer and care without a transport. |
 | U34 | Whether every health plan that runs Texas Medicaid wants the same ambulance modifiers and authorizations as Texas Medicaid itself. The state binds them all to its filing times and to paying emergencies without authorization. The policy on planned trips is one plan's, and the list of modifiers is another's. | Bills them all like Texas Medicaid: ET for an emergency, GM and the other patients' names, and an authorization for a planned trip. The plan's contract can say otherwise about the authorization, the certification and the days to file. |
 | U35 | What Texas Medicaid wants as the charge on Q3014, which it calls informational, when treatment in place was by telehealth. | Uses the agency's price for Q3014, or no charge when it has none. |
+| U36 | How long a Medicare Advantage plan must give an agency it has no contract with. UnitedHealthcare's 2026 guide says such plans have to allow 365 days from the service. No CMS page that says so was found. | Uses 365 days when the coverage says no_contract. A limit under the plan's contract goes first. |
 
 ## Still open
 
@@ -896,7 +898,9 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `level-definitions` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | ALS assessment, ALS intervention, ALS1, ALS2, BLS, emergency response, SCT |
 | `level-manual` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 30.1.1 |
 | `loaded-mileage` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | Loaded mileage |
+| `ma-ambulance` | [42 CFR 422.113, Special rules for ambulance services, emergency and urgently needed services](https://www.ecfr.gov/current/title-42/section-422.113) | (a) and (b)(2) |
 | `ma-coverage` | [42 CFR 422.101, Requirements relating to basic benefits](https://www.ecfr.gov/current/title-42/section-422.101) | (b)(2) |
+| `ma-no-contract` | [CMS, Provider Payment Dispute Resolution for Non-Contracted Providers](https://www.cms.gov/medicare/enrollment-renewal/health-plans/dispute-resolution) | All |
 | `medicaid-last` | [42 CFR 433.139, Payment of claims](https://www.ecfr.gov/current/title-42/section-433.139) | (b) |
 | `medigap` | [42 CFR 403.205, Medicare supplemental policy](https://www.ecfr.gov/current/title-42/section-403.205) | (a) |
 | `mileage` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (mileage) |

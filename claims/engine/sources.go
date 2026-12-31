@@ -113,6 +113,8 @@ var sources = map[string]Source{
 	"tx-nursing":              {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2.6.8", URL: urlTMHP},
 	"tx-not-needed":           {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2.6.7", URL: urlTMHP},
 	"tx-restraint":            {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.3", URL: urlTMHP},
+	"ma-ambulance":            {Title: "42 CFR 422.113, Special rules for ambulance services, emergency and urgently needed services", Section: "(a) and (b)(2)", URL: cfr("422.113")},
+	"ma-no-contract":          {Title: "CMS, Provider Payment Dispute Resolution for Non-Contracted Providers", Section: "All", URL: "https://www.cms.gov/medicare/enrollment-renewal/health-plans/dispute-resolution"},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},
@@ -215,4 +217,5 @@ var Unverified = []UnverifiedItem{
 	{"U33", "The hospital claim beyond Medicare's ambulance chapter: the national code book (NUBC) is sold and was not read. That covers visit type, point of origin and patient status, accidents, and a hospital that is the second payer's biller.", "Takes the codes from the hospital's own billing office. Holds work accidents, claims after another payer and care without a transport."},
 	{"U34", "Whether every health plan that runs Texas Medicaid wants the same ambulance modifiers and authorizations as Texas Medicaid itself. The state binds them all to its filing times and to paying emergencies without authorization. The policy on planned trips is one plan's, and the list of modifiers is another's.", "Bills them all like Texas Medicaid: ET for an emergency, GM and the other patients' names, and an authorization for a planned trip. The plan's contract can say otherwise about the authorization, the certification and the days to file."},
 	{"U35", "What Texas Medicaid wants as the charge on Q3014, which it calls informational, when treatment in place was by telehealth.", "Uses the agency's price for Q3014, or no charge when it has none."},
+	{"U36", "How long a Medicare Advantage plan must give an agency it has no contract with. UnitedHealthcare's 2026 guide says such plans have to allow 365 days from the service. No CMS page that says so was found.", "Uses 365 days when the coverage says no_contract. A limit under the plan's contract goes first."},
 }
