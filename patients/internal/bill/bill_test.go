@@ -127,8 +127,8 @@ func (w *world) take(trip string, change func(*Balance)) Answer {
 
 func (w *world) work() {
 	w.t.Helper()
-	_, err := w.RunOnce(w.ctx)
-	w.ok(err)
+	// Only this test's agency: other tests share the database.
+	w.ok(w.RunAgency(w.ctx, w.agency, &Counts{}))
 }
 
 func (w *world) see(trip string) *Account {
@@ -501,7 +501,7 @@ func TestPauseAndStatementCannotCross(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := w.RunOnce(w.ctx); err != nil {
+			if err := w.RunAgency(w.ctx, w.agency, &Counts{}); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -1092,30 +1092,30 @@ func TestUpdatingTheTablesWhileWorking(t *testing.T) {
 		return
 	}
 	before := knots()
-	ctx, stop := context.WithTimeout(w.ctx, 4*time.Second)
-	defer stop()
+	until := time.Now().Add(4 * time.Second) // by the clock: cutting work off would look like a fault
+	busy := func() bool { return time.Now().Before(until) }
 	like := w.balance("X", nil)
 	var wg sync.WaitGroup
 	var taken, updates atomic.Int64
 	for n := range 10 {
 		wg.Go(func() {
-			for i := 0; ctx.Err() == nil; i++ {
+			for i := 0; busy(); i++ {
 				b := like
 				b.TripID, b.ClaimID, b.MessageID = fmt.Sprintf("W%d-%d", n, i), fmt.Sprintf("C%d-%d", n, i), fmt.Sprintf("w-%d-%d", n, i)
 				b.Patient.LastName = "Busy" + b.TripID
 				raw, _ := json.Marshal(b)
-				if _, err := w.TakeBalance(ctx, w.agency, raw); err == nil {
+				if _, err := w.TakeBalance(w.ctx, w.agency, raw); err == nil {
 					taken.Add(1)
-				} else if ctx.Err() == nil {
+				} else {
 					t.Error("live work was stopped:", err)
 				}
 			}
 		})
 	}
-	for ctx.Err() == nil {
-		if err := Migrate(ctx, os.Getenv("TEST_DATABASE_URL")); err == nil {
+	for busy() {
+		if err := Migrate(w.ctx, os.Getenv("TEST_DATABASE_URL")); err == nil {
 			updates.Add(1)
-		} else if ctx.Err() == nil {
+		} else {
 			t.Error("the update was stopped:", err)
 		}
 	}

@@ -71,7 +71,7 @@ func New(s *bill.Service) http.Handler {
 	}
 	w.staffRoutes(m)
 	w.apiRoutes(m)
-	return safeHeaders(http.NewCrossOriginProtection().Handler(m))
+	return safeHeaders(cleanText(http.NewCrossOriginProtection().Handler(m)))
 }
 
 func safeHeaders(next http.Handler) http.Handler {

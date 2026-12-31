@@ -2,6 +2,7 @@
 {{define "main"}}{{$p := .}}{{$t := .D.Trip}}{{$c := $t.Chart}}{{$k := .D.Task}}{{$to := printf "/a/%s/trip/%s" .Place.ID $t.ID}}
 <h1>Trip {{$t.ID}}</h1>
 <ol class="steps" aria-label="Stages">{{range stages}}<li{{if eq . $t.Stage}} aria-current="step"{{end}}>{{stage .}}</li>{{end}}</ol>
+{{range .D.Added}}<p class="soon">The patient added insurance: <b>{{.}}</b>. It will be billed by itself when this trip is free: after the payer answers, or after you answer the question here.</p>{{end}}
 {{if $k}}<section class="task"><h2>{{title $k.Reason}}</h2><p>{{$k.Detail}}</p>{{if $k.ActBy}}<p{{if $k.Soon}} class="soon"{{end}}>Last day it still helps: <b>{{day $k.ActBy}}</b></p>{{end}}
 {{if .CanWork}}<form method="post" class="inline"><span class="quiet">{{if $k.TakenBy}}Taken by {{$k.TakenName}}.{{else}}Nobody has taken this.{{end}}</span>
 {{if eq $k.TakenBy .Who.ID}}<button class="link" formaction="{{$to}}/give_back">Give it back</button>{{else}}<button class="link" formaction="{{$to}}/take">Take it</button>{{end}}</form>

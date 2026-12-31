@@ -143,6 +143,19 @@ CREATE TABLE IF NOT EXISTS intake (
   PRIMARY KEY (agency_id, message_id)
 );
 
+-- Insurance a patient added while the trip was busy: a claim still out, or a
+-- person on it. Kept here until the trip is free.
+CREATE TABLE IF NOT EXISTS held_events (
+  seq bigint GENERATED ALWAYS AS IDENTITY,
+  agency_id text NOT NULL, event_id text NOT NULL,
+  trip_id text NOT NULL,
+  body json NOT NULL,
+  held_at timestamptz NOT NULL, done_at timestamptz,
+  PRIMARY KEY (agency_id, event_id),
+  FOREIGN KEY (agency_id, trip_id) REFERENCES trips
+);
+CREATE INDEX IF NOT EXISTS held_waiting ON held_events (agency_id, trip_id, seq) WHERE done_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS outbox (
   seq bigint GENERATED ALWAYS AS IDENTITY,
   event_id text PRIMARY KEY,
@@ -204,7 +217,7 @@ CREATE TRIGGER keep BEFORE UPDATE ON claims FOR EACH ROW EXECUTE FUNCTION keep_c
 
 -- Each agency sees only its own rows.
 DO $$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['trips','claims','sends','tasks','intake','outbox','audit_log'] LOOP
+  FOREACH t IN ARRAY ARRAY['trips','claims','sends','tasks','intake','held_events','outbox','audit_log'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS own_agency ON %I', t);

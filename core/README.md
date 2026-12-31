@@ -337,7 +337,7 @@ Every event has the first five fields. The rest depends on `type`:
 
 ### Out: to patient billing
 
-Core sends `POST /v1/balances` in the shape the [patients README](../patients/README.md) describes, reads its `/v1/trips/{trip_id}` and `/v1/events`, and acts on `claim.refile_requested` and `claim.refile_cancelled`. The balance is saved before the first try, so a retry is always the same message.
+Core sends `POST /v1/balances` in the shape the [patients README](../patients/README.md) describes, reads its `/v1/trips/{trip_id}` and `/v1/events`, and acts on `claim.refile_requested` and `claim.refile_cancelled`. Every event is acknowledged as soon as it is saved. Insurance that arrives while a payer has the claim, or while a person is on the trip, waits in core: the trip page shows it, and it is billed when the trip is free. If the patient cancels or replaces it before then, it is never billed. The balance is saved before the first try, so a retry is always the same message.
 
 ### Out: to the clearinghouse and payers
 

@@ -295,6 +295,20 @@ func (p *Patients) Balances() map[string]flow.PatientBalance {
 	return out
 }
 
+// Say adds an event, as if a patient had just done something.
+func (p *Patients) Say(agency string, event map[string]any) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events[agency] = append(p.events[agency], event)
+}
+
+// Waiting counts events nobody has picked up.
+func (p *Patients) Waiting(agency string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.events[agency])
+}
+
 func (p *Patients) Handler() http.Handler {
 	m := http.NewServeMux()
 	agencyOf := func(r *http.Request) string {

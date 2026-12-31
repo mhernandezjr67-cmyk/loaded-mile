@@ -485,28 +485,28 @@ func TestUpdatingTheTablesWhileWorking(t *testing.T) {
 		return w.count("SELECT deadlocks FROM pg_stat_database WHERE datname=current_database() AND $1<>''")
 	}
 	before := knots()
-	ctx, stop := context.WithTimeout(w.ctx, 4*time.Second)
-	defer stop()
+	until := time.Now().Add(4 * time.Second) // by the clock: cutting work off would look like a fault
+	busy := func() bool { return time.Now().Before(until) }
 	var wg sync.WaitGroup
 	var taken, updates atomic.Int64
 	for n := range 10 {
 		wg.Go(func() {
-			for i := 0; ctx.Err() == nil; i++ {
+			for i := 0; busy(); i++ {
 				id := fmt.Sprintf("W%d-%d", n, i)
 				raw, _ := json.Marshal(obj{"message_id": id, "trip": w.trip(id, "TEST-PAID", func(t obj) { t["patient"].(obj)["last_name"] = "Busy" + id })})
-				_, err := w.TakeTrip(ctx, w.agency, raw)
+				_, err := w.TakeTrip(w.ctx, w.agency, raw)
 				if err == nil {
 					taken.Add(1)
-					_, err = w.Step(ctx, w.agency)
+					_, err = w.Step(w.ctx, w.agency)
 				}
-				if err != nil && ctx.Err() == nil {
+				if err != nil {
 					t.Error("live work was stopped:", err)
 				}
 			}
 		})
 	}
-	for ctx.Err() == nil {
-		if err := Migrate(ctx, os.Getenv("TEST_DATABASE_URL")); err != nil && ctx.Err() == nil {
+	for busy() {
+		if err := Migrate(w.ctx, os.Getenv("TEST_DATABASE_URL")); err != nil {
 			t.Error("the update was stopped:", err)
 		} else if err == nil {
 			updates.Add(1)

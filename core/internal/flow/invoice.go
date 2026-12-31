@@ -3,11 +3,14 @@ package flow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // PatientBalance is the JSON the patients folder takes at POST /v1/balances.
@@ -204,9 +207,11 @@ type patientEvent struct {
 // PullPatientEvents brings back what patients did: above all, insurance they
 // told us about, which sends the trip back to be filed.
 func (s *Service) PullPatientEvents(ctx context.Context, agencyID string) error {
+	// Those that waited go first: they are older.
+	failed := []error{s.heldEvents(ctx, agencyID)}
 	events, err := s.Out.PatientEvents(ctx, agencyID)
 	if err != nil {
-		return err
+		return errors.Join(append(failed, err)...)
 	}
 	for _, raw := range events {
 		var e patientEvent
@@ -214,43 +219,96 @@ func (s *Service) PullPatientEvents(ctx context.Context, agencyID string) error 
 			slog.Error("patient event", "agency", agencyID, "error", err)
 			continue
 		}
-		done, err := s.patientEvent(ctx, agencyID, e)
-		if err != nil && !isNotFound(err) {
-			return err
-		}
-		if err == nil && !done {
-			continue // a person is on this trip; the event stays and comes back
+		// One that fails must not hold up the ones behind it. It comes back.
+		if err := s.patientEvent(ctx, agencyID, e, raw, false); err != nil && !isNotFound(err) {
+			failed = append(failed, fmt.Errorf("event %s: %w", e.EventID, err))
+			continue
 		}
 		if err := s.Out.AckPatientEvent(ctx, agencyID, e.EventID); err != nil {
-			return err
+			return errors.Join(append(failed, err)...)
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
-func (s *Service) patientEvent(ctx context.Context, agencyID string, e patientEvent) (done bool, err error) {
-	if e.Type != "claim.refile_requested" && e.Type != "claim.refile_cancelled" {
-		return true, nil // patient billing keeps its own books; invoicing asks how it ended
+// heldEvents handles what waited for its trip, for every trip that is free now.
+func (s *Service) heldEvents(ctx context.Context, agencyID string) error {
+	var ready []json.RawMessage
+	err := s.In(ctx, agencyID, func(t *Tx) error {
+		rows, err := t.Query(ctx, `SELECT DISTINCT ON (h.trip_id) h.body FROM held_events h JOIN trips t USING (agency_id, trip_id)
+			WHERE h.agency_id=$1 AND h.done_at IS NULL AND t.status <> 'needs_person' AND t.stage <> ALL($2) ORDER BY h.trip_id, h.seq LIMIT 500`, agencyID, claimOutStages)
+		if err != nil {
+			return err
+		}
+		ready, err = pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
+		return err
+	})
+	failed := []error{err}
+	for _, raw := range ready {
+		var e patientEvent
+		if err := json.Unmarshal(raw, &e); err != nil {
+			failed = append(failed, err)
+			continue
+		}
+		if err := s.patientEvent(ctx, agencyID, e, raw, true); err != nil {
+			failed = append(failed, fmt.Errorf("event %s: %w", e.EventID, err))
+		}
 	}
-	err = s.In(ctx, agencyID, func(t *Tx) error {
-		done = false
-		var seen bool
+	return errors.Join(failed...)
+}
+
+// claimOutStages: a payer has the claim, or is about to.
+var claimOutStages = []string{Transmission, AwaitingPayment, Appeal}
+
+// patientEvent acts on one event, or keeps it until the trip is free. held says
+// that it was kept already.
+func (s *Service) patientEvent(ctx context.Context, agencyID string, e patientEvent, raw []byte, held bool) error {
+	if e.Type != "claim.refile_requested" && e.Type != "claim.refile_cancelled" {
+		return nil // patient billing keeps its own books; invoicing asks how it ended
+	}
+	return s.In(ctx, agencyID, func(t *Tx) error {
 		tr, err := t.Trip(e.TripID)
 		if err != nil {
 			return err
 		}
-		if err := t.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM intake WHERE agency_id=$1 AND message_id=$2)", agencyID, e.EventID).Scan(&seen); err != nil {
-			return err
-		}
-		if seen {
-			done = true
-			return nil
-		}
-		if tr.Status == "needs_person" {
-			return nil
+		if held {
+			// Another program may have done it since the list was made.
+			tag, err := t.Exec(ctx, "SELECT 1 FROM held_events WHERE agency_id=$1 AND event_id=$2 AND done_at IS NULL", agencyID, e.EventID)
+			if err != nil || tag.RowsAffected() == 0 {
+				return err
+			}
+		} else {
+			tag, err := t.Exec(ctx, "INSERT INTO intake (agency_id, message_id, body_hash, answer, received_at) VALUES ($1,$2,$3,'{}',$4) ON CONFLICT DO NOTHING", agencyID, e.EventID, hash(e.EventID), t.Now)
+			if err != nil || tag.RowsAffected() == 0 {
+				return err // we have it already
+			}
+			// The patient gave a better card, or this one was no good. If the
+			// earlier one still waits here, nobody has billed it yet: forget it.
+			tag, err = t.Exec(ctx, "UPDATE held_events SET done_at=$4 WHERE agency_id=$1 AND trip_id=$2 AND event_id=$3 AND done_at IS NULL",
+				agencyID, tr.ID, e.Replaces+e.Cancelled, t.Now)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() > 0 {
+				if err := t.audit(tr.ID, "patient billing", "insurance.dropped", map[string]any{"event_id": e.Replaces + e.Cancelled}); err != nil || e.Cancelled != "" {
+					return err
+				}
+			}
 		}
 		st := &tr.State
-		claimOut := oneOf(tr.Stage, AwaitingPayment, Appeal) || tr.Stage == Transmission
+		claimOut := oneOf(tr.Stage, claimOutStages...)
+		if tr.Status == "needs_person" || claimOut && e.Type == "claim.refile_requested" {
+			if held {
+				return nil // the trip got busy again
+			}
+			if err := t.exec("INSERT INTO held_events (agency_id, event_id, trip_id, body, held_at) VALUES ($1,$2,$3,$4,$5)", agencyID, e.EventID, tr.ID, raw, t.Now); err != nil {
+				return err
+			}
+			if e.Type == "claim.refile_cancelled" {
+				return nil
+			}
+			return t.audit(tr.ID, "patient billing", "insurance.waits", map[string]any{"event_id": e.EventID, "payer": e.Insurance.PayerName})
+		}
 		if e.Type == "claim.refile_cancelled" {
 			if st.RefileEventID == e.Cancelled && !claimOut && tr.Stage != Finished {
 				st.RefileEventID, st.BalanceSent, st.Balance = "", true, nil
@@ -259,9 +317,6 @@ func (s *Service) patientEvent(ctx context.Context, agencyID string, e patientEv
 				}
 			}
 		} else {
-			if claimOut { // wait for the claim that is out; the event comes back
-				return nil
-			}
 			p := Payer{Kind: e.Insurance.Kind, Name: e.Insurance.PayerName, MemberID: e.Insurance.MemberID, GroupNumber: e.Insurance.GroupNumber}
 			switch p.Kind {
 			case "medicaid":
@@ -289,8 +344,9 @@ func (s *Service) patientEvent(ctx context.Context, agencyID string, e patientEv
 				return err
 			}
 		}
-		done = true
-		return t.exec("INSERT INTO intake (agency_id, message_id, body_hash, answer, received_at) VALUES ($1,$2,$3,'{}',$4)", agencyID, e.EventID, hash(e.EventID), t.Now)
+		if held {
+			return t.exec("UPDATE held_events SET done_at=$3 WHERE agency_id=$1 AND event_id=$2", agencyID, e.EventID, t.Now)
+		}
+		return nil
 	})
-	return
 }

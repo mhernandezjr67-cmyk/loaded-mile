@@ -96,7 +96,7 @@ func New(s *flow.Service) http.Handler {
 	m.HandleFunc("GET /a/{agency}/trip/{trip}", w.user(func(rw http.ResponseWriter, r *http.Request, p page) { w.trip(rw, r, p, 200) }))
 	m.HandleFunc("POST /a/{agency}/trip/{trip}/{action}", w.user(w.act))
 	w.api(m)
-	return safeHeaders(http.NewCrossOriginProtection().Handler(m))
+	return safeHeaders(cleanText(http.NewCrossOriginProtection().Handler(m)))
 }
 
 func safeHeaders(next http.Handler) http.Handler {
@@ -388,7 +388,7 @@ func readable(s string) string {
 		return strings.TrimSuffix(StageNames[str("from")]+" to "+StageNames[to]+". "+str("note"), " ")
 	}
 	var out []string
-	for _, k := range []string{"stage", "from", "reason", "outcome", "claim_id", "paid_cents", "denial_reason", "detail", "note", "times"} {
+	for _, k := range []string{"stage", "from", "reason", "outcome", "payer", "claim_id", "paid_cents", "denial_reason", "detail", "note", "times"} {
 		if v := str(k); v != "" && v != "$0.00" {
 			if k == "stage" || k == "from" {
 				v = StageNames[v]

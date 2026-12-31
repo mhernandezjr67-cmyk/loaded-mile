@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,18 +99,20 @@ func (f Form) words() (string, error) {
 	return w, nil
 }
 
-// ParseCents reads an amount such as 25, 25.5 or $1,234.56.
+var money = regexp.MustCompile(`^\$?\s*(\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.(\d{1,2}))?$`)
+
+// ParseCents reads an amount such as 25, 25.5 or $1,234.56. A comma only counts
+// between groups of three, so 25,50 is refused and not read as 2550.
 func ParseCents(s string) (int64, bool) {
-	s = strings.NewReplacer("$", "", ",", "").Replace(strings.TrimSpace(s))
-	if s == "" {
+	if s = strings.TrimSpace(s); s == "" {
 		return 0, true
 	}
-	whole, part, _ := strings.Cut(s, ".")
-	if len(part) > 2 || len(whole) > 9 || whole == "" {
+	m := money.FindStringSubmatch(s)
+	if m == nil {
 		return 0, false
 	}
-	n, err := strconv.ParseUint(whole+(part + "00")[:2], 10, 64)
-	return int64(n), err == nil
+	n, err := strconv.ParseInt(strings.ReplaceAll(m[1], ",", "")+(m[2] + "00")[:2], 10, 64)
+	return n, err == nil
 }
 
 // Act carries out what a person decided about a waiting trip, and puts the
@@ -565,6 +568,7 @@ type Detail struct {
 	Claims []Claim
 	Log    []Entry
 	Miles  string
+	Added  []string // insurance the patient added, waiting for this trip to be free
 }
 
 func (s *Service) Detail(ctx context.Context, agencyID, trip string) (d Detail, err error) {
@@ -581,6 +585,13 @@ func (s *Service) Detail(ctx context.Context, agencyID, trip string) (d Detail, 
 		}
 		if n, _ := d.Trip.Chart.miles(); n > 0 {
 			d.Miles = miles(n)
+		}
+		rows, err := t.Query(ctx, "SELECT coalesce(body->'insurance'->>'payer_name','') FROM held_events WHERE agency_id=$1 AND trip_id=$2 AND done_at IS NULL AND body->>'type'='claim.refile_requested' ORDER BY seq", agencyID, trip)
+		if err != nil {
+			return err
+		}
+		if d.Added, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return err
 		}
 		return collect(t, &d.Log, auditColumns+" AND l.trip_id=$3 ORDER BY l.audit_id DESC LIMIT 200", agencyID, t.Agency.Timezone, trip)
 	})

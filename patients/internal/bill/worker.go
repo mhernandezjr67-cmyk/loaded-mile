@@ -56,31 +56,41 @@ func (s *Service) RunOnce(ctx context.Context) (c Counts, err error) {
 	}
 	var errs []error
 	for _, id := range ids {
-		for _, job := range jobs {
-			var trips []string
-			err := s.In(ctx, id, func(t *Tx) error {
-				args := []any{id, t.Today, t.textHours()}
-				return collectIDs(t, &trips, job.find, args[:strings.Count(job.find, "$3")+2]...)
-			})
-			if err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			for _, trip := range trips {
-				if ctx.Err() != nil {
-					return c, ctx.Err()
-				}
-				// Count only what was committed. One bad trip never stops the rest.
-				next := c
-				if err := s.do(ctx, id, trip, func(t *Tx, a *Account) error { next = c; return job.do(t, a, &next) }); err != nil {
-					errs = append(errs, fmt.Errorf("agency %s trip %s: %w", id, trip, err))
-					continue
-				}
-				c = next
-			}
+		if ctx.Err() != nil {
+			return c, ctx.Err()
 		}
+		errs = append(errs, s.RunAgency(ctx, id, &c))
 	}
 	return c, errors.Join(errs...)
+}
+
+// RunAgency does the work of one agency, and adds what it did to c.
+func (s *Service) RunAgency(ctx context.Context, id string, c *Counts) error {
+	var errs []error
+	for _, job := range jobs {
+		var trips []string
+		err := s.In(ctx, id, func(t *Tx) error {
+			args := []any{id, t.Today, t.textHours()}
+			return collectIDs(t, &trips, job.find, args[:strings.Count(job.find, "$3")+2]...)
+		})
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		for _, trip := range trips {
+			if ctx.Err() != nil {
+				return errors.Join(append(errs, ctx.Err())...)
+			}
+			// Count only what was committed. One bad trip never stops the rest.
+			next := *c
+			if err := s.do(ctx, id, trip, func(t *Tx, a *Account) error { next = *c; return job.do(t, a, &next) }); err != nil {
+				errs = append(errs, fmt.Errorf("agency %s trip %s: %w", id, trip, err))
+				continue
+			}
+			*c = next
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func collectIDs(t *Tx, into *[]string, sql string, args ...any) error {
