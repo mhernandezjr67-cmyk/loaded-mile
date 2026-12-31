@@ -368,6 +368,18 @@ func (s *Server) Handler() http.Handler {
 		n, err := s.CountPlace(q.Context(), q.agency, q.who, q.PathValue("id"), in.Items, in.Lines)
 		return map[string]any{"changes": n}, err
 	})
+	on("GET /places/{id}/want", look, func(q ask) (any, error) {
+		p, err := s.oneOf(q.Context(), s.DB, q.agency, q.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		items, err := s.items(q.Context(), s.DB, q.agency)
+		if err != nil {
+			return nil, err
+		}
+		w, err := s.wants(q.Context(), s.DB, q.agency, items, []Place{p})
+		return map[string]any{"want": w[p.PlaceID]}, err
+	})
 	on("PUT /places/{id}/want/{item_id}", change, func(q ask) (any, error) {
 		in, err := read[struct {
 			Want *int64 `json:"want"`
@@ -497,7 +509,12 @@ func (s *Server) setup(q ask) (any, error) {
 		return nil, err
 	}
 	vs, err := s.vehicles(ctx, s.DB, `agency_id=$1`, q.agency)
-	return map[string]any{"version": v, "settings": set, "services": services, "items": items, "places": places, "papers": papers, "vehicles": vs, "usual_papers": UsualPapers}, err
+	if err != nil {
+		return nil, err
+	}
+	var people json.RawMessage
+	err = s.DB.QueryRow(ctx, `SELECT dispatchers FROM fleet.agencies WHERE agency_id=$1`, q.agency).Scan(&people)
+	return map[string]any{"dispatchers": people, "version": v, "settings": set, "services": services, "items": items, "places": places, "papers": papers, "vehicles": vs, "usual_papers": UsualPapers}, err
 }
 
 // usual adds the starting lists where there is nothing yet.

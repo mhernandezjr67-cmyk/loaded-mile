@@ -106,10 +106,11 @@ func date(text string) (time.Time, error) {
 
 // Settings are one agency's.
 type Settings struct {
-	LeadDays   int64 `json:"lead_days"`   // from an order to its arrival
-	ExpireWarn int64 `json:"expire_warn"` // days before a supply expires
-	PaperWarn  int64 `json:"paper_warn"`  // days before a paper ends, unless it says its own
-	AgainDays  int64 `json:"again_days"`  // the same fault this soon after a repair is pointed out
+	LeadDays   int64  `json:"lead_days"`   // from an order to its arrival
+	ExpireWarn int64  `json:"expire_warn"` // days before a supply expires
+	PaperWarn  int64  `json:"paper_warn"`  // days before a paper ends, unless it says its own
+	AgainDays  int64  `json:"again_days"`  // the same fault this soon after a repair is pointed out
+	TellAs     string `json:"tell_as"`     // the dispatcher's staff_id under which dispatch is told, when the person has none
 }
 
 // Usual are the settings a new agency starts with.
@@ -140,6 +141,7 @@ func (s *Server) SaveSettings(ctx context.Context, agency, who string, base int,
 			return no(400, "bad_days", "Days have to be from 0 to 730.")
 		}
 	}
+	set.TellAs = clip(set.TellAs, 60)
 	b, err := json.Marshal(set)
 	if err != nil {
 		return err

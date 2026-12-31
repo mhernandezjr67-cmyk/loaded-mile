@@ -48,6 +48,8 @@ export function dueWords(l) {
   if (byDate) parts.push(l.days_left < 0 ? `${plural(-l.days_left, "day")} late` : `${byMiles ? "or " : ""}${inDays(l.days_left)}`);
   // What is late by miles and not by date is late: the other half would only confuse.
   if (l.state === "late" && byMiles && byDate) return l.left_tenths <= 0 ? parts[0] : parts[1].replace("or ", "");
+  // What is soon is soon by one of them. The likely date says which.
+  if (l.state === "soon" && byMiles && byDate) return l.expected_on === l.due_on ? parts[1].replace("or ", "") : parts[0];
   return parts.join(" ");
 }
 

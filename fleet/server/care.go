@@ -138,7 +138,7 @@ func (s *Server) SaveService(ctx context.Context, agency, who string, v Service)
 	return id, s.do(ctx, agency, who, "service_saved", "", v.Name, func(tx pgx.Tx) error {
 		if id == "" {
 			id = newID("SRV")
-			_, err := tx.Exec(ctx, `INSERT INTO fleet.services (service_id, agency_id, name, every_miles, every_days, warn_miles, warn_days, vehicles) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, id, agency, v.Name, v.EveryMiles, v.EveryDays, v.WarnMiles, v.WarnDays, v.Vehicles)
+			_, err := tx.Exec(ctx, `INSERT INTO fleet.services (service_id, agency_id, name, every_miles, every_days, warn_miles, warn_days, vehicles, added_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, agency, v.Name, v.EveryMiles, v.EveryDays, v.WarnMiles, v.WarnDays, v.Vehicles, s.Now())
 			return err
 		}
 		got, err := tx.Exec(ctx, `UPDATE fleet.services SET name=$3, every_miles=$4, every_days=$5, warn_miles=$6, warn_days=$7, vehicles=$8, active=$9 WHERE agency_id=$1 AND service_id=$2`, agency, id, v.Name, v.EveryMiles, v.EveryDays, v.WarnMiles, v.WarnDays, v.Vehicles, v.Active)
@@ -157,7 +157,7 @@ type DueLine struct {
 	State     string `json:"state"` // late, soon, ok
 	LastOn    string `json:"last_on"`
 	LastAt    *int64 `json:"last_odometer_tenths"`
-	Never     bool   `json:"never"` // not done since this program knows the vehicle; counted from then
+	Never     bool   `json:"never"` // not done since this program knows the vehicle and the service; counted from then
 	DueAt     *int64 `json:"due_odometer_tenths"`
 	Left      *int64 `json:"left_tenths"`
 	DueOn     string `json:"due_on"`
@@ -190,6 +190,17 @@ func (s *Server) due(ctx context.Context, agency, only string) ([]DueLine, error
 	if _, err := pgx.ForEachRow(rows, []any{&k.v, &k.s, &l.on, &l.at}, func() error { done[k] = l; return nil }); err != nil {
 		return nil, err
 	}
+	// One that was never done counts from the day this program knew both the service and
+	// the vehicle, so that a new kind of service is not late on its first day.
+	rows, err = s.DB.Query(ctx, `SELECT v.vehicle_id, s.service_id, greatest(v.start_at, s.added_at), coalesce((SELECT r.odometer_tenths FROM fleet.readings r WHERE r.vehicle_id=v.vehicle_id AND r.doubt='' AND r.at<=s.added_at ORDER BY r.at DESC, r.reading_id DESC LIMIT 1), v.start_tenths)
+		FROM fleet.vehicles v JOIN fleet.services s USING (agency_id) WHERE v.agency_id=$1 AND v.active AND s.active AND v.start_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM fleet.done d WHERE d.vehicle_id=v.vehicle_id AND d.service_id=s.service_id)`, agency)
+	if err != nil {
+		return nil, err
+	}
+	since := map[key]last{}
+	if _, err := pgx.ForEachRow(rows, []any{&k.v, &k.s, &l.on, &l.at}, func() error { since[k] = last{l.on.In(s.Zone), l.at}; return nil }); err != nil {
+		return nil, err
+	}
 	speed, err := s.speeds(ctx, agency)
 	if err != nil {
 		return nil, err
@@ -205,11 +216,10 @@ func (s *Server) due(ctx context.Context, agency, only string) ([]DueLine, error
 			l, ok := done[key{v.VehicleID, x.ServiceID}]
 			if !ok {
 				line.Never = true
-				if v.Start == nil || v.StartAt == nil {
+				if l, ok = since[key{v.VehicleID, x.ServiceID}]; !ok {
 					out = append(out, line) // no reading yet, so there is nothing to count from
 					continue
 				}
-				l = last{v.StartAt.In(s.Zone), *v.Start}
 			} else {
 				line.LastOn, line.LastAt = l.on.Format(isoDay), &l.at
 			}

@@ -135,6 +135,16 @@ func (s *Server) VehiclePage(ctx context.Context, agency, id string) (map[string
 	if err != nil {
 		return nil, err
 	}
+	places, err := s.places(ctx, s.DB, agency)
+	if err != nil {
+		return nil, err
+	}
+	place := ""
+	for _, p := range places {
+		if p.VehicleID == id {
+			place = p.PlaceID
+		}
+	}
 	services, err := s.services(ctx, s.DB, agency)
-	return map[string]any{"vehicle": v, "faults": faults, "services": due, "papers": papers, "work": work, "reports": reports, "readings": readings, "tenths_a_day": int64(speed[id]), "all_services": services}, err
+	return map[string]any{"vehicle": v, "place_id": place, "faults": faults, "services": due, "papers": papers, "work": work, "reports": reports, "readings": readings, "tenths_a_day": int64(speed[id]), "all_services": services}, err
 }

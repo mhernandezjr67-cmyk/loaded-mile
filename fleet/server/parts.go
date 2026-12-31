@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,7 +27,7 @@ type Part struct {
 	HTTP           *http.Client
 }
 
-func (p *Part) call(ctx context.Context, method, path string, in, out any) error {
+func (p *Part) call(ctx context.Context, method, path, user string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -44,7 +45,7 @@ func (p *Part) call(ctx context.Context, method, path string, in, out any) error
 	if in != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	r.Header.Set("X-User-Id", "fleet")
+	r.Header.Set("X-User-Id", cmp.Or(user, "fleet"))
 	if p.Key != "" {
 		r.SetBasicAuth("fleet", p.Key)
 	}
@@ -113,7 +114,7 @@ func (s *Server) fromDispatch(ctx context.Context) error {
 			Name     string `json:"name"`
 		} `json:"agencies"`
 	}
-	if err := s.Dispatch.call(ctx, "GET", "/api/agencies", nil, &all); err != nil {
+	if err := s.Dispatch.call(ctx, "GET", "/api/agencies", "", nil, &all); err != nil {
 		return err
 	}
 	var errs []error
@@ -127,35 +128,87 @@ func (s *Server) fromDispatch(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// Dispatcher is a person dispatch takes a change from.
+type Dispatcher struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
 func (s *Server) agencyVehicles(ctx context.Context, agency string) error {
-	// First what dispatch has not heard, so that its old word does not undo it.
-	waiting, err := s.vehicles(ctx, s.DB, `agency_id=$1 AND to_say`, agency)
+	var setup struct {
+		Vehicles []dispatchVehicle `json:"vehicles"`
+		Staff    []Dispatcher      `json:"staff"`
+	}
+	path := "/api/agencies/" + url.PathEscape(agency)
+	if err := s.Dispatch.call(ctx, "GET", path+"/setup", "", nil, &setup); err != nil {
+		return err
+	}
+	people := slices.DeleteFunc(setup.Staff, func(p Dispatcher) bool { return p.Kind != "dispatcher" })
+	slices.SortFunc(people, func(a, b Dispatcher) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
+	if people == nil {
+		people = []Dispatcher{}
+	}
+	b, err := json.Marshal(people)
 	if err != nil {
 		return err
 	}
-	if !s.Trial {
-		for _, v := range waiting {
-			in := map[string]any{"status": v.Status}
-			if v.Status == "out_of_service" {
-				in = map[string]any{"status": v.Status, "note": v.StatusNote, "back_at": nil, "odometer_tenths": nil, "lat": nil, "lon": nil}
-			}
-			if err := s.Dispatch.call(ctx, "POST", "/api/agencies/"+url.PathEscape(agency)+"/vehicles/"+url.PathEscape(v.VehicleID)+"/status", in, nil); err != nil {
-				return err
-			}
-			if _, err := s.DB.Exec(ctx, `UPDATE fleet.vehicles SET to_say=false WHERE vehicle_id=$1 AND status=$2 AND status_note=$3`, v.VehicleID, v.Status, v.StatusNote); err != nil {
-				return err
-			}
-		}
-	}
-	var setup struct {
-		Vehicles []dispatchVehicle `json:"vehicles"`
-	}
-	if err := s.Dispatch.call(ctx, "GET", "/api/agencies/"+url.PathEscape(agency)+"/setup", nil, &setup); err != nil {
+	if _, err := s.DB.Exec(ctx, `UPDATE fleet.agencies SET dispatchers=$2 WHERE agency_id=$1 AND dispatchers<>$2::jsonb`, agency, b); err != nil {
 		return err
 	}
+	// First what dispatch has not heard, so that its old word does not undo it.
+	told, sayErr := s.tell(ctx, agency, path, people)
+	if told {
+		setup.Vehicles = nil
+		if err := s.Dispatch.call(ctx, "GET", path+"/setup", "", nil, &setup); err != nil {
+			return errors.Join(sayErr, err)
+		}
+	}
+	return errors.Join(sayErr, s.adoptVehicles(ctx, agency, setup.Vehicles))
+}
+
+// tell gives dispatch the changes made here. Dispatch takes one only from a dispatcher:
+// the person who made it, when they are one, or the one chosen in the settings, with the
+// person's name in the note.
+func (s *Server) tell(ctx context.Context, agency, path string, people []Dispatcher) (told bool, err error) {
+	waiting, err := s.vehicles(ctx, s.DB, `agency_id=$1 AND to_say`, agency)
+	if err != nil || len(waiting) == 0 || s.Trial {
+		return false, err
+	}
+	set, _, err := s.settings(ctx, s.DB, agency)
+	if err != nil {
+		return false, err
+	}
+	is := func(id string) bool {
+		return slices.ContainsFunc(people, func(p Dispatcher) bool { return p.ID == id })
+	}
+	for _, v := range waiting {
+		as, note := v.StatusBy, v.StatusNote
+		if !is(as) {
+			if as = set.TellAs; !is(as) {
+				return told, fmt.Errorf("dispatch was not told about %s, because it takes a change only from a dispatcher. Choose one under Setup, Warnings", v.Name)
+			}
+			note = clip(note, 200) + " (from the vehicle program, by " + v.StatusBy + ")"
+		}
+		in := map[string]any{"status": v.Status}
+		if v.Status == "out_of_service" {
+			in = map[string]any{"status": v.Status, "note": note, "back_at": nil, "odometer_tenths": nil, "lat": nil, "lon": nil}
+		}
+		if err := s.Dispatch.call(ctx, "POST", path+"/vehicles/"+url.PathEscape(v.VehicleID)+"/status", as, in, nil); err != nil {
+			return told, err
+		}
+		told = true
+		if _, err := s.DB.Exec(ctx, `UPDATE fleet.vehicles SET to_say=false WHERE vehicle_id=$1 AND status=$2 AND status_note=$3`, v.VehicleID, v.Status, v.StatusNote); err != nil {
+			return told, err
+		}
+	}
+	return told, nil
+}
+
+func (s *Server) adoptVehicles(ctx context.Context, agency string, vehicles []dispatchVehicle) error {
 	return s.do(ctx, agency, "", "", "", "", func(tx pgx.Tx) error {
 		ids := []string{}
-		for _, d := range setup.Vehicles {
+		for _, d := range vehicles {
 			ids = append(ids, d.ID)
 			if d.Status != "out_of_service" {
 				d.Status = "in_service"
@@ -238,7 +291,7 @@ func (s *Server) fromCrews(ctx context.Context) error {
 				At        time.Time `json:"at"`
 			} `json:"odometers"`
 		}
-		if err := s.Crews.call(ctx, "GET", fmt.Sprintf("/api/v1/vehicle-log?after=%d", after), nil, &out); err != nil {
+		if err := s.Crews.call(ctx, "GET", fmt.Sprintf("/api/v1/vehicle-log?after=%d", after), "", nil, &out); err != nil {
 			return err
 		}
 		for _, n := range out.Notes {

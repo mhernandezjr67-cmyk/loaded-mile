@@ -19,7 +19,9 @@ test("days are counted across the clock change", () => {
 
 test("how a service stands", () => {
   const l = (left, days, state) => ({ left_tenths: left, days_left: days, state, due_on: "x", due_odometer_tenths: 1 });
-  assert.equal(dueWords(l(3000, 20, "soon")), "in 300 miles or in 20 days");
+  assert.equal(dueWords(l(30000, 80, "ok")), "in 3,000 miles or in 3 months");
+  assert.equal(dueWords({ ...l(3000, 160, "soon"), expected_on: "2026-12-12", due_on: "2027-05-01" }), "in 300 miles");
+  assert.equal(dueWords({ ...l(30000, 9, "soon"), expected_on: "2026-12-12", due_on: "2026-12-12" }), "in 9 days");
   assert.equal(dueWords(l(-1200, 20, "late")), "120 miles late");
   assert.equal(dueWords(l(1200, -2, "late")), "2 days late");
   assert.equal(dueWords(l(null, 1, "soon")), "tomorrow");

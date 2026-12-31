@@ -385,6 +385,13 @@ func Fill(ctx context.Context, s *server.Server, days int, seed uint64) (c Count
 			c.Jobs++
 			jobs = append(jobs, j)
 		}
+		if d%30 == 12 { // once a month somebody counts every vehicle
+			for _, t := range fleet {
+				if err := count(ctx, s, place(t)); err != nil {
+					return c, err
+				}
+			}
+		}
 		if d%7 == 1 {
 			sup, err := s.Supplies(ctx, Agency)
 			if err != nil {
@@ -412,6 +419,27 @@ func Fill(ctx context.Context, s *server.Server, days int, seed uint64) (c Count
 	}
 	err = s.DB.QueryRow(ctx, `SELECT count(*) FROM fleet.faults WHERE agency_id=$1`, Agency).Scan(&c.Faults)
 	return c, errors.Join(err)
+}
+
+// count finds what the books say, so that only their gaps are closed.
+func count(ctx context.Context, s *server.Server, place string) error {
+	page, err := s.Sheet(ctx, Agency, place)
+	if err != nil {
+		return err
+	}
+	var items []string
+	var lines []server.CountLine
+	for _, l := range page["lines"].([]server.Line) {
+		items = append(items, l.ItemID)
+		for _, h := range l.Lots {
+			lines = append(lines, server.CountLine{ItemID: l.ItemID, Lot: h.Lot, Expires: h.Expires, N: h.N})
+		}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	_, err = s.CountPlace(ctx, Agency, "SUPPLY-1", place, items, lines)
+	return err
 }
 
 func clockHour(t time.Time) float64 { return float64(t.Hour()) + float64(t.Minute())/60 }

@@ -164,6 +164,19 @@ func TestFaultToRoad(t *testing.T) {
 	}
 }
 
+// A new kind of service starts to count when it is added, not when the vehicle came.
+func TestNewServiceIsNotLate(t *testing.T) {
+	r := start(t)
+	v := r.truck("M1", 50000)
+	r.now = r.now.AddDate(0, 0, 100)
+	r.want("POST", "/vehicles/"+v+"/reading", j{"odometer_tenths": 600000}, 200, "")
+	r.want("POST", "/services", j{"name": "Wash", "every_miles": 3000, "every_days": 30, "warn_miles": 100, "warn_days": 3}, 200, "")
+	r.want("GET", "/vehicles/"+v, nil, 200, `"state":"ok","last_on":"","last_odometer_tenths":null,"never":true,"due_odometer_tenths":630000,"left_tenths":30000,"due_on":"2026-10-23"`)
+	v2 := r.truck("M2", 100)
+	r.now = r.now.AddDate(0, 0, 31)
+	r.want("GET", "/vehicles/"+v2, nil, 200, `"state":"late"`)
+}
+
 func TestOdometer(t *testing.T) {
 	r := start(t)
 	v := r.truck("M1", 50000)
@@ -341,10 +354,14 @@ func TestOtherParts(t *testing.T) {
 					list = append(list, status[id])
 				}
 			}
-			json.NewEncoder(w).Encode(j{"vehicles": list}) //nolint:errcheck // a test
+			json.NewEncoder(w).Encode(j{"vehicles": list, "staff": []j{{"id": "D1", "name": "Dee", "kind": "dispatcher"}, {"id": "E1", "name": "Eve", "kind": "EMT"}}}) //nolint:errcheck // a test
 		case strings.HasSuffix(q.URL.Path, "/status"):
 			var in j
 			json.NewDecoder(q.Body).Decode(&in) //nolint:errcheck // a test
+			if q.Header.Get("X-User-Id") != "D1" {
+				w.WriteHeader(403)
+				return
+			}
 			posts++
 			v := status[strings.Split(q.URL.Path, "/")[5]]
 			v["status"], v["note"] = in["status"], ""
@@ -378,8 +395,14 @@ func TestOtherParts(t *testing.T) {
 	if where("V1") != "out_of_service Brakes unsaid" {
 		t.Fatal(where("V1"))
 	}
+	// Dispatch takes a change only from a dispatcher, so one has to be chosen.
+	if err := r.s.Work(ctx); err == nil || !strings.Contains(err.Error(), "Choose one under Setup") || posts != 0 {
+		t.Fatal(err, posts)
+	}
+	r.want("GET", "/setup", nil, 200, `"dispatchers":[{"id":"D1"`)
+	r.want("PUT", "/settings", j{"version": 0, "settings": j{"lead_days": 5, "expire_warn": 45, "paper_warn": 30, "again_days": 30, "tell_as": "D1"}}, 200, "")
 	r.ok(r.s.Work(ctx))
-	if where("V1") != "out_of_service Brakes" || status["V1"]["note"] != "Brakes" || posts != 1 {
+	if where("V1") != "out_of_service Brakes" || status["V1"]["note"] != "Brakes (from the vehicle program, by this computer)" || posts != 1 {
 		t.Fatal(where("V1"), status, posts)
 	}
 	// A dispatcher changes it on their own board, and we follow.

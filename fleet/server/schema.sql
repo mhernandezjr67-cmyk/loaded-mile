@@ -2,7 +2,8 @@ CREATE SCHEMA IF NOT EXISTS fleet;
 
 CREATE TABLE IF NOT EXISTS fleet.agencies (
   agency_id text PRIMARY KEY, name text NOT NULL, settings jsonb NOT NULL, settings_version int NOT NULL DEFAULT 0,
-  chart_seq bigint NOT NULL DEFAULT 0, dispatch_at timestamptz, charts_at timestamptz, trouble text NOT NULL DEFAULT '');
+  chart_seq bigint NOT NULL DEFAULT 0, dispatch_at timestamptz, charts_at timestamptz, trouble text NOT NULL DEFAULT '',
+  dispatchers jsonb NOT NULL DEFAULT '[]');   -- the people dispatch takes a change from
 CREATE TABLE IF NOT EXISTS fleet.marks (what text PRIMARY KEY, n bigint NOT NULL);   -- how far the crews' vehicle log was read
 
 CREATE TABLE IF NOT EXISTS fleet.vehicles (
@@ -21,7 +22,7 @@ CREATE TABLE IF NOT EXISTS fleet.readings (
 
 CREATE TABLE IF NOT EXISTS fleet.services (
   service_id text PRIMARY KEY, agency_id text NOT NULL REFERENCES fleet.agencies, name text NOT NULL, every_miles bigint NOT NULL CHECK (every_miles>=0), every_days bigint NOT NULL CHECK (every_days>=0),
-  warn_miles bigint NOT NULL, warn_days bigint NOT NULL, vehicles text[] NOT NULL DEFAULT '{}', active boolean NOT NULL DEFAULT true, CHECK (every_miles>0 OR every_days>0));   -- vehicles: empty for all of them
+  warn_miles bigint NOT NULL, warn_days bigint NOT NULL, vehicles text[] NOT NULL DEFAULT '{}', active boolean NOT NULL DEFAULT true, added_at timestamptz NOT NULL, CHECK (every_miles>0 OR every_days>0));   -- vehicles: empty for all of them
 CREATE TABLE IF NOT EXISTS fleet.done (
   done_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, service_id text NOT NULL REFERENCES fleet.services, vehicle_id text NOT NULL REFERENCES fleet.vehicles, on_date date NOT NULL, odometer_tenths bigint NOT NULL, work_id text NOT NULL DEFAULT '', by_whom text NOT NULL, at timestamptz NOT NULL);
 CREATE INDEX IF NOT EXISTS done_vehicle ON fleet.done (vehicle_id, service_id);
