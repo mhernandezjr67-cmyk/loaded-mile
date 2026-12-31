@@ -235,3 +235,31 @@ func (t *Trip) Transported() bool { return t.transported() && !t.DiedBeforeLoadi
 
 // GapWords is for reports.
 func GapWords(kind string) string { return strings.ReplaceAll(kind, "_", " ") }
+
+// ChartSkills lists the chart's codes for care that this world's agencies keep
+// for ALS staff, and for care that anyone may give.
+func ChartSkills() (als, bls []string) {
+	for _, k := range sorted(procedures) {
+		if p := procedures[k]; p.als {
+			als = append(als, p.chart)
+		} else {
+			bls = append(bls, p.chart)
+		}
+	}
+	return
+}
+
+// AssessmentCalls lists the dispatch codes that send ALS staff to assess the patient.
+func AssessmentCalls() []string {
+	out, seen := []string{}, map[string]bool{}
+	for _, p := range append(append([]problem{}, emergencies...), transferTrips...) {
+		if p.als > 40 && !seen[p.dispatch] {
+			seen[p.dispatch] = true
+			out = append(out, p.dispatch)
+		}
+	}
+	return out
+}
+
+// CallNeedsALS says whether what the caller said called for an ALS assessment.
+func (t *Trip) CallNeedsALS() bool { return t.Problem.als > 40 }

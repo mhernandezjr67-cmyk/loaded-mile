@@ -37,7 +37,8 @@ type House struct {
 
 	due      map[string][]remit // decided, waiting for payday, by payer
 	extra    map[string][]plb
-	hidden   map[string]*File // payment files that went astray, by trace
+	dropped  map[string]string // traces the bank left out, by deposit
+	hidden   map[string]*File  // payment files that went astray, by trace
 	files    []File
 	deposits []Deposit
 	control  int
@@ -72,7 +73,7 @@ type account struct {
 // Open starts the outside world for one agency on a day.
 func (w *World) Open(agency, day string) *House {
 	h := &House{w: w, a: w.Agency(agency), Day: day, accounts: map[string]*account{}, byTrip: map[string][]*account{}, members: map[string][]*Trip{}, names: map[string]string{}, people: map[string]person{},
-		controls: map[string]bool{}, events: map[string][]func(){}, due: map[string][]remit{}, extra: map[string][]plb{}, hidden: map[string]*File{}, Got: map[string]int64{}, First: map[string]string{}, sentOut: map[string]map[string]int64{}, Refunded: map[string]int64{}, Log: map[string]int{}, control: 100000, serial: 700000000}
+		controls: map[string]bool{}, events: map[string][]func(){}, due: map[string][]remit{}, extra: map[string][]plb{}, hidden: map[string]*File{}, dropped: map[string]string{}, Got: map[string]int64{}, First: map[string]string{}, sentOut: map[string]map[string]int64{}, Refunded: map[string]int64{}, Log: map[string]int{}, control: 100000, serial: 700000000}
 	know := func(p *Payer, member string, who person, t *Trip) {
 		member = strings.ReplaceAll(member, "-", "")
 		k := p.ClearingID + "|" + member
@@ -576,10 +577,12 @@ func (h *House) pay(p *Payer) {
 	}
 	if sum > 0 {
 		h.serial++
+		dropped := ""
 		dep := Deposit{DepositID: fmt.Sprintf("%s-DEP-%06d", h.a.AgencyID, len(h.deposits)+h.Log["deposits"]+1), Day: AddDays(h.Day, d.Between(1, 3)), Trace: trace, PayerID: p.PayerID, Cents: sum}
 		switch x := d.N(10000); {
 		case x < 420:
 			dep.Trace = "" // the bank dropped it
+			dropped = trace
 		case x < 490:
 			dep.Day = AddDays(h.Day, d.Between(16, 34))
 			h.Log["deposits_late"]++
@@ -587,6 +590,9 @@ func (h *House) pay(p *Payer) {
 		dep.DepositID = fmt.Sprintf("%s-DEP-%06d", h.a.AgencyID, h.Log["deposits"]+1)
 		h.Log["deposits"]++
 		h.deposits = append(h.deposits, dep)
+		if dropped != "" {
+			h.dropped[dep.DepositID] = dropped
+		}
 	}
 	for _, r := range list {
 		ac := h.accounts[accountKey(r.c.ClaimID, p)]
@@ -808,4 +814,27 @@ func (h *House) Truth(t *Trip, place int, claim string, prior []Paid) *Filed {
 		f.Auth = t.Auth.Number
 	}
 	return f
+}
+
+// ByNumber finds the claim that a payer keeps under its own number.
+func (h *House) ByNumber(no string) (claim string) {
+	for _, ac := range h.order {
+		if ac.payerNo == no {
+			return ac.c.ClaimID
+		}
+	}
+	return ""
+}
+
+// TraceOf is what the bank says when someone asks which payment a deposit without a trace was.
+func (h *House) TraceOf(depositID string) string { return h.dropped[depositID] }
+
+// CallAbout is a phone call about a trip by someone who has no claim number at hand.
+func (h *House) CallAbout(t *Trip, payerID string) string {
+	for _, ac := range h.order {
+		if ac.t == t && ac.p.PayerID == payerID {
+			return h.Call(ac.c.ClaimID, payerID)
+		}
+	}
+	return "unknown"
 }

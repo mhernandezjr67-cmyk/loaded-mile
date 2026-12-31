@@ -46,11 +46,11 @@ type Card struct {
 	ResultSHA string           `json:"result_sha256"` // everything above that must repeat exactly
 }
 
-var allParts = []string{"claims_and_payments", "learning", "charting", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "ops"}
+var allParts = []string{"claims_and_payments", "learning", "charting", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "joined", "ops"}
 
 // loose parts run against a real clock or real programs, so they are left out
 // of result_sha256.
-var loose = []string{"core", "ops"}
+var loose = []string{"core", "joined", "ops"}
 
 func main() {
 	if err := run(); err != nil {
@@ -69,6 +69,8 @@ func run() error {
 	every := flag.Int("every", 7, "days between rounds of work in the billing office")
 	pay := flag.Int("pay-every", 2, "rounds between runs of the payments part")
 	parts := flag.String("parts", strings.Join(allParts, ","), "which parts to score")
+	together := flag.String("joined", "CDR,LNC", "agencies the joined program works for")
+	month := flag.Int("joined-days", 30, "days of trips the joined program gets, from 2026-03-02")
 	leave := flag.Bool("keep", false, "leave the scratch folder behind, to look into a result")
 	trip := flag.String("explain", "", "print all that happened to one trip, and stop")
 	flag.Parse()
@@ -181,6 +183,7 @@ func run() error {
 					db = nil
 					return nil, err
 				}
+				db.keep = *leave
 			}
 			return f(db)
 		}
@@ -210,6 +213,9 @@ func run() error {
 		}
 		return nil, errors.New("the agency it plays is missing")
 	})
+	try("joined", withDB(func(db *database) (any, error) {
+		return runJoined(ctx, *repo, dir, db, w, strings.Split(*together, ","), "2026-03-02", *month)
+	}))
 	try("ops", func() (any, error) { return watch(ctx, *repo, dir) })
 
 	same := *c

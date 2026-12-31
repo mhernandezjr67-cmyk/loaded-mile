@@ -231,6 +231,9 @@ func (c *Card) line(name string) string {
 	case "compliance":
 		s := got[auditScore](c, name)
 		return fmt.Sprintf("Held %s of %s false claims. Let %s of %s true claims through", n(s.Caught), n(s.False), n(s.Passed), n(s.True))
+	case "joined":
+		s := got[joinedScore](c, name)
+		return fmt.Sprintf("%s trips from chart to closed, %s of %s collected. %s questions for people. Books match the payers on %s trips, differ on %s", n(s.Trips), cash(s.Got-s.Extra+s.PatientGot), cash(s.Due+s.PatientDue), n(s.Questions), n(s.Agree), n(s.Differ))
 	case "ops":
 		s := got[opsScore](c, name)
 		if !s.UpOK || !s.ScanOK {

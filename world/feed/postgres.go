@@ -20,6 +20,7 @@ import (
 type database struct {
 	bin, dir, url string
 	as            *syscall.Credential
+	keep          bool // leave the files behind
 }
 
 func startDatabase(dir string) (*database, error) {
@@ -97,5 +98,7 @@ func (d *database) create(ctx context.Context, name string) (string, error) {
 
 func (d *database) stop() {
 	d.run("pg_ctl", "-D", d.dir+"/data", "-m", "immediate", "stop")
-	os.RemoveAll(d.dir)
+	if !d.keep {
+		os.RemoveAll(d.dir)
+	}
 }
