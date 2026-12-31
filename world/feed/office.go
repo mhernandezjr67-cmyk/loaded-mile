@@ -420,7 +420,7 @@ func (o *office) sent(f *file, r *engine.Result) {
 	}
 	o.byNo[c.ClaimID] = f
 	key := member(c.Payer.MemberID)
-	o.past[key] = append(o.past[key], engine.PriorClaim{ClaimID: c.ClaimID, AgencyID: c.AgencyID, TripID: c.TripID, MemberID: c.Payer.MemberID, NPI: c.Agency.NPI, DateOfService: c.DateOfService, HCPCS: c.Lines[0].HCPCS, RouteModifier: c.Lines[0].Modifiers[0], TotalCents: c.TotalCents, Status: "accepted"})
+	o.past[key] = append(o.past[key], engine.PriorClaim{ClaimID: c.ClaimID, AgencyID: c.AgencyID, TripID: c.TripID, MemberID: c.Payer.MemberID, NPI: c.Agency.NPI, DateOfService: c.DateOfService, HCPCS: c.Lines[0].HCPCS, RouteModifier: c.Lines[0].Route(), TotalCents: c.TotalCents, Status: "accepted"})
 	if f.stage == 0 {
 		f.claimID = c.ClaimID
 		o.check(f, c)

@@ -519,6 +519,15 @@ func (j *joined) letter(r *http.Request) (any, error) {
 	return ok, nil
 }
 
+func (j *joined) flawOf(t *world.Trip, kind string) *world.Flaw {
+	for _, f := range t.Flaws {
+		if f.Kind == kind {
+			return f
+		}
+	}
+	return nil
+}
+
 func (j *joined) fix(t *world.Trip, kind string) int {
 	for _, f := range t.Flaws {
 		if f.Kind == kind {
@@ -1175,6 +1184,10 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		if has("paper") && strings.Contains(k.Why, "signature") && !j.open(t, "no_signature") && t.Sign == "crew" {
 			return say("biller", "paper", "A crew member signed because the patient could not, and the hospital confirmed the arrival.", "signature", "yes")
 		}
+		if f := j.flawOf(t, "no_pcs"); f != nil && f.Note == "asked" && has("paper") && strings.Contains(k.Why, "physician certification") && world.DaysBetween(t.Date, j.day) > 24 {
+			// 42 CFR 410.40(e): 21 days after asking the doctor, the proof of asking takes the certification's place.
+			return say("biller", "paper", "The doctor never signed. We have the signed receipt for our request, and 21 days have passed.", "pcs", "yes")
+		}
 		if has("retry") && days < 45 {
 			if days%5 != 0 {
 				return wait()
@@ -1424,7 +1437,7 @@ func (j *joined) count(ctx context.Context) error {
 		r.PatientDue += k.PatientPays
 		r.PatientGot += j.paid[t.TripID]
 		// Do its books say what the payers say?
-		if books := s.Books["payer_cash_due"]; s.Books != nil && (books != 0 || all != 0) {
+		if books := s.Books["payer_cash_due"] + s.Books["bank"]; s.Books != nil && (books != 0 || all != 0) {
 			// Two trips of one patient on one day can look the same to a payer, so they are compared together.
 			key := t.Agency.AgencyID + "|" + t.Date + "|" + t.Patient.Last + "|" + t.Patient.First + "|" + t.Patient.Birth
 			if both[key] == nil {

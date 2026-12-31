@@ -105,7 +105,7 @@ To play it: `cd world/feed && go run . -trips 20000 -parts coverage`.
 
 ## Found later on 2026-12-30
 
-By running other seeds and by using what the parts can do since the first list.
+By running other seeds and by using what the parts can do since the first list. 56 to 60 are from two agencies nobody had tried yet: `cd world/feed && go run . -parts joined -seed 7 -joined BRC,PRR -joined-days 14`. It collected 98.65%.
 
 | # | Folder | What happens | Evidence |
 | --- | --- | --- | --- |
@@ -113,6 +113,11 @@ By running other seeds and by using what the parts can do since the first list.
 | 52 | `claims` | **Fixed since, in `66ae045`.** **A second claim to Texas Medicaid gets fewer miles than the first payer was billed.** A Medicare Advantage plan was billed all the miles. A nearer hospital could have helped, so Medicaid's claim is cut to the nearer one, no longer adds up with the plan's answer, and is held. The rule for Medicare (23) needs to hold for every first payer | `go run . -trips 20000 -explain HBR-26-001898`: "add up to $225.00, but the charge is $99.00" |
 | 53 | `payments`, `claims` | **`claims` half fixed since, in `5f828de`.** **A claim that went to a plan that had ended has no way on.** `payments` finds the right plan and makes a corrected claim with `first_payer` changed. `claims` says "a new claim. Use send", which gives it a new number that `payments` does not know | 20 trips of 20,000, `HBR-26-001584`, typed by hand |
 | 54 | `claims` | **Fixed since, in `5f828de` (`add-trips`).** **Two Texas Medicaid trips of one day, the second found after the first was billed, are still done by hand.** `join_texas_days` settles the rest | 41 trips of 20,000, `HBR-26-003930` |
+| 56 | `app` | **Two Texas Medicaid rides of one day whose charts come in together are both lost.** Dialysis there and back is the usual case. `claims` holds both, each because of the other. `compliance` had been told they were sent when they went into the line, so it now says "already sent, sending it again bills twice" and refuses every try, though neither ever left. `join_texas_days` is the cure for the first half. For the second, tell `compliance` only when the file has gone | 7 trips of 1,342, $1,852.72, all given up. `BRC-26-002054` with `BRC-26-002067` |
+| 57 | `app` | **It mails an appeal for a claim it never sent.** After a person gives up on a claim that never left, `payments` sees a denial and an appeal goes out for the whole charge | The same 7. `PRR-26-004038`: `appeal.mailed`, $579.40, no `claim.sent` |
+| 58 | `app` | **It asks a person to correct trips that need nothing.** A payment that matches no claim is held against every trip of that patient. One that has not been billed yet gives "The payments part cannot use this trip's record: claim … has no lines", and that becomes a question | 60 questions about 25 trips. `BRC-26-001785` |
+| 59 | `app` | **A Texas Medicaid ride found after the other ride of that day was billed is closed unpaid.** `claims` can add it now (`add-trips`), and `app` offers nobody the button | 14 trips of 1,342. `BRC-26-001785` |
+| 60 | `app` | **A blank crew level bills the lower level and nobody is asked.** The paramedic's level is missing on the chart. The setup's `crew` list has it | `PRR-26-003959`: A0429 billed for A0427, $85.44 less |
 
 ## Smaller things
 
