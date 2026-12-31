@@ -311,6 +311,29 @@ func (x *run) sharedWith() string {
 	return ""
 }
 
+// Medicare's own limits. A claim over one is denied by its computer.
+const mostMiles Quantity = 250_000
+
+var mostTrips = map[string]int{"A0426": 2, "A0427": 2, "A0428": 2, "A0429": 2, "A0433": 1, "A0434": 2}
+
+// tooManyTrips warns when the patient already had as many trips of this kind that
+// day as Medicare pays without a look.
+func (x *run) tooManyTrips(rule string) {
+	limit := mostTrips[x.code]
+	if !x.medicare() || limit == 0 {
+		return
+	}
+	billed := map[string]bool{}
+	for _, h := range x.b.History {
+		if h.Status != "rejected" && h.HCPCS == x.code && h.DateOfService == x.t.DateOfService && MemberKey(h.MemberID) == MemberKey(x.payer.MemberID) && (h.AgencyID != x.t.AgencyID || h.TripID != x.t.TripID) {
+			billed[h.AgencyID+"|"+h.TripID] = true
+		}
+	}
+	if len(billed) >= limit {
+		x.note(rule, fmt.Sprintf("Medicare pays %d of %s for one patient on one day without a look, and %d went out already. Expect a denial, and keep the run reports for the appeal.", limit, x.code, len(billed)), "mue")
+	}
+}
+
 func tenth(q Quantity) Quantity { return (q + 99) / 100 * 100 }
 
 // MedicareMiles rounds the way the manual says: up to the next tenth below 100
@@ -408,6 +431,10 @@ func (x *run) mileage() {
 		if x.texas() {
 			id = "tx-handbook"
 		}
+	}
+	if x.medicare() && x.miles > mostMiles {
+		x.hold(rule, fmt.Sprintf("%s Medicare denies a line of more than %s miles by itself. Check the miles. If they are right, a person must file this trip.", how, mostMiles), "mue")
+		return
 	}
 	if d := t.Draft; d != nil && d.MileageUnits != nil && *d.MileageUnits != x.miles {
 		x.fix(rule, "mileage_units", d.MileageUnits.String(), x.miles.String(), how, id)
@@ -881,6 +908,7 @@ func (x *run) duplicates() {
 	if len(x.mods) > 0 && x.mods[0] == "QL" {
 		route = "QL"
 	}
+	x.tooManyTrips(rule)
 	if x.texas() {
 		for _, h := range x.b.History { // on the claim of another trip of that day
 			if h.Status != "rejected" && h.ClaimID != x.r.ClaimID && h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID && MemberKey(h.MemberID) == MemberKey(x.payer.MemberID) {

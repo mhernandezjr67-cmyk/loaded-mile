@@ -90,6 +90,7 @@ var sources = map[string]Source{
 	"tricare-policy":          {Title: "TRICARE Policy Manual 6010.60-M, chapter 8, section 1.1, change 130", Section: "3.5", URL: "https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-08-02/AsOf/TP15/C8S1_1.html"},
 	"tricare-pay":             {Title: "TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14", Section: "3.2", URL: "https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html"},
 	"tricare-release":         {Title: "TRICARE Reimbursement Manual 6010.61-M, chapter 1, section 14", Section: "3.6.6 and 3.6.7", URL: "https://manuals.health.mil/pages/DisplayManualHtmlFile/2024-05-30/AsOf/tr15/c1s14.html"},
+	"mue":                     {Title: "Medicare NCCI Medically Unlikely Edits, practitioner table, first quarter of 2027", Section: "A0425 to A0434", URL: "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits"},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},

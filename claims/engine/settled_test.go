@@ -455,3 +455,27 @@ func TestTexasDeathBeforeLoading(t *testing.T) {
 		t.Errorf("%+v", c.Lines)
 	}
 }
+
+// Medicare's computer denies what is over its own limits.
+func TestMedicareLimits(t *testing.T) {
+	far := emergency()
+	far.Mileage.Charted = q("250")
+	ready(t, check(t, far))
+	far.Mileage.Charted = q("250.2")
+	stops(t, check(t, far), "mileage", "more than 250 miles")
+	plan := commercial(far)
+	plan.Mileage.Charted = q("250.2")
+	ready(t, check(t, plan))
+
+	third := func(b *Batch) {
+		for _, id := range []string{"A", "B"} {
+			b.History = append(b.History, PriorClaim{ClaimID: "C" + id, AgencyID: "OTHER", TripID: id, MemberID: "0K41RT7WE29", DateOfService: "2026-12-01", HCPCS: "A0429", RouteModifier: "SH", Status: "accepted"})
+		}
+	}
+	if r := check(t, emergency(), third); r.Claim == nil || !noted(r, "Expect a denial") {
+		t.Errorf("%+v", r.Notes)
+	}
+	if r := check(t, emergency(), third, func(b *Batch) { b.History = b.History[:1] }); r.Claim == nil || noted(r, "Expect a denial") {
+		t.Errorf("%+v", r.Notes)
+	}
+}
