@@ -59,7 +59,7 @@ func fitLogit(rows [][]int, y []bool, features int, ridge float64) *logit {
 	for step := 0; step < 40; step++ {
 		g, h := make([]float64, k), make([][]float64, k)
 		for j := range h {
-			h[j] = make([]float64, k)
+			h[j] = make([]float64, j+1) // the other half is the same, and solve never reads it
 		}
 		for i, x := range rows {
 			p := m.chance(x)
@@ -67,11 +67,22 @@ func fitLogit(rows [][]int, y []bool, features int, ridge float64) *logit {
 			if y[i] {
 				e--
 			}
-			on := append([]int{0}, x...)
-			for _, a := range on {
+			g[0] += e
+			h[0][0] += v
+			for i, a := range x {
 				g[a] += e
-				for _, b := range on {
-					h[a][b] += v
+				row := h[a]
+				row[0] += v
+				row[a] += v
+				for _, b := range x[:i] {
+					switch {
+					case b < a:
+						row[b] += v
+					case b > a:
+						h[b][a] += v
+					default: // the same feature twice, as when a payer and its kind share a name
+						row[a] += 2 * v
+					}
 				}
 			}
 		}

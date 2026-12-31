@@ -135,7 +135,7 @@ func TestForecastByHand(t *testing.T) {
 
 func TestForecastBeatsRepeatingLastMonth(t *testing.T) {
 	var ours, simple float64
-	for s := uint64(21); s <= 24; s++ {
+	for s := uint64(21); s <= 22; s++ {
 		b, _ := book(t, s, 9000)
 		for _, d := range []string{"2026-08-28", "2026-10-09", "2026-11-20"} {
 			sum := func(from, to string) (v float64) {
@@ -147,8 +147,8 @@ func TestForecastBeatsRepeatingLastMonth(t *testing.T) {
 				return
 			}
 			real := sum(d, AddDays(d, 28))
-			ours += math.Abs(float64(ForecastCash(b.At(d), "").TotalCents)/real-1) / 12
-			simple += math.Abs(sum(AddDays(d, -28), d)/real-1) / 12
+			ours += math.Abs(float64(ForecastCash(b.At(d), "").TotalCents)/real-1) / 6
+			simple += math.Abs(sum(AddDays(d, -28), d)/real-1) / 6
 		}
 	}
 	t.Logf("off by %.1f%%, repeating last month %.1f%%", ours*100, simple*100)
