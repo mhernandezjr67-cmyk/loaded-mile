@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -896,7 +897,25 @@ func (tr *Trip) keptBack(acct *payments.ClaimAccount) error {
 	if _, err := tr.t.book(key, tr.ID, "payer_payment", tr.t.Today, "kept back from a later check", entry{"payer_cash_due", -n}, entry{"owed", n}); err != nil {
 		return err
 	}
-	return tr.step("payments", "payer.kept_back", map[string]any{"cents": n})
+	if err := tr.step("payments", "payer.kept_back", map[string]any{"cents": n}); err != nil {
+		return err
+	}
+	if n < 0 { // the payer gave it back, so nobody has to ask for it
+		return tr.t.exec("UPDATE asks SET closed_at=$3, closed_by='the program', action='settled itself' WHERE agency_id=$1 AND trip_id=$2 AND code='balance_left' AND subject LIKE 'crossed:%' AND closed_at IS NULL", tr.t.Agency.AgencyID, tr.ID, tr.t.Now)
+	}
+	// When our refund had left already, the payer has the money twice. Nobody waits
+	// with that until the patient has paid.
+	x, err := tr.twiceReturned(n)
+	if err != nil || x == nil {
+		return err
+	}
+	return tr.t.ask(tr.ID, x.ask(tr, "crossed:"+strconv.Itoa(tr.Rec.KeptMoves), n))
+}
+
+// ask is the question what to do about it.
+func (x *crossed) ask(tr *Trip, subject string, cents int64) ask {
+	return ask{Code: "balance_left", Subject: subject, Cents: cents, Actions: []string{"ask_it_back", "refund_never_left", "write_off"}, Body: map[string]any{"payer_id": x.Payer},
+		Why: fmt.Sprintf("%s has its money back twice. We returned %s on %s, and on %s it also kept %s back from another payment. Ask the payer to send one of them back. If our check was stopped or never cashed, say so.", tr.t.Agency.Payer(x.Payer).Name, Dollars(x.Sent), x.On, x.KeptOn, Dollars(x.Kept))}
 }
 
 // terms books what the payers' answers and people's decisions do to the
@@ -1508,8 +1527,7 @@ func (tr *Trip) finish(out *payments.Output) error {
 		if x, err := tr.twiceReturned(owed); err != nil {
 			return err
 		} else if x != nil {
-			q.Why = fmt.Sprintf("%s has its money back twice. We returned %s on %s, and on %s it also kept %s back from another payment. Ask the payer to send one of them back. If our check was stopped or never cashed, say so.", t.Agency.Payer(x.Payer).Name, Dollars(x.Sent), x.On, x.KeptOn, Dollars(x.Kept))
-			q.Actions, q.Body = []string{"ask_it_back", "refund_never_left", "write_off"}, map[string]any{"payer_id": x.Payer}
+			q = x.ask(tr, tr.Claim, owed)
 		}
 		return tr.asks("rest", []ask{q})
 	}

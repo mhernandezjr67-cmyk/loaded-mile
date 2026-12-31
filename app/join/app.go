@@ -131,6 +131,9 @@ func Open(ctx context.Context, o Options) (a *App, err error) {
 	if a.Setup, err = parts.ReadSetup(o.SetupFile); err != nil {
 		return
 	}
+	for _, d := range a.Setup.Doubts() {
+		slog.Warn("the setup leaves something open", "what", d)
+	}
 	if err = os.MkdirAll(o.Data, 0o700); err != nil {
 		return
 	}

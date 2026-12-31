@@ -21,7 +21,7 @@ import (
 func (tr *Trip) toMail(f *filing, c *engine.Claim, why string) error {
 	f.Status, f.Rec, f.Refusals, f.Joined = "needs_person", nil, []string{}, ""
 	if f.Frequency == "7" {
-		why += " It takes the place of the payer's claim " + f.PayerNo + ": write 7 and that number in box 22."
+		why += " It takes the place of the payer's claim " + f.PayerNo + "."
 	}
 	why = strings.TrimSuffix(why, " Print it (claims print).") + " The form is ready to print. Mail it, then say so here."
 	return joinErr(tr.t.saveFiling(f), tr.step("claims", "claim.on_paper", map[string]any{"claim_id": f.ID}),
@@ -40,7 +40,11 @@ func (tr *Trip) mailed(who, claim, words string) error {
 		return no("not_waiting", "Claim %s is not waiting to be mailed.", claim)
 	}
 	f := list[0]
-	c, why, err := tr.claimNow(f.Cover)
+	group, trips, err := t.withRiders(f, tr)
+	if err != nil {
+		return err
+	}
+	c, why, err := tr.onForm(f, group, trips)
 	if err != nil {
 		return err
 	}
@@ -51,7 +55,25 @@ func (tr *Trip) mailed(who, claim, words string) error {
 	f.Rec = &flow.Record{ClaimID: f.Engine, AgencyID: t.Agency.AgencyID, TripID: tr.ID, Status: flow.Mailed, Attempts: []*flow.Attempt{{SentAt: t.Now.UTC().Format(time.RFC3339), Why: "mailed on paper", ApprovedBy: who, Answers: []flow.Answer{}, Claim: c}}}
 	tr.Rec.Money = true
 	tr.wake(t.Now.AddDate(0, 0, t.Agency.Payer(f.Payer).PayDays+30))
-	return joinErr(t.saveFiling(f), tr.step(who, "claim.mailed", map[string]any{"claim_id": f.ID, "words": words}))
+	if err := joinErr(t.saveFiling(f), tr.step(who, "claim.mailed", map[string]any{"claim_id": f.ID, "words": words})); err != nil {
+		return err
+	}
+	return t.follow(f, trips)
+}
+
+// onForm is the claim that a form in the mail carries: one ride, or a whole day.
+func (tr *Trip) onForm(f *filing, group []*filing, trips map[string]*Trip) (*engine.Claim, string, error) {
+	if len(group) == 1 && f.Frequency != "7" {
+		return tr.claimNow(f.Cover)
+	}
+	lead, c, why, err := tr.t.dayClaim(group, trips)
+	if err != nil || c == nil {
+		return nil, why, err
+	}
+	if lead != f {
+		return nil, "The order of the day's rides has changed.", nil
+	}
+	return c, "", nil
 }
 
 // PaperClaim is a filled form.
@@ -81,22 +103,29 @@ func (a *App) Paper(ctx context.Context, agency, claim string) (out *PaperClaim,
 		if err != nil {
 			return err
 		}
-		c, why, err := tr.claimNow(f.Cover)
+		p := t.Agency.Payer(f.Payer)
+		group, trips, err := t.withRiders(f, tr)
+		if err != nil {
+			return err
+		}
+		c, why, err := tr.onForm(f, group, trips)
 		if err != nil {
 			return err
 		}
 		if c == nil {
 			return no("held", "The claims rules hold it: %s", why)
 		}
-		if tr.onPaper[c.ClaimID] == "" {
+		if tr.onPaper[c.ClaimID] == "" && (f.Frequency != "7" || p.AcceptsReplacement) {
 			return no("not_paper", "This claim goes in a file, not on paper.")
 		}
-		p := t.Agency.Payer(f.Payer)
 		if p.PaperAddress == nil {
 			return no("no_address", "Enter where %s takes paper claims: paper_address of that payer in the setup.", p.Name)
 		}
 		x := *c
 		x.ClaimID = f.ID // the number every payer sees
+		if f.Frequency == "7" {
+			x.Frequency, x.OriginalNumber = "7", f.PayerNo
+		}
 		o := &paper.Office{Payers: map[string]paper.Address{p.OfficeAllyID: *p.PaperAddress}, Agencies: map[string]paper.Signer{t.Agency.AgencyID: t.Agency.PaperSigner}}
 		if s := o.Agencies[t.Agency.AgencyID]; s.Phone == "" {
 			s.Phone = t.Agency.Phone
@@ -107,9 +136,6 @@ func (a *App) Paper(ctx context.Context, agency, claim string) (out *PaperClaim,
 			return no("does_not_fit", "The form cannot be filled in: %s", strings.Join(form.Errors, " "))
 		}
 		out = &PaperClaim{ClaimID: f.ID, TripID: f.Trip, Payer: p.Name, Sheets: len(form.Pages), ByHand: form.ByHand, PDF: base64.StdEncoding.EncodeToString(paper.PDF(form.Pages, o.Offset)), Claim: &x}
-		if f.Frequency == "7" {
-			out.ByHand = append(out.ByHand, "Box 22: write 7 and "+f.PayerNo+", the payer's number for the claim that this one replaces.")
-		}
 		return nil
 	})
 	return

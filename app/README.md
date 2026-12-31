@@ -139,6 +139,8 @@ At the end the audit reads the tables with plain SQL and compares them, trip by 
 - A ride that turns up later waits until the first claim is decided. Then the whole day goes again as a replacement. Compliance has a person confirm it.
 - `core`, `compliance`, `payments` and the books still see one claim for each trip. The payer's answer is split by line before anything reads it. An answer that cannot be split without guessing goes to a person whole.
 - Letters about such a claim name the number the payer has seen and the ride they are about.
+- When the payer's setup says `accepts_replacement: false`, the whole day goes again on paper: `mail_claim` prints one form with every ride, a 7 and the payer's own number in box 22. It needs `paper_address`.
+- When a person gives up a replacement, the claim it should have replaced stands, with its money. The late ride is given up with it. Sent alone, it would wipe out what the payer paid for the first ride.
 
 **Never bill the wrong person.** Core cannot bill a patient while an insurance we know of has not been asked, while our newest search still shows active coverage, or when the payer's code says the patient does not owe it (group CO). A person gets it instead.
 
@@ -176,7 +178,7 @@ A patient who died in the crew's care is billed too. A chart with an outcome of 
 
 `all_taken_back` also covers money a payer kept back from a later check because of this trip, without a reversal. Extra money it had paid by mistake and kept back is simply settled, and no refund is asked for.
 
-`balance_left` is money still on the books when everyone is done. When a payer has its money back twice, by our refund and by keeping it from a later payment, the question says so, with the days. Answer `ask_it_back` with the letter in `words`, or `refund_never_left` (by someone who may refund) when the check was stopped or never cashed.
+`balance_left` is money still on the books when everyone is done. When a payer has its money back twice, by our refund and by keeping it from a later payment, the question says so, with the days. That is asked at once, not when the patient is done. Answer `ask_it_back` with the letter in `words`, or `refund_never_left` (by someone who may refund) when the check was stopped or never cashed.
 
 `death` is a patient who died. Family is never billed. Answer `bill_estate` with `name`, `street`, `city`, `state` and `zip` of whoever handles the estate, or `write_off`, which is always the whole balance. `bankruptcy` takes `write_off`, or `case_dismissed` when the court closed the case without a discharge. `bad_address` is a letter that came back: answer `new_address` with the same address fields. It counts for all of the person's bills.
 
@@ -194,6 +196,8 @@ A patient who died in the crew's care is billed too. A chart with an outcome of 
 | `POST /v1/agencies/{agency_id}/work/{work_id}` | Send `{"action", "words", "fields", "fix"}`. `fix` is laid over the claims trip, such as `{"mileage": {"charted_miles": 12.4}}` |
 | `GET /v1/agencies/{agency_id}/trips/{trip_id}` | Stage, books and history of one trip |
 | `GET /v1/agencies/{agency_id}/compliance` | `{"as_of", "due", "overpayments", "samples"}`: everything compliance has open, with deadlines. The fields are in `compliance/README.md` |
+
+**A silent payer is asked by the program first.** When `core` says that a payer has not answered, the app asks it what became of the claim (276/277, the `coverage` part's `POST /v1/claim-status`), at most 40 claims a round. While the payer says it is working on the claim, nobody is asked anything until the day to look again. Otherwise the question to a person starts with what the payer said, such as that it paid, does not have the claim, or waits for records. Nothing is posted and no claim is sent again because of such an answer. Without a coverage part that can ask, a person gets the question at once, as before. The payer's `payer_id` must be the same in both setups.
 
 **Compliance's own questions** come once a day and never hold up a claim or a trip. The person who answers signs in compliance's log under their own name.
 
@@ -236,7 +240,7 @@ Each stand-in sits behind a Go interface in `parts/`. Write another type with th
 | `Eligibility` | A made-up service over HTTP (`POST /eligibility`) | A 270/271 connection |
 | `Bank` | A made-up list (`GET /bank/deposits`) | The bank's file or connection |
 | `Post` | A made-up mail service (`POST /letters`): appeals, refunds, questions, paper requests | A mail or fax service |
-| `Mail` | The mailroom's `clear` folder. In the proof the made-up world writes the files, in the mailroom's own format | The mailroom part writing to that folder. Under `outside` in the settings file, `mail_trips_file` names the file where the program writes the mailroom's `trips.json`, once an hour, so that papers can be tied to trips. The mailroom reads it only when it starts. `coverage` there is the address of the `coverage` part when it is not the one that answers `/eligibility` |
+| `Mail` | The mailroom's `clear` folder. In the proof the made-up world writes the files, in the mailroom's own format | The mailroom part writing to that folder. Under `outside` in the settings file, `mail_trips_file` names the file where the program writes the mailroom's `trips.json`, once an hour, so that papers can be tied to trips. The mailroom reads it again whenever it changes. `coverage` there is the address of the `coverage` part when it is not the one that answers `/eligibility` |
 | `Bookings`, `Charts` | `dispatch` and `charting`, run inside this program | Give their addresses instead |
 | `Guard` | `compliance` | `BasicGuard` is there for when it is off |
 | `Rules` | `rulebook` | |

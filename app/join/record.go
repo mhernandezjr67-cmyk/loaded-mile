@@ -78,6 +78,7 @@ type Record struct {
 	BillEnd    string            `json:"bill_end,omitempty"`    // what patient billing made of the last one of ours
 	HandOff    int64             `json:"hand_off_cents,omitempty"`
 	SelfPay    bool              `json:"self_pay,omitempty"`
+	Stands     map[string]*stand `json:"stands,omitempty"`    // what a silent payer last said about a claim, by claim
 	WaitsFor   []string          `json:"waits_for,omitempty"` // questions about a plan that must be answered first, here or on another trip
 
 	CoreOutcome string `json:"core_outcome,omitempty"`

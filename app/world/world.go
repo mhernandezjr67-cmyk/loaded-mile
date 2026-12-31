@@ -51,6 +51,7 @@ type World struct {
 	LetGo     int // takebacks a payer dropped for want of other claims
 	Paper     int // claims that came to a payer by mail
 	WholeDays int // claims that carried more than one ride
+	Asked     int // times the program asked a payer what became of a claim
 	KeptBack  int // times a payer kept money back from a check for other claims
 
 	mu       sync.Mutex
@@ -207,6 +208,7 @@ func (w *World) Start() (err error) {
 		})
 	}
 	on("POST /eligibility", w.eligibility)
+	on("POST /v1/claim-status", w.claimStatus)
 	on("POST /v1/rulings", func(r *http.Request) (any, error) {
 		var x parts.Ruling
 		if err := json.NewDecoder(r.Body).Decode(&x); err != nil {
@@ -764,6 +766,40 @@ func (w *World) eligibility(r *http.Request) (any, error) {
 	return out, nil
 }
 
+// claimStatus is a payer's answer when the program asks what became of a claim.
+func (w *World) claimStatus(r *http.Request) (any, error) {
+	var q parts.StatusQuestion
+	if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+		return nil, err
+	}
+	w.Asked++
+	out := parts.ClaimStatus{Status: "not_found", Next: "person", Why: "The payer says it does not have this claim"}
+	ref, ok := w.byClaim[q.ClaimID]
+	if !ok {
+		return out, nil
+	}
+	oa := ""
+	for _, p := range w.agency(q.AgencyID).Payers {
+		if p.PayerID == q.PayerID {
+			oa = p.OfficeAllyID
+		}
+	}
+	if q.ChargeCents != ref.c.Cents || q.ServiceDate != ref.c.Day {
+		w.Problems = append(w.Problems, fmt.Sprintf("a payer was asked about claim %s of %s for %s, and it has %s for %s", q.ClaimID, q.ServiceDate, dollars(q.ChargeCents), ref.c.Day, dollars(ref.c.Cents)))
+	}
+	about := ref.t
+	if about == nil {
+		about = ref.aboutTrip(q.TripID)
+	}
+	if about.decided[oa] > 0 {
+		return parts.ClaimStatus{Status: "finished", Next: "get_remittance", Why: "The payer says it has decided this claim"}, nil
+	}
+	if had := int(w.now.Sub(at(q.SentOn)).Hours() / 24); had > 75 {
+		return parts.ClaimStatus{Status: "pending", Next: "person", Slow: true, Why: fmt.Sprintf("The payer has it for %d days and is still working on it", had)}, nil
+	}
+	return parts.ClaimStatus{Status: "pending", Next: "wait", LookAgain: w.now.AddDate(0, 0, 15).Format(time.DateOnly), Why: "The payer has it and is working on it"}, nil
+}
+
 func (w *World) cover(t *Truth, p Policy) parts.Cover {
 	news := t.Refused > 0 || t.decided[p.OA] > 0 // once the payer has said no, its file is up to date
 	c := parts.Cover{OfficeAllyID: p.OA, MemberID: p.Number, LastName: t.Person.Last, FirstName: t.Person.First, BirthDate: t.Person.Birth, Sex: t.Person.Sex, SNFPartA: ptr(t.SNF)}
@@ -859,15 +895,7 @@ func (w *World) clear() error {
 			if !ok {
 				return fmt.Errorf("the clearinghouse answered about claim %s, and no file has it", o.ClaimID)
 			}
-			whole := []part{}
-			if c.OA == oaMedicaid {
-				for _, x := range rides(c) {
-					if t := w.find(x); t != nil && t.first() == oaMedicaid {
-						whole = append(whole, part{t: t, c: x})
-					}
-				}
-			}
-			if len(whole) > 0 {
+			if whole := w.dayOf(c); len(whole) > 0 {
 				for _, p := range whole {
 					if o.Status == x12.Rejected {
 						p.t.Refused++

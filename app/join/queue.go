@@ -54,7 +54,22 @@ func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, e
 		return nil, err
 	}
 	argue := map[string]bool{} // trips on which we already wrote to the payer
-	if err := a.In(ctx, agency, func(t *Tx) error {
+	var said map[string]*stand // and what the payer said when the program asked
+	never := map[string]bool{} // trips whose last claim a person gave up, so no payer decided anything
+	today := ""
+	if err := a.In(ctx, agency, func(t *Tx) (err error) {
+		today = t.Today
+		if said, err = t.stands(); err != nil {
+			return err
+		}
+		given, err := rowsOf[string](t, `SELECT trip_id FROM (SELECT DISTINCT ON (f.trip_id) f.trip_id, f.answer->>'message_id' AS said FROM filings f JOIN trips x USING (agency_id, trip_id)
+			WHERE f.agency_id=$1 AND x.stage='in_core' AND f.answer IS NOT NULL ORDER BY f.trip_id, f.cover DESC, f.attempt DESC) z WHERE said LIKE $2`, agency, gaveUp+"%")
+		if err != nil {
+			return err
+		}
+		for _, id := range given {
+			never[id] = true
+		}
 		ids, err := rowsOf[string](t, "SELECT trip_id FROM trips WHERE agency_id=$1 AND stage='in_core' AND record->>'letter_on' > $2", agency, addDays(t.Today, -daysForAppeal))
 		for _, id := range ids {
 			argue[id] = true
@@ -67,7 +82,21 @@ func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, e
 		if k.Reason == "payer_silent" && argue[k.TripID] {
 			continue // nobody has to do anything yet
 		}
+		s := said[k.TripID]
+		if k.Reason == "payer_silent" && s.quiet(today) {
+			continue // the payer has it and is working on it
+		}
 		w := Work{WorkID: "core/" + k.ID, From: "core", AgencyID: agency, TripID: k.TripID, Code: k.Reason, Why: k.Detail, Actions: k.Actions, Since: k.Since.Format(time.DateOnly)}
+		if k.Reason == "payer_silent" && s != nil && s.Why != "" {
+			w.Why += " Asked on " + s.Day + ": " + s.Why + "."
+			if s.ActBy != "" {
+				w.Why += " The last day to file is " + s.ActBy + "."
+			}
+			w.Detail = mustJSON(s)
+		}
+		if k.Reason == "denied" && never[k.TripID] { // there is nothing to appeal
+			w.Actions = slices.DeleteFunc(slices.Clone(w.Actions), func(x string) bool { return x == "appeal" })
+		}
 		if k.Reason == "claim_rejected" { // the claims rules may want a fact that core has no field for
 			w.Actions = append([]string{"fix"}, w.Actions...)
 		}
@@ -523,8 +552,14 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			if err != nil || len(f) == 0 {
 				return joinErr(err, errors.New("no such claim"))
 			}
-			ans := Answer{MessageID: gaveUp + f[0].ID, AgencyID: agency, ClaimID: f[0].Core, AnsweredOn: t.Today, Result: "denied", DenialReason: "provider_error", DenialText: "The claim was never accepted. " + r.Words}
-			if err := joinErr(t.exec("UPDATE filings SET status='accepted', answer=$3 WHERE agency_id=$1 AND filing_id=$2", agency, f[0].ID, mustJSON(ans)), t.freeRiders(f[0].ID, who.Name, Reply{Words: "The ride it went with was given up, and this one goes alone"})); err != nil {
+			again, err := tr.earlierStands(f[0], who.Name, r.Words)
+			if err != nil {
+				return err
+			}
+			if again {
+				break
+			}
+			if err := joinErr(t.neverTaken(f[0], r.Words), t.freeRiders(f[0].ID, who.Name, Reply{Words: "The ride it went with was given up, and this one goes alone"})); err != nil {
 				return err
 			}
 		case "write_off":

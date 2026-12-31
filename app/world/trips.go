@@ -281,6 +281,7 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 		w.Trips = append(w.Trips, t)
 	}
 	perDay := (n + days - 1) / days
+	back := 0 // rides home from dialysis on Texas Medicaid
 	for d := 0; d < days; d++ {
 		day := from.AddDate(0, 0, d)
 		date := day.Format(time.DateOnly)
@@ -310,8 +311,10 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 					PCSDay: signed.Format(time.DateOnly), AuthNo: fmt.Sprintf("UTN%010d", 1000+i), Booked: r.IntN(3) == 0}
 				if leg == 1 {
 					t.From, t.To = x.center, x.home
-					if x.covers[0].OA == oaMedicaid && len(w.Trips)%10 == 5 {
-						t.ChartLate = 25 // the first ride of the day has been billed by then
+					if x.covers[0].OA == oaMedicaid {
+						if back++; back%6 == 3 {
+							t.ChartLate = 25 // the first ride of the day has been billed by then
+						}
 					}
 				}
 				add(t)

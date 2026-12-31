@@ -161,6 +161,19 @@ func (a *Agency) Location() *time.Location {
 }
 
 // ReadSetup reads a setup file strictly.
+// Doubts are things in the setup that can cost money and that only the agency can
+// settle.
+func (s *Setup) Doubts() (out []string) {
+	for _, a := range s.Agencies {
+		for _, p := range a.Payers {
+			if p.Kind == engine.OtherMedicaid && p.TexasPlan == nil && a.Billing.Address.State == "TX" {
+				out = append(out, fmt.Sprintf("%s, payer %s (%s): say in texas_medicaid_plan whether this plan runs Texas Medicaid or CHIP. If it does, its emergencies need the mark ET, and without it they are denied as planned rides nobody approved.", a.AgencyID, p.PayerID, p.Name))
+			}
+		}
+	}
+	return
+}
+
 func ReadSetup(path string) (*Setup, error) {
 	f, err := os.Open(path)
 	if err != nil {

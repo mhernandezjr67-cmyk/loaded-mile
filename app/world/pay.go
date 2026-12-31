@@ -326,7 +326,15 @@ func (w *World) keepBack(t *Truth, c claim, icn string, cents int64) {
 		return
 	}
 	k := c.OA + "|" + t.Agency
-	w.keeps[k] = append(w.keeps[k], &kept{t: t, ref: icn + " " + c.ID, cents: cents})
+	x := &kept{t: t, ref: icn + " " + c.ID, cents: cents}
+	w.keeps[k] = append(w.keeps[k], x)
+	if cents < 0 { // with no other claims to pay, it sends the money by itself
+		w.later(14, func() {
+			if slices.Contains(w.keeps[k], x) && w.answers[k] == nil {
+				w.answers[k] = []answer{}
+			}
+		})
+	}
 }
 
 // keep picks what a payer takes out of this check. It never takes more than the
@@ -587,7 +595,7 @@ func (w *World) pay() error {
 	for _, k := range keys {
 		oa, agency, _ := strings.Cut(k, "|")
 		list := w.answers[k]
-		if len(list) == 0 {
+		if len(list) == 0 && !slices.ContainsFunc(w.keeps[k], func(x *kept) bool { return x.cents < 0 }) {
 			delete(w.answers, k)
 			continue
 		}

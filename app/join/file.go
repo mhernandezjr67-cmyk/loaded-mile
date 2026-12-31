@@ -162,6 +162,9 @@ func (a *App) file(ctx context.Context, agency string) (did int, err error) {
 		if list, err = t.wholeDays(list, trips); err != nil || len(list) == 0 {
 			return err // nothing goes yet, or something was put in line again and goes next time
 		}
+		if list, err = t.byMail(list, trips); err != nil || len(list) == 0 {
+			return err
+		}
 		ids = ids[:0]
 		for _, f := range list {
 			ids = append(ids, f.Trip)

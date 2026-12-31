@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -135,6 +136,146 @@ func (t *Tx) dayReady(f *filing, trips map[string]*Trip, inLine map[string]bool)
 	return ready, nil
 }
 
+// byMail takes out of the line the whole days that must go again to a payer that
+// takes no replacement by file. Each becomes one form with every ride of the day.
+func (t *Tx) byMail(list []*filing, trips map[string]*Trip) (rest []*filing, err error) {
+	days := map[string][]*filing{}
+	for _, f := range list {
+		p := t.Agency.Payer(f.Payer)
+		if f.Frequency != "7" || p.AcceptsReplacement || !t.texas(f.Payer) {
+			rest = append(rest, f)
+			continue
+		}
+		k := trips[f.Trip].Person + "|" + trips[f.Trip].ServiceDate + "|" + f.Payer
+		days[k] = append(days[k], f)
+	}
+	for _, k := range slices.Sorted(maps.Keys(days)) {
+		group := days[k]
+		lead, c, why, err := t.dayClaim(group, trips)
+		if err != nil {
+			return nil, err
+		}
+		if c == nil {
+			for _, f := range group {
+				f.Status = "needs_person"
+				if err := joinErr(t.saveFiling(f), trips[f.Trip].filingAsk(f, why), trips[f.Trip].save()); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
+		names := []string{}
+		for _, f := range group {
+			if f != lead {
+				names = append(names, f.Trip)
+			}
+		}
+		why = t.Agency.Payer(lead.Payer).Name + " wants every ride of the day on one claim, and takes no replacement by file."
+		if len(names) > 0 {
+			why += " The form carries trip " + strings.Join(names, " and ") + " too."
+		}
+		if err := joinErr(trips[lead.Trip].toMail(lead, c, why), trips[lead.Trip].save()); err != nil {
+			return nil, err
+		}
+		for _, f := range group {
+			if f == lead {
+				continue
+			}
+			f.Status, f.Joined, f.Rec, f.Refusals = "needs_person", lead.ID, nil, []string{} // the question is on the lead's trip
+			if err := joinErr(t.saveFiling(f), trips[f.Trip].step("claims", "claim.on_paper", map[string]any{"claim_id": f.ID, "on_claim": lead.ID}), trips[f.Trip].save()); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return rest, nil
+}
+
+// dayClaim works out the one claim for several rides of a day, and which filing
+// carries it. No claim comes with the reason.
+func (t *Tx) dayClaim(group []*filing, trips map[string]*Trip) (lead *filing, c *engine.Claim, why string, err error) {
+	people, ids, in := []string{}, []string{}, []engine.Trip{}
+	for _, f := range group {
+		tr := trips[f.Trip]
+		x, err := tr.facts()
+		if err != nil {
+			return nil, nil, "", err
+		}
+		if err := tr.adjudicate(&x.Trip, f.Cover); err != nil {
+			return nil, nil, "", err
+		}
+		people, ids, in = append(people, tr.Person), append(ids, f.Trip), append(in, x.Trip)
+	}
+	past, err := t.history(people, ids)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	b := t.batch(in, past)
+	b.JoinTexasDays, b.OnPaper = true, true
+	whys := []string{}
+	for _, r := range b.Check().Results {
+		if r.Claim != nil && max(1, len(r.Claim.Trips)) == len(group) {
+			i := slices.IndexFunc(group, func(f *filing) bool { return f.Trip == r.TripID })
+			return group[i], r.Claim, "", nil
+		}
+		for _, h := range r.Holds {
+			whys = append(whys, h.Reason)
+		}
+	}
+	return nil, nil, "The rides of this day do not fit on one claim. " + strings.Join(whys, " "), nil
+}
+
+// withRiders gives a claim's filing and those of the rides on it, with their trips.
+func (t *Tx) withRiders(f *filing, tr *Trip) ([]*filing, map[string]*Trip, error) {
+	riders, err := t.filings("joined=$2 AND status NOT IN ('answered','replaced','given_up')", f.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	trips := map[string]*Trip{tr.ID: tr}
+	for _, r := range riders {
+		if trips[r.Trip], err = t.trip(r.Trip); err != nil {
+			return nil, nil, err
+		}
+	}
+	return append([]*filing{f}, riders...), trips, nil
+}
+
+// neverTaken gives up a claim that no payer took. Core hears a denial that nobody
+// will appeal.
+func (t *Tx) neverTaken(f *filing, words string) error {
+	ans := Answer{MessageID: gaveUp + f.ID, AgencyID: t.Agency.AgencyID, ClaimID: f.Core, AnsweredOn: t.Today, Result: "denied", DenialReason: "provider_error", DenialText: "The claim was never accepted. " + words}
+	return t.exec("UPDATE filings SET status='accepted', joined='', answer=$3 WHERE agency_id=$1 AND filing_id=$2", t.Agency.AgencyID, f.ID, mustJSON(ans))
+}
+
+// earlierStands gives up a claim that should have taken the place of one the payer
+// has decided. That one stands, with its money. A ride that came later cannot go
+// without it: alone, it would wipe out what the payer paid for the first.
+func (tr *Trip) earlierStands(f *filing, who, words string) (yes bool, err error) {
+	t := tr.t
+	group, trips, err := t.withRiders(f, tr)
+	if err != nil || !slices.ContainsFunc(group, func(x *filing) bool { return x.Frequency == "7" && x.Attempt > 1 }) {
+		return false, err
+	}
+	for _, x := range group {
+		o := trips[x.Trip]
+		if x.Frequency == "7" && x.Attempt > 1 {
+			if err := joinErr(t.exec("UPDATE filings SET status='given_up', joined='' WHERE agency_id=$1 AND filing_id=$2", t.Agency.AgencyID, x.ID),
+				t.exec("UPDATE filings SET status='accepted' WHERE agency_id=$1 AND trip_id=$2 AND payer_id=$3 AND attempt=$4 AND status='replaced' AND answer IS NOT NULL", t.Agency.AgencyID, x.Trip, x.Payer, x.Attempt-1)); err != nil {
+				return false, err
+			}
+		} else if err := t.neverTaken(x, words); err != nil {
+			return false, err
+		}
+		if o != tr {
+			o.Rec.Money = true
+			o.wake(t.Now)
+			if err := joinErr(o.step(who, "claim.given_up", map[string]any{"claim_id": x.ID, "on_claim": f.ID, "words": words}), o.save()); err != nil {
+				return false, err
+			}
+		}
+	}
+	return true, nil
+}
+
 type renewed struct{ number, why string }
 
 // renew puts a ride that the payer has decided in line again, because another ride
@@ -159,8 +300,10 @@ func (t *Tx) renew(o *filing, trips map[string]*Trip) (renewed, error) {
 		return renewed{number: number}, nil // compliance's question about it is open
 	case tr.Rec.Waiting == "no "+o.ID:
 		return no("A person decided not to send that one again.")
-	case !p.AcceptsReplacement || number == "":
-		return no("%s takes no replacement by file from us, so send both by hand.", p.Name)
+	case number == "":
+		return no("%s gave that one no number, so a new claim cannot name it. Call them.", p.Name)
+	case !p.AcceptsReplacement && p.PaperAddress == nil:
+		return no("%s takes no replacement by file from us. Enter where it takes paper claims (paper_address in the setup), and the form with both rides can be printed.", p.Name)
 	case o.Attempt >= 4:
 		return no("That one has been sent %d times.", o.Attempt)
 	}

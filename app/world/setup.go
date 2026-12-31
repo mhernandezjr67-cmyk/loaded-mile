@@ -83,6 +83,9 @@ func Setup() *parts.Setup {
 			{PayerID: "STR", Name: "Coastal Star Plan", Kind: engine.OtherMedicaid, OfficeAllyID: oaStar, RemitIDs: []string{"R0007"}, PayDays: 30, AppealDays: 120, FilingDays: 95, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 120,
 				TexasPlan: yes, PercentBps: 5500},
 		}
+		if a.id == "NLM" { // Texas Medicaid takes this agency's replacements only on paper
+			g.Payers[1].AcceptsReplacement = false
+		}
 		for i := range 2 * crewsEach { // a paramedic and an EMT on every ambulance
 			level, no := "paramedic", "P"
 			if i%2 == 1 {

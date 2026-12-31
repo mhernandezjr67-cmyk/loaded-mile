@@ -36,6 +36,18 @@ func rides(c claim) (out []claim) {
 	return out
 }
 
+// dayOf finds the rides on a claim to Texas Medicaid as the first payer.
+func (w *World) dayOf(c claim) (whole []part) {
+	if c.OA == oaMedicaid {
+		for _, x := range rides(c) {
+			if t := w.find(x); t != nil && t.first() == oaMedicaid {
+				whole = append(whole, part{t: t, c: x})
+			}
+		}
+	}
+	return
+}
+
 // takeDay is Texas Medicaid's front door saying yes to a claim.
 func (w *World) takeDay(list []part, whole claim) {
 	for _, old := range list[0].t.Taken {
@@ -168,7 +180,11 @@ func (w *World) postForm(ctx context.Context, k work) error {
 		return fmt.Errorf("claim %s did not print", d.Claim)
 	}
 	p := in.Claim.Payer
-	c := claim{ID: d.Claim, Freq: "1", OA: p.OfficeAllyID, Member: p.MemberID, Last: in.Claim.Patient.LastName, First: in.Claim.Patient.FirstName, Day: string(in.Claim.DateOfService), NPI: in.Claim.Agency.NPI, Cents: in.Claim.TotalCents}
+	freq := in.Claim.Frequency
+	if freq == "" {
+		freq = "1"
+	}
+	c := claim{ID: d.Claim, Freq: freq, Original: in.Claim.OriginalNumber, OA: p.OfficeAllyID, Member: p.MemberID, Last: in.Claim.Patient.LastName, First: in.Claim.Patient.FirstName, Day: string(in.Claim.DateOfService), NPI: in.Claim.Agency.NPI, Cents: in.Claim.TotalCents}
 	for i, l := range in.Claim.Lines {
 		c.Lines = append(c.Lines, svc{Code: l.HCPCS, Mods: strings.Join(l.Modifiers, ":"), ID: fmt.Sprintf("%s-%d", d.Claim, i+1), Tenths: int64(l.Units) / 100, Cents: l.ChargeCents})
 	}
@@ -179,6 +195,13 @@ func (w *World) postForm(ctx context.Context, k work) error {
 		return fmt.Errorf("paper claim %s is about nobody: %+v", d.Claim, c)
 	}
 	w.Paper++
-	w.later(4, func() { w.take(t, c) })
+	whole := w.dayOf(c)
+	w.later(4, func() {
+		if len(whole) > 0 {
+			w.takeDay(whole, c)
+		} else {
+			w.take(t, c)
+		}
+	})
 	return nil
 }

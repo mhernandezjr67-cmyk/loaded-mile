@@ -31,6 +31,45 @@ type Eligibility interface {
 	Rule(ctx context.Context, r Ruling) error
 }
 
+// ClaimStatuses asks a payer what became of a claim. A part that answers for
+// coverage may do this too; without it a person phones.
+type ClaimStatuses interface {
+	Status(ctx context.Context, q StatusQuestion) (*ClaimStatus, error)
+}
+
+// StatusQuestion is the coverage part's question about one claim (276).
+type StatusQuestion struct {
+	AgencyID         string `json:"agency_id"`
+	TripID           string `json:"trip_id"`
+	ClaimID          string `json:"claim_id"` // the number exactly as the payer got it
+	PayerID          string `json:"payer_id"`
+	PayerClaimNumber string `json:"payer_claim_number"`
+	LastName         string `json:"last_name"`
+	FirstName        string `json:"first_name"`
+	BirthDate        string `json:"birth_date"`
+	Sex              string `json:"sex"`
+	MemberID         string `json:"member_id"`
+	ServiceDate      string `json:"service_date"`
+	ServiceEnd       string `json:"service_end"`
+	ChargeCents      int64  `json:"charge_cents"`
+	SentOn           string `json:"sent_on"`
+	AcceptedOn       string `json:"accepted_on"`
+	FileBy           string `json:"file_by"`
+}
+
+// ClaimStatus is the payer's word (277), and what follows from it.
+type ClaimStatus struct {
+	Status      string `json:"status"`
+	Why         string `json:"why"`
+	Next        string `json:"next"` // wait, find_payment, get_remittance or person
+	LookAgain   string `json:"look_again_on"`
+	ActBy       string `json:"act_by,omitempty"`
+	Slow        bool   `json:"slow"`
+	PaidCents   *int64 `json:"paid_cents"`
+	PaidOn      string `json:"paid_on"`
+	CheckNumber string `json:"check_number"`
+}
+
 // Ruling is a person's word on one problem of a check, such as "he never had Medicare".
 type Ruling struct {
 	AgencyID  string `json:"agency_id"`
@@ -191,6 +230,18 @@ func (o *Outside) Rule(ctx context.Context, r Ruling) error {
 		to = &o.Remote
 	}
 	return to.do(ctx, "POST", "/v1/rulings", nil, r, nil)
+}
+
+func (o *Outside) Status(ctx context.Context, q StatusQuestion) (*ClaimStatus, error) {
+	if err := o.on(); err != nil {
+		return nil, err
+	}
+	to := &o.Coverage
+	if to.URL == "" && to.Handler == nil {
+		to = &o.Remote
+	}
+	c := &ClaimStatus{}
+	return c, to.do(ctx, "POST", "/v1/claim-status", nil, q, c)
 }
 
 func (o *Outside) After(ctx context.Context, agency string, cursor int64) ([]Deposit, error) {

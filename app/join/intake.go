@@ -731,6 +731,7 @@ func (a *App) nudge(ctx context.Context, agency string) (did int, err error) {
 	if err != nil {
 		return 0, err
 	}
+	silent := []string{}
 	for _, k := range tasks {
 		if k.Reason != "payer_silent" {
 			continue
@@ -745,6 +746,7 @@ func (a *App) nudge(ctx context.Context, agency string) (did int, err error) {
 			return did, err
 		}
 		if len(raw) == 0 {
+			silent = append(silent, k.TripID)
 			continue
 		}
 		key := agency + "|" + filing
@@ -757,5 +759,6 @@ func (a *App) nudge(ctx context.Context, agency string) (did int, err error) {
 		a.told.Store(key, a.Clock.Now())
 		did++
 	}
-	return did, nil
+	n, err := a.askStands(ctx, agency, silent)
+	return did + n, err
 }
