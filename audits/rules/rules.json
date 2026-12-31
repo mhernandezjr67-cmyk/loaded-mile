@@ -1,0 +1,65 @@
+{
+ "checked_on": "2026-12-31",
+ "rules": [
+  {"id":"reviewer.mac","name":"Medicare contractor (MAC)","days":45,"text":"45 calendar days from the date of the request. More time only for good cause, and the reviewer decides.","source":"CMS, Additional Documentation Request; 42 CFR 405.903, 405.929","url":"https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/medical-review-and-education/additional-documentation-request"},
+  {"id":"reviewer.smrc","name":"Supplemental Medical Review Contractor (SMRC)","days":45,"text":"45 calendar days from the date of the request. More time only for good cause, and the reviewer decides.","source":"CMS, Additional Documentation Request","url":"https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/medical-review-and-education/additional-documentation-request"},
+  {"id":"reviewer.rac","name":"Recovery Audit Contractor (RAC)","days":45,"text":"45 calendar days from the date of the request. More time only for good cause, and the reviewer decides.","source":"CMS, Additional Documentation Request","url":"https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/medical-review-and-education/additional-documentation-request"},
+  {"id":"reviewer.upic","name":"Unified Program Integrity Contractor (UPIC)","days":30,"text":"30 calendar days from the date of the request. More time only for good cause, and the UPIC decides.","source":"CMS, Additional Documentation Request","url":"https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/medical-review-and-education/additional-documentation-request"},
+  {"id":"reviewer.cert","name":"Comprehensive Error Rate Testing (CERT)","days":45,"text":"The letter asks for the records within 45 days. After 60 days with no records the claim counts as an error and the money is taken back.","source":"CERT letter schedule for report year 2026 and later, as Palmetto GBA and CGS give it","url":"https://cgsmedicare.com/hhh/cert/articles/cope184245.html"},
+  {"id":"reviewer.tx_oig_audit","name":"Texas Medicaid Inspector General, audit","days":0,"text":"The auditor sets the day for records.","source":"1 Tex. Admin. Code 371.1719","url":"https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-371-1719"},
+  {"id":"reviewer.tx_oig_review","name":"Texas Medicaid Inspector General, payment review","days":10,"text":"The period the letter sets, or 10 calendar days after the request arrives, whichever is later.","source":"1 Tex. Admin. Code 371.1723(b)(1)","url":"https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-371-1723"},
+  {"id":"reviewer.plan","name":"Health plan","days":0,"text":"The contract or the letter sets the day.","source":"The contract with the plan","url":""},
+
+  {"id":"tpe.next","days":45,"to_days":56,"text":"The next round starts 45 to 56 days after the education, on rides after it.","source":"CMS Transmittal 1919, CR 10249, requirement 10249.8","url":"https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r1919otn.pdf"},
+  {"id":"tpe.rounds","count":3,"text":"Up to three rounds. When mistakes go on after the third, the contractor sends the case to CMS, which may choose more rounds, review of every claim before payment, a projection over all claims, or a recovery auditor.","source":"CMS, Targeted Probe and Educate","url":"https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/medical-review-and-education/targeted-probe-and-educate-tpe"},
+
+  {"id":"demand.rebuttal","days":15,"text":"A rebuttal, which says why the money should not be taken yet, is due by day 15. It is not an appeal and stops nothing.","source":"CMS, Medicare Overpayments (MLN 006379)","url":"https://www.cms.gov/Outreach-and-Education/Medicare-Learning-Network-MLN/MLNProducts/downloads/overpaymentbrochure508-09.pdf"},
+  {"id":"demand.no_interest","days":30,"text":"Paid in full by day 30, no interest is owed.","source":"42 CFR 405.378; CMS, Medicare Overpayments","url":"https://www.cms.gov/Outreach-and-Education/Medicare-Learning-Network-MLN/MLNProducts/downloads/overpaymentbrochure508-09.pdf"},
+  {"id":"demand.stop_first","days":30,"text":"A first appeal that arrives by day 30 keeps the money from being taken at all. One that arrives later stops it from then on, and what was taken stays taken until the decision.","source":"42 CFR 405.379; CMS, Medicare Overpayments","url":"https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-405/subpart-C/subject-group-ECFRcb4be12070a402f/section-405.379"},
+  {"id":"demand.recoup","days":41,"text":"The money may be taken out of new payments from day 41.","source":"42 CFR 405.379; CMS, Medicare Overpayments","url":"https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-405/subpart-C/subject-group-ECFRcb4be12070a402f/section-405.379"},
+  {"id":"demand.recoup_other","days":16,"text":"The limit on taking money while an appeal runs does not cover this demand, so it may be taken from day 16.","source":"CMS, Medicare Overpayments","url":"https://www.cms.gov/Outreach-and-Education/Medicare-Learning-Network-MLN/MLNProducts/downloads/overpaymentbrochure508-09.pdf"},
+  {"id":"demand.stop_second","days":60,"text":"After the first decision the money may be taken again from the 60th day. A second appeal has to arrive before that day to keep it from being taken, though the appeal itself may come later.","source":"42 CFR 405.379","url":"https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-405/subpart-C/subject-group-ECFRcb4be12070a402f/section-405.379"},
+  {"id":"demand.after_second","text":"After the second decision the money may be taken, whether or not the case goes on to a judge.","source":"42 CFR 405.379, 405.373","url":"https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-405/subpart-C/subject-group-ECFRcb4be12070a402f/section-405.379"},
+  {"id":"demand.treasury","days":126,"text":"From day 126 a debt nobody paid, appealed or arranged goes to the Treasury for collection.","source":"CMS, Medicare Overpayments","url":"https://www.cms.gov/Outreach-and-Education/Medicare-Learning-Network-MLN/MLNProducts/downloads/overpaymentbrochure508-09.pdf"},
+  {"id":"demand.interest","text":"Simple interest for each full 30 days on what is still owed, at the rate of the day of the demand. Payments go to interest first.","source":"42 CFR 405.378; Medicare Financial Management Manual, chapter 4, 30","url":"https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/downloads/fin106c04.pdf"},
+
+  {"id":"appeal.redetermination","name":"First appeal: redetermination by the Medicare contractor","level":1,"days":120,"receipt_days":5,"decide_days":60,"source":"42 CFR 405.942, 405.950","url":"https://www.law.cornell.edu/cfr/text/42/405.942"},
+  {"id":"appeal.reconsideration","name":"Second appeal: reconsideration by an independent contractor (QIC)","level":2,"days":180,"receipt_days":5,"decide_days":60,"source":"42 CFR 405.962, 405.970","url":"https://www.law.cornell.edu/cfr/text/42/405.962"},
+  {"id":"appeal.alj_hearing","name":"Third appeal: hearing before a judge (OMHA)","level":3,"days":60,"receipt_days":5,"decide_days":90,"source":"42 CFR 405.1002, 405.1014, 405.1016","url":"https://www.law.cornell.edu/cfr/text/42/405.1016"},
+  {"id":"appeal.council","name":"Fourth appeal: Medicare Appeals Council","level":4,"days":60,"receipt_days":5,"decide_days":90,"source":"42 CFR 405.1102, 405.1100","url":"https://www.law.cornell.edu/cfr/text/42/405/subpart-I"},
+  {"id":"appeal.court","name":"Fifth appeal: federal court","level":5,"days":60,"receipt_days":5,"source":"42 CFR 405.1130, 405.1136","url":"https://www.law.cornell.edu/cfr/text/42/405/subpart-I"},
+
+  {"id":"texas.audit_draft","days":30,"text":"An answer to a draft report, or an informal appeal of it, is due 30 calendar days after it arrives, or on the auditor's day if that is earlier.","source":"1 Tex. Admin. Code 371.1719(d)(1)","url":"https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-371-1719"},
+  {"id":"texas.audit_appeal","days":15,"name":"Appeal of the final audit report","text":"The Inspector General must have the appeal, or a request for a payment plan, 15 calendar days after the final report arrives. The money is not taken while the appeal runs.","source":"1 Tex. Admin. Code 371.1719(d)(3)","url":"https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-371-1719"},
+  {"id":"texas.audit_pay","days":60,"text":"Without an appeal the money is due 60 calendar days after the final report arrives.","source":"1 Tex. Admin. Code 371.1719(d)(3)(A)","url":"https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-371-1719"},
+  {"id":"texas.review_appeal","days":30,"name":"Appeal of the review's results","text":"The results letter gives the day the appeal is due. Without one, the results are final 30 calendar days after they arrive.","source":"1 Tex. Admin. Code 371.1723(e), (f)","url":"https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-371-1723"},
+  {"id":"texas.review_pay","days":60,"text":"The money is due 60 calendar days after the final notice arrives.","source":"1 Tex. Admin. Code 371.1723(f)(5)","url":"https://www.law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-371-1723"},
+
+  {"id":"own.return","days":60,"text":"Money the agency knows it should not have must be reported and returned within 60 days of knowing it.","source":"42 CFR 401.305(b)(1)","url":"https://www.ecfr.gov/current/title-42/section-401.305"},
+  {"id":"own.look","days":180,"text":"A prompt, good-faith look for more of the same stops the 60 days until it ends, at most until day 180 after the first money was found.","source":"42 CFR 401.305(b)(3)","url":"https://www.ecfr.gov/current/title-42/section-401.305"},
+  {"id":"own.years","years":6,"text":"The duty reaches money received in the 6 years before it was found.","source":"42 CFR 401.305(f)","url":"https://www.ecfr.gov/current/title-42/section-401.305"},
+
+  {"id":"sample.limit","text":"In most cases the demand should be the lower limit of a one-sided 90 percent interval, not the middle estimate.","source":"Medicare Program Integrity Manual, chapter 8, 8.4.5 (Transmittal 14091 changes nearby sections from 2027-01-27)","url":"https://www.cms.gov/files/document/r14091pi.pdf"},
+  {"id":"sample.cap","text":"A demand can not be more than Medicare paid for everything the sample stands for.","source":"Medicare Program Integrity Manual, chapter 8, 8.4.5","url":"https://www.cms.gov/files/document/r14091pi.pdf"},
+  {"id":"sample.under","text":"Claims that were paid too little count as overpayments below zero, and pull the estimate down.","source":"Medicare Program Integrity Manual, chapter 8, 8.4.5","url":"https://www.cms.gov/files/document/r14091pi.pdf"},
+  {"id":"sample.unpaid","text":"Claims for which nothing was paid do not belong in the list the sample was drawn from.","source":"Medicare Program Integrity Manual, chapter 8, 8.4.3.2","url":"https://www.cms.gov/files/document/r14091pi.pdf"},
+  {"id":"sample.papers","text":"The reviewer must be able to give the list the sample was drawn from, the random numbers and how they were used, the way the estimate was worked out, and the finding for each claim, so that somebody else can repeat it.","source":"Medicare Program Integrity Manual, chapter 8, 8.4.3.2, 8.4.4.4, 8.4.4.5","url":"https://www.cms.gov/files/document/r14091pi.pdf"}
+ ],
+ "lowest": [
+  {"from":"2024-01-01","to":"2024-12-31","alj_cents":18000,"court_cents":184000,"source":"88 FR 67297"},
+  {"from":"2025-01-01","to":"2025-12-31","alj_cents":19000,"court_cents":190000,"source":"89 FR 79294"},
+  {"from":"2026-01-01","to":"2026-12-31","alj_cents":20000,"court_cents":196000,"source":"90 FR 55869"},
+  {"from":"2027-01-01","to":"2027-12-31","alj_cents":20000,"court_cents":200000,"source":"91 FR 58681"}
+ ],
+ "interest": [
+  {"from":"2024-04-17","rate":12.5,"source":"CMS Transmittal 12583"},
+  {"from":"2024-07-17","rate":11.875,"source":"Noridian, Overpayment Interest Rates"},
+  {"from":"2024-10-18","rate":12.375,"source":"CMS Transmittal 14006, attachment"},
+  {"from":"2025-04-22","rate":11.625,"source":"CMS Transmittal 14006, attachment"},
+  {"from":"2025-10-22","rate":11.125,"source":"CMS Transmittal 14006, attachment"},
+  {"from":"2026-01-20","rate":11.625,"source":"CMS Transmittal 13580"},
+  {"from":"2026-04-20","rate":11.375,"source":"CMS Transmittal 13734"},
+  {"from":"2026-07-21","rate":11.875,"source":"CMS Transmittal 13869"},
+  {"from":"2026-10-21","to":"2027-01-19","rate":11.875,"source":"CMS Transmittal 14006"}
+ ]
+}
