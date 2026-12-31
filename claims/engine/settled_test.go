@@ -314,3 +314,26 @@ func TestSignerWhoSharesACrewName(t *testing.T) {
 		t.Error("the answer let the company sign: ", holds(r))
 	}
 }
+
+func TestTexasSharedRide(t *testing.T) {
+	trip := medicaid(emergency())
+	trip.Mileage.Charted, trip.PatientsOnBoard = q("9.3"), 3
+	other := OtherPatient{Name: "Ola  Brandt", MedicaidNumber: "012-345-670"}
+	for want, others := range map[string][]OtherPatient{
+		"3 were on board and names 0 others": nil, "3 were on board and names 1 others": {other},
+		"needs a name and a nine-digit":   {other, {Name: "Lee Moss"}},
+		"needs a name and a nine-digi":    {other, {MedicaidNumber: "012345671"}},
+		"needs a name and a nine-dig":     {other, {Name: "Lee Moss", MedicaidNumber: "012345671", NotMedicaid: true}},
+		"do not fit in the 80 characters": {other, {Name: "Bartholomew Montgomery-Featherstonehaugh", MedicaidNumber: "012345671"}},
+	} {
+		trip.OtherPatients = others
+		if r := check(t, trip); !strings.Contains(holds(r), want) {
+			t.Errorf("want %q, got %s", want, holds(r))
+		}
+	}
+	trip.OtherPatients = []OtherPatient{other, {NotMedicaid: true}}
+	r := check(t, trip)
+	if c := ready(t, r); c.Note != "SHARED WITH Ola Brandt 012345670, NOT A MEDICAID CLIENT" || !has(c.Lines[0].Modifiers, "GM") {
+		t.Errorf("%q %+v", c.Note, c.Lines)
+	}
+}

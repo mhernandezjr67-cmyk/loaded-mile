@@ -259,7 +259,7 @@ func TestHolds(t *testing.T) {
 		// modifiers
 		{"patients unknown", "modifiers", "how many patients", emergency(), func(t *Trip) { t.PatientsOnBoard = 0 }},
 		{"two patients, plan", "modifiers", "More than one patient", commercial(emergency()), func(t *Trip) { t.PatientsOnBoard = 2 }},
-		{"two patients, Medicaid", "modifiers", "names and numbers", medicaid(emergency()), func(t *Trip) { t.PatientsOnBoard = 2 }},
+		{"two patients, Medicaid", "modifiers", "name and Medicaid number", medicaid(emergency()), func(t *Trip) { t.PatientsOnBoard = 2 }},
 		{"strange modifier", "modifiers", "added modifier GA", emergency(), func(t *Trip) { t.Draft = &Draft{Modifiers: []string{"RH", "GA"}} }},
 		// mileage
 		{"odometer backwards", "mileage", "not higher", emergency(), func(t *Trip) { t.Mileage = Mileage{OdometerAtPickup: q("20"), OdometerAtDestination: q("20")} }},

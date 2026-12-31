@@ -203,6 +203,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `vehicle` | text | Only `ground` is billed |
 | `outcome` | text | `transported`, `died_before_dispatch`, `died_before_loading`, `died_after_loading` or `no_transport` |
 | `patients_on_board` | whole number | Everyone carried at the same time |
+| `other_patients` | list | For Texas Medicaid when more than one was on board: `name` and `medicaid_number`, or `not_a_medicaid_client`. They go in the claim note |
 | `nearest_appropriate` | yes/no | Was this the nearest facility able to give the care, or one whose usual area covers the pickup point? For a trip home, answer for the facility the patient left |
 | `nearest_facility` | object | Only when `nearest_appropriate` is `false`: the nearer place, as a person found it. `name`, `loaded_miles` (from the pickup to it), `basis` (what that rests on), `answered_by`, `answered_on`. Medicare and Texas Medicaid emergencies are then billed only those miles |
 | `transport_reason` | text | `nearest_facility`, `preferred_physician`, `near_family`, `specialized_care` or `rehabilitation` |
@@ -683,7 +684,6 @@ These could not be confirmed from an official page. The engine takes the careful
 
 - **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent goes to a person. A correction of miles or level on such a claim is still done by hand.
 - **A death before loading, Texas Medicaid.** The handbook covers it and asks for the time of death and the miles to the pickup point. The record has neither, so it goes to a person.
-- **A shared ride, Texas Medicaid.** The names and numbers of the other patients on board still have to be added by hand.
 - **The questions screen stands by itself.** `app` does not show it or use its answers yet, and the sign-in part does not list its addresses. `desk.Routes()` lists them, and `(*desk.Answers).Apply` puts the answers on a batch.
 
 ## Sources
@@ -738,6 +738,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
 | `tx-handbook` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2 to 2.4 |
 | `tx-nearest` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.1 |
+| `tx-shared` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.1 |
 | `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
 | `tx-no-transport` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.10 and 2.4.13 |
 | `tx-one-claim` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.4.2 (reminder) |

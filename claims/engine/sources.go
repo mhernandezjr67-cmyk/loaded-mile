@@ -63,6 +63,7 @@ var sources = map[string]Source{
 	"tx-handbook":          {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2 to 2.4", URL: urlTMHP},
 	"tx-duplicate":         {Title: "Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026", Section: "6.4.2.8.1 (28 lines) and the duplicate claim edit", URL: urlTMHP6},
 	"tx-no-transport":      {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2.6.10 and 2.4.13", URL: urlTMHP},
+	"tx-shared":            {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2.6.1", URL: urlTMHP},
 	"tx-nearest":           {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.2.1", URL: urlTMHP},
 	"tx-dual":              {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.4.3", URL: urlTMHP},
 	"tx-one-claim":         {Title: "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026", Section: "2.4.4.2 (reminder)", URL: urlTMHP},

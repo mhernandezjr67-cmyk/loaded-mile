@@ -195,7 +195,11 @@ func (x *run) modifiers() {
 		why += " GM says more than one patient was on board."
 		if x.texas() {
 			ids = append(ids, "tx-handbook")
-			x.hold(rule, "Texas Medicaid also wants the names and numbers of the other patients on board. Add them before this goes.", "tx-handbook")
+			if why := x.sharedWith(); why != "" {
+				x.hold(rule, why, "tx-shared")
+				return
+			}
+			x.note(rule, "The claim note names the other patients on board. Confirm with TMHP that it reads that note.", "tx-shared", "note-field", "U17")
 		} else {
 			ids = append(ids, "multiple-patients")
 			x.note(rule, "Send the Medicare contractor a list of everyone on board, with each Medicare number.", "multiple-patients")
@@ -217,6 +221,35 @@ func (x *run) modifiers() {
 		x.fix(rule, "modifiers", strings.Join(dr.Modifiers, " "), strings.Join(x.mods, " "), why, ids...)
 	}
 	x.pass(rule, why)
+}
+
+// sharedWith puts the other patients on the claim note, or says what is missing.
+func (x *run) sharedWith() string {
+	t := x.t
+	if len(t.OtherPatients) != t.PatientsOnBoard-1 {
+		return fmt.Sprintf("Texas Medicaid wants the name and Medicaid number of every other patient on board, or that they are not a Medicaid client. The record says %d were on board and names %d others.", t.PatientsOnBoard, len(t.OtherPatients))
+	}
+	with := []string{}
+	for _, o := range t.OtherPatients {
+		number := MemberKey(o.MedicaidNumber)
+		switch {
+		case o.NotMedicaid && number == "":
+			with = append(with, "NOT A MEDICAID CLIENT")
+		case !o.NotMedicaid && !blank(o.Name) && digits9.MatchString(number):
+			with = append(with, strings.Join(strings.Fields(o.Name), " ")+" "+number)
+		default:
+			return "Another patient on board needs a name and a nine-digit Medicaid number, or the answer that they are not a Medicaid client."
+		}
+	}
+	note := "SHARED WITH " + strings.Join(with, ", ")
+	if x.extra != "" {
+		note = x.extra + ". " + note
+	}
+	if len(note) > 80 {
+		return "The names and numbers of the other patients on board do not fit in the 80 characters of the claim note. File this one another way."
+	}
+	x.extra = note
+	return ""
 }
 
 func tenth(q Quantity) Quantity { return (q + 99) / 100 * 100 }

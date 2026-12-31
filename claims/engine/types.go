@@ -51,6 +51,7 @@ type Trip struct {
 	Outcome            string          `json:"outcome"`
 	Patient            Patient         `json:"patient"`
 	PatientsOnBoard    int             `json:"patients_on_board"`
+	OtherPatients      []OtherPatient  `json:"other_patients,omitempty"`
 	Call               Call            `json:"call"`
 	Crew               []CrewMember    `json:"crew"`
 	Care               Care            `json:"care"`
@@ -117,6 +118,13 @@ type Patient struct {
 	UnderPhysicianCare *bool   `json:"under_physician_care,omitempty"`
 	MedicareBasis      string  `json:"medicare_basis,omitempty"`
 	ESRDMedicareStart  Date    `json:"esrd_medicare_start,omitempty"`
+}
+
+// OtherPatient shared the ambulance. Texas Medicaid wants each one named.
+type OtherPatient struct {
+	Name           string `json:"name"`
+	MedicaidNumber string `json:"medicaid_number,omitempty"`
+	NotMedicaid    bool   `json:"not_a_medicaid_client,omitempty"`
 }
 
 type Call struct {
