@@ -113,7 +113,7 @@ Trip steps go in order: `booked`, `assigned`, `enroute`, `on_scene`, `transporti
   "service_date": "2026-12-31", "priority": "scheduled", "level": "BLS",
   "patient_id": "PAT-CEDAR-041", "patient_name": "Casey Mockridge", "weight_lb": 279,
   "caller_name": "Sample Caller", "caller_phone": "555-0100",
-  "origin_id": "PLC-CEDAR-HOME2", "origin_name": "Stone Creek Nursing",
+  "origin_id": "PLC-CEDAR-HOME2", "origin_name": "Stone Creek Nursing", "origin_lat": 31.4411, "origin_lon": -98.1973,
   "destination_id": "PLC-CEDAR-CLIN1", "destination_name": "Westside Wound Clinic",
   "pickup_at": "2026-12-31T13:30:00-06:00", "appointment_at": "2026-12-31T14:30:00-06:00", "will_call": false,
   "reason": "Wound care that cannot be done at the home", "why_ambulance": "Cannot sit up, stage 4 wound",

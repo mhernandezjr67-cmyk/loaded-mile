@@ -197,6 +197,8 @@ type Trip struct {
 	CallerPhone    string     `json:"caller_phone" db:"caller_phone"`
 	OriginID       string     `json:"origin_id" db:"origin_id"`
 	OriginName     string     `json:"origin_name" db:"origin_name"`
+	SceneLat       float64    `json:"origin_lat" db:"scene_lat"` // where the call came from, also when a relief crew met them elsewhere
+	SceneLon       float64    `json:"origin_lon" db:"scene_lon"`
 	DestinationID  string     `json:"destination_id" db:"destination_id"`
 	DestName       string     `json:"destination_name" db:"destination_name"`
 	PickupAt       time.Time  `json:"pickup_at" db:"pickup_at"`
@@ -246,7 +248,7 @@ type Trip struct {
 
 const tripSelect = `SELECT t.trip_id, t.agency_id, t.claim_id, t.repeat_id, t.round_id, t.leg, t.service_date::text AS service_date, t.priority, t.level,
 	t.patient_id, p.name AS patient_name, p.weight_lb, t.caller_name, t.caller_phone,
-	t.origin_id, a.name AS origin_name, t.destination_id, b.name AS destination_name,
+	t.origin_id, a.name AS origin_name, a.lat AS scene_lat, a.lon AS scene_lon, t.destination_id, b.name AS destination_name,
 	t.pickup_at, t.appointment_at, t.will_call, t.reason, t.why_ambulance, t.payer_id, y.name AS payer_name, y.kind AS payer_kind, y.auth_rule,
 	t.member_id, t.pcs_id, t.auth_id, u.auth_number, u.start_date::text AS auth_from, u.end_date::text AS auth_to, t.miles_estimated_tenths,
 	CASE WHEN t.miles_unknown THEN NULL ELSE t.relief_miles_tenths + t.odometer_end_tenths - t.odometer_start_tenths END AS miles_loaded_tenths,

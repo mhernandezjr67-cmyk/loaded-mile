@@ -300,6 +300,9 @@ func TestTwoAgenciesListOneHospital(t *testing.T) {
 	if r.Trips[0].OriginName != "Other N" || r.Trips[0].DestName != "Other H" {
 		t.Error(r.Trips[0].OriginName, r.Trips[0].DestName)
 	}
+	if x := r.Trips[0]; x.SceneLat != 39 || x.SceneLon > -103 {
+		t.Error("the place of the call is", x.SceneLat, x.SceneLon)
+	}
 	mine, err := w.Billing(w.ctx, ag, "2027-03-01", "2027-03-01")
 	w.ok(err)
 	theirs, err := w.Billing(w.ctx, "AGY-OTHER", "2027-03-01", "2027-03-01")
