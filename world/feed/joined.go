@@ -1267,6 +1267,9 @@ func (j *joined) record(t *world.Trip) world.M {
 			out[k] = v
 		}
 	}
+	if sign, ok := out["signature"].(world.M); ok && sign["signed_date"] == nil {
+		sign["signed_date"] = t.Date // without it one trip stops every payment file of the agency, BUGS.md 32
+	}
 	if call, ok := out["call"].(world.M); ok && t.Code == "A0429" && t.CallNeedsALS() {
 		call["als_assessment_needed_by_call"] = false // as the chart says
 	}
