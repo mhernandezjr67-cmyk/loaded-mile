@@ -1,6 +1,8 @@
 package pretend
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -11,6 +13,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
 
 // Carrier is a made-up mail and fax service.
@@ -39,6 +44,14 @@ func NewCarrier(seed uint64, now func() time.Time) *Carrier {
 	return &Carrier{Now: now, r: rand.New(rand.NewPCG(seed, 9)), Jobs: map[string]*Job{}, refs: map[string]*Job{}, script: map[string][]string{}, tries: map[string]int{}}
 }
 
+func pagesOf(doc []byte) int {
+	n, err := api.PageCount(context.Background(), bytes.NewReader(doc), model.NewStatelessConfiguration())
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
 // Plan says what will happen to a letter ("letter id|fax number or first address line") on each try. The last word holds from then on.
 func (c *Carrier) Plan(key string, ends ...string) { c.mu.Lock(); c.script[key] = ends; c.mu.Unlock() }
 
@@ -55,7 +68,7 @@ func (c *Carrier) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		doc, err := base64.StdEncoding.DecodeString(in.PDF)
-		if err != nil || !strings.HasPrefix(string(doc), "%PDF-") || strings.Count(string(doc), "/Type /Page ") != in.Pages {
+		if err != nil || !strings.HasPrefix(string(doc), "%PDF-") || pagesOf(doc) != in.Pages {
 			http.Error(w, "that is not a PDF with so many pages", 400)
 			return
 		}

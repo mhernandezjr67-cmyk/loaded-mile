@@ -29,18 +29,20 @@ To connect `app`, give it `http://127.0.0.1:8960` as its outside address, and pu
 | A deposit without a payment number | Still goes on, under a name starting `BANK-` |
 | A letter | Is one letter however often it is handed over. The same `letter_id` with other words is refused |
 | A fax | Counts as delivered only when every page arrived. It is tried 4 times, then goes by mail |
+| A letter that says "enclosed" | Never leaves without its papers. It asks [`packets`](../packets) for them, waits while one is missing, and goes out by itself when they are there. Without `packets`, a person is asked |
 | A letter that fails or hangs | Is shown to a person: at once when it fails, after 1 day for a fax and 21 days for mail when nobody can say |
 | Coverage | The answer of `coverage` goes through unchanged. Half an answer becomes `503`, never "no coverage" |
 
 ## Setup: `data/setup.json`
 
-An unknown field is an error, so a password cannot be left here by mistake.
+An unknown field is an error, so a password cannot be left here by mistake. An empty `packets_url` means that a letter which speaks of enclosed papers goes to a person.
 
 ```json
 {
   "made_up_data": true,
   "coverage_url": "http://127.0.0.1:8970",
   "carrier_url": "http://127.0.0.1:8961",
+  "packets_url": "http://127.0.0.1:8965",
   "agencies": [{
     "agency_id": "AG1", "name": "Bayou Sample EMS", "npi": "1234567893", "phone": "713-555-0100",
     "address": ["100 Sample Street", "Houston, TX 77001"],
@@ -138,10 +140,10 @@ The same `deposit_id` again, with a higher `seq`, **replaces** the earlier amoun
 6. A returned letter always goes to a person, never to a guessed address.
 7. A letter that hangs is shown to a person, and the program goes on trying meanwhile.
 8. One account, one file format.
+9. When a letter speaks of enclosed papers and none can be found, it does not leave, also when a person gives another fax number.
 
 ## Not done and not verified
 
-- **No attachments.** `app` hands over only words, so an appeal that says "the record is with this letter" goes out without it. This has to be solved before real use.
 - **A request for a signature names only the trip number.** `app` gives no patient name, so the office that gets it may not know who is meant.
 - **No sign-in.** It answers only on this computer. Names typed on the page are not checked.
 - **No real bank's files have been read.** BAI2 and OFX follow the public descriptions. Banks differ, above all in type codes and where they put the payment number. Try a month of a bank's real files before trusting it.

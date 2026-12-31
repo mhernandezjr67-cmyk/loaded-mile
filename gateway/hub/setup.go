@@ -18,6 +18,7 @@ type Setup struct {
 	MadeUp   bool     `json:"made_up_data"`
 	Coverage string   `json:"coverage_url"` // the coverage part. Questions about coverage go on to it
 	Carrier  string   `json:"carrier_url"`  // the mail and fax service
+	Packets  string   `json:"packets_url"`  // the packets part, which gives the papers that a letter says are enclosed
 	Agencies []Agency `json:"agencies"`
 }
 
@@ -68,7 +69,7 @@ func Parse(raw []byte) (*Setup, error) {
 	if !s.MadeUp {
 		return nil, fmt.Errorf(`setup: "made_up_data" must be true. This program has no live mode`)
 	}
-	for what, u := range map[string]string{"coverage_url": s.Coverage, "carrier_url": s.Carrier} {
+	for what, u := range map[string]string{"coverage_url": s.Coverage, "carrier_url": s.Carrier, "packets_url": s.Packets} {
 		if u == "" {
 			continue
 		}

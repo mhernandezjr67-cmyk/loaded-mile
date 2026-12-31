@@ -1,0 +1,156 @@
+Sample Medicare Part B Appeals
+
+From: Bayline EMS (sample)
+Our claim: LM00013
+Your claim number: ICN00013001
+Patient: DELL KETTLE, member MCR001013A
+Service: 2026-10-20, A0428 RH (BLS, non-emergency), from the patient's home to a hospital, $875.00
+Service: 2026-10-20, A0425 RH (ground mileage), from the patient's home to a hospital, $290.40
+
+We ask you to review your denial dated 2026-11-20 (CO-150). The amount in question is $1165.40.
+
+The run report supports the level of service billed.
+
+From the records enclosed:
+- Run report of 2026-10-20 (D00013-run_report): "Patient moved by stretcher and monitored on the way"
+
+Please correct the payment.
+
+______________________
+Name and signature of the person approving this appeal
+
+=====
+Sample Medicare Part B Appeals
+
+From: Bayline EMS (sample)
+Our claim: LM00011
+Your claim number: ICN00011001
+Patient: CORA IRONS, member MCR001011A
+Service: 2026-10-20, A0428 HN (BLS, non-emergency), from a hospital to a nursing facility, $875.00
+Service: 2026-10-20, A0425 HN (ground mileage), from a hospital to a nursing facility, $127.60
+
+We ask you to review your denial dated 2026-11-20 (CO-50, N115). The amount in question is $1002.60.
+
+The records made on the day of the trip show why the patient needed an ambulance.
+
+From the records enclosed:
+- Run report of 2026-10-20 (D00011-run_report-1): "Patient could not sit upright because of a stage 4 sacral wound"
+- Physician certification of 2026-10-20 (D00011-physician_certification-2): "Bed-confined; any other transport is unsafe"
+
+Please correct the payment.
+
+______________________
+Name and signature of the person approving this appeal
+
+=====
+Sample State Medicaid Appeals
+
+From: Bayline EMS (sample)
+Our claim: LM00015
+Your claim number: ICN00015001
+Patient: ENID MARLOWE, member MCD001015A
+Service: 2026-10-20, A0429 RH (BLS, emergency), from the patient's home to a hospital, $1150.00
+Service: 2026-10-20, A0425 RH (ground mileage), from the patient's home to a hospital, $453.20
+
+We ask you to review your denial dated 2026-11-20 (CO-29). The amount in question is $1603.20.
+
+The claim was first accepted within the 95-day filing limit.
+
+From the records enclosed:
+- Filing acceptance of 2026-10-29 (D00015-filing_acceptance-1)
+
+Please correct the payment.
+
+______________________
+Name and signature of the person approving this appeal
+
+=====
+Meridian Health Plan Appeals
+
+From: Bayline EMS (sample)
+Our claim: LM00018
+Your claim number: ICN00018001
+Patient: FORD PEMBERLY, member COM001018A
+Service: 2026-10-20, A0427 SH (ALS, emergency), from the scene to a hospital, $1650.00
+Service: 2026-10-20, A0425 SH (ground mileage), from the scene to a hospital, $279.40
+
+We ask you to review your payment dated 2026-11-20. The amount in question is $25.00.
+
+You paid $931.98. Contract K-COM-2026 gives $956.98, which leaves $25.00 unpaid.
+
+From the records enclosed:
+- Contract of 2026-01-01 (K-COM-2026): "the contract gives a payment of $956.98 for these services"
+
+Please correct the payment.
+
+______________________
+Name and signature of the person approving this appeal
+
+=====
+Gulfstar Advantage Appeals
+
+From: Bayline EMS (sample)
+Our claim: LM00019
+Your claim number: ICN00019001
+Patient: FORD QUILLEN, member ADV001019A
+Service: 2026-10-20, A0427 RH (ALS, emergency), from the patient's home to a hospital, $1650.00
+Service: 2026-10-20, A0425 RH (ground mileage), from the patient's home to a hospital, $360.80
+
+We ask you to review your payment dated 2026-11-20. The amount in question is $86.64.
+
+You paid $492.11. Contract K-ADV-2026 gives $578.75, which leaves $86.64 unpaid.
+
+From the records enclosed:
+- Contract of 2026-01-01 (K-ADV-2026): "the contract gives a payment of $578.75 for these services"
+- Run report of 2026-10-20 (D00019-run_report): "Patient moved by stretcher and monitored on the way"
+
+Please correct the payment.
+
+______________________
+Name and signature of the person approving this appeal
+
+=====
+Second Plan Appeals
+
+From: Bay EMS (sample)
+Our claim: C1
+Your claim number: TWO0000001
+Patient: PAT SAMPLE, member M2
+Service: 2026-01-10, A0427 RH (ALS, emergency), from the patient's home to a hospital, $1000.00
+Service: 2026-01-10, A0425 RH (ground mileage), from the patient's home to a hospital, $200.00
+
+We ask you to review your denial dated 2026-04-14 (CO-50). The amount in question is $160.00.
+
+The records made on the day of the trip show why the patient needed an ambulance.
+
+From the records enclosed:
+- Run report of 2026-01-10 (D1): "Chest pain, 9 of 10"
+- Dispatch record of 2026-01-10 (D2): "Chest pain"
+
+Please correct the payment.
+
+______________________
+Name and signature of the person approving this appeal
+
+=====
+First Plan Appeals
+
+From: Bay EMS (sample)
+Our claim: C1
+Your claim number: ONE0000001
+Patient: PAT SAMPLE, member M1
+Service: 2026-01-10, A0427 RH (ALS, emergency), from the patient's home to a hospital, $1000.00
+Service: 2026-01-10, A0425 RH (ground mileage), from the patient's home to a hospital, $200.00
+
+We ask you to review your denial dated 2026-02-10 (CO-197). The amount in question is $1200.00.
+
+This trip needed no authorization ahead of time, so the claim cannot be denied for the lack of one.
+
+From the records enclosed:
+- Authorization not needed of 2026-02-20 (D9): "The plan's agent said ground transport needs none"
+
+Please correct the payment.
+
+______________________
+Name and signature of the person approving this appeal
+

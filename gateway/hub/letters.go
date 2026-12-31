@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 
@@ -80,7 +81,8 @@ func (h *Hub) note(ctx context.Context, tx pgx.Tx, id, by, what string) error {
 
 type row struct {
 	ID, Agency, Status, Channel, SentTo, Ref string
-	Body, Doc                                []byte
+	Body, Doc, Enclosure                     []byte
+	Enclosed                                 []string
 	Pages, Tries, Round                      int
 }
 
@@ -93,8 +95,8 @@ func (h *Hub) deliver(ctx context.Context) (did int, err error) {
 		var r row
 		now := h.Now()
 		err := h.DB.QueryRow(ctx, `UPDATE letters SET next_at=$2 WHERE letter_id = (SELECT letter_id FROM letters WHERE next_at <= $1 ORDER BY next_at, letter_id LIMIT 1 FOR UPDATE SKIP LOCKED)
-			RETURNING letter_id, agency_id, status, channel, sent_to, carrier_ref, body, coalesce(document,''), pages, tries, round`, now, now.Add(5*time.Minute)).
-			Scan(&r.ID, &r.Agency, &r.Status, &r.Channel, &r.SentTo, &r.Ref, &r.Body, &r.Doc, &r.Pages, &r.Tries, &r.Round)
+			RETURNING letter_id, agency_id, status, channel, sent_to, carrier_ref, body, coalesce(document,''), enclosure, enclosed, pages, tries, round`, now, now.Add(5*time.Minute)).
+			Scan(&r.ID, &r.Agency, &r.Status, &r.Channel, &r.SentTo, &r.Ref, &r.Body, &r.Doc, &r.Enclosure, &r.Enclosed, &r.Pages, &r.Tries, &r.Round)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return did, nil
 		} else if err != nil {
@@ -174,21 +176,37 @@ func (h *Hub) send(ctx context.Context, r row) error {
 	if ag == nil {
 		return h.toPerson(ctx, r, "The agency of this letter is no longer in the setup.")
 	}
-	if r.Channel == "" { // first try: find the way and print the letter
+	if len(r.Doc) == 0 { // find the way, get the papers, and print the letter
 		name, reach, why := ag.receiver(l)
-		if why != "" {
-			return h.toPerson(ctx, r, why)
+		channel, to := r.Channel, r.SentTo // a person may have said where it goes
+		if channel == "" {
+			if why != "" {
+				return h.toPerson(ctx, r, why)
+			}
+			channel, to = "fax", reach.Fax
+			if to == "" {
+				channel, to = "mail", strings.Join(reach.Mail, "\n")
+			}
+			if to == "" {
+				return h.toPerson(ctx, r, fmt.Sprintf("There is no fax number and no address for %s.", name))
+			}
 		}
-		channel, to := "fax", reach.Fax
-		if to == "" {
-			channel, to = "mail", strings.Join(reach.Mail, "\n")
+		if r.Enclosure == nil {
+			if ready, err := h.papers(ctx, &r, l); err != nil || !ready {
+				return err
+			}
 		}
-		if to == "" {
-			return h.toPerson(ctx, r, fmt.Sprintf("There is no fax number and no address for %s.", name))
+		doc, pages, err := h.print(ag, l, or(name, "To whom it may concern"), channel, to, r.Enclosure, r.Enclosed)
+		if err != nil {
+			return h.toPerson(ctx, r, "The letter could not be printed: "+err.Error())
 		}
-		doc, pages := h.print(ag, l, name, channel, to)
 		sum := sha256.Sum256(doc)
-		if err := h.set(ctx, r, "the program", "printed for "+channel, `channel=$4, sent_to=$5, document=$6, sha256=$7, pages=$8, tries=0`, channel, to, doc, hex.EncodeToString(sum[:]), pages); err != nil {
+		if err := h.set(ctx, r, "the program", "printed for "+channel, `channel=$4, sent_to=$5, document=$6, sha256=$7, pages=$8, enclosure=$9, enclosed=$10, tries=0`, channel, to, doc, hex.EncodeToString(sum[:]), pages, r.Enclosure, r.Enclosed); err != nil {
+			return err
+		}
+		if err := h.tx(ctx, func(tx pgx.Tx) error {
+			return h.settle(ctx, tx, r.Agency, "letter", "letter:"+r.ID, "the program", "Everything it needs is there.")
+		}); err != nil {
 			return err
 		}
 		r.Channel, r.SentTo, r.Doc, r.Pages, r.Tries = channel, to, doc, pages, 0
@@ -207,7 +225,64 @@ func (h *Hub) send(ctx context.Context, r row) error {
 	return h.set(ctx, r, "the program", fmt.Sprintf("handed to the %s service, try %d", r.Channel, r.Tries+1), `status='sent', carrier_ref=$4, tries=$5, next_at=$6`, ref, r.Tries+1, h.Now().Add(map[string]time.Duration{"fax": 10 * time.Minute, "mail": 24 * time.Hour}[r.Channel]))
 }
 
-func (h *Hub) print(ag *Agency, l Letter, name, channel, to string) ([]byte, int) {
+// says finds letters that speak of papers which come with them.
+var says = regexp.MustCompile(`(?i)\b(enclosed?|enclosures?|attached|with this letter)\b`)
+
+// papers gets what the letter says is enclosed. Not ready means it waits, and a person knows why.
+func (h *Hub) papers(ctx context.Context, r *row, l Letter) (ready bool, err error) {
+	r.Enclosure, r.Enclosed = []byte{}, []string{}
+	if l.Kind == "paper_request" || l.Kind == "bank_question" {
+		return true, nil
+	}
+	if h.Set.Packets == "" {
+		if says.MatchString(l.Text) {
+			return false, h.toPerson(ctx, *r, "The letter says that papers are enclosed, and there is nothing connected that could add them. Send it by hand with its papers, and close it here.")
+		}
+		return true, nil
+	}
+	var out struct {
+		Pages int    `json:"pages"`
+		PDF   []byte `json:"pdf"`
+		SHA   string `json:"sha256"`
+		Items []struct {
+			Title string `json:"title"`
+			Date  string `json:"date"`
+		} `json:"items"`
+	}
+	err = call(ctx, "POST", strings.TrimSuffix(h.Set.Packets, "/")+"/enclosures", l, &out)
+	var n *No
+	switch {
+	case errors.As(err, &n) && n.Status == 422:
+		var said struct{ Message string }
+		json.Unmarshal([]byte(n.Text), &said)
+		return false, h.tx(ctx, func(tx pgx.Tx) error { // it goes on by itself as soon as the papers are there
+			if _, err := tx.Exec(ctx, `UPDATE letters SET next_at=$2, since=$3 WHERE letter_id=$1 AND round=$4`, r.ID, h.Now().Add(5*time.Minute), h.Now(), r.Round); err != nil {
+				return err
+			}
+			return h.ask(ctx, tx, r.Agency, "letter", "letter:"+r.ID, "Letter "+r.ID+" waits for its papers. "+or(said.Message, "Look in the packets part.")+" Add them on the packets page, and it goes out by itself.")
+		})
+	case errors.As(err, &n) && n.Status < 500:
+		return false, h.toPerson(ctx, *r, "The packets part refused the letter: "+n.Text)
+	case err != nil:
+		return false, h.set(ctx, *r, "the program", "the packets part did not answer", `next_at=$4`, h.Now().Add(15*time.Minute))
+	}
+	if sum := sha256.Sum256(out.PDF); out.Pages > 0 && hex.EncodeToString(sum[:]) != out.SHA {
+		return false, h.set(ctx, *r, "the program", "the papers arrived damaged", `next_at=$4`, h.Now().Add(15*time.Minute))
+	}
+	if out.Pages == 0 && says.MatchString(l.Text) {
+		return false, h.toPerson(ctx, *r, "The letter says that papers are enclosed, and the packets part found none.")
+	}
+	if out.Pages > 0 {
+		r.Enclosure = out.PDF
+		for _, x := range out.Items {
+			r.Enclosed = append(r.Enclosed, strings.TrimSpace(x.Title+", "+x.Date))
+		}
+	}
+	return true, nil
+}
+
+// print makes the letter, with its papers behind it.
+func (h *Hub) print(ag *Agency, l Letter, name, channel, to string, papers []byte, enclosed []string) ([]byte, int, error) {
 	from := append([]string{ag.Name}, ag.Address...)
 	from = append(from, "Phone "+ag.Phone, "NPI "+ag.NPI)
 	addr := []string{name}
@@ -231,7 +306,7 @@ func (h *Hub) print(ag *Agency, l Letter, name, channel, to string) ([]byte, int
 		what := map[string]string{"signature": "a signature of the patient, or of someone who may sign for the patient", "physician_certification": "a physician certification statement (PCS)"}[l.Text]
 		text = "Please send us " + or(what, l.Text) + " for this ambulance trip.\n\nIt has to be signed and dated by the person who may sign it. If you cannot get it, please tell us why."
 	}
-	return letter.Sheet{From: from, To: addr, Date: h.today(), Subject: subjects[l.Kind], About: about, Text: text, Fax: channel == "fax"}.PDF()
+	return letter.Sheet{From: from, To: addr, Date: h.today(), Subject: subjects[l.Kind], About: about, Text: text, Fax: channel == "fax", Enclosed: enclosed, Papers: papers}.Whole()
 }
 
 // look asks the service what became of a letter.
@@ -280,12 +355,8 @@ func (h *Hub) look(ctx context.Context, r row) error {
 	}
 	ag := h.Set.agency(r.Agency)
 	if ag != nil {
-		name, reach, _ := ag.receiver(l)
-		if len(reach.Mail) > 0 {
-			to := strings.Join(reach.Mail, "\n")
-			doc, pages := h.print(ag, l, name, "mail", to)
-			sum := sha256.Sum256(doc)
-			return h.set(ctx, r, "the program", "the fax failed ("+what+"), so it goes by mail", `status='waiting', channel='mail', sent_to=$4, document=$5, sha256=$6, pages=$7, tries=0, next_at=$8, since=$8`, to, doc, hex.EncodeToString(sum[:]), pages, h.Now())
+		if _, reach, _ := ag.receiver(l); len(reach.Mail) > 0 {
+			return h.set(ctx, r, "the program", "the fax failed ("+what+"), so it goes by mail", `status='waiting', channel='mail', sent_to=$4, document=NULL, tries=0, next_at=$5, since=$5`, strings.Join(reach.Mail, "\n"), h.Now())
 		}
 	}
 	return h.toPerson(ctx, r, "The fax could not be delivered ("+what+"), and there is no address to mail it to.")
@@ -298,8 +369,7 @@ func (h *Hub) Resolve(ctx context.Context, agency, id, by, action, note, fax str
 	}
 	return h.tx(ctx, func(tx pgx.Tx) error {
 		var status string
-		var body []byte
-		err := tx.QueryRow(ctx, `SELECT status, body FROM letters WHERE letter_id=$1 AND agency_id=$2 FOR UPDATE`, id, agency).Scan(&status, &body)
+		err := tx.QueryRow(ctx, `SELECT status FROM letters WHERE letter_id=$1 AND agency_id=$2 FOR UPDATE`, id, agency).Scan(&status)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return no(404, "not_found", "There is no such letter.")
 		} else if err != nil {
@@ -325,19 +395,10 @@ func (h *Hub) Resolve(ctx context.Context, agency, id, by, action, note, fax str
 			if strings.TrimSpace(to) == "" {
 				return no(400, "missing", "Give a fax number or an address.")
 			}
-			var l Letter
-			if err := json.Unmarshal(body, &l); err != nil {
-				return err
-			}
-			ag := h.Set.agency(agency)
-			if ag == nil {
+			if h.Set.agency(agency) == nil {
 				return no(409, "no_agency", "This agency is no longer in the setup.")
 			}
-			name, _, _ := ag.receiver(l)
-			name = or(name, "To whom it may concern")
-			doc, pages := h.print(ag, l, name, channel, to)
-			sum := sha256.Sum256(doc)
-			if _, err := tx.Exec(ctx, `UPDATE letters SET status='waiting', channel=$2, sent_to=$3, document=$4, sha256=$5, pages=$6, tries=0, round=round+1, next_at=$7, since=$7, carrier_ref='', why='' WHERE letter_id=$1`, id, channel, to, doc, hex.EncodeToString(sum[:]), pages, h.Now()); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE letters SET status='waiting', channel=$2, sent_to=$3, document=NULL, tries=0, round=round+1, next_at=$4, since=$4, carrier_ref='', why='' WHERE letter_id=$1`, id, channel, to, h.Now()); err != nil {
 				return err
 			}
 		default:
@@ -422,6 +483,10 @@ type Status struct {
 }
 
 func (h *Hub) carrier(ctx context.Context, method, path string, in, out any) error {
+	return call(ctx, method, strings.TrimSuffix(h.Set.Carrier, "/")+path, in, out)
+}
+
+func call(ctx context.Context, method, url string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		raw, err := json.Marshal(in)
@@ -430,7 +495,7 @@ func (h *Hub) carrier(ctx context.Context, method, path string, in, out any) err
 		}
 		body = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(h.Set.Carrier, "/")+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return err
 	}
@@ -440,12 +505,12 @@ func (h *Hub) carrier(ctx context.Context, method, path string, in, out any) err
 		return err
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 100<<20))
 	if err != nil {
 		return err
 	}
 	if resp.StatusCode != 200 {
-		return no(resp.StatusCode, "carrier", "%s", strings.TrimSpace(string(raw[:min(len(raw), 200)])))
+		return no(resp.StatusCode, "carrier", "%s", strings.TrimSpace(string(raw[:min(len(raw), 2000)])))
 	}
 	return json.Unmarshal(raw, out)
 }

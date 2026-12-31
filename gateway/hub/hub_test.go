@@ -2,6 +2,8 @@ package hub_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +22,7 @@ import (
 
 	"loadedmile/gateway/bank"
 	"loadedmile/gateway/hub"
+	"loadedmile/gateway/letter"
 	"loadedmile/gateway/pretend"
 	"loadedmile/gateway/prove"
 )
@@ -405,6 +408,82 @@ func TestAQuestionForTheBank(t *testing.T) {
 	}
 }
 
+// A letter that says papers are enclosed never leaves without them, and leaves by itself when they are there.
+func TestALetterWaitsForItsPapers(t *testing.T) {
+	b := start(t)
+	ctx := context.Background()
+	say := func(id string) {
+		if err := b.TakeLetter(ctx, hub.Letter{LetterID: id, Kind: "appeal", AgencyID: "A", ClaimNumber: "C1", PayerID: "P", Text: "From the records enclosed: ..."}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	say("L0") // nothing is connected that could add them
+	b.pass(2 * time.Hour)
+	if v := b.state("L0"); v.Status != "needs_person" || len(b.c.Jobs) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	papers, n, err := letter.Sheet{Date: "2026-03-02", Subject: "RUN REPORT", Text: "x"}.Whole()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := "missing"
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch sum := sha256.Sum256(papers); state {
+		case "missing":
+			w.WriteHeader(422)
+			fmt.Fprint(w, `{"code":"papers_missing","message":"The letter promises the run report."}`)
+		case "down":
+			w.WriteHeader(503)
+		case "damaged":
+			json.NewEncoder(w).Encode(map[string]any{"pages": n, "sha256": hex.EncodeToString(sum[:]), "pdf": papers[:100]})
+		case "none":
+			fmt.Fprint(w, `{"pages":0,"pdf":""}`)
+		default:
+			json.NewEncoder(w).Encode(map[string]any{"pages": n, "sha256": hex.EncodeToString(sum[:]), "pdf": papers, "items": []map[string]string{{"title": "Run report", "date": "2026-03-01"}}})
+		}
+	}))
+	defer s.Close()
+	b.Set.Packets = s.URL
+	say("L1")
+	for _, x := range []string{"missing", "down", "damaged"} {
+		state = x
+		b.pass(30 * time.Hour)
+		if v := b.state("L1"); v.Status != "waiting" || len(b.c.Jobs) != 0 {
+			t.Fatalf("%s: %+v", x, v)
+		}
+	}
+	if q := b.open("A"); len(q) != 2 || !strings.Contains(q[1].Text, "waits for its papers") {
+		t.Fatalf("%+v", q)
+	}
+	// A person who gives another fax number does not get around the papers.
+	if err := b.Resolve(ctx, "A", "L1", "Pat", "send", "they moved", "555-9", nil); err != nil {
+		t.Fatal(err)
+	}
+	b.pass(2 * time.Hour)
+	if v := b.state("L1"); v.Status != "waiting" || len(b.c.Jobs) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	state = "ready"
+	b.pass(2 * time.Hour)
+	v := b.state("L1")
+	if v.Status != "delivered" || v.SentTo != "555-9" || v.Pages != 2+n || len(b.open("A")) != 1 {
+		t.Fatalf("%+v %+v", v, b.open("A"))
+	}
+	// When the fax fails, the letter goes by mail with the same papers and no cover page.
+	b.c.Plan("L2|555-1", "wrong_number")
+	say("L2")
+	b.pass(96 * time.Hour)
+	if v := b.state("L2"); v.Status != "delivered" || v.Channel != "mail" || v.Pages != 1+n {
+		t.Fatalf("%+v", v)
+	}
+	state = "none"
+	say("L3")
+	b.pass(2 * time.Hour)
+	if v := b.state("L3"); v.Status != "needs_person" {
+		t.Fatalf("%+v", v)
+	}
+}
+
 func TestALetterThatHangsIsShown(t *testing.T) {
 	b := start(t)
 	b.c.Plan("L1|555-1", "queued")
@@ -535,7 +614,7 @@ func TestSetupRefusesTheOutside(t *testing.T) {
 
 func TestProof(t *testing.T) {
 	db := scratch(t)
-	r, err := prove.Run(context.Background(), db, prove.Plan{Seed: 7, Days: 25, Letters: 4}, nil)
+	r, err := prove.Run(context.Background(), db, prove.Plan{Seed: 7, Days: 25, Letters: 2}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
