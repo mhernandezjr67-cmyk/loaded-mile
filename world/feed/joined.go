@@ -312,7 +312,7 @@ func (j *joined) chart(t *world.Trip) []world.M {
 	}
 	set("trip/standing_order", map[bool]string{true: "9923003", false: "9923001"}[t.Kind == world.Dialysis])
 	if t.Kind == world.Transfer {
-		set("transport/destination_reason", []string{"4220021"})
+		set("transport/destination_reason", []string{"4220001", "4220021"}) // the closest one that has the specialty
 	}
 	if t.Specialty {
 		set("transport/care_level", "4232009") // critical care
@@ -1267,6 +1267,18 @@ func (j *joined) record(t *world.Trip) world.M {
 			out[k] = v
 		}
 	}
+	if t.Kind == world.Transfer {
+		out["service_first_hospital_lacked"] = strings.TrimPrefix(t.Problem.Words(), "a move for ")
+	}
+	twins := []string{}
+	for _, x := range j.trips {
+		if x != t && x.Patient == t.Patient && x.Date == t.Date && x.CopyOf == nil && t.CopyOf == nil {
+			twins = append(twins, x.TripID)
+		}
+	}
+	if len(twins) > 0 {
+		out["answers"] = []world.M{{"question": "separate_trips", "trip_ids": twins, "basis": "a run report for each trip, with its own times", "answered_by": "Bea Biller", "answered_on": j.day}}
+	}
 	if sign, ok := out["signature"].(world.M); ok && sign["signed_date"] == nil {
 		sign["signed_date"] = t.Date // without it one trip stops every payment file of the agency, BUGS.md 32
 	}
@@ -1280,6 +1292,12 @@ func (j *joined) record(t *world.Trip) world.M {
 
 func (j *joined) count(ctx context.Context) error {
 	r := j.r
+	type pair struct {
+		trip          string
+		trips         int
+		books, payers int64
+	}
+	both, order := map[string]*pair{}, []string{}
 	gaps, reasons, first := map[string]*joinedGap{}, map[string]int{}, map[string]string{}
 	for _, t := range j.trips {
 		h, k := j.houses[t.Agency.AgencyID], t.Key
@@ -1373,13 +1391,24 @@ func (j *joined) count(ctx context.Context) error {
 		r.PatientGot += j.paid[t.TripID]
 		// Do its books say what the payers say?
 		if books := s.Books["payer_cash_due"]; s.Books != nil && (books != 0 || all != 0) {
-			if books == all {
-				r.Agree++
-			} else {
-				r.Differ++
-				r.DifferBy += max(books-all, all-books)
-				j.mark("the books differ from the payer", t.TripID, fmt.Sprintf("books %s, payers %s (%v)", dollars(max(books, 0)), dollars(max(all, 0)), s.Books))
+			// Two trips of one patient on one day can look the same to a payer, so they are compared together.
+			key := t.Agency.AgencyID + "|" + t.Date + "|" + t.Patient.Last + "|" + t.Patient.First + "|" + t.Patient.Birth
+			if both[key] == nil {
+				both[key] = &pair{trip: t.TripID}
+				order = append(order, key)
 			}
+			both[key].trips++
+			both[key].books += books
+			both[key].payers += all
+		}
+	}
+	for _, key := range order {
+		if p := both[key]; p.books == p.payers {
+			r.Agree += p.trips
+		} else {
+			r.Differ += p.trips
+			r.DifferBy += max(p.books-p.payers, p.payers-p.books)
+			j.mark("the books differ from the payer", p.trip, fmt.Sprintf("books %s, payers %s", dollars(max(p.books, 0)), dollars(max(p.payers, 0))))
 		}
 	}
 	for _, g := range gaps {
