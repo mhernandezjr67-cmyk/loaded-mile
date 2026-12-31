@@ -31,7 +31,7 @@ The screen is at http://127.0.0.1:8360, and hospitals send to 127.0.0.1:2575. `.
 | `HOSPITAL_DB` or `DATABASE_URL` | PostgreSQL |
 | `DATA_DIR` | Where two keys are kept; `./data` if empty. **Back up `hospital.key`.** Without it the sealed messages are lost. What was learned about trips is not |
 | `HOSPITAL_KEY` | The sealing key itself, 64 hex digits, instead of the file |
-| `ADDR`, `HL7_ADDR` | The two addresses. `HL7_ADDR=off` closes the socket |
+| `ADDR`, `HL7_ADDR` | The two addresses. `HL7_ADDR=off` closes the socket, `next` takes the port after `ADDR` |
 | `HL7_CERT`, `HL7_CERT_KEY`, `HL7_CLIENTS` | Certificate and key for the socket, and the certificates hospitals must show. Without them the socket answers only this computer, so a tunnel to the hospital has to end here |
 | `LM_ACCESS_KEYS` | The sign-in's keys. Without them only this computer may ask |
 
@@ -197,5 +197,5 @@ Also tested: messages in 500 random orders give one result; the program killed 1
 
 - **Whoever has the trips** (`app` or `core`): send them to `POST /v1/trips`, and read `/v1/news`.
 - **`access`**: a place for `hospital` in its list. It takes the shared sign-in already.
-- **`ops`**: port 8360, and the socket on 2575. `DATA_DIR` has to be backed up with the database.
+- **`ops`**: [ops.json](ops.json) asks for two ports in a row, the second for hospitals. `DATA_DIR` has to be backed up with the database.
 - **`mailroom`**: when a trip is `silent`, a paper face sheet is the next thing to ask for.

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 	_ "time/tzdata" // Windows and small servers have no time zones of their own
@@ -56,6 +57,16 @@ func or(a, b string) string {
 	return a
 }
 
+// next is the port after the one of the screen, for whoever hands out two in a row.
+func next(addr string) (string, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", err
+	}
+	n, err := strconv.Atoi(port)
+	return net.JoinHostPort(host, strconv.Itoa(n+1)), err
+}
+
 // socket opens the door for HL7. Off this computer it has to be encrypted, and the hospital
 // has to show who it is.
 func socket(addr string) (net.Listener, error) {
@@ -94,7 +105,7 @@ func run(args []string) error {
 	defer stop()
 	f := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	addr := f.String("addr", or(os.Getenv("ADDR"), "127.0.0.1:8360"), "address for the other parts and the screen")
-	line := f.String("hl7", or(os.Getenv("HL7_ADDR"), "127.0.0.1:2575"), "address hospitals send HL7 to, or off")
+	line := f.String("hl7", or(os.Getenv("HL7_ADDR"), "127.0.0.1:2575"), "address hospitals send HL7 to, next for the port after -addr, or off")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -171,6 +182,11 @@ func serve(ctx context.Context, s *store.Store, addr, line, dir string) error {
 	h := &http.Server{Addr: addr, Handler: (&web.Server{Store: s, Keys: keys, Key: key}).Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
 	fault := make(chan error, 2)
 	in := &listen.Server{Store: s}
+	if line == "next" {
+		if line, err = next(addr); err != nil {
+			return err
+		}
+	}
 	if line != "off" {
 		l, err := socket(line)
 		if err != nil {
