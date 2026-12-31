@@ -22,8 +22,8 @@ async function behind(cell, title) {
   const box = $('dialog');
   try {
     const out = await api('/v1/trips?' + query({ cell }));
-    box.replaceChildren(h('h2', {}, title), h('p', { class: 'note' }, trips(out.all) + (out.all > out.trips.length ? `. The first ${out.trips.length} are shown, and the spreadsheet has them all.` : '.')),
-      h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ['Trip', 'Date', 'First payer', 'Level'].map(x => h('th', {}, x)), h('th', { class: 'r' }, 'Amount'), h('th', { class: 'r' }, 'Still owed'), h('th', {}, 'Who has to act'))),
+    box.replaceChildren(h('h2', { id: 'dialog-title' }, title), h('p', { class: 'note' }, trips(out.all) + (out.all > out.trips.length ? `. The first ${out.trips.length} are shown, and the spreadsheet has them all.` : '.')),
+      h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, ['Trip', 'Date', 'First payer', 'Level'].map(x => h('th', {}, x)), h('th', { class: 'r' }, 'Amount'), h('th', { class: 'r' }, 'Still owed'), h('th', {}, 'Who has to act'))),
         h('tbody', {}, out.trips.map(t => h('tr', {}, h('td', {}, t.trip_id), h('td', {}, t.service_date), h('td', {}, t.payer), h('td', {}, t.level), h('td', { class: 'r' }, cents(Math.abs(t.cents))), h('td', { class: 'r' }, cents(t.owed_cents)), h('td', {}, t.where)))))),
       h('div', { class: 'row' }, h('a', { href: '/v1/trips?' + query({ cell, as: 'csv' }) }, 'Get as a spreadsheet'), h('button', { type: 'button', onclick: () => box.close() }, 'Close')));
     box.showModal();
@@ -32,7 +32,7 @@ async function behind(cell, title) {
 function trouble(text) { $('state').className = 'bad'; $('state').textContent = text; }
 
 const tile = (label, value, small) => h('div', { class: 'tile' }, h('p', { class: 'l' }, label), h('p', { class: 'v' }, value), h('p', { class: 's' }, small));
-const table = (heads, rows) => h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map(x => h('th', { class: x[1] }, x[0])))), h('tbody', {}, rows)));
+const table = (heads, rows) => h('div', { class: 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Table' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map(x => h('th', { class: x[1] }, x[0])))), h('tbody', {}, rows)));
 const td = (x, c) => h('td', { class: c }, x);
 const legend = list => h('p', { class: 'legend' }, list.map(x => h('span', {}, h('i', { class: x[0] }), x[1])));
 const share = r => r ? [pct(r), ' ', h('span', { class: 'range' }, `${r.low} to ${r.high}`)] : '-';
