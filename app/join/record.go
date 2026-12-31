@@ -29,9 +29,11 @@ type Record struct {
 	Booking  *parts.Booking  `json:"booking,omitempty"`
 	Papers   []Paper         `json:"papers,omitempty"`
 	Coverage *parts.Coverage `json:"coverage,omitempty"`
-	Added    []parts.Cover   `json:"added,omitempty"` // insurance the patient told us about later
-	Fixes    json.RawMessage `json:"fixes,omitempty"` // a person's corrections, laid over the claims trip
-	Late     []parts.Late    `json:"late,omitempty"`  // who made them, when and why
+	Card     *newCard        `json:"card,omitempty"`    // the card as a person read it later
+	Rulings  []parts.Ruling  `json:"rulings,omitempty"` // for the coverage part, before it is asked again
+	Added    []parts.Cover   `json:"added,omitempty"`   // insurance the patient told us about later
+	Fixes    json.RawMessage `json:"fixes,omitempty"`   // a person's corrections, laid over the claims trip
+	Late     []parts.Late    `json:"late,omitempty"`    // who made them, when and why
 	Separate *Separate       `json:"separate,omitempty"`
 
 	Changed  bool     `json:"changed,omitempty"`   // a source changed since core last saw the trip
@@ -61,15 +63,18 @@ type Record struct {
 	Tried      map[string]string `json:"tried,omitempty"`      // the last claim number shown to compliance and not sent, by payer
 	Waiting    string            `json:"waiting,omitempty"`    // a corrected claim that waits for compliance's question
 	Letters    []string          `json:"letters,omitempty"`    // appeals sent
-	TakenBack  []string          `json:"taken_back,omitempty"` // payers that took all back, and a person has decided
-	LetterOn   string            `json:"letter_on,omitempty"`  // when the last one left
-	Terms      int               `json:"terms,omitempty"`      // how often the terms were posted
-	Disputed   map[string]string `json:"disputed,omitempty"`   // short payments we wrote to the payer about, and when
-	Told       map[string]string `json:"told,omitempty"`       // payers a person told that an earlier payer changed its answer, and when
-	Extra      map[string]string `json:"extra,omitempty"`      // money to give back that compliance knows of, by payer
-	Bill       json.RawMessage   `json:"bill,omitempty"`       // the last balance patient billing got
-	Bills      int               `json:"bills,omitempty"`      // how many of them came from these books and not from core
-	BillEnd    string            `json:"bill_end,omitempty"`   // what patient billing made of the last one of ours
+	Kept       int64             `json:"kept_cents,omitempty"` // kept back from later checks because of this trip, as booked
+	KeptMoves  int               `json:"kept_moves,omitempty"`
+	KeptTraces []string          `json:"kept_traces,omitempty"` // those checks
+	TakenBack  []string          `json:"taken_back,omitempty"`  // payers that took all back, and a person has decided
+	LetterOn   string            `json:"letter_on,omitempty"`   // when the last one left
+	Terms      int               `json:"terms,omitempty"`       // how often the terms were posted
+	Disputed   map[string]string `json:"disputed,omitempty"`    // short payments we wrote to the payer about, and when
+	Told       map[string]string `json:"told,omitempty"`        // payers a person told that an earlier payer changed its answer, and when
+	Extra      map[string]string `json:"extra,omitempty"`       // money to give back that compliance knows of, by payer
+	Bill       json.RawMessage   `json:"bill,omitempty"`        // the last balance patient billing got
+	Bills      int               `json:"bills,omitempty"`       // how many of them came from these books and not from core
+	BillEnd    string            `json:"bill_end,omitempty"`    // what patient billing made of the last one of ours
 	HandOff    int64             `json:"hand_off_cents,omitempty"`
 	SelfPay    bool              `json:"self_pay,omitempty"`
 
@@ -369,6 +374,11 @@ func (t *Tx) ask(trip string, q ask) error {
 	}
 	return t.exec(`INSERT INTO asks (ask_id, agency_id, trip_id, code, subject, why, amount_cents, actions, body, opened_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		ON CONFLICT (agency_id, trip_id, code, subject) WHERE closed_at IS NULL DO NOTHING`, newID("ask"), t.Agency.AgencyID, trip, q.Code, q.Subject, q.Why, q.Cents, q.Actions, mustJSON(q.Body), t.Now)
+}
+
+// closeAsk closes a question that has settled itself.
+func (t *Tx) closeAsk(trip, code string) error {
+	return t.exec("UPDATE asks SET closed_at=$4, closed_by='the program', action='settled itself' WHERE agency_id=$1 AND trip_id=$2 AND code=$3 AND closed_at IS NULL", t.Agency.AgencyID, trip, code, t.Now)
 }
 
 // asks makes the open questions of one group match what is still true. A

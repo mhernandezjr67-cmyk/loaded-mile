@@ -37,6 +37,11 @@ type engine struct {
 	held     map[string]*heldSum  // held money, by claim; set by work
 	acts     map[string][]*Action // by subject and type; set by work
 	actsOn   map[string][]*Action // by claim; set by work
+
+	// By claim and payer; set by work.
+	undone    map[string]bool  // the payer reversed a payment
+	withheld  map[string]int64 // kept back from later payments, without a reversal
+	recovered map[string]int64 // the part of that which was extra money to begin with
 }
 
 type heldSum struct {

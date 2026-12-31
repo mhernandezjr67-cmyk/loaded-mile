@@ -151,6 +151,14 @@ The work screen has no sign-in, because the `workspace` part has none. So answer
 
 `claim_rejected` comes from `core`, and takes `fix` too: the claims rules often want a fact `core` has no field for. If the correction changes the code, miles, price or payers, `core` starts the trip over. If not, the same claim goes again at once. A `fix` that leaves something out is answered with what is still missing.
 
+`coverage_refused` means the coverage check could not finish. The question's `problems` list says why (`problem_id`, `code`, `payer_id`, `why`). Three answers:
+
+- `new_card`, with what the card says in `fields`: `payer_name` and `member_id`, and `last_name`, `first_name` or `birth_date` when the chart has them wrong. Add `"another": "yes"` for a second card beside the one on the chart. That is the only way to find a Medicare supplement, because Medicare never names one.
+- `no_such_insurance`, with `problem_id` when there is more than one, and how you know in `words`. The program hands it to `coverage` as a ruling (`POST /v1/rulings`) and asks again.
+- `done` leaves it. Before the claim is made it is asked again the next day. Later the program goes on with the insurance it knew.
+
+`all_taken_back` also covers money a payer kept back from a later check because of this trip, without a reversal. Extra money it had paid by mistake and kept back is simply settled, and no refund is asked for.
+
 `payment_held` is money a payer sent without saying clearly whose it is. The question gives what the file does say, and up to five trips that fit. Answer `belongs_to` with `{"trip_id"}` in `fields` once the payer has told you. The file goes through `payments` again: what had posted stays, and the lines must fit that trip's claim, or the answer is refused and nothing moves. The payer's own number is remembered, so its later answers find the trip by themselves. A payer that lost our number but gives its own from before, or the right member, day and charge, is matched without a question.
 
 `separate_trips` (or `separate` in `core`) is one person's word that two trips of a day were different trips. It counts in `claims` and `compliance` too, so nobody is asked twice.
@@ -201,7 +209,7 @@ Each stand-in sits behind a Go interface in `parts/`. Write another type with th
 | `Eligibility` | A made-up service over HTTP (`POST /eligibility`) | A 270/271 connection |
 | `Bank` | A made-up list (`GET /bank/deposits`) | The bank's file or connection |
 | `Post` | A made-up mail service (`POST /letters`): appeals, refunds, questions, paper requests | A mail or fax service |
-| `Mail` | The mailroom's `clear` folder. In the proof the made-up world writes the files, in the mailroom's own format | The mailroom part writing to that folder |
+| `Mail` | The mailroom's `clear` folder. In the proof the made-up world writes the files, in the mailroom's own format | The mailroom part writing to that folder. Under `outside` in the settings file, `mail_trips_file` names the file where the program writes the mailroom's `trips.json`, once an hour, so that papers can be tied to trips. The mailroom reads it only when it starts. `coverage` there is the address of the `coverage` part when it is not the one that answers `/eligibility` |
 | `Bookings`, `Charts` | `dispatch` and `charting`, run inside this program | Give their addresses instead |
 | `Guard` | `compliance` | `BasicGuard` is there for when it is off |
 | `Rules` | `rulebook` | |
@@ -271,7 +279,8 @@ Nothing outside `app` was changed. The app translates all of these.
 - Charting never asks a crew whether a dose was the full protocol dose, because the question would hint at a higher level. When they did not write it, a level that depends on it goes to a person.
 - Audit letters and packets of `compliance` are not connected. Its log here has what they need. Its patient bill check is not used; `patients` applies the same laws itself.
 - When a reader finds that a payer paid by mistake, only that payer's money goes back. The patient's part of the same mistake is left for a person to work out.
-- A payer's lump adjustments other than interest are booked and shown, but not split by trip.
+- Money a payer keeps back is booked to its trip when the payer names the claim. A lump without a claim number is booked and shown, but belongs to no trip.
+- Nobody asks a plan to approve a planned ride. `coverage` can ask, but it needs the birth date, the diagnosis and the signed certification, and none of them is in the booking.
 - The proof does not use the `world` folder's year. It needed crews, desks and patients that work through each part's own address, so it has a smaller world of its own. Playing the `world` year through this program would be a good second check.
 - One bad fact cannot be undone: a closed trip reopens when a payer sends more, never because someone edits an old chart.
 

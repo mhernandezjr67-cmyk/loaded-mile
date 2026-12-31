@@ -418,7 +418,8 @@ func TestInputIsStrict(t *testing.T) {
 	}
 	for name, f := range map[string]func(*payments.Input){
 		"date": func(in *payments.Input) { in.AsOf = "12/30/2026" }, "claim twice": func(in *payments.Input) { in.Claims = append(in.Claims, in.Claims[0]) },
-		"agency": func(in *payments.Input) { in.Trips[0].AgencyID = "X" }, "negative": func(in *payments.Input) { in.Deposits[0].AmountCents = -1 },
+		"agency": func(in *payments.Input) { in.Trips[0].AgencyID = "X" }, "negative charge": func(in *payments.Input) { in.Claims[0].Lines[0].ChargeCents = -1 },
+		"money taken back from nowhere": func(in *payments.Input) { in.Deposits[0].AmountCents, in.Deposits[0].Trace = -1, "" },
 		"protection": func(in *payments.Input) {
 			in.Patients[0].Protections = []payments.Protection{{Kind: "QMB", From: "2026-01-01"}}
 		},

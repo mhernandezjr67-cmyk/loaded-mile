@@ -27,6 +27,44 @@ var ErrNotConnected = errors.New("not connected")
 // Eligibility asks who covered a person on one day.
 type Eligibility interface {
 	Check(ctx context.Context, q CoverageQuestion) (*Coverage, error)
+	// Rule tells coverage what a person found out about one of its problems.
+	Rule(ctx context.Context, r Ruling) error
+}
+
+// Ruling is a person's word on one problem of a check, such as "he never had Medicare".
+type Ruling struct {
+	AgencyID  string `json:"agency_id"`
+	ProblemID string `json:"problem_id"`
+	Person    string `json:"person"`
+	Date      string `json:"date"`
+	Reason    string `json:"reason"`
+}
+
+// CoverProblem is one thing that kept a check from finishing.
+type CoverProblem struct {
+	ProblemID string `json:"problem_id"`
+	Code      string `json:"code"`
+	PayerID   string `json:"payer_id"`
+	Why       string `json:"why"`
+}
+
+// CoverProblems reads what coverage says stood in the way.
+func CoverProblems(r *Refused) []CoverProblem {
+	var x struct {
+		Result struct {
+			Problems []CoverProblem `json:"problems"`
+		} `json:"result"`
+	}
+	if json.Unmarshal(r.Body, &x) != nil {
+		return nil
+	}
+	return x.Result.Problems
+}
+
+// Card is one insurance card as somebody read it.
+type Card struct {
+	PayerName string `json:"payer_name"`
+	MemberID  string `json:"member_id"`
 }
 
 type CoverageQuestion struct {
@@ -39,6 +77,7 @@ type CoverageQuestion struct {
 	ServiceDate string `json:"service_date"`
 	PayerName   string `json:"payer_name"` // what the patient or the crew wrote down
 	MemberID    string `json:"member_id"`
+	OtherCards  []Card `json:"other_cards,omitempty"` // Medicare never names a supplement, so a second card is the only way to find one
 }
 
 // Coverage is the answer. An empty list means a full search found nothing.
@@ -123,7 +162,10 @@ type Letter struct {
 }
 
 // Outside is the stand-in for all three. It speaks to the pretend outside world.
-type Outside struct{ Remote }
+type Outside struct {
+	Remote
+	Coverage Remote // the coverage part's own address, for rulings; empty when it is the same one
+}
 
 func (o *Outside) on() error {
 	if o == nil || o.URL == "" && o.Handler == nil {
@@ -138,6 +180,17 @@ func (o *Outside) Check(ctx context.Context, q CoverageQuestion) (*Coverage, err
 	}
 	c := &Coverage{}
 	return c, o.do(ctx, "POST", "/eligibility", nil, q, c)
+}
+
+func (o *Outside) Rule(ctx context.Context, r Ruling) error {
+	if err := o.on(); err != nil {
+		return err
+	}
+	to := &o.Coverage
+	if to.URL == "" && to.Handler == nil {
+		to = &o.Remote
+	}
+	return to.do(ctx, "POST", "/v1/rulings", nil, r, nil)
 }
 
 func (o *Outside) After(ctx context.Context, agency string, cursor int64) ([]Deposit, error) {

@@ -144,6 +144,9 @@ func Audit(ctx context.Context, dsn, dir string) (*Report, error) {
 	if w.LostFiles > 0 {
 		r.Ways["clearinghouse: lost a claim file"] = w.LostFiles
 	}
+	if w.KeptBack > 0 {
+		r.Ways["payer: kept money back from a check for other claims, or gave it back"] = w.KeptBack
+	}
 	for _, f := range []func(context.Context) error{a.trips, a.money, a.claims, a.compliance, a.parts, a.people, a.apart} {
 		if err := f(ctx); err != nil {
 			return nil, err
@@ -225,6 +228,38 @@ func (a *auditor) trips(ctx context.Context) error {
 	}
 	a.r.check("Every trip that happened is in the program, once", bad, "%d trips", len(seen))
 	a.r.check("Every trip reached closed", open, "%d closed", len(seen)-len(open))
+	var mail struct {
+		Trips []struct {
+			AgencyID string `json:"agency_id"`
+			TripID   string `json:"trip_id"`
+			MemberID string `json:"member_id"`
+			Patient  struct {
+				Name string `json:"name"`
+			} `json:"patient"`
+		} `json:"trips"`
+	}
+	off := []string{}
+	if raw, err := os.ReadFile(filepath.Join(a.w.Dir, "trips.json")); err != nil {
+		off = append(off, err.Error())
+	} else if err := json.Unmarshal(raw, &mail); err != nil {
+		off = append(off, err.Error())
+	}
+	listed := map[string]bool{}
+	for _, x := range mail.Trips {
+		if listed[x.TripID] || x.Patient.Name == "" {
+			off = append(off, x.TripID+" is listed twice or without a name")
+		}
+		listed[x.TripID] = true
+		if t := a.truth[x.AgencyID+"/"+x.TripID]; t != nil && len(t.Covers) > 0 && !slices.ContainsFunc(t.Covers, func(p world.Policy) bool { return x.MemberID == p.Number || x.MemberID == p.Old }) {
+			off = append(off, fmt.Sprintf("%s is listed with member number %q", x.TripID, x.MemberID))
+		}
+	}
+	for k, t := range a.truth {
+		if !listed[t.TripID] {
+			off = append(off, k+" is missing")
+		}
+	}
+	a.r.check("The mailroom has a list of every trip, to tie papers to", off, "%d trips", len(mail.Trips))
 	a.r.check("Every step is saved, numbered without a gap", gaps, "%d steps", steps)
 	a.r.check("Every trip was closed exactly once", twice, "a trip reopened by a late payer answer closes again")
 	return nil

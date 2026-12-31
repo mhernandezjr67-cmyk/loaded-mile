@@ -299,15 +299,17 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			return no("wrong_action", "Choose one of: %s.", strings.Join(actions, ", "))
 		}
 		var body struct {
-			ApprovalID string `json:"approval_id"`
-			ClaimID    string `json:"claim_id"`
-			File       string `json:"file"`
-			Trace      string `json:"trace"`
-			DocID      string `json:"doc_id"`
-			PayerID    string `json:"payer_id"`
-			Payer      string `json:"office_ally_payer_id"`
-			Party      string `json:"party"`
-			Ref        string `json:"ref"`
+			ApprovalID string               `json:"approval_id"`
+			ClaimID    string               `json:"claim_id"`
+			File       string               `json:"file"`
+			Trace      string               `json:"trace"`
+			DocID      string               `json:"doc_id"`
+			PayerID    string               `json:"payer_id"`
+			TakenBack  string               `json:"taken_back"`
+			Payer      string               `json:"office_ally_payer_id"`
+			Party      string               `json:"party"`
+			Ref        string               `json:"ref"`
+			Problems   []parts.CoverProblem `json:"problems"`
 		}
 		if err := json.Unmarshal(raw, &body); err != nil {
 			return err
@@ -367,7 +369,7 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			if !who.Can(need) {
 				return &parts.Refused{Status: 403, Code: "not_approver", Text: "You may not decide this."}
 			}
-			tr.Rec.TakenBack, tr.Rec.Money = append(tr.Rec.TakenBack, body.PayerID), true
+			tr.Rec.TakenBack, tr.Rec.Money = append(tr.Rec.TakenBack, or(body.TakenBack, body.PayerID)), true
 			if r.Action == "appeal_it" {
 				if len(strings.Fields(r.Words)) < 5 {
 					return no("need_words", "Write the letter's reason in \"words\". It goes to the payer.")
@@ -384,6 +386,14 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 				return err
 			}
 			tr.Rec.Money = true
+		case "done":
+			if code == "coverage_refused" && tr.Stage != Preparing { // go on with what we knew before
+				tr.Rec.AskCover = false
+			}
+		case "new_card", "no_such_insurance":
+			if err := tr.takeCard(who.Name, r, body.Problems); err != nil {
+				return err
+			}
 		case "accept":
 			tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "chart accepted"), true
 		case "fix", "resend":
@@ -462,7 +472,7 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			if err != nil || len(f) == 0 {
 				return joinErr(err, errors.New("no such claim"))
 			}
-			ans := Answer{MessageID: "gave-up-" + f[0].ID, AgencyID: agency, ClaimID: f[0].Core, AnsweredOn: t.Today, Result: "denied", DenialReason: "provider_error", DenialText: "The claim was never accepted. " + r.Words}
+			ans := Answer{MessageID: gaveUp + f[0].ID, AgencyID: agency, ClaimID: f[0].Core, AnsweredOn: t.Today, Result: "denied", DenialReason: "provider_error", DenialText: "The claim was never accepted. " + r.Words}
 			if err := t.exec("UPDATE filings SET status='accepted', answer=$3 WHERE agency_id=$1 AND filing_id=$2", agency, f[0].ID, mustJSON(ans)); err != nil {
 				return err
 			}

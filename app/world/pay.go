@@ -276,10 +276,57 @@ func (w *World) decide(t *Truth, c claim) {
 	case before == 0 && t.Payer == "twice":
 		w.say(t, c, first)
 		w.later(20, func() { w.say(t, c, first) })
+	case before == 0 && t.Payer == "helps_itself": // pays twice, then takes the second one out of its next check
+		w.say(t, c, first)
+		w.later(20, func() {
+			again := first
+			again.icn = w.newICN(c.OA)
+			w.say(t, c, again)
+			w.later(1, func() { w.keepBack(t, c, again.icn, first.adds()) })
+		})
+	case before == 0 && t.Payer == "keeps_wrongly": // pays once, and takes it out of a later check by mistake
+		first.icn = w.newICN(c.OA)
+		w.say(t, c, first)
+		w.later(30, func() { w.keepBack(t, c, first.icn, first.adds()) })
 	default:
 		w.say(t, c, first)
 	}
 	w.after(t, c, first)
+}
+
+// kept is money a payer keeps back from a check for other claims. Below zero it
+// gives such money back.
+type kept struct {
+	t     *Truth
+	ref   string
+	cents int64
+	wait  int
+}
+
+func (w *World) keepBack(t *Truth, c claim, icn string, cents int64) {
+	if cents == 0 {
+		return
+	}
+	k := c.OA + "|" + t.Agency
+	w.keeps[k] = append(w.keeps[k], &kept{t: t, ref: icn + " " + c.ID, cents: cents})
+}
+
+// keep picks what a payer takes out of this check. It never takes more than the
+// check holds, nor money that has come back to it as a refund.
+func (w *World) keep(k string, total int64) (now []*kept) {
+	rest := []*kept{}
+	for _, x := range w.keeps[k] {
+		switch x.wait++; {
+		case x.cents > 0 && x.t.Refunded > 0:
+		case x.cents <= total && x.cents <= x.t.PayerPaid[strings.Split(k, "|")[0]]:
+			total -= x.cents
+			now = append(now, x)
+		default:
+			rest = append(rest, x)
+		}
+	}
+	w.keeps[k] = rest
+	return now
 }
 
 // after passes a paid claim on to the second payer when the first one does that itself.
@@ -430,6 +477,9 @@ func (w *World) fees(t *Truth, c claim) map[string]int64 {
 // decideSecond is the second payer's decision: it looks only at what the first
 // one left to the patient.
 func (w *World) decideSecond(t *Truth, c claim) {
+	if c.Freq == "7" && t.Refunded > 0 {
+		return // the money it wanted back has come by itself
+	}
 	if t.decided[c.OA] == 0 && t.Second == "deny" {
 		w.deny(t, c, "CO", "50")
 		return
@@ -549,9 +599,15 @@ func (w *World) pay() error {
 		delete(w.answers, k)
 		delete(w.held, k)
 		w.trace++
+		keeps := w.keep(k, total+interest)
+		for _, x := range keeps {
+			total -= x.cents
+			x.t.PayerPaid[oa] -= x.cents
+			w.KeptBack++
+		}
 		c := &Check{OA: oa, Agency: agency, Trace: fmt.Sprintf("%s%07d", oa[4:], w.trace), Date: w.today(), Cents: total + interest, Interest: interest, Claims: len(list)}
 		w.Checks = append(w.Checks, c)
-		body := w.remit(c, list)
+		body := w.remit(c, list, keeps)
 		name := fmt.Sprintf("835_%s_%s_%s.835", oa, agency, c.Trace)
 		if err := w.clearing.Drop(name, body); err != nil {
 			return err
@@ -573,13 +629,29 @@ func (w *World) pay() error {
 		w.later(days, func() {
 			x := d
 			x.Date = w.today()
-			if trouble == "wrong" {
+			if trouble == "wrong" || trouble == "two_lines" {
 				x.AmountCents = max(0, d.AmountCents-1000)
 			}
 			w.bank(x)
 		})
 		if trouble == "wrong" {
 			w.later(16, func() { x := d; x.Date = w.today(); w.bank(x) })
+		}
+		if trouble == "returned" { // the bank sends the deposit back, and the payer pays it again
+			for i, sign := range []int64{-1, 1} {
+				w.later(6+6*i, func() {
+					x := d
+					x.Date, x.DepositID, x.AmountCents = w.today(), fmt.Sprintf("%s-%d", d.DepositID, i+2), sign*d.AmountCents
+					w.bank(x)
+				})
+			}
+		}
+		if trouble == "two_lines" { // the bank puts it right with a line of its own
+			w.later(16, func() {
+				x := d
+				x.Date, x.DepositID, x.AmountCents = w.today(), d.DepositID+"-2", min(d.AmountCents, 1000)
+				w.bank(x)
+			})
 		}
 	}
 	return nil
@@ -590,7 +662,7 @@ func (w *World) bank(d Deposit) {
 	w.Deposits = append(w.Deposits, d)
 }
 
-func (w *World) remit(c *Check, list []answer) []byte {
+func (w *World) remit(c *Check, list []answer, keeps []*kept) []byte {
 	var npi, name string
 	for _, a := range w.Set.Agencies {
 		if a.AgencyID == c.Agency {
@@ -633,6 +705,9 @@ func (w *World) remit(c *Check, list []answer) []byte {
 	}
 	if c.Interest > 0 {
 		segs = append(segs, fmt.Sprintf("PLB*%s*%s1231*L6:INTEREST*%s", npi, c.Date[:4], dollars(-c.Interest)))
+	}
+	for _, x := range keeps {
+		segs = append(segs, fmt.Sprintf("PLB*%s*%s1231*WO:%s*%s", npi, c.Date[:4], x.ref, dollars(x.cents)))
 	}
 	segs = append(segs, fmt.Sprintf("SE*%d*0001", len(segs)+1))
 	stamp := at(c.Date).Format("060102")
@@ -698,13 +773,19 @@ func (w *World) letter(r *http.Request) (any, error) {
 		}
 		second := c.OA != t.first()
 		if l.Kind == "appeal" && !second {
+			if t.Payer == "keeps_wrongly" && t.PayerPaid[c.OA] == 0 {
+				w.later(20, func() { // it sees its mistake and adds the money to its next check
+					w.keepBack(t, c, l.PayerClaim, -w.price(t, c, 0).adds())
+				})
+				break
+			}
 			if right := w.price(t, c, 0); right.adds() > 0 && t.PayerPaid[c.OA] == right.adds() {
 				w.Problems = append(w.Problems, fmt.Sprintf("trip %s: a payer that had paid the right price was told it paid %s short", t.TripID, dollars(l.AmountCents)))
 			}
 		}
 		w.later(25+w.r.IntN(8), func() {
 			switch {
-			case l.Kind == "question" && t.decided[c.OA] > 0:
+			case l.Kind == "question" && t.decided[c.OA] > 0 && !(second && c.Freq == "7" && t.second != nil && t.second.c.ID != c.ID && t.Refunded == 0):
 				// It answered already; the letters crossed.
 			case second:
 				w.decideSecond(t, c)

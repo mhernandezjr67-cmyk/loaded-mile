@@ -47,7 +47,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **claims**: `claim_id`, `agency_id`, `patient_id`, `coverages` (in billing order: `payer_id`, `member_id`, `authorization`, `submitted_on`, `claim_numbers`, `allowed_cents`; empty means self-pay), `pickup_zip`, `lines` (`line_id`, `trip_id`, `code`, `modifiers`, `units_tenths`, `unit_charge_cents`, `charge_cents`), `frequency_code`, `original_payer_claim_number`. List in `claim_numbers` every number this payer was given for the claim that is not the `claim_id`. A second payer's claim usually has one of its own. `allowed_cents` is optional: the exact price of each line, by `line_id`, when a rulebook has priced the claim. It is used instead of the rates of a `fee_schedule` contract.
 
-**deposits**: `deposit_id`, `agency_id`, `date`, `amount_cents`, `trace`, `payer_id`. When one deposit holds several payments, such as a stack of checks, leave `trace` out and list them all in `traces`.
+**deposits**: `deposit_id`, `agency_id`, `date`, `amount_cents`, `trace`, `payer_id`. When one deposit holds several payments, such as a stack of checks, leave `trace` out and list them all in `traces`. A bank that puts a deposit right, or takes one back, does it with a line of its own: give it its own `deposit_id` and the same `trace`, below zero when money left. The lines are added up when only one payer used that number.
 
 **patient_payments**: `patient_payment_id`, `claim_id`, `date`, `amount_cents`.
 
@@ -82,11 +82,11 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **files**: one result for each file sent. `file_name`, `status`, `payment_ids`, `new_postings`, `already_posted`, `held`, `problems`. Status: `posted`, `partly_posted` (some lines held, or the file is damaged), `held`, `nothing_new`, `rejected`.
 
-**payments**: every payment so far. `payment_id`, `file_name`, `agency_id`, `payer_id`, `trace`, `date`, `payment_cents`, `claim_paid_cents`, `posted_cents`, `held_cents`, `provider_adjustment_cents`, `file_off_by_cents`, `provider_adjustments` (`code`, `reference`, `amount_cents` as sent, `meaning`, `claim_id`), `held` (`code`, `claim_ref` as the payer wrote it, `line`, `amount_cents`, `why`, `claim_id`, and what the file says about it: `payer_claim_number`, `patient_name`, `service_date`), `problems`, `answers`, `deposit_id`, `deposit_cents`, `bank_off_by_cents`, `matched_by` (`trace` or `amount_and_date`), `status` (`balanced`, `balanced_with_held_money`, `out_of_balance`, `waiting_for_deposit`, `no_money_expected`). This always holds:
+**payments**: every payment so far. `payment_id`, `file_name`, `agency_id`, `payer_id`, `trace`, `date`, `payment_cents`, `claim_paid_cents`, `posted_cents`, `held_cents`, `provider_adjustment_cents`, `file_off_by_cents`, `provider_adjustments` (`code`, `reference`, `amount_cents` as sent, `meaning`, `claim_id`), `held` (`code`, `claim_ref` as the payer wrote it, `line`, `amount_cents`, `why`, `claim_id`, and what the file says about it: `payer_claim_number`, `patient_name`, `service_date`), `problems`, `answers`, `deposit_id`, `more_deposit_ids` (further bank lines with the same trace), `deposit_cents`, `bank_off_by_cents`, `matched_by` (`trace` or `amount_and_date`), `status` (`balanced`, `balanced_with_held_money`, `out_of_balance`, `waiting_for_deposit`, `no_money_expected`). This always holds:
 
     deposit_cents = posted_cents + held_cents - provider_adjustment_cents + file_off_by_cents + bank_off_by_cents
 
-**claims**: `claim_id`, `agency_id`, `charge_cents`, `payer_paid_cents`, `contractual_cents`, `patient_paid_cents`, `written_off_cents`, `open_payer_cents`, `open_denied_cents`, `open_patient_cents`, `payer_credit_cents`, `patient_credit_cents`, `next` (`wait_for_payer`, `work_denial`, `bill_next_payer`, `bill_patient`, `wait_for_deposit`, `refund_review`, `person_review`, `done`). This always holds:
+**claims**: `claim_id`, `agency_id`, `charge_cents`, `payer_paid_cents`, `contractual_cents`, `patient_paid_cents`, `written_off_cents`, `open_payer_cents`, `open_denied_cents`, `open_patient_cents`, `payer_credit_cents`, `patient_credit_cents`, `withheld_cents` (what payers kept back from other payments because of this claim, when they sent no reversal; it is outside the sum below, apart from extra money it returned), `next` (`wait_for_payer`, `work_denial`, `bill_next_payer`, `bill_patient`, `wait_for_deposit`, `refund_review`, `person_review`, `done`). This always holds:
 
     charge + payer_credit + patient_credit =
       payer_paid + contractual + patient_paid + written_off + open_payer + open_denied + open_patient
@@ -101,7 +101,7 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **underpayments**: `underpayment_id`, `agency_id`, `claim_id`, `trip_ids`, `payer_id`, `contract_id`, `kinds` (`below_contract`, `lower_level_paid`, `sequestration_too_high`, `patient_share_too_high`, `patient_share_not_covered`), `expected_paid_cents`, `paid_cents`, `short_cents`, `status` (`open`, `appeal_approved`, `accepted`).
 
-**takebacks**: `takeback_id`, `agency_id`, `claim_id`, `payer_id`, `trace`, `date`, `kind` (`reversed`, `duplicate_recovered`, `withheld_without_reversal`), `amount_cents`, `respond_by`, `why`.
+**takebacks**: `takeback_id`, `agency_id`, `claim_id`, `payer_id`, `trace`, `date`, `kind` (`reversed`, `duplicate_recovered`, `withheld_without_reversal`), `amount_cents`, `respond_by`, `why`. Extra money a payer kept back from a later payment, with the claim's number beside it, counts as returned: the claim's credit goes down and no refund is proposed for it. Anything kept back beyond that is `withheld_without_reversal`.
 
 **credits**: `agency_id`, `claim_id`, `owner` (a `payer_id` or `patient`), `amount_cents`, `why`, `status` (`refund_proposed`, `waiting_on_payer`, `waiting_for_deposit`).
 

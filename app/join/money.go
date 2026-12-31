@@ -165,7 +165,7 @@ func (t *Tx) payInput(trips []*Trip) (*payments.Input, error) {
 		}
 		in.Payers = append(in.Payers, x)
 	}
-	claims := []string{}
+	claims, traces := []string{}, []string{}
 	for _, tr := range trips {
 		sound, err := tr.payTrip(in)
 		if err != nil {
@@ -182,13 +182,13 @@ func (t *Tx) payInput(trips []*Trip) (*payments.Input, error) {
 			in.State.Prepared[k] = v
 		}
 		in.State.Actions = append(in.State.Actions, tr.Rec.Actions...)
+		traces = append(traces, tr.Rec.KeptTraces...)
 		in.Decisions = append(in.Decisions, tr.Rec.Decide...)
 	}
 	raws, err := rowsOf[[]byte](t, "SELECT body FROM postings WHERE agency_id=$1 AND claim_id = ANY($2) ORDER BY seq", a.AgencyID, claims)
 	if err != nil {
 		return nil, err
 	}
-	traces := []string{}
 	for _, raw := range raws {
 		var p payments.Posting
 		if err := json.Unmarshal(raw, &p); err != nil {
@@ -417,6 +417,11 @@ func (t *Tx) post(name string, body []byte, put *placement) (string, error) {
 	theirs, members, days := []string{}, []string{}, []string{} // other ways to know whose an answer is
 	for _, tx := range parsed.Transactions {
 		traces = append(traces, tx.Trace)
+		for _, a := range tx.PLB { // money kept back for a claim that need not be in this file
+			for _, w := range strings.Fields(a.Ref) {
+				numbers, theirs = append(numbers, w), append(theirs, w)
+			}
+		}
 		for _, c := range tx.Claims {
 			numbers, theirs, members = append(numbers, c.ID), append(theirs, c.PayerControl), append(members, clean(c.MemberID))
 			days = append(days, c.Date)
@@ -467,6 +472,9 @@ func (t *Tx) post(name string, body []byte, put *placement) (string, error) {
 	}
 	list := []*Trip{}
 	for _, tr := range trips {
+		if len(tr.Rec.Lines) == 0 { // another ride of this patient, not billed yet: no money can be for it
+			continue
+		}
 		list = append(list, tr)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
@@ -511,8 +519,15 @@ func (t *Tx) post(name string, body []byte, put *placement) (string, error) {
 			return "", err
 		}
 		for i, x := range p.Provider { // interest and money the payer moved outside any claim
-			if _, err := t.book(fmt.Sprintf("payer_adjustment:%s:%d", p.PaymentID, i), "", "payer_adjustment", p.Date, x.Code+" "+x.Meaning, entry{"payer_cash_due", -x.AmountCents}, entry{"payer_adjustments", x.AmountCents}); err != nil {
+			wrote, err := t.book(fmt.Sprintf("payer_adjustment:%s:%d", p.PaymentID, i), "", "payer_adjustment", p.Date, x.Code+" "+x.Meaning, entry{"payer_cash_due", -x.AmountCents}, entry{"payer_adjustments", x.AmountCents})
+			if err != nil {
 				return "", err
+			}
+			for _, tr := range list { // its account then moves it to the trip, if no reversal has done that already
+				if wrote && x.ClaimID == tr.Claim && x.ClaimID != "" {
+					touched[tr.ID] += 0
+					tr.Rec.KeptTraces = append(tr.Rec.KeptTraces, p.Trace)
+				}
 			}
 		}
 	}
@@ -809,6 +824,9 @@ func (tr *Trip) account() (*parts.CoverageQuestion, error) {
 		return nil, err
 	}
 	acct := out.Claims[0]
+	if err := tr.keptBack(&acct); err != nil {
+		return nil, err
+	}
 	if err := tr.terms(&acct, out); err != nil {
 		return nil, err
 	}
@@ -849,6 +867,25 @@ func (tr *Trip) proven(out *payments.Output) error {
 	return nil
 }
 
+// keptBack moves money a payer kept back from a later check to the trip it was
+// about. The check's own entry could only say that some money was missing.
+func (tr *Trip) keptBack(acct *payments.ClaimAccount) error {
+	n := acct.WithheldCents - tr.Rec.Kept
+	if n == 0 {
+		return nil
+	}
+	tr.Rec.Kept = acct.WithheldCents
+	tr.Rec.KeptMoves++
+	key := fmt.Sprintf("kept_back:%s:%d", tr.Claim, tr.Rec.KeptMoves)
+	if _, err := tr.t.book(key+":check", "", "payer_adjustment", tr.t.Today, "belongs to "+tr.ID, entry{"payer_cash_due", n}, entry{"payer_adjustments", -n}); err != nil {
+		return err
+	}
+	if _, err := tr.t.book(key, tr.ID, "payer_payment", tr.t.Today, "kept back from a later check", entry{"payer_cash_due", -n}, entry{"owed", n}); err != nil {
+		return err
+	}
+	return tr.step("payments", "payer.kept_back", map[string]any{"cents": n})
+}
+
 // terms books what the payers' answers and people's decisions do to the
 // balance: contract reductions, write-offs and refunds to payers.
 func (tr *Trip) terms(acct *payments.ClaimAccount, out *payments.Output) error {
@@ -863,6 +900,10 @@ func (tr *Trip) terms(acct *payments.ClaimAccount, out *payments.Output) error {
 				p := t.Agency.Payer(a.Party)
 				no, err := tr.payerNumber(a.Party)
 				if err != nil {
+					return err
+				}
+				// The refund settles what a new claim to this payer asked for, so nobody waits for its answer.
+				if err := t.exec("UPDATE filings SET status='given_up' WHERE agency_id=$1 AND trip_id=$2 AND payer_id=$3 AND attempt>1 AND core_claim=filing_id AND answer IS NULL AND status IN ('sent','received','at_payer','accepted')", t.Agency.AgencyID, tr.ID, a.Party); err != nil {
 					return err
 				}
 				if err := joinErr(tr.step(a.Person, "refund.approved", map[string]any{"cents": a.AmountCents, "to": p.Name}),
@@ -1179,8 +1220,19 @@ func (tr *Trip) tellCore(acct *payments.ClaimAccount, out *payments.Output) erro
 // takenBack finds payers that paid and later took all of it back. Payments may
 // then call the loss a contract reduction, and core is long done with the trip,
 // so without this question nobody would hear of it.
-func (tr *Trip) takenBack() ([]ask, error) {
-	out := []ask{}
+func (tr *Trip) takenBack(list []payments.Takeback) ([]ask, error) {
+	out, kept := []ask{}, map[string]int64{}
+	for _, b := range list {
+		if b.Kind == "withheld_without_reversal" && b.ClaimID == tr.Claim {
+			kept[b.PayerID] += b.AmountCents
+		}
+	}
+	for _, id := range tr.Rec.Order {
+		if key := "kept:" + id; kept[id] > 0 && tr.Rec.Kept > 0 && !slices.Contains(tr.Rec.TakenBack, key) {
+			out = append(out, ask{Code: "all_taken_back", Subject: key, Cents: kept[id], Why: tr.t.Agency.Payer(id).Name + " kept back " + Dollars(kept[id]) + " from a later check because of this trip. It never sent a reversal, so it has not said why.",
+				Actions: []string{"appeal_it", "accept_it"}, Body: map[string]any{"payer_id": id, "taken_back": key}})
+		}
+	}
 	for _, id := range tr.Rec.Order {
 		if slices.Contains(tr.Rec.TakenBack, id) {
 			continue
@@ -1225,7 +1277,7 @@ func (tr *Trip) approvals(out *payments.Output) error {
 		}
 		need = append(need, q)
 	}
-	back, err := tr.takenBack()
+	back, err := tr.takenBack(out.Takebacks)
 	if err != nil {
 		return err
 	}
@@ -1287,6 +1339,9 @@ func (tr *Trip) mailAppeal(payer, id, letter string, cents int64) error {
 		tr.step("the program", "appeal.mailed", map[string]any{"payer": p.Name, "cents": cents}))
 }
 
+// gaveUp marks an answer we wrote ourselves, for a claim no payer ever took.
+const gaveUp = "gave-up-"
+
 // takeAppeal is a person's "appeal" in core. Payments drafted the letter from
 // the records and wants a named person to approve it; that person just did.
 func (tr *Trip) takeAppeal(q sendAsk, who string) (*sendAnswer, error) {
@@ -1302,6 +1357,13 @@ func (tr *Trip) takeAppeal(q sendAsk, who string) (*sendAnswer, error) {
 	var a Answer
 	if len(f.Answer) == 0 || json.Unmarshal(f.Answer, &a) != nil || a.Result != "denied" {
 		return refused("Claim %s was not denied.", q.ClaimID), nil
+	}
+	said, err := tr.answers(f.Payer)
+	if err != nil {
+		return nil, err
+	}
+	if len(said) == 0 && strings.HasPrefix(a.MessageID, gaveUp) { // we gave it up ourselves, so there is no decision to argue with
+		return refused("%s never took this claim, so it has decided nothing. Nobody can appeal that.", t.Agency.Payer(f.Payer).Name), nil
 	}
 	in, err := t.payInput([]*Trip{tr})
 	if err != nil {
@@ -1324,14 +1386,9 @@ func (tr *Trip) takeAppeal(q sendAsk, who string) (*sendAnswer, error) {
 	if err := tr.mailAppeal(f.Payer, id, letter, cents); err != nil {
 		return nil, err
 	}
-	said, err := tr.answers(f.Payer)
-	if err != nil {
-		return nil, err
-	}
 	if err := t.exec("UPDATE filings SET answer=NULL, heard=(SELECT count(DISTINCT body->>'answer_id') FROM postings WHERE agency_id=$1 AND trip_id=$3 AND payer_id=$4) WHERE agency_id=$1 AND filing_id=$2", t.Agency.AgencyID, f.ID, tr.ID, f.Payer); err != nil {
 		return nil, err
 	}
-	_ = said
 	tr.Rec.Money = true
 	return &sendAnswer{Status: "accepted", Ref: id}, nil
 }

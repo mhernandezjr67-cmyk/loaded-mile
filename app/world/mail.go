@@ -380,6 +380,13 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return say("approver", "explained", "Read the claims behind it. The calls really were like this.")
 	case "books compliance_exclusion":
 		return say("approver", "different_person", "Searched online with the full number. It is someone else with the same name.")
+	case "books coverage_refused":
+		if t.CardWay == "no_number" {
+			_, r, err := say("biller", "new_card", "Called the patient and read the card together.")
+			r.Fields = map[string]string{"payer_name": "", "member_id": t.Covers[0].Number}
+			return "biller", r, err
+		}
+		return say("biller", "no_such_insurance", "The patient never signed up for Medicare.")
 	case "books payment_held":
 		var d struct {
 			Number string `json:"payer_claim_number"`

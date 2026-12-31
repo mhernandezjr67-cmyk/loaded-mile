@@ -125,7 +125,7 @@ func options(c *prove.Config, patients string) join.Options {
 	}
 	o.Lists = filepath.Join(c.Data, "exclusions")
 	if x := c.Outside; x != nil && os.Getenv("LM_TRIAL") == "" { // a trial on a copy of the data sends nothing
-		o.Outside, o.MailDir, o.Lists = x.Outside, x.MailDir, x.Lists
+		o.Outside, o.CoverageURL, o.MailDir, o.MailTrips, o.Lists = x.Outside, x.Coverage, x.MailDir, x.MailTrips, x.Lists
 		o.Clearing = &oa.Config{Host: x.Host, Port: x.Port, Username: x.User, PasswordEnv: prove.PasswordEnv, HostKey: x.HostKey, Inbound: "inbound", Outbound: "outbound", TimeoutSeconds: 20, Test: true}
 	}
 	return o

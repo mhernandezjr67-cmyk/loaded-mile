@@ -205,3 +205,30 @@ func TestLateEntriesKeepTheirAuthor(t *testing.T) {
 		t.Error("the claims rules no longer take an answer about two trips")
 	}
 }
+
+// A blank crew level comes from the agency's own list, or a person is asked. It
+// never quietly becomes the lower level.
+func TestBlankCrewLevel(t *testing.T) {
+	for name, x := range map[string]struct {
+		user  string
+		level any
+		want  string
+		asked bool
+	}{
+		"on the list":        {"BAY-101", nil, "paramedic", false},
+		"an empty code":      {"BAY-101", m{"code": "", "label": ""}, "paramedic", false},
+		"the chart decides":  {"BAY-101", code("9925005"), "emt", false},
+		"a driver, on paper": {"BAY-102", code("9925021"), "other", false},
+		"nobody knows":       {"BAY-900", nil, "other", true},
+	} {
+		c := read(t, set(plain(), "crew", []m{{"user_id": x.user, "level": x.level}}))
+		if got := c.Trip.Crew[0].Level; got != x.want || (len(c.Review) > 0) != x.asked {
+			t.Errorf("%s: %s, review %v", name, got, c.Review)
+		}
+	}
+	old := *testAgency
+	old.Crew = []Crew{{UserID: "BAY-101", Name: "Jude Okafor", Level: "paramedic", CertTo: "2026-01-31"}}
+	if got := old.certified("BAY-101", "2026-03-02"); got != "" {
+		t.Errorf("a certificate that had ended counts as %s", got)
+	}
+}

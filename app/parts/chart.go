@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -281,6 +282,16 @@ var destinationKinds = map[string]string{
 	"4221029": "custodial_facility", "4221033": nursingHome, "4221041": "skilled_nursing",
 }
 
+// certified is the level on someone's certificate on one day, from the agency's list.
+func (a *Agency) certified(user, day string) string {
+	for _, c := range a.Crew {
+		if c.UserID == user && (c.CertFrom == "" || c.CertFrom <= day) && (c.CertTo == "" || day <= c.CertTo) && slices.Contains([]string{"emt", "aemt", "paramedic"}, c.Level) {
+			return c.Level
+		}
+	}
+	return ""
+}
+
 // nursingHome is all the chart can say. Claims must know whether the building is
 // a skilled nursing facility or a home that only looks after people, so the
 // agency's own list of places settles it.
@@ -457,6 +468,13 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 		level := "other"
 		if c.Level != nil && crewLevels[c.Level.Code] != "" {
 			level = crewLevels[c.Level.Code]
+		} else if c.Level == nil || c.Level.Code == "" {
+			// Left blank. The agency's own list says what this person is certified as, and
+			// billing the lower level without a word would be as wrong as guessing the higher.
+			if level = a.certified(c.UserID, string(t.DateOfService)); level == "" {
+				level = "other"
+				out.Review = append(out.Review, "The chart does not say what level "+who(c.UserID)+" worked at, and the agency's crew list does not say either. The level billed depends on it.")
+			}
 		}
 		if level == "paramedic" && medic == "" {
 			medic = who(c.UserID)

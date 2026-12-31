@@ -129,6 +129,7 @@ func (a *App) Pass(ctx context.Context) (int, error) {
 	}
 	note(a.collect(ctx))
 	note(a.statements(ctx))
+	note(a.mailList(ctx))
 	var wg sync.WaitGroup
 	for i := range a.Setup.Agencies {
 		id := a.Setup.Agencies[i].AgencyID
@@ -246,17 +247,26 @@ func (a *App) stepTrip(ctx context.Context, agency, id string) error {
 	}
 	for range 6 {
 		if q != nil {
-			got, err := a.Cover.Check(ctx, *q)
+			var got *parts.Coverage
+			rulings, err := a.rulings(ctx, agency, id)
+			if err == nil {
+				got, err = a.Cover.Check(ctx, *q)
+			}
 			if err != nil {
 				if no, ok := parts.IsRefused(err); ok {
+					problems := parts.CoverProblems(no)
+					q := ask{Code: "coverage_refused", Subject: "coverage", Why: no.Text, Actions: []string{"new_card", "done"}, Body: map[string]any{"problems": problems}}
+					if len(problems) > 0 {
+						q.Actions = []string{"new_card", "no_such_insurance", "done"}
+					}
 					return a.In(ctx, agency, func(t *Tx) error {
 						tr, err := t.trip(id)
 						if err != nil {
 							return err
 						}
-						tr.Wake = nil
+						tr.Wake, tr.Rec.Rulings = nil, nil
 						tr.wake(t.Now.AddDate(0, 0, 1))
-						return joinErr(t.ask(id, ask{Code: "coverage_refused", Subject: "coverage", Why: no.Text}), tr.save())
+						return joinErr(t.ask(id, q), tr.save())
 					})
 				}
 				return err
@@ -267,7 +277,8 @@ func (a *App) stepTrip(ctx context.Context, agency, id string) error {
 					return err
 				}
 				tr.Rec.Coverage, tr.Rec.AskCover = got, false
-				return joinErr(tr.step("the program", "coverage.checked", map[string]any{"found": len(got.Covers)}), tr.save())
+				tr.Rec.Rulings = tr.Rec.Rulings[min(rulings, len(tr.Rec.Rulings)):]
+				return joinErr(t.closeAsk(id, "coverage_refused"), tr.step("the program", "coverage.checked", map[string]any{"found": len(got.Covers)}), tr.save())
 			}); err != nil {
 				return err
 			}
@@ -288,6 +299,27 @@ func (a *App) stepTrip(ctx context.Context, agency, id string) error {
 		}
 	}
 	return fmt.Errorf("it went in circles")
+}
+
+// rulings hands coverage what people found out, before it is asked again. A crash
+// in between only tells it twice.
+func (a *App) rulings(ctx context.Context, agency, id string) (int, error) {
+	var list []parts.Ruling
+	if err := a.In(ctx, agency, func(t *Tx) error {
+		tr, err := t.trip(id)
+		if err == nil && tr != nil {
+			list = tr.Rec.Rulings
+		}
+		return err
+	}); err != nil {
+		return 0, err
+	}
+	for _, r := range list {
+		if err := a.Cover.Rule(ctx, r); err != nil {
+			return 0, err
+		}
+	}
+	return len(list), nil
 }
 
 // work does what one trip needs now. A question means: ask this first, then

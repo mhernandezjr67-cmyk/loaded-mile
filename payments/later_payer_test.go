@@ -702,3 +702,30 @@ func TestExactPriceOfALine(t *testing.T) {
 		}
 	}
 }
+
+// A claim went to a plan that had ended. The right plan gets it on a claim of its
+// own with a new number, and the old plan stays on the list or leaves it.
+func TestRightPlanAfterTheWrongOne(t *testing.T) {
+	for _, keep := range []bool{true, false} {
+		in := pair(payments.Payer{Kind: "commercial"}, payments.Payer{Kind: "commercial"})
+		two := in.Claims[0].Coverages[1]
+		in.Claims[0].Coverages = in.Claims[0].Coverages[:1]
+		answer(in, said{payer: "ONE", day: "2026-02-01", status: "4", number: "C1", payerNo: "PLAN001", baseWhy: "CO-27:100000", milesWhy: "CO-27:20000"})
+		o := posted(t, in)
+		if len(o.Denials) != 1 || o.Denials[0].Cause != "eligibility" {
+			t.Fatalf("%+v", o.Denials)
+		}
+		two.SubmittedOn, two.ClaimNumbers = "2026-02-03", []string{"C1-B"}
+		list := []payments.Coverage{two}
+		if keep {
+			list = append(list, in.Claims[0].Coverages[0])
+		}
+		in.Claims[0].Coverages, in.State, in.PaymentFiles = list, o.State, nil
+		answer(in, said{payer: "TWO", day: "2026-03-01", status: "1", number: "C1-B", payerNo: "OTHER01", base: 80000, miles: 16000, baseWhy: "CO-45:20000", milesWhy: "CO-45:4000"})
+		o = posted(t, in)
+		a := account(o, "C1")
+		if a.PayerPaidCents != 96000 || a.OpenDeniedCents != 0 || a.OpenPayerCents != 0 || a.Next != "done" || len(o.Approvals) != 0 {
+			t.Errorf("old plan kept %v: %+v; denials %+v; approvals %+v; exceptions %+v", keep, a, o.Denials, o.Approvals, o.Exceptions)
+		}
+	}
+}

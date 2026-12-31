@@ -69,7 +69,7 @@ func (e *engine) bank() {
 			order = append(order, k)
 		}
 		groups[k] = append(groups[k], r)
-		r.DepositID, r.DepositCents, r.BankOffByCents, r.MatchedBy, r.Status = "", 0, 0, "", ""
+		r.DepositID, r.MoreDeposits, r.DepositCents, r.BankOffByCents, r.MatchedBy, r.Status = "", nil, 0, 0, "", ""
 	}
 	used := map[string]bool{}
 	sum := func(k string) (n int64) {
@@ -106,8 +106,28 @@ func (e *engine) bank() {
 			bare[k] = append(bare[k], d)
 		}
 	}
+	payers := map[string]int{} // how many payers used one trace number
+	for _, k := range order {
+		payers[groups[k][0].AgencyID+"|"+groups[k][0].Trace]++
+	}
 	for _, k := range order {
 		r := groups[k][0]
+		if payers[r.AgencyID+"|"+r.Trace] == 1 {
+			var all []*Deposit
+			for _, d := range traced[r.AgencyID+"|"+r.Trace] {
+				if d.PayerID == "" || d.PayerID == r.PayerID {
+					all = append(all, d)
+				}
+			}
+			if one, more := together(all, sum(k)); one != nil {
+				match([]string{k}, one, "trace")
+				for _, d := range more {
+					used[d.DepositID] = true
+					r.MoreDeposits = append(r.MoreDeposits, d.DepositID)
+				}
+				continue
+			}
+		}
 		for _, d := range traced[r.AgencyID+"|"+r.Trace] {
 			if !used[d.DepositID] && (d.PayerID == "" || d.PayerID == r.PayerID) {
 				match([]string{k}, d, "trace")
@@ -170,6 +190,26 @@ func (e *engine) bank() {
 	}
 }
 
+// together adds up bank lines that carry one trace number. A bank corrects a
+// deposit, or takes a bounced one back, with a line of its own. But when one line
+// alone is the whole payment and none is negative, the others are something else,
+// and a person sees them.
+func together(list []*Deposit, paid int64) (one *Deposit, more []*Deposit) {
+	if len(list) < 2 {
+		return nil, nil
+	}
+	all, back := *list[0], list[0].AmountCents < 0
+	exact := list[0].AmountCents == paid
+	for _, d := range list[1:] {
+		all.AmountCents += d.AmountCents
+		back, exact = back || d.AmountCents < 0, exact || d.AmountCents == paid
+	}
+	if all.AmountCents != paid && exact && !back {
+		return nil, nil
+	}
+	return &all, list[1:]
+}
+
 // report lists everything about files and deposits that a person should see.
 func (e *engine) report() {
 	for _, f := range e.st.Rejected {
@@ -185,6 +225,9 @@ func (e *engine) report() {
 	used := map[string]bool{}
 	for _, r := range e.st.Payments {
 		used[r.DepositID] = true
+		for _, d := range r.MoreDeposits {
+			used[d] = true
+		}
 		x := Exception{AgencyID: r.AgencyID, FileName: r.FileName, Trace: r.Trace}
 		for _, h := range r.Held {
 			x.Code, x.ClaimID, x.ClaimRef, x.AmountCents, x.Why = h.Code, h.ClaimID, h.ClaimRef, h.AmountCents, h.Why

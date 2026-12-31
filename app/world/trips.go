@@ -54,6 +54,7 @@ type Truth struct {
 	Payer, Patient  string // what the payer and the patient will do
 	Second          string // what a second payer will do
 	DepositTrouble  string
+	CardWay         string  // what stops the first coverage check
 	Said            bool    // the crew wrote the insurance down
 	Holder          *Person // whose policy it is, when the patient is on a parent's
 	Signer          string  // who signed when the patient could not: a relative's code, or "crew"
@@ -164,7 +165,7 @@ type choice struct {
 }
 
 var payerWays = []choice{{"necessity", 30}, {"necessity_upheld", 15}, {"new_number", 20}, {"door_number", 25}, {"door_name", 10}, {"door_late", 4}, {"no_auth", 15}, {"records", 10}, {"not_covered", 6}, {"silent", 8},
-	{"short", 15}, {"takeback", 10}, {"taken_back", 5}, {"twice", 6}, {"interest", 15}, {"resent", 15}, {"ended", 5}, {"lost_number", 12}, {"own_number", 8}}
+	{"short", 15}, {"takeback", 10}, {"taken_back", 5}, {"twice", 6}, {"interest", 15}, {"resent", 15}, {"ended", 5}, {"lost_number", 12}, {"own_number", 8}, {"helps_itself", 10}, {"keeps_wrongly", 8}}
 var patientWays = []choice{{"second", 120}, {"third", 100}, {"plan", 80}, {"never", 120}, {"help", 50}, {"dispute", 25}, {"declined_first", 40}, {"part", 50}}
 
 // makeTrips draws the whole season in advance, so the same seed gives the same season.
@@ -258,8 +259,11 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 		if len(t.Covers) == 1 && t.Covers[0].OA == oaCommercial && t.N%2 == 0 && t.Payer != "door_name" {
 			t.Holder = &Person{Last: t.Person.Last, First: "Parent", Birth: "1941-07-04", Sex: "F", Street: t.Person.Street, Zip: t.Person.Zip}
 		}
+		if len(t.Covers) > 0 && t.Payer == "" {
+			t.CardWay = map[int]string{5: "no_number", 17: "never_had"}[t.N%23]
+		}
 		t.Patient = weighted(r, patientWays)
-		t.DepositTrouble = weighted(r, []choice{{"late", 10}, {"wrong", 3}})
+		t.DepositTrouble = weighted(r, []choice{{"late", 10}, {"wrong", 3}, {"two_lines", 3}, {"returned", 3}})
 		w.Trips = append(w.Trips, t)
 	}
 	perDay := (n + days - 1) / days

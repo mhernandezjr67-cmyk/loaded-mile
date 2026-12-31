@@ -48,8 +48,10 @@ type Options struct {
 	Chaos       float64
 	Tune        core.Tune
 	Outside     string // the pretend outside world: eligibility, bank and mail
+	CoverageURL string // the coverage part itself, which takes rulings; empty: the same address as Outside
 	Clearing    *oa.Config
 	MailDir     string
+	MailTrips   string // file with our trips, which the mailroom part ties papers to
 	Lists       string // folder with the monthly exclusion lists
 	ChartWeb    string
 	PatientSite string // address printed on statements
@@ -89,6 +91,8 @@ type App struct {
 	nudged      sync.Map // when core last heard late answers, by agency
 	failing     sync.Map // trips that fail, and how often in a row
 	lastLetters time.Time
+	lastList    time.Time // when the mailroom last got our trips, and what was in the list
+	listSum     string
 	closers     []func()
 }
 
@@ -118,7 +122,7 @@ func Open(ctx context.Context, o Options) (a *App, err error) {
 			a = nil
 		}
 	}()
-	for _, u := range []string{o.Outside, o.DispatchURL, o.ChartURL} {
+	for _, u := range []string{o.Outside, o.CoverageURL, o.DispatchURL, o.ChartURL} {
 		if err = parts.OnThisMachine(u); err != nil {
 			return
 		}
@@ -221,7 +225,7 @@ func Open(ctx context.Context, o Options) (a *App, err error) {
 	if o.MailDir != "" {
 		a.Mail = &parts.MailFolder{Dir: o.MailDir}
 	}
-	out := &parts.Outside{Remote: parts.Remote{URL: o.Outside}}
+	out := &parts.Outside{Remote: parts.Remote{URL: o.Outside}, Coverage: parts.Remote{URL: o.CoverageURL}}
 	a.Cover, a.Bank, a.Post = out, out, out
 	if a.Guard, err = parts.OpenCompliance(filepath.Join(o.Data, "compliance"), o.Lists, a.Setup); err != nil {
 		return

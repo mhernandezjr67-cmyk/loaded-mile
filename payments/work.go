@@ -122,8 +122,41 @@ func (e *engine) heldOn(claim string) (n int64, any bool) {
 	return 0, false
 }
 
+// withholds adds up what payers kept back from later payments and tied to a
+// claim, by claim and payer. A claim they also reversed is left out: the reversal
+// already lowered it, and the withholding only collects the cash.
+func (e *engine) withholds() {
+	e.undone, e.withheld = map[string]bool{}, map[string]int64{}
+	for _, p := range e.st.Postings {
+		if p.Reverses != "" {
+			e.undone[p.ClaimID+"|"+p.PayerID] = true
+		}
+	}
+	for _, r := range e.st.Payments {
+		for i := range r.Provider {
+			a := &r.Provider[i]
+			if !recoups(a.Code) {
+				continue
+			}
+			if e.claim[a.ClaimID] == nil { // the claim may have come after the payment, or have a new number
+				if id := e.claimByReference(r.AgencyID, r.PayerID, a.Reference); id != "" {
+					a.ClaimID = id
+				}
+			}
+			if k := a.ClaimID + "|" + r.PayerID; a.ClaimID != "" && !e.undone[k] {
+				e.withheld[k] += a.AmountCents
+			}
+		}
+	}
+}
+
+// recoups says whether a provider adjustment takes money back.
+func recoups(code string) bool { return code == "WO" || code == "72" || code == "B2" }
+
 func (e *engine) work() {
 	e.lookups()
+	e.withholds()
+	e.recovered = map[string]int64{}
 	trips := map[string]*TripAccount{}
 	for i := range e.in.Trips {
 		t := &e.in.Trips[i]
@@ -277,7 +310,7 @@ func (e *engine) claimWork(s *claimState) {
 		}
 		e.out.Credits = append(e.out.Credits, cr)
 	}
-	payerCredit := e.payerCredits(s, payerRefund)
+	payerCredit, keptBack := e.payerCredits(s)
 
 	// Amounts nobody can be billed for, once every payer is done.
 	var off int64
@@ -323,8 +356,11 @@ func (e *engine) claimWork(s *claimState) {
 	for _, l := range s.lines {
 		acct.ContractualCents += l.contractual
 	}
-	acct.PayerPaidCents = s.pays - payerRefund
+	acct.PayerPaidCents = s.pays - payerRefund - keptBack
 	acct.PayerCreditCents = payerCredit
+	for _, v := range c.Coverages {
+		acct.WithheldCents += e.withheld[c.ClaimID+"|"+v.PayerID]
+	}
 	acct.PatientPaidCents = netPaid
 	acct.PatientCreditCents = patientCredit
 	acct.OpenPayerCents = none
@@ -369,7 +405,7 @@ func onlyWait(waits [][2]string, rule string) bool {
 }
 
 // payerCredits reports cash a payer sent twice, or two payers both paying first.
-func (e *engine) payerCredits(s *claimState, refunded int64) (left int64) {
+func (e *engine) payerCredits(s *claimState) (left, back int64) {
 	by := map[string]int64{}
 	why := map[string]string{}
 	for _, l := range s.lines {
@@ -383,6 +419,14 @@ func (e *engine) payerCredits(s *claimState, refunded int64) (left int64) {
 			if why[p] == "" {
 				why[p] = "the payers together paid more than the allowed amount"
 			}
+		}
+	}
+	for p := range by { // extra money the payer kept back from a later payment has gone back already
+		k := s.c.ClaimID + "|" + p
+		if n := min(by[p], e.withheld[k]); n > 0 {
+			by[p] -= n
+			e.recovered[k] = n
+			back += n
 		}
 	}
 	for _, a := range e.actsOn[s.c.ClaimID] {
@@ -411,7 +455,7 @@ func (e *engine) payerCredits(s *claimState, refunded int64) (left int64) {
 		}
 		e.propose(Proposal{Type: "refund", AgencyID: s.c.AgencyID, ClaimID: s.c.ClaimID, AmountCents: n, Party: p, Subject: "payer_credit:" + s.c.ClaimID + ":" + p, Why: why[p]})
 	}
-	return left
+	return left, back
 }
 
 // newest is the date of the latest standing answer among the first n payers.
@@ -819,7 +863,6 @@ func (e *engine) takebacks() {
 	type key struct{ trace, claim, payer string }
 	net, first := map[key]int64{}, map[key]Posting{}
 	var order []key
-	reversed := map[string]bool{} // claim|payer
 	for _, p := range e.st.Postings {
 		k := key{p.Trace, p.ClaimID, p.PayerID}
 		if _, ok := first[k]; !ok {
@@ -827,9 +870,6 @@ func (e *engine) takebacks() {
 			order = append(order, k)
 		}
 		net[k] += p.PaidCents
-		if p.Reverses != "" {
-			reversed[p.ClaimID+"|"+p.PayerID] = true
-		}
 	}
 	for _, k := range order {
 		if net[k] >= 0 {
@@ -856,7 +896,7 @@ func (e *engine) takebacks() {
 	for _, r := range e.st.Payments {
 		by := map[string]int64{}
 		for _, a := range r.Provider {
-			if a.Code == "WO" || a.Code == "72" || a.Code == "B2" {
+			if recoups(a.Code) {
 				by[a.Reference] += a.AmountCents
 			}
 			if a.Meaning == "unrecognized" {
@@ -868,8 +908,17 @@ func (e *engine) takebacks() {
 				continue
 			}
 			claim := e.claimByReference(r.AgencyID, r.PayerID, ref)
-			if claim != "" && reversed[claim+"|"+r.PayerID] {
+			k := claim + "|" + r.PayerID
+			if claim != "" && e.undone[k] {
 				continue // the reversal already lowered the claim; this only collects the cash
+			}
+			if n := min(by[ref], e.recovered[k]); claim != "" && n > 0 {
+				e.recovered[k] -= n
+				by[ref] -= n
+				e.out.Takebacks = append(e.out.Takebacks, Takeback{TakebackID: id("tkb", r.PaymentID, ref, "extra"), AgencyID: r.AgencyID, ClaimID: claim, PayerID: r.PayerID, Trace: r.Trace, Date: r.Date, Kind: "duplicate_recovered", AmountCents: n, Why: fmt.Sprintf("the payer had paid %s too much and kept it back from this payment, so there is nothing left to refund", dollars(n))})
+				if by[ref] == 0 {
+					continue
+				}
 			}
 			t := Takeback{TakebackID: id("tkb", r.PaymentID, ref), AgencyID: r.AgencyID, ClaimID: claim, PayerID: r.PayerID, Trace: r.Trace, Date: r.Date, Kind: "withheld_without_reversal", AmountCents: by[ref], Why: fmt.Sprintf("the payer withheld %s under reference %q and sent no reversal, so no claim was lowered", dollars(by[ref]), ref)}
 			if n := e.payer[r.PayerID].TakebackDisputeDays; n > 0 {

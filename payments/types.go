@@ -297,6 +297,7 @@ type PaymentRecord struct {
 	Problems       []string             `json:"problems"`
 	Answers        []string             `json:"answers"`
 	DepositID      string               `json:"deposit_id,omitempty"`
+	MoreDeposits   []string             `json:"more_deposit_ids,omitempty"` // further bank lines with the same trace, added to the first
 	DepositCents   int64                `json:"deposit_cents"`
 	BankOffByCents int64                `json:"bank_off_by_cents"` // deposit less every payment under its trace
 	MatchedBy      string               `json:"matched_by,omitempty"`
@@ -371,6 +372,7 @@ type ClaimAccount struct {
 	OpenPatientCents   int64  `json:"open_patient_cents"` // patient share, whoever ends up paying it
 	PayerCreditCents   int64  `json:"payer_credit_cents"`
 	PatientCreditCents int64  `json:"patient_credit_cents"`
+	WithheldCents      int64  `json:"withheld_cents"` // kept back from payments for other claims, without a reversal; the part beyond a credit is not in payer_paid
 	Next               string `json:"next"`
 }
 

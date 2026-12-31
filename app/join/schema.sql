@@ -132,9 +132,10 @@ CREATE TABLE IF NOT EXISTS payments (
 CREATE INDEX IF NOT EXISTS payments_trace ON payments (agency_id, trace);
 CREATE TABLE IF NOT EXISTS deposits (
   agency_id text NOT NULL, deposit_id text NOT NULL, date date NOT NULL,
-  amount_cents bigint NOT NULL CHECK (amount_cents >= 0), trace text NOT NULL,
+  amount_cents bigint NOT NULL, trace text NOT NULL, -- below zero: the bank took money back
   PRIMARY KEY (agency_id, deposit_id)
 );
+ALTER TABLE deposits DROP CONSTRAINT IF EXISTS deposits_amount_cents_check;
 CREATE INDEX IF NOT EXISTS deposits_trace ON deposits (agency_id, trace);
 
 -- What a person must look at. Core and patient billing keep their own lists.

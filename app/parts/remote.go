@@ -26,6 +26,7 @@ type Remote struct {
 type Refused struct {
 	Status     int
 	Code, Text string
+	Body       []byte // the whole answer, for those who can read more of it
 }
 
 func (e *Refused) Error() string { return fmt.Sprintf("refused (%d %s): %s", e.Status, e.Code, e.Text) }
@@ -105,7 +106,7 @@ func (r *Remote) do(ctx context.Context, method, path string, headers map[string
 		if text == "" {
 			text = strings.TrimSpace(string(raw[:min(len(raw), 400)]))
 		}
-		return &Refused{status, e.Code, text}
+		return &Refused{status, e.Code, text, raw}
 	}
 	if out == nil {
 		return nil

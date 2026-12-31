@@ -249,7 +249,10 @@ func (in *Input) Validate() error {
 		if d.Trace != "" && len(d.Traces) > 0 {
 			bad("deposit %s: use trace or traces, not both", d.DepositID)
 		}
-		cents("deposit "+d.DepositID, d.AmountCents)
+		cents("deposit "+d.DepositID, max(d.AmountCents, -d.AmountCents)) // below zero: the bank took money back
+		if d.AmountCents < 0 && d.Trace == "" {
+			bad("deposit %s: money the bank took back needs the trace of the payment it came from", d.DepositID)
+		}
 		day("deposit "+d.DepositID, d.Date, true)
 		if !agencies[d.AgencyID] {
 			bad("deposit %s: agency_id %q is not known", d.DepositID, d.AgencyID)

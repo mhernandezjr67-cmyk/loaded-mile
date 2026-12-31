@@ -249,7 +249,66 @@ func (tr *Trip) question(f *Facts) parts.CoverageQuestion {
 			q.PayerName = *b.PayerName
 		}
 	}
+	if b := tr.Rec.Booking; b != nil && b.PayerName != nil && b.MemberID != "" && clean(b.MemberID) != clean(q.MemberID) {
+		q.OtherCards = append(q.OtherCards, parts.Card{PayerName: *b.PayerName, MemberID: b.MemberID}) // whoever booked the ride read another card
+	}
+	if c := tr.Rec.Card; c != nil {
+		if q.MemberID != "" && c.Another {
+			q.OtherCards = append(q.OtherCards, c.Card)
+		} else {
+			q.PayerName, q.MemberID = c.PayerName, c.MemberID
+		}
+		q.LastName, q.FirstName, q.BirthDate = or(c.LastName, q.LastName), or(c.FirstName, q.FirstName), or(c.BirthDate, q.BirthDate)
+	}
 	return q
+}
+
+// newCard is what a person read off a card, or heard from the patient, after
+// coverage could not settle who pays.
+type newCard struct {
+	parts.Card
+	Another   bool   `json:"another,omitempty"` // a second card, beside the one on the chart
+	LastName  string `json:"last_name,omitempty"`
+	FirstName string `json:"first_name,omitempty"`
+	BirthDate string `json:"birth_date,omitempty"`
+}
+
+// takeCard is a person's answer to a coverage question: another card, or word
+// that there is no such insurance.
+func (tr *Trip) takeCard(who string, r Reply, problems []parts.CoverProblem) error {
+	f := map[string]string{}
+	for k, v := range r.Fields {
+		f[k] = strings.TrimSpace(v)
+	}
+	if tr.Stage == Preparing {
+		tr.Rec.Coverage = nil
+	} else {
+		tr.Rec.AskCover = true
+	}
+	if r.Action == "new_card" {
+		if d := f["birth_date"]; d != "" {
+			if _, err := time.Parse(time.DateOnly, d); err != nil {
+				return no("bad_date", "Write the birth date like 1950-01-31.")
+			}
+		}
+		if f["member_id"]+f["payer_name"]+f["last_name"]+f["first_name"]+f["birth_date"] == "" {
+			return no("need_card", "Give what the card says in \"fields\": payer_name and member_id, and the name or birth_date when the chart has them wrong.")
+		}
+		tr.Rec.Card = &newCard{Card: parts.Card{PayerName: f["payer_name"], MemberID: f["member_id"]}, Another: f["another"] == "yes", LastName: f["last_name"], FirstName: f["first_name"], BirthDate: f["birth_date"]}
+		return nil
+	}
+	id := f["problem_id"]
+	if id == "" && len(problems) == 1 {
+		id = problems[0].ProblemID
+	}
+	if !slices.ContainsFunc(problems, func(p parts.CoverProblem) bool { return p.ProblemID == id && id != "" }) {
+		return no("which_problem", "Say in \"fields\" which problem_id you mean. There are %d.", len(problems))
+	}
+	if len(strings.Fields(r.Words)) < 3 {
+		return no("need_words", "Say in \"words\" how you know. Coverage keeps the reason.")
+	}
+	tr.Rec.Rulings = append(tr.Rec.Rulings, parts.Ruling{AgencyID: tr.t.Agency.AgencyID, ProblemID: id, Person: who, Date: tr.t.Today, Reason: r.Words})
+	return nil
 }
 
 // coverQuestion says whether a full coverage search is needed first. Searching

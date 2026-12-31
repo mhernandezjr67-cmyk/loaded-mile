@@ -48,6 +48,7 @@ type World struct {
 	Letters   map[string]parts.Letter
 	LostFiles int
 	LetGo     int // takebacks a payer dropped for want of other claims
+	KeptBack  int // times a payer kept money back from a check for other claims
 
 	mu       sync.Mutex
 	now      time.Time
@@ -72,6 +73,8 @@ type World struct {
 	files    int
 	seen     map[string]bool
 	held     map[string]int
+	ruled    map[string]bool    // coverage problems a person has settled
+	keeps    map[string][]*kept // money payers will keep back, by payer and agency
 	linked   int
 }
 
@@ -102,7 +105,7 @@ type claimRef struct {
 func New(dir string, seed uint64, n, days int, from time.Time) (*World, error) {
 	w := &World{Seed: seed, Dir: dir, Set: Setup(), Surprises: map[string]int{}, Handled: map[string]int{}, Letters: map[string]parts.Letter{}, byKey: map[string]*Truth{}, byTrip: map[string]*Truth{},
 		byClaim: map[string]claimRef{}, byICN: map[string]*Truth{}, jobs: map[string][]func(){}, answers: map[string][]answer{}, token: map[string]string{}, client: &http.Client{Timeout: 30 * time.Second}, now: from,
-		r: rand.New(rand.NewPCG(seed, 999)), seen: map[string]bool{}, held: map[string]int{}}
+		r: rand.New(rand.NewPCG(seed, 999)), seen: map[string]bool{}, held: map[string]int{}, ruled: map[string]bool{}, keeps: map[string][]*kept{}}
 	for _, d := range []string{"clearinghouse", "mail/clear", "sent", "lists"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -185,7 +188,11 @@ func (w *World) Start() (err error) {
 			out, err := f(r)
 			w.mu.Unlock()
 			rw.Header().Set("Content-Type", "application/json")
-			if err != nil {
+			var no *cardTrouble
+			if errors.As(err, &no) {
+				rw.WriteHeader(422)
+				out = map[string]any{"code": no.Code, "message": no.Why, "result": map[string]any{"problems": []parts.CoverProblem{no.CoverProblem}}}
+			} else if err != nil {
 				rw.WriteHeader(400)
 				out = map[string]string{"code": "bad_request", "message": err.Error()}
 			}
@@ -193,6 +200,17 @@ func (w *World) Start() (err error) {
 		})
 	}
 	on("POST /eligibility", w.eligibility)
+	on("POST /v1/rulings", func(r *http.Request) (any, error) {
+		var x parts.Ruling
+		if err := json.NewDecoder(r.Body).Decode(&x); err != nil {
+			return nil, err
+		}
+		if x.Person == "" || x.Reason == "" || w.byTrip[strings.TrimPrefix(x.ProblemID, "prb-")] == nil {
+			return nil, fmt.Errorf("no problem %s, or nobody says why", x.ProblemID)
+		}
+		w.ruled[x.ProblemID] = true
+		return map[string]bool{"saved": true}, nil
+	})
 	on("POST /letters", w.letter)
 	on("GET /bank/deposits", func(r *http.Request) (any, error) {
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
@@ -235,17 +253,20 @@ func (w *World) Close() {
 
 // Connections is what the program must be told to reach the world.
 type Connections struct {
-	Outside string `json:"outside"`
-	Host    string `json:"host"`
-	Port    int    `json:"port"`
-	User    string `json:"user"`
-	HostKey string `json:"host_key"`
-	MailDir string `json:"mail_dir"`
-	Lists   string `json:"exclusion_lists_dir"`
+	Outside  string `json:"outside"`
+	Coverage string `json:"coverage,omitempty"` // the coverage part's own address, when it is another one
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	User     string `json:"user"`
+	HostKey  string `json:"host_key"`
+	MailDir  string `json:"mail_dir"`
+	// MailTrips is where to write the list of trips for the mailroom part.
+	MailTrips string `json:"mail_trips_file,omitempty"`
+	Lists     string `json:"exclusion_lists_dir"`
 }
 
 func (w *World) Connections() Connections {
-	return Connections{Outside: w.outside, Host: "127.0.0.1", Port: w.clearing.Port, User: "loadedmile", HostKey: w.clearing.HostKey, MailDir: filepath.Join(w.Dir, "mail"), Lists: filepath.Join(w.Dir, "lists")}
+	return Connections{Outside: w.outside, Host: "127.0.0.1", Port: w.clearing.Port, User: "loadedmile", HostKey: w.clearing.HostKey, MailDir: filepath.Join(w.Dir, "mail"), MailTrips: filepath.Join(w.Dir, "trips.json"), Lists: filepath.Join(w.Dir, "lists")}
 }
 
 // Password is the made-up clearinghouse password.
@@ -531,6 +552,9 @@ func (w *World) agency(id string) *parts.Agency {
 
 // card is the number on the patient's card, which may be out of date.
 func (t *Truth) card(i int) string {
+	if t.CardWay == "no_number" && i == 0 {
+		return ""
+	}
 	if t.Covers[i].Old != "" {
 		return t.Covers[i].Old
 	}
@@ -578,7 +602,10 @@ func (w *World) chart(t *Truth) []chart.Event {
 		} else if t.Covers[0].OA == oaMedicaid {
 			method = "2601003"
 		}
-		v = append(v, "coverage/payment_method", method, "coverage/payer_name", name, "coverage/member_id", t.card(0))
+		v = append(v, "coverage/payment_method", method, "coverage/payer_name", name)
+		if no := t.card(0); no != "" {
+			v = append(v, "coverage/member_id", no)
+		}
 	} else if len(t.Covers) == 0 {
 		v = append(v, "coverage/payment_method", "2601011")
 	}
@@ -642,6 +669,11 @@ func (w *World) paper(t *Truth, kind string) {
 
 // ---- coverage ----
 
+// cardTrouble is a check that cannot finish until a person has asked the patient.
+type cardTrouble struct{ parts.CoverProblem }
+
+func (c *cardTrouble) Error() string { return c.Why }
+
 func (w *World) eligibility(r *http.Request) (any, error) {
 	var q parts.CoverageQuestion
 	if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
@@ -656,6 +688,13 @@ func (w *World) eligibility(r *http.Request) (any, error) {
 			}
 		}
 		return out, nil
+	}
+	id := "prb-" + t.TripID
+	switch {
+	case t.CardWay == "no_number" && q.MemberID != t.Covers[0].Number:
+		return nil, &cardTrouble{parts.CoverProblem{ProblemID: id, Code: "number_needed", Why: "The payer needs the member number, and the card does not show one. Check the card"}}
+	case t.CardWay == "never_had" && !w.ruled[id]:
+		return nil, &cardTrouble{parts.CoverProblem{ProblemID: id, Code: "unclear", Why: "The patient is over 65 and Medicare does not know them. Ask whether they ever signed up"}}
 	}
 	for _, p := range t.Covers {
 		if p.Ended && t.decided[p.OA] > 0 {
