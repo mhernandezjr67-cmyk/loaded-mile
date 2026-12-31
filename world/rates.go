@@ -67,6 +67,14 @@ type Contract struct {
 	ID, From, To, Method                             string
 	Rates                                            map[string]int64
 	Percent, Coinsurance, Sequestration, DialysisCut int64
+	Rural []RuralPrice
+}
+
+// RuralPrice is what a fee schedule pays from some pickup ZIP codes.
+type RuralPrice struct {
+	Zips                  []string
+	Rates                 map[string]int64
+	FirstTenths, FirstMile int64
 }
 
 // Contracts lists them. A contract holds one price for a mile, so the higher
@@ -89,6 +97,17 @@ func (w *World) Contracts(p *Payer, a *Agency) []Contract {
 		}
 		if p.RateBps == 10000 {
 			c.DialysisCut = dialysisCut
+			c.Rates["A0425"] = urbanMile
+			for _, t := range towns() {
+				r := RuralPrice{Zips: []string{t.zip}, Rates: map[string]int64{"A0425": urbanMile}}
+				if t.area != "urban" {
+					r.Rates["A0425"], r.FirstTenths, r.FirstMile = ruralMile, 170, ruralFirst17
+				}
+				for code, fee := range medicareBase[t.key()] {
+					r.Rates[code] = fee
+				}
+				c.Rural = append(c.Rural, r)
+			}
 		}
 		if p.Kind == "medicare" {
 			c.Sequestration = sequestration
@@ -99,3 +118,17 @@ func (w *World) Contracts(p *Payer, a *Agency) []Contract {
 
 // City is the town's name.
 func (t town) City() string { return t.city }
+
+// towns lists every pickup town once.
+func towns() (out []town) {
+	seen := map[string]bool{}
+	for _, a := range agencySpecs {
+		for _, t := range a.towns {
+			if !seen[t.zip] {
+				seen[t.zip] = true
+				out = append(out, t)
+			}
+		}
+	}
+	return
+}

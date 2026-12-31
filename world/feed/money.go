@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"loadedmile/claims/engine"
@@ -15,7 +16,7 @@ var kindInPayments = map[string]string{"texas_medicaid": "medicaid", "medicare_s
 // openPayments writes down what the payments software must know before any
 // money comes: agencies, payers with their contracts, patients and trips.
 func (o *office) openPayments() {
-	in := &payments.Input{Policy: &payments.Policy{UnderpaymentToleranceCents: 1, DepositWaitDays: 5}, Approvers: []payments.Approver{{Person: "Sample Manager", May: []string{"appeal", "refund", "write_off"}}}}
+	in := &payments.Input{Policy: &payments.Policy{UnderpaymentToleranceCents: 1, DepositWaitDays: 5, DisputeWaitDays: 60}, Approvers: []payments.Approver{{Person: "Sample Manager", May: []string{"appeal", "refund", "write_off"}}}}
 	in.Agencies = []payments.Agency{{AgencyID: o.id, Name: o.a.Name, PayeeIDs: []string{o.a.NPI}, ChargesCents: o.a.Prices}}
 	for _, p := range o.w.Payers {
 		x := payments.Payer{PayerID: p.PayerID, Name: p.Name, Kind: p.Kind, RemitIDs: []string{p.RemitID}, PayDays: p.Lag[1] + 21, AppealDays: p.AppealDays, FilingDays: p.FilingDays, CorrectionDays: p.AppealDays, TakebackDisputeDays: p.DisputeDays, AcceptsReplacement: p.Replacement}
@@ -26,7 +27,12 @@ func (o *office) openPayments() {
 			x.FilingDays = 365
 		}
 		for _, c := range o.w.Contracts(p, o.a) {
-			x.Contracts = append(x.Contracts, payments.Contract{ContractID: c.ID, AgencyID: o.id, From: c.From, To: c.To, Method: c.Method, RatesCents: c.Rates, PercentBps: c.Percent, CoinsuranceBps: c.Coinsurance, SequestrationBps: c.Sequestration, DialysisCutBps: c.DialysisCut})
+			var areas []payments.Area
+			for _, r := range c.Rural {
+				areas = append(areas, payments.Area{Zips: r.Zips, RatesCents: r.Rates, FirstMilesTenth: r.FirstTenths, FirstMileCents: r.FirstMile})
+			}
+			needed := p.AuthNeeded
+			x.Contracts = append(x.Contracts, payments.Contract{Areas: areas, Authorization: &needed, ContractID: c.ID, AgencyID: o.id, From: c.From, To: c.To, Method: c.Method, RatesCents: c.Rates, PercentBps: c.Percent, CoinsuranceBps: c.Coinsurance, SequestrationBps: c.Sequestration, DialysisCutBps: c.DialysisCut})
 		}
 		in.Payers = append(in.Payers, x)
 	}
@@ -407,6 +413,17 @@ func (o *office) nextPayer(n payments.NextPayerClaim) {
 		}
 		f.before = append(f.before, a)
 	}
+	if n.Submission == "replacement" { // the claims software cannot send one, so a person types it
+		o.touch(f.t.TripID, "typed_a_corrected_claim")
+		f.stage = n.Order - 1
+		no := o.payerOf(n.ClaimID, n.PayerID)
+		x := o.h.Truth(f.t, f.stage, no, f.prior)
+		x.Frequency, x.OriginalNo = "7", n.OriginalPayerNo
+		o.h.ByHand(x)
+		f.lastClaim = nil
+		o.sentNext(f)
+		return
+	}
 	f.stage, f.state, f.since, f.in = n.Order-1, "waiting", o.day, nil
 }
 
@@ -423,6 +440,9 @@ func (o *office) sentNext(f *file) {
 		for i := range c.Coverages {
 			if c.Coverages[i].PayerID == p {
 				c.Coverages[i].SubmittedOn = o.day
+				if n := f.numbers[p]; n != "" && n != f.claimID && !slices.Contains(c.Coverages[i].ClaimNumbers, n) {
+					c.Coverages[i].ClaimNumbers = append(c.Coverages[i].ClaimNumbers, n)
+				}
 			}
 		}
 	}
