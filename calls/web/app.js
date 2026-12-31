@@ -58,10 +58,10 @@ function form(title, kids, button, send, lead) {
 
 function newCall(weCall = false) {
   if (!needName()) return;
-  const firm = field('Where do they work?', h('input', { name: 'firm', maxlength: 200 })), rel = field('How are they related to the patient?', h('input', { name: 'relation', maxlength: 200 }));
+  const names = h('datalist', { id: 'firms' }, me.insurers.map(n => h('option', { value: n }))), firm = field('Where do they work?', h('input', { name: 'firm', maxlength: 200, list: 'firms' })), rel = field('How are they related to the patient?', h('input', { name: 'relation', maxlength: 200 }));
   const pick = h('fieldset', { class: 'kinds' }, h('legend', {}, weCall ? 'Whom do you call?' : 'Who is on the line?'), me.kinds.map((k, i) => h('label', {}, h('input', { type: 'radio', name: 'kind', value: k.id, required: true, checked: i === 0 }), k.name)));
   const tidy = () => { const k = kind(pick.querySelector(':checked')?.value); firm.hidden = !k?.firm; rel.hidden = !['parent', 'family', 'holder'].includes(k?.id); };
-  const f = form(weCall ? 'We call somebody' : 'Somebody is calling', [pick, h('div', { class: 'grid' }, field('Their name', h('input', { name: 'name', maxlength: 200, autocomplete: 'off' })), firm, rel, field('Their phone number', h('input', { name: 'phone', inputmode: 'tel', autocomplete: 'off' }), 'In case the call breaks off'))], 'Start the call', async d => {
+  const f = form(weCall ? 'We call somebody' : 'Somebody is calling', [pick, h('div', { class: 'grid' }, field('Their name', h('input', { name: 'name', maxlength: 200, autocomplete: 'off' })), firm, rel, field('Their phone number', h('input', { name: 'phone', inputmode: 'tel', autocomplete: 'off' }), 'In case the call breaks off')), names], 'Start the call', async d => {
     const c = await api('/v1/calls', { by: by(), we_called: weCall, caller: { kind: d.get('kind'), name: d.get('name'), firm: firm.hidden ? '' : d.get('firm'), relation: rel.hidden ? '' : d.get('relation'), phone: d.get('phone') } });
     location.hash = '#/call/' + c.call_id;
   });
@@ -145,6 +145,9 @@ async function callPage(id) {
     const head = { all: 'You may talk about everything here', money: 'You may talk about what is owed, and why. Not about the care or the places.', claim: 'You may talk about what stands on the claim' }[t.may.level];
     const owes = t.rides.filter(r => r.owes_cents > 0 && r.state !== 'agency');
     put(told, h('div', { class: 'may yes', tabindex: -1 }, h('h2', {}, head), t.may.level !== 'claim' && h('p', {}, owes.length ? `${cash(t.owes_cents)} is open, on ${many(owes.length, 'ride')}.` : 'Nothing is due from the patient.'), h('p', { class: 'mute small' }, t.may.rule)),
+      (t.wishes.length > 0 || t.left_out > 0) && h('div', { class: 'may' }, h('h2', {}, 'The patient asked for this'), t.left_out > 0 && h('p', {}, h('b', {}, `${many(t.left_out, 'ride')} left out. This caller must not hear of ${t.left_out === 1 ? 'it' : 'them'}, and not that something is missing.`)), t.wishes.map(w => h('p', {}, w))),
+      t.not_theirs > 0 && h('div', { class: 'do' }, h('p', {}, h('b', {}, `${many(t.not_theirs, 'ride')} not shown, because ${t.not_theirs === 1 ? 'it was' : 'they were'} never billed to ${now.caller.firm}. `), t.others.length > 0 && `Billed to: ${t.others.join(', ')}. If that is the same company, start a new call with that name. If not, say nothing about ${t.not_theirs === 1 ? 'it' : 'them'}.`)),
+      t.unasked && h('div', { class: 'do' }, h('p', {}, 'Privacy did not answer, so a wish of the patient may be missing here. ', out('privacy', '/', 'Look in Privacy'))),
       h('div', { class: 'row' }, h('span', { id: 'll' }, 'Language of the sentences'), h('div', { class: 'row', role: 'group', 'aria-labelledby': 'll' }, [['en', 'English'], ['es', 'Español']].map(([v, n]) => btn(n, async () => { lang = v; await show(may); }, 'small' + (lang === v ? ' go' : ''), { 'aria-pressed': String(lang === v) })))),
       t.contact && h('details', { class: 'know' }, h('summary', {}, 'Address and phone on file. Ask first, then compare'), h('dl', { class: 'at' }, h('div', {}, h('dt', {}, 'Address'), h('dd', {}, `${t.contact.street}, ${t.contact.city}, ${t.contact.state} ${t.contact.zip}`)), h('div', {}, h('dt', {}, 'Phone'), h('dd', {}, t.contact.phones.map(tel).join(', ') || 'None')))),
       t.rides.map((r, i) => ride(t, r, i === 0 || t.rides.length < 3)),

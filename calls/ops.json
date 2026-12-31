@@ -1,6 +1,7 @@
 {
   "programKey": "LM_CALLS_KEY",
   "serviceKey": "LM_ACCESS_KEY",
+  "usesKeysOf": ["privacy"],
   "processes": [
     {
       "package": ".",

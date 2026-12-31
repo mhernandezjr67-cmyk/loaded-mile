@@ -96,6 +96,7 @@ func run(args []string) error {
 		return fake.Demo(ctx, s)
 	}
 	go s.Mind(ctx, time.Minute, func(err error) { slog.Warn("the books were not read, and will be asked again", "error", err) })
+	s.Wishes = web.Privacy(os.Getenv("PRIVACY_URL"), os.Getenv("LM_PRIVACY_KEY"))
 	sites := sites(os.Getenv)
 	h := &http.Server{Addr: *addr, Handler: (&web.Server{Store: s, Door: door.FromEnv("calls", "LM_CALLS_KEY"), Sites: sites, Seen: web.Access(os.Getenv("ACCESS_URL"), os.Getenv("LM_ACCESS_KEY"))}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, WriteTimeout: 3 * time.Minute, IdleTimeout: 2 * time.Minute}

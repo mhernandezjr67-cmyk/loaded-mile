@@ -23,7 +23,8 @@ Press `n` for "Somebody is calling", then look for Beatrice Galindo, born 4/9/19
 | `LM_ACCESS_KEYS` | The public keys of the shared sign-in. With them, only people with a signed pass get in |
 | `LM_CALLS_KEY` | The key for other programs, at least 24 letters |
 | `ACCESS_URL`, `LM_ACCESS_KEY` | Where to write down whose records were shown |
-| `APP_URL`, `PRIVACY_URL` | For links to the bill, the trip and Privacy |
+| `PRIVACY_URL`, `LM_PRIVACY_KEY` | [`privacy`](../privacy) is asked what the patient wanted before somebody hears about a ride |
+| `APP_URL` | For links to the bill and the trip |
 
 `ops` fills all of these in by itself.
 
@@ -41,7 +42,7 @@ Press `n` for "Somebody is calling", then look for Beatrice Galindo, born 4/9/19
 | Holds legal papers | The same | Where the paper lies |
 | Family or a friend | What is owed and why. Not the places, not the care | The patient's yes: when and how |
 | Settles the estate | The same as family | Where the court paper lies |
-| An insurer | What stands on the claim. Nothing of the patient's bill | |
+| An insurer | What stands on the claim, for rides that were billed to it. Nothing of the patient's bill | |
 | A hospital or doctor | The same as an insurer | |
 | Our ambulance agency | Everything | |
 | A lawyer | Nothing, not even whether we know the patient | |
@@ -49,6 +50,8 @@ Press `n` for "Somebody is calling", then look for Beatrice Galindo, born 4/9/19
 | Somebody else | Nothing | |
 
 A caller who gives the name of a patient who died hears nothing either. The desk is told to hand the call to a manager.
+
+**What the patient asked for.** Before a ride is told, `privacy` is asked whether this caller may hear of it (`POST /may`). A ride that the patient paid for, and that a plan must not learn of, is left out for that plan, and the desk is told not to mention that something is missing. Another address that the patient wants is shown. If `privacy` does not answer within 4 seconds, the desk goes on and the page says that a wish may be missing.
 
 **Why is there a bill?** The sentences come from the ledger, so they always add up to the full price: what each insurer paid, took back or got back, what came off, what the patient paid, what was forgiven, and what is left. When only a part of the open money is the patient's, both parts are named. When the bill is on hold, the reason is given, and that nothing has to be paid just now.
 
@@ -149,12 +152,13 @@ What may be said:
     "owes_cents": 11030, "rest_cents": 0, "due_on": "2027-01-05", "from": "Residence", "to": "Lakeshore General Hospital",
     "lines": [{"what": "Basic life support, emergency", "cents": 115000}], "claims": [], "has_code": true
   }],
+  "wishes": ["The patient wants to be reached there (R-7K2M9QXA).", "Write to this address only: PO Box 7, Waco"], "left_out": 0, "unasked": false, "not_theirs": 0, "others": [],
   "contact": {"street": "12 Heron Bay Ln", "city": "Houston", "state": "TX", "zip": "77089", "phones": ["2815550142"]},
   "before": [{"call_id": "CALL-HRZQKWIQ", "started_at": "2026-12-19T09:05:00-06:00", "by": "D. Reyes", "we_called": false, "caller": {"kind": "patient", "name": "Beatrice Galindo"}, "reasons": ["why"], "note": "Explained it.", "outcome": "done", "proof": ""}]
 }
 ```
 
-`needs` says what is missing: `check`, `minor`, `paper` or `yes`, with the question in `asks`. `state` is `pay`, `plan`, `hold`, `wait`, `paid`, `nothing`, `agency` or, for insurers and hospitals, `claim`. `claims` there are `{"payer", "number", "sent_on", "accepted_on", "result", "answered_on"}`. `rest_cents` is open, but not the patient's to pay now.
+`needs` says what is missing: `check`, `minor`, `paper` or `yes`, with the question in `asks`. `state` is `pay`, `plan`, `hold`, `wait`, `paid`, `nothing`, `agency` or, for insurers and hospitals, `claim`. `claims` there are `{"payer", "number", "sent_on", "accepted_on", "result", "answered_on"}`. `rest_cents` is open, but not the patient's to pay now. `left_out` counts rides that this caller must not hear of, `unasked` means that `privacy` did not answer, and `not_theirs` counts rides that were never billed to the insurer on the line, with the insurers they went to in `others`.
 
 ### A call to an insurer
 
@@ -182,7 +186,7 @@ What may be said:
 
 ### The rest
 
-- `GET /v1/me`: `you`, `work` (may take calls), `today`, `agencies`, and the choices `kinds`, `facts`, `reasons`, `outcomes`, `results`.
+- `GET /v1/me`: `you`, `work` (may take calls), `today`, `agencies`, `insurers` (their names), and the choices `kinds`, `facts`, `reasons`, `outcomes`, `results`.
 - `GET /v1/today`: `promises` (`back_id`, `call_id`, `patient`, `kind`, `back`, `tries`, `late`, `promised_by`), `answers`, `open` (calls that go on), `claims` and `cents` (to phone insurers about).
 - `GET /v1/numbers?days=30`: `days`, `calls_in`, `calls_out`, `minutes`, `reasons`, `kinds`, `hours`, `promises_kept`, `promises_late`, `promises_open`, `not_matched`, `claims_answered`, `hold_minutes`. The three lists hold `id` and `count`.
 
@@ -220,4 +224,5 @@ What may be said:
 4. No card numbers by phone. The caller pays on the website with the code on the letter.
 5. The desk changes nothing in the bill itself. A link opens it in patient billing, where changes have their own rules.
 6. An office closes at 5 PM. A promise without a time is late after that.
-7. A limit that a patient asked for in `privacy`, such as being reached only at another address, is not shown here yet. Look there first when a caller mentions one.
+7. An insurer is known by a word of its name. "Medicare" finds Medicare Part B. When no word fits, the page names the insurers that were billed, and the person at the desk decides whether it is the same company.
+8. When `privacy` is away, the desk goes on with a warning, because somebody is on the line. A wish is asked for only after the caller is known, so before we call a patient ourselves, look in Privacy whether they want to be called at all.

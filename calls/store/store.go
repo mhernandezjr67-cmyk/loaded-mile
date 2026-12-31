@@ -30,6 +30,8 @@ type Store struct {
 	Books books.Books
 	Now   func() time.Time
 	Zone  *time.Location // of the billing office
+	// Wishes asks the part privacy what the patient wanted. Without it, nobody is asked.
+	Wishes func(ctx context.Context, agency string, q []desk.Question) ([]desk.Wish, error)
 
 	mu    sync.Mutex
 	quiet map[string]held

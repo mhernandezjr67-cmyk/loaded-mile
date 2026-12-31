@@ -402,7 +402,10 @@ func TestOtherCallers(t *testing.T) {
 	}
 	o.check(id, "BAY", ana, nil, "Mrs. Galindo said yes on the line")
 	o.want("family", 200, "ann", biller, "GET", "/v1/calls/"+id+"/told", nil, "$110.30 is owed", "!Lakeshore", "!Heron", "!Basic life")
-	id = o.call("insurer", obj{"name": "Dana", "firm": "GPH"})
+	id = o.call("insurer", obj{"name": "Dana", "firm": "Harbor Union"})
+	o.check(id, "BAY", ana, good, "")
+	o.want("an insurer that was never billed", 200, "ann", biller, "GET", "/v1/calls/"+id+"/told", nil, `"rides":[]`, `"not_theirs":2`, `"others":["Medicare Part B"]`, "!Lakeshore", "!LMF")
+	id = o.call("insurer", obj{"name": "Dana", "firm": "Medicare"})
 	o.check(id, "BAY", ana, good, "")
 	o.want("insurer", 200, "ann", biller, "GET", "/v1/calls/"+id+"/told", nil, "Lakeshore", "LMF0000101", `"owes_cents":0`, "!You owe", "!is owed", "!Heron")
 	id = o.call("patient", nil)
@@ -418,6 +421,60 @@ func TestOtherCallers(t *testing.T) {
 	r = o.check(id, "BAY", kid["person"].(string), obj{"name": "Mia Renteria", "born": o.b.Day.AddDate(-9, 2, 0).Format("1/2/2006"), "zip": "77075"}, "")
 	if m := r["may"].(obj); m["level"] != "all" {
 		t.Error(r)
+	}
+}
+
+func TestWhatThePatientWanted(t *testing.T) {
+	o := open(t)
+	trips := map[string]string{}
+	p, _ := o.s.Person(t.Context(), "BAY", ana)
+	trips["owes"], trips["waits"] = p.Trips[1].TripID, p.Trips[0].TripID
+	var asked []obj
+	away := false
+	mind := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, key, _ := r.BasicAuth()
+		if away || key != "k" || r.URL.Path != "/v1/agencies/BAY/may" || r.Header.Get("Content-Type") != "application/json" {
+			w.WriteHeader(500)
+			return
+		}
+		var q obj
+		json.NewDecoder(r.Body).Decode(&q) //nolint:errcheck // seen in what was asked
+		asked = append(asked, q)
+		switch {
+		case q["to"] == "plan" && q["trip_id"] == trips["owes"]:
+			fmt.Fprint(w, `{"go":"no","why":["The patient asked that Gulf is not told."],"use_address":"","send_along":[]}`)
+		case q["to"] == "patient":
+			fmt.Fprint(w, `{"go":"yes","why":["The patient wants to be reached there (R1)."],"use_address":"PO Box 7, Waco","send_along":[]}`)
+		default:
+			fmt.Fprint(w, `{"go":"yes","why":[],"use_address":"","send_along":[]}`)
+		}
+	}))
+	t.Cleanup(mind.Close)
+	o.s.Wishes = Privacy(mind.URL+"/", "k")
+	id := o.call("insurer", obj{"name": "Dana", "firm": "Medicare"})
+	o.check(id, "BAY", ana, good, "")
+	told := o.want("an insurer that must not know", 200, "ann", biller, "GET", "/v1/calls/"+id+"/told", nil, `"left_out":1`, `"unasked":false`, "Gulf is not told", trips["waits"], "!"+trips["owes"])
+	if n := len(told["rides"].([]any)); n != 1 {
+		t.Error(n, "rides")
+	}
+	if q := asked[0]; len(asked) != 2 || q["to"] != "plan" || q["name"] != "Medicare" || q["purpose"] != "payment" || fmt.Sprint(q["patient"]) != "map[dob:1951-04-09 name:Beatrice Galindo]" {
+		t.Error(asked)
+	}
+	id = o.call("patient", nil)
+	o.check(id, "BAY", ana, good, "")
+	said := o.want("where to write", 200, "ann", biller, "GET", "/v1/calls/"+id+"/told", nil, "Write to this address only: PO Box 7, Waco", `"left_out":0`, trips["owes"])
+	if n := len(said["wishes"].([]any)); n != 2 {
+		t.Error("each wish is told once:", said["wishes"])
+	}
+	away = true
+	o.want("privacy is away", 200, "ann", biller, "GET", "/v1/calls/"+id+"/told", nil, `"unasked":true`, trips["owes"])
+	for kind, want := range map[string]string{"parent": "patient", "holder": "patient", "estate": "patient", "family": "family", "provider": "provider", "agency": "other"} {
+		if q := desk.Before(desk.Caller{Kind: kind}, p, "T"); q.To != want || q.TripID != "T" {
+			t.Errorf("%s: %+v", kind, q)
+		}
+	}
+	if Privacy("", "k") != nil || Privacy("x", "") != nil {
+		t.Error("a part that is not connected is asked")
 	}
 }
 

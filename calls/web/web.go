@@ -15,6 +15,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,16 +99,21 @@ func (s *Server) Handler() http.Handler {
 	}
 
 	on("GET /v1/me", func(r *http.Request, scope []string) (any, error) {
-		you, list := "", []agency{}
+		you, list, insurers := "", []agency{}, []string{}
 		if door.Signed(r.Context()) {
 			you = door.Name(r.Context(), "")
 		}
 		for _, a := range s.Store.Books.Agencies() {
 			if slices.Contains(scope, a.AgencyID) {
 				list = append(list, agency{a.AgencyID, a.Name, a.Phone})
+				for _, p := range a.Payers {
+					if !slices.Contains(insurers, p.Name) {
+						insurers = append(insurers, p.Name)
+					}
+				}
 			}
 		}
-		return map[string]any{"you": you, "work": len(door.Where(r.Context(), scope, work)) > 0, "today": s.Store.Today(), "agencies": list,
+		return map[string]any{"you": you, "work": len(door.Where(r.Context(), scope, work)) > 0, "today": s.Store.Today(), "agencies": list, "insurers": insurers,
 			"kinds": desk.Kinds, "facts": desk.Facts, "reasons": desk.Reasons, "outcomes": desk.Outcomes, "results": desk.Results}, nil
 	}, work, look)
 	on("GET /v1/today", func(r *http.Request, scope []string) (any, error) {
@@ -486,5 +492,43 @@ func Access(url, key string) func(ctx context.Context, user, agency string, trip
 			return fmt.Errorf("it answered with status %d", res.StatusCode)
 		}
 		return nil
+	}
+}
+
+// Privacy asks the part privacy what a patient wanted, ride by ride. It gives nothing when that part is not connected.
+func Privacy(at, key string) func(ctx context.Context, agency string, q []desk.Question) ([]desk.Wish, error) {
+	if at == "" || key == "" {
+		return nil
+	}
+	h := &http.Client{Timeout: 3 * time.Second}
+	return func(ctx context.Context, agency string, q []desk.Question) ([]desk.Wish, error) {
+		ctx, stop := context.WithTimeout(ctx, 4*time.Second) // somebody is on the line
+		defer stop()
+		out := make([]desk.Wish, len(q))
+		for i := range q {
+			b, err := json.Marshal(q[i])
+			if err != nil {
+				return nil, err
+			}
+			r, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(at, "/")+"/v1/agencies/"+url.PathEscape(agency)+"/may", bytes.NewReader(b))
+			if err != nil {
+				return nil, err
+			}
+			r.Header.Set("Content-Type", "application/json")
+			r.SetBasicAuth("calls", key)
+			res, err := h.Do(r)
+			if err != nil {
+				return nil, err
+			}
+			err = json.NewDecoder(res.Body).Decode(&out[i])
+			res.Body.Close()
+			if res.StatusCode != 200 {
+				return nil, fmt.Errorf("it answered with status %d", res.StatusCode)
+			}
+			if err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
 	}
 }

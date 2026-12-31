@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -196,7 +197,13 @@ type Told struct {
 	Rides   []desk.Told `json:"rides"`
 	Contact *Contact    `json:"contact,omitempty"`
 	Before  []Before    `json:"before"`
-	trips   []string
+	Wishes  []string    `json:"wishes"`   // what the patient asked for, once
+	Left    int         `json:"left_out"` // rides that this caller must not hear of
+	Unasked bool        `json:"unasked"`  // Privacy did not answer
+	// Rides that were never billed to the insurer on the line, and to whom they were.
+	NotTheirs int      `json:"not_theirs"`
+	Others    []string `json:"others"`
+	trips     []string
 }
 
 // Contact is what we have on file. It is there to be compared with what the caller says, not to be read aloud.
@@ -220,7 +227,7 @@ func (s *Store) Tell(ctx context.Context, c *Call, lang string) (*Told, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Told{May: desk.Decide(c.Caller.Kind, desk.Passed(c.Facts), c.Proof, p, s.Today()), Rides: []desk.Told{}, Before: []Before{}, Patient: c.Patient, Lang: lang, ID: c.AgencyID}
+	out := &Told{May: desk.Decide(c.Caller.Kind, desk.Passed(c.Facts), c.Proof, p, s.Today()), Rides: []desk.Told{}, Before: []Before{}, Wishes: []string{}, Others: []string{}, Patient: c.Patient, Lang: lang, ID: c.AgencyID}
 	a := s.Agency(c.AgencyID)
 	if a == nil {
 		return nil, no(404, "not_found", "This agency is not in the setup any more.")
@@ -235,7 +242,41 @@ func (s *Store) Tell(ctx context.Context, c *Call, lang string) (*Told, error) {
 			out.Lang = "es"
 		}
 	}
+	wishes := make([]desk.Wish, len(p.Trips))
+	if s.Wishes != nil {
+		q := make([]desk.Question, len(p.Trips))
+		for i, t := range p.Trips {
+			q[i] = desk.Before(c.Caller, p, t.TripID)
+		}
+		got, err := s.Wishes(ctx, c.AgencyID, q)
+		if err != nil || len(got) != len(q) {
+			slog.Warn("privacy was not asked what the patient wanted", "call", c.CallID, "error", err)
+			out.Unasked = true
+		} else {
+			wishes = got
+		}
+	}
 	for i := range p.Trips {
+		for _, w := range wishes[i].Lines() {
+			if !slices.Contains(out.Wishes, w) {
+				out.Wishes = append(out.Wishes, w)
+			}
+		}
+		if wishes[i].Go == "no" {
+			out.Left++
+			continue
+		}
+		if c.Caller.Kind == "insurer" {
+			if mine, others := desk.Billed(c.Caller.Firm, &p.Trips[i], a); !mine {
+				out.NotTheirs++
+				for _, x := range others {
+					if !slices.Contains(out.Others, x) {
+						out.Others = append(out.Others, x)
+					}
+				}
+				continue
+			}
+		}
 		t := desk.Tell(p, &p.Trips[i], a, c.Caller.Kind, out.May.Level, out.Lang, s.Today())
 		if t.State == "pay" || t.State == "plan" || t.State == "hold" {
 			out.Owes += t.Owes

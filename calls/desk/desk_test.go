@@ -413,6 +413,26 @@ func TestWhatInsurersSay(t *testing.T) {
 	}
 }
 
+func TestWhichInsurer(t *testing.T) {
+	for _, x := range []struct {
+		said, name string
+		want       bool
+	}{{"Medicare", "Medicare Part B", true}, {"medicaid of texas", "Texas Medicaid", true}, {"Gulf Prairie", "Gulf Prairie Health", true}, {"Golf Prairie", "Gulf Prairie Health", true}, {"Harbor Union", "Gulf Prairie Health", false}, {"Sunny Health Plan", "Gulf Prairie Health", false},
+		{"Live Oak", "Live Oak Advantage", true}, {"Medicare Advantage", "Live Oak Advantage", false}, {"National Health Plan", "National Health Plan", true}, {"National Health", "National Health Plan", false}, {"", "Medicare Part B", false}, {"", "Health Plan", false}} {
+		if SameFirm(x.said, x.name) != x.want {
+			t.Error(x)
+		}
+	}
+	r := ride()
+	r.Order = []string{"MCR", "SUP", "GONE"}
+	if mine, _ := Billed("Pelican", &r, bay); !mine {
+		t.Error("the next one in line may hear of it")
+	}
+	if mine, others := Billed("Harbor", &r, bay); mine || !slices.Equal(others, []string{"Medicare", "Pelican"}) {
+		t.Error(mine, others)
+	}
+}
+
 func TestOrder(t *testing.T) {
 	list := []books.Quiet{{FilingID: "old", Cents: 5, SentOn: "2026-01-01"}, {FilingID: "rich", Cents: 900, SentOn: "2026-10-01"}, {FilingID: "soon", Cents: 1, FileBy: "2027-02-14"}, {FilingID: "later", Cents: 5, SentOn: "2026-02-01", FileBy: "2027-02-15"}}
 	Order(list, today)
