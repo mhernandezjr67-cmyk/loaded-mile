@@ -42,6 +42,9 @@ type Outcome struct {
 	Codes              []StatusCode `json:"codes,omitempty"`
 	Errors             []FieldError `json:"errors,omitempty"`
 	PayerClaimNumber   string       `json:"payer_claim_number,omitempty"`
+	On                 string       `json:"on,omitempty"`          // the day the answer names, 2026-12-31
+	By                 string       `json:"by,omitempty"`          // who gave it, as written there
+	AsReceived         string       `json:"as_received,omitempty"` // the reply's own words about this claim
 	Message            string       `json:"message"`
 }
 
@@ -155,6 +158,7 @@ func (r *Reply) read999(t Transaction) {
 		case "AK2":
 			r.Outcomes = append(r.Outcomes, Outcome{GroupControl: group, SetControl: s.At(2), Status: Unclear, Message: "The 999 gives no result for this claim."})
 			cur = len(r.Outcomes) - 1
+			r.Outcomes[cur].keep(s)
 		case "IK3":
 			if cur >= 0 {
 				o := &r.Outcomes[cur]
@@ -174,6 +178,7 @@ func (r *Reply) read999(t Transaction) {
 				continue
 			}
 			o := &r.Outcomes[cur]
+			o.keep(s)
 			switch s.At(1) {
 			case "A":
 				o.Status, o.Message = Received, "The claim's format was accepted."
@@ -214,20 +219,27 @@ var categoryStatus = map[string]string{
 }
 
 func (r *Reply) read277(f *File, t Transaction) {
-	level, batch := "", ""
+	level, batch, by := "", "", ""
 	cur := -1
 	type votes struct{ codes, actions map[string]bool }
 	v := map[int]*votes{}
 	open := func(o Outcome) {
+		o.By = by
 		r.Outcomes = append(r.Outcomes, o)
 		cur = len(r.Outcomes) - 1
 		v[cur] = &votes{map[string]bool{}, map[string]bool{}}
 	}
 	for _, s := range t.Segments {
+		if cur >= 0 && s[0] != "HL" && s[0] != "SVC" && s[0] != "SE" {
+			r.Outcomes[cur].keep(s)
+		}
 		switch s[0] {
 		case "HL":
 			level, cur = s.At(3), -1
 		case "NM1":
+			if level == "20" && by == "" {
+				by = s.At(3)
+			}
 			if level == "20" && r.From == "" {
 				r.From = FromPayer
 				if s.At(1) == "AY" {
@@ -240,6 +252,7 @@ func (r *Reply) read277(f *File, t Transaction) {
 				batch = s.At(2)
 			case "PT":
 				open(Outcome{ClaimID: s.At(2), BatchRef: batch, Status: Unclear})
+				r.Outcomes[cur].keep(s)
 			}
 		case "REF":
 			if level == "PT" && cur >= 0 && s.At(1) == "1K" {
@@ -250,12 +263,16 @@ func (r *Reply) read277(f *File, t Transaction) {
 				// A verdict on the whole batch or agency matters only when it is a refusal.
 				if categoryStatus[f.Part(s.At(1), 1)] == Rejected {
 					open(Outcome{BatchRef: batch, Status: Unclear})
+					r.Outcomes[cur].keep(s)
 				}
 			}
 			if cur < 0 {
 				continue
 			}
 			o := &r.Outcomes[cur]
+			if d := s.At(2); len(d) == 8 && number(d) {
+				o.On = d[:4] + "-" + d[4:6] + "-" + d[6:]
+			}
 			for _, n := range []int{1, 10, 11} {
 				if e := s.At(n); e != "" {
 					c := StatusCode{f.Part(e, 1), f.Part(e, 2), f.Part(e, 3)}
@@ -295,6 +312,21 @@ func (r *Reply) read277(f *File, t Transaction) {
 			o.Message = plain(o.Codes)
 		}
 	}
+}
+
+// keep adds a segment to what is kept of the reply's own words.
+func (o *Outcome) keep(s Segment) {
+	if len(o.AsReceived) < mostKept {
+		o.AsReceived += strings.Join(s, "*") + "~"
+	}
+}
+
+// mostKept is enough for any real answer, and stops one that never ends.
+const mostKept = 2000
+
+func spaces(line string) string {
+	line = strings.Join(strings.Fields(line), " ")
+	return line[:min(len(line), mostKept)]
 }
 
 func codeList(cs []StatusCode) string {
@@ -345,7 +377,7 @@ func (r *Reply) fileSummary(body string) {
 		account := column(line, 122, 20)
 		account, _, _ = strings.Cut(account, " ")
 		shift := max(0, len(account)-14)
-		o := Outcome{ClaimID: account, Status: status, Message: "Listed as " + status + " in the File Summary."}
+		o := Outcome{ClaimID: account, Status: status, AsReceived: spaces(line), Message: "Listed as " + status + " in the File Summary."}
 		if e := column(line, 154+shift, 200); e != "" {
 			o.Message += " Office Ally's error text: " + e + "."
 		}
@@ -359,7 +391,7 @@ func (r *Reply) ediStatus(body string) {
 		if !number(column(line, 5, 9)) || !number(column(line, 15, 10)) {
 			continue
 		}
-		o := Outcome{ClaimID: column(line, 27, 14), PayerClaimNumber: column(line, 123, 15), Message: column(line, 153, 255)}
+		o := Outcome{ClaimID: column(line, 27, 14), PayerClaimNumber: column(line, 123, 15), AsReceived: spaces(line), Message: column(line, 153, 255)}
 		switch strings.ToUpper(column(line, 143, 8)) {
 		case "ACCEPTED":
 			o.Status = Accepted

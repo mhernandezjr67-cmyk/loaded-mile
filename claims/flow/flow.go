@@ -384,14 +384,27 @@ func (r *Runner) apply(rep *x12.Reply, res *PollResult) {
 			}
 			res.Problems = append(res.Problems, fmt.Sprintf("%s answers about %s, which does not match anything we sent.", rep.FileName, who))
 			if rec := r.Store.Claims[o.ClaimID]; rec != nil {
-				rec.last().Answers = append(rec.last().Answers, Answer{rep.FileName, "unmatched", rep.From, x12.Unclear, o.Codes, o.Errors, "This reply could belong to more than one sending of the claim."})
+				rec.last().Answers = append(rec.last().Answers, Answer{Reply: rep.FileName, Kind: "unmatched", From: rep.From, Status: x12.Unclear, Codes: o.Codes, Errors: o.Errors, Message: "This reply could belong to more than one sending of the claim."})
 			}
 			continue
 		}
 		for _, a := range found {
-			a.Answers = append(a.Answers, Answer{rep.FileName, rep.Kind, rep.From, o.Status, o.Codes, o.Errors, o.Message})
+			a.Answers = append(a.Answers, answer(rep, o))
 		}
 	}
+}
+
+// answer is what is kept of a reply. The words themselves are kept only where they
+// prove something, so that the state stays small.
+func answer(rep *x12.Reply, o x12.Outcome) Answer {
+	a := Answer{Reply: rep.FileName, Kind: rep.Kind, From: rep.From, Status: o.Status, Codes: o.Codes, Errors: o.Errors, Message: o.Message, PayerNumber: o.PayerClaimNumber}
+	if rep.Kind == "277CA" || rep.Kind == "edi_status" {
+		a.By, a.AsReceived = o.By, strings.ToValidUTF8(o.AsReceived, "?")
+	}
+	if d := engine.Date(o.On); d.Valid() { // a payer can write anything, and the state takes only real days
+		a.On = d
+	}
+	return a
 }
 
 // earlyFor is how long a reply may wait for the one that ties its file number to a

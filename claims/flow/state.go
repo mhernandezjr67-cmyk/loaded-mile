@@ -90,6 +90,12 @@ type Answer struct {
 	Codes   []x12.StatusCode `json:"codes,omitempty"`
 	Errors  []x12.FieldError `json:"errors,omitempty"`
 	Message string           `json:"message"`
+
+	// What a payer wants to see when it says that a claim came too late.
+	On          engine.Date `json:"on,omitempty"`
+	By          string      `json:"by,omitempty"`
+	PayerNumber string      `json:"payer_claim_number,omitempty"`
+	AsReceived  string      `json:"as_received,omitempty"`
 }
 
 // Change is one field that differs from the last sending.

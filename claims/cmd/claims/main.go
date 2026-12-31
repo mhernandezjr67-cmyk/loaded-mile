@@ -47,6 +47,7 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
                                                         send claims that payments corrected after a denial
   claims reopen  -in batch.json -settings s.json -corrected c.json -approved-by NAME -out DIR [-office office.json] [-again]
                                                         write the request to Medicare to reopen a claim it has decided
+  claims proof   -settings s.json -claim ID [-out DIR]     show when a claim was filed, for a payer that says it was too late
   claims print   -in batch.json -settings s.json -office office.json -claim ID,ID -out DIR
                                                         fill in the paper form, CMS-1500, for these claims.
                                                         -claim paper-only takes all that can go no other way
@@ -234,7 +235,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			}
 		}
 		return nil
-	case "send", "poll", "release", "correct", "status", "print", "mailed", "add-trips", "reopen":
+	case "send", "poll", "release", "correct", "status", "print", "mailed", "add-trips", "reopen", "proof":
 		var forms *paper.Office
 		if args[0] == "print" || args[0] == "reopen" && *office != "" {
 			var err error
@@ -270,6 +271,22 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		r := &flow.Runner{Store: st, Sender: s.Sender, Test: s.Connector.Test}
 		if args[0] == "status" {
 			return show(r.Summary())
+		}
+		if args[0] == "proof" {
+			p, err := r.Proof(*claim)
+			if err != nil {
+				return err
+			}
+			if *outDir != "" {
+				if err := os.MkdirAll(*outDir, 0o700); err != nil {
+					return err
+				}
+				p.File = filepath.Join(*outDir, p.ClaimID+"-filed.txt")
+				if err := os.WriteFile(p.File, []byte(p.Text), 0o600); err != nil {
+					return err
+				}
+			}
+			return show(p)
 		}
 		if args[0] == "mailed" {
 			if err := mailed(r, *file, *approvedBy, *notReceived); err != nil {

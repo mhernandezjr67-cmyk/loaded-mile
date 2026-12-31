@@ -41,6 +41,7 @@ Every command but `explain` prints JSON. Errors go to standard error, and the ex
 | `correct -in batch.json -settings s.json -corrected c.json -approved-by NAME` | Sends claims that `payments` corrected after a denial | Batch, Settings, [Corrected claims](#corrected-claims) | [Correct result](#correct-result) |
 | `reopen -in batch.json -settings s.json -corrected c.json -approved-by NAME -out DIR` | Writes a request to Medicare to [reopen a claim](#a-mistake-on-a-claim-medicare-has-decided) for each correction. `-office` adds the phone number, `-again` writes one a second time. It sends nothing | Batch, Settings, [Corrected claims](#corrected-claims) | [Requests](#requests-to-reopen) |
 | `add-trips -in batch.json -settings s.json -claim ID -payer-number NO -approved-by NAME` | Sends a Texas Medicaid claim again with the trips of that day that were found later. `-send-by` gives the payer's last day | Batch, Settings | [Correct result](#correct-result) |
+| `proof -settings s.json -claim ID` | Shows [when a claim was filed](#when-a-payer-says-it-came-too-late), for a payer that says it came too late. `-out DIR` also writes it to a text file | Settings | [Proof](#when-a-payer-says-it-came-too-late) |
 | `print -in batch.json -settings s.json -office office.json -claim ID,ID -out DIR` | Fills in the paper form for these claims. `-align` prints a test sheet instead. See [Claims on paper](#claims-on-paper) | Batch, Settings, [Office](#office) | [Printed](#printed) |
 | `mailed -settings s.json -file DIR/ID.json -approved-by NAME` | Writes down that a printed claim was mailed, so it is not sent again | Settings, a printed claim | [Summary](#poll-result) |
 | `desk -in batch.json -answers answers.jsonl` | Opens the questions screen until stopped. `-addr` changes the address, which must be on this computer. Batch file changes are picked up by themselves | Batch, [Answer file](#answer-file) | A web page and its [addresses](#its-addresses) |
@@ -915,6 +916,20 @@ An agency that bills for itself cannot send Medicare a corrected claim. What to 
 |---|---|
 | `requests` | `corrected_claim_id`, `claim_id`, `trip_id`, `send_by` (a year after `decided_on`), `text` (the letter), `file` (where it is) and `by_hand` |
 | `not_written` | `corrected_claim_id`, `claim_id` and `reason` |
+
+## When a payer says it came too late
+
+`proof` lists every sending of a claim and every answer to it, with the day, the payer's number for the claim and the reply's own words. A refused sending does not count as filed. The page goes with the appeal, beside the payer's own acceptance report.
+
+| Field | Meaning |
+|---|---|
+| `verdict` | `in_time` or `too_late`: the payer itself accepted the claim, by the last day or after it. `not_from_payer`: only Office Ally confirmed it, and many payers want their own report. `none`: nobody did |
+| `first_sent`, `clearinghouse_took_it`, `payer_took_it` | When it was first sent, and the first days on which each accepted it |
+| `file_by` | The last day to file, as this program counts it |
+| `payer_claim_number` | The payer's number for the claim |
+| `text`, `file` | The page, and where it is |
+
+The state keeps `on`, `by`, `payer_claim_number` and `as_received` of each reply for this. Replies read before 2026-12-31 do not have them.
 
 ## Office Ally
 
