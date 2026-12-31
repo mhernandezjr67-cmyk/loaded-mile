@@ -106,6 +106,7 @@ func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 	}
 	x.basics()
 	x.payerOrder()
+	x.texasLater()
 	if x.payer != nil {
 		x.r.ClaimID = ClaimID(t.AgencyID, t.TripID, x.payerKey())
 		x.identity()

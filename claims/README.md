@@ -183,7 +183,7 @@ A trip that passes looks like this:
 }
 ```
 
-A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid patient took on one day with one agency then goes on one claim, as its handbook asks. **Turn it on only when whatever reads the claims expects several trips on one**: see `trips` under [Claim](#claim). Without it those trips are held, as before.
+A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid patient took on one day with one agency then goes on one claim, as its handbook asks. **Turn it on only when whatever reads the claims expects several trips on one**: see `trips` under [Claim](#claim). Without it those trips are held, as before. It works the same when another payer went first: give the batch every trip of the day, also those that payer has not answered yet, and the answered ones wait for them.
 
 ### Agency
 
@@ -696,7 +696,7 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 | `pcs` | Who signed the physician certification, when, and what to do when nobody would. Medicare Advantage plans that want one are held to the same 60 days for repeating trips, unless the contract gives another number. |
 | `signature` | Patient, representative, or the crew's statement with all of its proof. |
 | `authorization` | Medicare's repeating trips, Texas Medicaid's non-emergency trips, and the plan's own terms. |
-| `duplicate` | Stops a claim already sent, and two trips that look like one. With `join_texas_days`, puts a Texas Medicaid day on one claim: the trips wait for each other until 14 days before the filing deadline, and go to a person if they disagree on the patient, policy or signature. |
+| `duplicate` | Stops a claim already sent, and two trips that look like one. With `join_texas_days`, puts a Texas Medicaid day on one claim: the trips wait for each other, and for another payer's answer on any of them, until 14 days before the filing deadline, and go to a person if they disagree on the patient, policy or signature. |
 | `filing_deadline` | Medicare one calendar year, Texas Medicaid and the plans that run it 95 days, Texas plans 95 days, TRICARE one year, VA by [the kind of trip](#veterans-affairs-and-tricare), or the plan's contract. |
 | `claim_data` | Everything else the 837P needs, including an earlier payer's payment that must add up. |
 

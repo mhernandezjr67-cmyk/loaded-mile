@@ -28,9 +28,29 @@ func (r *Result) holdOn(rule, why string, ask *Ask, src ...string) {
 	}
 }
 
+// texasLater remembers a trip that goes to Texas Medicaid once another payer has
+// answered. Medicare passes its claims on by itself, so those are not meant.
+func (x *run) texasLater() {
+	if x.payer == nil || x.medicare() {
+		return
+	}
+	for _, p := range x.ordered[x.at+1:] {
+		if p.Kind == TexasMedicaid {
+			x.r.texasNext, x.r.with = x.texasKey(p), x.payer.Name
+		}
+	}
+}
+
+func (x *run) texasKey(p Payer) string {
+	return strings.Join([]string{x.t.AgencyID, MemberKey(p.MemberID), string(x.t.DateOfService)}, "|")
+}
+
 func joinDays(b *Batch, rep *Report) {
-	days, order := map[string][]int{}, []string{}
+	days, order, later := map[string][]int{}, []string{}, map[string]string{}
 	for i, r := range rep.Results {
+		if r.texasNext != "" && r.Status != NotBillable && later[r.texasNext] == "" {
+			later[r.texasNext] = "Trip " + r.TripID + " of the same day goes to " + r.with + " first."
+		}
 		if r.texasDay == "" || r.Status == NotBillable {
 			continue
 		}
@@ -40,13 +60,13 @@ func joinDays(b *Batch, rep *Report) {
 		days[r.texasDay] = append(days[r.texasDay], i)
 	}
 	for _, k := range order {
-		if len(days[k]) > 1 {
-			joinDay(b, rep, days[k])
+		if len(days[k]) > 1 || later[k] != "" {
+			joinDay(b, rep, days[k], later[k])
 		}
 	}
 }
 
-func joinDay(b *Batch, rep *Report, day []int) {
+func joinDay(b *Batch, rep *Report, day []int, waits string) {
 	sort.SliceStable(day, func(i, j int) bool {
 		x, y := &b.Trips[day[i]], &b.Trips[day[j]]
 		if x.PickupTime != y.PickupTime {
@@ -81,7 +101,7 @@ func joinDay(b *Batch, rep *Report, day []int) {
 			}
 		}
 	}
-	ready, waits := []int{}, ""
+	ready := []int{}
 	for _, i := range day {
 		if r := &rep.Results[i]; r.Claim != nil {
 			ready = append(ready, i)

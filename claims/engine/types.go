@@ -514,7 +514,9 @@ type Result struct {
 	BilledWith     string  `json:"billed_with_trip_id,omitempty"` // ready, and on the claim of this other trip
 	PaperOnly      bool    `json:"paper_only,omitempty"`          // held only because the payer wants it on paper. Print it
 
-	texasDay string // agency, member and day of a Texas Medicaid trip
+	texasDay  string // agency, member and day of a Texas Medicaid trip
+	texasNext string // the same, while another payer has to answer first
+	with      string // that payer
 }
 
 type Check struct {

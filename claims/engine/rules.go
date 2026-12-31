@@ -1067,7 +1067,7 @@ func (x *run) duplicates() {
 				return
 			}
 		}
-		x.r.texasDay = strings.Join([]string{x.t.AgencyID, MemberKey(x.payer.MemberID), string(x.t.DateOfService)}, "|")
+		x.r.texasDay = x.texasKey(*x.payer)
 	}
 	for _, h := range x.b.History {
 		if h.Status == "rejected" {

@@ -170,3 +170,28 @@ func TestTexasDayInHistory(t *testing.T) {
 		t.Errorf("%+v %s", rep.Counts, holds(rep.Results[0]))
 	}
 }
+
+// One ride is through with the first plan and the other is not. Alone, the second
+// could never join: after a Medicare Advantage plan the second version of a claim
+// goes only on paper.
+func TestTexasDayWaitsForTheFirstPayer(t *testing.T) {
+	b, out, home := texasDay()
+	home.Payers = append(emergencyPaid(home), home.Payers...)
+	first := emergencyPaid(out)
+	first[0].Adjudication = nil
+	out.Payers = append(first, out.Payers...)
+	rep := b.Check()
+	if c := ready(t, rep.Results[1]); c.Payer.Kind != Commercial {
+		t.Error(c.Payer)
+	}
+	stops(t, rep.Results[0], "duplicate", "this trip waits. Trip 1003 of the same day goes to Meridian Health Plan first.")
+	b.History = []PriorClaim{{ClaimID: rep.Results[1].ClaimID, AgencyID: out.AgencyID, TripID: out.TripID, MemberID: first[0].MemberID, DateOfService: out.DateOfService, HCPCS: "A0428", RouteModifier: "RJ", Status: "sent"}}
+	stops(t, b.Check().Results[0], "duplicate", "goes to Meridian Health Plan first") // also while that claim is on its way
+	b.AsOf = "2027-03-05"                                                             // 95 days after the plan's answer is 2027-03-15
+	r := b.Check().Results[0]
+	if c := ready(t, r); c.Payer.Kind != TexasMedicaid || !noted(r, "no longer waits") {
+		t.Errorf("%+v", r.Notes)
+	}
+	b.AsOf, b.JoinTexasDays = "2026-12-18", false
+	ready(t, b.Check().Results[0])
+}
