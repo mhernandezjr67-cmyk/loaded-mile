@@ -12,7 +12,8 @@
       {"on": "POST /api/ask", "act": "look", "need": "trips.look", "agency": "pass", "record": "trip", "shows": ["which.rows[]", "closest[]"], "say": "Asked a question"},
       {"on": "POST /api/changes", "act": "change", "need": "trips.work", "agency": "pass", "shows": ["changed[]"], "say": "Changed inbox items"},
       {"on": "POST /api/undo", "act": "change", "need": "trips.work", "agency": "pass", "shows": ["changed[]"], "say": "Undid a change"}
-    ]
+    ],
+    "closed": {"GET /api/decisions": "Only the billing program reads these, on this computer.", "POST /api/decisions/collect": "Only the billing program does this, on this computer."}
   },
   "dispatch": {
     "name": "Dispatch", "text": "The trip board, bookings, crews and vehicles.", "opens": "dispatch.look", "names": "X-User-Id",

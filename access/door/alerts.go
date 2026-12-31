@@ -55,8 +55,8 @@ func (d *Door) Watch(ctx context.Context) error {
 			}},
 		{"at_night", day, `SELECT user_id, count(DISTINCT agency_id || '/' || trip_id), CASE WHEN count(DISTINCT agency_id) = 1 THEN min(agency_id) ELSE '' END
 			FROM log JOIN agencies USING (agency_id) WHERE at > $1 AND action = 'look' AND trip_id <> ''
-			AND CASE WHEN $3 > $4 THEN extract(hour FROM at AT TIME ZONE timezone) >= $3 OR extract(hour FROM at AT TIME ZONE timezone) < $4
-				ELSE extract(hour FROM at AT TIME ZONE timezone) >= $3 AND extract(hour FROM at AT TIME ZONE timezone) < $4 END
+			AND CASE WHEN $3::int > $4::int THEN extract(hour FROM at AT TIME ZONE timezone) >= $3::int OR extract(hour FROM at AT TIME ZONE timezone) < $4::int
+				ELSE extract(hour FROM at AT TIME ZONE timezone) >= $3::int AND extract(hour FROM at AT TIME ZONE timezone) < $4::int END
 			AND part <> 'dispatch' GROUP BY 1 HAVING count(DISTINCT agency_id || '/' || trip_id) >= $2`,
 			[]any{now.Add(-time.Hour), l.NightLooks, l.NightFrom, l.NightTo}, func(who string, n int64) string {
 				return fmt.Sprintf("%s opened %d patient records at night, within an hour.", who, n)
@@ -75,11 +75,12 @@ func (d *Door) Watch(ctx context.Context) error {
 				return fmt.Sprintf("There were %d wrong sign-ins in 10 minutes. Someone may be guessing passwords.", n)
 			}},
 	}
-	return pgx.BeginFunc(ctx, d.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT set_config('access.see', '*', true)"); err != nil {
-			return err
-		}
-		for _, r := range rules {
+	var all error
+	for _, r := range rules { // each by itself, so one that fails does not silence the others
+		all = errors.Join(all, pgx.BeginFunc(ctx, d.DB, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "SELECT set_config('access.see', '*', true)"); err != nil {
+				return err
+			}
 			rows, _ := tx.Query(ctx, r.sql, r.args...)
 			type found struct {
 				User   string
@@ -99,9 +100,10 @@ func (d *Door) Watch(ctx context.Context) error {
 					return err
 				}
 			}
-		}
-		return nil
-	})
+			return nil
+		}))
+	}
+	return all
 }
 
 // Mind does what has to happen by itself: rules, seals and sweeping up.

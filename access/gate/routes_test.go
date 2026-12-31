@@ -1,0 +1,108 @@
+package gate
+
+import (
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Every address a part has must be on the list, as a route or as one that stays shut.
+// When someone adds an address to a part, this fails until a person decides.
+func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
+	all, err := Parts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := map[string][]string{
+		"workspace": {"../../workspace/api/api.go"}, "dispatch": {"../../dispatch/api/api.go"}, "mailroom": {"../../mailroom/internal/web/web.go"},
+		"core": {"../../core/internal/web/web.go"}, "patients": {"../../patients/internal/web/web.go", "../../patients/internal/web/staff.go"}, "app": {"../../app/join/web.go"}, "ops": {"../../ops/run/page.go"},
+	}
+	// The first argument of m.HandleFunc(...) or on(...), which may be put together from pieces.
+	call := regexp.MustCompile(`(?:\bHandleFunc|\bHandle|\bon)\(((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*),`)
+	constant := regexp.MustCompile(`const (\w+) = ((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*)`)
+	piece := regexp.MustCompile(`"([^"]*)"|(\w+)`)
+	name := regexp.MustCompile(`\{[^}]*\}`)
+	same := func(s string) string { return name.ReplaceAllString(strings.ReplaceAll(s, "/{$}", "/"), "{}") }
+	for id, files := range sources {
+		found := 0
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if os.IsNotExist(err) {
+				t.Logf("%s is not here, so its routes were not compared", id)
+				found = -1
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			src, known := string(b), map[string]string{}
+			join := func(expr string) (string, bool) {
+				out := ""
+				for _, m := range piece.FindAllStringSubmatch(expr, -1) {
+					if m[2] != "" {
+						v, ok := known[m[2]]
+						if !ok {
+							return "", false
+						}
+						out += v
+					} else {
+						out += m[1]
+					}
+				}
+				return out, true
+			}
+			for _, m := range constant.FindAllStringSubmatch(src, -1) {
+				if v, ok := join(m[2]); ok {
+					known[m[1]] = v
+				}
+			}
+			for _, m := range call.FindAllStringSubmatch(src, -1) {
+				route, ok := join(m[1])
+				if !ok || !strings.Contains(route, "/") {
+					continue
+				}
+				found++
+				if route == "/" || route == "/api/" { // a catch-all: the files are named one by one, the rest is a 404
+					continue
+				}
+				_, path, hasMethod := strings.Cut(route, " ")
+				if !hasMethod {
+					path = route
+				}
+				listed := slices.ContainsFunc(all[id].Routes, func(r *Route) bool { return same(r.On) == same(route) })
+				for shut := range all[id].Closed {
+					_, p, ok := strings.Cut(shut, " ")
+					if !ok {
+						p = shut
+					}
+					if same(shut) == same(route) || !ok && (same(p) == same(path) || strings.HasSuffix(p, "/") && strings.HasPrefix(path, p)) {
+						listed = true
+					}
+				}
+				if !listed {
+					t.Errorf("%s has %q, and gate/parts.json says nothing about it", id, route)
+				}
+			}
+		}
+		if found == 0 {
+			t.Errorf("no routes were found in %s, so this test is not looking in the right place", id)
+		}
+	}
+}
+
+func TestPageRulesOpenOnlyForTheKeeper(t *testing.T) {
+	const at = "http://x:1"
+	for in, out := range map[string]string{
+		"default-src 'self'; img-src data:":                                 "default-src 'self'; img-src data:",
+		"default-src 'none'; script-src 'self'; connect-src 'self'":         "default-src 'none'; script-src 'self'; connect-src 'self'",
+		"default-src 'none'; script-src 'unsafe-inline'":                    "default-src 'none'; script-src 'unsafe-inline' http://x:1/_access/keeper.js; connect-src http://x:1/_access/ping http://x:1/_access/out",
+		"default-src 'none'; style-src 'self'; frame-ancestors 'none'":      "default-src 'none'; style-src 'self'; frame-ancestors 'none'; script-src http://x:1/_access/keeper.js; connect-src http://x:1/_access/ping http://x:1/_access/out",
+		"default-src 'none'; connect-src 'none'; upgrade-insecure-requests": "default-src 'none'; connect-src http://x:1/_access/ping http://x:1/_access/out; upgrade-insecure-requests; script-src http://x:1/_access/keeper.js",
+	} {
+		if got := Let(in, at); got != out {
+			t.Errorf("%s\n gives %s\n  want %s", in, got, out)
+		}
+	}
+}
