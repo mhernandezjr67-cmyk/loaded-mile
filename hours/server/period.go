@@ -451,7 +451,7 @@ func (x Issue) at(w *worked, s *Server) time.Time {
 			return d.From
 		}
 	}
-	if x.Code == "missed" { // its words hold the day; the shift itself is not loaded here
+	if x.Code == "missed" || x.Code == "class" { // its words hold the day; the shift itself is not loaded here
 		for _, m := range w.missed {
 			if m.shift == x.ShiftID && m.staff == x.StaffID {
 				return m.at

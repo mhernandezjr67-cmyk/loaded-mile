@@ -158,7 +158,7 @@ func Fill(ctx context.Context, s *server.Server, seed uint64) (c Count, err erro
 			}
 			came = append(came, p.id)
 		}
-		id, err := s.SaveClass(ctx, Agency, who, server.Class{Title: t.title, On: d, Starts: "09:00", Place: "Station 1", Teacher: "Sam Trainer", Approval: "TX-SMP-600", Kinds: t.kinds, Areas: t.areas, Invited: invited})
+		id, err := s.SaveClass(ctx, Agency, who, server.Class{Title: t.title, On: d, Starts: "09:00", Lasts: 240, Place: "Station 1", Teacher: "Sam Trainer", Approval: "TX-SMP-600", Kinds: t.kinds, Areas: t.areas, Invited: invited})
 		if err != nil {
 			return c, err
 		}
@@ -176,7 +176,7 @@ func Fill(ctx context.Context, s *server.Server, seed uint64) (c Count, err erro
 		c.Papers++
 	}
 	s.Now = real
-	if _, err := s.SaveClass(ctx, Agency, who, server.Class{Title: "CPR renewal", On: today.Add(8), Starts: "18:00", Place: "Station 1", Teacher: "Sam Trainer", Kinds: []string{"cpr"}, Areas: map[string]int{}, Invited: []string{people[7].id, people[0].id}}); err != nil {
+	if _, err := s.SaveClass(ctx, Agency, who, server.Class{Title: "CPR renewal", On: today.Add(8), Starts: "18:00", Lasts: 180, Place: "Station 1", Teacher: "Sam Trainer", Kinds: []string{"cpr"}, Areas: map[string]int{}, Invited: []string{people[7].id, people[0].id}}); err != nil {
 		return c, err
 	}
 	c.Classes++

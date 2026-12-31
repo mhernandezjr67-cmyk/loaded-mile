@@ -207,7 +207,7 @@ func TestShifts(t *testing.T) {
 
 func TestClasses(t *testing.T) {
 	r := start(t)
-	c := j{"title": "Yearly class", "on_date": "2026-06-20", "kinds": []string{"bloodborne", "hazmat"}, "areas": j{"preparatory": 100, "medical": 0}, "approval": "9", "invited": []string{"E1", "P1"}}
+	c := j{"title": "Yearly class", "on_date": "2026-06-20", "starts": "18:30", "lasts": 120, "kinds": []string{"bloodborne", "hazmat"}, "areas": j{"preparatory": 100, "medical": 0}, "approval": "9", "invited": []string{"E1", "P1"}}
 	id := r.want("POST", "/classes", c, 200, "")["class_id"].(string)
 	r.want("POST", "/classes/"+id+"/hold", j{"came": []string{"E1"}}, 409, "not_yet")
 	r.now = r.now.AddDate(0, 0, 1)
@@ -226,6 +226,16 @@ func TestClasses(t *testing.T) {
 		t.Fatal("a class that was put right")
 	}
 	r.want("GET", "/people/D1", nil, 200, `"undone":true`)
+	res, err := http.Get(r.web.URL + "/api/v1/attended?from=2026-06-01&to=2026-06-30")
+	r.ok(err)
+	b, _ := io.ReadAll(res.Body)
+	if string(b) != `{"classes":[{"agency_id":"A","class_id":"`+id+`","title":"Other","from_at":"2026-06-20T18:30:00-05:00","to_at":"2026-06-20T20:30:00-05:00","came":["E1","P1"]}]}` {
+		t.Fatal(string(b))
+	}
+	r.s.Key = "k"
+	if res, _ = http.Get(r.web.URL + "/api/v1/attended?from=2026-06-01&to=2026-06-30"); res.StatusCode != 401 {
+		t.Fatal(res.StatusCode)
+	}
 	r.want("PUT", "/classes/"+id, c, 409, "changed")
 	r.want("POST", "/classes/"+id+"/cancel", j{}, 409, "not_planned")
 	two := r.want("POST", "/classes", c, 200, "")["class_id"].(string)

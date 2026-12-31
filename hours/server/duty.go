@@ -234,6 +234,24 @@ func (s *Server) count(ctx context.Context, q db, agency string, from, to time.T
 		w.issues = append(w.issues, Issue{"missed", true, staff, "", shift, fmt.Sprintf("Planned for %s from %s to %s, and did not clock in. Did they work?", cmp.Or(vehicle, "a shift"), a.In(s.Zone).Format("Mon Jan 2 3:04 PM"), z.In(s.Zone).Format("Mon Jan 2 3:04 PM"))})
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	// Came to a class, and no time is on file for it.
+	old := from
+	if e := now.AddDate(0, 0, -75); e.Before(old) {
+		old = e // also in periods that are approved: the pay comes with the next one
+	}
+	rows, err = q.Query(ctx, `SELECT c.class_id, c.staff_id, c.from_at, c.to_at, c.title FROM hours.classes c JOIN hours.people p USING (agency_id, staff_id) WHERE c.agency_id=$1 AND c.to_at>=$2 AND c.from_at<$3 AND c.not_work='' AND NOT p.exempt
+		AND NOT EXISTS (SELECT 1 FROM hours.duties d WHERE d.agency_id=c.agency_id AND d.staff_id=c.staff_id AND NOT d.removed AND d.from_at<c.to_at AND coalesce(d.to_at,$4)>c.from_at) ORDER BY c.from_at, c.staff_id`, agency, old, to, now)
+	if err != nil {
+		return nil, err
+	}
+	_, err = pgx.ForEachRow(rows, []any{&shift, &staff, &a, &z, &vehicle}, func() error {
+		w.missed = append(w.missed, missed{shift, staff, a})
+		w.issues = append(w.issues, Issue{"class", true, staff, "", shift, fmt.Sprintf("Came to the class %q on %s, for %s, and has no time for it.", vehicle, a.In(s.Zone).Format("Mon Jan 2, 3:04 PM"), pay.Clock(int64(z.Sub(a)/time.Minute)))})
+		return nil
+	})
 	return w, err
 }
 
@@ -416,6 +434,22 @@ func (s *Server) NotWorked(ctx context.Context, agency, who, shift, staff string
 		got, err := tx.Exec(ctx, `UPDATE hours.shifts SET not_worked=true WHERE agency_id=$1 AND shift_id=$2 AND staff_id=$3`, agency, shift, staff)
 		if err == nil && got.RowsAffected() == 0 {
 			return no(404, "no_shift", "They are not planned on this shift.")
+		}
+		return err
+	})
+}
+
+// NotWork says why a class was not working time. That takes all four conditions of
+// 29 CFR 785.27, so the reason is kept.
+func (s *Server) NotWork(ctx context.Context, agency, who, class, staff, why string) error {
+	why = clip(why, 300)
+	if why == "" {
+		return no(400, "no_why", "Say why it was not work. It is kept.")
+	}
+	return s.do(ctx, agency, who, "not_work", staff, why, func(tx pgx.Tx) error {
+		got, err := tx.Exec(ctx, `UPDATE hours.classes SET not_work=$4 WHERE agency_id=$1 AND class_id=$2 AND staff_id=$3`, agency, class, staff, why)
+		if err == nil && got.RowsAffected() == 0 {
+			return no(404, "no_class", "They did not come to this class.")
 		}
 		return err
 	})

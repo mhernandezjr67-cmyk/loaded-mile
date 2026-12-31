@@ -60,6 +60,7 @@ func run(args []string) error {
 	addr := f.String("addr", env("ADDR", "127.0.0.1:8093"), "address to listen on")
 	dispatch := f.String("dispatch", env("DISPATCH_URL", ""), "address of the dispatch part; its key goes in LM_DISPATCH_KEY")
 	crew := f.String("crew", env("CREW_URL", ""), "address of the crew part; its key goes in LM_CREW_KEY")
+	train := f.String("training", env("TRAINING_URL", ""), "address of the training part; its key goes in LM_TRAINING_KEY")
 	every := f.Duration("every", time.Minute, "how often to ask the other parts for news")
 	made := f.Bool("sample", false, "a made-up agency with ten weeks of made-up shifts")
 	f.Parse(args) //nolint:errcheck // it exits by itself
@@ -89,6 +90,9 @@ func run(args []string) error {
 	}
 	if *crew != "" {
 		s.Crews = &server.Part{Name: "The crews' program", URL: *crew, Key: os.Getenv("LM_CREW_KEY"), HTTP: client}
+	}
+	if *train != "" {
+		s.Training = &server.Part{Name: "The training part", URL: *train, Key: os.Getenv("LM_TRAINING_KEY"), HTTP: client}
 	}
 	files, err := fs.Sub(web, "web")
 	if err != nil {

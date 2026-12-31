@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -17,6 +18,7 @@ type Class struct {
 	Title    string         `json:"title" db:"title"`
 	On       need.Day       `json:"on_date" db:"on_date"`
 	Starts   string         `json:"starts" db:"starts"`
+	Lasts    int            `json:"lasts" db:"lasts"` // minutes, breaks included
 	Place    string         `json:"place" db:"place"`
 	Teacher  string         `json:"teacher" db:"teacher"`
 	Approval string         `json:"approval" db:"approval"` // of the state, for continuing education
@@ -31,7 +33,7 @@ type Class struct {
 }
 
 func (s *Server) classes(ctx context.Context, q db, agency, more string, a ...any) ([]Class, error) {
-	rows, err := q.Query(ctx, `SELECT class_id, title, `+text("on_date")+` AS on_date, starts, place, teacher, approval, kinds, areas, status, invited, came, note, version FROM training.classes WHERE agency_id=$1 `+more+` ORDER BY training.classes.on_date DESC, starts, class_id LIMIT 500`, append([]any{agency}, a...)...)
+	rows, err := q.Query(ctx, `SELECT class_id, title, `+text("on_date")+` AS on_date, starts, lasts, place, teacher, approval, kinds, areas, status, invited, came, note, version FROM training.classes WHERE agency_id=$1 `+more+` ORDER BY training.classes.on_date DESC, starts, class_id LIMIT 500`, append([]any{agency}, a...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -56,6 +58,9 @@ func (s *Server) SaveClass(ctx context.Context, agency, who string, c Class) (st
 	c.Title, c.Starts, c.Place, c.Teacher, c.Approval, c.Note = clip(c.Title, 200), clip(c.Starts, 20), clip(c.Place, 200), clip(c.Teacher, 100), clip(c.Approval, 60), clip(c.Note, 1000)
 	if c.Title == "" || !c.On.Valid() {
 		return "", no(400, "bad_class", "A class needs a title and a day.")
+	}
+	if _, err := time.Parse("15:04", c.Starts); c.Starts != "" && err != nil || c.Lasts < 0 || c.Lasts > 24*60 {
+		return "", no(400, "bad_time", "The class begins at a time such as 18:30, and lasts a day at most.")
 	}
 	if c.Kinds == nil {
 		c.Kinds = []string{}
@@ -86,10 +91,10 @@ func (s *Server) SaveClass(ctx context.Context, agency, who string, c Class) (st
 			return err
 		}
 		if fresh {
-			_, err := tx.Exec(ctx, `INSERT INTO training.classes (class_id, agency_id, title, on_date, starts, place, teacher, approval, kinds, areas, invited, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, c.ClassID, agency, c.Title, string(c.On), c.Starts, c.Place, c.Teacher, c.Approval, c.Kinds, c.Areas, c.Invited, c.Note)
+			_, err := tx.Exec(ctx, `INSERT INTO training.classes (class_id, agency_id, title, on_date, starts, place, teacher, approval, kinds, areas, invited, note, lasts) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, c.ClassID, agency, c.Title, string(c.On), c.Starts, c.Place, c.Teacher, c.Approval, c.Kinds, c.Areas, c.Invited, c.Note, c.Lasts)
 			return err
 		}
-		got, err := tx.Exec(ctx, `UPDATE training.classes SET title=$3, on_date=$4, starts=$5, place=$6, teacher=$7, approval=$8, kinds=$9, areas=$10, invited=$11, note=$12, version=version+1 WHERE agency_id=$1 AND class_id=$2 AND status='planned' AND version=$13`, agency, c.ClassID, c.Title, string(c.On), c.Starts, c.Place, c.Teacher, c.Approval, c.Kinds, c.Areas, c.Invited, c.Note, c.Version)
+		got, err := tx.Exec(ctx, `UPDATE training.classes SET title=$3, on_date=$4, starts=$5, place=$6, teacher=$7, approval=$8, kinds=$9, areas=$10, invited=$11, note=$12, lasts=$14, version=version+1 WHERE agency_id=$1 AND class_id=$2 AND status='planned' AND version=$13`, agency, c.ClassID, c.Title, string(c.On), c.Starts, c.Place, c.Teacher, c.Approval, c.Kinds, c.Areas, c.Invited, c.Note, c.Version, c.Lasts)
 		if err == nil && got.RowsAffected() == 0 {
 			return no(409, "changed", "Somebody else changed this class, or it was held already. Load it again.")
 		}
@@ -190,4 +195,53 @@ func (s *Server) Cancel(ctx context.Context, agency, who, id string) error {
 		}
 		return err
 	})
+}
+
+// Attended is a class with those who came, for a program that counts working time.
+type Attended struct {
+	AgencyID string    `json:"agency_id"`
+	ClassID  string    `json:"class_id"`
+	Title    string    `json:"title"`
+	From     time.Time `json:"from_at"`
+	To       time.Time `json:"to_at"`
+	Came     []string  `json:"came"`
+}
+
+// Attended gives the classes held in some days that say when they began and how long they
+// lasted.
+func (s *Server) Attended(ctx context.Context, from, to string) ([]Attended, error) {
+	a, err := s.day(from)
+	if err != nil {
+		return nil, err
+	}
+	z, err := s.day(to)
+	if err != nil {
+		return nil, err
+	}
+	if z.Before(a) || z.Sub(a) > 100*24*time.Hour {
+		return nil, no(400, "bad_date", "Ask for a hundred days at most.")
+	}
+	rows, err := s.DB.Query(ctx, `SELECT c.agency_id, a.timezone, class_id, title, to_char(on_date,'YYYY-MM-DD'), starts, lasts, came FROM training.classes c JOIN training.agencies a USING (agency_id) WHERE status='held' AND starts<>'' AND lasts>0 AND on_date BETWEEN $1 AND $2 ORDER BY on_date, starts, class_id`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	out := []Attended{}
+	var x Attended
+	var zone, day, starts string
+	var lasts int
+	_, err = pgx.ForEachRow(rows, []any{&x.AgencyID, &zone, &x.ClassID, &x.Title, &day, &starts, &lasts, &x.Came}, func() error {
+		l, err := time.LoadLocation(zone)
+		if zone == "" || err != nil {
+			l = s.Zone
+		}
+		if x.From, err = time.ParseInLocation("2006-01-02 15:04", day+" "+starts, l); err != nil {
+			return err
+		}
+		x.To = x.From.Add(time.Duration(lasts) * time.Minute)
+		y := x
+		y.Came = slices.Clone(x.Came)
+		out = append(out, y)
+		return nil
+	})
+	return out, err
 }

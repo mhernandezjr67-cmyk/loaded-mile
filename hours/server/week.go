@@ -193,7 +193,8 @@ func (s *Server) Fix(ctx context.Context, agency string) (map[string]any, error)
 	for _, p := range w.people {
 		names[p.StaffID] = p.Name
 	}
-	rows, err := s.DB.Query(ctx, `SELECT shift_id, staff_id, start_at, end_at, vehicle FROM hours.shifts WHERE agency_id=$1 AND end_at>=$2 AND start_at<$3`, agency, from, s.Now())
+	rows, err := s.DB.Query(ctx, `SELECT shift_id, staff_id, start_at, end_at, vehicle, '' FROM hours.shifts WHERE agency_id=$1 AND end_at>=$2 AND start_at<$3
+		UNION ALL SELECT class_id, staff_id, from_at, to_at, title, 'training' FROM hours.classes WHERE agency_id=$1 AND not_work='' AND to_at>=$4`, agency, from, s.Now(), s.Now().AddDate(0, 0, -80))
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +204,7 @@ func (s *Server) Fix(ctx context.Context, agency string) (map[string]any, error)
 		Start   time.Time `json:"planned_from"`
 		End     time.Time `json:"planned_to"`
 		Vehicle string    `json:"vehicle"`
+		Kind    string    `json:"kind"`
 	}
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[plan])
 	if err != nil {

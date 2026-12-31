@@ -21,6 +21,11 @@ CREATE TABLE IF NOT EXISTS hours.shifts (
   PRIMARY KEY (agency_id, shift_id, staff_id));
 CREATE INDEX IF NOT EXISTS shifts_when ON hours.shifts (agency_id, start_at);
 
+-- Who came to which class, from the training part. Class time is work, unless a person says
+-- why it was not.
+CREATE TABLE IF NOT EXISTS hours.classes (
+  agency_id text NOT NULL, class_id text NOT NULL, staff_id text NOT NULL, title text NOT NULL, from_at timestamptz NOT NULL, to_at timestamptz NOT NULL, not_work text NOT NULL DEFAULT '', PRIMARY KEY (agency_id, class_id, staff_id));
+
 -- One time on duty. phone_from and phone_to are what the crew pressed, whatever a person
 -- changed since.
 CREATE TABLE IF NOT EXISTS hours.duties (

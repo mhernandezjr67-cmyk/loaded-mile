@@ -17,6 +17,7 @@ Then open http://127.0.0.1:8092. The sample is one agency with 14 people and thr
 | `DATABASE_URL` | PostgreSQL. This part uses only the schema `training` |
 | `ADDR` or `-addr` | Where to listen; 127.0.0.1:8092 unless said |
 | `DISPATCH_URL`, `LM_DISPATCH_KEY` | The `dispatch` part. Agencies, crews and shifts come from there, every minute |
+| `LM_TRAINING_KEY` | Lets another program ask who came to a class |
 | `LM_TIMEZONE` | America/Chicago unless said. For agencies without a time zone of their own |
 | `LM_ACCESS_KEYS` | The shared sign-in. Without it, only this computer can open the program |
 
@@ -92,6 +93,7 @@ IDs are text. Dates are `YYYY-MM-DD`, and none is `""`. An address below starts 
 | `POST /classes/{id}/cancel` | `{}` |
 | `GET /gaps?from=2026-10-01&to=2026-12-31` | Shifts in those days of people who may not have worked, by what is on file now |
 | `GET /current?day=2026-12-31` | For programs: who may work on a day |
+| `GET /api/v1/attended?from=2026-12-01&to=2026-12-31` | For the `hours` part, which looks whether class time was paid. With a key in `LM_TRAINING_KEY`, sent as the password of HTTP Basic sign-in. Without one, only this computer can ask |
 | `GET /staff-list` | Everyone's state certificates in the words of [`compliance`](../compliance), for its `staff_load` |
 | `POST /import` | `{"text": "Name\tPaper\tNumber\tIssued\tEnds\n...", "apply": false}`. Tabs, commas or semicolons. Without `apply` it only says what would happen. Answers `{"rows": [], "good": 3, "applied": false}` |
 | `POST /from-dispatch` | `{}`. Answers `{"papers": 12}` |
@@ -116,10 +118,16 @@ Class hours. `area` is `preparatory`, `airway`, `assessment`, `trauma`, `medical
 {"title": "Stroke scales", "on_date": "2026-12-30", "area": "medical", "minutes": 100, "approval": "TX-SMP-600"}
 ```
 
-A class. `version` is the one you read. 409 `changed` when somebody else saved first.
+A class. `lasts` is in minutes, breaks included. `version` is the one you read. 409 `changed` when somebody else saved first.
 
 ```json
-{"title": "Yearly class", "on_date": "2027-01-08", "starts": "18:30", "place": "Station 1", "teacher": "Sam Trainer", "approval": "TX-SMP-600", "kinds": ["bloodborne", "hazmat"], "areas": {"preparatory": 100}, "invited": ["CRW-CEDAR-02"], "note": "", "version": 0}
+{"title": "Yearly class", "on_date": "2027-01-08", "starts": "18:30", "lasts": 120, "place": "Station 1", "teacher": "Sam Trainer", "approval": "TX-SMP-600", "kinds": ["bloodborne", "hazmat"], "areas": {"preparatory": 100}, "invited": ["CRW-CEDAR-02"], "note": "", "version": 0}
+```
+
+`GET /api/v1/attended`:
+
+```json
+{"classes": [{"agency_id": "AGY-CEDAR", "class_id": "CLS-1", "title": "Yearly class", "from_at": "2027-01-08T18:30:00-06:00", "to_at": "2027-01-08T20:30:00-06:00", "came": ["CRW-CEDAR-02"]}]}
 ```
 
 A kind. `months` 0 means for good or until the day on the card, `grace` is the days a new person has, `warn` the days before the end that it is pointed out, and `private` hides it from everyone but managers.

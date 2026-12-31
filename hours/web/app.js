@@ -95,6 +95,7 @@ function fixPage() {
     const buttons = {
       open: () => toggle(key, "Give the time it ended", "main"),
       missed: () => `${toggle(key, "They worked", "main")}<button class="plain" data-do="notworked" data-id="${esc(i.shift_id)}" data-staff="${esc(i.staff_id)}">They did not come</button>`,
+      class: () => `${toggle(key, "Count it as work", "main")}${toggle("notwork:" + key, "It was not work")}`,
       late_out: () => `<button class="main" data-do="okay" data-id="${esc(i.duty_id)}" data-code="late_out">Yes, it is right</button>${toggle(key, "Change the time")}`,
       early_in: () => `<button class="main" data-do="okay" data-id="${esc(i.duty_id)}" data-code="early_in">Yes, it is right</button>${toggle(key, "Change the time")}`,
       phone_news: () => `<button class="main" data-do="okay" data-id="${esc(i.duty_id)}" data-code="phone_news">Keep ours</button><button class="plain" data-do="phone" data-id="${esc(i.duty_id)}">Take the phone's</button>`,
@@ -102,11 +103,13 @@ function fixPage() {
       no_rate: () => (here().may_manage ? `<a class="main" href="${link("people", i.staff_id)}">Give a rate</a>` : `<span class="mute">A manager has to give a rate.</span>`),
     }[i.code] || (() => "");
     return `<li data-k="${esc(key)}"><div class="row"><div><strong>${esc(d.names[i.staff_id])}</strong>${duty ? ` <span>${esc(span(duty.from, duty.to, duty.forgot))}${duty.vehicle ? `, ${esc(duty.vehicle)}` : ""}</span>` : ""}<small>${esc(i.words)}</small>${i.code === "phone_news" ? `<small>The phone: ${esc(span(duty.phone_from, duty.phone_to))}</small>` : ""}${duty?.planned_to && ["open", "late_out"].includes(i.code) ? `<small>Planned until ${esc(clockAt(duty.planned_to, zone()))}</small>` : ""}</div></div>
-      ${may ? `<div class="buttons">${buttons()}</div>` : ""}${open ? changeForm(duty || { ...plan }, d.kinds) : ""}${S.open === "remove:" + i.duty_id && i.duty_id ? removeForm(i.duty_id) : ""}</li>`;
+      ${may ? `<div class="buttons">${buttons()}</div>` : ""}${open ? changeForm(duty || { ...plan, shift_id: i.code === "class" ? "" : plan.shift_id }, d.kinds) : ""}${S.open === "notwork:" + key ? notWorkForm(i) : ""}${S.open === "remove:" + i.duty_id && i.duty_id ? removeForm(i.duty_id) : ""}</li>`;
   };
   return `<h1>${bad.length ? `${plural(bad.length, "thing")} to settle` : "Nothing to settle"}</h1><p>${bad.length ? "Ask now, while people still remember. A pay period cannot be approved before this is empty." : `Every time since ${day(d.from)} is complete.`}</p>${error()}${bad.length ? `<ul class="rows">${bad.map(one).join("")}</ul>` : ""}`;
 }
 const removeForm = (duty) => `<form class="sheet" data-do="remove" data-id="${esc(duty)}" data-k="f-remove-${esc(duty)}"><label class="field">Why does it not count?<input name="why" required maxlength="300"></label><div class="buttons">${doing("Take it out")}${cancel}</div></form>`;
+
+const notWorkForm = (i) => `<form class="sheet" data-do="notwork" data-id="${esc(i.shift_id)}" data-staff="${esc(i.staff_id)}" data-k="f-notwork-${esc(i.shift_id + i.staff_id)}"><label class="field">Why was it not work?<input name="why" required maxlength="300"></label><p class="mute">All four have to be true: outside their working hours, truly of their own will, not about their job, and no work done there (29 CFR 785.27). A class that you ask for is work.</p><div class="buttons">${doing("Keep it")}${cancel}</div></form>`;
 
 // ---------- times ----------
 
@@ -214,11 +217,11 @@ function readSetup() {
 
 // ---------- the record ----------
 
-const DID = { settings: "Changed the setup", person_saved: "Changed a person", rate: "Set a rate", duty_added: "Added time", not_worked: "Said that they did not come", other: "Added other pay", other_undone: "Took back other pay", approved: "Approved the pay period of" };
+const DID = { settings: "Changed the setup", person_saved: "Changed a person", rate: "Set a rate", duty_added: "Added time", not_worked: "Said that they did not come", not_work: "Said that a class was not work", other: "Added other pay", other_undone: "Took back other pay", approved: "Approved the pay period of" };
 function logPage() {
   const l = S.log;
   if (!l) return error() || wait;
-  return `<h1>Record of use</h1><p>Who changed what. It cannot be changed or deleted. Changes to a time are kept with that time.</p>${error()}<table><thead><tr><th>Time</th><th>Who</th><th>What</th></tr></thead><tbody>${l.map((e) => `<tr data-k="${e.seq}"><td>${esc(when(e.at))}</td><td>${esc(e.who)}</td><td>${esc(DID[e.what] || e.what)}${e.person ? `: ${esc(e.person)}` : ""}${e.what === "approved" ? ` ${esc(day(e.detail))}` : ["duty_added", "other"].includes(e.what) && e.detail ? `<small>${esc(e.detail)}</small>` : ""}</td></tr>`).join("")}</tbody></table>${l.length && l.length % 200 === 0 ? `<button class="plain" data-do="morelog">Show older</button>` : ""}`;
+  return `<h1>Record of use</h1><p>Who changed what. It cannot be changed or deleted. Changes to a time are kept with that time.</p>${error()}<table><thead><tr><th>Time</th><th>Who</th><th>What</th></tr></thead><tbody>${l.map((e) => `<tr data-k="${e.seq}"><td>${esc(when(e.at))}</td><td>${esc(e.who)}</td><td>${esc(DID[e.what] || e.what)}${e.person ? `: ${esc(e.person)}` : ""}${e.what === "approved" ? ` ${esc(day(e.detail))}` : ["duty_added", "other", "not_work"].includes(e.what) && e.detail ? `<small>${esc(e.detail)}</small>` : ""}</td></tr>`).join("")}</tbody></table>${l.length && l.length % 200 === 0 ? `<button class="plain" data-do="morelog">Show older</button>` : ""}`;
 }
 
 // ---------- drawing and loading ----------
@@ -325,6 +328,7 @@ const forms = {
     await done();
   }, "Kept, with your reason"),
   remove: (f) => act(async () => { await post(`/duties/${id(f.dataset.id)}/remove`, { why: val(f, "why") }); await done(); }, "Taken out"),
+  notwork: (f) => act(async () => { await post(`/classes/${id(f.dataset.id)}/not-work`, { staff_id: f.dataset.staff, why: val(f, "why") }); await done(); }, "Kept, with your reason"),
   span: (f) => { location.hash = link("time", val(f, "who"), `${val(f, "from")}_${val(f, "to")}`); },
   other: (f) => act(async () => {
     const k = S.data.kinds.find((x) => x.key === val(f, "kind")), o = { staff_id: val(f, "staff_id"), kind: k.key, on_date: val(f, "on_date"), note: val(f, "note"), minutes: 0, cents: 0, from_date: val(f, "from_date"), to_date: val(f, "to_date") };

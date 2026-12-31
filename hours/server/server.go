@@ -33,6 +33,7 @@ type Server struct {
 	DB       *pgxpool.Pool
 	Dispatch *Part // nil when there is no dispatch part
 	Crews    *Part // nil when there is no crew part
+	Training *Part // nil when there is no training part
 	Gated    bool  // the shared sign-in is in front
 	Now      func() time.Time
 	Zone     *time.Location
@@ -243,7 +244,7 @@ func (s *Server) at(ctx context.Context, agency string) (*Server, error) {
 	if name == "" || err != nil {
 		return s, nil
 	}
-	return &Server{DB: s.DB, Dispatch: s.Dispatch, Crews: s.Crews, Gated: s.Gated, Now: s.Now, Zone: zone, Log: s.Log, files: s.files}, nil
+	return &Server{DB: s.DB, Dispatch: s.Dispatch, Crews: s.Crews, Training: s.Training, Gated: s.Gated, Now: s.Now, Zone: zone, Log: s.Log, files: s.files}, nil
 }
 
 // AddAgency makes sure an agency is known here.

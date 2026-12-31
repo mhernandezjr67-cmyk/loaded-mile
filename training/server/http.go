@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -131,6 +132,18 @@ func (s *Server) Handler() http.Handler {
 			err = s.AddAgency(r.Context(), strings.TrimSpace(in.AgencyID), clip(in.Name, 100), strings.TrimSpace(in.Zone))
 		}
 		s.reply(w, r, ok, err)
+	})
+
+	// For a program such as hours, and not for a person. Without a key and without the shared
+	// sign-in, only this computer can ask.
+	m.HandleFunc("GET /api/v1/attended", func(w http.ResponseWriter, r *http.Request) {
+		_, key, _ := r.BasicAuth()
+		if (s.Key != "" || s.Gated) && (s.Key == "" || subtle.ConstantTimeCompare([]byte(key), []byte(s.Key)) != 1) {
+			s.reply(w, r, nil, no(401, "program_key", "This address is for a program with the key in LM_TRAINING_KEY."))
+			return
+		}
+		list, err := s.Attended(r.Context(), r.URL.Query().Get("from"), r.URL.Query().Get("to"))
+		s.reply(w, r, map[string]any{"classes": list}, err)
 	})
 
 	private := func(q ask) bool { return allowed(q.Request, q.agency, manage) }
@@ -283,7 +296,7 @@ func (s *Server) Handler() http.Handler {
 
 	var h http.Handler = m
 	if s.Gated {
-		h = pass.FromEnv("training").Guard([]string{"/healthz"}, h)
+		h = pass.FromEnv("training").Guard([]string{"/healthz", "/api/v1/attended"}, h)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if status, code, words := site.Refused(r, s.Gated); status != 0 {

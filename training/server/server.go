@@ -29,8 +29,9 @@ var schema string
 // Server is the program.
 type Server struct {
 	DB       *pgxpool.Pool
-	Dispatch *Part // nil when there is no dispatch part
-	Gated    bool  // the shared sign-in is in front
+	Dispatch *Part  // nil when there is no dispatch part
+	Key      string // lets another program ask who came to a class
+	Gated    bool   // the shared sign-in is in front
 	Now      func() time.Time
 	Zone     *time.Location
 	Log      func(string, ...any)

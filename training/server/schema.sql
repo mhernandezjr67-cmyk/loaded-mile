@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS training.kinds (
   agency_id text NOT NULL REFERENCES training.agencies, kind_id text NOT NULL, place int NOT NULL, kind jsonb NOT NULL, PRIMARY KEY (agency_id, kind_id));
 
 CREATE TABLE IF NOT EXISTS training.classes (
-  class_id text PRIMARY KEY, agency_id text NOT NULL REFERENCES training.agencies, title text NOT NULL, on_date date NOT NULL, starts text NOT NULL DEFAULT '', place text NOT NULL DEFAULT '', teacher text NOT NULL DEFAULT '',
+  class_id text PRIMARY KEY, agency_id text NOT NULL REFERENCES training.agencies, title text NOT NULL, on_date date NOT NULL, starts text NOT NULL DEFAULT '', lasts int NOT NULL DEFAULT 0, place text NOT NULL DEFAULT '', teacher text NOT NULL DEFAULT '',
   approval text NOT NULL DEFAULT '', kinds text[] NOT NULL DEFAULT '{}', areas jsonb NOT NULL DEFAULT '{}', status text NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','held','cancelled')),
   invited text[] NOT NULL DEFAULT '{}', came text[] NOT NULL DEFAULT '{}', note text NOT NULL DEFAULT '', version int NOT NULL DEFAULT 0);
 

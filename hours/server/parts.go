@@ -72,6 +72,9 @@ func (s *Server) Work(ctx context.Context, far bool) error {
 	if s.Crews != nil {
 		errs = append(errs, s.fromCrews(ctx, back))
 	}
+	if s.Training != nil {
+		errs = append(errs, s.fromTraining(ctx, back))
+	}
 	err := errors.Join(errs...)
 	said := ""
 	if err != nil {
@@ -289,6 +292,45 @@ func (s *Server) TakeTimes(ctx context.Context, clocks []Clocked, calls []Called
 		}
 	}
 	return nil
+}
+
+// Attended is a class that was held, with those who came.
+type Attended struct {
+	AgencyID string    `json:"agency_id"`
+	ClassID  string    `json:"class_id"`
+	Title    string    `json:"title"`
+	From     time.Time `json:"from_at"`
+	To       time.Time `json:"to_at"`
+	Came     []string  `json:"came"`
+}
+
+func (s *Server) fromTraining(ctx context.Context, back int) error {
+	from, to := s.today().AddDate(0, 0, -max(back, 14)), s.today()
+	var all struct {
+		Classes []Attended `json:"classes"`
+	}
+	q := url.Values{"from": {from.Format(isoDay)}, "to": {to.Format(isoDay)}}
+	if err := s.Training.get(ctx, "/api/v1/attended?"+q.Encode(), &all); err != nil {
+		return err
+	}
+	return s.TakeClasses(ctx, from, all.Classes)
+}
+
+// TakeClasses keeps who came to the classes since a day, and forgets who did not after all.
+func (s *Server) TakeClasses(ctx context.Context, since time.Time, list []Attended) error {
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		ids := []string{}
+		for _, c := range list {
+			for _, p := range c.Came {
+				if _, err := tx.Exec(ctx, `INSERT INTO hours.classes (agency_id, class_id, staff_id, title, from_at, to_at) SELECT $1,$2,$3,$4,$5,$6 WHERE EXISTS (SELECT 1 FROM hours.agencies WHERE agency_id=$1) ON CONFLICT (agency_id, class_id, staff_id) DO UPDATE SET title=EXCLUDED.title, from_at=EXCLUDED.from_at, to_at=EXCLUDED.to_at`, c.AgencyID, c.ClassID, p, clip(c.Title, 200), c.From, c.To); err != nil {
+					return err
+				}
+				ids = append(ids, c.AgencyID+"|"+c.ClassID+"|"+p)
+			}
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM hours.classes WHERE from_at>=$1 AND NOT agency_id||'|'||class_id||'|'||staff_id=ANY($2)`, since.AddDate(0, 0, 1), ids)
+		return err
+	})
 }
 
 // Run works until the program ends: the days around now each time, and ten weeks once

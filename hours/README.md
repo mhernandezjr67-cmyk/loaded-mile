@@ -18,6 +18,7 @@ Then open http://127.0.0.1:8093. The sample is one agency with 14 people and ten
 | `ADDR` or `-addr` | Where to listen; 127.0.0.1:8093 unless said |
 | `DISPATCH_URL`, `LM_DISPATCH_KEY` | The `dispatch` part. Agencies, people and planned shifts come from there |
 | `CREW_URL`, `LM_CREW_KEY` | The `crew` part. Clock times and the times of calls come from there |
+| `TRAINING_URL`, `LM_TRAINING_KEY` | The `training` part. Who came to which class comes from there |
 | `LM_TIMEZONE` | America/Chicago unless said. For agencies that have no time zone of their own; dispatch gives one for each |
 | `LM_ACCESS_KEYS` | The shared sign-in. Without it, only this computer can open the program |
 
@@ -45,6 +46,7 @@ It asks the other parts every minute for the days around now, and on each start 
 | Meals | Nothing is taken off by itself. A person can write down that somebody was fully off duty. Under 30 minutes it counts as work, and the page says so (785.18, 785.19) |
 | Sleep on a duty of 24 hours or more | Left out only when it is switched on **and** the person's agreement is on file: at most 8 hours a night, and calls count as work. When calls leave less than 5 hours of sleep, the whole night counts (785.21, 785.22) |
 | Sleep on a shorter duty | Always work (785.21) |
+| Classes | Time in a class is work, unless it is outside working hours, of their own will, not about the job, and no work is done (785.27). Who came to a class and has no time for it is asked about |
 | Rounding | None unless you choose it, and then to the nearest, so it goes both ways (785.48) |
 | A clock-in nobody ended | Not paid until a person says when it ended, and the period cannot be approved before that |
 
@@ -62,6 +64,7 @@ A period cannot be approved while one of these is open.
 | `missed` | Planned, and did not clock in |
 | `late_out`, `early_in` | More than an hour off the plan, and no call explains it |
 | `overlap` | The same time is in two entries |
+| `class` | Came to a class, and has no time for it |
 | `phone_news` | The phone sent another time after a person had fixed it |
 | `no_rate` | There is no hourly rate for that day |
 | `low_wage` | The week comes to less than $7.25 an hour |
@@ -119,6 +122,7 @@ A refusal is `{"code": "blocked", "error": "There are still 2 things to settle f
 | `POST /duties/{id}/remove` | `{"why": "Entered twice"}`: it does not count. It stays in the record |
 | `POST /duties/{id}/okay` | `{"code": "late_out"}`: right as it is. Also `early_in` and `phone_news` |
 | `POST /shifts/{id}/not-worked` | `{"staff_id": "CRW-CEDAR-08"}`: they did not come |
+| `POST /classes/{id}/not-work` | `{"staff_id": "CRW-CEDAR-08", "why": "A cooking class, on their own"}`: class time that is not paid |
 
 ```json
 {"staff_id": "CRW-CEDAR-03", "shift_id": "", "kind": "training", "from": "2026-12-20T08:00:00-06:00", "to": "2026-12-20T12:30:00-06:00", "long": false, "off": [{"from": "2026-12-20T10:00:00-06:00", "to": "2026-12-20T10:45:00-06:00"}], "why": "Sign-in sheet"}
@@ -130,7 +134,7 @@ A refusal is `{"code": "blocked", "error": "There are still 2 things to settle f
 {"duty_id": "DTY-1", "staff_id": "CRW-CEDAR-03", "shift_id": "SHF-L067", "vehicle": "Cedar 1", "kind": "", "from": "2026-12-24T06:52:00-06:00", "to": "2026-12-25T07:00:00-06:00", "phone_from": "2026-12-24T06:52:00-06:00", "phone_to": "2026-12-25T07:00:00-06:00", "planned_from": "2026-12-24T07:00:00-06:00", "planned_to": "2026-12-25T07:00:00-06:00", "fixed": false, "long": false, "forgot": false, "phone_news": false, "off": [], "okayed": [], "not_counted": [{"from": "2026-12-24T22:00:00-06:00", "to": "2026-12-24T22:57:00-06:00"}], "work_minutes": 1093, "sleep_minutes": 355, "notes": [{"code": "sleep_broken", "blocking": false, "staff_id": "CRW-CEDAR-03", "duty_id": "DTY-1", "shift_id": "SHF-L067", "words": "On the night of December 24, 2 h 5 min of calls were counted as work."}]}
 ```
 
-`GET /time` gives `{"from", "to", "duties": [], "issues": [], "names": {}, "kinds": []}`. An issue looks like a note, with `blocking` true. `GET /fix` gives `duties` by their ID, and `shifts` with the plan of those who did not come.
+`GET /time` gives `{"from", "to", "duties": [], "issues": [], "names": {}, "kinds": []}`. An issue looks like a note, with `blocking` true. `GET /fix` gives `duties` by their ID, and `shifts` with the plan of those who did not come, and the classes that nobody wrote down.
 
 ### Pay
 
@@ -178,7 +182,7 @@ The file has one row for each line of each slip: `Period start, Period end, Payr
 `exempt` means no overtime because of the job. A person decides that, never the program. Paramedics and EMTs are not exempt (541.3(b)).
 
 ```json
-{"version": 1, "settings": {"week_day": 0, "week_start": 0, "round": 1, "period": "two_weeks", "period_first": "2026-01-04", "sleep": true, "sleep_from": 1320, "sleep_to": 360, "sleep_one_piece": false, "after_call": 30, "extras": [{"name": "Nights", "cents": 125, "from": 1140, "to": 420, "weekdays": []}], "kinds": [{"key": "ambulance", "name": "On the ambulance"}], "long_duty": 960, "rest": 480, "open_after": 120, "late_out": 60}, "other_kinds": [], "other_parts": {"dispatch": true, "dispatch_at": "2026-12-31T02:22:33-06:00", "crew": true, "crew_at": "2026-12-31T02:22:33-06:00", "trouble": ""}}
+{"version": 1, "settings": {"week_day": 0, "week_start": 0, "round": 1, "period": "two_weeks", "period_first": "2026-01-04", "sleep": true, "sleep_from": 1320, "sleep_to": 360, "sleep_one_piece": false, "after_call": 30, "extras": [{"name": "Nights", "cents": 125, "from": 1140, "to": 420, "weekdays": []}], "kinds": [{"key": "ambulance", "name": "On the ambulance"}], "long_duty": 960, "rest": 480, "open_after": 120, "late_out": 60}, "other_kinds": [], "other_parts": {"dispatch": true, "dispatch_at": "2026-12-31T02:22:33-06:00", "crew": true, "crew_at": "2026-12-31T02:22:33-06:00", "training": true, "trouble": ""}}
 ```
 
 Times of day are minutes after midnight. `week_day` 0 is Sunday. `period` is `week`, `two_weeks`, `half_month` or `month`. No `weekdays` means every day.

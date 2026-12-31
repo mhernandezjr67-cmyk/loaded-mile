@@ -381,6 +381,30 @@ func TestOtherParts(t *testing.T) {
 	r.want("GET", "/settings", nil, 200, `"trouble":"Dispatch answered with status 503`)
 }
 
+// A class is work. Whoever came to one and has no time for it is asked about.
+func TestClassTime(t *testing.T) {
+	r := start(t)
+	took := func(came ...string) {
+		r.ok(r.s.TakeClasses(t.Context(), r.at("06-10 00:00"), []server.Attended{{AgencyID: "A", ClassID: "C1", Title: "Yearly class", From: r.at("06-15 18:00"), To: r.at("06-15 20:30"), Came: came}, {AgencyID: "GONE", ClassID: "C2", Came: []string{"X"}, From: r.at("06-15 18:00"), To: r.at("06-15 20:30")}}))
+	}
+	r.work("P2", "06-15 12:00", "06-15 22:00") // on duty at the time
+	took("P1", "P2")
+	v := r.want("GET", "/fix", nil, 200, `Came to the class \"Yearly class\" on Mon Jun 15, 6:00 PM, for 2 h 30 min, and has no time for it.`)
+	if n := len(v["issues"].([]any)); n != 1 || len(v["shifts"].([]any)) != 1 {
+		t.Fatal(n)
+	}
+	r.want("POST", "/classes/C1/not-work", j{"staff_id": "P1", "why": ""}, 400, "no_why")
+	r.want("POST", "/classes/C1/not-work", j{"staff_id": "P9", "why": "x"}, 404, "no_class")
+	took("P2") // P1 was ticked by mistake
+	r.want("GET", "/fix", nil, 200, `"issues":[]`)
+	took("P1")
+	r.want("POST", "/duties", j{"staff_id": "P1", "from": r.at("06-15 18:00"), "to": r.at("06-15 20:30"), "kind": "training", "why": "Sign-in sheet"}, 200, "")
+	r.want("GET", "/fix", nil, 200, `"issues":[]`)
+	r.ok(r.s.TakeClasses(t.Context(), r.at("06-10 00:00"), []server.Attended{{AgencyID: "A", ClassID: "C3", Title: "Cooking", From: r.at("06-16 18:00"), To: r.at("06-16 20:00"), Came: []string{"P1"}}}))
+	r.want("POST", "/classes/C3/not-work", j{"staff_id": "P1", "why": "On their own, not about the job"}, 200, "")
+	r.want("GET", "/fix", nil, 200, `"issues":[]`)
+}
+
 func TestWhoMayDoWhat(t *testing.T) {
 	r := start(t)
 	id := r.work("P1", "06-08 07:00", "06-08 17:00")

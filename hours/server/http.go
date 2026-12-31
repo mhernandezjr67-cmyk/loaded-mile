@@ -207,6 +207,20 @@ func (s *Server) Handler() http.Handler {
 		return ok, s.NotWorked(q.Context(), q.agency, q.who, q.PathValue("id"), in.StaffID)
 	})
 
+	on("POST /classes/{id}/not-work", change, func(s *Server, q ask) (any, error) {
+		in, err := read[struct {
+			StaffID string `json:"staff_id"`
+			Why     string `json:"why"`
+		}](q)
+		if err != nil {
+			return nil, err
+		}
+		if in.StaffID == q.who {
+			return nil, no(403, "own", "Somebody else has to settle your own time.")
+		}
+		return ok, s.NotWork(q.Context(), q.agency, q.who, q.PathValue("id"), in.StaffID, in.Why)
+	})
+
 	on("GET /periods", manage, func(s *Server, q ask) (any, error) {
 		list, err := s.Periods(q.Context(), q.agency)
 		return map[string]any{"periods": list}, err
@@ -297,7 +311,7 @@ func (s *Server) Handler() http.Handler {
 		var trouble string
 		var d, c *time.Time
 		err = s.DB.QueryRow(q.Context(), `SELECT trouble, dispatch_at, crew_at FROM hours.agencies WHERE agency_id=$1`, q.agency).Scan(&trouble, &d, &c)
-		return map[string]any{"version": v, "settings": set, "other_kinds": OtherKinds, "other_parts": map[string]any{"dispatch": s.Dispatch != nil, "crew": s.Crews != nil, "dispatch_at": d, "crew_at": c, "trouble": trouble}}, err
+		return map[string]any{"version": v, "settings": set, "other_kinds": OtherKinds, "other_parts": map[string]any{"dispatch": s.Dispatch != nil, "crew": s.Crews != nil, "training": s.Training != nil, "dispatch_at": d, "crew_at": c, "trouble": trouble}}, err
 	})
 	on("PUT /settings", manage, func(s *Server, q ask) (any, error) {
 		in, err := read[struct {

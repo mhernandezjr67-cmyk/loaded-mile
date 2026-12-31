@@ -82,6 +82,10 @@ for (const i of issues) {
     await until("an end before the start is refused", async () => (await p.locator("[role=alert]").count()) === 1);
     ok((await field(li, "How do you know?").inputValue()) === "On the chart", "and what was typed stays");
     await li.getByRole("button", { name: "Cancel" }).click(); await li.getByRole("button", { name: "They did not come" }).click();
+  } else if (i.code === "class" && i.staff_id.startsWith("OFF")) {
+    await li.getByRole("button", { name: "It was not work" }).click(); await fair(p, "why a class was not work"); await field(li, "Why was it not work?").fill("On their own, not about the job"); await li.getByRole("button", { name: "Keep it" }).click();
+  } else if (i.code === "class") {
+    await li.getByRole("button", { name: "Count it as work" }).click(); ok((await field(li, "Work").inputValue()) === "training" && (await field(li, "From").inputValue()).endsWith("T20:00"), "the class's own time is ready"); await field(li, "How do you know?").fill("Sign-in sheet"); await li.getByRole("button", { name: "Save" }).click();
   } else await li.getByRole("button", { name: "Yes, it is right" }).click();
   await until(`${i.code} is settled`, async () => (await li.count()) === 0 && (left === 1 ? /Nothing to settle/.test(await main(p)) : Number(await p.locator("nav b").innerText()) === left - 1));
 }

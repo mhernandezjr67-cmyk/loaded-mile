@@ -78,6 +78,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	s.Key = os.Getenv("LM_TRAINING_KEY")
 	s.Gated = pass.FromEnv("training") != nil
 	if s.Zone, err = time.LoadLocation(env("LM_TIMEZONE", "America/Chicago")); err != nil {
 		return err

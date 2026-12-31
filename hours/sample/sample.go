@@ -221,6 +221,11 @@ func Fill(ctx context.Context, s *server.Server, weeks int, seed uint64) (c Coun
 		}
 		c.Approved++
 	}
+	// Two came to a class last week, and nobody wrote their time down.
+	c0 := time.Date(now.Year(), now.Month(), now.Day()-4, 20, 0, 0, 0, s.Zone)
+	if err := s.TakeClasses(ctx, c0, []server.Attended{{AgencyID: Agency, ClassID: "CLS-SAMPLE", Title: "Stroke scales", From: c0, To: c0.Add(2 * time.Hour), Came: []string{"OFF-CEDAR-01", "CRW-CEDAR-08"}}}); err != nil {
+		return c, err
+	}
 	if _, err := s.NewOther(ctx, Agency, who, server.Other{StaffID: "CRW-CEDAR-08", OnDate: now.AddDate(0, 0, -9).Format(time.DateOnly), Kind: "leave", Minutes: 720, Note: "Asked for on paper"}); err != nil {
 		return c, err
 	}
