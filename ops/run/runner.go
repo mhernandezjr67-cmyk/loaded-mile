@@ -443,7 +443,8 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			if o.Name == Gate && u.serviceKey != "" {
 				u.gate = o
 			}
-			if o != u && (u.asks(o.Name) || u.gate == o) {
+			// Behind the gate every part reads the gate's keys as it starts.
+			if o != u && (u.asks(o.Name) || r.SignIn && o.Name == Gate) {
 				u.after = append(u.after, o)
 			}
 		}
