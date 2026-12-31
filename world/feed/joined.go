@@ -1295,6 +1295,9 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 	}
 	for _, a := range []string{"asked_the_bank", "asked_the_payer", "asked_the_crew", "it_did_not", "done", "try_again"} {
 		if has(a) {
+			if a == "try_again" && n > 2 && days < 30*(n-2) { // nobody presses the same button every day
+				return wait()
+			}
 			return say("biller", a, "Please tell us how you decided this claim.")
 		}
 	}
