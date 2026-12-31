@@ -252,6 +252,14 @@ func (d *Door) SetNames(ctx context.Context, who *Who, userID string, names []Pa
 			if !who.Can(PeopleManage, n.AgencyID) {
 				return "", no("You do not manage people at %s.", n.AgencyID)
 			}
+			var other string
+			err := tx.QueryRow(ctx, "SELECT p.name FROM names n JOIN people p USING (user_id) WHERE n.part = $1 AND n.their_id = $2 AND (n.agency_id IN ($3, '*') OR $3 = '*') AND n.user_id <> $4 LIMIT 1", n.Part, strings.TrimSpace(n.TheirID), n.AgencyID, userID).Scan(&other)
+			if err == nil {
+				return "", bad("names", "%s is already %s in %s. Two people cannot have one name there.", other, strings.TrimSpace(n.TheirID), n.Part)
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return "", err
+			}
 			if _, err := tx.Exec(ctx, "INSERT INTO names VALUES ($1,$2,$3,$4)", userID, n.Part, n.AgencyID, strings.TrimSpace(n.TheirID)); err != nil {
 				return "", err
 			}
@@ -602,6 +610,32 @@ func (d *Door) TheirID(ctx context.Context, userID, part, agencyID string) (stri
 }
 
 /* ---- the other parts ---- */
+
+// staffOf says whose names a part uses when it has none of its own: the crews' programs know people by the
+// staff_id that dispatch gave them.
+var staffOf = map[string]string{"crew": "dispatch", "charting": "dispatch"}
+
+// OurID turns what a part calls a person into our user_id. A name that was set for the part, or for the part whose
+// names it uses, comes first. Without one it is taken for the user_id itself. A name that two people have is nobody's.
+func (d *Door) OurID(ctx context.Context, theirID, part, agencyID string) (string, error) {
+	for _, p := range []string{part, staffOf[part]} {
+		if p == "" {
+			continue
+		}
+		rows, _ := d.DB.Query(ctx, "SELECT DISTINCT user_id FROM names WHERE their_id = $1 AND part = $2 AND agency_id IN ($3, '*') LIMIT 2", theirID, p, agencyID)
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return "", err
+		}
+		switch len(ids) {
+		case 1:
+			return ids[0], nil
+		case 2:
+			return "", &Problem{404, "two_people", "Two people have this name in that part. Change one under People."}
+		}
+	}
+	return theirID, nil
+}
 
 // AddService makes a key for another part. It is shown once.
 func (d *Door) AddService(ctx context.Context, part string) (string, error) {

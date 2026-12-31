@@ -224,7 +224,7 @@
      "agency_id": "AGY-CEDAR"
     }
    ],
-   "names": []
+   "names": [{"part": "dispatch", "agency_id": "AGY-CEDAR", "their_id": "CRW-CEDAR-01"}]
   }
  ]
 }

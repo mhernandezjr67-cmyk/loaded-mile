@@ -712,6 +712,43 @@ func TestTheServiceForOtherParts(t *testing.T) {
 	if n := o.count("SELECT count(*) FROM access_log WHERE user_id = 'crew' AND trip_id = 'T1' AND part = 'dispatch'"); n != 1 {
 		t.Error("it was not written down")
 	}
+	// The crews' phones know a person by the staff_id that dispatch gave them.
+	phone, err := o.d.AddService(t.Context(), "crew")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.must("INSERT INTO names VALUES ('crew','dispatch','BAY','CRW-1'), ('mesa-crew','dispatch','MESA','CRW-1'), ('mesa-crew','dispatch','CFA','biller')")
+	step := func(id, agency string) string {
+		return say(`{"user_id":%q,"permission":"dispatch.step","agency_id":%q}`, id, agency)
+	}
+	want(t, "a crew by their staff_id", ask("/v1/may", step("CRW-1", "BAY"), phone), 200, `"allowed":true`)
+	want(t, "the same staff_id somewhere else is someone else", ask("/v1/may", step("CRW-1", "MESA"), phone), 200, `"allowed":true`)
+	want(t, "and nobody at a third agency", ask("/v1/may", step("CRW-1", "CFA"), phone), 200, `"allowed":false`)
+	want(t, "by their own user_id", ask("/v1/may", step("crew", "BAY"), phone), 200, `"allowed":true`)
+	want(t, "a name that is also a user_id is the one it was given to", ask("/v1/may", `{"user_id":"biller","permission":"bills.work","agency_id":"CFA"}`, phone), 200, `"allowed":false`)
+	want(t, "seen on a phone", ask("/v1/seen", `{"user_id":"CRW-1","agency_id":"BAY","trip_ids":["T2"],"what":"Was shown the trip on the crew phone"}`, phone), 200)
+	if n := o.count("SELECT count(*) FROM access_log WHERE user_id = 'crew' AND trip_id = 'T2' AND part = 'crew'"); n != 1 {
+		t.Error("the look was not written down under the person's own name")
+	}
+	o.must("INSERT INTO names VALUES ('mesa-crew','dispatch','BAY','CRW-1')")
+	want(t, "one name for two people", ask("/v1/may", step("CRW-1", "BAY"), phone), 200, `"allowed":false`)
+	want(t, "and still written down", ask("/v1/seen", `{"user_id":"CRW-1","agency_id":"BAY","trip_ids":["T3"],"what":"Was shown the trip on the crew phone"}`, phone), 200)
+	if n := o.count("SELECT count(*) FROM access_log WHERE user_id = 'CRW-1' AND trip_id = 'T3'"); n != 1 {
+		t.Error("a look by a doubtful name is missing")
+	}
+	boss := o.in("owner")
+	o.must("DELETE FROM names WHERE their_id = 'CRW-1' AND user_id = 'mesa-crew' AND agency_id = 'BAY'")
+	who, err := o.d.Session(t.Context(), cookie(boss, o.hub, "lm_in"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for agency, ok := range map[string]bool{"BAY": false, "*": false, "CFA": true} {
+		if err := o.d.SetNames(t.Context(), who, "mesa-crew", []door.PartName{{Part: "dispatch", AgencyID: agency, TheirID: "CRW-1"}}); (err == nil) != ok {
+			t.Errorf("CRW-1 for a second person at %s: %v", agency, err)
+		}
+	}
+	o.must("UPDATE people SET state = 'removed' WHERE user_id = 'crew'")
+	want(t, "someone who left", ask("/v1/may", step("CRW-1", "BAY"), phone), 200, `"allowed":false`)
 	r := b.do("GET", o.hub+"/v1/people?agency_id=BAY", "", "Authorization", "Bearer "+key)
 	want(t, "people", r, 200, "The dispatcher")
 	if r.has("mesa-crew") || r.has("@") {

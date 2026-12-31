@@ -930,7 +930,7 @@ func (h *Hub) service(m *http.ServeMux) {
 		}
 		return p, nil
 	})
-	on("POST /v1/may", func(r *http.Request, _ string) (any, error) {
+	on("POST /v1/may", func(r *http.Request, part string) (any, error) {
 		in, err := body[struct {
 			UserID     string `json:"user_id"`
 			Permission string `json:"permission"`
@@ -939,7 +939,11 @@ func (h *Hub) service(m *http.ServeMux) {
 		if err != nil {
 			return nil, err
 		}
-		who, err := h.Door.Lookup(r.Context(), in.UserID)
+		var who *door.Who
+		id, err := h.Door.OurID(r.Context(), in.UserID, part, in.AgencyID)
+		if err == nil {
+			who, err = h.Door.Lookup(r.Context(), id)
+		}
 		var p *door.Problem
 		if errors.As(err, &p) && p.Status == 404 {
 			return map[string]any{"allowed": false, "emergency": ""}, nil
@@ -964,7 +968,15 @@ func (h *Hub) service(m *http.ServeMux) {
 		if in.UserID == "" || in.AgencyID == "" || in.What == "" || len(in.TripIDs) > 5000 {
 			return nil, &door.Problem{Status: 400, Code: "seen", Text: "Send user_id, agency_id, what, and up to 5,000 trip_ids."}
 		}
-		l := door.Line{UserID: in.UserID, AgencyID: in.AgencyID, Part: part, Action: "look", What: in.What, Address: "service"}
+		var p *door.Problem
+		id, err := h.Door.OurID(r.Context(), in.UserID, part, in.AgencyID)
+		if errors.As(err, &p) {
+			id, err = in.UserID, nil // whoever it was, the look is written down
+		}
+		if err != nil {
+			return nil, err
+		}
+		l := door.Line{UserID: id, AgencyID: in.AgencyID, Part: part, Action: "look", What: in.What, Address: "service"}
 		if len(in.TripIDs) == 1 {
 			l.TripID = in.TripIDs[0]
 		} else {

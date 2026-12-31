@@ -76,7 +76,7 @@ The gate reads [gate/parts.json](gate/parts.json): every address of every part, 
 | `ops` | Yes, reading only | Nothing |
 | `gateway`, `packets`, `collections`, `reports`, `rounds` | Yes. Set `LM_ACCESS_KEYS`. Other programs need the part's own key, such as `LM_GATEWAY_KEY` | Nothing |
 | `clients`, `facilities`, `audits`, `intake`, `state`, `quality`, `privacy`, `migrate`, `members`, `enroll`, `series`, `drugs`, `fleet` | Yes. Set `LM_ACCESS_KEYS`. In `quality` the medical director still adds each person to the team | Nothing |
-| `crew` | No. Crews sign in with a PIN on a phone that may have no signal. With `-access`, someone removed here is out there within a minute | The dispatcher's page at `/desk` could accept the pass |
+| `crew` | No. Crews sign in with a PIN on a phone that may have no signal. With `-access`, someone removed here is out there within a minute. Each crew member needs a person here, with their `staff_id` under **People > Names in other parts**, part `dispatch` | The dispatcher's page at `/desk` could accept the pass |
 | `charting` | No. Tablets must work with no network, so crews keep their PIN | Ask `POST /v1/may` when a crew signs in, so that someone removed here is out there too. Send `POST /v1/seen` when a chart is opened |
 
 ### What waits, on the first page
@@ -147,7 +147,7 @@ The public keys that passes and seals are signed with, by name.
 
 ### POST /v1/may
 
-May this person do this, right now? Someone who was removed, and someone who never was, both get `false`.
+May this person do this, right now? Someone who was removed, and someone who never was, both get `false`. `user_id` may also be the name that the asking part has for them, from **People > Names in other parts**. `crew` and `charting` use the names of `dispatch`, so a crew member needs their `staff_id` there.
 
 ```json
 {"user_id": "tnguyen", "permission": "dispatch.work", "agency_id": "AGY-CEDAR"}
