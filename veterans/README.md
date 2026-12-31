@@ -149,4 +149,5 @@ Run the tests with `VETERANS_TEST_DB` naming an empty database.
 - **`hospital`**: the day a patient left the hospital is `left_on`.
 - **`payments`**: a payment from VA is an event `paid`, a refusal an event `refused`.
 - **`mailroom`**: VA's letters are denials and requests for papers.
-- **`access`**: the gate needs `veterans` in its list of parts, with `bills.look` and `bills.work`. What waits is `total` at `GET /v1/agencies/{agency_id}`.
+- **`access`**: `gate.json` here has the door.
+- **`estates`**: a patient who died is for that part, once VA has answered.
