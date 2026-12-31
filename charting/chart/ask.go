@@ -30,6 +30,8 @@ const (
 	signedSelf      = "4515031"
 	signedOther     = "4515033"
 	signedPaper     = "4515027"
+	died            = "4515003"
+	forBilling      = "4513005"
 	yes             = "9923003"
 )
 
@@ -272,6 +274,9 @@ func (s *State) ask(now time.Time) {
 		if s.Str("transport/pcs") == "9922005" {
 			blank("transport/pcs_date", "A physician certification statement is on hand and its date is blank. What date is on it?")
 			blank("transport/pcs_signer_type", "A physician certification statement is on hand and its signer is blank. Who signed it?")
+			if t := s.Str("transport/pcs_signer_type"); t != "" && t != "2605005" {
+				blank("transport/pcs_physician_could_sign", "Someone other than a physician signed the statement. Was the physician able to sign?")
+			}
 		}
 		if a, b := s.place("pickup"), s.place("destination"); a != "" && a == b {
 			conflict("transport/destination_address", "The pickup and destination addresses are the same. Are both right?", "transport/pickup_address", "transport/destination_address")
@@ -520,7 +525,7 @@ func (s *State) askNarrative(conflict func(string, string, ...string)) {
 }
 
 func (s *State) askSignatures(contact bool, evaluation string, rode bool, missing func(string, ...string), conflict func(string, string, ...string)) {
-	patient, patientSigned, forPatient, received, refusal := false, false, false, false, false
+	patient, patientSigned, forPatient, received, refusal, patientDied := false, false, false, false, false, false
 	for _, id := range s.Items["signatures"] {
 		p := "signatures/" + id + "/"
 		who, status := s.Str(p+"signer"), s.Str(p+"status")
@@ -533,6 +538,7 @@ func (s *State) askSignatures(contact bool, evaluation string, rode bool, missin
 		case "4512015":
 			patient = patient || status != "" || drawn
 			patientSigned = patientSigned || signed || drawn && status == ""
+			patientDied = patientDied || status == died
 		case "4512017":
 			forPatient = forPatient || signed || drawn
 			if !s.Has(p + "relationship") {
@@ -540,6 +546,14 @@ func (s *State) askSignatures(contact bool, evaluation string, rode bool, missin
 			}
 		case "4512005":
 			received = received || signed || drawn
+		case "4512001", "4512003":
+			// A crew member's own signature on the chart is not one made for the patient. The reason tells them apart.
+			if (signed || drawn) && slices.Contains(s.Codes(p+"reasons"), forBilling) {
+				forPatient = true
+				if !patientDied && !s.Has(p+"others_able") {
+					missing("A crew member signed for the patient. Was anyone else there able to sign?", p+"others_able")
+				}
+			}
 		}
 		if r := s.Codes(p + "reasons"); slices.Contains(r, "4513009") || slices.Contains(r, "4513021") {
 			refusal = refusal || signed || drawn || status == "4515019"
@@ -564,7 +578,7 @@ func (s *State) askSignatures(contact bool, evaluation string, rode bool, missin
 	}
 	if !patient {
 		missing("There is no patient signature and no reason recorded for its absence. Did the patient sign?", "signatures")
-	} else if !patientSigned && !forPatient && rode {
+	} else if !patientSigned && !forPatient && !patientDied && rode {
 		s.Questions = append(s.Questions, Question{"missing:signatures:for_patient", "missing", "The patient did not sign. Did anyone sign for the patient?", []string{"signatures"}})
 	}
 	if rode && !received {

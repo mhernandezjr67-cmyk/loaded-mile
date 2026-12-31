@@ -47,7 +47,7 @@ The questions are in `chart/ask.go`. `TestQuestionsStayNeutral` fails if one use
 
 ## Shared rules
 
-- `agency_id`, `trip_id` and `claim_id` are text. This app creates `trip_id` on the tablet, like `261230-K7QF2MJ`: the date, six random characters and a check character. It never creates a `claim_id`; billing does, and can match on `agency_id` with `trip_id`.
+- `agency_id`, `trip_id` and `claim_id` are text. This app creates `trip_id` on the tablet, like `261230-K7QF2MJ`: the date, six random characters and a check character. A ride booked in `dispatch` keeps dispatch's own ID, like `TRP-26NWPCMFSBJT`: open `/#trip=TRP-26NWPCMFSBJT` or type it when starting the chart. It never creates a `claim_id`; billing does, and can match on `agency_id` with `trip_id`.
 - A trip is identified by `agency_id` **and** `trip_id` together.
 - Dates are `YYYY-MM-DD`. Times are `2026-12-30T14:07:00-06:00`: local time to the minute, with its distance from UTC.
 - Money would be whole cents. This app has no money fields.
@@ -272,7 +272,7 @@ Runs the official check. When the checker is not set up or fails to run, `checke
 
 A blank is exported as *Not Recorded* when it could have been known, and *Not Applicable* when it could not, such as a destination on a refusal.
 
-Not in the XML, only in the JSON: city names (NEMSIS wants a GNIS number), free-text history, allergies and home medicines, whether the patient could sit, stand or walk, other findings, the trip meter, reasons, answers and corrections. The date on a physician certification statement is exported as midnight, because NEMSIS wants a time there.
+Not in the XML, only in the JSON: city names (NEMSIS wants a GNIS number), free-text history, allergies and home medicines, whether the patient could sit, stand or walk, other findings, the trip meter, standing orders, whether a dose was the full protocol dose, who the certification's signer works for, whether the physician could sign, whether someone else there could have signed for the patient, reasons, answers and corrections. The date on a physician certification statement is exported as midnight, because NEMSIS wants a time there.
 
 What certification still needs is in [CERTIFICATION.md](CERTIFICATION.md).
 
@@ -286,6 +286,22 @@ What certification still needs is in [CERTIFICATION.md](CERTIFICATION.md).
 `test/e2e.js` drives the real app against the real server: a whole chart, lost internet (including an answer lost after the server saved), two tablets, a dead battery (the browser is killed mid-sentence, then 12 times at random moments) and a server killed 8 times while receiving.
 
 These kill programs, not power. The app asks the browser and the database to flush every save to disk, but a real tablet losing power has not been tested.
+
+## New facts for the claims side
+
+Added on 2026-12-30 because `claims` needs them and `app/README.md` says the chart did not hold them. Each is `null` until the crew says. `app/parts/chart.go` does not read them yet.
+
+| Chart field | Claims field |
+|---|---|
+| `trip.standing_order` | `call.repetitive` |
+| `medications[].full_dose` | `care.medications[].full_protocol_dose` |
+| `transport.pcs_received_date` | `pcs.obtained_date` |
+| `transport.pcs_signer_employer` | `pcs.signer_employer` |
+| `transport.pcs_signer_knows_patient` | `pcs.signer_knows_patient` |
+| `transport.pcs_physician_could_sign` | `pcs.attending_physician_could_not_sign`, the other way round |
+| `signatures[].others_able`, when a crew member signed for the patient | `signature.nobody_else_could_sign`, the other way round |
+
+The app now asks about the last two when they are blank and matter. It never asks about the dose, because the question alone would hint at a higher level of service.
 
 ## Known limits
 
@@ -321,6 +337,7 @@ In the chart output each section is a key. In `sync`, the same names make up the
 | `service_type` | Type of service requested | `{code, label}` | eResponse.05 |
 | `dispatch_reason` | Reason given by dispatch | `{code, label}` | eDispatch.01 |
 | `response_mode` | How the unit responded | `{code, label}` | eResponse.23 |
+| `standing_order` | Part of a standing order or repeat schedule | `{code, label}` | not exported |
 | `response_details` | Response details | list of `{code, label}` | eResponse.24 |
 | `emd` | Emergency medical dispatch done | `{code, label}` | eDispatch.02 |
 | `delay_dispatch` | Dispatch delay | list of `{code, label}` | eResponse.08 |
@@ -495,6 +512,7 @@ In the chart output each section is a key. In `sync`, the same names make up the
 | `dose` | Dose | number, 0.001 to 999999, up to 3 decimals | eMedications.05 |
 | `dose_unit` | Dose unit | `{code, label}` | eMedications.06 |
 | `route` | Route | `{code, label}` | eMedications.04 |
+| `full_dose` | Full dose under the protocol | `{code, label}` | not exported |
 | `response` | Patient's response | `{code, label}` | eMedications.07 |
 | `complications` | Complications | list of `{code, label}` | eMedications.08 |
 | `by` | Given by | `user_id` | eMedications.09 |
@@ -544,6 +562,10 @@ In the chart output each section is a key. In `sync`, the same names make up the
 | `pcs_signer_type` | Who signed the statement | `{code, label}` | ePayment.05 |
 | `pcs_signer_last` | Signer's last name | text | ePayment.06 |
 | `pcs_signer_first` | Signer's first name | text | ePayment.07 |
+| `pcs_received_date` | Date the statement was received | date | not exported |
+| `pcs_signer_employer` | Who the signer works for | `{code, label}` | not exported |
+| `pcs_signer_knows_patient` | Signer knows the patient's condition | `{code, label}` | not exported |
+| `pcs_physician_could_sign` | The physician was able to sign | `{code, label}` | not exported |
 
 **`mileage`** (one object)
 
@@ -574,4 +596,5 @@ In the chart output each section is a key. In `sync`, the same names make up the
 | `user_id` | Crew member | `user_id` | not exported |
 | `time` | Time | time | eOther.19 |
 | `strokes` | Signature | drawing | eOther.18 |
+| `others_able` | Someone else there could have signed for the patient | `{code, label}` | not exported |
 | `notes` | Notes | text | not exported |

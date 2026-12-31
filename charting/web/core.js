@@ -46,7 +46,11 @@ export function newTripID(date) {
   const six = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => LETTERS[b % 32]).join("");
   return `${date.slice(2).replaceAll("-", "")}-${six}${checkLetter(six)}`;
 }
+// Dispatch makes its own trip IDs. A booked ride is charted under that ID, so the two records meet.
+export const readDispatchID = (text) => { const m = /^TRP-?([A-Z2-7]{12})$/.exec(text.trim().toUpperCase()); return m ? `TRP-${m[1]}` : null; };
 export function readTripID(text) {
+  const booked = readDispatchID(text);
+  if (booked) return booked;
   const t = text.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
   const m = /^(\d{6})(.{6})(.)$/.exec(t);
   return m && [...m[2]].every((c) => LETTERS.includes(c)) && checkLetter(m[2]) === m[3] ? `${m[1]}-${m[2]}${m[3]}` : null;

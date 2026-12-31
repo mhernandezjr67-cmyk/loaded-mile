@@ -224,6 +224,15 @@ const parts = {
     ok('someone new cannot sign in with no internet', (await z.click('[data-do=pick][data-id=""]'), await z.fill('[name=user]', 'BAY-103'), await z.fill('[name=pin]', '246810'), await z.click('#signin .main'), await until('the message', async () => /has not signed in on this tablet/.test(await z.textContent('.signin .err')))));
     await B.setOffline(false); await z.click('#signin .main'); await z.waitForSelector('header'); await sent(z);
     const h2 = await s.get(`/api/v1/agencies/BAY/trips/${id2}/history`); ok('entries keep the name of the person who made them', h2.records.every((r) => r.user_name === 'Tilda Lindqvist') && h2.records.length === 2, h2.records.length);
+
+    // A ride booked in dispatch is charted under dispatch's trip ID, by link or by typing it.
+    const booked = 'TRP-26NWPCMFSBJT'; await z.goto(s.url + '/#trip=' + booked); await z.waitForSelector('dialog .main'); await settled(z);
+    ok('a link from the crew app offers a chart with the booked trip ID', new RegExp(booked).test(await z.textContent('dialog')) && !z.url().includes('TRP'));
+    await z.click('dialog .main'); await z.waitForSelector('nav'); await tab(z, 'Patient'); await type(z, 'last_name', 'Booker'); await nudge(z);
+    await a.goto(s.url + '/#trip=' + booked); await until('the shared chart', async () => await value(a, 'patient/last_name') === 'Booker');
+    ok('the same link on a second tablet opens the same chart', (await s.chart(booked)).patient.last_name === 'Booker');
+    await a.click('[data-do=charts]'); await a.click('[data-do=new]'); await a.fill('dialog [name=trip]', 'TRP-26NWPC1'); await a.click('dialog .main');
+    ok('a mistyped booked trip ID is caught', /Check each one/.test(await a.textContent('dialog .err')));
     await A.close(); await B.close(); await s.stop();
   },
 

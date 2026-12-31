@@ -78,6 +78,7 @@ def main(root, out):
     lists["cardiac_rhythm"] = types[elements["eVitals.03"]]
     # Not a NEMSIS list: what the crew saw the patient do, offered in the same order every time.
     lists["ability"] = [["yes_alone", "Yes, without help"], ["yes_helped", "Yes, with help"], ["no", "No"], ["not_observed", "Not observed"]]
+    lists["signer_employer"] = [["attending_physician", "The attending physician"], ["treating_facility", "The facility treating the patient"], ["ambulance_company", "The ambulance company"], ["other", "Someone else"]]
     body = ",\n".join(f"{json.dumps(k)}:[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in v) + "\n]" for k, v in sorted(lists.items()))
     Path(out).write_text("{\n" + body + "\n}\n", "utf-8")
     print(f"{len(lists)} lists, {sum(map(len, lists.values()))} choices")

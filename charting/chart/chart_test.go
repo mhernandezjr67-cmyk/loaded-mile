@@ -284,10 +284,22 @@ func TestMissingAndConflictingFacts(t *testing.T) {
 		{1, "missing:transport/transfer_reason", []any{"transport/transfer_reason", nil}},
 		{1, "missing:exams", []any{"exams/cccc01/could_sit", nil, "exams/cccc01/could_stand", nil, "exams/cccc01/could_walk", nil}},
 		{1, "conflict:narrative:walk", []any{"narrative/text", "Patient walked to the stretcher."}},
+		{4, "missing:signatures:for_patient", []any{"signatures/ffff02/removed", "Test"}},
+		{4, "missing:signatures/ffff02/others_able", []any{"signatures/ffff02/signer", "4512001"}},
+		{1, "missing:transport/pcs_physician_could_sign", []any{"transport/pcs_signer_type", "2605009"}},
 		{2, "missing:signatures:refusal", []any{"signatures/ffff01/reasons", []string{"4513001"}}},
 	} {
 		if got := ask(t, c.chart, c.set...); !strings.Contains("\n"+got, "\n"+c.want+" ") {
 			t.Errorf("%v should raise %s, got:\n%s", c.set, c.want, got)
+		}
+	}
+	// Nobody asks for a second signature when a crew member signed for the patient, or when the patient died.
+	for _, set := range [][]any{
+		{"signatures/ffff02/signer", "4512001", "signatures/ffff02/others_able", "9923001"},
+		{"signatures/ffff02/removed", "Test", "signatures/ffff01/status", "4515003"},
+	} {
+		if got := ask(t, 4, set...); strings.Contains(got, "sign") {
+			t.Errorf("%v should not raise a signature question, got:\n%s", set, got)
 		}
 	}
 	for _, words := range []string{"Patient denied using oxygen at home.", "No oxygen given.", "He was non-ambulatory.", "Could not be intubated."} {

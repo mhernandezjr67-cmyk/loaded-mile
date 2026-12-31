@@ -1916,6 +1916,12 @@
 ["3331003", "No Contraindications to Thrombolytic Use"],
 ["3331005", "Possible Contraindications to Thrombolytic Use"]
 ],
+"signer_employer":[
+["attending_physician", "The attending physician"],
+["treating_facility", "The facility treating the patient"],
+["ambulance_company", "The ambulance company"],
+["other", "Someone else"]
+],
 "yes_no":[
 ["9923001", "No"],
 ["9923003", "Yes"]

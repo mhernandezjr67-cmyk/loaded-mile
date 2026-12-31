@@ -1,6 +1,6 @@
 import * as db from "./db.js";
 import { $, clock, dayAndClock, drawing, esc, morph, sheet, toast } from "./ui.js";
-import { checkEvent, field, fold, label, lists, loadRules, newTripID, readTripID, section, sections, stamp, uuid } from "./core.js";
+import { checkEvent, field, fold, label, lists, loadRules, newTripID, readDispatchID, readTripID, section, sections, stamp, uuid } from "./core.js";
 import { api, count, startSync, status, syncSoon, tellTabs } from "./sync.js";
 
 const S = {
@@ -20,10 +20,37 @@ async function start() {
   document.documentElement.dataset.theme = (await db.getMeta("theme")) || "";
   if (secure) register();
   api("GET", "/api/v1/hello", undefined, undefined, 8000).then((h) => { S.hello = h; draw(); }, () => {});
+  wanted();
+  addEventListener("hashchange", () => { wanted(); if (S.want && S.me) next(openWanted); });
   const again = sessionStorage.getItem("unlocked");
   if (again) S.me = await db.person(again);
   if (S.me) await enter(); else await showSignIn();
   startSync(onSync, () => S.me?.user_id);
+}
+
+// The crew app opens the right chart with an address like /#trip=TRP-26NWPCMFSBJT.
+// Only the trip ID is ever in the address, never anything about a patient.
+function wanted() {
+  const m = /^#trip=([A-Za-z0-9_-]{3,50})$/.exec(location.hash);
+  if (!m) return;
+  S.want = readTripID(m[1]);
+  if (!S.want) toast("That link does not name a trip.");
+  history.replaceState(null, "", "/");
+}
+
+async function openWanted() {
+  const id = S.want;
+  S.want = null;
+  await flush();
+  const here = (await db.trips()).find((t) => t.agency_id === S.agency.agency_id && t.trip_id === id);
+  if (here) return openChart(id, "trip");
+  try {
+    await api("GET", `/api/v1/agencies/${encodeURIComponent(S.agency.agency_id)}/trips/${id}`, undefined, S.me.token, 6000);
+    return follow(id); // someone already started it
+  } catch { /* not there yet, or no connection: start it here, and the two join when they meet */ }
+  if (S.view !== "charts") await goCharts();
+  draw();
+  await newChart(id);
 }
 
 async function register() {
@@ -93,6 +120,7 @@ async function signIn(user, pin) {
 async function enter() {
   sessionStorage.setItem("unlocked", S.me.user_id);
   S.agency = S.me.agencies[0];
+  if (S.want) return openWanted();
   const last = await db.getMeta("open_trip");
   if (last && last.agency_id === S.agency.agency_id) await openChart(last.trip_id, last.tab);
   else await goCharts();
@@ -147,17 +175,19 @@ async function findOthers() {
   if (S.view === "charts") draw();
 }
 
-async function newChart() {
+async function newChart(booked) {
   const a = S.agency, last = await db.getMeta("last_unit");
   const got = await sheet(`<form class="sheet" novalidate><h2>New chart</h2>
     <fieldset><legend>Unit</legend><div class="chips">${a.units.map((u) => `<label class="chip"><input type="radio" name="unit" value="${esc(u.unit_id)}" ${u.unit_id === last ? "checked" : ""}><span>${esc(u.call_sign)}</span></label>`).join("")}</div></fieldset>
     <fieldset><legend>Crew on this trip</legend><div class="chips">${a.crew.map((c) => `<label class="chip"><input type="checkbox" name="crew" value="${esc(c.user_id)}" ${c.user_id === S.me.user_id ? "checked" : ""}><span>${esc(c.first_name)} ${esc(c.last_name)}</span></label>`).join("")}</div></fieldset>
     <label class="f">Dispatch number, if you have it<input name="run" autocomplete="off" maxlength="50"></label>
+    ${booked ? `<p>Trip ID from dispatch: <span class="mono">${esc(booked)}</span></p>` : `<label class="f">Trip ID from dispatch, if the ride was booked<input name="trip" class="mono" autocomplete="off" autocapitalize="characters" maxlength="20"></label>`}<p class="err" role="alert"></p>
     <div class="row end"><button type="button" class="plain" data-cancel>Cancel</button><button class="main">Start chart</button></div></form>`, (d, done) => {
-    $("form", d).onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); done({ unit: f.get("unit"), crew: f.getAll("crew"), run: f.get("run").trim() }); };
+    $("form", d).onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target), typed = (f.get("trip") || "").trim(), trip = booked || readDispatchID(typed); if (typed && !trip) { $(".err", d).textContent = "A trip ID from dispatch is TRP- and 12 letters and digits. Check each one."; return; } done({ trip, unit: f.get("unit"), crew: f.getAll("crew"), run: f.get("run").trim() }); };
   });
   if (!got) return;
-  const today = stamp(new Date()).slice(0, 10), id = newTripID(today);
+  const today = stamp(new Date()).slice(0, 10), id = got.trip || newTripID(today);
+  if ((await db.trips()).some((t) => t.key === db.tripKey(a.agency_id, id))) return openChart(id, "trip");
   const c = [["trip/service_date", today]];
   if (got.unit) { c.push(["trip/unit", got.unit]); await db.setMeta("last_unit", got.unit); }
   if (got.run) c.push(["trip/run_number", got.run]);
@@ -498,6 +528,11 @@ function fits(sec, base, k) {
     const who = val(`${base}/signer`), crew = ["4512001", "4512003"].includes(who);
     if (k === "relationship") return who === "4512017";
     if (k === "user_id") return crew || !who;
+    if (k === "others_able") return crew && (val(`${base}/reasons`) || []).includes("4513005");
+  }
+  if (sec === "transport" && k.startsWith("pcs_")) {
+    const type = val("transport/pcs_signer_type");
+    return val("transport/pcs") === "9922005" && (!/knows|could/.test(k) || (type !== null && type !== "2605005"));
   }
   if (sec === "situation" && k === "injury_cause") return val("situation/possible_injury") !== "9922001";
   return true;
@@ -693,7 +728,7 @@ const DO = {
   pick: (d) => { S.pick = d.id; S.signError = ""; },
   charts: goCharts,
   menu, trouble,
-  new: newChart,
+  new: () => newChart(),
   join: joinChart,
   open: (d) => openChart(d.id),
   follow: (d) => follow(d.id),
