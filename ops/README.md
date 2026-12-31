@@ -101,6 +101,8 @@ A part gets none of this program's own keys. Its own secrets go in `secrets/PART
 
 **Updates.** In order: check the code for secrets, build it, back up, and try it on a copy of the real data on a separate server. A failure up to here never touches the live system. Then it stops the parts, sets the data aside, switches, and watches. A failure there brings the old version back. The data stays as it is if the old version can use it, so nothing entered meanwhile is lost. If it cannot, the untouched copy goes back, the newer data is kept aside and a person is told.
 
+**Power cuts.** When everything stops in the middle of an update, the next start brings the old version back before anyone works on it, and says so. An undo that was cut off is finished, not begun again. Half-made copies are cleared away. Restoring a backup by hand is the one thing it cannot finish alone: it tells a person to run it again.
+
 **Disk.** Warns at 20 percent left. At 10 percent it clears old logs and spare backups, refuses updates and calls a person. When nothing at all is left it gives up its emergency space, one piece at a time, so the database can start saving again once whatever filled the disk stops.
 
 **Memory.** A part may hold half of the computer's memory. One that takes more, such as for a small file that unpacks to gigabytes, is ended and started again within a second, and a person is told. On Linux the system is also told to end a part before the database if memory ever runs out.

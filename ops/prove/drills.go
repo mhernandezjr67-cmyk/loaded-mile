@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -871,4 +872,66 @@ func loseComputer(f *field) (string, error) {
 		return "", fmt.Errorf("new claims cannot be saved on the new computer: %w", err)
 	}
 	return fmt.Sprintf("While the second place was out of reach, a person was told and backups went on. It caught up by itself. Then the computer's data, its backups and its settings were deleted. A new one, given only the code, the second copies and the key, had all %d backed-up claims and was taking new ones in %s.", want, short(took)), nil
+}
+
+// takeAddress has another program sit down at a part's address, while the part is away and while everything is off.
+func takeAddress(f *field) (string, error) {
+	if err := f.start(); err != nil {
+		return "", err
+	}
+	c := f.hire()
+	pause(300 * time.Millisecond)
+	if _, err := c.leave(); err != nil {
+		return "", err
+	}
+	p, err := f.part("frontdesk")
+	if err != nil {
+		return "", err
+	}
+	at := strings.TrimSuffix(strings.TrimPrefix(p.Page, "http://"), "/")
+	// It answers "well" to every question, so only the address can tell.
+	liar := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }), ReadHeaderTimeout: time.Second}
+	defer liar.Close()
+	sit := func() error {
+		for range 2000 {
+			if l, err := net.Listen("tcp", at); err == nil {
+				go liar.Serve(l) //nolint:errcheck // it is closed below
+				return nil
+			}
+			time.Sleep(time.Millisecond)
+		}
+		return errors.New("the other program did not get the address")
+	}
+	if err := f.r.Close(); err != nil {
+		return "", err
+	}
+	if err := sit(); err != nil {
+		return "", err
+	}
+	if f.r, err = run.Open(f.ctx, f.conf); err != nil {
+		return "", err
+	}
+	if _, err := f.r.Listen(); err != nil {
+		return "", err
+	}
+	f.r.Guard()
+	if err := f.r.Serve(f.ctx); err != nil {
+		return "", err
+	}
+	if err := f.r.Settle(f.ctx, 20*time.Second); err != nil {
+		return "", err
+	}
+	if p, err = f.part("frontdesk"); err != nil || strings.Contains(p.Page, at) {
+		return "", fmt.Errorf("the other program's address was kept: %s %w", p.Page, err)
+	}
+	have, err := f.claims()
+	if err != nil {
+		return "", err
+	}
+	for _, id := range c.saved {
+		if have[id] != 1 {
+			return "", errors.New("a saved claim is missing at the new address")
+		}
+	}
+	return fmt.Sprintf("It held the address of a part and answered every question with a yes. The start noticed, gave the part a new address, and all %d claims were there.", len(c.saved)), nil
 }

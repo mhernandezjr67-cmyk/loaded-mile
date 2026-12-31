@@ -61,14 +61,15 @@ type Runner struct {
 
 // saved is what must survive a restart of this program.
 type saved struct {
-	Current  string          `json:"current"`
-	Previous string          `json:"previous,omitempty"`
-	Ports    map[string]int  `json:"ports"`
-	Updating *updating       `json:"updating,omitempty"`
-	Updates  []Update        `json:"updates,omitempty"`
-	Tests    []backup.Result `json:"restoreTests,omitempty"`
-	Backup   *Attempt        `json:"lastBackup,omitempty"`
-	Second   *Attempt        `json:"lastCopy,omitempty"`
+	Current   string          `json:"current"`
+	Previous  string          `json:"previous,omitempty"`
+	Ports     map[string]int  `json:"ports"`
+	Updating  *updating       `json:"updating,omitempty"`
+	Restoring string          `json:"restoring,omitempty"` // the backup that is being put back
+	Updates   []Update        `json:"updates,omitempty"`
+	Tests     []backup.Result `json:"restoreTests,omitempty"`
+	Backup    *Attempt        `json:"lastBackup,omitempty"`
+	Second    *Attempt        `json:"lastCopy,omitempty"`
 }
 
 // Attempt is the outcome of the last backup.
@@ -83,6 +84,8 @@ type updating struct {
 	To     string            `json:"to"`
 	Frozen map[string]string `json:"frozen"`          // database to its untouched copy
 	Files  string            `json:"files,omitempty"` // untouched copy of the parts' own files
+	Whole  bool              `json:"whole,omitempty"` // every copy is complete, and the new version may have started
+	Back   bool              `json:"back,omitempty"`  // the copies are being put back, which has to be finished
 }
 
 func (r *Runner) path(p ...string) string { return filepath.Join(append([]string{r.Dir}, p...)...) }
@@ -100,11 +103,7 @@ func (r *Runner) save() error {
 	if err != nil {
 		return err
 	}
-	tmp := r.path("state.json.new")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, r.path("state.json"))
+	return disk.Write(r.path("state.json"), b, 0o600)
 }
 
 // Open gets everything ready except the parts: folders, keys, alerts and the database.
@@ -173,6 +172,9 @@ func Open(ctx context.Context, c Config) (*Runner, error) {
 		return nil, err
 	}
 	r.dbUp.Store(true)
+	if err := r.sweep(ctx); err != nil {
+		return nil, err
+	}
 	return r, r.save()
 }
 
@@ -273,6 +275,18 @@ func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *
 			}
 			for i := 1; i < q.Ports && known[q.Name] != 0; i++ {
 				taken[known[q.Name]+i] = true
+			}
+		}
+	}
+	// Another program may have taken an address while this one was off. With
+	// names on the internet the way in front knows the numbers, so they stay.
+	for _, p := range found {
+		for _, q := range p.Processes {
+			if port := known[q.Name]; port != 0 && !trial && !q.Worker && (r.Domain == "" || len(p.Sites) == 0) {
+				if by := occupied(port, max(1, q.Ports)); by != 0 {
+					r.say("%s gets a new address, because another program uses 127.0.0.1:%d", q.Name, by)
+					delete(known, q.Name)
+				}
 			}
 		}
 	}
@@ -1104,6 +1118,11 @@ func (r *Runner) Restore(ctx context.Context, id string) error {
 	}
 	r.say("Stopping the parts to restore the backup from %s", m.At.Format(time.RFC1123))
 	r.stopParts(r.live())
+	mark := func(id string) error { r.mu.Lock(); r.st.Restoring = id; r.mu.Unlock(); return r.save() }
+	if err := mark(id); err != nil {
+		return err
+	}
+	defer mark("") //nolint:errcheck // saved again with the next change
 	for _, d := range m.Databases {
 		kept, err := r.store.Replace(ctx, m, d.Database, r.KeyFile, r.srv, "replaced")
 		if err != nil {
@@ -1137,6 +1156,7 @@ func (r *Runner) Restore(ctx context.Context, id string) error {
 	if err := r.again(ctx); err != nil {
 		return err
 	}
+	r.desk.Clear("restore-cut", "The backup was restored whole")
 	return settle(ctx, r.live(), r.StartMax)
 }
 

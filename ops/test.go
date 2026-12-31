@@ -106,6 +106,10 @@ func testOne(ctx context.Context, srv *pg.Server, src string, p parts.Part, race
 	if err := srv.Exec(ctx, "postgres", `alter role "`+p.Database+`_test" createdb`); err != nil {
 		return err
 	}
+	// Parts tested before this one may have made roles with the names it wants.
+	if err := srv.Share(ctx, p.Database+"_test"); err != nil {
+		return err
+	}
 	test := []string{"test", "-count=1", "-p=1", "-timeout=20m"} // one package at a time, because they share the database
 	if race && runtime.GOOS == "linux" {
 		test = append(test, "-race")

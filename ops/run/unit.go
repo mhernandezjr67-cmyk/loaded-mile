@@ -176,9 +176,11 @@ func (u *unit) prepare(ctx context.Context, longest time.Duration) error {
 		return nil
 	}
 	// Without the made-up data the part still works, so a failure here is only in its log.
-	// Some parts print the logins of their made-up people once. Logs hide passwords, so they are kept here.
+	// Some parts print the logins of their made-up people once. That is no slip to
+	// warn a person about, and logs hide passwords, so what is said goes here only.
 	words, said := "Made-up data was added when this part first started for testing.\n", &strings.Builder{}
-	err := run(u.Sample, io.MultiWriter(u.log, said))
+	err := run(u.Sample, said)
+	fmt.Fprintln(u.log, "made-up data for testing: what was said about it is in", u.sampled)
 	if said.Len() > 0 && said.Len() < 1<<16 {
 		words += "It said:\n\n" + said.String()
 	}
@@ -477,6 +479,10 @@ func (r *Runner) once(ctx context.Context, u *unit, working func()) (why string)
 	if err := u.prepare(ctx, r.StartMax); err != nil {
 		return "it could not prepare its database: " + plain(err)
 	}
+	// Asked first, because the other program would also answer for this one.
+	if by := occupied(u.port, max(1, u.Ports)); by != 0 && !u.Worker {
+		return fmt.Sprintf("another program on this computer uses its address, 127.0.0.1:%d. End that program, or stop everything and start it again, which gives the part a new address", by)
+	}
 	cmd, exited, err := u.launch()
 	if err != nil {
 		return "it could not be started: " + plain(err)
@@ -684,6 +690,27 @@ func exe() string {
 }
 
 // freePort finds n free ports in a row, from want upward, and marks them taken.
+// occupied finds the first of n ports in a row that another program holds, or
+// 0. A program that was just ended gets two seconds to let go.
+func occupied(first, n int) int {
+	for p := first; p < first+n; p++ {
+		held := true
+		for try := 0; held && try < 20; try++ {
+			if try > 0 {
+				time.Sleep(100 * time.Millisecond)
+			}
+			if l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p))); err == nil {
+				held = false
+				_ = l.Close()
+			}
+		}
+		if held {
+			return p
+		}
+	}
+	return 0
+}
+
 func freePort(want, n int, taken map[int]bool) (int, error) {
 	free := func(p int) bool {
 		got, err := pg.FreePort(p)

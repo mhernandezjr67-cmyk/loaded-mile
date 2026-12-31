@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"loadedmile/ops/disk"
 	"loadedmile/ops/proc"
 )
 
@@ -171,7 +172,7 @@ func Secret(file string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return "", err
 	}
-	return s, os.WriteFile(file, []byte(s+"\n"), 0o600)
+	return s, disk.Write(file, []byte(s+"\n"), 0o600)
 }
 
 func (s *Server) data() string { return filepath.Join(s.Dir, "data") }
@@ -205,6 +206,12 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 	}
 	if _, err := os.Stat(filepath.Join(s.data(), "PG_VERSION")); err != nil {
+		// Made beside its place and moved there whole. If the power goes in the
+		// middle of the first start, the next one begins again.
+		half := s.data() + ".new"
+		if err := os.RemoveAll(half); err != nil {
+			return err
+		}
 		pw := filepath.Join(s.Dir, "init.secret")
 		if err := os.WriteFile(pw, []byte(s.pass), 0o600); err != nil {
 			return err
@@ -217,10 +224,10 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 		var out string
 		for _, letters := range alphabets(version(s.Bin)) {
-			if out, err = s.run(ctx, "initdb", append([]string{"-D", s.data(), "-U", Admin, "--pwfile", pw, "-A", "scram-sha-256", "-E", "UTF8", "--data-checksums"}, letters...)...); err == nil {
+			if out, err = s.run(ctx, "initdb", append([]string{"-D", half, "-U", Admin, "--pwfile", pw, "-A", "scram-sha-256", "-E", "UTF8", "--data-checksums"}, letters...)...); err == nil {
 				break
 			}
-			if e := os.RemoveAll(s.data()); e != nil { // it leaves nothing behind when it fails, but make sure
+			if e := os.RemoveAll(half); e != nil { // it leaves nothing behind when it fails, but make sure
 				return e
 			}
 		}
@@ -238,7 +245,7 @@ log_statement = none
 log_parameter_max_length = 0
 log_parameter_max_length_on_error = 0
 `
-		f, err := os.OpenFile(filepath.Join(s.data(), "postgresql.conf"), os.O_APPEND|os.O_WRONLY, 0)
+		f, err := os.OpenFile(filepath.Join(half, "postgresql.conf"), os.O_APPEND|os.O_WRONLY, 0)
 		if err != nil {
 			return err
 		}
@@ -246,10 +253,15 @@ log_parameter_max_length_on_error = 0
 			f.Close()
 			return err
 		}
-		if err := f.Close(); err != nil {
+		if err := errors.Join(f.Sync(), f.Close()); err != nil {
 			return err
 		}
+		if err := os.Rename(half, s.data()); err != nil {
+			return err
+		}
+		disk.SyncDir(s.Dir)
 	}
+	s.unlock()
 	if s.Running(ctx) && s.Ping(ctx) == nil {
 		return nil
 	}
@@ -304,6 +316,15 @@ func (s *Server) Crowd(ctx context.Context) (open, most int, err error) {
 func (s *Server) Running(ctx context.Context) bool {
 	_, err := s.run(ctx, "pg_ctl", "status", "-D", s.data())
 	return err == nil
+}
+
+// unlock removes the lock file of a server that ended without a word, when its
+// process number belongs to another program now. PostgreSQL would take that one
+// for itself and refuse to start. It still checks its shared memory after this.
+func (s *Server) unlock() {
+	if pid := s.Pid(); pid > 0 && !proc.Is(pid, "postgres") {
+		_ = os.Remove(filepath.Join(s.data(), "postmaster.pid"))
+	}
 }
 
 // Pid is the server's main process, or 0.
@@ -526,4 +547,38 @@ func FreePort(want int) (int, error) {
 		}
 	}
 	return 0, errors.New("no free port")
+}
+
+// End stops a server that nobody watches any more, and says whether there was one. dir is the folder it was made in.
+func End(ctx context.Context, bin, dir string) bool {
+	s := &Server{Bin: bin, Dir: dir}
+	s.unlock()
+	if !s.Running(ctx) {
+		return false
+	}
+	_, err := s.run(ctx, "pg_ctl", "stop", "-D", s.data(), "-m", "immediate", "-w", "-t", "20")
+	return err == nil
+}
+
+// Open lets people into every database again that was closed while it was copied or renamed.
+func (s *Server) Open(ctx context.Context) error {
+	c, err := pgx.Connect(ctx, s.Admin)
+	if err != nil {
+		return err
+	}
+	defer c.Close(ctx) //nolint:errcheck // each statement has already been answered
+	rows, err := c.Query(ctx, `select datname from pg_database where not datistemplate and not datallowconn`)
+	if err != nil {
+		return err
+	}
+	shut, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, db := range shut {
+		if _, err := c.Exec(ctx, `alter database `+pgx.Identifier{db}.Sanitize()+` allow_connections true`); err != nil {
+			return err
+		}
+	}
+	return nil
 }

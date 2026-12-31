@@ -98,8 +98,11 @@ func NewKey(file string) (public string, err error) {
 	if _, err := fmt.Fprintf(f, "# Loaded Mile backup key. Anyone with this file can read the backups.\n%s\n", id); err != nil {
 		return "", err
 	}
+	if err := f.Sync(); err != nil {
+		return "", err
+	}
 	public = id.Recipient().String()
-	return public, os.WriteFile(file+".pub", []byte(public+"\n"), 0o600)
+	return public, disk.Write(file+".pub", []byte(public+"\n"), 0o600)
 }
 
 // Public reads the public half from a private key file.
@@ -257,12 +260,13 @@ func (s Store) Make(ctx context.Context, srv *pg.Server, data, public, reason st
 	if err != nil {
 		return m, err
 	}
-	if err = os.WriteFile(filepath.Join(tmp, "manifest.json"), b, 0o600); err != nil {
+	if err = disk.Write(filepath.Join(tmp, "manifest.json"), b, 0o600); err != nil {
 		return m, err
 	}
 	if err = os.Rename(tmp, filepath.Join(s.Dir, m.ID)); err != nil {
 		return m, err
 	}
+	disk.SyncDir(s.Dir)
 	s.prune(s.Keep)
 	return m, nil
 }
@@ -732,18 +736,25 @@ func Swap(ctx context.Context, srv *pg.Server, db, incoming, kept string) (strin
 	if err != nil {
 		return "", err
 	}
+	// All in one step. If the power goes between two renames, there would be no
+	// database of that name, and the next start would make an empty one.
+	steps := []string{`begin`}
 	if !slices.Contains(live, db) {
 		kept = ""
 	} else {
 		if err := lock(ctx, srv, db); err != nil {
 			return "", err
 		}
-		if err := srv.Exec(ctx, "postgres", `alter database `+q(db)+` rename to `+q(kept), `alter database `+q(kept)+` allow_connections true`); err != nil {
-			_ = srv.Exec(context.WithoutCancel(ctx), "postgres", `alter database `+q(db)+` allow_connections true`)
-			return "", err
-		}
+		steps = append(steps, `alter database `+q(db)+` rename to `+q(kept), `alter database `+q(kept)+` allow_connections true`)
 	}
-	return kept, srv.Exec(ctx, "postgres", `alter database `+q(incoming)+` rename to `+q(db), `alter database `+q(db)+` owner to `+q(db))
+	steps = append(steps, `alter database `+q(incoming)+` rename to `+q(db), `alter database `+q(db)+` owner to `+q(db), `commit`)
+	if err := srv.Exec(ctx, "postgres", steps...); err != nil {
+		if kept != "" {
+			_ = srv.Exec(context.WithoutCancel(ctx), "postgres", `alter database `+q(db)+` allow_connections true`)
+		}
+		return "", err
+	}
+	return kept, nil
 }
 
 // lock turns everyone away from a database and ends the sessions that are open.

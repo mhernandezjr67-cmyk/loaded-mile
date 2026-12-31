@@ -2,6 +2,7 @@ package run
 
 import (
 	"context"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,5 +52,20 @@ func TestFill(t *testing.T) {
 	want := `{"a":"http://127.0.0.1:8200","b":"http://127.0.0.1:8203","c":"http://127.0.0.1:8096/x","d":"/d/y","e":"127.0.0.1:9000","f":""}`
 	if got != want {
 		t.Errorf("\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestOccupied(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	if got := occupied(port, 1); got != port {
+		t.Errorf("another program holds %d, and the answer is %d", port, got)
+	}
+	time.AfterFunc(300*time.Millisecond, func() { _ = l.Close() })
+	if got := occupied(port, 1); got != 0 {
+		t.Errorf("the address was given up, and the answer is %d", got)
 	}
 }

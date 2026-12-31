@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -148,6 +149,12 @@ func (r *Runner) Update(ctx context.Context, ref string) (u Update, err error) {
 	if err := backup.CopyFolder(ctx, r.path("data"), job.Files); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return u, r.undo(ctx, "the files could not be set aside: "+plain(err))
 	}
+	r.mu.Lock()
+	job.Whole = true
+	r.mu.Unlock()
+	if err := r.save(); err != nil {
+		return u, r.undo(ctx, "the state could not be saved: "+plain(err))
+	}
 	units, _, err := r.release(ctx, id, r.srv, false)
 	if err != nil {
 		return u, r.undo(ctx, plain(err))
@@ -224,24 +231,38 @@ func (r *Runner) undo(ctx context.Context, why string) error {
 		_ = clear()
 		return fmt.Errorf("%w: %s. No version was installed before", ErrUndone, why)
 	}
-	units, _, err := r.release(ctx, old, r.srv, false)
-	if err != nil {
-		return fail("the old version could not be started", err)
-	}
-	r.startParts(units)
-	longest := max(3*r.Poll+5*time.Second, r.StartMax/2)
-	if err := settle(ctx, units, longest); err == nil {
-		if bad := watch(ctx, units, 4*r.Poll); bad == "" {
-			if err := clear(); err != nil {
-				return fail("the state could not be saved", err)
+	if !job.Back { // else some of the copies are back already, and the rest has to follow
+		units, _, err := r.release(ctx, old, r.srv, false)
+		if err != nil {
+			return fail("the old version could not be started", err)
+		}
+		r.startParts(units)
+		longest := max(3*r.Poll+5*time.Second, r.StartMax/2)
+		if err = settle(ctx, units, longest); err == nil {
+			if bad := watch(ctx, units, 4*r.Poll); bad == "" {
+				if err := clear(); err != nil {
+					return fail("the state could not be saved", err)
+				}
+				r.dropFrozen(job)
+				r.desk.Clear("undo", "The old version is running")
+				return fmt.Errorf("%w: %s. The old version is back and no data was lost", ErrUndone, why)
 			}
-			r.dropFrozen(job)
-			r.desk.Clear("undo", "The old version is running")
-			return fmt.Errorf("%w: %s. The old version is back and no data was lost", ErrUndone, why)
+		}
+		if !job.Whole { // the new version never ran, so the data is as it was, and a copy may be half made
+			if err == nil {
+				err = errors.New("it does not stay up")
+			}
+			return fail("the old version does not start again, although nothing was changed yet", err)
+		}
+		r.say("The old version cannot work with the changed data. Putting the untouched copy back")
+		r.stopParts(r.live())
+		r.mu.Lock()
+		job.Back = true
+		r.mu.Unlock()
+		if err := r.save(); err != nil {
+			return fail("the state could not be saved", err)
 		}
 	}
-	r.say("The old version cannot work with the changed data. Putting the untouched copy back")
-	r.stopParts(r.live())
 	have, err := r.srv.Everything(ctx)
 	if err != nil {
 		return fail("the databases could not be listed", err)
@@ -299,6 +320,9 @@ func (r *Runner) recover(ctx context.Context) error {
 	if job == nil {
 		return nil
 	}
+	doing := func(what string) { r.mu.Lock(); r.doing = what; r.mu.Unlock() }
+	doing("undoing an update that was cut off")
+	defer doing("")
 	r.desk.Tell("update", "An update was interrupted", "The old version is being brought back")
 	if err := r.undo(ctx, "it was interrupted"); !errors.Is(err, ErrUndone) || r.desk.IsOpen("undo") {
 		return err
@@ -306,6 +330,52 @@ func (r *Runner) recover(ctx context.Context) error {
 	r.stopParts(r.live())
 	return nil
 }
+
+// sweep clears up after a power cut: servers and folders of tests that were
+// going on, copies that nothing needs any more, and doors left shut.
+func (r *Runner) sweep(ctx context.Context) error {
+	ents, _ := os.ReadDir(r.path("tmp"))
+	for _, e := range ents {
+		dir := r.path("tmp", e.Name())
+		pg.End(ctx, r.PG, filepath.Join(dir, "pg"))
+		if err := os.RemoveAll(dir); err != nil {
+			r.say("%s could not be deleted: %s", dir, plain(err))
+		}
+	}
+	if err := r.srv.Open(ctx); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	busy, restoring := r.st.Updating != nil, r.st.Restoring
+	r.mu.Unlock()
+	if restoring != "" {
+		r.desk.Raise("restore-cut", alert.Critical, "Restoring a backup was cut off", "Some of the data is from the backup "+restoring+" and some is not. Restore it again now. What was live before is set aside, not deleted")
+	}
+	if busy {
+		return nil // the copies are still needed to go back
+	}
+	all, err := r.srv.Everything(ctx)
+	if err != nil {
+		return err
+	}
+	for _, db := range all {
+		if spare.MatchString(db) {
+			if err := r.srv.Exec(ctx, "postgres", `drop database if exists "`+strings.ReplaceAll(db, `"`, `""`)+`" with (force)`); err != nil {
+				return err
+			}
+		}
+	}
+	for _, d := range []string{r.path("aside", "before-*"), r.path("data", ".incoming-*")} {
+		list, _ := filepath.Glob(d)
+		for _, f := range list {
+			_ = os.RemoveAll(f)
+		}
+	}
+	return nil
+}
+
+// spare are copies made for one update or one restore only. Those a person may want to look at have other names.
+var spare = regexp.MustCompile(`_(before|incoming)_[0-9]+$`)
 
 // trial runs a version on a copy of the data, on a server of its own, with none
 // of the keys that reach the outside world.

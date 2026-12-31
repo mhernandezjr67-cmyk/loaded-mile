@@ -20,6 +20,7 @@ Start with the status page, http://127.0.0.1:7070, or `go run . status`. The log
 | *An update was refused* | The live system was never touched | Fix the reason given, then update again |
 | *An update was undone* | The old version is running and no data was lost | Fix the new version, then update again |
 | *An undone update changed data* | The old version runs with the data from the moment of the switch. What was entered in between is in a database named `..._failed_...` | Compare the two and enter anything missing. Do not delete it first |
+| *Restoring a backup was cut off* | The power went, or the program was ended, while a backup was being put back. Some parts have the data of the backup and some do not | Run the same `restore` again. Nothing was deleted: what was live before is in databases named `..._replaced_...` |
 | *An update could not be undone* | The parts may be stopped | Act now. Restore the newest backup marked `before-update` |
 | *X tried to log something private* | It was hidden, not written | Tell whoever works on that part. It should stop logging it |
 

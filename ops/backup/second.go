@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"loadedmile/ops/disk"
 )
 
 // CopyMark is a small file that says a folder is meant for second copies. An
@@ -114,7 +116,7 @@ func (s Store) copyOne(ctx context.Context, m Manifest, to string) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(tmp, "manifest.json"), b, 0o600); err != nil {
+	if err := disk.Write(filepath.Join(tmp, "manifest.json"), b, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(to, m.ID))
