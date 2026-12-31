@@ -188,7 +188,7 @@ func (w *World) first(p *Payer, a *Agency, area, day string, lines []Line, dialy
 }
 
 // second works out a later payer's answer, given the one before it.
-func (w *World) second(p *Payer, a *Agency, area, day string, lines []Line, dialysis bool, before []Paid) []Paid {
+func (w *World) second(p, prev *Payer, a *Agency, area, day string, lines []Line, dialysis bool, before []Paid) []Paid {
 	out := make([]Paid, len(lines))
 	fees := w.allowed(p, a, area, day, lines, dialysis)
 	var prime []Paid
@@ -211,6 +211,9 @@ func (w *World) second(p *Payer, a *Agency, area, day string, lines []Line, dial
 			left = 0
 		case "texas_medicaid":
 			x.Paid = min(share, max(0, fees[i]-before[i].Paid))
+			if prev.Kind == "medicare" || prev.Kind == "medicare_advantage" {
+				x.Paid = share // ambulance rides are exempt from its usual limit (handbook 2.4.3)
+			}
 			left -= x.Paid
 		case "medicare":
 			x.Paid = min(share, prime[i].Paid)
@@ -304,7 +307,7 @@ func (w *World) answer(t *Trip) *Key {
 				if share := owed(last); share == 0 {
 					break
 				}
-				last = w.second(c.Payer, t.Agency, t.Origin.Town.key(), t.Date, k.Lines, t.Kind == Dialysis, last)
+				last = w.second(c.Payer, t.Covers[i-1].Payer, t.Agency, t.Origin.Town.key(), t.Date, k.Lines, t.Kind == Dialysis, last)
 			}
 			k.Due = append(k.Due, Due{c.Payer.PayerID, total(last)})
 			k.Total += total(last)
@@ -396,7 +399,7 @@ func (w *World) Answers(t *Trip) (out []FinalAnswer) {
 		} else if owed(last) == 0 {
 			break
 		} else {
-			last = w.second(c.Payer, t.Agency, t.Origin.Town.key(), t.Date, lines, t.Kind == Dialysis, last)
+			last = w.second(c.Payer, t.Covers[i-1].Payer, t.Agency, t.Origin.Town.key(), t.Date, lines, t.Kind == Dialysis, last)
 		}
 		f := FinalAnswer{Paid: total(last)}
 		for _, l := range lines {

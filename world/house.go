@@ -407,7 +407,7 @@ func (h *House) right(ac *account, code string) remit {
 		}
 	}
 	if ac.place > 0 && len(ac.c.Prior) == len(lines) {
-		return remit{status: fmt.Sprint(ac.place + 1), lines: h.w.second(ac.p, h.a, area, t.Date, lines, t.Kind == Dialysis, ac.c.Prior)}
+		return remit{status: fmt.Sprint(ac.place + 1), lines: h.w.second(ac.p, t.Covers[ac.place-1].Payer, h.a, area, t.Date, lines, t.Kind == Dialysis, ac.c.Prior)}
 	}
 	return remit{status: "1", lines: h.w.first(ac.p, h.a, area, t.Date, lines, t.Kind == Dialysis, t.Deductible)}
 }
@@ -449,6 +449,10 @@ func (h *House) decide(ac *account) {
 	case ac.place == 0 && p.AuthNeeded && slices.ContainsFunc(ac.rides, func(r ride) bool { return !r.t.emergency() && (r.t.Auth == nil || r.c.Auth != r.t.Auth.Number) }):
 		ac.denial = "197 true"
 		say(deny(c, "CO", "197"), "denied_no_authorization")
+		return
+	case ac.place == 0 && p.Kind == "texas_medicaid" && slices.ContainsFunc(ac.rides, func(r ride) bool { return r.t.emergency() && !r.t.DiedBeforeLoading }) && !emergencyCode(c.Diagnoses):
+		ac.denial = "16 true" // handbook 2.4.6
+		say(deny(c, "CO", "16", "M76"), "denied_no_emergency_code")
 		return
 	}
 	d := h.roll("mistake", t.TripID, p.PayerID)
@@ -830,6 +834,9 @@ func (h *House) Truth(t *Trip, place int, claim string, prior []Paid) *Filed {
 	who := t.holderOf(place)
 	f := &Filed{ClaimID: claim, ClearingID: c.Payer.ClearingID, Member: strings.ReplaceAll(c.Member, "-", ""), Last: strings.ToUpper(who.Last), First: strings.ToUpper(who.First), Birth: who.Birth, Sex: who.Sex,
 		PatientLast: strings.ToUpper(t.Patient.Last), PatientFirst: strings.ToUpper(t.Patient.First), NPI: h.a.NPI, Day: t.Date, PickupZip: t.Origin.Town.zip + t.Origin.Zip4, Frequency: "1", Diagnoses: []string{strings.ReplaceAll(t.Problem.dx, ".", "")}, Prior: prior}
+	if x := strings.ReplaceAll(t.EmergencyCode(), ".", ""); x != "" && x != f.Diagnoses[0] && c.Payer.Kind == "texas_medicaid" {
+		f.Diagnoses = append(f.Diagnoses, x)
+	}
 	f.Lines = t.billed(c.Payer.Kind == "texas_medicaid")
 	for i := range f.Lines {
 		f.Lines[i].ID = fmt.Sprintf("%s-%d", claim, i+1)

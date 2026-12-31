@@ -57,7 +57,7 @@ func TestKeyAddsUp(t *testing.T) {
 			if i == 0 {
 				last = w.first(c.Payer, x.Agency, x.Origin.Town.key(), x.Date, x.Key.Lines, x.Kind == Dialysis, x.Deductible)
 			} else {
-				last = w.second(c.Payer, x.Agency, x.Origin.Town.key(), x.Date, x.Key.Lines, x.Kind == Dialysis, last)
+				last = w.second(c.Payer, x.Covers[i-1].Payer, x.Agency, x.Origin.Town.key(), x.Date, x.Key.Lines, x.Kind == Dialysis, last)
 			}
 			for j, p := range last {
 				sum := p.Paid

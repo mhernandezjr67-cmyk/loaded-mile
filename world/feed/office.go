@@ -201,6 +201,9 @@ func (o *office) given(f *file) (*engine.Trip, error) {
 		if f.t.NearerMiles > 0 && (f.settled["nearer_hospital"] || f.asked["road miles"]) {
 			t.NearestFacility = &engine.NearerPlace{Name: "The nearer hospital", LoadedMiles: engine.Quantity(f.t.NearerMiles * 100), Basis: "both hospitals' road miles", AnsweredBy: clerk, AnsweredOn: engine.Date(o.day)}
 		}
+		if f.asked["emergency code"] { // read in the chart
+			t.EmergencyCode = f.t.EmergencyCode()
+		}
 		if f.asked["signer"] {
 			t.Answers = append(t.Answers, engine.Answer{Question: "signer_is_not_crew", Basis: "the hospital's staff list", AnsweredBy: clerk, AnsweredOn: engine.Date(o.day)})
 		}
@@ -336,7 +339,7 @@ func (o *office) bill() error {
 		if err != nil {
 			return err
 		}
-		b := engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, JoinTexasDays: groups[k][0].stage == 0}
+		b := engine.Batch{AsOf: engine.Date(o.day), TestData: true, WantEmergencyCodes: true, Agencies: []engine.Agency{o.agency}, JoinTexasDays: groups[k][0].stage == 0}
 		inBatch, asked := map[string]bool{}, map[string]bool{}
 		for _, f := range groups[k] {
 			t, err := o.given(f)
@@ -441,7 +444,7 @@ func (o *office) addRide(f, first *file, weeks int) {
 		giveUp(err.Error())
 		return
 	}
-	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, JoinTexasDays: true}
+	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, WantEmergencyCodes: true, Agencies: []engine.Agency{o.agency}, JoinTexasDays: true}
 	for _, g := range append([]*file{first, f}, first.day...) {
 		t, err := o.given(g)
 		if err != nil {
@@ -612,6 +615,11 @@ func (o *office) held(f *file, r *engine.Result) {
 		o.after(1, func() { f.asked["road miles"], f.in = true, nil })
 		return
 	}
+	if strings.Contains(rules["claim_data"], "emergency condition codes") && !f.asked["emergency code"] {
+		o.touch(t.TripID, "asked_for_an_emergency_code")
+		o.after(1, func() { f.asked["emergency code"], f.in = true, nil })
+		return
+	}
 	if strings.Contains(rules["pcs"], "same name") && !f.asked["signer"] {
 		o.touch(t.TripID, "asked_about_the_signer")
 		o.after(1, func() { f.asked["signer"], f.in = true, nil })
@@ -732,7 +740,7 @@ func (o *office) mailIt(f *file, claimID string) {
 		giveUp(err.Error())
 		return
 	}
-	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, Trips: []engine.Trip{*t}}
+	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, WantEmergencyCodes: true, Agencies: []engine.Agency{o.agency}, Trips: []engine.Trip{*t}}
 	list, no := m.run.Paper(b, []string{claimID}, false)
 	if len(no) > 0 {
 		giveUp(no[0].Reason)
@@ -832,7 +840,7 @@ func (o *office) replies() error {
 // today is the batch of current records a poll may need: the trips whose
 // claims are out in this store.
 func (o *office) today(m *month) (*engine.Batch, error) {
-	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, JoinTexasDays: true}
+	b := &engine.Batch{AsOf: engine.Date(o.day), TestData: true, WantEmergencyCodes: true, Agencies: []engine.Agency{o.agency}, JoinTexasDays: true}
 	for _, id := range sortedKeys(m.run.Store.Claims) {
 		rec := m.run.Store.Claims[id]
 		if rec.Status == flow.PayerTook {

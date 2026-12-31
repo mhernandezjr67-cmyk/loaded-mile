@@ -52,6 +52,9 @@ func moneyLines(c *engine.Claim) []world.Line {
 // trip and papers.
 func (o *office) addMoney(f *file, lines []world.Line) {
 	t, id := f.t, f.claimID
+	for i := range lines { // a correction for another payer has a number of its own; the books keep the first one
+		lines[i].ID = fmt.Sprintf("%s-%d", id, i+1)
+	}
 	c := o.claim(id)
 	if c == nil {
 		p := t.Patient
@@ -432,7 +435,7 @@ func (o *office) correct(f *file, c *payments.CorrectedClaim) (why string, err e
 	if err != nil {
 		return "", err
 	}
-	res, err := m.run.Correct(&engine.Batch{AsOf: engine.Date(o.day), TestData: true, Agencies: []engine.Agency{o.agency}, Trips: []engine.Trip{*t}}, list, "Sample Approver")
+	res, err := m.run.Correct(&engine.Batch{AsOf: engine.Date(o.day), TestData: true, WantEmergencyCodes: true, Agencies: []engine.Agency{o.agency}, Trips: []engine.Trip{*t}}, list, "Sample Approver")
 	if err != nil {
 		return "", err
 	}

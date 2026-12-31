@@ -2,7 +2,9 @@ package world
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 )
 
 // care the crews can give. als marks what the agencies reserve for ALS staff,
@@ -45,7 +47,8 @@ var medicines = map[string]medicine{
 // problem is one kind of call. why is what the crew writes about other transport.
 type problem struct {
 	words, dispatch, dx, symptom, why string
-	weight, als, two                  int // als and two in hundredths of calls
+	code                              string // the emergency condition code Texas Medicaid wants for it
+	weight, als, two                  int    // als and two in hundredths of calls
 	injury, crash, work               bool
 	bls, adv, big                     []string // procedures
 	meds, bigMeds                     []string
@@ -56,26 +59,37 @@ func (p *problem) Words() string { return p.words }
 func (p *problem) Why() string   { return p.why }
 
 var emergencies = []problem{
-	{words: "chest pain", dispatch: "2301021", dx: "R07.9", symptom: "R07.9", why: "Crushing chest pain needed heart monitoring and a crew ready to treat it on the way", weight: 13, als: 92, two: 2, bls: []string{"oxygen"}, adv: []string{"ecg", "monitor"}, big: []string{"shock"}, meds: []string{"aspirin", "nitro"}},
-	{words: "trouble breathing", dispatch: "2301013", dx: "J96.9", symptom: "R06.02", why: "Short of breath at rest and needed oxygen and watching during the trip", weight: 14, als: 74, two: 4, bls: []string{"oxygen"}, adv: []string{"cpap", "monitor"}, big: []string{"intubate"}, meds: []string{"albuterol"}},
-	{words: "a fall", dispatch: "2301033", dx: "S79.91", symptom: "S79", why: "Could not bear weight on the injured hip and had to stay flat", weight: 17, als: 30, two: 0, injury: true, bls: []string{"splint"}, adv: []string{"iv"}, meds: []string{"fentanyl"}},
-	{words: "a stroke", dispatch: "2301067", dx: "I63.9", symptom: "I63.9", why: "New weakness on one side, unable to stand and at risk of losing the airway", weight: 6, als: 88, two: 1, bls: []string{"glucose"}, adv: []string{"iv", "ecg"}, big: []string{"intubate"}},
-	{words: "low blood sugar", dispatch: "2301027", dx: "E16.2", symptom: "E16.2", why: "Confused with low blood sugar and could not travel without treatment", weight: 5, als: 70, bls: []string{"glucose"}, adv: []string{"iv"}},
-	{words: "a seizure", dispatch: "2301025", dx: "G40.909", symptom: "G40.89", why: "Not yet awake after a seizure and at risk of another", weight: 6, als: 66, two: 1, bls: []string{"oxygen"}, adv: []string{"iv", "monitor"}, big: []string{"io"}},
-	{words: "weakness and fever", dispatch: "2301061", dx: "A41.9", symptom: "R50.9", why: "Too weak to sit up, with low blood pressure and a suspected blood infection", weight: 13, als: 58, bls: []string{"vitals"}, adv: []string{"iv"}},
-	{words: "a car crash", dispatch: "2301069", dx: "T07", symptom: "T07", why: "Neck and back pain after a crash and had to be kept still", weight: 9, als: 34, two: 2, injury: true, crash: true, bls: []string{"bandage", "splint"}, adv: []string{"iv"}, big: []string{"decompres"}, meds: []string{"fentanyl"}},
-	{words: "an injury at work", dispatch: "2301073", dx: "S49.9", symptom: "S49.9", why: "Severe shoulder pain with numbness in the hand, needed splinting and pain relief", weight: 2, als: 44, injury: true, work: true, bls: []string{"splint"}, adv: []string{"iv"}, meds: []string{"fentanyl"}},
-	{words: "fainting", dispatch: "2301077", dx: "R55", symptom: "R55", why: "Fainted twice and could not sit up without fainting again", weight: 8, als: 76, bls: []string{"vitals"}, adv: []string{"ecg", "monitor"}},
-	{words: "belly pain and vomiting", dispatch: "2301001", dx: "R10.84", symptom: "R10.84", why: "Constant vomiting and severe pain, unable to sit upright", weight: 6, als: 46, bls: []string{"vitals"}, adv: []string{"iv"}, meds: []string{"ondansetron"}},
-	{words: "a cardiac arrest", dispatch: "2301019", dx: "I46.9", symptom: "I46.9", why: "In cardiac arrest, with resuscitation going on during the trip", weight: 1, als: 100, two: 100, bls: []string{"oxygen"}, adv: []string{"monitor", "iv"}, big: []string{"shock", "intubate", "io"}, bigMeds: []string{"epinephrine", "epinephrine", "epinephrine"}},
+	{words: "chest pain", code: "R07.9", dispatch: "2301021", dx: "R07.9", symptom: "R07.9", why: "Crushing chest pain needed heart monitoring and a crew ready to treat it on the way", weight: 13, als: 92, two: 2, bls: []string{"oxygen"}, adv: []string{"ecg", "monitor"}, big: []string{"shock"}, meds: []string{"aspirin", "nitro"}},
+	{words: "trouble breathing", code: "R06.02", dispatch: "2301013", dx: "J96.9", symptom: "R06.02", why: "Short of breath at rest and needed oxygen and watching during the trip", weight: 14, als: 74, two: 4, bls: []string{"oxygen"}, adv: []string{"cpap", "monitor"}, big: []string{"intubate"}, meds: []string{"albuterol"}},
+	{words: "a fall", code: "R52", dispatch: "2301033", dx: "S79.91", symptom: "S79", why: "Could not bear weight on the injured hip and had to stay flat", weight: 17, als: 30, two: 0, injury: true, bls: []string{"splint"}, adv: []string{"iv"}, meds: []string{"fentanyl"}},
+	{words: "a stroke", code: "R41.82", dispatch: "2301067", dx: "I63.9", symptom: "I63.9", why: "New weakness on one side, unable to stand and at risk of losing the airway", weight: 6, als: 88, two: 1, bls: []string{"glucose"}, adv: []string{"iv", "ecg"}, big: []string{"intubate"}},
+	{words: "low blood sugar", code: "R41.82", dispatch: "2301027", dx: "E16.2", symptom: "E16.2", why: "Confused with low blood sugar and could not travel without treatment", weight: 5, als: 70, bls: []string{"glucose"}, adv: []string{"iv"}},
+	{words: "a seizure", code: "R56.9", dispatch: "2301025", dx: "G40.909", symptom: "G40.89", why: "Not yet awake after a seizure and at risk of another", weight: 6, als: 66, two: 1, bls: []string{"oxygen"}, adv: []string{"iv", "monitor"}, big: []string{"io"}},
+	{words: "weakness and fever", code: "R50.9", dispatch: "2301061", dx: "A41.9", symptom: "R50.9", why: "Too weak to sit up, with low blood pressure and a suspected blood infection", weight: 13, als: 58, bls: []string{"vitals"}, adv: []string{"iv"}},
+	{words: "a car crash", code: "T07.XXXA", dispatch: "2301069", dx: "T07", symptom: "T07", why: "Neck and back pain after a crash and had to be kept still", weight: 9, als: 34, two: 2, injury: true, crash: true, bls: []string{"bandage", "splint"}, adv: []string{"iv"}, big: []string{"decompres"}, meds: []string{"fentanyl"}},
+	{words: "an injury at work", code: "R52", dispatch: "2301073", dx: "S49.9", symptom: "S49.9", why: "Severe shoulder pain with numbness in the hand, needed splinting and pain relief", weight: 2, als: 44, injury: true, work: true, bls: []string{"splint"}, adv: []string{"iv"}, meds: []string{"fentanyl"}},
+	{words: "fainting", code: "R55", dispatch: "2301077", dx: "R55", symptom: "R55", why: "Fainted twice and could not sit up without fainting again", weight: 8, als: 76, bls: []string{"vitals"}, adv: []string{"ecg", "monitor"}},
+	{words: "belly pain and vomiting", code: "R10.9", dispatch: "2301001", dx: "R10.84", symptom: "R10.84", why: "Constant vomiting and severe pain, unable to sit upright", weight: 6, als: 46, bls: []string{"vitals"}, adv: []string{"iv"}, meds: []string{"ondansetron"}},
+	{words: "a cardiac arrest", code: "I46.9", dispatch: "2301019", dx: "I46.9", symptom: "I46.9", why: "In cardiac arrest, with resuscitation going on during the trip", weight: 1, als: 100, two: 100, bls: []string{"oxygen"}, adv: []string{"monitor", "iv"}, big: []string{"shock", "intubate", "io"}, bigMeds: []string{"epinephrine", "epinephrine", "epinephrine"}},
 }
 
 var kidneyTrip = problem{words: "going to dialysis", dispatch: "2301071", dx: "N18.6", symptom: "N19", why: "Cannot get up, walk or sit in a chair because of contracted legs, so only a stretcher is safe"}
 var homewardTrip = problem{words: "going home from the hospital", dispatch: "2301071", dx: "R53.1", symptom: "R53.1", why: "Cannot sit in a wheelchair after surgery and had to stay lying flat"}
 var transferTrips = []problem{
-	{words: "a move for heart care", dispatch: "2301071", dx: "I21.4", symptom: "I21", why: "Needed heart care this hospital does not have, on a stretcher with a crew watching", weight: 5, als: 70, bls: []string{"oxygen"}, adv: []string{"monitor"}},
-	{words: "a move for surgery", dispatch: "2301071", dx: "K92.2", symptom: "R58", why: "Needed surgery this hospital does not do and could not sit up because of bleeding", weight: 4, als: 40, bls: []string{"vitals"}, adv: []string{"iv"}},
-	{words: "a move for brain care", dispatch: "2301071", dx: "I63.9", symptom: "I63.9", why: "Needed brain surgeons this hospital does not have and had to lie flat with a crew watching", weight: 2, als: 60, bls: []string{"oxygen"}, adv: []string{"monitor"}},
+	{words: "a move for heart care", code: "R07.9", dispatch: "2301071", dx: "I21.4", symptom: "I21", why: "Needed heart care this hospital does not have, on a stretcher with a crew watching", weight: 5, als: 70, bls: []string{"oxygen"}, adv: []string{"monitor"}},
+	{words: "a move for surgery", code: "R58", dispatch: "2301071", dx: "K92.2", symptom: "R58", why: "Needed surgery this hospital does not do and could not sit up because of bleeding", weight: 4, als: 40, bls: []string{"vitals"}, adv: []string{"iv"}},
+	{words: "a move for brain care", code: "R41.82", dispatch: "2301071", dx: "I63.9", symptom: "I63.9", why: "Needed brain surgeons this hospital does not have and had to lie flat with a crew watching", weight: 2, als: 60, bls: []string{"oxygen"}, adv: []string{"monitor"}},
+}
+
+// EmergencyCode is the one of Texas Medicaid's emergency condition codes that the
+// chart supports.
+func (t *Trip) EmergencyCode() string { return t.Problem.code }
+
+// emergencyCode says whether a claim names one of them.
+func emergencyCode(dx []string) bool {
+	return slices.ContainsFunc(append(append([]problem{}, emergencies...), transferTrips...), func(p problem) bool {
+		return slices.Contains(dx, strings.ReplaceAll(p.code, ".", ""))
+	})
 }
 
 // Kinds of trip.

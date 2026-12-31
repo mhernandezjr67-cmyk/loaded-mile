@@ -253,6 +253,9 @@ func placeOf(p *Place, who *Patient) M {
 	if p.Kind == "residence" {
 		m["is_patients_home"] = true
 	}
+	if p.Kind == "hospital" {
+		m["npi"] = npi(Roll(1, "hospital", p.Name))
+	}
 	return m
 }
 
