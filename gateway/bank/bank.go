@@ -42,17 +42,18 @@ type Rules struct {
 }
 
 // Read recognises the format and reads the whole file. account is used for formats that do not name one.
-func Read(raw []byte, account string, r Rules) ([]Line, error) {
+// rules gives the settings of one account by its exact number.
+func Read(raw []byte, account string, rules func(account string) Rules) ([]Line, error) {
 	s := strings.TrimLeft(string(raw), "\ufeff \r\n\t")
 	switch {
 	case s == "":
 		return nil, fmt.Errorf("the file is empty")
 	case strings.HasPrefix(s, "01,"):
-		return readBAI(s, r)
+		return readBAI(s, rules)
 	case strings.Contains(s[:min(len(s), 4000)], "OFXHEADER") || strings.Contains(strings.ToUpper(s[:min(len(s), 4000)]), "<OFX>"):
-		return readOFX(s, r)
+		return readOFX(s, rules)
 	default:
-		return readCSV(s, account, r)
+		return readCSV(s, account, rules(account))
 	}
 }
 

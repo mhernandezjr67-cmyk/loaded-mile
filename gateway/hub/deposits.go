@@ -56,19 +56,11 @@ func (h *Hub) LoadBank(ctx context.Context, name string, raw []byte, account str
 	sum := sha256.Sum256(raw)
 	rep := &Import{FileID: hex.EncodeToString(sum[:])}
 	kind := format(raw)
-	rules := bank.Rules{}
-	if account != "" {
-		if _, acc := h.Set.account(account); acc != nil {
-			rules = acc.Rules
+	rules := func(number string) bank.Rules {
+		if _, acc := h.Set.account(number); acc != nil {
+			return acc.Rules
 		}
-	} else { // the file names its accounts; the rules of the first one we know apply
-		for i := range h.Set.Agencies {
-			for _, x := range h.Set.Agencies[i].Accounts {
-				if x.Format == kind && strings.Contains(string(raw), x.Number) {
-					rules = x.Rules
-				}
-			}
-		}
+		return bank.Rules{}
 	}
 	lines, err := bank.Read(raw, account, rules)
 	if err == nil {

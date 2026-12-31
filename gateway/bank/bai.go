@@ -87,7 +87,7 @@ func (r record) skipFunds(i int) (int, error) {
 	return 0, fmt.Errorf("unknown funds type %q", r.f(i))
 }
 
-func readBAI(s string, rules Rules) ([]Line, error) {
+func readBAI(s string, rules func(string) Rules) ([]Line, error) {
 	recs, err := join(s)
 	if err != nil {
 		return nil, err
@@ -100,6 +100,7 @@ func readBAI(s string, rules Rules) ([]Line, error) {
 	var acctSum, groupSum, fileSum int64
 	var acctLines, groupLines, fileLines, accounts, groups int
 	inGroup, inAcct := false, false
+	skip, skipFile := false, false // an account without sums leaves its group and file without them too
 	check := func(what string, got, want int64) error {
 		if got != want {
 			return fmt.Errorf("the file does not add up: %s is %d and should be %d", what, got, want)
@@ -107,7 +108,7 @@ func readBAI(s string, rules Rules) ([]Line, error) {
 		return nil
 	}
 	sums := func(what string, got int64, field string) error {
-		if rules.SkipSums {
+		if skip {
 			return nil
 		}
 		want, err := num(field)
@@ -158,6 +159,8 @@ func readBAI(s string, rules Rules) ([]Line, error) {
 				return nil, fmt.Errorf("an account starts in the wrong place")
 			}
 			inAcct, acctSum, acctLines, account = true, 0, r.lines, r.f(0)
+			skip = rules(account).SkipSums
+			skipFile = skipFile || skip
 			if c := strings.ToUpper(r.f(1)); c != "" && c != "USD" {
 				return nil, fmt.Errorf("the account is in %s, not dollars", c)
 			}
@@ -219,6 +222,7 @@ func readBAI(s string, rules Rules) ([]Line, error) {
 			if inAcct || !inGroup {
 				return nil, fmt.Errorf("a group ends in the wrong place")
 			}
+			skip = skipFile
 			if err := sums("a group's control sum", groupSum, r.f(0)); err != nil {
 				return nil, err
 			}

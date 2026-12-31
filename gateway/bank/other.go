@@ -9,7 +9,7 @@ import (
 )
 
 // readOFX reads both kinds of OFX: the old one, whose fields have no closing tags, and the XML one.
-func readOFX(s string, rules Rules) ([]Line, error) {
+func readOFX(s string, rules func(string) Rules) ([]Line, error) {
 	up := strings.ToUpper(s)
 	if !strings.Contains(up, "</OFX>") {
 		return nil, fmt.Errorf("the file was cut off: it has no closing OFX tag")
@@ -43,7 +43,7 @@ func readOFX(s string, rules Rules) ([]Line, error) {
 				return nil, fmt.Errorf("the account is in %s, not dollars", val)
 			}
 		case "STMTTRN":
-			l = &Line{Account: account, stable: !rules.ChangingIDs}
+			l = &Line{Account: account, stable: !rules(account).ChangingIDs}
 		case "/STMTTRN":
 			if l == nil || l.Date == "" {
 				return nil, fmt.Errorf("a line has no date")
