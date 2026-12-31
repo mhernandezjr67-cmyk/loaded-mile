@@ -1,0 +1,155 @@
+package book_test
+
+import (
+	"bytes"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"loadedmile/response/book"
+	"loadedmile/response/pretend"
+	"loadedmile/response/rule"
+	mangle "loadedmile/response/zzstress"
+)
+
+// A dispatch center's spreadsheet, damaged. What can be read is judged the same whoever reads it, in any order of rows.
+func TestStressCalls(t *testing.T) {
+	set, err := book.Parse([]byte(`{"made_up_data": true, "dispatch_url": "", "agencies": [{"agency_id": "BAY", "name": "Bayline EMS", "contracts": ` + pretend.Contracts + `}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := set.Agencies[0].Contracts
+	var files [3][]byte
+	for i := range files {
+		city := pretend.New(i, 11, cs[i].Zone())
+		var calls []*pretend.Truth
+		for d := range 12 { // over the night when the clocks go back
+			calls = append(calls, city.Day(time.Date(2026, 10, 26+d, 0, 0, 0, 0, cs[i].Zone()))...)
+		}
+		files[i] = city.File(calls)
+	}
+	now := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	mangle.Loop(t, "response/calls", func(r *rand.Rand) []byte {
+		i := r.IntN(3)
+		lines := bytes.SplitAfter(files[i], []byte("\n"))
+		at := 1 + r.IntN(max(1, len(lines)-40))
+		few := append([][]byte{lines[0]}, lines[at:min(len(lines), at+40)]...)
+		b := bytes.Join(few, nil)
+		if r.IntN(4) > 0 {
+			b = mangle.Text(r, b)
+		}
+		return append([]byte{byte('0' + i)}, b...)
+	}, func(in []byte) error {
+		if len(in) == 0 || in[0] < '0' || in[0] > '2' {
+			return fmt.Errorf("no contract")
+		}
+		c := cs[in[0]-'0']
+		raw := in[1:]
+		list, refused, err := book.ReadFile(raw, c)
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			return fmt.Errorf("nothing was taken, %d refused", len(refused))
+		}
+		judge := func(list []book.Facts) ([]rule.Verdict, error) {
+			var out []rule.Verdict
+			for _, f := range list {
+				x := &rule.Call{CallID: f.CallID, Category: f.Category, Changes: f.Changes, Zone: f.Zone, Unit: f.Unit}
+				for _, p := range []struct {
+					to   *time.Time
+					from *time.Time
+				}{{&x.Received, f.Received}, {&x.Complete, f.Complete}, {&x.Dispatched, f.Dispatched}, {&x.Arrived, f.Arrived}, {&x.Cancelled, f.Cancelled}} {
+					if p.from != nil {
+						*p.to = *p.from
+					}
+				}
+				v := c.Judge(x, rule.Grant{}, now)
+				if !slices.Contains([]string{rule.OnTime, rule.Late, rule.Unclear, rule.LeftOut, rule.Running, rule.Outside}, v.State) {
+					return nil, mangle.Break("a call without a verdict: %q", v.State)
+				}
+				if v.State == rule.OnTime && (v.Took > v.Limit || v.Took < 0) {
+					return nil, mangle.Break("on time after no time at all: %d seconds with a limit of %d", v.Took, v.Limit)
+				}
+				if v.State == rule.Late && v.Why == "" && v.Took <= v.Limit {
+					return nil, mangle.Break("late after %d seconds with a limit of %d", v.Took, v.Limit)
+				}
+				out = append(out, v)
+			}
+			return out, nil
+		}
+		vs, err := judge(list)
+		if err != nil {
+			return err
+		}
+		sums := map[string]*rule.Sum{}
+		for _, v := range vs {
+			p := c.PeriodOf(v.Start)
+			if sums[p] != nil || v.Start.IsZero() || v.Start.Year() < 2000 || v.Start.Year() > 2100 {
+				continue
+			}
+			s, err := c.Add(p, vs)
+			if err != nil {
+				return mangle.Break("a period of its own cannot be added up: %v", err)
+			}
+			sums[p] = s
+			var cents int64
+			for _, x := range s.Costs {
+				if x.Cents <= 0 || x.Count <= 0 {
+					return mangle.Break("a cost of nothing: %+v", x)
+				}
+				cents += x.Cents
+			}
+			if s.Cents > cents || !s.Most && s.Cents != cents {
+				return mangle.Break("damages of %d are not their parts, %d", s.Cents, cents)
+			}
+			n := s.Running + s.NoLine + s.Outside
+			for _, l := range s.Lines {
+				if l.OnTime+l.Late+l.Unclear != l.Calls || l.BasedOnTime > l.Based || l.Hundredths < 0 || l.Hundredths > 10000 {
+					return mangle.Break("a line does not add up: %+v", l)
+				}
+				n += l.Calls + l.LeftOut
+			}
+			want := 0
+			for _, w := range vs {
+				if c.PeriodOf(w.Start) == p && !(w.Line < 0 && w.State == rule.LeftOut) {
+					want++
+				}
+			}
+			if n != want {
+				return mangle.Break("%d calls in the period, and %d in its report", want, n)
+			}
+		}
+		// The same rows from the last to the first.
+		if bytes.Count(raw, []byte(`"`)) > 0 {
+			return nil
+		}
+		lines := strings.Split(strings.TrimRight(string(raw), "\r\n"), "\n")
+		body := slices.Clone(lines[1:])
+		slices.Reverse(body)
+		back, again, err := book.ReadFile([]byte(strings.Join(append([]string{lines[0]}, body...), "\n")+"\n"), c)
+		if err != nil {
+			return nil
+		}
+		for _, l := range [][]book.Facts{list, back} {
+			for i := range l { // the unit is for people to read. Of two that were sent home, either will do
+				l[i].Unit = ""
+			}
+		}
+		by := func(a, b book.Facts) int { return strings.Compare(a.CallID, b.CallID) }
+		slices.SortFunc(list, by)
+		slices.SortFunc(back, by)
+		if len(refused) != len(again) || !mangle.Same(list, back) {
+			for i := range min(len(list), len(back)) {
+				if !mangle.Same(list[i], back[i]) {
+					return mangle.Break("the order of the rows changes a call: %+v and %+v", list[i], back[i])
+				}
+			}
+			return mangle.Break("the order of the rows changes what is taken: %d and %d, refused %d and %d", len(list), len(back), len(refused), len(again))
+		}
+		return nil
+	})
+}
