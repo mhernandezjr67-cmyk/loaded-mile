@@ -1,7 +1,7 @@
 // Command series looks after patients who ride by ambulance again and again.
 //
 //	series check -in cases.json [-as-of 2026-12-30]
-//	series serve [-addr 127.0.0.1:8990]
+//	series serve -data folder [-addr 127.0.0.1:8990]
 package main
 
 import (
@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"loadedmile/series"
+	"loadedmile/series/desk"
 )
 
 func main() {
@@ -37,12 +38,13 @@ func run(args []string, w io.Writer) error {
 	in := f.String("in", "", "the cases")
 	asOf := f.String("as-of", time.Now().Format(time.DateOnly), "the day to answer for")
 	addr := f.String("addr", "127.0.0.1:8990", "address on this computer")
+	data := f.String("data", os.Getenv("DATA_DIR"), "a private folder for what people write down")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
 	}
 	switch args[0] {
 	case "serve":
-		return serve(*addr)
+		return serve(*addr, *data)
 	case "check":
 		b, err := os.ReadFile(*in)
 		if err != nil {
@@ -59,14 +61,22 @@ func run(args []string, w io.Writer) error {
 	return usage
 }
 
-func serve(addr string) error {
+func serve(addr, data string) error {
+	if data == "" {
+		return errors.New("serve needs -data or DATA_DIR")
+	}
 	host, _, err := net.SplitHostPort(addr)
 	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
 		return errors.New("the address must be on this computer, such as 127.0.0.1:8990")
 	}
+	s, err := desk.Open(data, time.Now)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	srv := &http.Server{Addr: addr, Handler: series.Handler(time.Now), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute}
+	srv := &http.Server{Addr: addr, Handler: desk.Handler(s), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

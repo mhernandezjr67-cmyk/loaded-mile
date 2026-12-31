@@ -1,0 +1,81 @@
+{{define "top"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{.Title}}</title><link rel="stylesheet" href="/style.css"></head><body>
+<header><a href="/">Repeat riders</a><span>{{day .Today}}. Made-up data only</span></header><main><h1>{{.Title}}</h1>{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{end}}
+{{define "end"}}</main></body></html>{{end}}
+{{define "by"}}<label>Your name <input name="by" value="{{.Name}}" required autocomplete="name"></label>{{end}}
+
+{{define "missing"}}{{template "top" .}}<p><a href="/">Back to the list</a></p>{{template "end" .}}{{end}}
+
+{{define "home"}}{{template "top" .}}
+<nav aria-label="Agencies"><a href="/"{{if not .Agency}} aria-current="page"{{end}}>All agencies</a>{{$now := .Agency}}{{range .Agencies}} <a href="/?agency_id={{.}}"{{if eq . $now}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
+<section><h2>To do</h2>{{if .Work}}<div class="wide"><table><thead><tr><th>By</th><th>Patient</th><th>What</th></tr></thead><tbody>
+{{$names := .Names}}{{range .Work}}<tr{{if .Late}} class="late"{{end}}><td>{{day .DueDate}}{{if .Late}}<br><b>Late</b>{{end}}</td><td><a href="/patients/{{seg .AgencyID}}/{{seg .PatientID}}">{{index $names (print .AgencyID "/" .PatientID)}}</a><br><small>{{.AgencyID}}</small></td><td><b>{{words .What}}</b><br>{{.Say}}</td></tr>
+{{end}}</tbody></table></div>{{else}}<p>Nothing to do.</p>{{end}}</section>
+<section><h2>Patients with repeating rides</h2>{{if .Patients}}<div class="wide"><table><thead><tr><th>Patient</th><th>Claims on hold</th><th>Without a physician's statement</th><th>Approval in force</th></tr></thead><tbody>
+{{range .Patients}}<tr><td><a href="/patients/{{seg .Agency}}/{{seg .Patient}}">{{.Name}}</a><br><small>{{.Agency}}</small></td><td data-l="Claims on hold">{{.Waiting}}</td><td data-l="Without a physician's statement">{{.Lost}}</td><td data-l="Approval in force">{{.Left}}</td></tr>
+{{end}}</tbody></table></div>{{else}}<p>No patient has repeating rides yet. They come from dispatch.</p>{{end}}</section>
+{{if .Refused}}<section><h2>Could not be judged</h2><ul>{{range .Refused}}<li><a href="/patients/{{seg .AgencyID}}/{{seg .PatientID}}">{{.PatientID}}</a>: {{.Error}}</li>{{end}}</ul></section>{{end}}
+<section><h2>Agencies' facts for the request</h2><p>{{range .Agencies}}<a href="/agencies/{{seg .}}">{{.}}</a> {{else}}None yet.{{end}}</p></section>
+{{template "end" .}}{{end}}
+
+{{define "patient"}}{{template "top" .}}{{$at := print "/patients/" (seg .Case.Agency.AgencyID) "/" (seg .Case.Patient.PatientID)}}
+<p>{{.Result.Why}}</p>
+{{if .Result.Work}}<section><h2>To do</h2><ul>{{range .Result.Work}}<li{{if .Late}} class="late"{{end}}><b>{{words .What}}</b>, by {{day .DueDate}}{{if .Late}} (late){{end}}. {{.Say}}</li>{{end}}</ul></section>{{end}}
+{{with .Result.NewRequest}}<section><h2>Next request to Medicare</h2><p>{{.Rides}} one-way rides, {{day .StartDate}} to {{day .EndDate}}. {{if .Ready}}<b>Ready to send.</b>{{else}}<b>Not ready.</b>{{end}} <a href="{{$at}}/request">Open the page to print</a></p>
+{{if .Missing}}<p>Missing:</p><ul>{{range .Missing}}<li>{{.}}</li>{{end}}</ul>{{end}}{{range .Notes}}<p>{{.}}</p>{{end}}</section>{{end}}
+{{if .Result.Approvals}}<section><h2>Approvals</h2><div class="wide"><table><thead><tr><th>Number</th><th>Days</th><th>Rides given</th><th>Used</th><th>Planned</th><th>Left</th></tr></thead><tbody>{{range .Result.Approvals}}<tr><td>{{.Number}}</td><td>{{day .From}} to {{day .To}}</td><td data-l="Given">{{.Given}}</td><td data-l="Used">{{.Used}}</td><td data-l="Planned">{{.Booked}}</td><td data-l="Left">{{.Left}}</td></tr>{{end}}</tbody></table></div></section>{{end}}
+
+<section><h2>Write down what came or went</h2>
+{{range .Case.Requests}}{{if not .Decision}}<details open><summary>Medicare's letter on request {{.RequestID}}, sent {{day .SentDate}}</summary><form method="post" action="{{$at}}/request"><input type="hidden" name="request_id" value="{{.RequestID}}">
+<label>Decision <select name="decision" required><option value="">Choose</option><option value="affirmed">Yes</option><option value="non_affirmed">No</option><option value="rejected">Sent back unread</option><option value="cancelled">Cancelled</option></select></label>
+<label>Date of the letter <input type="date" name="decided_date" required></label>
+<label>Unique tracking number (14 letters and digits) <input name="unique_tracking_number" maxlength="14"></label>
+<label>Good from <input type="date" name="approved_from"></label><label>Good to <input type="date" name="approved_to"></label>
+<label>One-way rides given <input name="rides_approved" inputmode="numeric"></label>
+<label>Reason, when it is not a yes <input name="reason"></label>{{template "by" $}}<button>Save the letter</button></form></details>{{end}}{{end}}
+<details><summary>A request was sent</summary><form method="post" action="{{$at}}/request"><input type="hidden" name="request_id" value="{{.Next}}"><input type="hidden" name="decision" value="">
+<label>Ride <select name="hcpcs"><option value="A0428">Basic (A0428)</option><option value="A0426"{{with .Result.NewRequest}}{{if eq .HCPCS "A0426"}} selected{{end}}{{end}}>Advanced (A0426)</option></select></label>
+<label>First day asked for <input type="date" name="start_date" required value="{{with .Result.NewRequest}}{{.StartDate}}{{end}}"></label>
+<label>One-way rides asked for <input name="rides_requested" inputmode="numeric" required value="{{with .Result.NewRequest}}{{.Rides}}{{end}}"></label>
+<label>Sent on <input type="date" name="sent_date" required value="{{.Today}}"></label>{{template "by" .}}<button>Save the request</button></form></details>
+<details><summary>A physician's statement came</summary><form method="post" action="{{$at}}/certification">
+<label>Document number <input name="document_id" required></label><label>Signed on <input type="date" name="signed_date" required></label>
+<label>Signed by <input name="signer_name" required></label>
+<label>Who that is <select name="signer_role"><option value="attending_physician">Attending physician</option><option value="other">Somebody else (does not count for repeating rides)</option></select></label>
+<label>Credentials, such as MD <input name="credentials"></label><label>NPI <input name="signer_npi" inputmode="numeric" maxlength="10"></label><label>Address <input name="signer_address"></label>{{template "by" .}}<button>Save the statement</button></form></details>
+<details><summary>A medical record came</summary><form method="post" action="{{$at}}/record">
+<label>Document number <input name="document_id" required></label><label>Date of the record <input type="date" name="date" required></label><label>What it is <input name="what" required></label>
+<label class="check"><input type="checkbox" name="from_clinician" value="yes"> From the patient's doctor, nurse or facility, not from the ambulance</label>{{template "by" .}}<button>Save the record</button></form></details>
+<details><summary>Facts about the patient</summary><form method="post" action="{{$at}}/patient">{{with .Case.Patient}}
+<label>Last name <input name="last_name" value="{{.LastName}}" required></label><label>First name <input name="first_name" value="{{.FirstName}}" required></label>
+<label>Birth date <input type="date" name="birth_date" value="{{.BirthDate}}"></label><label>Medicare number <input name="medicare_number" value="{{.MedicareNumber}}"></label>
+<label class="check"><input type="checkbox" name="railroad_medicare" value="yes"{{if .Railroad}} checked{{end}}> Railroad Medicare</label>
+<label class="check"><input type="checkbox" name="medicare_advantage" value="yes"{{if .MedicareAdvantage}} checked{{end}}> Has a Medicare Advantage plan</label>
+<label class="check"><input type="checkbox" name="chronic" value="yes"{{if .Chronic}} checked{{end}}> The records say the condition will not get better</label>{{end}}{{template "by" .}}<button>Save the facts</button></form></details></section>
+
+<section><h2>Rides</h2>{{if .Result.Rides}}<div class="wide"><table><thead><tr><th>Day</th><th>Trip</th><th>Billing</th><th>Why</th></tr></thead><tbody>{{range .Result.Rides}}<tr class="{{.Billing}}"><td>{{day .ServiceDate}}</td><td>{{.TripID}}</td><td><b>{{words .Billing}}</b>{{if .Number}}<br>{{.Number}}{{end}}</td><td>{{.Say}}</td></tr>{{end}}</tbody></table></div>{{else}}<p>No rides to judge.</p>{{end}}</section>
+<section><h2>Who wrote down what</h2>{{range .History}}<p><b>{{words .Kind}}</b>, {{.By}}, {{.At}}<br><small>{{facts .}}</small></p>{{else}}<p>Nothing yet.</p>{{end}}</section>
+{{template "end" .}}{{end}}
+
+{{define "agency"}}{{template "top" .}}<form method="post" action="/agencies/{{seg .Agency}}">{{with .Facts}}
+<label>Name <input name="name" value="{{.Name}}" required></label><label>NPI <input name="npi" value="{{.NPI}}" inputmode="numeric" maxlength="10" required></label><label>Address <input name="address" value="{{.Address}}" required></label>
+<label>Contact person <input name="contact_name" value="{{.ContactName}}" required></label><label>Contact's phone <input name="contact_phone" value="{{.ContactPhone}}" required></label>
+<label>State where the ambulances are garaged <input name="garaged_state" value="{{.GaragedState}}" maxlength="2" required></label>
+<label class="check"><input type="checkbox" name="institution_based" value="yes"{{if .InstitutionBased}} checked{{end}}> Belongs to a hospital or other institution</label>
+<label class="check"><input type="checkbox" name="under_fraud_review" value="yes"{{if .FraudReview}} checked{{end}}> Under review by a Medicare fraud contractor (UPIC)</label>{{end}}{{template "by" .}}<button>Save</button></form>{{template "end" .}}{{end}}
+
+{{define "draft"}}{{template "top" .}}{{with .Result.NewRequest}}
+<p class="noprint">{{if .Ready}}Ready. Print it, sign it, and send it with the papers listed below. Medicare's own form asks for the same facts.{{else}}<b>Not ready.</b> See what is missing below.{{end}} Then write down that it was sent.</p>
+<h2>Prior authorization request: repetitive, scheduled non-emergent ambulance transport</h2>
+<table class="sheet"><tbody>
+<tr><th>To</th><td>{{.SendTo.Name}}<br>Fax {{.SendTo.Fax}}, phone {{.SendTo.Phone}}<br>{{.SendTo.Address}}</td></tr>
+<tr><th>Kind</th><td>{{.Kind}}{{if .PriorNumber}}, earlier number {{.PriorNumber}}{{end}}</td></tr>
+<tr><th>Patient</th><td>{{.Patient.LastName}}, {{.Patient.FirstName}}<br>Medicare number {{.Patient.MedicareNumber}}<br>Born {{.Patient.BirthDate}}</td></tr>
+<tr><th>Certifying physician</th><td>{{.Physician}}<br>NPI {{.NPI}}<br>{{.Address}}</td></tr>
+<tr><th>Ambulance supplier</th><td>{{.Agency.Name}}<br>NPI {{.Agency.NPI}}<br>{{.Agency.Address}}<br>Garaged in {{.Agency.GaragedState}}</td></tr>
+<tr><th>Contact</th><td>{{.Agency.ContactName}}, {{.Agency.ContactPhone}}</td></tr>
+<tr><th>Asked for</th><td>{{.Rides}} one-way transports, {{.HCPCS}}, starting {{.StartDate}}</td></tr>
+<tr><th>Route</th><td>{{range .Route}}{{.}}<br>{{end}}</td></tr>
+<tr><th>Submission date</th><td>{{$.Today}}</td></tr>
+<tr><th>Attached</th><td>{{range .Attach}}{{.}}<br>{{end}}</td></tr></tbody></table>
+{{if .Missing}}<h2>Missing</h2><ul>{{range .Missing}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if .Notes}}<div class="noprint"><h2>Notes</h2>{{range .Notes}}<p>{{.}}</p>{{end}}</div>{{end}}{{end}}{{template "end" .}}{{end}}

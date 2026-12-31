@@ -8,6 +8,8 @@ For patients who ride by ambulance again and again, such as to dialysis three ti
 - prepares the next request, with what is still missing,
 - and lists what must be renewed, and by when.
 
+People work with it on a screen: what to do, by date, and a page for each patient. Rides come from `dispatch`.
+
 A dialysis patient takes about 26 one-way rides a month. One late signature or one forgotten request stops the pay for all of them, and a missing signature cannot be made up later.
 
 It sends nothing: a person sends the request. All data is made up. `compliance` and `claims` check each claim as before.
@@ -16,13 +18,45 @@ It sends nothing: a person sends the request. All data is made up. `compliance` 
 
 ```
 go run ./cmd/series check -in testdata/cases.json
-go run ./cmd/series serve
+go run ./cmd/series serve -data ./data      # then open http://127.0.0.1:8990
 go test ./...
 ```
 
-`serve` listens on 127.0.0.1:8990 (`-addr` changes it), only on this computer, because it has no sign-in. It keeps nothing. IDs are text, dates are `YYYY-MM-DD`. A field this page does not name is an error.
+`serve` listens on 127.0.0.1:8990 (`-addr` changes it), only on this computer, because it has no sign-in: the name a person types is written down, not checked. `DATA_DIR` can name the folder instead of `-data`. IDs are text, dates are `YYYY-MM-DD`. A field this page does not name is an error.
 
-## Ask: `POST /v1/series`
+## The screen
+
+- **`/`**: everything to do, late things first, and every patient with repeating rides: claims on hold, rides without a physician's statement, and what is left of the approval.
+- **`/patients/{agency_id}/{patient_id}`**: the rides one by one, the approvals, and forms for what came or went: a request was sent, Medicare's letter, a physician's statement, a medical record, facts about the patient. Below is who wrote down what.
+- **`/patients/{agency_id}/{patient_id}/request`**: the next request as a page to print, with Medicare's fax number and the papers to attach.
+- **`/agencies/{agency_id}`**: the agency's facts for the request.
+
+## Rides from dispatch: `POST /v1/dispatch`
+
+Send the answer of dispatch's `GET /billing?from=...&to=...` as it is. Ask for planned days too, 90 ahead for example. Only planned Medicare trips at the levels `BLS` and `ALS` are taken. The same list can be sent again and again; only what is new or changed is written down. A trip that got another patient, payer or level, or was cancelled, stops counting. A trip that is simply missing from a later list stays as it was.
+
+```json
+{"trips": 84, "new_rides": 84, "changed_rides": 0, "unchanged_rides": 0, "not_medicare_or_not_planned": 0, "new_patients": 2}
+```
+
+Of a new patient, dispatch gives the name and member number. The birth date and the physician's details are typed in once.
+
+## May this trip be billed? `GET /v1/rides/{agency_id}/{trip_id}`
+
+One entry of `rides`, as below. 404 means the trip is not a planned Medicare trip we know. `GET /v1/cases?agency_id=BAY` gives everything on file in the form of the answer below.
+
+## Write things down by program: `POST /v1/entries`
+
+```json
+{"entries": [{"by": "Dana Whitlow", "kind": "record", "agency_id": "BAY", "patient_id": "P1",
+  "data": {"document_id": "DOC-7", "date": "2026-12-10", "what": "Nursing assessment", "from_clinician": true}}]}
+```
+
+`kind` is `agency`, `patient`, `ride`, `certification`, `record` or `request`, and `data` is that object as described below. An entry with an ID that is already there takes its place. All entries of one call are saved, or none. The answer is `{"saved": 1}`.
+
+Everything is in `entries.jsonl`, on disk before anybody is told it is saved (`at` is the time). A last line cut short by a crash is dropped, since nobody was told it was saved. Any other damage stops the start.
+
+## Ask without saving: `POST /v1/series`
 
 Up to 2000 patients at once. `as_of` may be left out; then it is today in Texas. **Send every ride of the course of treatment, planned ones too**, or the counts are wrong. A longer example is in [testdata/cases.json](testdata/cases.json).
 
@@ -105,7 +139,9 @@ The outer `work` holds all patients' work in one list, by date, with `agency_id`
 |---|---|
 | 403 | The caller is a web page, or used a name other than this computer's |
 | 400, 415 | Not the JSON described here |
-| 422 | No cases, or more than 2000 |
+| 404 | No such patient or trip |
+| 422 | No cases, or more than 2000, or an entry with a mistake; `error` says which |
+| 503 | It could not be written to disk. Nothing was saved |
 
 A case with mistakes comes back in `not_judged` with all of them named. `GET /healthz` says the program is up.
 
@@ -137,5 +173,6 @@ Read in December 2026.
 
 - Medicare Advantage and Medicaid approvals. `coverage` can ask those by computer.
 - Sending. Fax and mail are in `gateway`, and `packets` makes the papers. Medicare's computer way (esMD) needs a registered sender.
-- No other part asks this one yet. `dispatch` has the repeat rides, and `app` the requests and papers.
+- Nobody fetches the rides by itself yet: `app` or `ops` could send dispatch's list here every hour, and ask about a trip before billing it.
+- No sign-in through `access` yet.
 - When Medicare pays second, asking is optional. This part asks all the same.
