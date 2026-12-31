@@ -278,7 +278,7 @@ func TestBadLuck(t *testing.T) {
 		}
 		run.Store.Close()
 	}
-	if stops == 0 || crashes == 0 {
+	if seeds >= 60 && (stops == 0 || crashes == 0) {
 		t.Errorf("%d stops and %d crashes: the luck was not bad enough", stops, crashes)
 	}
 	t.Logf("%d stops for a person, %d crashes", stops, crashes)

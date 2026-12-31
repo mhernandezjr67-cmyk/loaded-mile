@@ -268,10 +268,18 @@ func TestRandomRecords(t *testing.T) {
 					t.Fatalf("round %d: %v\n%s", i, e, record())
 				}
 			}()
+			before := record()
 			rep = b.Check()
+			if record() != before {
+				t.Errorf("round %d: checking changed the record\n%s", i, before)
+			}
 			for _, x := range rep.Results {
 				if x.Claim != nil {
+					was, _ := json.Marshal(x.Claim)
 					f := paper.Fill(x.Claim, office, b.AsOf)
+					if now, _ := json.Marshal(x.Claim); string(now) != string(was) {
+						t.Errorf("round %d: printing changed the claim\n%s", i, was)
+					}
 					if why := wrongOnPaper(x.Claim, f); why != "" {
 						t.Errorf("round %d, on paper: %s\n%s", i, why, record())
 					}

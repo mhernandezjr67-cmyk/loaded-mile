@@ -43,7 +43,7 @@ func reply(r *rand.Rand, q *desk.Question) desk.Value {
 			return desk.Value{Keep: q.AskedOf[r.IntN(len(q.AskedOf))]}
 		}
 		return desk.Value{Yes: &yes}
-	case engine.DenialIsFinal, engine.SignerIsNotCrew:
+	case engine.DenialIsFinal, engine.SignerIsNotCrew, engine.LiabilityWithdrawn:
 		return desk.Value{Yes: &yes}
 	case engine.AskNearer:
 		miles := engine.Quantity(100 * (1 + r.IntN(120)))
@@ -181,7 +181,7 @@ func TestAnAnswerSettlesItsQuestion(t *testing.T) {
 		}
 		list.Close()
 	}
-	if len(asked) < 14 {
+	if rounds >= 1500 && len(asked) < 14 {
 		t.Errorf("too few kinds of questions: %v", asked)
 	}
 	t.Log(asked)

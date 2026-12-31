@@ -408,6 +408,11 @@ func (d *Desk) check(may May, who Who, g Given) (*Answer, error) {
 			return nil, bad("Answer only when Medicare's denial is final. Until then, the appeal comes first.")
 		}
 		a.Value.Yes = g.Value.Yes
+	case engine.LiabilityWithdrawn:
+		if g.Value.Yes == nil || !*g.Value.Yes {
+			return nil, bad("Answer only when the claim and any lien are withdrawn. To keep them, leave this open.")
+		}
+		a.Value.Yes = g.Value.Yes
 	case engine.SignerIsNotCrew:
 		if g.Value.Yes == nil || !*g.Value.Yes {
 			return nil, bad("Confirm only when they are two people. If the crew signed, get a new certification.")

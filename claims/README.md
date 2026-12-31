@@ -660,7 +660,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 | `filing_limit_days` | `days`: 1 to 1100 |
 | `claim_filing_code` | `text`: two letters or digits |
 | `separate_trips` | `yes`: true for two trips, or `keep_trip_id` for the one that stays |
-| `signer_is_not_crew`, `medicare_denial_is_final` | `yes`: true |
+| `signer_is_not_crew`, `medicare_denial_is_final`, `liability_claim_withdrawn` | `yes`: true |
 | `nearest_facility` | `text`: its name, and `loaded_miles` |
 | `service_first_hospital_lacked` | `text` |
 
@@ -754,7 +754,7 @@ Such an insurer answered no lines, so Texas Medicaid gets the claim it would hav
 - **The charge for the miles stays what the first insurer was billed**, also when Medicare counts them another way (whole miles from 100 on).
 - **Miles past the nearest place.** The first insurer was billed for all of them in one line, and Medicare covers only the miles to the nearer place. The trip is held until a person writes that insurer's answer for the miles as two lines, one after the other: `A0425` for the miles Medicare covers and `A0888` for the rest. The hold gives both amounts. How much of the payment belongs to each is not something the engine can know.
 - **An insurer for an accident that keeps silent.** Give `billed_on` for the no-fault or workers' compensation insurer. After 120 days Medicare is billed as the second payer, with $0.00 paid by the first and the day of the accident. Medicare pays on the condition that it gets the money back: if the insurer pays later, repay Medicare within 60 days. A health plan's silence never opens Medicare.
-- **Liability insurance.** The agency must choose. It may keep its claim or lien against the liability insurer, or bill Medicare, and not both. After 120 days a note says so. Medicare is billed once a person answered `liability_claim_withdrawn` on the trip.
+- **Liability insurance.** The agency must choose. It may keep its claim or lien against the liability insurer, or bill Medicare, and not both. After 120 days a note says so, and once the claim to the insurer is out, the questions screen asks. Medicare is billed when a person has answered `liability_claim_withdrawn`.
 - **Two insurers before Medicare.** Medicare takes that only on paper, with both answers attached. The trip says `paper_only`.
 - **Reasons Medicare refuses.** Since July 6, 2026 Medicare Part B refuses a claim by itself when the first insurer's answer has one of 31 reasons, such as 18 (duplicate) or 97 (part of another service). The engine holds the trip until that is settled with the insurer.
 - Medicare wants the first insurer's address. Give `payer_address`.

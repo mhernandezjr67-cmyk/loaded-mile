@@ -66,7 +66,7 @@ func onTrip(t *engine.Trip, x *Answer, b *engine.Batch) {
 		} else if x.Value.Keep != t.TripID {
 			say(engine.CopyOf, x.Value.Keep)
 		}
-	case engine.SignerIsNotCrew, engine.DenialIsFinal:
+	case engine.SignerIsNotCrew, engine.DenialIsFinal, engine.LiabilityWithdrawn:
 		say(x.What)
 	case engine.AskNotCovered:
 		say(x.Value.Text)

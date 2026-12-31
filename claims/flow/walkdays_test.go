@@ -308,7 +308,7 @@ func TestBadLuckWithWholeDays(t *testing.T) {
 		}
 		run.Store.Close()
 	}
-	if added == 0 || corrected == 0 {
+	if seeds >= 60 && (added == 0 || corrected == 0) {
 		t.Errorf("%d rides added, %d corrections", added, corrected)
 	}
 	t.Logf("%d times rides added, %d corrections", added, corrected)

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -45,7 +46,12 @@ func (x *run) beforeMedicare() {
 	const rule = "claim_data"
 	if !x.medicare() || x.at < 1 {
 		if x.kind() == Liability && x.payer.BilledOn != "" && Days(x.payer.BilledOn, x.b.AsOf) >= promptDays && x.at+1 < len(x.ordered) && x.ordered[x.at+1].Kind == Medicare {
-			x.note(rule, fmt.Sprintf("%s has not answered in %d days. Medicare may be billed now, but only if the agency withdraws its claim against %s, and any lien. Answer liability_claim_withdrawn when that is done.", x.payer.Name, promptDays, x.payer.Name), "msp-prompt")
+			why := fmt.Sprintf("%s has not answered in %d days. Medicare may be billed now, but only if the agency withdraws its claim against %s, and any lien. Answer liability_claim_withdrawn when that is done.", x.payer.Name, promptDays, x.payer.Name)
+			if slices.ContainsFunc(x.earlier(), func(h *PriorClaim) bool { return h.ClaimID == x.r.ClaimID && h.Status != "rejected" }) {
+				x.askTrip(LiabilityWithdrawn, rule, why+" Medicare's last day for this trip is "+string(MedicareDeadline(x.t.DateOfService))+".", "msp-prompt")
+			} else { // its own claim has yet to go
+				x.note(rule, why, "msp-prompt")
+			}
 		}
 		return
 	}

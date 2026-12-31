@@ -552,3 +552,36 @@ func TestTheEmergencyCode(t *testing.T) {
 		}
 	}
 }
+
+// Medicare in place of a silent liability insurer, once a person gave up the claim.
+func TestGivingUpALiabilityClaim(t *testing.T) {
+	r := start(t)
+	on := func(b bool) *bool { return &b }
+	x := trip("L1", "2001", func(x *engine.Trip) {
+		x.DateOfService = "2026-07-01"
+		signed := *x.Signature
+		signed.SignedDate = "2026-07-01"
+		x.Signature = &signed
+		x.Accident = &engine.Accident{Kind: "auto", Date: "2026-07-01", State: "TX"}
+		limit := 700
+		x.Payers = append([]engine.Payer{{Kind: engine.Liability, Name: "Pretend Liability", OfficeAllyID: "TLIAB", MemberID: "P-1", Active: on(true), CoversThisInjury: on(true), FilingCode: "LM", BilledOn: "2026-08-01", Contract: &engine.Contract{Source: "page 1", FilingLimitDays: &limit}}}, x.Payers...)
+	})
+	b := batch()
+	b.Trips = []engine.Trip{x}
+	first := b.Check().Results[0]
+	if first.Claim == nil || first.Claim.Payer.Kind != engine.Liability {
+		t.Fatalf("%+v", first.Holds)
+	}
+	b.History = []engine.PriorClaim{{ClaimID: first.ClaimID, AgencyID: x.AgencyID, TripID: x.TripID, MemberID: "P-1", DateOfService: x.DateOfService, HCPCS: first.Claim.Lines[0].HCPCS, RouteModifier: "RH", Status: "sent"}}
+	r.Load(b)
+	q := r.q(engine.LiabilityWithdrawn, "BAY")
+	if _, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Yes: no()}, Basis: "not yet"}); err == nil {
+		t.Error("a no was taken")
+	}
+	if e, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: Value{Yes: yes()}, Basis: "letter of December 20"}); err != nil || e.Ready != 1 {
+		t.Fatalf("%v %+v", err, e)
+	}
+	if c := r.report.Results[0].Claim; c.Payer.Kind != engine.Medicare || c.Payer.InsuranceType != "47" {
+		t.Errorf("%+v", c.Payer)
+	}
+}

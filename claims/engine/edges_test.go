@@ -456,3 +456,40 @@ func TestSignaturePieces(t *testing.T) {
 		}
 	}
 }
+
+// Several programs may check at once.
+func TestCheckingAtOnce(t *testing.T) {
+	b, _, _ := texasDay()
+	done := make(chan int)
+	for range 8 {
+		go func() { done <- b.Check().Counts.Ready }()
+	}
+	for range 8 {
+		if n := <-done; n != 2 {
+			t.Errorf("%d ready", n)
+		}
+	}
+}
+
+// The liability insurer has the claim and keeps silent. A person may choose Medicare.
+func TestLiabilityOrMedicareIsAsked(t *testing.T) {
+	x := crash(Liability, "2026-08-20")
+	first := ready(t, check(t, x))
+	sent := func(b *Batch) {
+		b.History = []PriorClaim{{ClaimID: first.ClaimID, AgencyID: x.AgencyID, TripID: x.TripID, MemberID: first.Payer.MemberID, DateOfService: x.DateOfService, HCPCS: "A0429", RouteModifier: "RH", Status: "sent"}}
+	}
+	r := check(t, x, sent)
+	asked := 0
+	for _, h := range r.Holds {
+		if h.Ask != nil && h.Ask.What == LiabilityWithdrawn && strings.Contains(h.Reason, "2027-07-01") {
+			asked++
+		}
+	}
+	if asked != 1 {
+		t.Errorf("asked %d times: %s", asked, holds(r))
+	}
+	x.Answers = []Answer{{Question: LiabilityWithdrawn, Basis: "letter to the insurer", AnsweredBy: "Pat Example", AnsweredOn: "2026-12-15"}}
+	if c := ready(t, check(t, x, sent)); c.Payer.Kind != Medicare {
+		t.Errorf("%+v", c.Payer)
+	}
+}
