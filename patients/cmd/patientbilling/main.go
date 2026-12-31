@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -75,9 +76,13 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer s.DB.Close()
+	every, err := testClock(s)
+	if err != nil {
+		return err
+	}
 	switch cmd, rest := args[0], args[1:]; {
 	case cmd == "serve":
-		return serve(ctx, s)
+		return serve(ctx, s, every)
 	case cmd == "work":
 		c, err := s.RunOnce(ctx)
 		fmt.Printf("%+v\n", c)
@@ -112,11 +117,35 @@ func run(ctx context.Context, args []string) error {
 	return errors.New("unknown command")
 }
 
-func serve(ctx context.Context, s *bill.Service) error {
+// testClock lets the crash test run months of statements in minutes, and gives how
+// often the worker looks. PATIENTS_TEST_CLOCK is start time, real unix time at the
+// start, speed.
+func testClock(s *bill.Service) (every time.Duration, err error) {
+	v := os.Getenv("PATIENTS_TEST_CLOCK")
+	if v == "" {
+		return time.Minute, nil
+	}
+	f := strings.Split(v, ",")
+	if len(f) != 3 {
+		return 0, errors.New("PATIENTS_TEST_CLOCK is start,unix,speed")
+	}
+	start, err1 := time.Parse(time.RFC3339, f[0])
+	unix, err2 := strconv.ParseInt(f[1], 10, 64)
+	speed, err3 := strconv.ParseFloat(f[2], 64)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		return 0, err
+	}
+	s.Now = func() time.Time {
+		return start.Add(time.Duration(float64(time.Since(time.Unix(unix, 0))) * speed))
+	}
+	return max(time.Duration(float64(time.Hour)/speed), 100*time.Millisecond), nil
+}
+
+func serve(ctx context.Context, s *bill.Service, every time.Duration) error {
 	srv := &http.Server{Addr: env("LISTEN", "127.0.0.1:8080"), Handler: web.New(s),
 		ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
 	done := make(chan struct{})
-	go func() { s.Run(ctx, time.Minute); close(done) }()
+	go func() { s.Run(ctx, every); close(done) }()
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 10*time.Second)

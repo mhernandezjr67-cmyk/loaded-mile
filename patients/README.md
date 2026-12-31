@@ -33,13 +33,33 @@ A person from the gate shows up in the log as `acc_` and their user ID, with the
     TEST_DATABASE_URL=postgres://owner:password@localhost/patients_test go test -race ./...
     DATABASE_URL=postgres://owner:password@localhost/empty_db node test/walkthrough.js
 
+    go build ./cmd/patientbilling
+    DATABASE_URL=postgres://owner:password@localhost/other_empty_db go run ./crashtest -patients 3000 \
+        -crash-db "pg_ctl -D DATA stop -m immediate; pg_ctl -D DATA -w start"
+
 The first runs the rules, every pause and this README's own examples on a real database. The second clicks through the whole site at phone size and needs Node with Playwright. Without `TEST_DATABASE_URL` the database tests are skipped.
+
+### Crash test result, 2026-12-30
+
+3,000 made-up patients on the real website for 290 business days, in 5 minutes. Fifteen kinds of patient: some pay, some pay by plan or stop paying one, some never answer, some add insurance, ask for help, dispute the bill, go bankrupt or die.
+
+| | |
+| --- | ---: |
+| Programs killed with `kill -9` | 217 |
+| Programs frozen for days of business, then woken | 62 |
+| Database crashes | 18 |
+| Answers lost on the way to a patient or another program | 3,716 |
+| Bills and reminders sent | 9,933 |
+| Taken in payments, and found in the books | $1,896,762.59 |
+| **Paid twice / billed during a pause / forgotten** | **0 / 0 / 0** |
+
+An audit that uses none of the program's own code checks every bill from the tables. When the program is broken on purpose, so that a double tap pays twice or statements come too soon, it fails. One person asking and approving cannot even be tried: the database refuses it. The first run found a real fault, now fixed: a bill was forgotten for good when an approver said no to collections.
 
 ## How a bill moves
 
 1. A balance arrives. The rules decide: `bill`, `hold`, `do_not_bill` or `review`.
 2. A statement goes out that day, then every 30 days, four in all. It goes by mail, plus email and text if the patient agreed. A reminder goes by email and text a week before each due date.
-3. After the fourth is past due, and at least 120 days after the first, the worker asks a person whether to send the bill to collections. It never does so alone.
+3. After the fourth is past due, and at least 120 days after the first, the worker asks a person whether to send the bill to collections. It never does so alone. If the approver says no, the statements start over a month later, and it asks again after that round. To stop for good, write the bill off.
 4. The patient can pay, add insurance, start a plan, ask for help, dispute it, or tell us about a bankruptcy or a death at any point.
 
 **Pauses.** While any of these is open, no bill, reminder or plan notice goes out, waiting ones are pulled back, no payment is taken, and nothing goes to collections. The database itself refuses to store a bill for a paused trip. If the bill was already in collections, a recall goes out.

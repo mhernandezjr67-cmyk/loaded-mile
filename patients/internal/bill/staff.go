@@ -177,6 +177,11 @@ func (s *Service) Decide(ctx context.Context, agencyID, approvalID string, who S
 					return err
 				}
 			}
+			if kind == "collections" {
+				// "No" means not yet. A bill nobody writes about, asks about or
+				// writes off would be forgotten, so the statements start over.
+				a.newCycle(t.Today.AddDate(0, 0, t.Agency.EveryDays))
+			}
 			return t.settle(a)
 		}
 		post := func(amount int64) error {

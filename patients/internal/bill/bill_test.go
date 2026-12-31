@@ -558,6 +558,42 @@ func TestSchedule(t *testing.T) {
 	}
 }
 
+func TestNoToCollectionsIsNotForgotten(t *testing.T) {
+	w := setup(t)
+	w.take("A", nil)
+	until := func() string {
+		t.Helper()
+		for range 200 {
+			w.work()
+			if w.count("SELECT count(*) FROM approvals WHERE agency_id=$1 AND kind='collections' AND status='waiting'") > 0 {
+				id, _ := w.approval("A", "collections")
+				return id
+			}
+			w.days(1)
+		}
+		t.Fatal("nobody was ever asked")
+		return ""
+	}
+	id, before := until(), w.bills("A")
+	w.ok(w.Decide(w.ctx, w.agency, id, w.approver, false, "Give them time"))
+	a := w.see("A")
+	if a.Status != "open" || a.NextStatement == nil || !a.NextStatement.Equal(w.now.In(texas).Truncate(24*time.Hour).AddDate(0, 0, 30)) && a.NextStatement.Sub(w.now) < 28*24*time.Hour {
+		t.Fatalf("after a no the bill stands still: %+v", a)
+	}
+	asked := w.now
+	again := until()
+	if again == id || w.now.Sub(asked) < 120*24*time.Hour {
+		t.Errorf("asked again after %v", w.now.Sub(asked))
+	}
+	if w.bills("A") <= before {
+		t.Error("asked again with no new statements")
+	}
+	w.ok(w.Decide(w.ctx, w.agency, again, w.approver, true, ""))
+	if s := w.see("A").Status; s != "collections" {
+		t.Error(s)
+	}
+}
+
 func TestTextHours(t *testing.T) {
 	w := setup(t)
 	w.take("T1", nil)
