@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"loadedmile/clients/internal/books"
+	"loadedmile/clients/internal/pass"
 )
 
 //go:embed templates/*.html static/*
@@ -36,6 +37,7 @@ type tab struct {
 type server struct {
 	s      *books.Service
 	secure bool
+	keys   pass.Keys // the shared sign-in's keys. With them, our own sign-in is off
 	pages  map[string]*template.Template
 }
 
@@ -50,6 +52,7 @@ type page struct {
 	D      any
 	Form   url.Values
 	base   string
+	Shared bool // the shared sign-in is on, so there is no sign-out here
 }
 
 // Path is the start of every address of the agency on the page.
@@ -77,9 +80,13 @@ func day(d string) string {
 var kindWords = map[string]string{"charge": "Charged", "payer_payment": "Paid by payers", "patient_payment": "Paid by patients", "contractual": "Contract and Medicare discounts",
 	"written_off": "Written off", "collections": "Sent to collections", "payer_adjustment": "Interest and other payer adjustments"}
 
+// Part is this part's name at the shared sign-in.
+const Part = "clients"
+
 // New builds the handler for everything. company is the name on our invoices, and secure is for a site behind https.
-func New(s *books.Service, company string, secure bool) http.Handler {
-	w := &server{s: s, secure: secure, pages: map[string]*template.Template{}}
+// With keys, only people the shared sign-in let through get in, and our own sign-in is off.
+func New(s *books.Service, company string, secure bool, keys pass.Keys) http.Handler {
+	w := &server{s: s, secure: secure, keys: keys, pages: map[string]*template.Template{}}
 	funcs := template.FuncMap{
 		"money": books.Dollars, "neg": func(c int64) string { return books.Dollars(-c) }, "month": months, "day": day,
 		"status": func(k string) string { return books.StatusWords[k] }, "paper": func(k string) string { return books.PaperWords[k] },
@@ -115,16 +122,18 @@ func New(s *books.Service, company string, secure bool) http.Handler {
 	for _, name := range []string{"signin", "clients", "overview", "trips", "trip", "papers", "paper", "runs", "statements", "statement", "invoices", "invoice", "contracts", "log", "problem"} {
 		w.pages[name] = template.Must(template.New("layout.html").Funcs(funcs).ParseFS(files, "templates/layout.html", "templates/"+name+".html"))
 	}
-	m := http.NewServeMux()
-	m.HandleFunc("GET /static/site.css", func(r http.ResponseWriter, _ *http.Request) {
+	outer, m := http.NewServeMux(), http.NewServeMux()
+	outer.HandleFunc("GET /static/site.css", func(r http.ResponseWriter, _ *http.Request) {
 		b, _ := files.ReadFile("static/site.css")
 		r.Header().Set("Content-Type", "text/css; charset=utf-8")
 		r.Header().Set("Cache-Control", "max-age=300")
 		r.Write(b) //nolint:errcheck // the reader has gone away
 	})
 	m.HandleFunc("GET /{$}", w.home)
-	m.HandleFunc("POST /signin", w.signIn)
-	m.HandleFunc("POST /signout", w.signOut)
+	if keys == nil {
+		m.HandleFunc("POST /signin", w.signIn)
+		m.HandleFunc("POST /signout", w.signOut)
+	}
 	m.HandleFunc("GET /clients", w.clients)
 	for path, f := range map[string]func(*visit) error{
 		"GET /a/{agency}/{$}": w.overview, "GET /a/{agency}/trips": w.trips, "GET /a/{agency}/trips/{id}": w.trip,
@@ -138,8 +147,13 @@ func New(s *books.Service, company string, secure bool) http.Handler {
 	} {
 		m.HandleFunc(path, w.agencyPage(f))
 	}
-	w.api(m)
-	return headers(http.NewCrossOriginProtection().Handler(m))
+	w.api(outer)
+	if keys != nil {
+		outer.Handle("/", pass.Guard(Part, keys, nil, m))
+	} else {
+		outer.Handle("/", m)
+	}
+	return headers(http.NewCrossOriginProtection().Handler(outer))
 }
 
 func headers(next http.Handler) http.Handler {
@@ -157,6 +171,7 @@ func (w *server) show(r http.ResponseWriter, status int, name string, p page) {
 	if p.Agency != nil {
 		p.base = "/a/" + p.Agency.ID
 	}
+	p.Shared = w.keys != nil
 	var b bytes.Buffer
 	if err := w.pages[name].Execute(&b, p); err != nil {
 		slog.Error("page", "name", name, "error", err)
@@ -169,6 +184,17 @@ func (w *server) show(r http.ResponseWriter, status int, name string, p page) {
 }
 
 func (w *server) who(q *http.Request) (*books.Viewer, error) {
+	if w.keys != nil {
+		p := pass.From(q.Context())
+		v, err := w.s.FromAccess(q.Context(), "access:"+p.UserID, p.Name, p.May)
+		if err != nil {
+			return nil, err
+		}
+		if q.Method == http.MethodPost {
+			err = w.s.Remember(q.Context(), v)
+		}
+		return v, err
+	}
 	c, err := q.Cookie(cookie)
 	if err != nil {
 		return nil, nil

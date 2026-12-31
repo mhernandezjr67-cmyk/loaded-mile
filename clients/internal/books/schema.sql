@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   used_at timestamptz NOT NULL, ends_at timestamptz NOT NULL
 );
 
+-- People from the shared sign-in who approved something. Only their names are kept here.
+CREATE TABLE IF NOT EXISTS names (person_id text PRIMARY KEY, name text NOT NULL);
+
 -- What an agency pays us. A month uses the newest approved contract that had started by its first day.
 CREATE TABLE IF NOT EXISTS contracts (
   agency_id text NOT NULL REFERENCES agencies, contract_id text NOT NULL,

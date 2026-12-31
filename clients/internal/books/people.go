@@ -13,6 +13,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,15 +26,73 @@ var may = map[string][]string{
 	"biller":         {"see", "work", "statement"},
 	"agency_manager": {"see", "answer", "statement", "invoice"},
 	"agency_staff":   {"see", "answer"},
+	"reader":         {"see", "statement", "invoice"}, // an auditor: reads everything, changes nothing
 }
 
 // RoleWords are for people.
-var RoleWords = map[string]string{"manager": "Manager", "biller": "Biller", "agency_manager": "Agency manager", "agency_staff": "Agency staff"}
+var RoleWords = map[string]string{"manager": "Manager", "biller": "Biller", "agency_manager": "Agency manager", "agency_staff": "Agency staff", "reader": "Reader"}
 
 // Viewer is a signed-in person and the agencies they may open.
 type Viewer struct {
 	ID, Name, Email, Side, Role string
 	Agencies                    []string
+	At                          map[string]string // the role at each agency, when the shared sign-in says so; "*" is every agency
+}
+
+// roleAt gives the person's role at one agency.
+func (v *Viewer) roleAt(agency string) string {
+	if v.At == nil {
+		return v.Role
+	}
+	if r := v.At[agency]; r != "" {
+		return r
+	}
+	return v.At["*"]
+}
+
+// FromAccess makes a viewer of someone the shared sign-in in front of this part let through. may
+// is what that person may do at each agency, in the words of the access part.
+func (s *Service) FromAccess(ctx context.Context, id, name string, may map[string][]string) (*Viewer, error) {
+	v := &Viewer{ID: id, Name: name, Side: "agency", At: map[string]string{}}
+	rank := []string{"agency_staff", "agency_manager", "reader", "biller", "manager"}
+	for agency, l := range may {
+		role := ""
+		look, work, people := oneOf("bills.look", l...), oneOf("bills.work", l...), oneOf("people.manage", l...)
+		switch {
+		case look && work && people:
+			role = "manager"
+		case look && work:
+			role = "biller"
+		case look && people:
+			role = "agency_manager"
+		case look && agency == "*":
+			role = "reader"
+		case look:
+			role = "agency_staff"
+		default:
+			continue
+		}
+		v.At[agency] = role
+		if slices.Index(rank, role) > slices.Index(rank, v.Role) {
+			v.Role = role
+		}
+	}
+	if oneOf(v.Role, "reader", "biller", "manager") {
+		v.Side = "company"
+	}
+	all, err := s.Agencies(ctx)
+	for _, a := range all {
+		if v.roleAt(a.ID) != "" {
+			v.Agencies = append(v.Agencies, a.ID)
+		}
+	}
+	return v, err
+}
+
+// Remember keeps the name of someone from the shared sign-in, for the papers they approve.
+func (s *Service) Remember(ctx context.Context, v *Viewer) error {
+	_, err := s.DB.Exec(ctx, "INSERT INTO names VALUES ($1,$2) ON CONFLICT (person_id) DO UPDATE SET name=excluded.name WHERE names.name <> excluded.name", v.ID, v.Name)
+	return err
 }
 
 // Can says whether this person may do something at an agency.
@@ -43,10 +102,11 @@ func (v *Viewer) can(agency, what string) error {
 	if v == nil || !oneOf(agency, v.Agencies...) {
 		return ErrNotFound
 	}
-	if what == "invoice" && v.Role == "manager" {
+	role := v.roleAt(agency)
+	if what == "invoice" && role == "manager" {
 		return nil
 	}
-	if !oneOf(what, may[v.Role]...) {
+	if !oneOf(what, may[role]...) {
 		return ErrNotAllowed
 	}
 	return nil

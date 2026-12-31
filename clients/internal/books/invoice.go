@@ -128,10 +128,10 @@ func (t *Tx) draftInvoices() error {
 }
 
 const invoiceSQL = `SELECT i.invoice_id, coalesce(i.number,0), i.kind, i.credits, i.why, to_char(i.period,'YYYY-MM'), i.lines, i.total_cents, i.carried_cents, i.contract_id, i.made_by,
-	coalesce(p.name,''), coalesce(i.issued_on::text,''), coalesce(i.due_on::text,''),
+	coalesce(p.name, n.name, ''), coalesce(i.issued_on::text,''), coalesce(i.due_on::text,''),
 	(SELECT coalesce(sum(cents),0) FROM receipts r WHERE r.agency_id=i.agency_id AND r.invoice_id=i.invoice_id)::bigint,
 	(SELECT coalesce(sum(total_cents),0) FROM invoices c WHERE c.agency_id=i.agency_id AND c.credits=i.invoice_id AND c.number IS NOT NULL)::bigint, coalesce(i.due_on < $2::date, false)
-	FROM invoices i LEFT JOIN people p ON p.person_id=i.approved_by WHERE i.agency_id=$1 AND i.dropped_at IS NULL `
+	FROM invoices i LEFT JOIN people p ON p.person_id=i.approved_by LEFT JOIN names n ON n.person_id=i.approved_by WHERE i.agency_id=$1 AND i.dropped_at IS NULL `
 
 func (t *Tx) invoices(where string, a ...any) ([]Invoice, error) {
 	l, err := rowsOf[Invoice](t, invoiceSQL+where, append([]any{t.Agency.ID, t.Today}, a...)...)

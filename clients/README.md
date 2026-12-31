@@ -23,6 +23,7 @@ The demo prints an authenticator secret for each login. Add it to any authentica
 | `-company` | The name on our invoices |
 | `MAILROOM_DIR` | Accepted papers are also written here, each with the `.meta.json` note the `mailroom` folder reads. Empty means they are only offered as events |
 | `APP_DATABASE_URL` | Only for `pull`: the joined program's database |
+| `LM_ACCESS_KEYS` | The public key file of the `access` sign-in. With it, only people who come through there get in, and the sign-in described here is off |
 | `LM_TRIAL` | When set, `serve` shows pages and closes nothing |
 
 ### With the joined program
@@ -66,6 +67,8 @@ Not tried: real agency data, a corrected bank deposit in a full `app` season (on
 | Contracts, approvals, credits, payments to us, the log | Yes | | | |
 
 An agency that asks for something belonging to another agency gets the same "nothing here" as for something that does not exist. Three layers check it: the page, the role rules, and row rules in PostgreSQL.
+
+**With the shared sign-in**, jobs there become roles here, agency by agency: `bills.look`, `bills.work` and `people.manage` together make a manager, `bills.look` and `bills.work` a biller, `bills.look` and `people.manage` an agency manager, and `bills.look` alone agency staff. `bills.look` at every agency makes a reader, who sees statements and invoices and changes nothing.
 
 **Two people.** Whoever writes a contract or a credit note cannot approve it. The program drafts the invoices, so one manager approves those.
 
@@ -209,7 +212,7 @@ A refusal has a code for programs and a message for people. 400 means fix it, 40
 
 ## Limits
 
-- **Sign-in is a stand-in.** It has a password, a one-time code, a lockout and session limits. There is no password reset, and it should give way to the `access` folder.
+- **The sign-in here is for trying it alone.** It has a password, a one-time code, a lockout and session limits, and no password reset. For everything else set `LM_ACCESS_KEYS`.
 - **An invoice cannot be sent from here.** Print it or save it as a PDF.
 - **A bounced payment to us cannot be undone yet.** A credit larger than what is still owed leaves the agency with a negative balance to settle by hand.
 - **`pull` runs when someone runs it.** `app` has no list of dispatched runs, so runs from there are made from its trips. A dispatched trip that never reached `app` shows up only if `dispatch` sends its runs to `/v1/feed`.
@@ -222,5 +225,5 @@ Nothing here changes them. These would complete the picture:
 - **`dispatch`**: send each finished or cancelled run to `POST /v1/feed` as `runs`. Then the dispatch check covers trips that never got a chart.
 - **`app`**: run `pull` on a schedule, or send its changes to `/v1/feed` itself.
 - **`mailroom`**: point its input folder at `MAILROOM_DIR`.
-- **`access`**: take over sign-in and pass on the person, role and agencies.
+- **`access`**: its gate asks for `bills.work` to send a paper, which an agency manager does not have. `POST /a/{agency}/papers/{id}/send` should need `bills.look`. This part checks again that only the agency's own people send papers. The gate's text can also stop saying that this part asks for its own sign-in.
 - **`ops`**: start `clients serve`, and give it `MAILROOM_DIR`.

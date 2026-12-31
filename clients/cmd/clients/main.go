@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"loadedmile/clients/internal/books"
+	"loadedmile/clients/internal/pass"
 	"loadedmile/clients/internal/pull"
 	"loadedmile/clients/internal/web"
 	"loadedmile/clients/internal/world"
@@ -172,6 +173,12 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 		}
 		clock = fileClock(*clockFile)
 	}
+	var keys pass.Keys
+	if file := os.Getenv("LM_ACCESS_KEYS"); file != "" {
+		if keys, err = pass.ReadKeys(file); err != nil {
+			return fmt.Errorf("the sign-in's keys: %w", err)
+		}
+	}
 	if err := books.Migrate(ctx, dsn); err != nil {
 		return err
 	}
@@ -186,7 +193,7 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 		go func() { w.Run(ctx); close(done) }()
 		defer func() { <-done }()
 	}
-	h := &http.Server{Addr: *addr, Handler: web.New(s, *company, false), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
+	h := &http.Server{Addr: *addr, Handler: web.New(s, *company, false, keys), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -12,7 +12,7 @@
 <header>
 <strong>{{if .Agency}}{{.Agency.Name}}{{else}}Loaded Mile{{end}}</strong>
 {{with .V}}{{if gt (len .Agencies) 1}}<a href="/clients">All agencies</a>{{end}}<span class="who">{{.Name}}, {{role .Role}}</span>
-<form method="post" action="/signout"><button class="link">Sign out</button></form>{{end}}
+{{if not $.Shared}}<form method="post" action="/signout"><button class="link">Sign out</button></form>{{end}}{{end}}
 </header>
 {{if .Agency}}<div class="shell"><nav aria-label="Pages">
 <a href="{{.Path}}/"{{if eq .At "overview"}} aria-current="page"{{end}}>Overview</a>

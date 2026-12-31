@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"mime/multipart"
@@ -18,6 +20,7 @@ import (
 	"time"
 
 	"loadedmile/clients/internal/books"
+	"loadedmile/clients/internal/pass"
 	"loadedmile/clients/internal/scratch"
 )
 
@@ -47,7 +50,7 @@ func open(t *testing.T) *site {
 	x.s, err = books.Open(ctx, dsn, func() time.Time { return time.Unix(0, x.now.Load()) })
 	x.ok(err)
 	t.Cleanup(x.s.DB.Close)
-	srv := httptest.NewServer(New(x.s, "Loaded Mile Billing", false))
+	srv := httptest.NewServer(New(x.s, "Loaded Mile Billing", false, nil))
 	t.Cleanup(srv.Close)
 	x.url = srv.URL
 	for _, id := range []string{"AAA", "BBB"} {
@@ -316,6 +319,91 @@ func TestBrowserSafety(t *testing.T) {
 	x.post(c2, "/signout", nil)
 	if _, body := x.get(c2, "/a/AAA/"); !strings.Contains(body, "one-time-code") {
 		t.Error("signed out, and still in")
+	}
+}
+
+// Behind the shared sign-in only its signed pass counts, and our own sign-in is off.
+func TestSharedSignIn(t *testing.T) {
+	x, ctx := open(t), context.Background()
+	fill(x, "AAA", "Secretname Alpha")
+	fill(x, "BBB", "Secretname Bravo")
+	old := x.login("m@x.example", "manager") // a session from before the change
+	pub, sign, err := ed25519.GenerateKey(rand.Reader)
+	x.ok(err)
+	srv := httptest.NewServer(New(x.s, "Loaded Mile Billing", false, pass.Keys{"k1": pub}))
+	t.Cleanup(srv.Close)
+	x.url = srv.URL
+	ask := func(who, method, path string, may map[string][]string, form url.Values) (int, string) {
+		t.Helper()
+		q, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(form.Encode()))
+		if method == "POST" {
+			q.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		q.Header.Set(pass.Header, pass.Sign(pass.Pass{Part: Part, UserID: who, Name: "Person " + who, May: may, Method: method, Path: q.URL.EscapedPath(), Expires: time.Now().Add(pass.Life).Unix()}, "k1", sign))
+		r, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(q)
+		x.ok(err)
+		return x.read(r)
+	}
+	if code, body := x.get(old, "/a/AAA/"); code != 401 || strings.Contains(body, "Alpha") {
+		t.Errorf("an old session of ours got %d", code)
+	}
+	if code, _ := x.post(old, "/signin", url.Values{}); code != 401 {
+		t.Errorf("our own sign-in answers %d", code)
+	}
+	if code, _ := ask("u", "POST", "/signin", nil, url.Values{}); code == 200 || code == 303 {
+		t.Errorf("our own sign-in still works: %d", code)
+	}
+	owner, biller := []string{"bills.look", "bills.work", "people.manage"}, []string{"bills.look", "bills.work"}
+	for _, c := range []struct {
+		name, path string
+		may        map[string][]string
+		want       int
+	}{
+		{"owner", "/a/AAA/log", map[string][]string{"*": owner}, 200},
+		{"biller", "/a/AAA/statements", map[string][]string{"AAA": biller}, 200},
+		{"biller", "/a/AAA/contracts", map[string][]string{"AAA": biller}, 403},
+		{"biller elsewhere", "/a/BBB/", map[string][]string{"AAA": biller}, 404},
+		{"agency manager", "/a/BBB/invoices", map[string][]string{"BBB": {"bills.look", "people.manage"}}, 200},
+		{"agency manager", "/a/BBB/log", map[string][]string{"BBB": {"bills.look", "people.manage"}}, 403},
+		{"auditor", "/a/BBB/statements", map[string][]string{"*": {"bills.look"}}, 200},
+		{"dispatcher", "/a/AAA/", map[string][]string{"AAA": {"dispatch.look"}}, 404},
+		{"nobody", "/a/AAA/", nil, 404},
+		// Two jobs at two agencies: each counts only where it was given.
+		{"owner here, manager there", "/a/BBB/log", map[string][]string{"AAA": owner, "BBB": {"bills.look", "people.manage"}}, 403},
+	} {
+		if code, body := ask("u1", "GET", c.path, c.may, nil); code != c.want || code != 200 && strings.Contains(body, "Secretname") {
+			t.Errorf("%s at %s got %d, should be %d", c.name, c.path, code, c.want)
+		}
+	}
+	if code, _ := ask("u1", "POST", "/a/AAA/runs/aaa-r1", map[string][]string{"*": {"bills.look"}}, url.Values{"reason": {"Trying to change it"}}); code != 403 {
+		t.Errorf("an auditor changed something: %d", code)
+	}
+	// Two people from the shared sign-in agree on a contract, and the invoice names who sent it.
+	bill := url.Values{"starts": {"2026-03"}, "money_goes_to": {"agency"}, "minimum": {"100"}, "due_days": {"30"}}
+	for _, k := range books.Kinds {
+		bill.Set("type_"+k, "none")
+	}
+	all := map[string][]string{"*": owner}
+	if code, body := ask("u1", "POST", "/a/AAA/contracts", all, bill); code != 303 {
+		t.Fatal(code, body)
+	}
+	l, err := x.s.Contracts(ctx, "AAA")
+	x.ok(err)
+	if code, _ := ask("u1", "POST", "/a/AAA/contracts/"+l[0].ID, all, url.Values{"do": {"approve"}}); code != 409 {
+		t.Errorf("the writer approved the contract: %d", code)
+	}
+	if code, body := ask("u2", "POST", "/a/AAA/contracts/"+l[0].ID, all, url.Values{"do": {"approve"}}); code != 303 {
+		t.Fatal(code, body)
+	}
+	x.set(time.Date(2026, 4, 5, 12, 0, 0, 0, time.UTC))
+	(&books.Worker{S: x.s}).Tick(ctx)
+	if code, body := ask("u2", "POST", "/a/AAA/invoices/inv-2026-03", all, url.Values{"do": {"approve"}}); code != 303 {
+		t.Fatal(code, body)
+	}
+	inv, _, _, err := x.s.Invoice(ctx, &books.Viewer{Role: "manager", Side: "company", Agencies: []string{"AAA"}}, "AAA", "inv-2026-03")
+	x.ok(err)
+	if inv.ApprovedBy != "Person u2" {
+		t.Errorf("the invoice was approved by %q", inv.ApprovedBy)
 	}
 }
 
