@@ -1,0 +1,6 @@
+{"as_of": "2026-12-30", "trips": [
+  {"agency_id": "BAY", "trip_id": "T1", "claim_id": "LM00001", "payer_id": "MCR", "service_date": "2026-12-20", "pickup_state": "TX"},
+  {"agency_id": "BAY", "trip_id": "T2", "claim_id": "LM00002", "payer_id": "MCR", "service_date": "2026-04-10", "pickup_state": "TX", "paid_cents": 41250},
+  {"agency_id": "BAY", "trip_id": "T3", "payer_id": "STAR", "service_date": "2026-12-20", "pickup_state": "TX"},
+  {"agency_id": "BAY", "trip_id": "T4", "payer_id": "COM", "service_date": "2026-12-20", "pickup_state": "LA"}
+]}

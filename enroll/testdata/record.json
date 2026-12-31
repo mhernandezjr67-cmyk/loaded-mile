@@ -1,0 +1,25 @@
+{
+  "agency_id": "BAY", "version": 0, "time_zone": "America/Chicago", "saved_by": "Dana Whitlow", "why": "first entry",
+  "payers": [
+    {"payer_id": "MCR", "name": "Medicare", "kind": "medicare", "enrollment": "required",
+     "filed_date": "2025-03-10", "approved_date": "2025-05-02", "bill_from_date": "2025-02-08",
+     "revalidation_due": "2027-02-28",
+     "gaps": [{"kind": "deactivated", "from": "2026-04-01", "to": "2026-04-20"}],
+     "direct_deposit": "on", "electronic_payment_files": "on"},
+    {"payer_id": "TXM", "name": "Texas Medicaid", "kind": "texas_medicaid", "enrollment": "required",
+     "filed_date": "2026-06-01", "approved_date": "2026-11-20", "bill_from_date": "2026-06-01", "number_issued_date": "2026-11-20",
+     "direct_deposit": "on", "electronic_payment_files": "off"},
+    {"payer_id": "STAR", "name": "Bluebonnet STAR Plan", "kind": "commercial", "enrollment": "required", "also_needs": ["TXM"],
+     "filed_date": "2026-11-25", "filing_limit_days": 95,
+     "direct_deposit": "off", "electronic_payment_files": "off"},
+    {"payer_id": "COM", "name": "Meridian Health Plan", "kind": "commercial", "enrollment": "not_required", "filing_limit_days": 180,
+     "direct_deposit": "not_offered", "electronic_payment_files": "on"}
+  ],
+  "licenses": [
+    {"license_id": "TX-1", "kind": "ems_provider", "state": "TX", "from": "2025-02-01", "to": "2027-01-31"},
+    {"license_id": "LAB-1", "kind": "lab_waiver", "state": "TX", "from": "2025-02-01", "to": "2027-01-31", "renewal_filed": "2026-12-01"}
+  ],
+  "changes": [
+    {"change_id": "C1", "payer_id": "MCR", "kind": "practice_location", "date": "2026-12-10"}
+  ]
+}
