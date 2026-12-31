@@ -13,7 +13,7 @@ go build -o estates .
 ./estates serve      # http://127.0.0.1:8390
 ```
 
-The tables are made at the start, in a schema named `estates`. Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it takes the signed pass from `access`: `bills.look` to read, `bills.work` to write.
+The tables are made at the start, in a schema named `estates`. Alone, it only answers the computer it runs on. With `LM_ACCESS_KEYS` set, it takes the signed pass from `access`: `bills.look` to read, `bills.work` to write. Other programs then get in with the key in `LM_ESTATES_KEY`, 24 letters or more, sent as the password.
 
 ## After a death, in Texas
 
