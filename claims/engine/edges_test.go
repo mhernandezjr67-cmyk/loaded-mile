@@ -88,3 +88,45 @@ func TestHeldRuleShowsAsHeld(t *testing.T) {
 		}
 	}
 }
+
+// Kidney failure: the first month counts, and so does the thirtieth.
+func TestKidneyFailureMonths(t *testing.T) {
+	for start, first := range map[Date]string{"2026-12-01": Commercial, "2024-07-01": Commercial, "2024-06-01": Medicare} {
+		x := commercial(emergency())
+		x.Payers = append(x.Payers, emergency().Payers...)
+		x.Payers[0].GroupPlan = &GroupPlan{CurrentEmployment: F(), EmployerSize: n(5), MultiEmployer: F()}
+		x.Patient.MedicareBasis, x.Patient.ESRDMedicareStart = "esrd", start
+		if c := ready(t, check(t, x)); c.Payer.Kind != first {
+			t.Errorf("Medicare since %s: %s went first", start, c.Payer.Kind)
+		}
+	}
+	x := commercial(emergency())
+	x.Payers = append(x.Payers, emergency().Payers...)
+	x.Payers[0].GroupPlan = &GroupPlan{CurrentEmployment: F()}
+	x.Patient.MedicareBasis, x.Patient.ESRDMedicareStart = "esrd", "2027-01-01"
+	stops(t, check(t, x), "payer_order", "before the Medicare start month")
+}
+
+func TestNewbornWithoutANumber(t *testing.T) {
+	for days, want := range map[int]string{90: "The baby has no Medicaid number", 91: "The member ID for"} {
+		x := medicaid(emergency())
+		x.Payers[0].MemberID = ""
+		x.Patient.BirthDate = x.DateOfService.Add(-days)
+		stops(t, check(t, x), "patient_identity", want)
+	}
+}
+
+func TestPatientNeedsNameBirthDateAndSex(t *testing.T) {
+	for what, change := range map[string]func(*Patient){"last name": func(p *Patient) { p.LastName = "" }, "first name": func(p *Patient) { p.FirstName = " " }, "birth date": func(p *Patient) { p.BirthDate = "" }, "sex": func(p *Patient) { p.Sex = "X" }} {
+		x := emergency()
+		for i := range x.Payers {
+			x.Payers[i].Eligibility = nil
+		}
+		change(&x.Patient)
+		if r := check(t, x); r.Claim != nil {
+			t.Errorf("went without a %s", what)
+		} else {
+			stops(t, r, "patient_identity", "name, birth date or sex is missing")
+		}
+	}
+}

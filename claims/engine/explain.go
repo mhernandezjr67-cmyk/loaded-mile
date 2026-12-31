@@ -23,6 +23,13 @@ func ruleWord(rule string) string {
 	return strings.ToUpper(w[:1]) + w[1:]
 }
 
+func fieldWord(field string) string {
+	if field == "hcpcs" {
+		return "service code"
+	}
+	return strings.ReplaceAll(field, "_", " ")
+}
+
 // Explain says in plain text what became of a trip, and why. day is its date of
 // service. It can hold a patient's name, when the name was what had to be put right.
 func (r *Result) Explain(day Date) string {
@@ -87,7 +94,7 @@ func (r *Result) Explain(day Date) string {
 	if len(r.Fixes) > 0 {
 		line("\nWhat was put right")
 		for _, f := range r.Fixes {
-			line("  - %s: %s became %s. %s%s", strings.ReplaceAll(f.Field, "_", " "), or(f.Before, "nothing"), or(f.After, "nothing"), f.Reason, cite(f.Sources))
+			line("  - %s: %s became %s. %s%s", fieldWord(f.Field), or(f.Before, "nothing"), or(f.After, "nothing"), f.Reason, cite(f.Sources))
 		}
 	}
 	if len(r.Checks) > 0 {

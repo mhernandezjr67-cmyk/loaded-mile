@@ -674,6 +674,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 | `answer_id`, `answered_by`, `user_id`, `answered_on`, `at` | Who answered, and when. `user_id` comes from the pass |
 | `withdrawn` | On an answer that was taken back: `by`, `user_id`, `at`, `why` |
 | `now_ready`, `now_closed`, `now_on_paper`, `still_held`, `other_trips_changed` | What an answer did: trips that can be billed, trips with nothing to bill, trips that wait only for the printer, trips that still wait, and trips outside the question that changed |
+| `worked_out` | In `trips`: how the claim is worked out so far, the text that `claims explain` prints |
 | `also_held_by` | In `trips`: the other reasons a trip waits. The rest of a trip is `agency_id`, `trip_id`, `date_of_service`, `patient`, `from`, `to`, `pickup_time`, `dropoff_time`, `miles`, `crew`, `file_by`, `status` |
 
 ### Answer file

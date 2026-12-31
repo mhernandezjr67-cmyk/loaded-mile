@@ -215,6 +215,9 @@ func TestTwins(t *testing.T) {
 		if q.Waiting != 2 {
 			t.Fatalf("%+v", q)
 		}
+		if d, err := r.Question(nil, q.QuestionID); err != nil || !strings.Contains(d.Trips[0].SoFar, "Trip "+d.Trips[0].TripID+" of ") || !strings.Contains(d.Trips[0].SoFar, "HELD.") {
+			t.Errorf("%v %+v", err, d)
+		}
 		if _, err := r.Give(nil, quill, Given{QuestionID: q.QuestionID, Value: c.v, Basis: "run reports"}); err != nil || r.status("T1") != c.t1 || r.status("T2") != c.t2 {
 			t.Errorf("%s: %v %s %s", name, err, r.status("T1"), r.status("T2"))
 		}

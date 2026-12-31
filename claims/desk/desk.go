@@ -227,12 +227,13 @@ type TripLine struct {
 	Due      engine.Date `json:"file_by,omitempty"`
 	Status   string      `json:"status"`
 	Also     []string    `json:"also_held_by"` // the other reasons
+	SoFar    string      `json:"worked_out"`   // everything known about its claim, as plain text
 }
 
 func (d *Desk) line(i int, but string) TripLine {
 	t, r := &d.batch.Trips[i], &d.report.Results[i]
 	l := TripLine{AgencyID: t.AgencyID, TripID: t.TripID, Date: t.DateOfService, Patient: strings.Trim(t.Patient.LastName+", "+t.Patient.FirstName, ", "), From: t.Origin.Name, To: t.Destination.Name,
-		Pickup: t.PickupTime, Dropoff: t.DropoffTime, Crew: []string{}, Due: r.FilingDeadline, Status: r.Status, Also: []string{}}
+		Pickup: t.PickupTime, Dropoff: t.DropoffTime, Crew: []string{}, Due: r.FilingDeadline, Status: r.Status, Also: []string{}, SoFar: r.Explain(t.DateOfService)}
 	switch m := t.Mileage; {
 	case m.OdometerAtPickup != nil && m.OdometerAtDestination != nil && *m.OdometerAtDestination > *m.OdometerAtPickup:
 		l.Miles = (*m.OdometerAtDestination - *m.OdometerAtPickup).String()
