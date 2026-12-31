@@ -173,7 +173,7 @@ func (r *Run) mail(ctx context.Context) error {
 			}
 			if stop != nil { // nobody can enter it, so the file goes the usual way, as held money
 				r.Paper.Lost = append(r.Paper.Lost, fmt.Sprintf("%s: %v", name, stop))
-				file, made = name, raw
+				file, made = strings.Replace(name, paperPayer, "HELD", 1), raw
 			}
 			if err := os.WriteFile(filepath.Join(out, file+".part"), made, 0o600); err != nil {
 				return err
