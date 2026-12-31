@@ -44,6 +44,7 @@ func (c *checker) walk(def *Def, n *Node, path string) {
 		if kd.Many() {
 			kp = fmt.Sprintf("%s[%d]", kp, at[k.Name])
 		}
+		kp = k.at(kp)
 		beside := i > 0 && n.Kids[i-1].Name == k.Name || i+1 < len(n.Kids) && n.Kids[i+1].Name == k.Name
 		if beside && k.has("NV") && k.Name != "dCustomResults.01" {
 			c.add(kp, k.Name, "nemSch_d003", warn, "It says there is no answer, and another answer is given beside it.")
@@ -90,17 +91,18 @@ func (c *checker) report(r *Node, path string, now time.Time) {
 	a, ap := r.One("dAgency"), path+"/dAgency"
 	state := a.Value("dAgency.04")
 	if a != nil {
+		ap = a.at(ap)
 		for i, g := range a.All("dAgency.AgencyServiceGroup") {
-			gp := fmt.Sprintf("%s/dAgency.AgencyServiceGroup[%d]", ap, i+1)
+			gp := g.at(fmt.Sprintf("%s/dAgency.AgencyServiceGroup[%d]", ap, i+1))
 			st, counties := g.Value("dAgency.05"), values(g.All("dAgency.06"))
-			for j, v := range counties {
-				if first(v, 2) != st {
-					c.add(fmt.Sprintf("%s/dAgency.06[%d]", gp, j+1), "dAgency.06", "nemSch_d006", bad, "%s is not in %s.", c.d.Say("ANSICountyCode", v), c.d.Say("ANSIStateCode", st))
+			for j, k := range g.All("dAgency.06") {
+				if v := k.Text; first(v, 2) != st {
+					c.add(k.at(fmt.Sprintf("%s/dAgency.06[%d]", gp, j+1)), "dAgency.06", "nemSch_d006", bad, "%s is not in %s.", c.d.Say("ANSICountyCode", v), c.d.Say("ANSIStateCode", st))
 				}
 			}
-			for j, v := range values(g.All("dAgency.07")) {
-				if v != "" && !slices.Contains(counties, first(v, 5)) {
-					c.add(fmt.Sprintf("%s/dAgency.07[%d]", gp, j+1), "dAgency.07", "nemSch_d007", warn, "Census tract %s is in a county that is not listed here.", v)
+			for j, k := range g.All("dAgency.07") {
+				if v := k.Text; v != "" && !slices.Contains(counties, first(v, 5)) {
+					c.add(k.at(fmt.Sprintf("%s/dAgency.07[%d]", gp, j+1)), "dAgency.07", "nemSch_d007", warn, "Census tract %s is in a county that is not listed here.", v)
 				}
 			}
 		}
@@ -119,7 +121,7 @@ func (c *checker) report(r *Node, path string, now time.Time) {
 	seen := map[string]bool{}
 	var here []*Node
 	for i, g := range groups {
-		gp := fmt.Sprintf("%s/dConfiguration/dConfiguration.ConfigurationGroup[%d]", path, i+1)
+		gp := g.at(fmt.Sprintf("%s/dConfiguration/dConfiguration.ConfigurationGroup[%d]", path, i+1))
 		st := g.Value("dConfiguration.01")
 		if seen[st] {
 			c.add(gp+"/dConfiguration.01", "dConfiguration.01", "nemSch_d011", warn, "%s is listed more than once.", c.d.Say("ANSIStateCode", st))
@@ -130,7 +132,7 @@ func (c *checker) report(r *Node, path string, now time.Time) {
 		}
 		for j, m := range g.All("dConfiguration.MedicationGroup") {
 			for k, x := range m.All("dConfiguration.09") {
-				p := fmt.Sprintf("%s/dConfiguration.MedicationGroup[%d]/dConfiguration.09[%d]", gp, j+1, k+1)
+				p := x.at(fmt.Sprintf("%s/dConfiguration.MedicationGroup[%d]/dConfiguration.09[%d]", gp, j+1, k+1))
 				rx, sn, kind := rxNorm.MatchString(x.Text), slices.Contains(snomed, x.Text), x.Attr("CodeType")
 				switch {
 				case x.Text == "":
@@ -147,9 +149,10 @@ func (c *checker) report(r *Node, path string, now time.Time) {
 			}
 		}
 		calls := map[string]bool{}
-		for j, v := range values(g.All("dConfiguration.16")) {
+		for j, k := range g.All("dConfiguration.16") {
+			v := k.Text
 			if calls[v] {
-				c.add(fmt.Sprintf("%s/dConfiguration.16[%d]", gp, j+1), "dConfiguration.16", "nemSch_d017", warn, "Call sign %s is listed more than once.", v)
+				c.add(k.at(fmt.Sprintf("%s/dConfiguration.16[%d]", gp, j+1)), "dConfiguration.16", "nemSch_d017", warn, "Call sign %s is listed more than once.", v)
 			}
 			calls[v] = true
 		}
@@ -189,6 +192,7 @@ func (c *checker) each(def *Def, n *Node, path string, f func(*Node, string)) {
 		if kd.Many() {
 			kp = fmt.Sprintf("%s[%d]", kp, at[k.Name])
 		}
+		kp = k.at(kp)
 		c.each(kd, k, kp, f)
 	}
 }

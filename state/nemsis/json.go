@@ -67,7 +67,7 @@ func Build(rec Record, now time.Time) (*Node, []Problem) {
 			if s.Min == 0 {
 				continue
 			}
-			n = &Node{Name: s.Name}
+			n = &Node{Name: s.Name, At: s.Name}
 		}
 		if s.Name == "dCustomConfiguration" {
 			top.Kids = append(top.Kids, n)
@@ -106,7 +106,7 @@ func (b *builder) part(def *Def, v any, path string, rec Record) *Node {
 		}
 		return nil
 	}
-	n := &Node{Name: def.Name}
+	n := &Node{Name: def.Name, At: path}
 	filled := false
 	for _, k := range sorted(m) {
 		if a, is := strings.CutPrefix(k, "@"); is {
@@ -161,7 +161,7 @@ func (b *builder) part(def *Def, v any, path string, rec Record) *Node {
 			if blank[0].Name == "dAgency.26" && deep(rec, "dAgency", "dAgency.13") != fireDepartment {
 				why = NotApplicable
 			}
-			n.Kids[i] = &Node{Name: blank[0].Name, Nil: true, Attrs: []Attr{{"NV", why}}}
+			n.Kids[i] = &Node{Name: blank[0].Name, At: in(path, blank[0].Name), Nil: true, Attrs: []Attr{{"NV", why}}}
 			blank = blank[1:]
 		}
 	}
@@ -198,7 +198,7 @@ func text(v any) (string, bool) {
 }
 
 func (b *builder) value(def *Def, v any, path string) *Node {
-	n := &Node{Name: def.Name}
+	n := &Node{Name: def.Name, At: path}
 	if m, ok := v.(map[string]any); ok {
 		for _, k := range sorted(m) {
 			s, isText := text(m[k])

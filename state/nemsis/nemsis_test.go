@@ -375,3 +375,29 @@ func FuzzRead(f *testing.F) {
 		}
 	})
 }
+
+// Data that comes back without UUIDs keeps the ones it had.
+func TestKeepUUIDs(t *testing.T) {
+	b := read(t, "../sample/bay.json")
+	load := func() nemsis.Record {
+		var r nemsis.Record
+		if err := json.Unmarshal(b, &r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	before, after := load(), load()
+	nemsis.Mark(before)
+	v := after["dVehicle"].(map[string]any)
+	l := v["dVehicle.VehicleGroup"].([]any)
+	slices.Reverse(l) // moved, one changed, one gone, one new
+	l[1].(map[string]any)["dVehicle.10"] = "2026"
+	v["dVehicle.VehicleGroup"] = append(l[:3:3], map[string]any{"dVehicle.01": "2199"})
+	nemsis.Keep(before, after)
+	nemsis.Mark(after)
+	got := nemsis.Changes(before, after)
+	want := []string{"vehicle 2107 Medic 7, Vehicle Model Year: 2026, was 2021", "added vehicle 2199", "removed vehicle 2102 Medic 2"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%q", got)
+	}
+}

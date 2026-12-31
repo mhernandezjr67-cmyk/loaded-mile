@@ -19,6 +19,15 @@ type Node struct {
 	Line  int  // where it began in the file it was read from
 	Mixed bool // words between elements, which the schemas never allow
 	Space string
+	At    string // where it is in the record it was built from
+}
+
+// at is where a part is: in the record it was built from, or in the file.
+func (n *Node) at(path string) string {
+	if n.At != "" {
+		return n.At
+	}
+	return path
 }
 
 // Attr is one attribute.

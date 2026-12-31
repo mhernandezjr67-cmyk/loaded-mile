@@ -89,6 +89,7 @@ func (c *checker) node(def *Def, n *Node, path string) {
 		if def.Kids[i].Many() {
 			kp = fmt.Sprintf("%s[%d]", kp, seen[i])
 		}
+		kp = k.at(kp)
 		if i < at {
 			c.add(kp, k.Name, "structure", bad, "It is out of order in %s.", c.d.Title(def.Name))
 		}

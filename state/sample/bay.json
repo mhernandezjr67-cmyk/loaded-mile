@@ -1,0 +1,765 @@
+{
+ "dAgency": {
+  "dAgency.01": "TX-000101",
+  "dAgency.02": "000101",
+  "dAgency.03": "Bayline EMS",
+  "dAgency.04": "48",
+  "dAgency.AgencyServiceGroup": [
+   {
+    "dAgency.05": "48",
+    "dAgency.06": [
+     "48201",
+     "48167"
+    ],
+    "dAgency.08": [
+     "77058",
+     "77059",
+     "77062",
+     "77573"
+    ]
+   }
+  ],
+  "dAgency.09": "9920001",
+  "dAgency.10": [
+   "9920013"
+  ],
+  "dAgency.11": "9917007",
+  "dAgency.12": "1016003",
+  "dAgency.13": "9912007",
+  "dAgency.14": "1018001",
+  "dAgency.AgencyYearGroup": [
+   {
+    "dAgency.15": "2026",
+    "dAgency.16": "210",
+    "dAgency.17": "240000",
+    "dAgency.19": "8200",
+    "dAgency.20": "6900",
+    "dAgency.21": "7600",
+    "dAgency.22": "6800"
+   }
+  ],
+  "dAgency.23": "1027007",
+  "dAgency.24": "9923003",
+  "dAgency.25": [
+   "1999999927"
+  ],
+  "dAgency.27": "9923003"
+ },
+ "dContact": {
+  "dContact.ContactInfoGroup": [
+   {
+    "dContact.01": "1101003",
+    "dContact.02": "Placeholder",
+    "dContact.03": "Dana",
+    "dContact.05": "100 Sample Road",
+    "dContact.06": "2411642",
+    "dContact.07": "48",
+    "dContact.08": "77573",
+    "dContact.09": "US",
+    "dContact.10": [
+     {
+      "value": "281-555-0101",
+      "@PhoneNumberType": "9913009"
+     }
+    ],
+    "dContact.11": [
+     "dana@bayline.example"
+    ]
+   },
+   {
+    "dContact.01": "1101007",
+    "dContact.02": "Testwood",
+    "dContact.03": "Robin",
+    "dContact.05": "100 Sample Road",
+    "dContact.07": "48",
+    "dContact.08": "77573",
+    "dContact.10": [
+     {
+      "value": "281-555-0102",
+      "@PhoneNumberType": "9913009"
+     }
+    ],
+    "dContact.11": [
+     "robin@bayline.example"
+    ],
+    "dContact.EMSMedicalDirectorGroup": {
+     "dContact.13": "1113001",
+     "dContact.14": [
+      "1114009"
+     ]
+    }
+   }
+  ]
+ },
+ "dConfiguration": {
+  "dConfiguration.ConfigurationGroup": [
+   {
+    "dConfiguration.01": "48",
+    "dConfiguration.ProcedureGroup": [
+     {
+      "dConfiguration.06": "9917005",
+      "dConfiguration.07": [
+       "57485005",
+       "371907003",
+       "371908008",
+       "230040009",
+       "408994004",
+       "422618004",
+       "315639002",
+       "225398001",
+       "423850004",
+       "89666000",
+       "707794004",
+       "79321009",
+       "302488007",
+       "423184003",
+       "423401003",
+       "225399009",
+       "386423001",
+       "398041008",
+       "449199004",
+       "426498007",
+       "445828009",
+       "284405008",
+       "284394000",
+       "182555002",
+       "373675000"
+      ]
+     },
+     {
+      "dConfiguration.06": "9917007",
+      "dConfiguration.07": [
+       "18629005",
+       "386358000",
+       "431393006",
+       "103744005",
+       "56251003",
+       "57485005",
+       "371907003",
+       "371908008",
+       "116859006",
+       "230040009",
+       "425447009",
+       "243140006",
+       "284029005",
+       "23690002",
+       "182692007",
+       "7443007",
+       "232664002",
+       "243142003",
+       "47545007",
+       "225718003",
+       "425543005",
+       "429705000",
+       "427753009",
+       "424979004",
+       "232674004",
+       "450601000124103",
+       "241689008",
+       "450611000124100",
+       "45851008",
+       "385857005",
+       "408994004",
+       "422618004",
+       "315639002",
+       "225398001",
+       "423850004",
+       "386053000",
+       "270352002",
+       "171397002",
+       "182777000",
+       "23852006",
+       "268400002",
+       "428803005",
+       "29303009",
+       "46825001",
+       "250980009",
+       "429283006",
+       "89666000",
+       "450661000124102",
+       "426220008",
+       "386237008",
+       "18590009",
+       "128968000",
+       "228621007",
+       "431774007",
+       "431949004",
+       "87750000",
+       "235425002",
+       "33747003",
+       "386328006",
+       "49689007",
+       "707794004",
+       "450591000124106",
+       "182556001",
+       "79321009",
+       "302488007",
+       "78086002",
+       "409582008",
+       "182705007",
+       "22633006",
+       "423184003",
+       "423401003",
+       "225399009",
+       "278414003",
+       "58715004",
+       "56469005",
+       "225287004",
+       "386423001",
+       "398041008",
+       "449199004",
+       "426498007",
+       "445828009",
+       "284405008",
+       "284394000",
+       "304562007",
+       "429202003",
+       "308292007",
+       "392247006",
+       "226005007",
+       "425074000",
+       "430824005",
+       "392230005",
+       "353008",
+       "424287005",
+       "396540005",
+       "405427009",
+       "46973005",
+       "248753002",
+       "68664003",
+       "65653002",
+       "252465000",
+       "408867002",
+       "56342008",
+       "61746007",
+       "425058005",
+       "447686008",
+       "182555002",
+       "373675000",
+       "133901003",
+       "182531007",
+       "22206003",
+       "26906007",
+       "372045002",
+       "225116006",
+       "20655006",
+       "225358003"
+      ]
+     }
+    ],
+    "dConfiguration.MedicationGroup": [
+     {
+      "dConfiguration.08": "9917005",
+      "dConfiguration.09": [
+       {
+        "value": "435",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "214199",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "1191",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "328316",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "317361",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "4850",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "237159",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "7242",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "7512",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "7806",
+        "@CodeType": "9924003"
+       }
+      ]
+     },
+     {
+      "dConfiguration.08": "9917007",
+      "dConfiguration.09": [
+       {
+        "value": "161",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "296",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "435",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "214199",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "703",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "1191",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "1223",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "1819",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "1901",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "1908",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "2193",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "3264",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "1795477",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "260258",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "237653",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "3322",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "3443",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "3498",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "3628",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "328316",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "317361",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "4177",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "4337",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "4603",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "4832",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "4850",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "5093",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "5224",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "3423",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "1605101",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "7213",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "6130",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "35827",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "6185",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "1008377",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "237159",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "6387",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "6470",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "6585",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "6902",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "6918",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "6960",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "7052",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "7242",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "7396",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "4917",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "7512",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "26225",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "7806",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "8163",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "8591",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "8745",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "8782",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "68139",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "36676",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "313002",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "10154",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "10368",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "10454",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "10691",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "11124",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "11149",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "71535",
+        "@CodeType": "9924003"
+       },
+       {
+        "value": "116762002",
+        "@CodeType": "9924005"
+       },
+       {
+        "value": "116795008",
+        "@CodeType": "9924005"
+       },
+       {
+        "value": "116861002",
+        "@CodeType": "9924005"
+       },
+       {
+        "value": "116865006",
+        "@CodeType": "9924005"
+       },
+       {
+        "value": "180208003",
+        "@CodeType": "9924005"
+       },
+       {
+        "value": "33389009",
+        "@CodeType": "9924005"
+       },
+       {
+        "value": "71493000",
+        "@CodeType": "9924005"
+       }
+      ]
+     }
+    ],
+    "dConfiguration.10": [
+     "9914011",
+     "9914013",
+     "9914015",
+     "9914017",
+     "9914019",
+     "9914029",
+     "9914051",
+     "9914055",
+     "9914071",
+     "9914075",
+     "9914087",
+     "9914109",
+     "9914117",
+     "9914127",
+     "9914129",
+     "9914139",
+     "9914141",
+     "9914145",
+     "9914169",
+     "9914171",
+     "9914201",
+     "9914205",
+     "9914207",
+     "9914221",
+     "9914223"
+    ],
+    "dConfiguration.12": "9923003",
+    "dConfiguration.13": "1213001",
+    "dConfiguration.16": [
+     "Medic 2",
+     "Medic 4",
+     "Medic 7",
+     "Ambulance 11"
+    ]
+   }
+  ]
+ },
+ "dLocation": {
+  "dLocation.LocationGroup": [
+   {
+    "dLocation.01": "1301005",
+    "dLocation.02": "Station 1 (sample)",
+    "dLocation.03": "1",
+    "dLocation.06": "100 Sample Road",
+    "dLocation.08": "48",
+    "dLocation.09": "77573",
+    "dLocation.10": "48167",
+    "dLocation.11": "US"
+   }
+  ]
+ },
+ "dVehicle": {
+  "dVehicle.VehicleGroup": [
+   {
+    "dVehicle.01": "2102",
+    "dVehicle.02": "1FDXE4FS3BD000000",
+    "dVehicle.03": "Medic 2",
+    "dVehicle.04": "1404001",
+    "dVehicle.10": "2019"
+   },
+   {
+    "dVehicle.01": "2104",
+    "dVehicle.02": "1FDXE4FS5BD000001",
+    "dVehicle.03": "Medic 4",
+    "dVehicle.04": "1404001",
+    "dVehicle.10": "2020"
+   },
+   {
+    "dVehicle.01": "2107",
+    "dVehicle.02": "1FDXE4FS7BD000002",
+    "dVehicle.03": "Medic 7",
+    "dVehicle.04": "1404001",
+    "dVehicle.10": "2021"
+   },
+   {
+    "dVehicle.01": "2111",
+    "dVehicle.02": "1FDXE4FS9BD000003",
+    "dVehicle.03": "Ambulance 11",
+    "dVehicle.04": "1404001",
+    "dVehicle.10": "2022"
+   }
+  ]
+ },
+ "dPersonnel": {
+  "dPersonnel.PersonnelGroup": [
+   {
+    "dPersonnel.NameGroup": {
+     "dPersonnel.01": "Okafor",
+     "dPersonnel.02": "Jude"
+    },
+    "dPersonnel.21": "BAY-101",
+    "dPersonnel.LicensureGroup": [
+     {
+      "dPersonnel.22": "48",
+      "dPersonnel.23": "900101",
+      "dPersonnel.24": "9925007",
+      "dPersonnel.27": "2028-03-28"
+     }
+    ],
+    "dPersonnel.31": "1531001",
+    "dPersonnel.33": "2023-05-01"
+   },
+   {
+    "dPersonnel.NameGroup": {
+     "dPersonnel.01": "Lindqvist",
+     "dPersonnel.02": "Tilda"
+    },
+    "dPersonnel.21": "BAY-102",
+    "dPersonnel.LicensureGroup": [
+     {
+      "dPersonnel.22": "48",
+      "dPersonnel.23": "900102",
+      "dPersonnel.24": "9925005",
+      "dPersonnel.27": "2028-04-28"
+     }
+    ],
+    "dPersonnel.31": "1531001",
+    "dPersonnel.33": "2023-05-01"
+   },
+   {
+    "dPersonnel.NameGroup": {
+     "dPersonnel.01": "Amador",
+     "dPersonnel.02": "Rosa"
+    },
+    "dPersonnel.21": "BAY-103",
+    "dPersonnel.LicensureGroup": [
+     {
+      "dPersonnel.22": "48",
+      "dPersonnel.23": "900103",
+      "dPersonnel.24": "9925007",
+      "dPersonnel.27": "2028-05-28"
+     }
+    ],
+    "dPersonnel.31": "1531001",
+    "dPersonnel.33": "2023-05-01"
+   },
+   {
+    "dPersonnel.NameGroup": {
+     "dPersonnel.01": "Pruitt",
+     "dPersonnel.02": "Seth"
+    },
+    "dPersonnel.21": "BAY-104",
+    "dPersonnel.LicensureGroup": [
+     {
+      "dPersonnel.22": "48",
+      "dPersonnel.23": "900104",
+      "dPersonnel.24": "9925005",
+      "dPersonnel.27": "2028-06-28"
+     }
+    ],
+    "dPersonnel.31": "1531001",
+    "dPersonnel.33": "2023-05-01"
+   }
+  ]
+ },
+ "dDevice": {
+  "dDevice.DeviceGroup": [
+   {
+    "dDevice.01": "SAMPLE-0001",
+    "dDevice.02": "Monitor 1",
+    "dDevice.04": "Sample Maker",
+    "dDevice.05": "M-100",
+    "dDevice.06": "2024-02-01"
+   }
+  ]
+ },
+ "dFacility": {
+  "dFacilityGroup": [
+   {
+    "dFacility.01": "1701005",
+    "dFacility.FacilityGroup": [
+     {
+      "dFacility.02": "Sample General Hospital",
+      "dFacility.03": "HOSP-1",
+      "dFacility.09": "48",
+      "dFacility.10": "77058",
+      "dFacility.11": "48201"
+     }
+    ]
+   }
+  ]
+ }
+}
