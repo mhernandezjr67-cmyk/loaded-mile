@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,29 @@ func TestTexasHolidays(t *testing.T) {
 	for from, to := range map[Date]Date{"2026-12-24": "2026-12-28", "2026-07-03": "2026-07-03", "2026-07-04": "2026-07-06", "2026-10-12": "2026-10-13", "2026-11-26": "2026-11-30"} {
 		if got := nextWorkday(from, texasHoliday); got != to {
 			t.Errorf("%s goes to %s, not %s", from, got, to)
+		}
+	}
+}
+
+// Rows of TMHP's own filing deadline calendars: a day of service, and the 95th day after
+// it, moved past weekends and holidays.
+func TestTheStatesOwnCalendar(t *testing.T) {
+	for year, rows := range map[int]string{
+		2024: "07/08 10/11,07/09 10/15,07/10 10/15,07/12 10/15,07/13 10/16,07/04 10/07,07/02 10/07",
+		2025: "01/09 04/14,02/03 05/09,02/10 05/16,03/10 06/13,03/28 07/01,04/04 07/08,05/20 08/25,05/27 09/02,06/03 09/08,06/14 09/17,07/08 10/14,08/08 11/12,09/01 12/05,10/02 01/05,10/26 01/29",
+		2026: "01/01 04/06,02/03 05/11,02/10 05/18,03/28 07/01,04/04 07/08,05/20 08/24,05/27 08/31,06/14 09/17,07/08 10/13,08/08 11/12,08/22 11/25,09/01 12/07,10/02 01/05,10/26 01/29",
+		2027: "01/01 04/06,01/10 04/15,01/22 04/27,02/03 05/10,02/06 05/12,02/07 05/13,02/10 05/17,02/22 05/28,03/04 06/07,03/16 06/21,03/28 07/01,03/31 07/06,04/01 07/06,04/04 07/08,04/16 07/20,04/26 07/30,05/08 08/11,05/20 08/23,05/23 08/26,05/24 08/27,05/27 08/30,06/08 09/13,06/14 09/17,07/08 10/12,07/28 11/01,07/29 11/01,07/30 11/02,08/01 11/04,08/02 11/05,08/08 11/12,09/01 12/06,09/21 12/27,09/22 12/27,09/23 12/27,09/25 12/29,09/26 12/30,10/02 01/05,10/26 01/31,11/15 02/18,11/16 02/22,11/17 02/22",
+	} {
+		for _, row := range strings.Split(rows, ",") {
+			from, to, _ := strings.Cut(row, " ")
+			day := func(y int, s string) Date { return Date(fmt.Sprintf("%d-%s", y, strings.Replace(s, "/", "-", 1))) }
+			want := day(year, to)
+			if to < from {
+				want = day(year+1, to)
+			}
+			if got := nextWorkday(day(year, from).Add(95), texasHoliday); got != want {
+				t.Errorf("%d, %s: %s, the state says %s", year, from, got, want)
+			}
 		}
 	}
 }

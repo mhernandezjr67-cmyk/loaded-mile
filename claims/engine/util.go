@@ -128,7 +128,8 @@ func federalHoliday(t time.Time) bool {
 
 // texasHoliday says whether a day moves Texas Medicaid's deadlines. Its manual lists
 // the days of 2026: the holidays on which the state's offices close, and Columbus Day
-// for the mail. A holiday on a weekend is not moved to a weekday.
+// for the mail. A holiday on a weekend is not moved to a weekday, but for July 4 on a
+// Sunday, as its calendar for 2027 shows.
 func texasHoliday(t time.Time) bool {
 	switch t.Format("01-02") {
 	case "01-01", "06-19", "07-04", "11-11", "12-24", "12-25", "12-26":
@@ -140,6 +141,8 @@ func texasHoliday(t time.Time) bool {
 		return wd == time.Monday && nth == 3
 	case time.May:
 		return wd == time.Monday && t.Day() > 24
+	case time.July:
+		return wd == time.Monday && t.Day() == 5
 	case time.September:
 		return wd == time.Monday && nth == 1
 	case time.October:

@@ -1059,7 +1059,7 @@ func (x *run) authorization() {
 		}
 		x.notNeeded(rule, "No rule was found by which Texas workers' compensation approves ambulance rides beforehand.")
 		if !x.emerg {
-			x.note(rule, "This was a planned ride. Ask "+x.payer.Name+" before the next one whether it wants to approve them.", "U37")
+			x.note(rule, "This was a planned ride. Ask "+x.payer.Name+" before the next one whether it wants to approve them. The state's list of care that needs approval names no ambulance.", "comp-approval", "U37")
 		}
 	default:
 		if x.emerg {
