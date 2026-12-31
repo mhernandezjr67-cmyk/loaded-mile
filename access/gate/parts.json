@@ -564,5 +564,123 @@
       {"on": "POST /api/finish", "act": "change", "need": "trips.work", "agency": "all", "write_name": "person", "say": "Ended running both systems"},
       {"on": "POST /api/hand", "act": "change", "need": "trips.work", "agency": "all", "say": "Wrote the files for the other parts"}
     ]
+  },
+  "members": {
+    "name": "Memberships", "text": "Ambulance membership programs: households, fees and what a membership pays.", "opens": "bills.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "GET /v1/agencies/{agency_id}", "act": "look", "need": "bills.look", "say": "Membership program"},
+      {"on": "PUT /v1/agencies/{agency_id}/program", "act": "change", "need": "bills.work", "say": "Changed a membership program"},
+      {"on": "GET /v1/agencies/{agency_id}/memberships", "act": "look", "need": "bills.look", "say": "Memberships list"},
+      {"on": "POST /v1/agencies/{agency_id}/memberships", "act": "change", "need": "bills.work", "say": "Enrolled a household"},
+      {"on": "GET /v1/agencies/{agency_id}/memberships/{membership_id}", "act": "look", "need": "bills.look", "say": "Opened a membership"},
+      {"on": "POST /v1/agencies/{agency_id}/memberships/{membership_id}/payments", "act": "change", "need": "bills.work", "say": "Entered a membership fee"},
+      {"on": "POST /v1/agencies/{agency_id}/memberships/{membership_id}/leave", "act": "change", "need": "bills.work", "say": "Took a person out of a membership"},
+      {"on": "POST /v1/agencies/{agency_id}/trips", "act": "change", "need": "bills.work", "say": "Used a membership for a trip"},
+      {"on": "POST /v1/agencies/{agency_id}/trips/look", "act": "look", "need": "bills.look", "say": "Asked what a membership pays"},
+      {"on": "GET /v1/agencies/{agency_id}/renewals", "act": "look", "need": "bills.look", "say": "Memberships that end soon"},
+      {"on": "GET /v1/agencies/{agency_id}/periods/{period_id}/list", "act": "look", "need": "bills.look", "say": "Downloaded the members list"}
+    ]
+  },
+  "enroll": {
+    "name": "Enrollments", "text": "Which payers each agency may bill, its licenses, and when they run out.", "opens": "bills.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "POST /agencies", "act": "change", "need": "bills.work", "agency": "pass", "say": "Put an agency on file"},
+      {"on": "GET /agencies/{agency_id}", "act": "look", "need": "bills.look|bills.work", "say": "Opened an agency's enrollments"},
+      {"on": "GET /agencies/{agency_id}/check", "act": "look", "need": "bills.look|bills.work", "say": "Asked whether a trip may be billed"},
+      {"on": "POST /agencies/{agency_id}/{kind}", "act": "change", "need": "bills.work", "say": "Changed an agency's enrollments"}
+    ],
+    "closed": {"/v1/": "Only for programs, with their key."}
+  },
+  "series": {
+    "name": "Repeating rides", "text": "Patients who ride again and again, and Medicare's approval ahead of time.", "opens": "bills.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /agencies/{agency_id}", "act": "look", "need": "bills.look|bills.work", "say": "Repeating rides of an agency"},
+      {"on": "POST /agencies/{agency_id}", "act": "change", "need": "bills.work", "say": "Changed how an agency's repeating rides are counted"},
+      {"on": "GET /patients/{agency_id}/{patient_id}", "act": "look", "need": "bills.look|bills.work", "say": "Opened a patient's repeating rides"},
+      {"on": "GET /patients/{agency_id}/{patient_id}/request", "act": "look", "need": "bills.look|bills.work", "say": "Opened a draft request for approval"},
+      {"on": "POST /patients/{agency_id}/{patient_id}/{kind}", "act": "change", "need": "bills.work", "say": "Wrote down something about repeating rides"}
+    ],
+    "closed": {"/v1/": "Only for programs, with their key."}
+  },
+  "drugs": {
+    "name": "Controlled drugs", "text": "Every vial from the day it came to the day it was used or destroyed.", "opens": "trips.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /app.js", "act": "open"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/agencies", "act": "look", "need": "trips.look|trips.work|people.manage", "agency": "pass", "say": "Agencies with controlled drugs"},
+      {"on": "GET /v1/stock", "act": "look", "need": "trips.look|trips.work|people.manage", "agency": "pass", "say": "Controlled drugs on hand"},
+      {"on": "GET /v1/vials/{id}", "act": "look", "need": "trips.look|trips.work|people.manage", "agency": "pass", "say": "Opened a vial's history"},
+      {"on": "GET /v1/questions", "act": "look", "need": "trips.look|trips.work|people.manage", "agency": "pass", "say": "Open questions about drugs"},
+      {"on": "POST /v1/records", "act": "change", "need": "trips.work|people.manage", "agency": "pass", "say": "Wrote in the drug log"},
+      {"on": "POST /v1/questions/{id}/close", "act": "change", "need": "people.manage", "agency": "pass", "say": "Closed a question about drugs"},
+      {"on": "GET /v1/people", "act": "look", "need": "people.manage", "agency": "pass", "say": "Who handled drugs"},
+      {"on": "GET /v1/inspection", "act": "look", "need": "people.manage", "agency": "pass", "say": "Opened the records for an inspector"},
+      {"on": "GET /v1/inventories", "act": "look", "need": "people.manage", "agency": "pass", "say": "Drug inventories list"},
+      {"on": "POST /v1/inventories", "act": "change", "need": "people.manage", "agency": "pass", "say": "Took the drug inventory"},
+      {"on": "GET /v1/inventories/{date}/document", "act": "look", "need": "people.manage", "agency": "pass", "say": "Opened a drug inventory"}
+    ]
+  },
+  "fleet": {
+    "name": "Vehicles and supplies", "text": "Service, faults and papers of every vehicle, and supplies by lot.", "opens": "dispatch.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "agency": "pass", "say": "Agencies with vehicles"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to vehicles"},
+      {"on": "GET /api/agencies/{agency_id}/today", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Vehicle work of the day"},
+      {"on": "GET /api/agencies/{agency_id}/vehicles/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened a vehicle"},
+      {"on": "POST /api/agencies/{agency_id}/vehicles", "act": "change", "need": "dispatch.work|people.manage", "say": "Added a vehicle"},
+      {"on": "PUT /api/agencies/{agency_id}/vehicles/{id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed a vehicle"},
+      {"on": "POST /api/agencies/{agency_id}/vehicles/{id}/reading", "act": "change", "need": "dispatch.work|people.manage", "say": "Entered an odometer reading"},
+      {"on": "POST /api/agencies/{agency_id}/vehicles/{id}/status", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed a vehicle's status"},
+      {"on": "POST /api/agencies/{agency_id}/vehicles/{id}/faults", "act": "change", "need": "dispatch.work|people.manage", "say": "Reported a fault"},
+      {"on": "POST /api/agencies/{agency_id}/vehicles/{id}/services", "act": "change", "need": "dispatch.work|people.manage", "say": "Chose a vehicle's services"},
+      {"on": "POST /api/agencies/{agency_id}/vehicles/{id}/work", "act": "change", "need": "dispatch.work|people.manage", "say": "Started work on a vehicle"},
+      {"on": "POST /api/agencies/{agency_id}/faults/{id}/none", "act": "change", "need": "dispatch.work|people.manage", "say": "Found nothing wrong"},
+      {"on": "GET /api/agencies/{agency_id}/work", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Vehicle work list"},
+      {"on": "POST /api/agencies/{agency_id}/work/{id}/finish", "act": "change", "need": "dispatch.work|people.manage", "say": "Finished work on a vehicle"},
+      {"on": "POST /api/agencies/{agency_id}/work/{id}/cancel", "act": "change", "need": "dispatch.work|people.manage", "say": "Cancelled work on a vehicle"},
+      {"on": "GET /api/agencies/{agency_id}/costs", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Vehicle costs"},
+      {"on": "POST /api/agencies/{agency_id}/costs", "act": "change", "need": "dispatch.work|people.manage", "say": "Entered a vehicle cost"},
+      {"on": "POST /api/agencies/{agency_id}/costs/{id}/undo", "act": "change", "need": "dispatch.work|people.manage", "say": "Undid a vehicle cost"},
+      {"on": "GET /api/agencies/{agency_id}/supplies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Supplies"},
+      {"on": "POST /api/agencies/{agency_id}/orders", "act": "change", "need": "dispatch.work|people.manage", "say": "Ordered supplies"},
+      {"on": "POST /api/agencies/{agency_id}/orders/{id}/close", "act": "change", "need": "dispatch.work|people.manage", "say": "Closed an order of supplies"},
+      {"on": "GET /api/agencies/{agency_id}/places/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened a supply place"},
+      {"on": "GET /api/agencies/{agency_id}/places/{id}/moves", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "What moved at a supply place"},
+      {"on": "POST /api/agencies/{agency_id}/places/{id}/receive", "act": "change", "need": "dispatch.work|people.manage", "say": "Received supplies"},
+      {"on": "POST /api/agencies/{agency_id}/places/{id}/move", "act": "change", "need": "dispatch.work|people.manage", "say": "Moved supplies"},
+      {"on": "POST /api/agencies/{agency_id}/places/{id}/restock", "act": "change", "need": "dispatch.work|people.manage", "say": "Restocked a vehicle"},
+      {"on": "POST /api/agencies/{agency_id}/places/{id}/count", "act": "change", "need": "dispatch.work|people.manage", "say": "Counted supplies"},
+      {"on": "PUT /api/agencies/{agency_id}/places/{id}/want/{item_id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed how much a place keeps"},
+      {"on": "POST /api/agencies/{agency_id}/places", "act": "change", "need": "dispatch.work|people.manage", "say": "Added a supply place"},
+      {"on": "PUT /api/agencies/{agency_id}/places/{id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed a supply place"},
+      {"on": "POST /api/agencies/{agency_id}/items", "act": "change", "need": "dispatch.work|people.manage", "say": "Added a supply item"},
+      {"on": "PUT /api/agencies/{agency_id}/items/{id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed a supply item"},
+      {"on": "GET /api/agencies/{agency_id}/lots", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Looked for a lot"},
+      {"on": "GET /api/agencies/{agency_id}/setup", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Vehicle settings"},
+      {"on": "POST /api/agencies/{agency_id}/services", "act": "change", "need": "dispatch.work|people.manage", "say": "Added a kind of service"},
+      {"on": "PUT /api/agencies/{agency_id}/services/{id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed a kind of service"},
+      {"on": "POST /api/agencies/{agency_id}/papers", "act": "change", "need": "dispatch.work|people.manage", "say": "Added a vehicle paper"},
+      {"on": "PUT /api/agencies/{agency_id}/papers/{id}", "act": "change", "need": "dispatch.work|people.manage", "say": "Changed a vehicle paper"},
+      {"on": "PUT /api/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the vehicle settings"},
+      {"on": "POST /api/agencies/{agency_id}/usual", "act": "change", "need": "dispatch.work|people.manage", "say": "Loaded the usual services"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "What happened with vehicles"}
+    ]
   }
 }

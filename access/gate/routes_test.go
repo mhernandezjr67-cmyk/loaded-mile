@@ -21,6 +21,7 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 		"gateway": {"../../gateway/hub/web.go"}, "clients": {"../../clients/internal/web/web.go"}, "claims": {"../../claims/desk/api.go"},
 		"audits": {"../../audits/web/web.go"}, "collections": {"../../collections/book/web.go"}, "packets": {"../../packets/desk/web.go"}, "reports": {"../../reports/site/site.go"}, "rounds": {"../../rounds/site.go"},
 		"intake": {"../../intake/web/web.go"}, "facilities": {"../../facilities/internal/web/web.go"}, "quality": {"../../quality/server/http.go"}, "state": {"../../state/server/http.go"}, "privacy": {"../../privacy/web/web.go"}, "migrate": {"../../migrate/internal/web/web.go"},
+		"members": {"../../members/web/web.go"}, "enroll": {"../../enroll/desk/web.go"}, "series": {"../../series/desk/web.go"}, "drugs": {"../../drugs/book/web.go"}, "fleet": {"../../fleet/server/http.go"},
 	}
 	// The first argument of m.HandleFunc(...) or on(...), which may be put together from pieces.
 	call := regexp.MustCompile(`(?:\bHandleFunc|\bHandle|\bon|\bagency|\breading|\bpdf|\ball)\(((?:"[^"]*"|\w+)(?:\s*\+\s*(?:"[^"]*"|\w+))*),`)
@@ -78,6 +79,9 @@ func TestEveryRouteOfEveryPartIsDecided(t *testing.T) {
 					continue
 				}
 				found++
+				if method, rest, ok := strings.Cut(route, " "); ok && id == "fleet" && !strings.HasPrefix(rest, "/api/") && rest != "/" && rest != "/healthz" {
+					route = method + " /api/agencies/{agency_id}" + rest // its on() puts this in front
+				}
 				if route == "/" || route == "/api/" { // a catch-all: the files are named one by one, the rest is a 404
 					continue
 				}

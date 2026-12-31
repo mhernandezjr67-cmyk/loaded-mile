@@ -19,6 +19,11 @@ const parts = {
   quality: ['.', [], ['serve', '-addr', '{a}', '-sample']],
   privacy: ['.', [['demo']], ['serve', '-addr', '{a}']],
   migrate: ['.', [['samples', '-out', 'try', '-style', 'a']], ['serve', '-addr', '{a}', '-in', '{d}/try/export', '-work', '{d}/books']],
+  members: ['.', [['demo']], ['serve', '-addr', '{a}']],
+  enroll: ['./cmd/enroll', [], ['serve', '-addr', '{a}', '-data', '{d}']],
+  series: ['./cmd/series', [], ['serve', '-addr', '{a}', '-data', '{d}']],
+  drugs: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}']],
+  fleet: ['.', [], ['serve', '-addr', '{a}', '-sample']],
   state: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}', '-sample']],
 };
 let bad = 0, count = 0; const running = [];

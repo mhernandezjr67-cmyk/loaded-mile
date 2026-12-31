@@ -75,7 +75,7 @@ The gate reads [gate/parts.json](gate/parts.json): every address of every part, 
 | `app` | Yes. It wants a person's own key for each agency: `data/keys/parts.json`, as `{"app": {"BAY": {"msalinas": "key"}}}` | Accept the pass, so that an approver can use the work screen |
 | `ops` | Yes, reading only | Nothing |
 | `gateway`, `packets`, `collections`, `reports`, `rounds` | Yes. Set `LM_ACCESS_KEYS`. Other programs need the part's own key, such as `LM_GATEWAY_KEY` | Nothing |
-| `clients`, `facilities`, `audits`, `intake`, `state`, `quality`, `privacy`, `migrate` | Yes. Set `LM_ACCESS_KEYS`. In `quality` the medical director still adds each person to the team | Nothing |
+| `clients`, `facilities`, `audits`, `intake`, `state`, `quality`, `privacy`, `migrate`, `members`, `enroll`, `series`, `drugs`, `fleet` | Yes. Set `LM_ACCESS_KEYS`. In `quality` the medical director still adds each person to the team | Nothing |
 | `crew` | No. Crews sign in with a PIN on a phone that may have no signal. With `-access`, someone removed here is out there within a minute | The dispatcher's page at `/desk` could accept the pass |
 | `charting` | No. Tablets must work with no network, so crews keep their PIN | Ask `POST /v1/may` when a crew signs in, so that someone removed here is out there too. Send `POST /v1/seen` when a chart is opened |
 
@@ -98,9 +98,9 @@ A pass is good for 30 seconds, one part and one request. The key file is read ag
 
 They are in [ops.json](ops.json), which `ops` reads by itself.
 
-`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL`, `OPS_URL`, `GATEWAY_URL`, `CLIENTS_URL`, `CLAIMS_URL`, `AUDITS_URL`, `COLLECTIONS_URL`, `PACKETS_URL`, `REPORTS_URL`, `ROUNDS_URL`, `INTAKE_URL`, `FACILITIES_URL`, `QUALITY_URL`, `STATE_URL`, `PRIVACY_URL` and `MIGRATE_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
+`WORKSPACE_URL`, `DISPATCH_URL`, `MAILROOM_URL`, `CORE_URL`, `PATIENTS_URL`, `APP_URL`, `OPS_URL`, `GATEWAY_URL`, `CLIENTS_URL`, `CLAIMS_URL`, `AUDITS_URL`, `COLLECTIONS_URL`, `PACKETS_URL`, `REPORTS_URL`, `ROUNDS_URL`, `INTAKE_URL`, `FACILITIES_URL`, `QUALITY_URL`, `STATE_URL`, `PRIVACY_URL`, `MIGRATE_URL`, `MEMBERS_URL`, `ENROLL_URL`, `SERIES_URL`, `DRUGS_URL` and `FLEET_URL` say where the parts are. With `APP_URL`, the joined program's own work screen, dispatch and patient bills win over the ones that run by themselves.
 
-The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. `gateway`, `clients`, `claims`, `audits`, `collections`, `packets`, `reports`, `rounds`, `intake`, `facilities`, `quality`, `state`, `privacy` and `migrate` come next. [ops.json](ops.json) asks for 30 ports in a row, one for each and some for parts to come. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
+The sign-in uses the first port. After it come the work screen, dispatch, mailroom, core, patients, app and ops, always in that order. `gateway`, `clients`, `claims`, `audits`, `collections`, `packets`, `reports`, `rounds`, `intake`, `facilities`, `quality`, `state`, `privacy`, `migrate`, `members`, `enroll`, `series`, `drugs` and `fleet` come next. [ops.json](ops.json) asks for 30 ports in a row, one for each and some for parts to come. **Back up `data/keys`.** Without it, nobody's phone works and everyone needs a new link.
 
 ### On a real address
 
