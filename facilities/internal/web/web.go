@@ -109,6 +109,7 @@ func New(s *desk.Service, keys pass.Keys, demo []*desk.Who) http.Handler {
 			}
 			return strconv.Itoa(n) + " " + more
 		},
+		"minus": func(a, b int) int { return a - b },
 		"pct": func(bps int) string {
 			return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%d.%02d", bps/100, bps%100), "0"), ".") + "%"
 		},
@@ -626,7 +627,9 @@ func (w *server) credit(x *visit) error {
 type prices struct {
 	Facility *desk.Facility // nil for the price list
 	List     []desk.Contract
-	Ours     *desk.Contract // the price list a contract is checked against
+	Ours     *desk.Contract // the price list a contract is checked against, with the higher of both costs
+	Measured *desk.Measured // what the books say a trip costs; nil when they were not read
+	Higher   []string       // where they say more than the price list
 }
 
 func (w *server) prices(x *visit) error {
@@ -651,6 +654,15 @@ func (w *server) prices(x *visit) error {
 			d.Ours = &ours[i]
 			break
 		}
+	}
+	if d.Measured, err = w.s.Measured(x.ctx(), x.w, x.a.ID); err != nil {
+		return err
+	}
+	if d.Ours != nil {
+		d.Higher = d.Measured.Higher(&d.Ours.Terms)
+		c := *d.Ours
+		c.Terms = d.Measured.Against(c.Terms)
+		d.Ours = &c
 	}
 	if d.Facility != nil {
 		return w.put(x, "prices", "facilities", "Contract with "+d.Facility.Name, d)

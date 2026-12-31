@@ -1,0 +1,1 @@
+{{define "main"}}{{with .D}}<p class="noprint"><a href="/a/{{.A.ID}}">{{.A.Name}}</a></p><h1>Who did what</h1><ul class="list">{{range .L}}<li>{{.At.Format "Jan 2, 2006, 3:04 PM"}}: <b>{{.Who}}</b> {{.What}}<br><span class="quiet">{{.About}}</span></li>{{else}}<li>Nothing yet.</li>{{end}}</ul>{{end}}{{end}}

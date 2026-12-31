@@ -20,7 +20,7 @@ Run `./facilities` alone to see every command. It answers only on this computer 
 | --- | --- |
 | `DATABASE_URL` | The database |
 | `ADDR` or `-addr` | Where it answers; `127.0.0.1:8130` unless set |
-| `LM_FACILITIES_KEY` | Lets the `agencies` part start an agency here with `PUT /v1/agencies/ID`, or correct its name, address, phone number and time zone. At least 24 letters; without it that address stays shut |
+| `LM_FACILITIES_KEY` | Lets the `agencies` part start an agency here with `PUT /v1/agencies/ID`, or correct its name, address, phone number and time zone, and the `costs` part send what a trip costs with `PUT /v1/agencies/ID/cost`. At least 24 letters; without it that address stays shut |
 | `LM_ACCESS_KEYS` | The public key file of the `access` sign-in. With it, only requests that carry a pass from there get in |
 | `-demo` | Lets you pick a made-up person. It does nothing when `LM_ACCESS_KEYS` is set |
 | `LM_TRIAL` | When set, `serve` shows pages and drafts nothing |
@@ -70,7 +70,10 @@ Before a trip can be billed:
 
 ## Prices below cost
 
-A low price to a facility that can also send you Medicare trips may look like paying for those trips. The government calls it swapping ([OIG opinions 99-02](https://oig.hhs.gov/compliance/advisory-opinions/99-02) and [10-26](https://www.oig.hhs.gov/documents/advisory-opinions/613/AO-10-26.pdf)). So the price list also holds what a trip costs the agency, and a contract below it is refused until someone writes down which lawyer looked at it. The program cannot check that your cost is right.
+A low price to a facility that can also send you Medicare trips may look like paying for those trips. The government calls it swapping ([OIG opinions 99-02](https://oig.hhs.gov/compliance/advisory-opinions/99-02) and [10-26](https://www.oig.hhs.gov/documents/advisory-opinions/613/AO-10-26.pdf)). So the price list also holds what a trip costs the agency, and a contract below it is refused until someone writes down which lawyer looked at it. The cost on the price list is somebody's word. When the `costs` part runs, it works the cost out from the agency's books and sends it here. A contract is then checked against the higher of the two, and the page shows where the books say more. A level counts from 10 trips on. Without that part, the program cannot check that your cost is right.
+
+    PUT /v1/agencies/BAY/cost
+    {"agency_id": "BAY", "cost_cents": {"A0428": 23150}, "cost_mile_cents": 480, "rides": {"A0428": 412}, "months": ["2026-10", "2026-11"]}
 
 ## Bills and money
 

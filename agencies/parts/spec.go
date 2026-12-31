@@ -116,6 +116,8 @@ var Specs = []Spec{
 		Must: func(p *profile.Profile) []Put {
 			return []Put{{"name", p.Name}, {"timezone", p.TimeZone}, {"address", p.Address.Line()}, {"phone", p.Phone}, {"lien_on_form", p.FormLien}}
 		}},
+	{Name: "costs", Does: "What a ride costs, and which contracts carry their share", Web: true, Key: "LM_COSTS_KEY", Wants: always,
+		Must: func(p *profile.Profile) []Put { return []Put{{"name", p.Name}, {"timezone", p.TimeZone}} }},
 }
 
 func app(p *profile.Profile) []Put {

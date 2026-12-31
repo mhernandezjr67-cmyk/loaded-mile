@@ -1,0 +1,30 @@
+{
+  "costs": {
+    "name": "Costs",
+    "text": "What a ride costs, and which contracts carry their share.",
+    "opens": "people.manage",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /static/site.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /a/{agency}", "act": "look", "need": "people.manage", "say": "Opened what a ride costs"},
+      {"on": "GET /a/{agency}/m/{month}", "act": "look", "need": "people.manage", "say": "Opened a month's costs"},
+      {"on": "POST /a/{agency}/m/{month}/costs", "act": "change", "need": "people.manage", "say": "Wrote down a cost"},
+      {"on": "POST /a/{agency}/m/{month}/file", "act": "change", "need": "people.manage", "say": "Took in a file of costs"},
+      {"on": "POST /a/{agency}/m/{month}/undo", "act": "change", "need": "people.manage", "say": "Took a cost back"},
+      {"on": "POST /a/{agency}/m/{month}/restore", "act": "change", "need": "people.manage", "say": "Counted a cost again"},
+      {"on": "POST /a/{agency}/m/{month}/answer", "act": "change", "need": "people.manage", "say": "Answered a question about a month's costs"},
+      {"on": "POST /a/{agency}/m/{month}/approve", "act": "change", "need": "people.manage", "say": "Approved a month's costs"},
+      {"on": "GET /a/{agency}/by/{what}", "act": "look", "need": "people.manage", "say": "Opened the rides behind a number"},
+      {"on": "GET /a/{agency}/rides/{trip}", "act": "look", "need": "people.manage", "say": "Opened what one trip cost"},
+      {"on": "GET /a/{agency}/offer", "act": "look", "need": "people.manage", "say": "Tried out a price"},
+      {"on": "GET /a/{agency}/prices", "act": "look", "need": "people.manage", "say": "Opened the lowest prices"},
+      {"on": "GET /a/{agency}/groups", "act": "look", "need": "people.manage", "say": "Opened the costs in Medicare's groups"},
+      {"on": "GET /a/{agency}/log", "act": "look", "need": "people.manage", "say": "Opened the log of costs"}
+    ],
+    "closed": {
+      "POST /person": "Only for trying it alone. The sign-in says who it is.",
+      "/v1/": "The other parts call these on this computer, with a key."
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{{define "main"}}<h1>What a ride costs</h1><p class="lede">Every cost of a month is spread over its rides, to the cent. Then it shows which rides and contracts carry their share.</p>
+{{if .D}}<table class="stack"><thead><tr><th>Agency</th><th class="n">A ride costs</th><th class="n">A ride brings</th><th>To do</th></tr></thead><tbody>
+{{range .D}}<tr><td class="top"><a href="/a/{{.Agency.ID}}">{{.Agency.Name}}</a></td>{{if .Used}}<td class="n" data-l="A ride costs">{{money .PerRide}}</td><td class="n" data-l="A ride brings">{{if .All.Settled}}{{money (avg .All.Got .All.Settled)}}{{else}}Not known yet{{end}}</td>{{else}}<td class="n" data-l="A ride costs">Not known yet</td><td class="n" data-l="A ride brings"></td>{{end}}
+<td data-l="To do"><span>{{with todo .}}<span class="tag bad">{{many . "month needs" "months need"}} you</span>{{else}}Nothing{{end}}</span></td></tr>{{end}}</tbody></table>
+{{else}}<p>You manage no agency whose costs are here. Costs show what an agency pays its people, so only its managers see them.</p>{{end}}{{end}}

@@ -17,7 +17,7 @@ Needs Go 1.26 or newer and PostgreSQL 16 or newer.
 | --- | --- |
 | `DATABASE_URL`, `ADDR` | The database, and where it answers; `127.0.0.1:8180` unless set. Only this computer can reach it |
 | `APP_SETUP`, `COVERAGE_SETUP`, `GATEWAY_SETUP`, `PACKETS_SETUP`, `COLLECTIONS_SETUP`, `DRUGS_SETUP` | The setup file of each of these parts. Without it, or while the file is missing, the part counts as not set up here |
-| `CLIENTS_URL`, `FACILITIES_URL`, `ACCIDENTS_URL` with `LM_CLIENTS_KEY`, `LM_FACILITIES_KEY`, `LM_ACCIDENTS_KEY` | Parts that take an agency at `PUT /v1/agencies/ID`, and their keys |
+| `CLIENTS_URL`, `FACILITIES_URL`, `ACCIDENTS_URL`, `COSTS_URL` with `LM_CLIENTS_KEY`, `LM_FACILITIES_KEY`, `LM_ACCIDENTS_KEY`, `LM_COSTS_KEY` | Parts that take an agency at `PUT /v1/agencies/ID`, and their keys |
 | `LM_AGENCIES_KEY` | Lets other programs in at `/v1/`. At least 24 letters |
 | `LM_ACCESS_KEYS` | The public key file of the `access` sign-in. With it, only requests that carry a pass from there get in |
 | `LM_TRIAL` | When set, nothing is written into other parts |
@@ -49,7 +49,7 @@ Mistakes keep a profile from being approved. The rest is shown, and a person dec
 | --- | --- | --- |
 | `app` | Its `setup.json`. `reports`, `rounds`, `privacy`, `approvals` and `supplement` read the agency from there too | The people who may decide |
 | `coverage`, `gateway`, `packets`, `collections`, `drugs` | Their `setup.json` | Bank accounts, collection agencies, safes and drugs, days and limits |
-| `clients`, `facilities`, `accidents` | `PUT /v1/agencies/ID` | The first month to close, the day it was billed through, contracts |
+| `clients`, `facilities`, `accidents`, `costs` | `PUT /v1/agencies/ID` | The first month to close, the day it was billed through, contracts |
 
 - **Only named fields change.** Everything else in a file stays as it was: other agencies, fields this program does not know, their order, and numbers digit for digit. [parts/spec.go](parts/spec.go) is the whole list.
 - **A file is replaced in one step**, after a copy of the old one was put beside it (`setup.json.before-...`, the last 20). If somebody saved the file in the meantime, theirs is read first and nothing is lost.
@@ -254,7 +254,7 @@ The first wipes that database, so its name must end in "test". The second needs 
 
 ### Results on December 31, 2026
 
-- **With the real parts:** `app`, `gateway`, `packets`, `collections`, `drugs`, `clients`, `facilities` and `accidents` were built from this repository and started. Each wrote its own setup, got a new agency from here, and started again with it. `coverage` answers for the new agency and refuses one it was not given. `intake` and `state` took what the page says a person should do. Nothing else in any file had changed.
+- **With the real parts:** `app`, `gateway`, `packets`, `collections`, `drugs`, `clients`, `facilities`, `accidents` and `costs` were built from this repository and started. Each wrote its own setup, got a new agency from here, and started again with it. `coverage` answers for the new agency and refuses one it was not given. `intake` and `state` took what the page says a person should do. Nothing else in any file had changed.
 - **Killed while writing:** 25 agencies with three versions each, five files and one web part that fails every fifth time, and the program killed 13 times in the middle. No file was ever broken, not for a moment, and every part ended with the newest version.
 - **Checks:** 40 single mistakes, each found by name. 300 agencies without a mistake raise nothing.
 - **Pages:** 24 page views without an error, nothing wider than the screen, and a label on every field. 3,080 forms with broken text, huge numbers and impossible dates gave no server error and kept the page working.

@@ -282,6 +282,23 @@ func TestBelowCost(t *testing.T) {
 	b.no(err, "bad_terms")
 }
 
+// What the books say counts when it is higher than somebody's guess on the price list, and rests on enough trips.
+func TestMeasuredCost(t *testing.T) {
+	guess := Terms{LevelCents: map[string]int64{"A0428": 50000}, CostCents: map[string]int64{"A0428": 30000, "A0429": 40000}, CostMileCents: 500}
+	m := &Measured{CostCents: map[string]int64{"A0428": 34000, "A0429": 1000, "A0427": 70000}, MileCents: 450}
+	got := m.Against(guess)
+	if got.CostCents["A0428"] != 34000 || got.CostCents["A0429"] != 40000 || got.CostCents["A0427"] != 70000 || got.CostMileCents != 500 || guess.CostCents["A0428"] != 30000 {
+		t.Fatalf("%+v, and the price list %+v", got, guess)
+	}
+	if l := m.Higher(&guess); len(l) != 1 || l[0] != "Basic life support, planned: the books say $340.00, the price list says $300.00." {
+		t.Fatal(l)
+	}
+	var none *Measured
+	if x := none.Against(guess); x.CostCents["A0428"] != 30000 || none.Higher(&guess) != nil {
+		t.Fatal(x)
+	}
+}
+
 func TestAccrue(t *testing.T) {
 	for _, c := range []struct {
 		name          string
@@ -602,6 +619,7 @@ func TestRowRules(t *testing.T) {
 	b.ok(err)
 	b.ok(b.s.Dispute(b.ctx, b.one, "AAA", inv.Charges[0].ID, "other", "They say so", "2026-06-01"))
 	b.ok(b.s.Credit(b.ctx, b.one, "AAA", inv.Charges[0].ID, Reduce, 5, "Goodwill"))
+	b.ok(b.s.PutMeasured(b.ctx, Measured{AgencyID: "AAA", CostCents: map[string]int64{"A0428": 1}, Rides: map[string]int{"A0428": 10}, Months: []string{"2026-05"}}))
 	rows, err := b.s.DB.Query(b.ctx, "SELECT table_name::text FROM information_schema.columns WHERE table_schema='facilities' AND column_name='agency_id' AND table_name NOT IN ('agencies','api_keys')")
 	b.ok(err)
 	var tables []string
@@ -610,7 +628,7 @@ func TestRowRules(t *testing.T) {
 		b.ok(rows.Scan(&n))
 		tables = append(tables, n)
 	}
-	if len(tables) != 15 {
+	if len(tables) != 16 {
 		t.Fatalf("%v", tables)
 	}
 	for _, name := range tables {

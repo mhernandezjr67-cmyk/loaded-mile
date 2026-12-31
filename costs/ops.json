@@ -1,0 +1,13 @@
+{
+  "programKey": "LM_COSTS_KEY",
+  "usesKeysOf": ["facilities"],
+  "processes": [
+    {
+      "package": "cmd/costs",
+      "setup": ["migrate"],
+      "args": ["serve", "-addr", "{addr}"],
+      "health": "/healthz",
+      "env": { "FACILITIES_URL": "{url:facilities}" }
+    }
+  ]
+}

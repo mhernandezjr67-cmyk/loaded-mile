@@ -1,6 +1,6 @@
 {
   "programKey": "LM_AGENCIES_KEY",
-  "usesKeysOf": ["clients", "facilities", "accidents"],
+  "usesKeysOf": ["clients", "facilities", "accidents", "costs"],
   "processes": [
     {
       "package": "cmd/agencies",
@@ -16,7 +16,8 @@
         "DRUGS_SETUP": "{data:drugs}/setup.json",
         "CLIENTS_URL": "{url:clients}",
         "FACILITIES_URL": "{url:facilities}",
-        "ACCIDENTS_URL": "{url:accidents}"
+        "ACCIDENTS_URL": "{url:accidents}",
+        "COSTS_URL": "{url:costs}"
       }
     }
   ]

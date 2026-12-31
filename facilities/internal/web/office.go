@@ -65,5 +65,15 @@ func Office(s *desk.Service, key string) http.Handler {
 		}
 		return s.Agency(q.Context(), id)
 	}))
+	// The costs part says what a trip costs by the agency's books.
+	m.HandleFunc("PUT /v1/agencies/{id}/cost", open(func(q *http.Request, id string) (any, error) {
+		c := desk.Measured{}
+		d := json.NewDecoder(q.Body)
+		d.DisallowUnknownFields()
+		if err := d.Decode(&c); err != nil || c.AgencyID != id {
+			return nil, &desk.Problem{Status: 400, Code: "bad_json", Text: "Send the costs as JSON, with the same agency_id as in the address."}
+		}
+		return map[string]bool{"done": true}, s.PutMeasured(q.Context(), c)
+	}))
 	return m
 }

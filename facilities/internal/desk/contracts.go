@@ -162,7 +162,12 @@ func (s *Service) Propose(ctx context.Context, w *Who, agency string, c Contract
 			if list == nil {
 				return clash("no_price_list", "Add your own price list first, with what a trip costs you. A contract is checked against it.")
 			}
-			if l := Concerns(&c.Terms, &list.Terms); kind != "other" && len(l) > 0 && c.Terms.Review == nil {
+			m, err := t.measured()
+			if err != nil {
+				return err
+			}
+			costs := m.Against(list.Terms)
+			if l := Concerns(&c.Terms, &costs); kind != "other" && len(l) > 0 && c.Terms.Review == nil {
 				return bad("below_cost", "%s A price below cost to someone who can send you Medicare trips may look like paying for those trips. Raise it, or have a health care lawyer look and write down who did.", strings.Join(l, " "))
 			}
 		}

@@ -121,6 +121,10 @@ CREATE TABLE IF NOT EXISTS notices (
   agency_id text NOT NULL, invoice_id text NOT NULL, stage int NOT NULL, on_date date NOT NULL, cents bigint NOT NULL,
   PRIMARY KEY (agency_id, invoice_id, stage), FOREIGN KEY (agency_id, invoice_id) REFERENCES invoices
 );
+-- What a trip costs the agency, worked out from its books by the costs part.
+CREATE TABLE IF NOT EXISTS measured (
+  agency_id text PRIMARY KEY REFERENCES agencies, cost_cents jsonb NOT NULL, mile_cents bigint NOT NULL, months jsonb NOT NULL, at timestamptz NOT NULL
+);
 CREATE TABLE IF NOT EXISTS outbox (
   agency_id text NOT NULL REFERENCES agencies, event_id text NOT NULL, seq bigint GENERATED ALWAYS AS IDENTITY,
   type text NOT NULL, body jsonb NOT NULL, at timestamptz NOT NULL, taken_at timestamptz, PRIMARY KEY (agency_id, event_id)
@@ -181,7 +185,7 @@ CREATE TRIGGER keep BEFORE UPDATE OR DELETE ON contracts FOR EACH ROW EXECUTE FU
 
 -- KEEP AGENCIES APART: the database shows each connection only the agency it named.
 DO $$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['messages','facilities','contracts','trips','answers','invoices','charges','disputes','credits','payments','applied','interest_booked','notices','outbox','log'] LOOP
+  FOREACH t IN ARRAY ARRAY['messages','facilities','contracts','trips','answers','invoices','charges','disputes','credits','payments','applied','interest_booked','notices','outbox','measured','log'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS own_agency ON %I', t);
