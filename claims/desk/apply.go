@@ -106,6 +106,11 @@ func onPlan(p *engine.Payer, x *Answer) {
 			return
 		}
 		c.LettersNoTransport = x.Value.Text
+	case engine.AskShared:
+		if known(c.SharedRide != "") {
+			return
+		}
+		c.SharedRide = x.Value.Text
 	case engine.AskForm:
 		if known(c.ClaimForm != "") {
 			return

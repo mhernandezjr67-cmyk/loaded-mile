@@ -105,6 +105,7 @@ type Trip struct {
 	InpatientStay      *InpatientStay  `json:"inpatient_stay,omitempty"`
 	Diagnoses          []string        `json:"diagnoses"`
 	EmergencyCode      string          `json:"emergency_condition_code,omitempty"`
+	Symptoms           []string        `json:"symptoms,omitempty"` // what the crew charted beside the diagnoses
 	Accident           *Accident       `json:"accident,omitempty"`
 	PCS                *PCS            `json:"pcs,omitempty"`
 	PCSAttempts        []PCSAttempt    `json:"pcs_attempts,omitempty"`
@@ -373,6 +374,7 @@ type Contract struct {
 	PaysNoTransport     *bool    `json:"pays_without_transport,omitempty"`
 	LettersNoTransport  string   `json:"letters_without_transport,omitempty"` // none or pickup_twice
 	ClaimForm           string   `json:"claim_form,omitempty"`                // professional or institutional
+	SharedRide          string   `json:"shared_ride,omitempty"`               // gm or none
 	DenialFirst         *bool    `json:"medicare_denial_first,omitempty"`     // for a call without a transport: it wants Medicare's refusal first
 	SeparateLines       []string `json:"separate_lines,omitempty"`            // codes beside the ride and the miles that the plan pays by themselves
 
@@ -413,6 +415,9 @@ func (c *Contract) sourced() *Contract {
 	}
 	if !blank(c.Per(AskForm)) {
 		x.ClaimForm = c.ClaimForm
+	}
+	if !blank(c.Per(AskShared)) {
+		x.SharedRide = c.SharedRide
 	}
 	if !blank(c.Per("separate_lines")) {
 		x.SeparateLines = c.SeparateLines
@@ -531,6 +536,12 @@ type Ask struct {
 	TripIDs   []string `json:"trip_ids,omitempty"` // the trips it is about, in order
 }
 
+// How a payer wants a ride with several patients marked.
+const (
+	SharedGM   = "gm"
+	SharedNone = "none"
+)
+
 // What a plan's contract can be asked for.
 const (
 	AskNoTransport = "pays_without_transport"
@@ -540,6 +551,7 @@ const (
 	AskPCS         = "pcs_for_non_emergency"
 	AskDeadline    = "filing_limit_days"
 	AskFilingCode  = "claim_filing_code"
+	AskShared      = "shared_ride"
 	AskDenialFirst = "medicare_denial_first"
 )
 

@@ -45,6 +45,15 @@ func (x *run) emergencyCode(c *Claim) {
 		if has(emergencyCodes, d) {
 			return
 		}
+	}
+	for _, s := range x.t.Symptoms { // the crew's own finding needs nobody to pick a code
+		if s = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), ".", "")); has(emergencyCodes, s) && len(c.Diagnoses) < 12 {
+			c.Diagnoses = append(c.Diagnoses, s)
+			x.note(rule, "The crew charted the symptom "+s+". It goes on the claim as a further diagnosis, because Texas Medicaid wants one of its emergency condition codes.", "tx-emergency-codes")
+			return
+		}
+	}
+	for _, d := range c.Diagnoses {
 		for _, e := range emergencyCodes {
 			if len(d) >= 3 && e[:3] == d[:3] && !has(near, e) && len(near) < 6 {
 				near = append(near, e)

@@ -219,6 +219,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `transport_reason` | text | `nearest_facility`, `preferred_physician`, `near_family`, `specialized_care` or `rehabilitation` |
 | `service_first_hospital_lacked` | text | For a Texas Medicaid non-emergency hospital transfer. At most 25 characters, because Texas Medicaid reads only 41 of a claim note |
 | `diagnoses` | list of text | ICD-10 codes, with or without the dot. The first is the main one |
+| `symptoms` | list of text | ICD-10 codes of what the crew found, beside the diagnoses. The first one on Texas Medicaid's emergency list goes on its claim when no diagnosis is on it |
 | `emergency_condition_code` | text | One of [Texas Medicaid's emergency codes](#texas-medicaids-emergency-codes), when none of the diagnoses is one. It goes on the claim as a further diagnosis |
 | `treatment_in_place` | object | Care [given at the scene](#texas-medicaid-treated-at-the-scene-or-taken-elsewhere) under a clinician, in place of a ride: `supervised_by` (a name), `supervisor_role` (`physician`, `physician_assistant` or `nurse_practitioner`), `by_telehealth` (yes/no) |
 | `repetitive_one_way_trips_before` | whole number | Earlier one-way trips in this repeating series |
@@ -316,7 +317,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `texas_medicaid_plan` | yes/no | On `other_medicaid`: a health plan runs this patient's [Texas Medicaid or CHIP](#texas-medicaid-run-by-a-health-plan) |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Texas law gives 95 days to file. On `workers_comp` it means Texas workers' compensation, and [the state's terms](#work-accidents-and-car-crashes) apply |
-| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `medicare_denial_first` is `true` when the plan pays for a call without a transport only after Medicare has refused it. `separate_lines` lists the codes the plan pays [beside the ride and the miles](#supplies-oxygen-and-other-extra-lines), such as `["A0398", "A0422"]`. `claim_form` is `professional` or `institutional`, for ambulances a hospital owns. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
+| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `shared_ride` is `gm` when the payer wants GM on a ride with several patients, or `none`. It is asked once for each payer. `medicare_denial_first` is `true` when the plan pays for a call without a transport only after Medicare has refused it. `separate_lines` lists the codes the plan pays [beside the ride and the miles](#supplies-oxygen-and-other-extra-lines), such as `["A0398", "A0422"]`. `claim_form` is `professional` or `institutional`, for ambulances a hospital owns. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
 | `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`). `line_dates` gives a date for each line when they were answered on different days |
 
 ### Answers
@@ -591,7 +592,7 @@ The file given to `-office`. [An example](paper/office.example.json).
 |---|---|---|
 | `offset` | object | `right_hundredths` and `down_hundredths` move the print, in hundredths of an inch. Less than zero moves it left or up |
 | `payers` | map | By `office_ally_payer_id`: where paper claims go. `name`, `street`, `second_line` (may be left out), `city`, `state`, `zip` |
-| `agencies` | map | By `agency_id`: `phone`, and `signature_on_file`, which is `true` only when the billing office keeps the agency's signed letter that allows it |
+| `agencies` | map | By `agency_id`: `phone`, and `signature_on_file`, which is `true` only when the billing office keeps the agency's signed letter that allows it. `name_on_form` is a name of at most 29 characters for box 33, for an agency whose name is longer. Use the one the payer has on record |
 
 ### Printed
 
@@ -649,6 +650,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 | `letters_without_transport` | `text`: `none` or `pickup_twice` |
 | `emergency_condition_code` | `text`: a code from Texas Medicaid's list |
 | `medicare_never_covers` | `text`: `bill_for_denial` or `no_medicare_claim` |
+| `shared_ride` | `text`: `gm` or `none` |
 | `claim_form` | `text`: `professional` or `institutional` |
 | `filing_limit_days` | `days`: 1 to 1100 |
 | `claim_filing_code` | `text`: two letters or digits |
@@ -741,7 +743,7 @@ A term in the plan's `contract` goes before these.
 
 Texas Medicaid denies an emergency claim that has none of its 198 emergency condition codes among the diagnoses. Common ambulance diagnoses are not on the list, such as a hip fracture or a stroke. The list has general ones instead, such as pain, fever or a change in how awake the patient is.
 
-The engine writes "Expect a denial" in the notes and names close codes. With `want_emergency_codes` set to `true` on the batch, it holds the trip and asks for the code. **Turn that on once somebody can answer.** Only a code the chart supports may go on the claim. The engine never picks one.
+When the crew charted a symptom that is on the list (`symptoms`), it goes on the claim, and nobody is asked. Otherwise the engine writes "Expect a denial" in the notes and names close codes. With `want_emergency_codes` set to `true` on the batch, it holds the trip and asks for the code. **Turn that on once somebody can answer.** Only a code the chart supports may go on the claim. The engine never picks one.
 
 ## Texas Medicaid treated at the scene, or taken elsewhere
 

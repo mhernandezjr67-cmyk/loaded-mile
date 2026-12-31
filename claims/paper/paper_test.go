@@ -358,3 +358,33 @@ func TestPDF(t *testing.T) {
 		t.Fatalf("box 1a is not where it belongs:\n%s", out)
 	}
 }
+
+// World's bug 67: a long name, and a city that leaves no room for nine digits.
+func TestLongNames(t *testing.T) {
+	c, _ := ready(t)
+	c.Agency.Name = "Cedar Bayou Sample Fire and EMS"
+	o := office(t)
+	if f := Fill(c, o, today); !has(f.Errors, "name_on_form") {
+		t.Error(f.Errors)
+	}
+	s := o.Agencies[c.AgencyID]
+	s.NameOnForm = "Cedar Bayou Sample Fire & EMS"
+	o.Agencies[c.AgencyID] = s
+	c.Ambulance.Origin.Address.City, c.Ambulance.Origin.Address.Zip = "Fredericksburg", "78624-1234"
+	f := Fill(c, o, today)
+	if len(f.Errors) > 0 {
+		t.Fatal(f.Errors)
+	}
+	got := map[string]string{}
+	for _, b := range f.Pages[0].Boxes {
+		got[b.Box] = b.Value
+	}
+	if got["33 name"] != "CEDAR BAYOU SAMPLE FIRE & EMS" || got["32 city"] != "FREDERICKSBURG TX 78624" {
+		t.Errorf("%q %q", got["33 name"], got["32 city"])
+	}
+	s.NameOnForm += " of the County"
+	o.Agencies[c.AgencyID] = s
+	if f := Fill(c, o, today); !has(f.Errors, "box 33 has room for 29") {
+		t.Error(f.Errors)
+	}
+}

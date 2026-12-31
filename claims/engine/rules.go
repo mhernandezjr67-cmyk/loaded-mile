@@ -286,21 +286,28 @@ func (x *run) modifiers() {
 	if t.PatientsOnBoard > 1 && x.inst != nil && x.medicare() {
 		x.note(rule, "More than one patient was on board. A hospital says that with value code 32, and not with GM.", "institutional-codes")
 	} else if t.PatientsOnBoard > 1 {
-		if !x.medicare() && !x.texas() && !x.texasPlan() {
-			x.hold(rule, "More than one patient was on board. How this payer wants that billed was not confirmed.", x.planSource())
+		mark, known := x.marksShared(rule)
+		if !known {
 			return
 		}
-		x.mods = append(x.mods, "GM")
-		why += " GM says more than one patient was on board."
-		if x.texas() || x.texasPlan() {
+		if mark {
+			x.mods = append(x.mods, "GM")
+			why += " GM says more than one patient was on board."
+			ids = append(ids, "multiple-patients")
+		}
+		switch {
+		case x.texas() || x.texasPlan():
 			ids = append(ids, "tx-handbook")
 			if why := x.sharedWith(); why != "" {
 				x.hold(rule, why, "tx-shared")
 				return
 			}
-			x.note(rule, "The claim note names the other patients on board. Confirm with "+map[bool]string{true: "TMHP", false: x.payer.Name}[x.texas()]+" that it reads the note for that.", "tx-shared", "tx-file", "U17")
-		} else {
-			ids = append(ids, "multiple-patients")
+			who := x.payer.Name
+			if x.texas() {
+				who = "TMHP"
+			}
+			x.note(rule, "The claim note names the other patients on board. Confirm with "+who+" that it reads the note for that.", "tx-shared", "tx-file", "U17")
+		case x.medicare():
 			x.note(rule, "Send the Medicare contractor a list of everyone on board, with each Medicare number.", "multiple-patients")
 		}
 	}
@@ -323,6 +330,24 @@ func (x *run) modifiers() {
 		x.fix(rule, "modifiers", strings.Join(dr.Modifiers, " "), strings.Join(x.mods, " "), why, ids...)
 	}
 	x.pass(rule, why)
+}
+
+// marksShared says whether this payer wants GM on a shared ride. known is false when
+// nobody has asked it yet.
+func (x *run) marksShared(rule string) (mark, known bool) {
+	if x.medicare() || x.texas() || x.texasPlan() || x.outside() {
+		return true, true
+	}
+	c := x.contract()
+	switch {
+	case c != nil && c.SharedRide == SharedGM:
+		return true, true
+	case c != nil && c.SharedRide == SharedNone:
+		x.note(rule, "More than one patient was on board. "+x.payer.Name+" wants no mark for that, per "+c.Per(AskShared)+".", x.planSource())
+		return false, true
+	}
+	x.askPlan(AskShared, rule, "More than one patient was on board. Whether "+x.payer.Name+" wants GM on such a claim is not on file. One answer settles its later shared rides too.", x.planSource())
+	return false, false
 }
 
 // sharedWith puts the other patients on the claim note, or says what is missing.

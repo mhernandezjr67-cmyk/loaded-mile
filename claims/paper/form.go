@@ -29,7 +29,8 @@ type Address struct {
 // Signer is the agency's side of box 31 and its phone number.
 type Signer struct {
 	Phone           string `json:"phone"`
-	SignatureOnFile bool   `json:"signature_on_file"` // the billing office keeps a letter from the agency that allows it
+	SignatureOnFile bool   `json:"signature_on_file"`      // the billing office keeps a letter from the agency that allows it
+	NameOnForm      string `json:"name_on_form,omitempty"` // for box 33, when the agency's name is longer than the box
 }
 
 // Form is one claim on paper.
@@ -493,12 +494,24 @@ func (f *Form) bottom(p *page, c *engine.Claim, o *Office, filed engine.Date, me
 	} else {
 		f.hand("Box 33: there is no ten-digit phone number for %s.", a.Name)
 	}
-	city := func(what string, x engine.Address) string {
-		return f.words(what, x.City, "") + " " + x.State + " " + digits(x.Zip)
+	city := func(what, box string, x engine.Address) string {
+		z, start := digits(x.Zip), f.words(what, x.City, "")+" "+x.State+" "
+		if len(start+z) > spots[box].width && len(z) == 9 {
+			z = z[:5] // the last four digits are left out before anything else is
+		}
+		return start + z
 	}
-	p.put("33 name", f.words("agency's name", a.Name, "&"))
+	name := f.words("agency's name", a.Name, "&")
+	if s.NameOnForm != "" {
+		name = f.words("agency's name on the form", s.NameOnForm, "&")
+	}
+	if w := spots["33 name"].width; len(name) > w {
+		f.fail("The agency's name has %d characters, and box 33 has room for %d. Add name_on_form to the office file, the way the payer has the agency on record.", len(name), w)
+		name = ""
+	}
+	p.put("33 name", name)
 	p.put("33 street", f.words("agency's address", a.Address.Street, ""))
-	p.put("33 city", city("agency's city", a.Address))
+	p.put("33 city", city("agency's city", "33 city", a.Address))
 	p.put("33a", a.NPI)
 	if a.Taxonomy != "" {
 		p.put("33b", "ZZ"+a.Taxonomy)
@@ -522,5 +535,5 @@ func (f *Form) bottom(p *page, c *engine.Claim, o *Office, filed engine.Date, me
 	}
 	p.put("32 name", fits(f.words("place", at.Name, "&")))
 	p.put("32 street", f.words("place's address", at.Address.Street, ""))
-	p.put("32 city", city("place's city", at.Address))
+	p.put("32 city", city("place's city", "32 city", at.Address))
 }

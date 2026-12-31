@@ -50,3 +50,48 @@ func TestEmergencyConditionCodes(t *testing.T) {
 		t.Error("a planned trip")
 	}
 }
+
+// World's bug 71: what the crew found is used before anybody is asked.
+func TestSymptomAsEmergencyCode(t *testing.T) {
+	x := medicaid(emergency())
+	x.Mileage, x.Diagnoses, x.Symptoms = Mileage{Charted: q("9.3")}, []string{"J96.9"}, []string{"R99", "r06.02", "R07.9"}
+	r := check(t, x, func(b *Batch) { b.WantEmergencyCodes = true })
+	if c := ready(t, r); !slices.Equal(c.Diagnoses, []string{"J969", "R0602"}) || !noted(r, "charted the symptom R0602") {
+		t.Errorf("%v %+v", c.Diagnoses, r.Notes)
+	}
+	x.Diagnoses = []string{"R07.9"}
+	if c := ready(t, check(t, x)); len(c.Diagnoses) != 1 {
+		t.Error(c.Diagnoses)
+	}
+	y := emergency()
+	y.Symptoms = x.Symptoms
+	if c := ready(t, check(t, y)); len(c.Diagnoses) != 1 {
+		t.Error("Medicare got it too")
+	}
+}
+
+// World's bug 69: two people from one crash.
+func TestSharedRideForOtherPayers(t *testing.T) {
+	x := commercial(emergency())
+	x.PatientsOnBoard = 2
+	r := check(t, x)
+	stops(t, r, "modifiers", "wants GM")
+	if a := r.Holds[0].Ask; a == nil || a.What != AskShared || a.PayerID != x.Payers[0].OfficeAllyID {
+		t.Fatalf("%+v", r.Holds)
+	}
+	for says, gm := range map[string]bool{SharedGM: true, SharedNone: false} {
+		c := *x.Payers[0].Contract
+		c.SharedRide = says
+		y := x
+		y.Payers = []Payer{x.Payers[0]}
+		y.Payers[0].Contract = &c
+		if got := ready(t, check(t, y)); slices.Contains(got.Lines[0].Modifiers, "GM") != gm {
+			t.Errorf("%s: %v", says, got.Lines[0].Modifiers)
+		}
+	}
+	z := outside(emergency())
+	z.PatientsOnBoard = 2
+	if got := ready(t, check(t, z)); !slices.Contains(got.Lines[0].Modifiers, "GM") {
+		t.Error("a plan without a contract follows Medicare")
+	}
+}
