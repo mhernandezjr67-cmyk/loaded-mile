@@ -545,6 +545,9 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 			return r, err
 		}
 	}
+	if err := r.startPaper(ctx, fmt.Sprintf("%s:%d", host, n+15)); err != nil { // app asks it, so it comes before the first day
+		return r, err
+	}
 	if err := r.settle(ctx, prove.First); err != nil {
 		return r, err
 	}
@@ -563,7 +566,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err := r.startApprovals(ctx, fmt.Sprintf("%s:%d", host, n+14)); err != nil {
 		return r, err
 	}
-	return r, r.startPaper(ctx, fmt.Sprintf("%s:%d", host, n+15))
+	return r, nil
 }
 
 func (r *Run) hopeless() error {
