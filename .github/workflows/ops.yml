@@ -223,6 +223,7 @@ jobs:
         if: always()
         # Left out: rules about command-line tools opening the files they are told to,
         # number conversions, and random numbers in made-up data.
+        working-directory: ops
         run: ./tell.sh "Risky code" go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 -quiet -severity high -confidence medium -exclude G115,G122,G204,G301,G304,G306,G404,G702,G703 -exclude-dir .run ./...
       - name: These workflows are sound
         if: always()

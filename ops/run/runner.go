@@ -236,6 +236,16 @@ func (r *Runner) logFor(name string) *leaks.Log {
 	return r.logs[name]
 }
 
+// LastWords gives the last lines of a part's log, for a person who is testing.
+func (r *Runner) LastWords(name string, n int) []string {
+	b, err := os.ReadFile(filepath.Join(r.path("logs"), name+".log"))
+	if err != nil {
+		return nil
+	}
+	l := strings.Split(strings.TrimSpace(string(b[max(0, len(b)-8000):])), "\n")
+	return l[max(0, len(l)-n):]
+}
+
 // make prepares the programs of a release to run against srv. Ports are kept
 // from one start to the next so that links keep working. trial gets its own.
 func (r *Runner) make(ctx context.Context, rel string, found []parts.Part, srv *pg.Server, trial bool) ([]*unit, error) {

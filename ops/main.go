@@ -241,6 +241,11 @@ func start(ctx context.Context, repo, cmd, root string, once, samples bool) erro
 	s := r.Status()
 	for _, p := range s.Parts {
 		fmt.Printf("  %-22s %-14s %s\n", p.Name, p.State, p.Page)
+		if c.Local && p.State != run.Well { // only while testing: a log can hold more than belongs on a screen
+			for _, l := range r.LastWords(p.Name, 6) {
+				fmt.Println("      " + l)
+			}
+		}
 	}
 	for _, m := range s.Missing {
 		fmt.Printf("  %-22s not running: %s\n", m.Name, m.Why)
