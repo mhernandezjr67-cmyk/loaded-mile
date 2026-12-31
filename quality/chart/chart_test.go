@@ -28,7 +28,7 @@ func one(t *testing.T, story string) *nemsis.Node {
 
 func TestTheWordsLoseTheName(t *testing.T) {
 	for in, want := range map[string]string{
-		"MARK O'NEIL-SÁENZ, 76, fell.":                             "[patient] [patient], 76, fell.",
+		"MARK O'NEIL-SÁENZ, 76, fell.":                             "[patient], 76, fell.",
 		"Pt Mark's skin had marks and Markers. Remark: Sáenz ok":   "Pt [patient]'s skin had marks and Markers. Remark: [patient] ok",
 		"Lives at 12 sample st, born 3/7/1950 (03-07-50).":         "Lives at [address], born [birth date] ([birth date]).",
 		"Wife at (512) 555-0147 or w@example.org, SSN 000-00-0000": "Wife at [phone] or [email], SSN [number]",

@@ -13,6 +13,7 @@ import (
 
 	"loadedmile/quality/measure"
 	"loadedmile/quality/stats"
+	"loadedmile/state/nemsis"
 )
 
 // Score is one measure over a time, with how sure it is.
@@ -37,7 +38,7 @@ type Line struct {
 	Usual   stats.Point   `json:"usual"`  // the twelve months before this one, together
 	Adult   stats.Point   `json:"adult"`
 	Child   stats.Point   `json:"child"`
-	Missing []string      `json:"missing"` // fields it needs that no chart of these months has
+	Missing []string      `json:"missing"` // names of fields it looks at that no chart of these months has
 }
 
 // Report is one month for the medical director.
@@ -166,7 +167,7 @@ func (s *Server) Report(ctx context.Context, agency, month string) (*Report, err
 		}
 		for _, f := range d.Needs {
 			if any_ && !slices.Contains(has, f) {
-				l.Missing = append(l.Missing, f)
+				l.Missing = append(l.Missing, nemsis.D().Title(f))
 			}
 		}
 		r.Lines = append(r.Lines, l)

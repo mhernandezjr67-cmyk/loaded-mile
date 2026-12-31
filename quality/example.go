@@ -88,9 +88,23 @@ func addSample(ctx context.Context, s *server.Server) error {
 
 var (
 	praise = []string{"Good, clear chart. Thank you.", "Quick 12-lead and a calm handover. Well done.", "You checked the patient again after the medication and wrote it down. That helps everyone after you."}
-	teach  = []string{"The pain score was not asked again after the fentanyl. A second number shows whether it helped.", "The weight is not on the chart. For children it is what the dose rests on, so please write it down before the medication.", "The second set of vital signs came 25 minutes after the first. After a medication, 5 to 10 minutes is what our protocol asks for."}
-	saw    = []string{"One set of vital signs after the medication would have shown how the patient did.", "The narrative says oxygen was given and the medication list does not have it.", "The 12-lead was done after the medication."}
+	saw    = []string{"One set of vital signs after the medication would have shown how the patient did.", "The narrative says oxygen was given and the medication list does not have it.", "The first set of vital signs came late in the call."}
 )
+
+// lesson is a message that fits the call.
+func lesson(w *server.Whole) string {
+	for _, m := range w.Measures {
+		switch {
+		case m.ID == "Pediatrics-03b" && !m.Met:
+			return "The weight is not on the chart. For children it is what the dose rests on, so please write it down before the medication."
+		case m.ID == "Trauma-03" && !m.Met:
+			return "The pain did not get lower on the chart, or was not asked again. A second number shows whether the treatment helped."
+		case m.ID == "Stroke-01" && !m.Met:
+			return "No stroke scale is on the chart. The hospital uses it to compare with what they see."
+		}
+	}
+	return "Some time passed between the first and second set of vital signs. After any treatment, a new set in 5 to 10 minutes shows how the patient did."
+}
 
 // review does what a reviewer would do with a few charts.
 func review(ctx context.Context, s *server.Server, r *rand.Rand, people map[string]*server.Person, most int) error {
@@ -126,11 +140,11 @@ func review(ctx context.Context, s *server.Server, r *rand.Rand, people map[stri
 			return err
 		}
 		if outcome != "good" || r.Float64() < 0.12 {
-			words := praise
+			words := praise[r.IntN(len(praise))]
 			if outcome != "good" {
-				words = teach
+				words = lesson(w)
 			}
-			if err := s.Write(ctx, p, trip, "crew", words[r.IntN(len(words))]); err != nil {
+			if err := s.Write(ctx, p, trip, "crew", words); err != nil {
 				return err
 			}
 			for _, u := range []string{"BAY-101", "BAY-109"} {

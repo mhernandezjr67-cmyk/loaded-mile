@@ -26,6 +26,7 @@ var gone = []string{
 var (
 	social = regexp.MustCompile(`\b\d{3}[- ]\d{2}[- ]\d{4}\b`)
 	phone  = regexp.MustCompile(`(?:\+?1[-. ]?)?\(?\b\d{3}\)?[-. ]?\d{3}[-. ]\d{4}\b`)
+	twice  = regexp.MustCompile(`\[patient\](?:[, ]+\[patient\])+`)
 	mail   = regexp.MustCompile(`[\w.+-]+@[\w-]+\.[\w.-]+`)
 )
 
@@ -67,6 +68,7 @@ func Hide(report *nemsis.Node) {
 		for _, m := range marks {
 			n.Text = m.out(n.Text)
 		}
+		n.Text = twice.ReplaceAllString(n.Text, "[patient]")
 	})
 }
 

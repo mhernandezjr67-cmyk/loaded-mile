@@ -65,10 +65,10 @@ func Tell(f *measure.Facts) Story {
 		}
 		t := name(d.Say("Medication", m.Code), d.Say("snomed", m.Code), m.Code)
 		if m.Dose != nil {
-			t += " " + dose(*m.Dose) + " " + d.Say("MedicationDosageUnits", m.Units)
+			t += " " + dose(*m.Dose) + " " + short(d.Say("MedicationDosageUnits", m.Units))
 		}
 		if m.Route != "" {
-			t += ", " + strings.ToLower(d.Say("CurrentMedicationAdministrationRoute", m.Route))
+			t += ", " + d.Say("CurrentMedicationAdministrationRoute", m.Route)
 		}
 		if m.Before {
 			t += " (before this crew)"
@@ -108,3 +108,13 @@ func name(a, b, code string) string {
 }
 
 func dose(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+
+// short takes the letters out of a unit such as Milligrams (mg).
+func short(unit string) string {
+	_, in, ok := strings.Cut(unit, "(")
+	if !ok {
+		return unit
+	}
+	in, _, _ = strings.Cut(strings.TrimRight(in, ")"), " [")
+	return in
+}
