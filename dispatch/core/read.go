@@ -215,6 +215,7 @@ type ShiftSeen struct {
 	VehicleID   string    `json:"vehicle_id" db:"vehicle_id"`
 	VehicleName string    `json:"vehicle_name" db:"vehicle_name"`
 	Vehicle     string    `json:"vehicle_level" db:"vehicle_level"`
+	BaseID      string    `json:"base_id" db:"base_id"`
 	Date        string    `json:"service_date" db:"service_date"`
 	Start       time.Time `json:"start_at" db:"start_at"`
 	End         time.Time `json:"end_at" db:"end_at"`
@@ -229,7 +230,7 @@ func (s *Service) Shifts(ctx context.Context, agencyID, from, to string) (list [
 		if from > to || from == "" {
 			return bad("bad_range", "Give a from date and a to date, YYYY-MM-DD.")
 		}
-		list, err = collect[ShiftSeen](o, `SELECT s.shift_id, s.vehicle_id, v.name AS vehicle_name, v.level AS vehicle_level, s.service_date::text AS service_date,
+		list, err = collect[ShiftSeen](o, `SELECT s.shift_id, s.vehicle_id, v.name AS vehicle_name, v.level AS vehicle_level, v.base_id, s.service_date::text AS service_date,
 			s.start_at, s.end_at, s.status, s.drop_reason, s.held_for FROM shifts s JOIN vehicles v USING (agency_id, vehicle_id)
 			WHERE s.agency_id=$1 AND s.service_date BETWEEN $2::date AND $3::date ORDER BY s.start_at, s.shift_id`, o.AgencyID, from, to)
 		return err

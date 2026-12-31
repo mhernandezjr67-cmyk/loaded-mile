@@ -236,8 +236,8 @@ type Trip struct {
 	CreatedAt      time.Time  `json:"created_at" db:"created_at"`
 	OriginLat      float64    `json:"-" db:"origin_lat"`
 	OriginLon      float64    `json:"-" db:"origin_lon"`
-	DestLat        float64    `json:"-" db:"dest_lat"`
-	DestLon        float64    `json:"-" db:"dest_lon"`
+	DestLat        float64    `json:"destination_lat" db:"dest_lat"`
+	DestLon        float64    `json:"destination_lon" db:"dest_lon"`
 
 	// Worked out when the trip is read.
 	BillingGaps []Gap      `json:"billing_gaps" db:"-"`

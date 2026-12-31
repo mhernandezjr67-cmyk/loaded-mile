@@ -114,7 +114,7 @@ Trip steps go in order: `booked`, `assigned`, `enroute`, `on_scene`, `transporti
   "patient_id": "PAT-CEDAR-041", "patient_name": "Casey Mockridge", "weight_lb": 279,
   "caller_name": "Sample Caller", "caller_phone": "555-0100",
   "origin_id": "PLC-CEDAR-HOME2", "origin_name": "Stone Creek Nursing", "origin_lat": 31.4411, "origin_lon": -98.1973,
-  "destination_id": "PLC-CEDAR-CLIN1", "destination_name": "Westside Wound Clinic",
+  "destination_id": "PLC-CEDAR-CLIN1", "destination_name": "Westside Wound Clinic", "destination_lat": 31.4512, "destination_lon": -98.1688,
   "pickup_at": "2026-12-31T13:30:00-06:00", "appointment_at": "2026-12-31T14:30:00-06:00", "will_call": false,
   "reason": "Wound care that cannot be done at the home", "why_ambulance": "Cannot sit up, stage 4 wound",
   "payer_id": "PAY-CEDAR-MCR", "payer_name": "Medicare (sample)", "payer_kind": "medicare", "member_id": "TEST100041",
@@ -189,7 +189,7 @@ Kinds: `confirm_emergency`, `relief_needed`, `not_moving`, `no_crew`, `late`, `c
 | `POST /repeats/{repeat_id}/skip` | `{"date": "2027-01-04", "reason": "In hospital"}` | `{"ok": true}` |
 | `POST /repeats/{repeat_id}/end` | `{"date": "2027-01-29", "reason": "Moved away"}`, the last day to ride | `{"ok": true}` |
 | `POST /shift-patterns` | `{"vehicle_id": "VEH-CEDAR-01", "crew": ["CRW-CEDAR-01", "CRW-CEDAR-02"], "weekdays": [1, 2, 3], "start_local": "07:00", "hours": 12, "start_date": "2027-01-04", "end_date": null}` | `{"pattern_id": "PTN-..."}` |
-| `GET /shifts?from=2026-12-01&to=2026-12-31` | | `{"agency_id", "shifts": [{"shift_id", "vehicle_id", "vehicle_name", "vehicle_level", "service_date", "start_at", "end_at", "status", "drop_reason", "held_for"}]}`. All shifts that began on these days, past ones and dropped ones too |
+| `GET /shifts?from=2026-12-01&to=2026-12-31` | | `{"agency_id", "shifts": [{"shift_id", "vehicle_id", "vehicle_name", "vehicle_level", "base_id", "service_date", "start_at", "end_at", "status", "drop_reason", "held_for"}]}`. All shifts that began on these days, past ones and dropped ones too |
 | `POST /shifts` | `{"vehicle_id": "VEH-CEDAR-09", "crew": ["CRW-CEDAR-29"], "start_at": "2027-01-04T07:00:00-06:00", "end_at": "2027-01-04T19:00:00-06:00", "held_for": ""}`. `held_for` names an event it stands by at: the plan gives it no trips, and for an emergency it is offered last, with that reason | `{"shift_id": "SHF-..."}` |
 | `POST /shifts/{shift_id}/drop` | `{"reason": "Crew sick"}` | [Plan result](#plan-result) |
 | `POST /shifts/{shift_id}/crew` | `{"off_staff_id": "CRW-CEDAR-01", "on_staff_id": "CRW-CEDAR-29", "reason": "Sick"}`, either may be `""` | Plan result |
