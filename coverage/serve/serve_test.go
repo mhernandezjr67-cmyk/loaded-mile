@@ -247,6 +247,43 @@ func TestLaterAnswerContradictsAnEarlierOne(t *testing.T) {
 	}
 }
 
+func TestWhatTheGuidesWarnAbout(t *testing.T) {
+	dale := ask("Pickering", "Dale", "1944-07-15", "Medicare", "1EG4TE5MK73")
+	for _, x := range []struct {
+		name  string
+		bare  bool
+		lines []string
+		want  string
+		snf   bool
+	}{
+		{"transplant drugs only", true, []string{"EB*1**30*MB", "DTP*291*D8*20230101", "MSG*P - Part B immunosuppressive drug"}, "|unclear", false},
+		{"railroad", false, []string{"EB*1**30*MB", "DTP*291*D8*20180101", "MSG*Railroad Retirement Medicare Beneficiary"}, "|railroad_medicare", false},
+		{"in a nursing home", false, []string{"EB*D**AH*MA", "DTP*435*RD8*20261201-20261222"}, "MCR:1EG4TE5MK73|", true},
+		{"left it the day before", false, []string{"EB*D**AH*MA", "DTP*435*RD8*20261201-20261219"}, "MCR:1EG4TE5MK73|", false},
+	} {
+		r := start(t)
+		r.house.Policies[0].Bare, r.house.Policies[0].Lines = x.bare, x.lines
+		o := r.check(dale)
+		if got := short(o); got != x.want {
+			t.Errorf("%s: %s", x.name, got)
+		}
+		if len(o.Covers) == 1 && (o.Covers[0].SNFPartA != nil) != x.snf {
+			t.Errorf("%s: snf %v", x.name, o.Covers[0].SNFPartA)
+		}
+	}
+	for plan, want := range map[string]string{"LONESTAR": "STAR:502000002|", "NOBODY KNOWN": "MCD:502000002|unknown_payer"} {
+		r := start(t)
+		for i := range r.house.Policies {
+			if p := &r.house.Policies[i]; p.Last == "KETTLE" {
+				p.Bare, p.Lines = true, []string{"EB*1**30*MC*LS PLAN", "DTP*356*D8*20260101", "DTP*357*D8*20261231", "LS*2120", "NM1*PR*2*" + plan, "LE*2120"}
+			}
+		}
+		if got := short(r.check(ask("Kettle", "Jude", "1990-09-09", "", ""))); got != want {
+			t.Errorf("%s: %s", plan, got)
+		}
+	}
+}
+
 func TestCustodyAsksAPerson(t *testing.T) {
 	r := start(t)
 	r.house.Policies[0].Lines = []string{"EB*6**30", "DTP*307*RD8*20261201-20261231"}

@@ -48,7 +48,8 @@
    "future_days": 120,
    "service_types": [
     "30",
-    "45"
+    "45",
+    "AG"
    ],
    "separators": {
     "element": "*",
@@ -83,7 +84,13 @@
     ]
    ],
    "past_days": 1000,
-   "future_days": 30
+   "future_days": 30,
+   "separators": {
+    "element": "*",
+    "component": ":",
+    "segment": "~",
+    "repeat": "|"
+   }
   },
   {
    "payer_id": "ADV",
@@ -142,6 +149,27 @@
    "past_days": 700,
    "future_days": 30,
    "send_sex": true
+  },
+  {
+   "payer_id": "STAR",
+   "name": "Lonestar Community Plan",
+   "other_names": [
+    "Lonestar"
+   ],
+   "kind": "texas_medicaid",
+   "office_ally_payer_id": "T0005",
+   "eligibility_payer_id": "STAR01",
+   "receiver_id": "PRETENDHUB",
+   "ask": "when_named",
+   "searches": [
+    [
+     "last_name",
+     "first_name",
+     "birth_date"
+    ]
+   ],
+   "past_days": 700,
+   "future_days": 30
   }
  ],
  "connector": {

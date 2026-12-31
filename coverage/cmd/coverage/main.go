@@ -6,7 +6,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -19,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"loadedmile/coverage"
 	"loadedmile/coverage/check"
 	"loadedmile/coverage/link"
 	"loadedmile/coverage/pretend"
@@ -27,7 +31,9 @@ import (
 
 func main() {
 	err := errors.New("usage: coverage check|serve|pretend (see README.md)")
-	if len(os.Args) > 1 {
+	if len(os.Args) == 1 && os.Getenv("LISTEN") != "" {
+		err = managed()
+	} else if len(os.Args) > 1 {
 		f := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 		setup := f.String("setup", "", "the setup file")
 		in := f.String("in", "-", "the question, or - for standard input")
@@ -108,6 +114,45 @@ func one(setup, in, data string) error {
 	e := json.NewEncoder(os.Stdout)
 	e.SetIndent("", "  ")
 	return e.Encode(out)
+}
+
+// managed is how the ops part starts this one: no arguments, the address in
+// LISTEN, and in test mode the made-up payers built in. Without a setup of its
+// own outside test mode it stops, and says so.
+func managed() error {
+	data := os.Getenv("DATA_DIR")
+	if data == "" {
+		return errors.New("DATA_DIR is empty")
+	}
+	if setup := os.Getenv("COVERAGE_SETUP"); setup != "" {
+		return service(setup, data, os.Getenv("LISTEN"))
+	}
+	if os.Getenv("LM_TEST") != "1" {
+		return errors.New("COVERAGE_SETUP must name the setup file")
+	}
+	c, err := serve.ReadSetup(bytes.NewReader(coverage.SampleSetup))
+	if err != nil {
+		return err
+	}
+	b := make([]byte, 16)
+	rand.Read(b)
+	pass := hex.EncodeToString(b)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	go http.Serve(l, &pretend.House{User: "pretend", Password: pass, Policies: pretend.People(), Medicare: "CMS"})
+	os.Setenv("COVERAGE_PRETEND_PASSWORD", pass)
+	k, err := link.New(link.Settings{URL: "http://" + l.Addr().String() + "/", Username: "pretend", PasswordEnv: "COVERAGE_PRETEND_PASSWORD"}, c.SenderID, true)
+	if err != nil {
+		return err
+	}
+	s, err := serve.Open(data)
+	if err != nil {
+		return err
+	}
+	who := &check.Checker{Config: c, Carrier: k, Now: time.Now, Keep: s.Keep, Rulings: s.Rulings}
+	return listen(os.Getenv("LISTEN"), serve.Handler(who, s))
 }
 
 func service(setup, data, addr string) error {

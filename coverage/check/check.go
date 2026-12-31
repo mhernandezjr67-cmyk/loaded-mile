@@ -413,6 +413,14 @@ func (r *run) hear(k ask, res *Asked, a *x12.Answer, byNumber bool) {
 				c.QMBOnly = &only
 			}
 		}
+		if m.railroad {
+			stuck("railroad_medicare", "", "this is Railroad Medicare, which is billed to its own contractor")
+			break
+		}
+		if m.snf {
+			yes := true
+			c.SNFPartA = &yes
+		}
 		r.plan = r.plan || p.Kind == "medicare_advantage"
 		r.covers[p.PayerID] = &c
 	}
@@ -452,6 +460,15 @@ func (r *run) follow(from *Payer, c *Cover, o other) {
 			return
 		}
 		r.problem("unknown_payer", "", "ma"+o.number+key(o.name), because+", which is not in the setup", false)
+		return
+	}
+	if o.kind == "medicaid_plan" {
+		if p := r.byName(o.name); p != nil && p != from {
+			c.OfficeAllyID, c.PayerID, c.Kind = p.OfficeAllyID, p.PayerID, p.Kind
+			c.Notes = addOnce(c.Notes, from.Name+" is run for this patient by "+p.Name)
+		} else if p == nil {
+			r.problem("unknown_payer", from.PayerID, "mco"+o.number+key(o.name), fmt.Sprintf("%s is run for this patient by %s, which is not in the setup", from.Name, name), false)
+		}
 		return
 	}
 	b, first := before[o.kind]

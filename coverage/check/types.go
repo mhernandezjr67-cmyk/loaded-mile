@@ -66,6 +66,7 @@ type Cover struct {
 	BirthDate     string `json:"birth_date"`
 	Sex           string `json:"sex"`
 	MedicareBasis string `json:"medicare_basis,omitempty"`
+	SNFPartA      *bool  `json:"snf_part_a_stay,omitempty"` // true, or left out: bills may not be in yet
 	QMB           bool   `json:"qmb,omitempty"`
 	QMBOnly       *bool  `json:"qmb_only,omitempty"`
 

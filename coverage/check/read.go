@@ -110,6 +110,7 @@ var before = map[string]struct {
 }
 
 var optionCode = regexp.MustCompile(`(?i)bill option code\s*[-–]\s*([A-C12])\b`)
+var drugCode = regexp.MustCompile(`^\s*P\s*[-–]`)
 var basisCode = regexp.MustCompile(`^\s*([0-3])\s*[-–]`)
 
 // reading is what one answer means for one day.
@@ -119,6 +120,8 @@ type reading struct {
 	qmb      bool
 	medicaid bool // full Medicaid, not only help with Medicare's share
 	hospice  bool
+	snf      bool
+	railroad bool
 	others   []other
 	notes    []string
 }
@@ -135,7 +138,7 @@ func understand(p *Payer, a *x12.Answer, day string) reading {
 	switch p.Kind {
 	case "medicare":
 		// Ambulance is a Part B service. Part A alone does not pay for one.
-		partB := func(b *x12.Benefit) bool { return b.Insurance == "MB" }
+		partB := func(b *x12.Benefit) bool { return b.Insurance == "MB" && !drugOnly(b) }
 		none := func(b *x12.Benefit) bool { return b.Insurance == "" && has([]string{"6", "7", "8"}, b.Info) }
 		r.verdict = policy(a, day, func(b *x12.Benefit) bool { return partB(b) || none(b) }, general)
 		if r.state == "silent" || r.state == "no" {
@@ -149,6 +152,14 @@ func understand(p *Payer, a *x12.Answer, day string) reading {
 					if c := basisCode.FindStringSubmatch(m); c != nil && b.Info == "1" && on(b) && r.basis == "" {
 						r.basis = map[string]string{"0": "age", "1": "disability", "2": "esrd"}[c[1]]
 					}
+				}
+			}
+			for _, m := range b.Messages {
+				r.railroad = r.railroad || on(b) && strings.Contains(strings.ToUpper(m), "RAILROAD")
+			}
+			if b.Info == "D" && b.Insurance == "MA" && has(b.ServiceTypes, "AH") {
+				for _, d := range b.Dates { // days a nursing home has billed to Part A
+					r.snf = r.snf || d.Kind == "435" && d.From <= day && (d.To == "" && d.From == day || day <= d.To)
 				}
 			}
 			name := ""
@@ -190,8 +201,10 @@ func understand(p *Payer, a *x12.Answer, day string) reading {
 					r.others = append(r.others, other{kind: "unknown", name: n.Name})
 				}
 			}
-			if (b.Insurance == "HM" || b.Info == "3") && b.Plan != "" && on(b) {
-				r.notes = addOnce(r.notes, "Medicaid is run by the plan "+b.Plan)
+			if b.Insurance != "QM" && has([]string{"1", "3", "4"}, b.Info) && on(b) {
+				for _, n := range b.Named { // a managed care plan runs this person's Medicaid
+					r.others = append(r.others, other{kind: "medicaid_plan", name: n.Name, number: b.Plan})
+				}
 			}
 		}
 		if r.qmb && r.state != "yes" && r.state != "unclear" {
@@ -219,6 +232,16 @@ func understand(p *Payer, a *x12.Answer, day string) reading {
 		}
 	}
 	return r
+}
+
+// drugOnly is Part B for transplant drugs alone (reason P). It pays for no ambulance.
+func drugOnly(b *x12.Benefit) bool {
+	for _, m := range b.Messages {
+		if drugCode.MatchString(m) {
+			return true
+		}
+	}
+	return false
 }
 
 // revoked reports whether a hospice choice had ended by the day.

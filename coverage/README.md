@@ -14,6 +14,8 @@ Needs Go 1.26 or later. No other software.
     go run ./cmd/coverage serve -setup testdata/setup.json -data data
     go test ./...
 
+With no command, and `LISTEN` and `LM_TEST=1` set, it serves with the pretend payers built in. That is how `ops` starts it. Outside test mode, `COVERAGE_SETUP` must name your setup file. `DATA_DIR` is the private folder.
+
 The people the pretend payers know are in `pretend/people.go`.
 
 ## The one rule
@@ -29,7 +31,7 @@ An unfinished search never looks like "no insurance", because the next step afte
 
 ## Connect it to `app`
 
-`POST /eligibility` takes the app's `CoverageQuestion` and gives its `Coverage`, so `parts.Outside` can call it as it is. Tried by hand with the app's own client; a test here checks that the field names still match. `parts.Outside` uses one address for coverage, the bank and letters, so `app` needs a second one: set `Cover` in `join/app.go` to its own `parts.Outside` with this address.
+`POST /eligibility` takes the app's `CoverageQuestion` and gives its `Coverage`, so `parts.Outside` can call it as it is. Tried by hand with the app's own client; a test here checks that the field names still match. `parts.Outside` uses one address for coverage, the bank and letters, so put `gateway` in front: it passes `/eligibility` on to here.
 
 Shared rules: IDs are text (`agency_id`, `trip_id`). Dates are `YYYY-MM-DD`. There is no money here. An unknown field is an error.
 
@@ -60,6 +62,7 @@ Shared rules: IDs are text (`agency_id`, `trip_id`). Dates are `YYYY-MM-DD`. The
 | `covers` | Policies in force that day, spelled the payer's way. Not in billing order: `claims` decides that |
 | `qmb` | The patient is a Qualified Medicare Beneficiary and cannot be billed Medicare's share |
 | `qmb_only` | Medicaid pays only Medicare's share |
+| `snf_part_a_stay` | `true` when a nursing home has billed Part A for that day. Left out otherwise, because the bill may not be in yet |
 | `insured` | Whose policy it is (`last_name`, `first_name`, `member_id`), when not the patient's |
 | `corrected` | Facts the payer spells differently from the chart |
 | `asked` | Each payer: `result` (`covered`, `not_covered`, `not_found`, `unsettled`), `why`, `because` (why it was asked), `tries`, `traces` |
@@ -74,6 +77,7 @@ Errors from `/eligibility` are `{"code", "message", "result"}`, with the same `r
 | `unknown_payer`, `not_set_up` | The payer is not in the setup, or the setup does not work |
 | `payers_disagree`, `unclear`, `different_person`, `number_missing` | The answers do not settle it |
 | `injury_insurance` | Medicare lists an insurer that pays first for one injury. Was this trip for it? |
+| `railroad_medicare` | Billed to its own contractor, not the usual one |
 | `split_plan` | Medicare and a plan each pay part |
 | `too_old`, `too_early` | The payer does not answer for that date |
 | `refused`, `question_refused` | The payer refused to answer |
@@ -113,7 +117,8 @@ Answer: `{"saved": true}`, or `422` with the reason. `GET /healthz` answers `{"o
 
 - **Whom to ask:** the payer on the card, Medicare from 65 or when the number looks like Medicare's, Medicaid for everyone, and any payer another answer names.
 - **Medicare Advantage** takes Medicare's place, unless Medicare says it still pays the claims itself (bill options A and 1).
-- **Medicare** counts only with Part B, which is what pays for ambulance trips.
+- **Medicare** counts only with Part B, which is what pays for ambulance trips. Part B for transplant drugs alone does not count.
+- **Medicaid run by a managed care plan** is billed to the plan, when the plan is in the setup.
 - **A mistyped number** is not "no coverage". It looks again by name when the payer allows, and otherwise asks a person.
 - **A different first name** is never waved through, even with the right number and birth date. It could be a twin.
 - **Active and inactive on one day** goes to a person. Medicare sends both when someone was in custody.
@@ -125,12 +130,11 @@ Answer: `{"saved": true}`, or `422` with the reason. `GET /healthz` answers `{"o
 
 - **No real payer or clearinghouse.** The message form follows the CAQH CORE rule, from general knowledge of it. Office Ally's own requirements were not read.
 - **X12's guide for the 270 and 271 is sold and was not read.** The reader follows Medicare's published guide and sample answer. The open-source checker used for `claims` has no map for these files.
-- **Texas Medicaid's guide was not found.** How it shows QMB and its managed care plans is a guess and must be checked with TMHP.
+- **Texas Medicaid's guide was not read here.** Its separators, dates and managed care plans follow notes left by the chat that built `gateway`, which read it. How it shows QMB, and that ambulance claims go to the plan, must be checked with TMHP.
 - Medicare's rules here (number required, no sex or middle name, dates, bill options) come from its [270/271 guide, version 14.0](https://www.cms.gov/files/document/hets2025-4-hets-270-271-companion-guide-v14-0.pdf), November 2025.
 
 ## Not done
 
 - **Prior authorizations** are not in a 271. They need a 278, so the app's `authorization` stays empty.
-- **A nursing facility stay under Part A** is not reported, because Medicare's dates come from bills that may not be in yet.
 - `group_plan` and `texas_regulated_plan` are left out. Payers do not say them in a 271.
 - There is no sign-in. It answers programs on this computer only, until the `access` part sits in front.
