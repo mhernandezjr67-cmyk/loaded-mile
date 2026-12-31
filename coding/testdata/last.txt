@@ -1,0 +1,121 @@
+# The third set. Written after every change the second set led to, and run once. Its first score is the one the README reports.
+= c01 | emergency | | R06.02 | | R07.9 |
+Unit 5 en route code 3 for 61 yo m SOA. Arrived to find pt sitting on front porch, resps rapid and shallow. Pt says he has had increasing shortness of air for 2 days and ran out of his inhaler. L/S wheezes all fields. Pt denies any c/p. Albuterol neb x1. L/S improved. Hx/o COPD.
+= c02 | emergency | | S72.142A/S79.912A/M25.552 | | S79.911A |
+Pt found down on bedroom floor by home health aide, unk down time. Pt states her legs gave out. Pain to L hip w/ palpation, LLE externally rotated and shorter than right. Pt cold, blankets applied. Pt a/ox4 GCS 15.
+= c03 | emergency | | R07.9 | | R06.02 |
+Patient states that he was awakened from sleep by a squeezing sensation in the center of his chest. He describes the pain as an 8 out of 10. He took two of his own nitroglycerin without relief of the chest pain. He is not short of breath. EKG shows sinus rhythm with no ectopy.
+= c04 | scheduled | | N18.6 | Z99.2 | |
+Pt en route from home to dialysis tx. ESRD pt, hx DM, R BKA. Pt is non ambulatory and unable to sit upright in w/c for extended time due to severe back pain and sacral wound. Transfer to stretcher via 2 man lift. No distress noted. Pt left in care of dialysis staff.
+= c05 | emergency | | R53.1/R42 | | R07.9,R55 |
+84 yof called because she felt weak and light headed after standing from her chair. She did not pass out or fall. Denies chest pain/sob/n/v. States she took her BP pill twice by mistake. BP 92/54.
+= c06 | emergency | | R56.9 | | |
+Called to school for a seizure. School nurse says 10 y/o had full body convulsions x3 min, stopped on its own. Child has epilepsy. Upon arrival child is post ictal, recognizes mom. No fever. No injuries noted.
+= c07 | emergency | | R10.11 | R11.0 | R07.9 |
+Pt c/o RUQ pn after eating fried food, radiates to R shoulder blade. Nauseated. no emesis. Pn 6/10. No CP. Hx gallstones.
+= c08 | emergency | | R41.0/R41.82 | | R53.1 |
+Family called b/c grandmother is not acting right. She doesnt know where she is and keeps asking for her late husband. Usually very sharp. They noticed it this am. No facial droop, no arm drift, no weakness. Sugar 118. Confused.
+= c09 | emergency | | S93.402A/S99.912A/M25.572 | | |
+Pt rolled L ankle stepping off curb. Swelling noted lateral malleolus. Cannot bear weight. Pillow splint, ice.
+= c10 | emergency | | R51.9 | | I63.9 |
+C/o migraine HA x 2 days unrelieved by Imitrex, w/ photophobia and nausea. Neuro intact. Denies hx stroke.
+= c11 | emergency | | K92.1/K92.2 | | |
+Pt w/ dark tarry stools since yesterday, feels weak. On Xarelto for DVT. Orthostatic. Large bore IV. Hx of GI bleed 2019.
+= c12 | emergency | | T50.901A | | | diagnosis
+15 yo f took approx 20 tylenol after argument with boyfriend. States she wanted to die. Mom found her crying. Charcoal not given. PD and mom on scene.
+= c13 | transfer | | I63.9 | | |
+Txfr from Lakeside ED to Univ Hosp for neuro ICU. Pt had CT confirmed ischemic stroke, s/p tPA. R sided weakness, expressive aphasia. BP managed w Cardene gtt by RN on board.
+= c14 | scheduled | | F03.90/Z74.01 | | |
+Resident of Pine Grove NH going to orthopedist f/u. Severe dementia, bed confined, total care. Contractures BLE. Pt cries out when moved. No new complaints per LVN.
+= c15 | emergency | | V89.2XXA/R07.9/S29.9XXA/R07.89 | | S19.9XXA,M54.2 |
+MVA t-bone on drivers side, airbags deployed. Pt driver, belted. C/O chest wall pain where seatbelt was. Denies head/neck/back pain. Seat belt mark noted L chest. Ambulatory prior to our arrival.
+= c16 | emergency | | R55 | S01.81XA | |
+Pt fainted in shower this morning and struck chin. 1cm lac under chin. Pt remembers feeling hot before. No seizure hx. HR 48 on monitor.
+= c17 | emergency | | R06.2/J45.901/R06.02 | | |
+7 y/o asthma attack at soccer practice. Audible wheezing, retractions. Used rescue inhaler x4 no relief. Neb tx en route, much improved.
+= c18 | emergency | | R44.3/F29/F20.9 | | R45.851 |
+Pt is hearing voices telling him the neighbors are poisoning him. Schizophrenic off meds x 1 mo. Denies SI/HI. Cooperative. Transported with LEO.
+= c19 | emergency | | R11.10/R11.2 | | R10.9 |
+Pt vomiting since 0300, unable to keep fluids down. Vomit is yellow. Denies abd pain, diarrhea. Chemo pt, last tx Monday.
+= c20 | emergency | | L03.90/M79.604/M79.661 | | |
+Red swollen R lower leg for 3 days, warm, painful to touch. Pt diabetic. T 100.4. Per urgent care MD pt has cellulitis needs IV abx.
+= c21 | emergency | | S61.219A/S68.119A | | | 
+Pt amputated tip of L index finger with table saw. Bleeding controlled w/ pressure dressing. Fingertip on ice transported with pt. Deep lac to finger.
+= c22 | emergency | | R68.89/U07.1/R05.9 | R50.9 | |
+Covid positive per home test 2 days ago. Now c/o cough, fever, body aches. SpO2 96% ra. Lives alone. Requests transport.
+= c23 | emergency | | R41.82 | | |
+Pt with VP shunt brought to attention by group home staff for lethargy and not responding as usual. Baseline nonverbal but tracks. Today does not track. ALOC.
+= c24 | emergency | | R00.1/R55/R53.1/R42 | | |
+Pt c/o feeling lightheaded all day. HR 34 on monitor, third degree block. BP 86/40. Paced at 70 with capture. Bradycardic.
+= c25 | emergency | | T75.1XXA/I46.9 | | |
+4 yo pulled from backyard pool by father, unk time in water. CPR by father PTA. On arrival child crying and coughing. Drowning.
+= c26 | emergency | | M54.9/M54.50/S39.92XA | | |
+Slipped on ice in parking lot, landed on back. C/O pain mid to low back. Moves all ext. No numbness, no incontinence.
+= c27 | emergency | | S01.01XA | | |
+Pt hit in head w bottle at bar. 5 cm laceration to back of head. ETOH on board, a/ox3. No loc per bystanders. Bleeding controlled.
+= c28 | emergency | | R06.03/J44.1/R06.02 | | |
+Pt in obvious resp distress, 1-2 word dyspnea, accessory muscle use, cyanotic lips. CPAP 7.5, solumedrol 125, duoneb x2. Improved to 4-5 words. Long hx of COPD w/ multiple intubations.
+= c29 | scheduled | | R13.10/Z93.1/Z74.01 | | |
+Pt to IR for G-tube change, clogged. Pt bed bound x5 yrs after TBI, does not follow commands, contracted all 4 ext. Suction prn for secretions.
+= c30 | emergency | | R07.81/S29.9XXA/R07.9 | | R06.02 |
+Pt fell against dresser 2 days ago, now with R rib pain worse with deep breath. Bruising to right side of ribcage. No sob.
+= c31 | emergency | | F41.9/R06.4 | | |
+22 yo having panic attack at work. Breathing fast, hands tingling and cramping. Coached to slow breathing with relief. No cardiac hx.
+= c32 | emergency | | R53.1/R53.81/R62.7 | | |
+APS requested transport. Pt lives alone, malnourished, bedsores, unable to care for self. General decline over months per neighbor. Weak, barely able to lift arms.
+= c33 | emergency | | R53.83/R73.9/E11.65 | | |
+Pt is a known diabetic with BGL reading "HI". Very thirsty, urinating often, tired x3 days. Hyperglycemic. NS bolus.
+= c34 | emergency | | R40.20/R41.82 | | |
+Pt found by housekeeping in hotel bed unarousable. No meds or paraphernalia around. Pupils 4mm reactive. Snoring resp, NPA placed. Narcan 2mg no change. BGL 95.
+= c35 | scheduled | | C71.9/G82.50 | | | diagnosis
+Pt w/ brain tumor going for MRI. Pt is unsteady and at risk for falls, seizure precautions in place. Stretcher required. Transport uneventful.
+= c36 | emergency | | S82.891A/S99.911A/M25.571/S82.201A | | |
+Motorcyclist laid bike down at approx 30 mph. Helmet on. Open deformity R ankle with bone exposed. Traction not applied. Road rash both arms. Fentanyl 100 for pain.
+= c37 | emergency | | R33.9/R10.30/R10.9 | | |
+Foley pulled out by pt this AM, no urine output since, bladder distended. Pain in lower abdomen. Urinary retention.
+= c38 | emergency | | T63.441A/L50.9/T78.40XA | | T78.2XXA |
+Pt stung by wasp on arm, area red and swollen with hives spreading to trunk. No SOB or throat swelling. Vitals stable. Hx of allergic rxn to bee stings.
+= c39 | emergency | | R53.1 | | R07.9 |
+Pt complains of generalised weakness, chills. Recently discharged from hospital 3 days ago after hospitalization for chest pain. No chest pain today.
+= c40 | emergency | | R10.32 | | |
+c/o LLQ abd pn x3 days, fever last pm, constipated. Hx diverticulitis. Abd tender LLQ w/ guarding.
+= c41 | transfer | | I21.3 | | |
+STEMI transfer to cath lab. Inferior STEMI per sending MD. Pt on heparin and NTG drips. CP 3/10. RN and medic attending.
+= c42 | emergency | | R21/L50.9/L29.9 | | | diagnosis
+Pt has itchy rash all over x 2 days after starting new antibiotic. No swelling, no difficulty breathing.
+= c43 | emergency | | R07.9 | | I21.9,I21.3 |
+Pt believes he may be having a heart attack. Crushing chest pain w/ diaphoresis x 1 hr. 12 lead no STEMI. Father died of MI at 50.
+= c44 | emergency | | M54.2/S19.9XXA | | R40.20,R55 |
+Diving accident, struck head on bottom of pool. Pt c/o neck pain, tingling both hands. Never lost consciousness. Full SMR.
+= c45 | scheduled | | M62.81/Z74.01/R53.1 | | |
+D/C home from rehab hospital. Dx: muscle weakness, debility. Pt cannot walk or transfer self. 3 steps into home, stair chair not possible d/t trunk weakness.
+= c46 | emergency | | R06.02 | | |
+Pt w/ CHF woke gasping for air, had to sit up. Rales bilat bases. JVD. BP 210/118. NTG, CPAP. Pt "can't breathe".
+= c47 | emergency | | T43.011A | | | diagnosis
+2 yo got into grandmas pills, unknown amount of amitriptyline. Alert and playful. Poison control contacted.
+= c48 | emergency | | S39.91XA/R10.9/R10.12 | | |
+Pt kicked in stomach by horse. Pain LUQ. Abdomen rigid. Pale. Trauma alert.
+= c49 | emergency | | H57.12/H57.10/T15.92XA | | | diagnosis
+Metal in L eye while grinding. Pain, tearing. Both eyes covered.
+= c50 | emergency | | R50.9 | | R56.9 |
+Infant 8 mo w/ fever 102 since yesterday, fussy, decreased wet diapers. No seizures. Parents concerned about dehydration.
+= c51 | emergency | | R29.6/W19.XXXA/Z91.81 | | S09.90XA,R55 | diagnosis
+Lift assist. Pt slid out of recliner, no injury, no complaints. Wants to be checked because he has fallen 3 times this week. Denies hitting head or passing out.
+= c52 | emergency | | R06.02/R09.02 | | |
+Home O2 dependent pt, power out and concentrator down. SpO2 79 on arrival, SOB. Placed on 3L from our tank, up to 93.
+= c53 | emergency | | S01.511A/S01.81XA/S09.93XA | | |
+Dog bite to lip and cheek, tissue missing from upper lip. Bleeding moderate. Animal control notified. Avulsion to lip.
+= c54 | emergency | | R47.01/R47.81 | | |
+Pt suddenly unable to speak at breakfast per wife, episode resolved after 15 min PTA. Now speaking normally. Hx afib not on thinner.
+= c55 | scheduled | | | | | diagnosis
+Return trip from doctor appt to NH. See previous run for assessment. Pt tolerated well.
+= c56 | emergency | | R45.1/R41.0/F03.911/R45.6 | | |
+80 yom w/ alzheimers wandering in traffic, agitated and swinging at PD. Oriented to name only per wife baseline.
+= c57 | emergency | | S83.004A/S89.91XA/M25.561 | | |
+Basketball player, R knee pain, patella displaced laterally. Pt felt it pop out. Splinted in position of comfort.
+= c58 | emergency | | A08.4/R19.7/R11.10/R11.2 | R19.7 | |
+Several residents ill at facility. Pt c/o diarrhea and vomiting overnight, now weak.
+= c59 | emergency | | R06.6/K21.9/R07.0 | | | diagnosis
+Pt has had hiccups for 3 days and is exhausted. No other complaint.
+= c60 | emergency | | G35.D/R53.1/R29.898 | | |
+MS pt w/ flare up, bilateral leg weakness worse than normal, fell to knees this am. No injury.

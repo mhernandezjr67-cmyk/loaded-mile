@@ -48,7 +48,7 @@ const (
 
 var list = []entry{
 	// Breathing
-	e("short_of_breath", symptom, 80, "R06.02", `shortness of breath|short of breath|sob|s\.o\.b\.?|dyspn(?:ea|eic|oea)|doe|can(?:'|no)?t (?:catch|get) (?:his|her|their|my) breath|(?:difficulty|trouble|hard time|problems?) (?:in )?breathing|diff(?:\.|iculty)? breathing|labou?red (?:breathing|resp\w*)|breathing (?:is |was )?labou?red|winded`),
+	e("short_of_breath", symptom, 80, "R06.02", `shortness of (?:breath|air)|short of (?:breath|air)|sob|soa|gasping(?: for (?:air|breath))?|can(?:'|no)?t breathe|unable to breathe|s\.o\.b\.?|dyspn(?:ea|eic|oea)|doe|can(?:'|no)?t (?:catch|get) (?:his|her|their|my) breath|(?:difficulty|trouble|hard time|problems?) (?:in )?breathing|diff(?:\.|iculty)? breathing|labou?red (?:breathing|resp\w*)|breathing (?:is |was )?labou?red|winded`),
 	e("respiratory_distress", symptom, 85, "R06.03", `(?:resp(?:iratory|\.)?|breathing) distress`),
 	e("wheezing", symptom, 60, "R06.2", `wheez(?:e|es|ing)`),
 	e("low_oxygen", symptom, 70, "R09.02", `hypox(?:ia|ic|emia|emic)|desat(?:s|ted|ting|uration|urated|urating)?`),
@@ -59,7 +59,7 @@ var list = []entry{
 	e("hyperventilating", symptom, 50, "R06.4", `hyperventilat\w+`),
 	e("copd_worse", illness, 82, "J44.1", `copd exac\w*|exac\w* (?:of |with )?(?:his |her )?copd|acute (?:on chronic )?copd`),
 	e("copd", chronic, 30, "J44.9", `copd|emphysema|chronic obstructive (?:pulmonary|lung) disease`),
-	e("asthma_worse", illness, 78, "J45.901", `asthma (?:attack|exac\w*)|exac\w* of asthma`),
+	e("asthma_worse", symptom, 81, "J45.901", `asthma (?:attack|exac\w*)|exac\w* of asthma`),
 	e("asthma", chronic, 20, "J45.909", `asthma|asthmatic`),
 	e("pneumonia", illness, 65, "J18.9", `pneumonia|pna`),
 	e("respiratory_failure", illness, 88, "J96.90", `resp(?:iratory|\.)? failure`),
@@ -159,6 +159,11 @@ var list = []entry{
 	e("flu", illness, 45, "J11.1", `influenza|the flu`),
 	e("cellulitis", illness, 46, "L03.90", `cellulitis`),
 
+	e("rash", symptom, 40, "R21", `(?:itchy |red |raised )*rash(?:es)?`),
+	e("hiccups", symptom, 30, "R06.6", `hic(?:c|k)ups?|singultus`),
+	e("heart_block", illness, 86, "I44.2", `(?:third|3rd)[- ]degree (?:heart |av )?block|complete heart block`),
+	e("falls_often", symptom, 38, "R29.6", `(?:repeated|frequent|multiple|several|recurrent) falls|fall(?:en|s|ing) (?:\d+|two|three|four|several|multiple) times`),
+
 	// Behavior and substances
 	e("suicidal", symptom, 86, "R45.851", `suicidal(?: ideations?| thoughts?)?|(?:thoughts of |wants? to |wanting to |threaten(?:ed|ing) to )(?:killing|kill|harming|harm|hurting|hurt) (?:himself|herself|themselves|self)`),
 	e("homicidal", symptom, 86, "R45.850", `homicidal(?: ideations?| thoughts?)?`),
@@ -171,7 +176,7 @@ var list = []entry{
 	e("bipolar", chronic, 35, "F31.9", `bipolar`),
 	e("depressed", chronic, 28, "F32.A", `depress(?:ed|ion)`),
 	e("drunk", symptom, 55, "F10.929", `etoh intox\w*|(?:alcohol|heavily|highly|acutely) intoxicat(?:ed|ion)|intoxicat(?:ed|ion)|drunk|inebriated`),
-	ask("overdose", symptom, 91, "What was taken, and was it on purpose? The code depends on both.", `overdos(?:e|ed|ing)|od(?:'?ed|'d)?|(?:took|ingested|swallowed) (?:a |the )?(?:bottle|handful|\d+) (?:of )?(?:pills?|tablets?)`),
+	ask("overdose", symptom, 91, "What was taken, and was it on purpose? The code depends on both.", `overdos(?:e|ed|ing)|od(?:'?ed|'d)?|got into (?:\w+ ){0,3}?(?:pills?|meds?|medications?)|accidental ingestion|(?:took|ingested|swallowed) (?:a |the )?(?:bottle|handful|\d+) (?:of )?(?:pills?|tablets?)`),
 
 	// Injury and the outside world
 	e("head_injury", symptom, 74, "S09.90XA", `(?:closed )?head (?:injur(?:y|ies)|trauma)|(?:hit|struck|bumped) (?:his|her|the|their) head|chi\b`),
@@ -237,13 +242,14 @@ func sides(r, l, u string) []string {
 }
 
 var parts = []part{
-	{"lower_back", `low(?:er)? back|lumbar(?: spine)?|l-?spine|tail ?bone|coccyx|sacr(?:um|al)`, one("M54.50"), one("S39.92XA"), one("S32.009A"), nil},
+	{"lower_back", `(?:mid to )?low(?:er)? back|lumbar(?: spine)?|l-?spine|tail ?bone|coccyx|sacr(?:um|al)`, one("M54.50"), one("S39.92XA"), one("S32.009A"), nil},
 	{"upper_back", `(?:upper|mid(?:dle)?) back|thoracic(?: spine)?|t-?spine|between (?:his|her|the) shoulder blades`, one("M54.6"), one("S29.9XXA"), one("S22.009A"), nil},
 	{"back", `back|spine|spinal`, one("M54.9"), one("S39.92XA"), nil, nil},
 	{"neck", `neck|c-?spine|cervical(?: spine)?`, one("M54.2"), one("S19.9XXA"), one("S12.9XXA"), nil},
 	{"throat", `throat`, one("R07.0"), one("S19.9XXA"), nil, nil},
 	{"face", `face|facial|cheek|chin|nose|forehead|eye ?brow|lips?|mouth`, one("R51.9"), one("S09.93XA"), one("S02.92XA"), one("S01.81XA")},
 	{"jaw", `jaw`, one("R68.84"), one("S09.93XA"), one("S02.609A"), one("S01.81XA")},
+	{"eye", `eyes?(?:ball)?`, sides("H57.11", "H57.12", "H57.10"), sides("S05.91XA", "S05.92XA", "S05.90XA"), nil, nil},
 	{"scalp", `scalp|back of (?:the |his |her )?head`, one("R51.9"), one("S09.90XA"), one("S02.91XA"), one("S01.01XA")},
 	{"head", `head|skull|temple|occipital`, one("R51.9"), one("S09.90XA"), one("S02.91XA"), one("S01.91XA")},
 	{"ribs", `ribs?(?: cage)?`, one("R07.81"), one("S29.9XXA"), sides("S22.31XA", "S22.32XA", "S22.39XA"), nil},
@@ -252,7 +258,7 @@ var parts = []part{
 	{"groin", `groin`, sides("R10.31", "R10.32", "R10.30"), one("S39.91XA"), nil, nil},
 	{"hip", `hips?`, sides("M25.551", "M25.552", "M25.559"), sides("S79.911A", "S79.912A", "S79.919A"), sides("S72.001A", "S72.002A", "S72.009A"), nil},
 	{"knee", `knees?`, sides("M25.561", "M25.562", "M25.569"), sides("S89.91XA", "S89.92XA", "S89.90XA"), nil, sides("S81.011A", "S81.012A", "S81.019A")},
-	{"ankle", `ankles?`, sides("M25.571", "M25.572", "M25.579"), sides("S99.911A", "S99.912A", "S99.919A"), sides("S82.891A", "S82.892A", "S82.899A"), nil},
+	{"ankle", `ankles?|(?:lateral |medial )?malleol(?:us|i|ar)`, sides("M25.571", "M25.572", "M25.579"), sides("S99.911A", "S99.912A", "S99.919A"), sides("S82.891A", "S82.892A", "S82.899A"), nil},
 	{"toe", `(?:big |great )?toes?`, sides("M79.674", "M79.675", "M79.676"), sides("S99.921A", "S99.922A", "S99.929A"), nil, nil},
 	{"foot", `foot|feet|heels?`, sides("M79.671", "M79.672", "M79.673"), sides("S99.921A", "S99.922A", "S99.929A"), sides("S92.901A", "S92.902A", "S92.909A"), sides("S91.311A", "S91.312A", "S91.319A")},
 	{"thigh", `thighs?|femur|upper leg|hamstring`, sides("M79.651", "M79.652", "M79.659"), sides("S79.921A", "S79.922A", "S79.929A"), sides("S72.91XA", "S72.92XA", "S72.90XA"), sides("S71.111A", "S71.112A", "S71.119A")},
@@ -271,14 +277,9 @@ var parts = []part{
 	{"abdomen", `abd(?:omen|ominal|\.)?|stomach|belly`, one("R10.9"), one("S39.91XA"), nil, nil},
 }
 
-var (
-	partRE  []*regexp.Regexp
-	anyPart string
-)
-
 const (
 	sideRE = `(?:\b(right|left|bilateral|both|rt|lt|r|l|\(r\)|\(l\))\b\.?(?:[- ]sided)? ?)?`
-	hurtRE = `(?:pains?|painful|hurts?|hurting|aches?|aching|sore(?:ness)?|discomfort|tender(?:ness)?|cramp(?:s|ing)?)`
+	hurtRE = `(?:pains?|painful|hurts?|hurting|aches?|aching|sore(?:ness)?|discomfort|tender(?:ness)?|cramp(?:s|ing)?|spasms?|ttp)`
 	// Words that say something is hurt, not only that it hurts.
 	injuryRE = `(?:injur(?:y|ies|ed)|deform(?:ity|ed|ities)|swelling|swollen|bruis(?:e|es|ing|ed)|contusions?|hematoma|ecchymosis|abrasions?|crepitus|shorten(?:ed|ing)(?: and (?:externally |internally )?rotat(?:ed|ion))?|(?:externally |internally )rotated|dislocat(?:ed|ion)|sprain(?:ed)?|trauma|goose egg)`
 	brokenRE = `(?:fractur(?:e|ed|es)|fx'?s?|broken?)`
@@ -294,9 +295,15 @@ type bodyRule struct {
 
 var body []bodyRule
 
+// A sentence with none of the words for pain or harm needs no closer look, and
+// neither does a part of the body it does not name.
+var harmed = regexp.MustCompile(`\b(?:` + hurtRE + `|` + injuryRE + `|` + brokenRE + `|` + cutRE + `)|twist|roll|turn|wrench|smash|crush|jam|mangle|fell|fall|land|came down|struck|hit|bang|lacerat|slic|gash|\bred\b`)
+var named = map[*part]*regexp.Regexp{}
+
 func init() {
 	for i := range parts {
 		p := &parts[i]
+		named[p] = regexp.MustCompile(`\b(?:` + p.re + `)`)
 		for _, w := range []struct {
 			name, words string
 			codes       []string
@@ -307,16 +314,17 @@ func init() {
 			add := func(pattern string, side int) {
 				body = append(body, bodyRule{p, w.name, regexp.MustCompile(pattern), side})
 			}
-			of := `(?:in|to|of|on|at|with|over|near|around|across|along|from)`
+			of := `(?:(?:in|to|of|on|at|over|near|around|across|along|from|under|above|below|behind|inside) )?`
 			// "left hip pain", "right distal wrist is swollen"
 			add(sideRE+`\b(?:proximal |distal |lateral |medial |anterior |posterior |inner |outer |upper |lower )*(?:`+p.re+`)\b(?: (?:area|joint|region|bone))?,?(?: (?:is|was|are|were|has|had|with|appears?|to be|visibly|obviously|very|severe(?:ly)?|noted|slightly|constant|sharp|dull|traumatic|acute|chronic))* ?`+w.words+`\b`, 1)
 			// "pain in the left hip", "obvious deformity noted to R wrist"
-			add(`\b`+w.words+`(?: (?:is |was )?(?:noted|found|present|observed|located|visible|radiating|increasing|worse|mostly|only))* `+of+` (?:the |his |her |their |pt'?s |patient'?s |both )?`+sideRE+`(?:the |his |her )?(?:proximal |distal |lateral |medial |anterior |posterior |inner |outer |side of (?:the |his |her )?)*(?:`+p.re+`)\b`, 1)
+			add(`\b`+w.words+`(?: (?:is |was )?(?:noted|found|present|observed|located|visible|radiating|increasing|worse|mostly|only))* `+of+`(?:(?:bottom|top|side|front|tip) of )?(?:the |his |her |their |pt'?s |patient'?s |both )?`+sideRE+`(?:the |his |her )?(?:proximal |distal |lateral |medial |anterior |posterior |inner |outer |(?:side|bottom|top|front|back|base|tip) of (?:the |his |her )?)*(?:`+p.re+`)\b`, 1)
 			if w.name == "cut" { // "cut left lower leg on a metal edge"
 				add(`\b(?:cut|lacerated|sliced|gashed) (?:his |her |their |the )?`+sideRE+`(?:`+p.re+`)\b`, 1)
 			}
 			if w.name == "injury" { // "twisted her left ankle", "landed on his right hip"
-				add(`\b(?:injured|hurt|twisted|rolled|turned|sprained|wrenched|smashed|crushed|jammed|landed on|landing on|struck|hit|banged) (?:his|her|their|the) `+sideRE+`(?:`+p.re+`)\b`, 1)
+				add(`\b(?:(?:red|swollen|deformed|injured|bruised|mangled|crushed)(?:,? and |, | ))+`+sideRE+`(?:`+p.re+`)\b`, 1) // "swollen R lower leg"
+				add(`\b(?:injured|hurt|twisted|rolled|turned|sprained|wrenched|smashed|crushed|jammed|(?:fell|falling|landed|landing|came down)(?: \w+){0,4}? on(?:to)?|struck|hit|banged) (?:his |her |their |the )?`+sideRE+`(?:`+p.re+`)\b`, 1)
 			}
 		}
 	}

@@ -1,0 +1,81 @@
+# The fourth set, 40 cases, written after all the changes from the third and run once.
+= d01 | emergency | | R06.02 | | R07.9,R05.9 |
+Medic 3 dispatched to 77-year-old male, difficulty breathing. On arrival we found the patient seated in his recliner, alert, in mild distress. He tells us that for the past week he has been getting short of breath when he walks to the mailbox, and tonight it did not go away. No cough. No chest pain at any time. Both ankles are swollen. He has a history of heart failure and had a stent placed in 2018. He was placed on oxygen at 2 liters by cannula and transported in a position of comfort.
+= d02 | emergency | | S49.92XA/M25.512/S42.002A | W19.XXXA | M25.511 |
+8 yo fell off monkey bars onto L shoulder. Holding arm close to body. TTP over clavicle w/ step off. No LOC, no neck tenderness. Sling and swathe.
+= d03 | scheduled | | Z74.01/G82.20 | | |
+BLS transport, SNF to urology clinic for suprapubic cath change. Patient has paraplegia from an old GSW, is confined to bed, and is unable to sit in a wheelchair because of ischial wounds. Slid to stretcher with 3 staff and slide board.
+= d04 | emergency | | R53.1/R42 | R42 | R11.0,R55 |
+Subjective: "I feel weak and dizzy". Objective: 58 y/o F, skin warm/dry, HR 96, 118/72. Assessment: weakness. Plan: transported POC. Pt denied nausea, denied syncope.
+= d05 | emergency | | R10.9/R10.84/R10.30 | | |
+Belly pain, 26 F, sharp, started 3 hrs ago, worse w movement. LMP unk. Abd tender lower quads. no v/d.
+= d06 | emergency | | R41.82/R41.0 | | R56.9,S09.90XA |
+CNA found resident confused at breakfast, not eating, not making sense. Last seen normal at bedtime. No falls reported. No shaking or seizure like activity. Temp 101.
+= d07 | emergency | | J44.1/R06.02 | | |
+Pt well known to EMS for COPD. Tonight COPD exacerbation with dyspnea at rest, prolonged expiratory phase. Home nebs x3 w/o relief.
+= d08 | transfer | | K56.609 | | |
+Transfer for surgery consult. Dx small bowel obstruction confirmed by CT. NG tube to low suction. Vomiting has stopped. Pt comfortable.
+= d09 | emergency | | R56.9 | | |
+Found on sidewalk by passerby having a seizure. Second seizure witnessed by crew, tonic clonic, 90 sec, Versed 5 mg IM given. Postictal after.
+= d10 | emergency | | I47.10/R00.2/R00.0 | | R07.9 |
+Palpitations x 1 hr. SVT at 190 on monitor. Denies CP. Modified valsalva successful. NSR 84.
+= d11 | emergency | | R45.851 | | |
+Pt texted friend that she wanted to hurt herself. Superficial cuts to L forearm noted, not bleeding. States she is suicidal and has no plan.
+= d12 | emergency | | S72.001A/S79.911A/M25.551 | | S79.912A |
+Unwitnessed fall in hallway at NH. R hip pain, will not let staff move R leg. RLE appears shortened. Dementia at baseline. Portable x-ray by facility shows R hip fracture.
+= d13 | scheduled | | N18.6 | Z99.2 | |
+Pt picked up from dialysis center and transported back to residence. HD completed, 2.4 L off. ESRD. Pt is weak after treatment and cannot stand; hoyer to bed.
+= d14 | emergency | | R04.0 | | |
+Pt's nose has been bleeding on and off all day. Nose bleed controlled with pinching x 15 min on scene. Hx HTN, takes ASA daily.
+= d15 | emergency | | R60.0/M79.89/M79.606/R22.43 | | | diagnosis
+Pt states both legs swelling x 2 wks. No pain. Requests eval.
+= d16 | emergency | | S01.01XA/S09.90XA | | R55 |
+Inmate, altercation in yard, hit from behind with lock in sock. 3 in scalp lac. No LOC per officers. Pupils equal.
+= d17 | emergency | | T40.601A/R40.20/R09.2/T50.901A | | | diagnosis
+Pt found blue, not breathing, needle next to him. BVM, Narcan 4 mg IN and 2 mg IV. RR 12, pt awake and angry. Refuses to say what he took.
+= d18 | emergency | | R07.9 | | R10.13 |
+Pt says "it feels like heartburn but worse". Chest tightness and belching since dinner. EKG unremarkable. No abdominal pain.
+= d19 | emergency | | R50.9 | | |
+Pt with chills and a temp of 103 at home. Just had chemo last week, port in R chest. Febrile. Transported w/ mask.
+= d20 | emergency | | R29.810/R47.81/R53.1 | | I63.9 |
+0745 wife noticed husbands mouth drooping on the L and his words were slurred. LKW 0700. BEFAST +. Suspect stroke, alert called 0801. No hx stroke.
+= d21 | emergency | | M54.50 | | |
+38 y m threw his back out lifting transmission. Low back spasms, pain 10/10, can't stand. No trauma. Toradol 30 IM.
+= d22 | emergency | | E16.2/E11.649 | | |
+Pt unresponsive at home, BG 28, wife says insulin and no lunch. D50 25 g IV, pt awake within 3 min, BG 156. Hypoglycemia.
+= d23 | emergency | | S81.819A/S81.811A/S91.311A/S91.319A | | | diagnosis
+Dropped glass jar, stepped on shards. Lac bottom of right foot, approx 4 cm, glass visible. Bandaged in place.
+= d24 | emergency | | T59.811A/R06.02/R05.9/T58.91XA | | |
+House fire, pt got himself out. Soot in nares, coughing, hoarse. SpCO 12. Short of breath. No burns. HFNRB.
+= d25 | scheduled | | G30.9/F03.90/Z74.01 | | |
+Hospice patient w/ end stage Alzheimer's dz going home from hospital to die. Bed bound, non verbal, DNR. Family at bedside. Comfort care only.
+= d26 | emergency | | R42/R55/I95.9 | | |
+Construction worker nearly passed out on roof, coworkers lowered him. Dizzy, sweaty, HR 120. 94 degrees out. 2 L of water PO.
+= d27 | emergency | | R06.1/J05.0 | | |
+2 y/o with barky cough and stridor at rest. Croup per mom. Racemic epi neb, less stridor.
+= d28 | emergency | | M25.572/S99.912A/S93.402A | | |
+Left ankle injury at volleyball practice, inverted it. + swelling. CMS intact.
+= d29 | emergency | | R11.2/R19.7 | | |
+N/V/D after cruise. Lots of diarrhea, can't stop vomiting. Zofran ODT. Denies blood.
+= d30 | emergency | | F41.9/R06.02 | | J45.909 |
+Pt states "I can't breathe, my chest is closing", hx of anxiety, just got fired. Lungs clear, SpO2 100. Not asthmatic. Anxiety attack improved w coaching.
+= d31 | transfer | | O60.00/O14.90 | | | diagnosis
+29 wk pregnant female, preterm labor, mag drip, transferring to level III NICU facility. Contractions q 6.
+= d32 | emergency | | S20.219A/S29.9XXA/R07.9/R07.89 | | |
+Football tackle, wind knocked out, now sternal pain and tenderness, bruising to chest. LS equal.
+= d33 | emergency | | R41.82/G93.41 | | |
+Liver pt, brought in q month for paracentesis. Today altered, asterixis, hx hepatic encephalopathy, missed lactulose.
+= d34 | emergency | | S39.92XA/M54.50/S30.0XXA | | |
+Pt sat down hard on ice, tailbone pain. Ambulatory with pain.
+= d35 | emergency | | R53.1 | | R07.9 |
+Weak x 2 days. Pt had chest pain last week but none since. Afebrile. BS 180.
+= d36 | emergency | | I46.9 | | |
+Cardiac arrest, witnessed by family, bystander CPR. VF, shocked x3, amio 300, epi x2. Terminated on scene per Dr. Shah after 40 min.
+= d37 | scheduled | | | | | diagnosis
+Transport to MRI and back. Pt on stretcher for duration. SBAR from RN.
+= d38 | emergency | | R33.9 | | |
+Pt can't pee since surgery yesterday. Unable to urinate. Severe pressure.
+= d39 | emergency | | S05.91XA/H57.11/S05.90XA | | |
+Baseball to R eye. R eye swollen shut, blurry vision. Shield placed.
+= d40 | emergency | | A41.9/R41.82/R50.9 | | |
+Per RN: sepsis alert, lactate 4.2, UTI. Pt altered, tachy, warm.

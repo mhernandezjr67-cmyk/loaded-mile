@@ -87,3 +87,15 @@ func TestExact(t *testing.T) {
 		}
 	}
 }
+
+func TestFind(t *testing.T) {
+	for _, x := range [][2]string{{"hip fracture", "S72.009A"}, {"broken left wrist", "S62.102A"}, {"heart attack", "I21.9"}, {"bed sore on left heel", "L89.629"}, {"low blood sugar", "E16.2"}, {"nosebleed", "R04.0"}, {"sickle cell crisis", "D57.00"}, {"gout", "M10.9"}, {"scoliosis", "M41.9"}} {
+		var got []string
+		for _, h := range Find(x[0], "2027-01-05", 5) {
+			got = append(got, h.Code)
+		}
+		if !slices.Contains(got, x[1]) {
+			t.Errorf("%s: %v", x[0], got)
+		}
+	}
+}

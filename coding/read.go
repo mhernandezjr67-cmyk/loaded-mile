@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Use says how the words speak about a thing they mention.
@@ -162,7 +163,9 @@ const (
 var cues = []cue{
 	{Denied, regexp.MustCompile(`\b(?:den(?:ies|ied|ying)|negative for|neg\.? for|no (?:complaints?|c/o|signs?|s/s|evidence|indications?|reports?|hx|history|obvious|apparent|visible) (?:of )?|did not (?:have|report|complain of)|does not (?:have|report|complain of)|doesn't have|didn't have|free of|absence of|absent|rul(?:ed|es) out|never (?:had|lost)|(?:no|without) (?:any )?|w/o|nor|neither|non)(?:\b|\s|$)|(?:^|\s)\(-\)|(?:^|\s)-(?:ve )?(?:\b)`),
 		regexp.MustCompile(newTurn + `|\b(?:and|,)\s*` + who + `\b|\b` + who + ` (?:is|was|has|had|does|did|appears?|` + speaks + `)\b|\b(?:c/o|complain\w*|positive for|admits?|found|noted to (?:have|be)|with (?:a |an |some )?(?:pain|deform|swell|obvious))\b|\b(?:is|was) (?:noted|present|found|observed)\b|:|\(\+\)`)},
-	{Past, regexp.MustCompile(`\b(?:(?:medical |past |past medical |significant |extensive |long |known |prior |previous )*(?:history|hx|h/o|pmhx?)(?: (?:of|includes?|including|significant for|positive for|is|:))?|previous(?:ly)?|prior|in the past|had an? (?:old|previous|prior)|old|recent(?:ly)? (?:hospitalized|admitted|treated) for|status[- ]post|s/p|years? ago|last (?:year|month))(?:\b|\s|$)`),
+	{Denied, regexp.MustCompile(`\b(?:is|was|are|were|does|do|did|has|had|have|but|and)(?:n't| not)|\bnot(?: currently| actively| really| at all)?\b`), // "he is not short of breath": reaches three words
+		regexp.MustCompile(newTurn + `|[,:]|(?:\S+\s+){3,}\S*|\b(?:sure|only|just|mean|meant|intend\w*|try\w*|change|improve\w*|better|relie\w*|know|remember|recall|want|follow|taking|take|taken|eaten|respond\w*)\b`)},
+	{Past, regexp.MustCompile(`\b(?:(?:medical |past |past medical |significant |extensive |long |known |prior |previous )*(?:history|hx|h/o|pmhx?)(?: (?:of|includes?|including|significant for|positive for|is|:))?|previous(?:ly)?|prior|in the past|had an? (?:old|previous|prior)|old|(?:recent(?:ly)?|previous(?:ly)?|last|prior|after|following) (?:\w+ ){0,2}?(?:hospitali[sz](?:ation|ed)|admitted|admission|discharged?) (?:\w+ ){0,6}?(?:for|with|after)|discharged (?:\w+ ){0,8}?(?:after|following)|(?:seen|treated) (?:\w+ ){0,3}?for|status[- ]post|s/p|years? ago|last (?:year|month))(?:\b|\s|$)`),
 		regexp.MustCompile(newTurn + `|\b(?:presents?|presenting|complain\w*|c/o|chief complaint|called|calling|now|today|tonight|currently|found|is being|being transported|new onset|new|acute|denies|denied|states?|reports?|fell|this (?:morning|afternoon|evening)|for the (?:past|last))\b`)},
 	{Possible, regexp.MustCompile(`\b(?:poss(?:ible|ibly)?|probabl[ey]|suspect(?:ed|s|ing)?|suspicion of|r/o|rule[- ]?out|ruling out|concern(?:s|ed)? (?:for|of|about)|consistent with|questionable|could be|may (?:have|be)|might (?:have|be)|likely|unlikely|versus|vs\.?|differential|thinks? (?:it|he|she|they)|believes? (?:it|he|she|they)|worried (?:about|it)|potential(?:ly)?|appears to (?:be|have)|if (?:it|this) is)(?:\b|\s|$)|\?\s*$|\?(?:[a-z])`),
 		regexp.MustCompile(newTurn + `|\b(?:complain\w*|c/o|with|found|states?|reports?|and (?:has|is|was))\b|,`)},
@@ -180,9 +183,9 @@ var (
 	// After the words: "chest pain denied", "fever: none", "SOB (-)".
 	afterNo    = regexp.MustCompile(`^\s*(?:[:=\-]\s*(?:no|none|neg(?:ative)?|denie[sd]|nil)\b|(?:(?:is|was|are|were) )?(?:denied|absent|negative|not (?:present|noted|observed|found|seen)|ruled out)\b|\(-\)|\?*:\s*n\b)`)
 	afterMaybe = regexp.MustCompile(`^\s*(?:\?+|(?:is |was )?(?:suspected|possible|likely|questionable|vs\b|versus\b|not confirmed))`)
-	longAgo    = regexp.MustCompile(`^[^.;]{0,30}?\b(?:\d+|several|many|a few|two|three|four|five|ten) (?:years?|yrs?|months?) ago\b|^\s*(?:x|times|for|since) ?(?:\d+|many|several) (?:years?|yrs?)\b|^\s*(?:in|since) (?:19|20)\d\d\b|^ last (?:year|month)\b`)
+	longAgo    = regexp.MustCompile(`^[^.;]{0,30}?\b(?:\d+|several|many|a few|two|three|four|five|ten) (?:years?|yrs?|months?) ago\b|^\s*(?:x|times|for|since) ?(?:\d+|many|several) (?:years?|yrs?)\b|^\s*(?:in|since) (?:19|20)\d\d\b|^ last (?:year|month|week)\b|^ (?:earlier in|earlier this) (?:the )?week\b`)
 	chiefCue   = regexp.MustCompile(`\b(?:c/o|cc|c/c|chief complaint(?: of| is| was)?|complain(?:s|ed|ing|t)?(?: of| is| was)?|presents? with|presenting with|(?:being )?transported (?:\w+ )?(?:to \w+(?: \w+){0,4} )?(?:for|due to|secondary to)|(?:transport|transfer|admitted|admission|evaluation|treatment|eval|care) (?:for|of|due to|secondary to)|reason for (?:transport|transfer|call)(?: is| was)?|because of|due to|secondary to|diagnos(?:ed|is)(?: with| of)?|dx(?: with| of)?:?)[^.;]*$`)
-	madeCue    = regexp.MustCompile(`\b(?:diagnos(?:ed|is)|dx|confirmed|per (?:x-?ray|ct|mri|imaging|facility|staff|rn|nurse|md|physician|report|paperwork|discharge)|x-?rays?|ct(?: scan)?|mri|imaging|known|admitted (?:for|with)|being treated for|treated for|hospitalized (?:for|with)|er (?:md|physician)|discharge(?:d)? (?:diagnosis|with))\b`)
+	madeCue    = regexp.MustCompile(`\b(?:diagnos(?:ed|is)|dx|confirmed|per (?:[\w']+ ){0,3}?(?:x-?ray|ct|mri|imaging|facility|staff|rn|lvn|lpn|nurse|md|np|pa|doctor|physician|report|paperwork|discharge)|x-?rays?|ct(?: scan)?|mri|imaging|known|admi(?:tted|ssion) (?:for|with)|being treated for|treated for|hospitalized (?:for|with)|er (?:md|physician)|discharge(?:d)? (?:diagnosis|with)|(?:transfer|txfr|tx) (?:to|from|for)|(?:md|physician|doctor|facility|er|ed|hospital) (?:states?|reports?|says|said|dx|diagnosed))\b`)
 )
 
 // use works out how a thing at [s,e) of a sentence is spoken about.
@@ -284,8 +287,20 @@ func Read(text string) []Mention {
 				add(st, Mention{ID: x.id, From: st.from + from, To: st.from + to, Code: x.code, kind: x.kind, rank: x.rank, hint: x.hint})
 			}
 		}
+		hurt := harmed.MatchString(sent)
+		var last *part
+		here := false
 		for i := range body {
 			r := &body[i]
+			if !hurt {
+				break
+			}
+			if r.p != last {
+				last, here = r.p, named[r.p].MatchString(sent)
+			}
+			if !here {
+				continue
+			}
 			for _, m := range r.re.FindAllStringSubmatchIndex(sent, -1) {
 				side := ""
 				if m[2] >= 0 {
@@ -317,11 +332,23 @@ func Read(text string) []Mention {
 	return tidy(out)
 }
 
+var known sync.Map
+
+// cached keeps a pattern after its first use.
+func cached(pattern string) *regexp.Regexp {
+	if r, ok := known.Load(pattern); ok {
+		return r.(*regexp.Regexp)
+	}
+	r := regexp.MustCompile(pattern)
+	known.Store(pattern, r)
+	return r
+}
+
 // notThat catches short words that mean something else here.
 func notThat(id, sent string, from, to int) bool {
 	w := sent[from:to]
 	near := sent[max(0, from-22):min(len(sent), to+22)]
-	has := func(pattern string) bool { return regexp.MustCompile(pattern).MatchString(near) }
+	has := func(pattern string) bool { return cached(pattern).MatchString(near) }
 	switch id {
 	case "low_oxygen", "needs_oxygen":
 		return has(`\broom air\b`) && !has(`\b(?:lpm|liters?|nrb|nc)\b`)

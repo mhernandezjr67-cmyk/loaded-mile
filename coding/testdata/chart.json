@@ -1,0 +1,647 @@
+{
+ "agency_id": "BAY",
+ "amendments": [
+  {
+   "event_id": "7bc9e4b7-1bce-5839-91cd-31c1b9d9a5ef",
+   "user_id": "BAY-101",
+   "user_name": "BAY-101",
+   "made_at": "2026-12-28T15:40:40-06:00",
+   "received_at": "2026-12-28T15:40:40-06:00",
+   "reason": "Read the wrong line of the odometer log",
+   "changes": [
+    {
+     "path": "mileage/odo_end",
+     "label": "Mileage: Odometer, end",
+     "from": 48220.1,
+     "to": 48220.6
+    }
+   ]
+  }
+ ],
+ "arrest": {
+  "aed_before": null,
+  "attempted": null,
+  "cause": null,
+  "cpr_type": null,
+  "ended": null,
+  "first_aed": null,
+  "first_cpr": null,
+  "first_rhythm": null,
+  "first_shock": null,
+  "rhythm_at_destination": null,
+  "rosc": null,
+  "stopped_reason": null,
+  "time": null,
+  "witnessed": null
+ },
+ "conflicts": [],
+ "coverage": {
+  "group_id": null,
+  "member_id": "0T25-AB3-CD45",
+  "payer_name": "Medicare",
+  "payment_method": {
+   "code": "2601005",
+   "label": "Medicare"
+  },
+  "relationship": {
+   "code": "2622001",
+   "label": "Self"
+  }
+ },
+ "crew": [
+  {
+   "item_id": "aaaa01",
+   "level": {
+    "code": "9925007",
+    "label": "Paramedic"
+   },
+   "roles": [
+    {
+     "code": "2403011",
+     "label": "Primary Patient Caregiver-At Scene"
+    },
+    {
+     "code": "2403013",
+     "label": "Primary Patient Caregiver-Transport"
+    }
+   ],
+   "user_id": "BAY-101"
+  },
+  {
+   "item_id": "aaaa02",
+   "level": {
+    "code": "9925005",
+    "label": "Emergency Medical Technician (EMT)"
+   },
+   "roles": [
+    {
+     "code": "2403001",
+     "label": "Driver/Pilot-Response"
+    },
+    {
+     "code": "2403003",
+     "label": "Driver/Pilot-Transport"
+    }
+   ],
+   "user_id": "BAY-102"
+  }
+ ],
+ "exams": [
+  {
+   "could_sit": {
+    "code": "yes_alone",
+    "label": "Yes, without help"
+   },
+   "could_stand": {
+    "code": "yes_helped",
+    "label": "Yes, with help"
+   },
+   "could_walk": {
+    "code": "not_observed",
+    "label": "Not observed"
+   },
+   "item_id": "cccc01",
+   "lung_side": {
+    "code": "3522005",
+    "label": "Bilateral"
+   },
+   "lungs": [
+    {
+     "code": "3523007",
+     "label": "Breath Sounds-Normal"
+    }
+   ],
+   "mental": [
+    {
+     "code": "3519007",
+     "label": "Normal Baseline for Patient"
+    }
+   ],
+   "neuro": null,
+   "notes": "Rubbing center of chest. No swelling in legs.",
+   "skin": [
+    {
+     "code": "3504007",
+     "label": "Diaphoretic"
+    }
+   ],
+   "time": "2026-12-28T14:14:00-06:00"
+  }
+ ],
+ "finished": {
+  "event_id": "c94991ee-86a7-5fe1-8e08-1b4ee8d0adce",
+  "user_id": "BAY-101",
+  "user_name": "BAY-101",
+  "made_at": "2026-12-28T15:40:20-06:00",
+  "answers": []
+ },
+ "last_seq": 26,
+ "late_entries": [],
+ "loaded_miles": 6.4,
+ "loaded_miles_from": "odometer",
+ "medications": [
+  {
+   "before_arrival": null,
+   "by": "BAY-101",
+   "by_role": null,
+   "complications": [
+    {
+     "code": "3708031",
+     "label": "None"
+    }
+   ],
+   "dose": 324,
+   "dose_unit": {
+    "code": "3706021",
+    "label": "Milligrams (mg)"
+   },
+   "full_dose": null,
+   "item_id": "eeee01",
+   "medication": {
+    "code": "1191",
+    "label": "Aspirin"
+   },
+   "response": {
+    "code": "9916003",
+    "label": "Unchanged"
+   },
+   "route": {
+    "code": "9927035",
+    "label": "Oral"
+   },
+   "time": "2026-12-28T14:17:00-06:00"
+  },
+  {
+   "before_arrival": null,
+   "by": "BAY-101",
+   "by_role": null,
+   "complications": [
+    {
+     "code": "3708031",
+     "label": "None"
+    }
+   ],
+   "dose": 0.4,
+   "dose_unit": {
+    "code": "3706021",
+    "label": "Milligrams (mg)"
+   },
+   "full_dose": null,
+   "item_id": "eeee02",
+   "medication": {
+    "code": "4917",
+    "label": "Nitroglycerin"
+   },
+   "response": {
+    "code": "9916001",
+    "label": "Improved"
+   },
+   "route": {
+    "code": "9927047",
+    "label": "Sublingual"
+   },
+   "time": "2026-12-28T14:19:00-06:00"
+  }
+ ],
+ "mileage": {
+  "odo_destination": 48219.8,
+  "odo_end": 48220.6,
+  "odo_scene": 48213.4,
+  "odo_start": 48210,
+  "trip_meter": null
+ },
+ "missing_events": [],
+ "narrative": {
+  "text": "Dispatched for chest pain. Found a 68-year-old woman sitting on the couch, alert, rubbing her chest. She said the pressure began about 45 minutes before the call. A 12-lead ECG was done. Aspirin and nitroglycerin were given and she said the pressure eased from 7 to 3. She stood with help and was moved to the stretcher. No changes on the way. Care was handed to the emergency department nurse."
+ },
+ "needs_review": [],
+ "open_questions": [],
+ "patient": {
+  "address": "118 Fenner St",
+  "age": null,
+  "age_units": null,
+  "birth_date": "1958-03-14",
+  "first_name": "Denise",
+  "home_city": "Houston",
+  "home_county": "48201",
+  "home_state": "TX",
+  "home_zip": "77062",
+  "last_name": "Hargrove",
+  "middle_name": null,
+  "phone": "281-555-0142",
+  "race": [
+   {
+    "code": "2514011",
+    "label": "White"
+   }
+  ],
+  "sex": {
+   "code": "9919001",
+   "label": "Female"
+  },
+  "weight_kg": 74.5
+ },
+ "removed_items": [],
+ "service_date": "2026-12-28",
+ "signatures": [
+  {
+   "first_name": "Denise",
+   "item_id": "ffff01",
+   "last_name": "Hargrove",
+   "notes": null,
+   "others_able": null,
+   "reasons": [
+    {
+     "code": "4513003",
+     "label": "Permission to Treat"
+    },
+    {
+     "code": "4513005",
+     "label": "Release for Billing"
+    },
+    {
+     "code": "4513019",
+     "label": "Permission to Transport"
+    }
+   ],
+   "relationship": null,
+   "signer": {
+    "code": "4512015",
+    "label": "Patient"
+   },
+   "status": {
+    "code": "4515031",
+    "label": "Signed"
+   },
+   "strokes": "80,600 140,320 200,640 260,300 330,620 380,420 450,610 520,380 600,600;640,560 720,540 820,570 930,520",
+   "time": "2026-12-28T14:38:00-06:00",
+   "user_id": null
+  },
+  {
+   "first_name": "Nadine",
+   "item_id": "ffff02",
+   "last_name": "Pickering",
+   "notes": null,
+   "others_able": null,
+   "reasons": [
+    {
+     "code": "4513007",
+     "label": "Transfer of Patient Care"
+    }
+   ],
+   "relationship": null,
+   "signer": {
+    "code": "4512005",
+    "label": "Healthcare Provider"
+   },
+   "status": {
+    "code": "4515033",
+    "label": "Signed-Not Patient"
+   },
+   "strokes": "80,600 140,320 200,640 260,300 330,620 380,420 450,610 520,380 600,600;640,560 720,540 820,570 930,520",
+   "time": "2026-12-28T14:40:00-06:00",
+   "user_id": null
+  },
+  {
+   "first_name": "Jude",
+   "item_id": "ffff03",
+   "last_name": "Okafor",
+   "notes": null,
+   "others_able": null,
+   "reasons": [
+    {
+     "code": "4513023",
+     "label": "Other"
+    }
+   ],
+   "relationship": null,
+   "signer": {
+    "code": "4512003",
+    "label": "EMS Primary Care Provider (for this event)"
+   },
+   "status": {
+    "code": "4515033",
+    "label": "Signed-Not Patient"
+   },
+   "strokes": "80,600 140,320 200,640 260,300 330,620 380,420 450,610 520,380 600,600;640,560 720,540 820,570 930,520",
+   "time": "2026-12-28T14:59:00-06:00",
+   "user_id": "BAY-101"
+  }
+ ],
+ "situation": {
+  "acuity": {
+   "code": "2813003",
+   "label": "Emergent (Yellow)"
+  },
+  "allergies": "Penicillin",
+  "barriers": [
+   {
+    "code": "3101009",
+    "label": "None Noted"
+   }
+  ],
+  "body_area": {
+   "code": "2807005",
+   "label": "Chest"
+  },
+  "cardiac_arrest": {
+   "code": "3001001",
+   "label": "No"
+  },
+  "complaint": "Pressure in my chest since lunch",
+  "first_unit": null,
+  "history": "High blood pressure",
+  "home_medications": null,
+  "impression": {
+   "code": "I20.9",
+   "label": "Angina (pain related to heart)"
+  },
+  "injury_cause": null,
+  "last_known_well": null,
+  "mass_casualty": {
+   "code": "9923001",
+   "label": "No"
+  },
+  "onset": "2026-12-28T13:17:00-06:00",
+  "organ_system": {
+   "code": "2808003",
+   "label": "Cardiovascular"
+  },
+  "other_impressions": null,
+  "other_symptoms": [
+   {
+    "code": "R11.0",
+    "label": "Nausea"
+   }
+  ],
+  "patients_at_scene": {
+   "code": "2707005",
+   "label": "Single"
+  },
+  "possible_injury": {
+   "code": "9922001",
+   "label": "No"
+  },
+  "protocol": null,
+  "substance_use": null,
+  "symptom": {
+   "code": "R07.9",
+   "label": "Chest pain, NOS"
+  },
+  "triage_class": null,
+  "triage_high": null,
+  "triage_moderate": null
+ },
+ "status": "finished",
+ "times": {
+  "at_destination": "2026-12-28T14:35:00-06:00",
+  "at_patient": "2026-12-28T14:13:00-06:00",
+  "at_scene": "2026-12-28T14:11:00-06:00",
+  "available": "2026-12-28T14:57:00-06:00",
+  "call_received": "2026-12-28T14:02:00-06:00",
+  "dispatched": "2026-12-28T14:03:00-06:00",
+  "en_route": "2026-12-28T14:04:00-06:00",
+  "left_scene": "2026-12-28T14:23:00-06:00",
+  "transfer_of_care": "2026-12-28T14:40:00-06:00"
+ },
+ "transport": {
+  "care_level": {
+   "code": "4232005",
+   "label": "ALS - Paramedic"
+  },
+  "contact": {
+   "code": "4227001",
+   "label": "Patient Contact Made"
+  },
+  "crew_outcome": {
+   "code": "4229001",
+   "label": "Initiated and Continued Primary Care"
+  },
+  "destination_address": "900 Cutwater Dr",
+  "destination_city": "Houston",
+  "destination_county": "48201",
+  "destination_name": "Lakeshore General Hospital",
+  "destination_reason": [
+   {
+    "code": "4220001",
+    "label": "Closest Facility"
+   }
+  ],
+  "destination_state": "TX",
+  "destination_type": {
+   "code": "4221003",
+   "label": "Hospital-Emergency Department"
+  },
+  "destination_zip": "77058",
+  "evaluation": {
+   "code": "4228001",
+   "label": "Patient Evaluated and Care Provided"
+  },
+  "final_acuity": {
+   "code": "4219005",
+   "label": "Lower Acuity (Green)"
+  },
+  "hospital_capability": null,
+  "inpatient_unit": null,
+  "method": {
+   "code": "4216005",
+   "label": "Ground-Ambulance"
+  },
+  "mode": {
+   "code": "4217001",
+   "label": "Emergent (Immediate Response)"
+  },
+  "mode_details": null,
+  "moved_from_ambulance": {
+   "code": "9909013",
+   "label": "Stretcher"
+  },
+  "moved_to_ambulance": {
+   "code": "9909013",
+   "label": "Stretcher"
+  },
+  "outcome": {
+   "code": "4230001",
+   "label": "Transport by This EMS Unit (This Crew Only)"
+  },
+  "patients_in_unit": 1,
+  "pcs": null,
+  "pcs_date": null,
+  "pcs_physician_could_sign": null,
+  "pcs_received_date": null,
+  "pcs_signer_employer": null,
+  "pcs_signer_first": null,
+  "pcs_signer_knows_patient": null,
+  "pcs_signer_last": null,
+  "pcs_signer_type": null,
+  "pickup_address": "118 Fenner St",
+  "pickup_city": "Houston",
+  "pickup_county": "48201",
+  "pickup_name": null,
+  "pickup_state": "TX",
+  "pickup_type": {
+   "code": "Y92.09",
+   "label": "Other private residence"
+  },
+  "pickup_zip": "77062",
+  "position": [
+   {
+    "code": "4214003",
+    "label": "Fowlers (Semi-Upright Sitting)"
+   }
+  ],
+  "prealert": {
+   "code": "4224009",
+   "label": "Yes-Other"
+  },
+  "prealert_time": "2026-12-28T14:24:00-06:00",
+  "transfer_notes": null,
+  "transfer_reason": null
+ },
+ "treatments": [
+  {
+   "attempts": 1,
+   "before_arrival": null,
+   "by": "BAY-101",
+   "by_role": null,
+   "complications": [
+    {
+     "code": "3907033",
+     "label": "None"
+    }
+   ],
+   "item_id": "dddd01",
+   "procedure": {
+    "code": "268400002",
+    "label": "ECG, 12 lead"
+   },
+   "response": {
+    "code": "9916003",
+    "label": "Unchanged"
+   },
+   "successful": {
+    "code": "9923003",
+    "label": "Yes"
+   },
+   "time": "2026-12-28T14:15:00-06:00"
+  }
+ ],
+ "trip": {
+  "delay_dispatch": null,
+  "delay_response": null,
+  "delay_scene": null,
+  "delay_transport": null,
+  "delay_turnaround": null,
+  "dispatch_reason": {
+   "code": "2301021",
+   "label": "Chest Pain (Non-Traumatic)"
+  },
+  "emd": null,
+  "response_details": [
+   {
+    "code": "2224015",
+    "label": "Lights and Sirens"
+   }
+  ],
+  "response_mode": {
+   "code": "2223001",
+   "label": "Emergent (Immediate Response)"
+  },
+  "run_number": "26-104417",
+  "service_date": "2026-12-28",
+  "service_type": {
+   "code": "2205001",
+   "label": "Emergency Response (Primary Response Area)"
+  },
+  "standing_order": null,
+  "unit": "BAY-M4"
+ },
+ "trip_id": "261228-SMPLA1",
+ "vitals": [
+  {
+   "avpu": {
+    "code": "3326001",
+    "label": "Alert"
+   },
+   "before_arrival": null,
+   "dbp": 92,
+   "ecg_method": [
+    {
+     "code": "3305003",
+     "label": "Manual Interpretation"
+    }
+   ],
+   "ecg_type": {
+    "code": "3304007",
+    "label": "12 Lead-Left Sided (Normal)"
+   },
+   "etco2": null,
+   "gcs_eye": {
+    "code": "4",
+    "label": "Opens Eyes spontaneously (All Age Groups)"
+   },
+   "gcs_motor": {
+    "code": "6",
+    "label": "Obeys commands (\u003e2Years); Appropriate response to stimulation"
+   },
+   "gcs_qualifier": [
+    {
+     "code": "3322003",
+     "label": "Initial GCS has legitimate values without interventions such as intubation and sedation"
+    }
+   ],
+   "gcs_total": 15,
+   "gcs_verbal": {
+    "code": "5",
+    "label": "Oriented (\u003e2 Years); Smiles, oriented to sounds, follows objects, interacts"
+   },
+   "glucose": 118,
+   "hr": 96,
+   "item_id": "bbbb01",
+   "pain": 7,
+   "reperfusion": null,
+   "rhythm": [
+    {
+     "code": "9901047",
+     "label": "Sinus Rhythm"
+    }
+   ],
+   "rr": 20,
+   "sbp": 158,
+   "spo2": 95,
+   "stroke_result": null,
+   "stroke_scale": null,
+   "temp_f": 98.4,
+   "time": "2026-12-28T14:15:00-06:00"
+  },
+  {
+   "avpu": {
+    "code": "3326001",
+    "label": "Alert"
+   },
+   "before_arrival": null,
+   "dbp": 86,
+   "ecg_method": null,
+   "ecg_type": null,
+   "etco2": null,
+   "gcs_eye": null,
+   "gcs_motor": null,
+   "gcs_qualifier": null,
+   "gcs_total": null,
+   "gcs_verbal": null,
+   "glucose": null,
+   "hr": 88,
+   "item_id": "bbbb02",
+   "pain": 3,
+   "reperfusion": null,
+   "rhythm": null,
+   "rr": 18,
+   "sbp": 142,
+   "spo2": 97,
+   "stroke_result": null,
+   "stroke_scale": null,
+   "temp_f": null,
+   "time": "2026-12-28T14:30:00-06:00"
+  }
+ ]
+}

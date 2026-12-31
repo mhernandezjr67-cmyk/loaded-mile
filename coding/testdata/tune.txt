@@ -48,11 +48,11 @@ Pt picked up from residence and transported to clinic. Pt was pleasant. Transpor
 Pt c/o lower back pain after lifting a box. Pain 9/10. Unable to stand without assistance. Denies numbness or tingling, denies loss of bowel or bladder control.
 = t24 | emergency | | K92.2 | | |
 Pt with GI bleed, black tarry stools x 3 days, BP 88/50, HR 118. Pale, cool, clammy.
-= t25 | emergency | | A41.9/R50.9 | R50.9 | |
+= t25 | emergency | | A41.9/R50.9 | R41.82 | |
 NH staff reports fever 102.4 and altered mental status since this morning. RN states pt was diagnosed with sepsis today by facility MD.
 = t26 | emergency | | R11.2 | | R10.9 |
 Pt states n/v/d since yesterday. No abdominal pain. Skin warm and dry.
-= t27 | emergency | | M25.561 | | M25.562 |
+= t27 | emergency | | M25.561/S89.91XA | | M25.562,S89.92XA |
 Pt twisted knee playing soccer, now with right knee pain 6/10. No deformity or swelling. Left knee unremarkable.
 = t28 | emergency | | R42 | | R07.9,R55 |
 Pt reports feeling dizzy when standing. Negative for chest pain, syncope, or headache. Hx vertigo.

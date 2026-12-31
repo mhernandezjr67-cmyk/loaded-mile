@@ -131,5 +131,7 @@ func grade(t *testing.T, file string, show bool) score {
 	return s
 }
 
-func TestTuned(t *testing.T) { grade(t, "tune.txt", true) }
-func TestBlind(t *testing.T) { grade(t, "blind.txt", true) }
+func TestTuned(t *testing.T)  { grade(t, "tune.txt", true) }
+func TestBlind(t *testing.T)  { grade(t, "blind.txt", true) }
+func TestLast(t *testing.T)   { grade(t, "last.txt", true) }
+func TestFourth(t *testing.T) { grade(t, "fourth.txt", true) }

@@ -32,7 +32,7 @@ R: O2 2L NC, IV 18g L AC, 12 lead afib rate 88. Stroke alert.
 T: Emergent to Regional.
 = b13 | emergency | | S42.301A/S49.91XA/M79.621 | | |
 17 y/o male fell off skateboard, obvious deformity to right humerus, PMS intact. Splinted in position found. Pain 9/10, fentanyl 50 mcg IN. No head injury.
-= b14 | scheduled | | L89.154/Z74.01 | Z74.01 | |
+= b14 | scheduled | | L89.154/Z74.01/G82.50 | Z74.01 | |
 Patient transported to wound care clinic for treatment of stage 4 decub to sacrum. Patient is bed confined due to MS and quadriplegia. He can't sit in a wheelchair due to the wound. Transferred by hoyer lift.
 = b15 | emergency | | R00.2 | | R07.9,R55 |
 PT STATES HIS HEART STARTED RACING WHILE WATCHING TV. HR 172 ON MONITOR. NO CHEST PAIN, NO SYNCOPE. VAGAL MANEUVERS ATTEMPTED WITHOUT CHANGE. ADENOSINE 6MG IVP CONVERTED TO NSR 88.

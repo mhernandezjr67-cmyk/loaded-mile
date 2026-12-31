@@ -296,6 +296,9 @@ func stem(w string) string {
 	return w
 }
 
+// Words in brackets are other ways to say it and do not make an entry longer.
+var brackets = regexp.MustCompile(`\([^)]*\)`)
+
 var find = sync.OnceValue(func() *finder {
 	f := &finder{has: map[string][]int32{}}
 	add := func(code, words string) {
@@ -306,7 +309,7 @@ var find = sync.OnceValue(func() *finder {
 				f.has[w] = append(f.has[w], int32(len(f.entries)))
 			}
 		}
-		e.n = len(e.words)
+		e.n = len(wordsOf(brackets.ReplaceAllString(words, " ")))
 		f.entries = append(f.entries, e)
 	}
 	_, list := lines("index")
@@ -379,9 +382,23 @@ func Search(words, day string, most int) []Hit {
 			}
 		}
 	}
+	weight := func(h hit) int {
+		core := wordsOf(brackets.ReplaceAllString(h.e.shown, " "))
+		for _, w := range want { // a word found only in brackets is a weaker match
+			if !slices.ContainsFunc(core, func(c string) bool { return strings.HasPrefix(c, strings.TrimSuffix(w, "*")) }) {
+				return h.e.n + 6
+			}
+		}
+		if n := len(h.row.Code); n == 8 && (h.row.Code[7] == 'A' || h.row.Code[7] == 'B') {
+			return h.e.n
+		} else if n == 8 {
+			return h.e.n + 20 // a later visit or an after-effect, which an ambulance rarely codes
+		}
+		return h.e.n
+	}
 	slices.SortStableFunc(hits, func(a, b hit) int {
-		if a.e.n != b.e.n {
-			return a.e.n - b.e.n
+		if x, y := weight(a), weight(b); x != y {
+			return x - y
 		}
 		return strings.Compare(a.e.code, b.e.code)
 	})

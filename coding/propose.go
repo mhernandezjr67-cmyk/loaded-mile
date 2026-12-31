@@ -281,7 +281,7 @@ var covers = map[string][]string{
 	"stemi": {"chest_pain"}, "nstemi": {"chest_pain"}, "heart_attack": {"chest_pain"}, "angina": {"chest_pain"}, "pneumonia": {"cough", "fever", "short_of_breath"},
 	"copd_worse": {"short_of_breath", "wheezing", "cough", "respiratory_distress"}, "asthma_worse": {"short_of_breath", "wheezing", "respiratory_distress"}, "respiratory_failure": {"respiratory_distress", "short_of_breath", "low_oxygen"},
 	"respiratory_distress": {"short_of_breath"}, "cardiac_arrest": {"unconscious", "not_breathing"}, "unconscious": {"altered_mental_status", "confused", "tired"}, "altered_mental_status": {"confused", "tired"},
-	"anaphylaxis": {"allergic_reaction", "hives", "short_of_breath"}, "drunk": {"slurred_speech", "altered_mental_status", "confused", "tired"}, "gi_bleed": {"black_stool", "vomiting_blood", "rectal_bleeding"}, "nausea_and_vomiting": {"nausea", "vomiting"},
+	"anaphylaxis": {"allergic_reaction", "hives", "short_of_breath"}, "low_sugar": {"unconscious", "altered_mental_status", "confused", "tired", "slurred_speech"}, "drunk": {"slurred_speech", "altered_mental_status", "confused", "tired"}, "gi_bleed": {"black_stool", "vomiting_blood", "rectal_bleeding"}, "nausea_and_vomiting": {"nausea", "vomiting"},
 	"dka": {"high_sugar", "diabetes"}, "fainting": {"dizzy"}, "sepsis": {"fever"}, "epilepsy": {}, "muscle_weakness": {"weakness"}, "fever": {"chills"}, "tia": {"facial_droop", "slurred_speech"},
 }
 
@@ -290,14 +290,44 @@ func (p *Proposal) diagnose(c *chart, all []found, emergency bool) {
 	byID := map[string][]found{} // stated, or lasting and in the history
 	denied := map[string][]found{}
 	for _, f := range all {
-		if f.kind == necessity {
+		if f.Use == Denied {
+			denied[f.ID] = append(denied[f.ID], f)
+		}
+	}
+	// Swelling with no accident is swelling, not an injury.
+	accident := c.Situation.Injury.is("9922005") || slices.ContainsFunc(all, func(f found) bool {
+		return f.kind == cause && f.Use != Denied && f.Use != Someone && f.Use != Advice || f.Use == Stated && f.what == "cut"
+	})
+	for i := range all {
+		if f := &all[i]; f.what == "injury" && !accident && onlySwelling.MatchString(lower(f.Words)) && !cached(`\b(?:struck|hit|landed|fell|twisted|rolled|injur\w*|kicked|crushed|jammed)\b`).MatchString(lower(c.Narrative.Text)) {
+			f.what, f.ID, f.Code, f.rank = "swelling", "swelling", "R60.0", 35
+		}
+	}
+	// "Twisted knee, right knee pain": the side is said once and holds for both.
+	for i := range all {
+		f := &all[i]
+		if f.part == "" || f.Side != "" || f.Use != Stated {
 			continue
 		}
-		switch {
-		case f.Use == Stated, f.Use == Past && (f.kind == chronic || f.kind == status):
+		side := ""
+		for _, g := range all {
+			if g.part == f.part && g.Use == Stated && g.Side != "" {
+				if side != "" && side != g.Side {
+					side = "both"
+				} else {
+					side = g.Side
+				}
+			}
+		}
+		if side == "left" || side == "right" {
+			f.Side = side
+			r := bodyRule{p: partByID(f.part), what: f.what}
+			f.Code = r.code(side)
+		}
+	}
+	for _, f := range all {
+		if f.kind != necessity && (f.Use == Stated || f.Use == Past && (f.kind == chronic || f.kind == status)) {
 			byID[f.ID] = append(byID[f.ID], f)
-		case f.Use == Denied:
-			denied[f.ID] = append(denied[f.ID], f)
 		}
 	}
 	injury := c.Situation.Injury.is("9922005")
@@ -396,7 +426,7 @@ func (p *Proposal) diagnose(c *chart, all []found, emergency bool) {
 			}
 		}
 	}
-	if shortened := append(slices.Clone(byID["leg_injury"]), byID["lower_leg_injury"]...); len(shortened) > 0 && len(byID["hip_pain"]) > 0 && regexp.MustCompile(`shorten|rotat`).MatchString(strings.ToLower(shortened[0].Words)) {
+	if shortened := append(slices.Clone(byID["leg_injury"]), byID["lower_leg_injury"]...); len(shortened) > 0 && len(byID["hip_pain"]) > 0 && cached(`shorten|rotat`).MatchString(strings.ToLower(shortened[0].Words)) {
 		// A short, turned leg and a painful hip are one injury, of the hip.
 		f := byID["hip_pain"][0]
 		if f.Side == "" {
@@ -579,11 +609,18 @@ func (p *Proposal) diagnose(c *chart, all []found, emergency bool) {
 			out = append(out, *x)
 		}
 	}
+	if !emergency && (c.Transport.Dest.is("4221025") || toDialysis.MatchString(lower(c.Narrative.Text))) {
+		for i := range out { // a ride to dialysis is about the kidneys, whatever else the patient has
+			if out[i].Code == "N18.6" && out[i].id != "chart" {
+				out[i].rank += 200
+			}
+		}
+	}
 	slices.SortStableFunc(out, func(a, b Diagnosis) int { return b.rank - a.rank })
 
 	// Lasting conditions go on the claim when they are why an ambulance came.
 	if emergency && len(out) > 0 && !slices.ContainsFunc(out, func(x Diagnosis) bool {
-		return x.id == "chart" || x.kind != chronic && x.kind != status || stated(byID[x.id])
+		return x.id == "chart" || x.kind != chronic && x.kind != status || slices.ContainsFunc(byID[x.id], func(f found) bool { return f.Use == Stated && f.chief })
 	}) {
 		// Only old conditions are left, and none of them says why the ambulance came today.
 		p.AlsoTrue, out = append(p.AlsoTrue, out...), nil
@@ -668,6 +705,10 @@ func init() {
 
 func sidedPart(id string) *regexp.Regexp { return sidedParts[id] }
 
+var onlySwelling = regexp.MustCompile(`^(?:[^a-z]|\b(?:swell(?:ing)?|swollen|red|and|both|the|his|her|to|in|of|on|noted|with|is|are|was|were|has|had|legs?|feet|foot|ankles?|lower|upper|extremit(?:y|ies)|arms?|hands?|face|left|right|bilateral|l|r|lt|rt|calf|calves|knees?|very|slightly|pitting|severe|severely)\b)*$`)
+
+var toDialysis = regexp.MustCompile(`\b(?:to|for|from) (?:\w+ ){0,6}?(?:dialysis|hd|davita|fresenius)\b`)
+
 var hemiSide = regexp.MustCompile(`\b(right|left|rt|lt|r|l|\(r\)|\(l\))\b`)
 
 func notUsed(x *Diagnosis, words string) (out []NotUsed) {
@@ -677,10 +718,6 @@ func notUsed(x *Diagnosis, words string) (out []NotUsed) {
 		}
 	}
 	return
-}
-
-func stated(l []found) bool {
-	return slices.ContainsFunc(l, func(f found) bool { return f.Use == Stated })
 }
 
 func num(p *int) int {
@@ -887,7 +924,7 @@ func careWords(text string) (out []careWord) {
 			if m == nil || use(sent, m[0], m[1], st.section) != Stated {
 				continue
 			}
-			if regexp.MustCompile(`\b(?:prior to (?:our |ems )?arrival|pta|(?:by|per) (?:the )?(?:fire|fd|first responders|er|ed|hospital|facility|staff|sending|rn|nurse)|already|had an?|existing|in place|attempted|unsuccessful|refused|removed|discontinued|d/c)\b`).MatchString(sent) {
+			if cached(`\b(?:prior to (?:our |ems )?arrival|pta|(?:by|per) (?:the )?(?:fire|fd|first responders|er|ed|hospital|facility|staff|sending|rn|nurse)|already|had an?|existing|in place|attempted|unsuccessful|refused|removed|discontinued|d/c)\b`).MatchString(sent) {
 				continue
 			}
 			out = append(out, careWord{x.name, st.from + m[0], st.from + m[1], x.treatments, x.medicine})
@@ -1082,4 +1119,28 @@ func (p *Proposal) need(c *chart, all []found) {
 	if cannot := append(slices.Clone(facts["cannot_walk"]), facts["bed_confined_in_words"]...); len(walked) > 0 && len(cannot) > 0 {
 		p.ask("need", "One place says the patient could not walk or stayed in bed, and another says they walked. Which is right?", []Evidence{cannot[0], walked[0]})
 	}
+}
+
+// Find looks a diagnosis code up by everyday words. What the word list knows
+// comes first, such as "bed sore on left heel", then the official index.
+func Find(words, day string, most int) []codes.Hit {
+	out := []codes.Hit{}
+	add := func(code, matched string) {
+		c, ok := onDay(code, day)
+		if !ok || slices.ContainsFunc(out, func(h codes.Hit) bool { return h.Code == c }) {
+			return
+		}
+		out = append(out, codes.Hit{Row: *codes.Diagnosis(c, day).Row, Matched: matched})
+	}
+	for _, m := range Read(words) {
+		if m.Code != "" {
+			add(m.Code, m.Words)
+		}
+	}
+	for _, h := range codes.Search(words, day, most) {
+		if len(out) < most && !slices.ContainsFunc(out, func(x codes.Hit) bool { return x.Code == h.Code }) {
+			out = append(out, h)
+		}
+	}
+	return out
 }

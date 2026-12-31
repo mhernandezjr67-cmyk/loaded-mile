@@ -261,6 +261,7 @@ func notes(path, out string) {
 type term struct {
 	Title title  `xml:"title"`
 	Code  string `xml:"code"`
+	See   string `xml:"see"`
 	Kids  []term `xml:"term"`
 }
 
@@ -301,12 +302,27 @@ func index(path, out string) {
 	var b bytes.Buffer
 	b.WriteString("words\tcode\n")
 	n := 0
+	plain := func(s string) string { // the words that count: no brackets, no order, no capitals
+		s = regexp.MustCompile(`\([^)]*\)`).ReplaceAllString(strings.ToLower(s), " ")
+		f := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
+		f = slices.DeleteFunc(f, func(w string) bool { return w == "traumatic" }) // the index leaves it out when it points to a fracture
+		slices.Sort(f)
+		return strings.Join(slices.Compact(f), " ")
+	}
+	where := map[string]string{}
+	type pointer struct{ words, to string }
+	var see []pointer
 	var walk func(string, term)
 	walk = func(before string, t term) {
 		words := strings.TrimPrefix(before+", "+string(t.Title), ", ")
 		if c := strings.TrimSuffix(strings.TrimSpace(t.Code), ".-"); codeOnly.MatchString(strings.TrimSuffix(c, "-")) {
 			n++
 			fmt.Fprintf(&b, "%s\t%s\n", words, strings.TrimSuffix(c, "-"))
+			if k := plain(words); where[k] == "" {
+				where[k] = strings.TrimSuffix(c, "-")
+			}
+		} else if t.See != "" {
+			see = append(see, pointer{words, t.See})
 		}
 		for _, k := range t.Kids {
 			walk(words, k)
@@ -317,6 +333,23 @@ func index(path, out string) {
 			walk("", m)
 		}
 	}
-	fmt.Println(n, "index entries")
+	led := 0
+	for range 4 { // a pointer can lead to another pointer
+		var left []pointer
+		for _, x := range see { // "Fracture, hip: see Fracture, femur, neck" leads to the code found there
+			c := where[plain(x.to)]
+			if c == "" {
+				left = append(left, x)
+				continue
+			}
+			led++
+			fmt.Fprintf(&b, "%s\t%s\n", x.words, c)
+			if k := plain(x.words); where[k] == "" {
+				where[k] = c
+			}
+		}
+		see = left
+	}
+	fmt.Println(n, "index entries,", led, "that point to another, and", len(see), "that lead nowhere here")
 	save(out, b.Bytes())
 }
