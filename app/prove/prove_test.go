@@ -89,7 +89,7 @@ func screen(t *testing.T, r *Run) {
 				if err == nil && resp.StatusCode == 200 {
 					return
 				}
-				err = fmt.Errorf("%d %w", resp.StatusCode, err)
+				err = fmt.Errorf("status %d, %v", resp.StatusCode, err)
 			}
 			if try > 100 {
 				t.Fatalf("%s: %v", path, err)
@@ -101,14 +101,19 @@ func screen(t *testing.T, r *Run) {
 		Total struct{ Items int } `json:"total"`
 	}
 	get("/api/inbox", &list)
-	seen := 0
-	for _, x := range r.World.Trips {
-		if x.TripID == "" || seen == 20 {
-			continue
-		}
-		seen++
+	var found struct {
+		Rows []struct {
+			AgencyID string `json:"agency_id"`
+			TripID   string `json:"trip_id"`
+		} `json:"rows"`
+	}
+	get("/api/trips?limit=20", &found)
+	if len(found.Rows) == 0 {
+		t.Error("the work screen lists no trips")
+	}
+	for _, x := range found.Rows {
 		var page records.Trip
-		get("/api/trips/"+x.Agency+"/"+x.TripID, &page)
+		get("/api/trips/"+x.AgencyID+"/"+x.TripID, &page)
 		if err := page.Check(); err != nil {
 			t.Error(err)
 		}

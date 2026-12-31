@@ -28,7 +28,7 @@ import (
 // compliance questions show there, and are answered with a person's own key.
 
 // deskDays is how long a closed trip stays on the screen.
-const deskDays = 14
+const deskDays = 60
 
 // Desk opens the biller's screen. pages holds that part's web folder.
 func (a *App) Desk(ctx context.Context, pages fs.FS) (http.Handler, error) {
@@ -39,14 +39,17 @@ func (a *App) Desk(ctx context.Context, pages fs.FS) (http.Handler, error) {
 	}
 	a.closers = append(a.closers, func() { d.Close() }) //nolint:errcheck // every answer is on disk already
 	go func() {
-		for n := 0; ctx.Err() == nil; n++ {
-			pause(ctx, 5*time.Second)
+		rest := 5 * time.Second
+		for ctx.Err() == nil {
+			pause(ctx, rest)
 			if err := a.takeAnswers(ctx, d); err != nil && ctx.Err() == nil {
 				slog.Warn("answers from the workspace", "error", err)
 			}
+			began := time.Now()
 			if err := d.Reload(); err != nil && ctx.Err() == nil {
 				slog.Warn("the workspace keeps its last list", "error", err)
 			}
+			rest = max(5*time.Second, 15*time.Since(began)) // a long list is read less often, so billing never waits for it
 		}
 	}()
 	return api.Handler(d, pages), nil
