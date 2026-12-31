@@ -94,10 +94,10 @@ func (o *Office) Hand() (*Handed, error) {
 		}
 		ps = append(ps, x)
 	}
-	if err := books.WriteJSON(filepath.Join(dir, "prior-claims.json"), map[string]any{"prior_claims": ps}); err != nil {
+	if err := books.WriteJSON(filepath.Join(dir, "claim-history.json"), map[string]any{"history": ps}); err != nil {
 		return nil, err
 	}
-	h.Files["prior-claims.json"] = len(ps)
+	h.Files["claim-history.json"] = len(ps)
 
 	places := placeKinds(d, trips)
 

@@ -853,5 +853,16 @@ func (o *Office) Live() (*books.Data, int, error) {
 // LiveVersion is the live version's number, or 0.
 func (o *Office) LiveVersion() (int, error) { return o.shelf().Live() }
 
+// PracticeIsLive says whether the last practice run is what is live already.
+func (o *Office) PracticeIsLive() (bool, error) {
+	n, err := o.shelf().Live()
+	if err != nil || n == 0 {
+		return false, err
+	}
+	var a, b books.Manifest
+	err = errors.Join(books.ReadJSON(filepath.Join(o.file("practice"), "manifest.json"), &a), books.ReadJSON(filepath.Join(o.file("books"), fmt.Sprintf("v%05d", n), "manifest.json"), &b))
+	return err == nil && a.MadeOn == b.MadeOn && len(a.Files) > 0 && a.Files["claims.jsonl"] == b.Files["claims.jsonl"], err
+}
+
 // Log is what has been done and by whom.
 func (o *Office) Log() ([]books.Event, error) { return o.shelf().Log() }

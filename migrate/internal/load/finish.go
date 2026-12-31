@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"loadedmile/migrate/internal/columns"
 	"loadedmile/migrate/internal/value"
@@ -377,6 +378,14 @@ func (b *builder) kinds() {
 	})
 }
 
+func minutes(clock string) int {
+	t, err := time.Parse("15:04", clock)
+	if err != nil {
+		return -1
+	}
+	return t.Hour()*60 + t.Minute()
+}
+
 // finish gives out ids, ties the records together and looks for impossible facts.
 func (b *builder) finish() {
 	b.kinds()
@@ -483,6 +492,9 @@ func (b *builder) finish() {
 			why = "after the patient died (" + p.DeathDate + ")"
 		case t.Date != "" && t.Date < "1990-01-01":
 			why = "very long ago"
+		}
+		if a, z := minutes(t.PickupTime), minutes(t.DropTime); why == "" && a >= 0 && z >= 0 && (z-a+1440)%1440 > 12*60 {
+			b.problem("dates_impossible", "clock"+t.OldNumber, nil, t.OldNumber, "trip "+t.OldNumber+" arrives at "+t.DropTime+" and leaves at "+t.PickupTime, 0)
 		}
 		if why != "" {
 			b.problem("dates_impossible", "t"+t.OldNumber, nil, t.OldNumber, "trip "+t.OldNumber+" on "+t.Date+" is "+why, 0)

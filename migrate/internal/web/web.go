@@ -129,10 +129,14 @@ func Handler(o *office.Office, fresh Fresh, host string) http.Handler {
 		if err != nil {
 			return nil, err
 		}
+		same, err := o.PracticeIsLive()
+		if err != nil {
+			return nil, err
+		}
 		if b.Mappings == nil {
 			b.Mappings = []*columns.Mapping{}
 		}
-		return map[string]any{"today": o.Today, "settings": s, "mappings": b.Mappings, "report": r, "open": bl, "side_by_side": side, "log": log, "live_version": live, "fields": fields, "kinds": columns.Kinds, "choices": columns.Choices, "can_compare": fresh.Dir != "", "differences": office.WhatDiffers}, nil
+		return map[string]any{"today": o.Today, "settings": s, "mappings": b.Mappings, "report": r, "open": bl, "side_by_side": side, "log": log, "live_version": live, "practice_is_live": same, "fields": fields, "kinds": columns.Kinds, "choices": columns.Choices, "can_compare": fresh.Dir != "", "differences": office.WhatDiffers}, nil
 	})
 	slice := func(q *http.Request, n int) (int, int) {
 		at, _ := strconv.Atoi(q.URL.Query().Get("from"))

@@ -732,6 +732,9 @@ func (b *builder) readClaim(r *reader, flat bool) *Claim {
 			r.miss("claim.order")
 		}
 	}
+	if c.Order == 0 && !flat {
+		c.Order, _ = columns.Order(r.str("insurance.order")) // the claim list says it of its payer
+	}
 	if s := r.str("claim.diagnoses"); s != "" {
 		c.Diagnoses = strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == ',' || r == ';' || r == '|' })
 		for _, d := range c.Diagnoses {
@@ -903,7 +906,7 @@ func otherPayer(a, c *Claim) bool {
 		return false
 	}
 	x, y := a.Insurance[0], c.Insurance[0]
-	return x.PayerName != "" && y.PayerName != "" && value.Key(x.PayerName) != value.Key(y.PayerName) && value.Key(x.MemberID) != value.Key(y.MemberID)
+	return x.PayerName != "" && y.PayerName != "" && value.Key(x.PayerName) != value.Key(y.PayerName) && (value.Key(x.MemberID) != value.Key(y.MemberID) || x.MemberID == "")
 }
 
 func show(c *int64) string {

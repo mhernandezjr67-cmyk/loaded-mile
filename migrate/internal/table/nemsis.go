@@ -112,7 +112,7 @@ func report(v map[string][]string, uuid string) (map[string]string, string) {
 	if e1 == nil && e2 == nil && b >= a {
 		miles = strconv.FormatFloat(b-a, 'f', 1, 64)
 	}
-	sex := map[string]string{"9919001": "F", "9919003": "M", "9906001": "F", "9906003": "M"}
+	sex := map[string]string{"9919001": "F", "9919003": "M", "9906001": "F", "9906003": "M", "9919005": "U", "9906005": "U"}
 	sx := sex[one("ePatient.25")]
 	if sx == "" {
 		sx = sex[one("ePatient.13")]
@@ -125,8 +125,14 @@ func report(v map[string][]string, uuid string) (map[string]string, string) {
 		status = "no_transport"
 	case "":
 		switch one("eDisposition.12") {
-		case "4212033":
+		// NEMSIS 3.4. Two codes, a patient dead at the scene but transported, are left
+		// for a person: billing treats them in a way of its own.
+		case "4212033", "4212023":
 			status = "transported"
+		case "4212007", "4212009", "4212011":
+			status = "cancelled"
+		case "4212001", "4212003", "4212005", "4212015", "4212019", "4212021", "4212025", "4212027", "4212029", "4212031", "4212035", "4212037", "4212039", "4212041", "4212043":
+			status = "no_transport"
 		}
 	}
 	return map[string]string{
