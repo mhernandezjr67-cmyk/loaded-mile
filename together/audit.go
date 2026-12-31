@@ -37,6 +37,10 @@ func (r *Run) tell() error {
 }
 
 func (r *Run) audit(ctx context.Context) error {
+	errands, err := r.roundsAgree(ctx)
+	if err != nil {
+		return err
+	}
 	r.Parts["app"].halt()
 	rep, err := prove.Audit(ctx, r.DSN["app"], r.Dir)
 	if err != nil {
@@ -69,7 +73,7 @@ func (r *Run) audit(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, x := range list {
+	for _, x := range append(list, errands) {
 		line(x.name, x.wrong, x.good)
 	}
 	lost := []string{}

@@ -37,6 +37,9 @@ Needs Go 1.26 or newer, Git and PostgreSQL 16 or newer. With Tesseract and Poppl
 | `mailroom` | Reads scanned pictures of the signed forms: crooked, grey and specked, with no text in them |
 | `clients` | Asks the agencies for papers, takes them in on its own pages, reads `app`'s books and closes each month |
 
+| `rounds` | Goes round `enroll`, `coding`, `owed` and `series` by the clock, all four running as programs too. One agency is shut out of Medicare for six days, so there is something to find |
+| `reports`, `ledger` | Read the finished books |
+
 ## What is made up
 
 Patients, crews, payers, the bank, the clearinghouse, the fax and mail service, and the people at their desks. They come from `app/world`. A payer that answers a coverage question is the same one that later decides the claim, so a wrong answer anywhere ends as a wrong claim.
@@ -48,6 +51,7 @@ Everything `app prove` checks, and between the parts:
 - Every deposit the bank booked is in `gateway` and in `app`, to the cent.
 - The agencies' monthly statements add up to `app`'s books, to the cent, and each month begins where the last one ended.
 - `reports` works out its numbers a second way on these books, and `ledger` closes every month and ends where the books end, account by account.
+- `rounds` names exactly the trips Medicare will not pay for, worked out a second way from the books.
 - Every letter reached its reader, once.
 - The mailroom tied no paper to a wrong trip.
 - The payers understood every question.
@@ -78,6 +82,6 @@ A clerk also does by hand what `app`'s work list cannot take: reading a patient'
 ## Limits
 
 - One computer, three agencies, made-up payers that follow the published forms. No real payer, bank or fax service has answered any of this.
-- `access`, `facilities`, `crew`, `packets` and the newer folders are not connected here yet.
+- `access`, `facilities`, `crew`, `packets` and the newest folders are not connected here yet. The made-up season has no trip that a facility owes.
 - The sign-in at `app`'s own pages is a stand-in.
 - Billing, legal and security experts must review the whole before any real use.

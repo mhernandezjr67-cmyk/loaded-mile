@@ -9,6 +9,7 @@ require (
 	loadedmile/coverage v0.0.0
 	loadedmile/gateway v0.0.0
 	loadedmile/ops v0.0.0-00010101000000-000000000000
+	loadedmile/series v0.0.0-00010101000000-000000000000
 )
 
 require (
@@ -65,5 +66,6 @@ replace (
 	loadedmile/patients => ../patients
 	loadedmile/patients/bridge => ../app/bridge/patients
 	loadedmile/rulebook => ../rulebook
+	loadedmile/series => ../series
 	loadedmile/workspace => ../workspace
 )

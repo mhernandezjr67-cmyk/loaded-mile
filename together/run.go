@@ -130,6 +130,7 @@ type Run struct {
 	Papers    *mailDesk
 	Office    *office
 	Work      string // app's work screen
+	Rounds    string
 	LastMonth string // the last one closed
 	Front     *front
 	Carrier   *carrier
@@ -166,7 +167,7 @@ func (r *Run) listen(h http.Handler) (string, error) {
 // ports finds n free ones in a row, below the range the system hands out itself.
 func ports(n int) (string, error) {
 	for range 300 {
-		from := 21000 + 10*rand.IntN(900)
+		from := 21000 + 20*rand.IntN(450)
 		ok := true
 		for i := range n {
 			l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", from+i))
@@ -322,7 +323,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err != nil {
 		return r, err
 	}
-	at, err := ports(8) // five for app, one each for gateway, coverage and clients
+	at, err := ports(13) // five for app, one each for gateway, coverage, clients, enroll, coding, owed, series and rounds
 	if err != nil {
 		return r, err
 	}
@@ -388,7 +389,10 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 			return r, err
 		}
 	}
-	return r, r.settle(ctx, prove.First)
+	if err := r.settle(ctx, prove.First); err != nil {
+		return r, err
+	}
+	return r, r.startErrands(ctx, host, n+8)
 }
 
 func (r *Run) hopeless() error {
@@ -449,7 +453,7 @@ func (r *Run) Rough(ctx context.Context) {
 		return
 	}
 	d := rand.New(rand.NewPCG(r.Seed, 31))
-	names := []string{"app", "gateway", "coverage", "clients"}
+	names := []string{"app", "gateway", "coverage", "clients", "enroll", "coding", "owed", "series", "rounds"}
 	go func() {
 		for {
 			select {
