@@ -1,3 +1,44 @@
 # Stress
 
-TAKEN: broken files fed to every reader, broken requests sent to every part that opens a page, and a load test that shows how many agencies one server carries. The chat that built `ops` is building this folder. It changes nothing in other folders: what it finds goes in `stress/FINDINGS.md` for the owner of each part. The full README replaces this note when the work lands. Made-up data only.
+Attacks the other parts the way real life does: damaged files, broken requests, the same click twice, one agency asking for another's patients, and far more work than usual. It only reads the other folders. **Made-up data only.**
+
+What it found is in [FINDINGS.md](FINDINGS.md). The chat that built `ops` looks after this folder. TAKEN.
+
+## Run it
+
+Needs Go 1.26 or newer. The last four need everything running first, on Linux:
+
+    cd ops && go run . up          # in one window
+    cd stress                      # in another
+
+| Command | What it does |
+| --- | --- |
+| `go run . readers -for 1m` | Feeds damaged files and messages to every reader, one minute each |
+| `go run . doors` | Sends broken requests to every address of every running part |
+| `go run . walls` | Fills one agency with work, then asks for all of it as another agency and as a stranger |
+| `go run . twins` | Sends the same request 16 times in the same instant |
+| `go run . load -for 30s` | Pours in charts, phones and dispatch boards, and measures what the computer needs |
+
+`-only core,claims` limits it to some parts. `-seed 7` tries other damage; the same seed always tries the same. Files that caused a fault go to `out/`. Exit code 1 means something was found.
+
+## How readers are tested
+
+`harness/` holds a small test for each part. The program copies the part to a temporary folder, puts the test inside the copy and runs it there. So it can reach internal code, and the part's own folder never changes.
+
+Damage starts from a good file and is kept small, so it gets past the first check: a line lost or sent twice, two lines swapped, a date a month off, an amount below zero, a field gone, a file cut short. Every reader must then:
+
+- never crash, and never take more than 10 seconds;
+- give the same answer to the same file;
+- keep its own rules. Payments must balance to the cent and post nothing twice. A ready claim must add up. The order of trips must not decide what is billed. A compliance log must still open and still prove it was not changed.
+
+Saying no to a damaged file is always fine.
+
+## How doors are tested
+
+Addresses come from each part's code and README, and the README's own examples are the first thing sent. IDs in the answers are used in later requests, so the attack goes deeper than the sign-in. It looks for server errors, lost connections, answers that show code or database words, data shown without a sign-in, pages another website could read or use, and callers who never finish and are never cut off.
+
+## What it does not show
+
+- It is not a security test by an outside expert. One is still needed before real patients.
+- Browser code is not attacked here. Each part tests its own pages.
+- The numbers from `load` come from one small computer with everything on it, the test itself included.

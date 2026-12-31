@@ -1,0 +1,52 @@
+package records_test
+
+import (
+	"bytes"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"loadedmile/workspace/records"
+	"loadedmile/workspace/sample"
+	mangle "loadedmile/workspace/zzstress"
+)
+
+func TestStressBook(t *testing.T) {
+	var seed bytes.Buffer
+	if err := records.Write(&seed, sample.Book{N: 40}); err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSpace(seed.Bytes()), []byte("\n"))
+	dir := t.TempDir()
+	mangle.Loop(t, "workspace/book", func(r *rand.Rand) []byte {
+		out := [][]byte{lines[0]}
+		for range 1 + r.IntN(4) {
+			x := lines[1+r.IntN(len(lines)-1)]
+			if r.IntN(4) > 0 {
+				x = mangle.JSON(r, x)
+			}
+			out = append(out, x)
+		}
+		return append(bytes.Join(out, []byte("\n")), '\n')
+	}, func(in []byte) error {
+		p := filepath.Join(dir, "book.jsonl")
+		if err := os.WriteFile(p, in, 0o600); err != nil {
+			return err
+		}
+		b, err := records.OpenBook(p)
+		if err != nil {
+			return err
+		}
+		return b.Each(func(s records.Summary) error {
+			x, err := b.Trip(s.AgencyID, s.TripID)
+			if err != nil {
+				return mangle.Break("a listed trip cannot be opened: %v", err)
+			}
+			for _, r := range x.All() {
+				x.Text(r.RecordID)
+			}
+			return nil
+		})
+	})
+}

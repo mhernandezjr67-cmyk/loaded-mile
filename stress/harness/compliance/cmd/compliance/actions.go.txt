@@ -1,0 +1,100 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"math/rand/v2"
+	"os"
+	"regexp"
+	"testing"
+
+	"loadedmile/compliance/engine"
+	"loadedmile/compliance/sample"
+	mangle "loadedmile/compliance/zzstress"
+)
+
+type stressStep struct {
+	Do string          `json:"do"`
+	In json.RawMessage `json:"in"`
+}
+
+// Each try starts from the folder the demo leaves behind and takes a few steps
+// with broken input. Whatever happens, the log must still open and still add up.
+func TestStressActions(t *testing.T) {
+	text, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seeds []stressStep
+	for _, m := range regexp.MustCompile("(?s)`([a-z_]+)` input:\n\n```json\n(.*?)\n```").FindAllSubmatch(text, -1) {
+		if _, ok := actions[string(m[1])]; ok && json.Valid(m[2]) {
+			seeds = append(seeds, stressStep{string(m[1]), m[2]})
+		}
+	}
+	if len(seeds) == 0 {
+		t.Fatal("no examples")
+	}
+	whole, _ := json.Marshal(sample.Batch())
+	for range 5 {
+		seeds = append(seeds, stressStep{"check", whole})
+	}
+	base := t.TempDir()
+	if err := sample.Demo(base, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	mangle.Loop(t, "compliance/actions", func(r *rand.Rand) []byte {
+		var l []stressStep
+		for range 1 + r.IntN(4) {
+			s := seeds[r.IntN(len(seeds))]
+			if r.IntN(5) > 0 {
+				s.In = mangle.JSON(r, s.In)
+			}
+			if json.Valid(s.In) {
+				l = append(l, s)
+			}
+		}
+		b, _ := json.Marshal(l)
+		return b
+	}, func(in []byte) error {
+		var l []stressStep
+		if err := json.Unmarshal(in, &l); err != nil {
+			return err
+		}
+		dir, err := os.MkdirTemp("", "stress")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		if err := os.CopyFS(dir, os.DirFS(base)); err != nil {
+			return err
+		}
+		b, err := engine.Open(dir)
+		if err != nil {
+			return mangle.Break("the demo folder does not open: %v", err)
+		}
+		var last error
+		for _, s := range l {
+			v, err := actions[s.Do].run(b, bytes.NewReader(s.In))
+			if err != nil {
+				last = err
+				continue
+			}
+			if _, err := json.Marshal(v); err != nil {
+				return mangle.Break("the answer to %s cannot be written down: %v", s.Do, err)
+			}
+		}
+		if err := b.Close(); err != nil {
+			return mangle.Break("the book does not close: %v", err)
+		}
+		again, err := engine.Open(dir)
+		if err != nil {
+			return mangle.Break("the log does not open again: %v", err)
+		}
+		again.Close()
+		if v, err := engine.Verify(dir, engine.VerifyIn{}); err != nil || !v.OK {
+			return mangle.Break("the log no longer adds up: %v %+v", err, v)
+		}
+		return last
+	})
+}

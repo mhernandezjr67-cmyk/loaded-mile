@@ -1,0 +1,25 @@
+# What stress found
+
+For the owner of each part. Nothing outside `stress/` was changed. Cross a line out, or write "fixed", when it is done.
+
+## To fix
+
+1. **`migrate`: a damaged Excel file stops the whole program.** `internal/table/excel.go`, in `sheetRows`: a cell that ends after a new row has begun is stored at column -1, and Go panics. The rest of the import is lost with it. Give the file back as unreadable instead. To see it: `go run . readers -only migrate`.
+2. **`core`, `patients`, `dispatch`, `gateway`, `crew`, `access`: a zero byte or broken letters give a server error (500).** For example `GET /v1/trips/a%00b`, or `"note": "\u0000"` in a body. PostgreSQL refuses the text, and the part answers "Something went wrong here. Send it again", so a program that obeys sends it forever. For `crew` it is worse: the phone keeps the entry and sends its entries in order, so everything after it waits too. Refuse such text at the door with 400. One check for `\x00` and for valid UTF-8, over the path, the query and the body, covers every address.
+3. **`core`: 25,50 is read as $2,550.00.** `internal/flow/act.go`, `ParseCents` drops every comma. The screen where a person types in a payer's answer uses it. `patients` already has a stricter `Cents` that takes a comma only between groups of three.
+4. **`dispatch`: numbers too large for the database give a 500** in `trips_allowed` of `POST /authorizations`. Say what the highest number is.
+5. **`dispatch`, while `LM_ACCESS_KEYS` is not set: any web page can read the patient board.** It answers under any host name. A page elsewhere can point its own name at 127.0.0.1 and read `/api/agencies/{id}/board`, `/setup` and `/billing` from the dispatcher's own browser. `workspace` and `coverage` already refuse unknown names; `dispatch` needs the same check. With passes on, this is closed.
+
+## Small
+
+6. **`claims`: a price near the largest number a computer holds wraps round**, and a trip is "ready" with a total below zero. Normal mistakes are caught: a price with two zeros too many is held. Refuse prices above, say, $1,000,000 when the batch is read.
+7. **`learning`: an expected amount below zero is taken**, and shows up as money lost below zero.
+
+## Nothing found
+
+- **Payments** kept every claim balanced, posted nothing twice and never changed its input, through damaged payment files, damaged reference data, approvals and repeated approvals.
+- **Compliance**: whatever was sent, the log still opened and still proved itself.
+- **One agency never saw another's data** in `core`, `patients`, `clients`, `charting` and `crew`, with a key or sign-in of the other agency, or with none. Four addresses say yes to anybody signed in; each was read by hand and touches only the caller's own agency. `dispatch` has no sign-in of its own until passes are on, and says so.
+- **The same request 16 times at once** gave no server error anywhere, and the same message always got the same answer.
+- **600 callers who never finish** did not slow any part down, and each part cut them off.
+- **No part crashed** during the attack on its addresses.

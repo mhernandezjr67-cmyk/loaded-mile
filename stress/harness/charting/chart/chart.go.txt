@@ -1,0 +1,106 @@
+package chart_test
+
+import (
+	"encoding/json"
+	"encoding/xml"
+	"io"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"loadedmile/charting/chart"
+	"loadedmile/charting/nemsis"
+	"loadedmile/charting/sample"
+	"loadedmile/charting/setup"
+	mangle "loadedmile/charting/zzstress"
+)
+
+func TestStressChart(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	var agency *setup.Agency
+	for _, raw := range mangle.Files("../sample", "agencies.json") {
+		if f, err := setup.Read(raw); err == nil {
+			agency = &f.Agencies[0]
+		}
+	}
+	if agency == nil {
+		t.Fatal("no agency")
+	}
+	var seeds [][]byte
+	for _, c := range sample.Charts() {
+		b, _ := json.Marshal(c.Events)
+		seeds = append(seeds, b)
+	}
+	mangle.Loop(t, "charting/chart", func(r *rand.Rand) []byte { return mangle.JSON(r, seeds[r.IntN(len(seeds))]) }, func(in []byte) error {
+		var events []chart.Event
+		if err := json.Unmarshal(in, &events); err != nil {
+			return err
+		}
+		good, seen := []chart.Event{}, map[string]bool{}
+		var last error
+		for i := range events {
+			if err := events[i].Validate(); err != nil {
+				last = err
+			} else if !seen[events[i].EventID] { // the server keeps each one once
+				seen[events[i].EventID] = true
+				good = append(good, events[i])
+			}
+		}
+		if len(good) == 0 {
+			return last
+		}
+		rec := sample.Records(good)
+		a := chart.Fold(rec, now)
+		if !mangle.Same(a, chart.Fold(rec, now)) {
+			return mangle.Break("the same entries make two charts")
+		}
+		// Entries can reach the server in any order. The values must not depend on it.
+		mixed := slices.Clone(rec)
+		slices.Reverse(mixed)
+		if b := chart.Fold(mixed, now); len(a.Conflicts) == 0 && a.Status == b.Status && a.Status == "open" && !mangle.Same(a.Values, b.Values) {
+			return mangle.Break("the order entries arrive in changes the chart")
+		}
+		x, err := nemsis.Export(a, agency)
+		if err != nil {
+			return err
+		}
+		d := xml.NewDecoder(strings.NewReader(string(x)))
+		for {
+			if _, err := d.Token(); err == io.EOF {
+				break
+			} else if err != nil {
+				return mangle.Break("the state file is not valid XML: %v", err)
+			}
+		}
+		return nil
+	})
+}
+
+func TestStressStrokes(t *testing.T) {
+	seed := []byte("80,600 140,320 200,640 260,300 330,620 380,420 450,610 520,380 600,600;640,560 720,540 820,570 930,520")
+	mangle.Loop(t, "charting/signature", func(r *rand.Rand) []byte { return mangle.Text(r, seed) }, func(in []byte) error {
+		var path string
+		for i := range chart.Sections {
+			for _, f := range chart.Sections[i].Fields {
+				if f.Type == "strokes" {
+					path = chart.Sections[i].Key + "/aaaa01/" + f.Key
+				}
+			}
+		}
+		if err := chart.CheckValue(path, string(in)); err != nil {
+			return err
+		}
+		nemsis.Picture(string(in))
+		return nil
+	})
+}
+
+func TestStressAgencies(t *testing.T) {
+	seeds := mangle.Files("../sample", "agencies.json")
+	mangle.Loop(t, "charting/agencies", func(r *rand.Rand) []byte { return mangle.JSON(r, seeds[0]) }, func(in []byte) error {
+		_, err := setup.Read(in)
+		return err
+	})
+}

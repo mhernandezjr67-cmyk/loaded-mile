@@ -1,0 +1,198 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"loadedmile/stress/mangle"
+)
+
+//go:embed harness mangle/mangle.go
+var parts embed.FS
+
+// Result is what one reader made of its broken files.
+type Result struct {
+	Target   string           `json:"target"`
+	Tries    int              `json:"tries"`
+	Taken    int              `json:"taken"`
+	Refused  int              `json:"refused"`
+	Seed     uint64           `json:"seed"`
+	Findings []mangle.Finding `json:"findings"`
+	Trouble  string           `json:"trouble,omitempty"` // the test itself could not run
+}
+
+type job struct{ module, pkg string }
+
+func jobs() (list []job) {
+	seen := map[job]bool{}
+	_ = fs.WalkDir(parts, "harness", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel := strings.TrimPrefix(path.Dir(p), "harness/")
+			m, pkg, _ := strings.Cut(rel, "/")
+			if j := (job{m, pkg}); !seen[j] {
+				seen[j] = true
+				list = append(list, j)
+			}
+		}
+		return nil
+	})
+	return
+}
+
+// readers copies the parts to a work folder, puts the tests in the copies, and
+// runs them. The parts themselves are only read.
+func readers(ctx context.Context, root, out string, each time.Duration, seed uint64, only []string) ([]Result, error) {
+	work, err := os.MkdirTemp("", "loadedmile-stress-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(work)
+	if err := os.MkdirAll(out, 0o700); err != nil {
+		return nil, err
+	}
+	out, err = filepath.Abs(out)
+	if err != nil {
+		return nil, err
+	}
+	helper, err := parts.ReadFile("mangle/mangle.go")
+	if err != nil {
+		return nil, err
+	}
+	helper = []byte(strings.Replace(string(helper), "\npackage mangle\n", "\npackage zzstress\n", 1))
+	copied := map[string]bool{}
+	var all []Result
+	for _, j := range jobs() {
+		if len(only) > 0 && !slices.Contains(only, j.module) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, j.module)); err != nil {
+			continue // this part does not exist yet
+		}
+		// Most parts are modules of their own. One without a go.mod belongs to the module at the top.
+		home, inside, name := filepath.Join(work, j.module), "", "loadedmile/"+j.module
+		if _, err := os.Stat(filepath.Join(root, j.module, "go.mod")); err != nil {
+			mod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+			if err != nil {
+				return nil, err
+			}
+			first, _, _ := strings.Cut(string(mod), "\n")
+			home, inside = filepath.Join(work, "top"), j.module
+			name = strings.TrimSpace(strings.TrimPrefix(first, "module ")) + "/" + j.module
+			if err := os.MkdirAll(home, 0o700); err != nil {
+				return nil, err
+			}
+			sums, _ := os.ReadFile(filepath.Join(root, "go.sum"))
+			if err := errors.Join(os.WriteFile(filepath.Join(home, "go.mod"), mod, 0o600), os.WriteFile(filepath.Join(home, "go.sum"), sums, 0o600)); err != nil {
+				return nil, err
+			}
+		}
+		folder := filepath.Join(home, inside)
+		if !copied[j.module] {
+			copied[j.module] = true
+			if err := os.CopyFS(folder, os.DirFS(filepath.Join(root, j.module))); err != nil {
+				return nil, err
+			}
+			dir := filepath.Join(folder, "zzstress")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return nil, err
+			}
+			if err := os.WriteFile(filepath.Join(dir, "mangle.go"), helper, 0o600); err != nil {
+				return nil, err
+			}
+		}
+		from := path.Join("harness", j.module, j.pkg)
+		files, _ := parts.ReadDir(from)
+		for _, f := range files {
+			if f.IsDir() {
+				continue
+			}
+			b, err := parts.ReadFile(path.Join(from, f.Name()))
+			if err != nil {
+				return nil, err
+			}
+			b = []byte(strings.ReplaceAll(string(b), `"loadedmile/`+j.module, `"`+name))
+			file := "zzstress_" + strings.TrimSuffix(f.Name(), ".go.txt") + "_test.go"
+			if err := os.WriteFile(filepath.Join(folder, filepath.FromSlash(j.pkg), file), b, 0o600); err != nil {
+				return nil, err
+			}
+		}
+		list, err := try(ctx, home, "./"+path.Join(inside, j.pkg), out, each, seed)
+		if err != nil {
+			all = append(all, Result{Target: strings.TrimSuffix(j.module+"/"+j.pkg, "/"), Trouble: err.Error()})
+		}
+		all = append(all, list...)
+	}
+	return all, nil
+}
+
+func try(ctx context.Context, dir, pkg, out string, each time.Duration, seed uint64) ([]Result, error) {
+	got, err := os.MkdirTemp("", "loadedmile-stress-out-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(got)
+	c := exec.CommandContext(ctx, "go", "test", "-count=1", "-run", "^TestStress", "-timeout", (10*each + 10*time.Minute).String(), "-v", pkg)
+	c.Dir = dir
+	c.Env = append(os.Environ(), "STRESS_FOR="+each.String(), fmt.Sprintf("STRESS_SEED=%d", seed), "STRESS_OUT="+got, "GOWORK=off", "GOFLAGS=")
+	raw, bad := c.CombinedOutput()
+	var list []Result
+	files, _ := filepath.Glob(filepath.Join(got, "*.json"))
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return list, err
+		}
+		var r Result
+		if err := json.Unmarshal(b, &r); err != nil {
+			return list, err
+		}
+		list = append(list, r)
+	}
+	inputs, _ := filepath.Glob(filepath.Join(got, "*.in"))
+	for _, f := range inputs {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return list, err
+		}
+		if err := os.WriteFile(filepath.Join(out, filepath.Base(f)), b, 0o600); err != nil {
+			return list, err
+		}
+	}
+	if bad != nil {
+		_ = os.WriteFile(filepath.Join(out, strings.ReplaceAll(filepath.Base(dir)+"-"+strings.Trim(pkg, "./"), "/", "-")+".log"), raw, 0o600)
+		return list, fmt.Errorf("%w: %s", bad, tail(raw))
+	}
+	if len(list) == 0 {
+		return nil, fmt.Errorf("no test ran: %s", tail(raw))
+	}
+	return list, nil
+}
+
+func tail(raw []byte) string {
+	for _, mark := range []string{"\npanic: ", "\nfatal error: "} {
+		if i := strings.Index(string(raw), mark); i >= 0 {
+			return strings.TrimSpace(string(raw[i:min(len(raw), i+1200)]))
+		}
+	}
+	var keep []string
+	s := bufio.NewScanner(strings.NewReader(string(raw)))
+	s.Buffer(nil, 1<<20)
+	for s.Scan() {
+		if l := strings.TrimSpace(s.Text()); l != "" {
+			keep = append(keep, l)
+		}
+	}
+	return strings.Join(keep[max(0, len(keep)-12):], "\n")
+}

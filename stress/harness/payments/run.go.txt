@@ -1,0 +1,167 @@
+package payments_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/rand/v2"
+	"os"
+	"testing"
+
+	"loadedmile/payments"
+	"loadedmile/payments/edi835"
+	mangle "loadedmile/payments/zzstress"
+)
+
+func balance(o *payments.Output) error {
+	for _, c := range o.Claims {
+		have := c.PayerPaidCents + c.ContractualCents + c.PatientPaidCents + c.WrittenOffCents + c.OpenPayerCents + c.OpenDeniedCents + c.OpenPatientCents
+		if want := c.ChargeCents + c.PayerCreditCents + c.PatientCreditCents; have != want {
+			return mangle.Break("a claim does not balance: %s has %d on one side and %d on the other", c.ClaimID, want, have)
+		}
+	}
+	return nil
+}
+
+func TestStressRun(t *testing.T) {
+	raw, err := os.ReadFile("testdata/input.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var whole payments.Input
+	if err := json.Unmarshal(raw, &whole); err != nil {
+		t.Fatal(err)
+	}
+	files := mangle.Files("testdata", ".835")
+	if len(files) == 0 {
+		t.Fatal("no sample files")
+	}
+	mangle.Loop(t, "payments/run", func(r *rand.Rand) []byte {
+		// A few files, with only the claims they speak of and some that wait.
+		in := whole
+		in.Claims, in.Trips, in.Patients, in.Deposits = nil, nil, nil, nil
+		var text bytes.Buffer
+		for i := range 1 + r.IntN(5) {
+			b := files[r.IntN(len(files))]
+			text.Write(b)
+			if r.IntN(3) == 0 {
+				b = mangle.Text(r, b)
+			}
+			in.PaymentFiles = append(in.PaymentFiles, payments.PaymentFile{FileName: string(rune('a'+i)) + ".835", Content: string(b)})
+		}
+		trips, people := map[string]bool{}, map[string]bool{}
+		for _, c := range whole.Claims {
+			if !bytes.Contains(text.Bytes(), []byte(c.ClaimID)) && r.IntN(200) > 0 {
+				continue
+			}
+			in.Claims = append(in.Claims, c)
+			people[c.PatientID] = true
+			for _, l := range c.Lines {
+				trips[l.TripID] = true
+			}
+			if r.IntN(5) == 0 {
+				in.PatientPayments = append(in.PatientPayments, payments.PatientPayment{PatientPaymentID: "pp-" + c.ClaimID, ClaimID: c.ClaimID, Date: in.AsOf, AmountCents: int64(r.IntN(50000))})
+			}
+		}
+		for _, x := range whole.Trips {
+			if trips[x.TripID] {
+				in.Trips = append(in.Trips, x)
+			}
+		}
+		for _, x := range whole.Patients {
+			if people[x.PatientID] {
+				in.Patients = append(in.Patients, x)
+			}
+		}
+		for _, x := range whole.Deposits {
+			if bytes.Contains(text.Bytes(), []byte(x.Trace)) || r.IntN(100) == 0 {
+				in.Deposits = append(in.Deposits, x)
+			}
+		}
+		out, _ := json.Marshal(in)
+		if r.IntN(2) == 0 {
+			out = mangle.JSON(r, out)
+		}
+		return out
+	}, func(in []byte) error {
+		d, err := payments.Decode(bytes.NewReader(in))
+		if err != nil {
+			return err
+		}
+		before, _ := json.Marshal(d)
+		a, err := payments.Run(d)
+		if err != nil {
+			return err
+		}
+		if after, _ := json.Marshal(d); !bytes.Equal(before, after) {
+			return mangle.Break("the run changed its input")
+		}
+		if err := balance(a); err != nil {
+			return err
+		}
+		b, err := payments.Run(d)
+		if err != nil || !mangle.Same(a, b) {
+			return mangle.Break("two runs of the same input differ")
+		}
+		// The state has to survive being written down, and running again with it must post nothing twice.
+		st, err := json.Marshal(a.State)
+		if err != nil {
+			return mangle.Break("the state cannot be written down: %v", err)
+		}
+		again, _ := payments.Decode(bytes.NewReader(in))
+		if err := json.Unmarshal(st, &again.State); err != nil {
+			return mangle.Break("the state cannot be read back: %v", err)
+		}
+		c, err := payments.Run(again)
+		if err != nil {
+			return mangle.Break("its own state is refused: %v", err)
+		}
+		if len(c.Payments) != len(a.Payments) {
+			return mangle.Break("sending the same files again posts them again: %d payments became %d", len(a.Payments), len(c.Payments))
+		}
+		if err := balance(c); err != nil {
+			return err
+		}
+		// A person says yes to all that is waiting. Money that was refunded or written off must not come back,
+		// and saying yes a second time must change nothing.
+		if len(again.Approvers) == 0 || len(again.Approvers[0].May) < 3 {
+			return nil
+		}
+		again.State = c.State
+		for _, p := range c.Approvals {
+			if p.Status == "waiting" {
+				again.Decisions = append(again.Decisions, payments.Decision{ApprovalID: p.ApprovalID, Decision: "approve", Person: again.Approvers[0].Person, Date: again.AsOf, AmountCents: p.AmountCents})
+			}
+		}
+		d1, err := payments.Run(again)
+		if err != nil {
+			return mangle.Break("approving what it proposed is refused: %v", err)
+		}
+		if err := balance(d1); err != nil {
+			return err
+		}
+		again.State = d1.State
+		d2, err := payments.Run(again)
+		if err != nil {
+			return mangle.Break("its own state is refused after approvals: %v", err)
+		}
+		if !mangle.Same(d1.Claims, d2.Claims) {
+			return mangle.Break("the same approvals sent twice change the claims")
+		}
+		return balance(d2)
+	})
+}
+
+func TestStressFile(t *testing.T) {
+	seeds := mangle.Files("testdata", ".835")
+	if len(seeds) == 0 {
+		t.Fatal("no sample files")
+	}
+	mangle.Loop(t, "payments/edi835", func(r *rand.Rand) []byte {
+		return mangle.Text(r, seeds[r.IntN(len(seeds))])
+	}, func(in []byte) error {
+		if !mangle.Same(edi835.Parse(string(in)), edi835.Parse(string(in))) {
+			return mangle.Break("the same file is read two ways")
+		}
+		return nil
+	})
+}

@@ -1,0 +1,58 @@
+package read
+
+import (
+	"math/rand/v2"
+	"regexp"
+	"strings"
+	"testing"
+
+	mangle "loadedmile/mailroom/zzstress"
+)
+
+func TestStressLetters(t *testing.T) {
+	seeds := []string{
+		"PRETEND PLAN\nClaims Department\nDecember 5, 2026\nClaim number: C-10044\nMember: PICKERING, DALE\nMember ID: 0F62HN3DA80\nDate of service: 12/21/2026\nWe need more information. Please send the run report and the physician certification statement within 30 days of the date of this letter.",
+		"EXPLANATION OF BENEFITS\nCheck number 000123 Check date 12/28/2026 Check amount $1,900.12\nPatient Claim Billed Allowed Paid\nPICKERING DALE C-10044 1,856.80 1,000.00 900.12\nLOCKHART ANN C-10045 1,100.00 1,000.00 1,000.00\nTotal 2,956.80 2,000.00 1,900.12",
+		"NOTICE OF OVERPAYMENT\nJanuary 3, 2027\nWe paid $412.77 in error. Return it by February 2, 2027 or ask for a review within 60 calendar days.",
+		"Pay to the order of BAYLINE EMS\nOne thousand nine hundred and 12/100 dollars\n$1,900.12\nDate 12/28/2026",
+	}
+	kinds := []string{Records}
+	date := regexp.MustCompile(`^\d{4}-\d\d-\d\d$`)
+	mangle.Loop(t, "mailroom/letters", func(r *rand.Rand) []byte {
+		b := []byte(seeds[r.IntN(len(seeds))])
+		if r.IntN(3) > 0 {
+			b = []byte(strings.Join(shuffled(r, strings.Fields(string(b))), " "))
+		}
+		return mangle.Text(r, b)
+	}, func(in []byte) error {
+		s := string(in)
+		if len(s) > 20_000 {
+			s = s[:20_000]
+		}
+		if d, ok := ParseDate(s); ok && !date.MatchString(d) {
+			return mangle.Break("a date is not a date: %q", d)
+		}
+		ParseMoney(s)
+		ParseName(s)
+		ParseID(s)
+		for _, k := range kinds {
+			sh := sheetOf(k, strings.Split(s, "\n")...)
+			sh.SetDeadline("2026-12-15")
+			sh.items(sh.Group)
+			sh.Total()
+			sh.Dates()
+		}
+		return nil
+	})
+}
+
+func shuffled(r *rand.Rand, w []string) []string {
+	if len(w) == 0 {
+		return w
+	}
+	for range 1 + r.IntN(3) {
+		i, j := r.IntN(len(w)), r.IntN(len(w))
+		w[i], w[j] = w[j], w[i]
+	}
+	return w
+}

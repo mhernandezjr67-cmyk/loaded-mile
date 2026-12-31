@@ -1,0 +1,98 @@
+// Stress attacks the other parts of Loaded Mile the way real life does: broken
+// files, broken requests, and more work than usual. It only reads the folders of
+// the other parts. Made-up data only.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const usage = `stress readers   feed broken files to every reader
+stress doors     send broken requests to every part that ops is running
+stress walls     ask for one agency's data as another agency
+stress twins     send the same request many times in the same instant
+stress load      more work than usual, and what it takes from the computer
+
+Run "stress COMMAND -h" for the settings of one command.`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := run(ctx, os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "stress:", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("name a command\n%s", usage)
+	}
+	fs := flag.NewFlagSet("stress "+args[0], flag.ExitOnError)
+	root := fs.String("root", "..", "the folder that holds all parts")
+	out := fs.String("out", "out", "where to put what was found")
+	each := fs.Duration("for", 20*time.Second, "how long to try each target")
+	seed := fs.Uint64("seed", 1, "another number tries other broken files")
+	only := fs.String("only", "", "parts to try, with commas. Empty means all")
+	page := fs.String("ops", "http://127.0.0.1:7070", "doors: the ops status page")
+	n := fs.Int("n", 60, "doors: changed examples for each address")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	var parts []string
+	if *only != "" {
+		parts = strings.Split(*only, ",")
+	}
+	switch args[0] {
+	case "readers":
+		list, err := readers(ctx, *root, *out, *each, *seed, parts)
+		if err != nil {
+			return err
+		}
+		return report(list, *out)
+	case "walls":
+		return walls(ctx, *root, *page, *seed, parts)
+	case "twins":
+		return twins(ctx, *root, *page, *seed, parts)
+	case "load":
+		return load(ctx, *root, *page, *out, *each)
+	case "doors":
+		return doors(ctx, *root, *page, *out, *n, *seed, parts)
+	}
+	return fmt.Errorf("%q is not a command\n%s", args[0], usage)
+}
+
+func report(list []Result, out string) error {
+	raw, err := json.MarshalIndent(list, "", " ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(out, "readers.json"), raw, 0o600); err != nil {
+		return err
+	}
+	faults := 0
+	for _, r := range list {
+		if r.Trouble != "" {
+			fmt.Printf("%-24s COULD NOT RUN\n%s\n", r.Target, r.Trouble)
+			faults++
+			continue
+		}
+		fmt.Printf("%-24s %8d tries, %7d taken, %8d refused, %d faults\n", r.Target, r.Tries, r.Taken, r.Refused, len(r.Findings))
+		for _, f := range r.Findings {
+			faults++
+			fmt.Printf("    %-5s %6dx  %s\n                    %.300s\n                    %s\n", f.Kind, f.Times, f.Sign, f.Words, f.Input)
+		}
+	}
+	if faults > 0 {
+		return fmt.Errorf("%d faults. The files that caused them are in %s", faults, out)
+	}
+	return nil
+}

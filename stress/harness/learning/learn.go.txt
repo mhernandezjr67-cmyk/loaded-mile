@@ -1,0 +1,59 @@
+package learning_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/rand/v2"
+	"os"
+	"testing"
+
+	"loadedmile/learning"
+	"loadedmile/learning/sample"
+	mangle "loadedmile/learning/zzstress"
+)
+
+func TestStressLearn(t *testing.T) {
+	raw, err := os.ReadFile("examples/input.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, _ := sample.Make(7, 400)
+	big, err := json.Marshal(book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mangle.Loop(t, "learning/read", func(r *rand.Rand) []byte {
+		if r.IntN(4) == 0 {
+			return mangle.JSON(r, big)
+		}
+		return mangle.JSON(r, raw)
+	}, func(in []byte) error {
+		b, err := learning.Read(bytes.NewReader(in))
+		if err != nil {
+			return err
+		}
+		lost := learning.FindLost(b)
+		if _, err := json.Marshal(lost); err != nil {
+			return mangle.Break("the lost money cannot be written down: %v", err)
+		}
+		for _, a := range lost.Agencies {
+			for _, i := range a.Items {
+				if i.AmountCents < 0 {
+					return mangle.Break("money is lost below zero: %+v", i)
+				}
+			}
+		}
+		m, err := learning.Train(b)
+		if err != nil {
+			return err
+		}
+		p := m.Predict(b)
+		if _, err := json.Marshal(p); err != nil {
+			return mangle.Break("the guesses cannot be written down: %v", err)
+		}
+		if !mangle.Same(p, m.Predict(b)) {
+			return mangle.Break("the same trips are guessed two ways")
+		}
+		return nil
+	})
+}

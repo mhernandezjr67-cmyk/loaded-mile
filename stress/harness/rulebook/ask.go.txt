@@ -1,0 +1,69 @@
+package rulebook_test
+
+import (
+	"bytes"
+	"errors"
+	"math/rand/v2"
+	"os"
+	"regexp"
+	"testing"
+
+	"loadedmile/rulebook"
+	mangle "loadedmile/rulebook/zzstress"
+)
+
+var marked = regexp.MustCompile("(?ms)^```json ([a-z_]+)\n(.*?)^```")
+
+func TestStressActions(t *testing.T) {
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type seed struct {
+		name string
+		body []byte
+	}
+	known := map[string]bool{}
+	for _, a := range rulebook.Actions() {
+		known[a] = true
+	}
+	var seeds []seed
+	for _, m := range marked.FindAllSubmatch(readme, -1) {
+		if n := string(m[1]); known[n] && n != "watch" {
+			seeds = append(seeds, seed{n, m[2]})
+			if n == "ask" {
+				seeds = append(seeds, seed{n, m[2]}, seed{n, m[2]}, seed{n, m[2]}, seed{n, m[2]})
+			}
+		}
+	}
+	if len(seeds) == 0 {
+		t.Fatal("no examples")
+	}
+	t.Logf("%d examples", len(seeds))
+	dir := t.TempDir()
+	s, err := rulebook.Open(dir, func(string) ([]byte, error) { return nil, errors.New("offline") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	mangle.Loop(t, "rulebook/actions", func(r *rand.Rand) []byte {
+		x := seeds[r.IntN(len(seeds))]
+		return append([]byte(x.name+"\n"), mangle.JSON(r, x.body)...)
+	}, func(in []byte) error {
+		name, body, _ := bytes.Cut(in, []byte("\n"))
+		a, err := s.Call(string(name), body)
+		if _, broken := s.Book(); broken != nil {
+			_ = os.RemoveAll(dir)
+			s, _ = rulebook.Open(dir, func(string) ([]byte, error) { return nil, errors.New("offline") })
+			return mangle.Break("the rulebook no longer opens after %s: %v", name, broken)
+		}
+		if err != nil {
+			return err
+		}
+		if string(name) == "ask" {
+			if b, err := s.Call("ask", body); err != nil || !bytes.Equal(a, b) {
+				return mangle.Break("the same question gets two answers")
+			}
+		}
+		return nil
+	})
+}

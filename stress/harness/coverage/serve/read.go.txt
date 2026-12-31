@@ -1,0 +1,72 @@
+package serve_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/rand/v2"
+	"strings"
+	"testing"
+	"time"
+
+	"loadedmile/coverage/serve"
+	"loadedmile/coverage/x12"
+	mangle "loadedmile/coverage/zzstress"
+)
+
+func TestStressSetup(t *testing.T) {
+	seeds := mangle.Files("../testdata", "setup.json")
+	mangle.Loop(t, "coverage/setup", func(r *rand.Rand) []byte { return mangle.JSON(r, seeds[r.IntN(len(seeds))]) }, func(in []byte) error {
+		_, err := serve.ReadSetup(bytes.NewReader(in))
+		return err
+	})
+}
+
+func TestStressAnswers(t *testing.T) {
+	seeds := mangle.Files("..", ".271", ".277", ".edi", ".x12", ".999")
+	if len(seeds) == 0 {
+		isa := "ISA*00*          *00*          *ZZ*T0001          *ZZ*PRETENDBILL    *261230*1405*^*00501*000000007*0*T*:~"
+		seeds = append(seeds, []byte(isa+"GS*HB*T0001*PRETENDBILL*20261230*1405*7*X*005010X279A1~ST*271*0001*005010X279A1~BHT*0022*11*1*20261230*1405~HL*1**20*1~NM1*PR*2*PRETEND PLAN*****PI*T0001~HL*2*1*21*1~NM1*1P*2*BAYLINE EMS*****XX*9000000015~HL*3*2*22*0~TRN*2*1*9000000015~NM1*IL*1*PICKERING*DALE****MI*0F62HN3DA80~DMG*D8*19440715*M~DTP*291*D8*20261230~EB*1**30*MB*PRETEND~EB*C**30***23*257~EB*A**59****.2~LS*2120~NM1*PRP*2*OTHER PLAN*****PI*T9~LE*2120~SE*17*0001~GE*1*7~IEA*1*000000007~"),
+			[]byte(isa+"GS*HN*T0001*PRETENDBILL*20261230*1405*7*X*005010X212~ST*277*0001*005010X212~BHT*0010*08*1*20261230*1405*DG~HL*1**20*1~NM1*PR*2*PRETEND PLAN*****PI*T0001~HL*2*1*21*1~NM1*41*2*PRETEND*****46*P~HL*3*2*19*1~NM1*1P*2*BAYLINE EMS*****XX*9000000015~HL*4*3*22*0~NM1*IL*1*PICKERING*DALE****MI*0F62HN3DA80~TRN*2*T1~STC*F1:65*20261230**1856.8*900.12*20261228**20261229*TR1~REF*1K*PAYER9~DTP*472*D8*20261221~SE*16*0001~GE*1*7~IEA*1*000000007~"))
+	}
+	mangle.Loop(t, "coverage/answers", func(r *rand.Rand) []byte { return mangle.Text(r, seeds[r.IntN(len(seeds))]) }, func(in []byte) error {
+		a, err1 := x12.Read(in)
+		if err1 == nil && a == nil {
+			return mangle.Break("no answer and no error")
+		}
+		if err1 == nil {
+			a.Person()
+			b, _ := x12.Read(in)
+			if !mangle.Same(a, b) {
+				return mangle.Break("the same answer is read two ways")
+			}
+		}
+		s, err2 := x12.ReadStatus(in)
+		if err2 == nil && s == nil {
+			return mangle.Break("no status and no error")
+		}
+		if err1 != nil && err2 != nil {
+			return err1
+		}
+		return nil
+	})
+}
+
+func TestStressQuestions(t *testing.T) {
+	q := x12.Question{Envelope: x12.Envelope{Test: true, SenderID: "PRETENDBILL", ReceiverID: "CMS", Control: 7, Now: time.Date(2026, 12, 30, 9, 5, 0, 0, time.UTC), Separators: x12.Separators{Element: "*", Component: "|", Segment: "~", Repeat: "^"}}, PayerName: "PRETEND PLAN", PayerNumber: "T0001", ProviderName: "Bayline EMS", NPI: "1999999918", Trace: "LMABC", LastName: "Pickering", FirstName: "Dale", MemberID: "0F62HN3DA80", BirthDate: "1944-07-15", Sex: "M", ServiceDate: "2026-12-21", ServiceTypes: []string{"30", "59"}}
+	seed, _ := json.Marshal(q)
+	mangle.Loop(t, "coverage/questions", func(r *rand.Rand) []byte { return mangle.JSON(r, seed) }, func(in []byte) error {
+		var q x12.Question
+		if err := json.Unmarshal(in, &q); err != nil {
+			return err
+		}
+		q.Separators = x12.Separators{Component: "|"} // the setup decides these, not the person asking
+		out, err := q.Write()
+		if err != nil {
+			return err
+		}
+		if strings.Count(string(out), "~ST*") != 1 || strings.Count(string(out), "~SE*") != 1 {
+			return mangle.Break("a value broke out of its field: %q", out)
+		}
+		return nil
+	})
+}

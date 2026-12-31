@@ -1,0 +1,42 @@
+package scan
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	mangle "loadedmile/mailroom/zzstress"
+)
+
+func TestStressOpen(t *testing.T) {
+	need(t)
+	g := White(300, 200)
+	for x := 40; x < 240; x++ {
+		g.SetGray(x, 90, color.Gray{})
+	}
+	var p, j bytes.Buffer
+	_ = png.Encode(&p, image.Image(g))
+	_ = jpeg.Encode(&j, g, nil)
+	pdf := "%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>\nendobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000054 00000 n \n0000000105 00000 n \ntrailer\n<</Size 4/Root 1 0 R>>\nstartxref\n170\n%%EOF\n"
+	mail := "From: a@example.com\r\nTo: b@example.com\r\nSubject: fax\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"x\"\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nhello\r\n--x\r\nContent-Type: image/png\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"p.png\"\r\n\r\n" + base64.StdEncoding.EncodeToString(p.Bytes()) + "\r\n--x--\r\n"
+	seeds := [][]byte{p.Bytes(), j.Bytes(), []byte(pdf), []byte(mail), append([]byte("II*\x00\x08\x00\x00\x00"), 0, 0, 8, 0, 0, 0)}
+	mangle.Loop(t, "mailroom/files", func(r *rand.Rand) []byte { return mangle.Text(r, seeds[r.IntN(len(seeds))]) }, func(in []byte) error {
+		ctx, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		defer stop()
+		for _, x := range Open(ctx, "in", in) {
+			for _, q := range x.Pages {
+				if q.Err == "" && q.Img != nil && q.Img.Bounds().Dx()*q.Img.Bounds().Dy() > 200_000_000 {
+					return mangle.Break("a small file makes a huge picture: %v", q.Img.Bounds())
+				}
+			}
+		}
+		return nil
+	})
+}

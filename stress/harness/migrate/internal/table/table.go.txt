@@ -1,0 +1,125 @@
+package table_test
+
+import (
+	"archive/zip"
+	"bytes"
+	"io"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"loadedmile/migrate/internal/fake"
+	"loadedmile/migrate/internal/table"
+	"loadedmile/migrate/internal/value"
+	mangle "loadedmile/migrate/zzstress"
+)
+
+// repack breaks one file inside an Excel workbook and zips it again, so the
+// damage is in the workbook and not only in the zip around it.
+func repack(r *rand.Rand, raw []byte) []byte {
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil || len(z.File) == 0 {
+		return mangle.Text(r, raw)
+	}
+	bad := r.IntN(len(z.File))
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	for i, f := range z.File {
+		in, err := f.Open()
+		if err != nil {
+			return raw
+		}
+		b, _ := io.ReadAll(in)
+		in.Close()
+		if i == bad {
+			b = mangle.Text(r, bytes.ReplaceAll(b, []byte("><"), []byte(">\n<")))
+		}
+		o, _ := w.Create(f.Name)
+		_, _ = o.Write(b)
+	}
+	w.Close()
+	return out.Bytes()
+}
+
+func TestStressTables(t *testing.T) {
+	type seed struct {
+		name string
+		body []byte
+	}
+	var seeds []seed
+	for i, style := range []string{"a", "b", "c"} {
+		dir := t.TempDir()
+		if err := fake.Make(dir, 100, int64(i+1), style, "2026-12-30"); err != nil {
+			t.Fatal(err)
+		}
+		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && !strings.HasSuffix(p, ".json") {
+				b, _ := os.ReadFile(p)
+				seeds = append(seeds, seed{filepath.Base(p), b})
+			}
+			return nil
+		})
+	}
+	t.Logf("%d sample files", len(seeds))
+	dir := t.TempDir()
+	mangle.Loop(t, "migrate/files", func(r *rand.Rand) []byte {
+		s := seeds[r.IntN(len(seeds))]
+		b := s.body
+		if bytes.HasPrefix(b, []byte("PK")) && r.IntN(5) > 0 {
+			b = repack(r, b)
+		} else {
+			b = mangle.Text(r, b)
+		}
+		return append([]byte(s.name+"\n"), b...)
+	}, func(in []byte) error {
+		name, body, _ := bytes.Cut(in, []byte("\n"))
+		p := filepath.Join(dir, "in")
+		if err := os.WriteFile(p, body, 0o600); err != nil {
+			return err
+		}
+		l, err := table.ReadFile(p, string(name))
+		if err != nil {
+			return err
+		}
+		for _, x := range l {
+			for _, row := range x.Rows {
+				if row.Bad == "" && len(row.Cells) != len(x.Columns) {
+					return mangle.Break("a good row has the wrong number of cells: %s row %d has %d of %d", x.ID, row.At, len(row.Cells), len(x.Columns))
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func TestStressValues(t *testing.T) {
+	seeds := []string{"3/4/2026", "2026-12-30T14:05:00-06:00", "12/30/2026 2:05 PM", "$1,234.56", "(12.50)", "-0.01", "1.234,56", "O'Brien, Mary Ann Jr", "77089-0001", "TX", "Female", "09:05", "9.4 mi", "1EG4-TE5-MK73"}
+	mangle.Loop(t, "migrate/values", func(r *rand.Rand) []byte { return mangle.Text(r, []byte(seeds[r.IntN(len(seeds))])) }, func(in []byte) error {
+		s := string(in)
+		if n, err := value.Cents(s); err == nil {
+			if m, err := value.Cents(value.Money(n)); err != nil || m != n {
+				return mangle.Break("an amount changes when it is written and read: %q is %d, written %q, read %d %v", s, n, value.Money(n), m, err)
+			}
+		}
+		for _, o := range []value.Order{value.MonthFirst, value.DayFirst} {
+			if d, _, err := value.Date(s, o, "2026-12-30"); err == nil && d != "" {
+				if again, _, err := value.Date(d, o, "2026-12-30"); err != nil || again != d {
+					return mangle.Break("a date changes when it is read again: %q is %q, then %q %v", s, d, again, err)
+				}
+			}
+		}
+		_, _ = value.Clock(s)
+		_, _ = value.Tenths(s)
+		_, _ = value.ID(s)
+		value.Name(s)
+		value.Split(s)
+		_, _ = value.Sex(s)
+		_, _ = value.State(s)
+		_, _ = value.Zip(s)
+		value.Key(s)
+		value.Order2([]string{s, s})
+		return nil
+	})
+}

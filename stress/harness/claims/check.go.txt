@@ -1,0 +1,141 @@
+package claims_test
+
+import (
+	"bytes"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"loadedmile/claims/engine"
+	"loadedmile/claims/flow"
+	"loadedmile/claims/x12"
+	mangle "loadedmile/claims/zzstress"
+)
+
+func TestStressCheck(t *testing.T) {
+	raw, err := os.ReadFile("sample/batch.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mangle.Loop(t, "claims/check", func(r *rand.Rand) []byte { return mangle.JSON(r, raw) }, func(in []byte) error {
+		b, err := engine.ReadBatch(bytes.NewReader(in))
+		if err != nil {
+			return err
+		}
+		rep := b.Check()
+		if len(rep.Results) != len(b.Trips) {
+			return mangle.Break("trips are lost: %d trips, %d answers", len(b.Trips), len(rep.Results))
+		}
+		if !mangle.Same(rep, b.Check()) {
+			return mangle.Break("two checks of the same trips differ")
+		}
+		// The order trips arrive in must not decide which ones are billed.
+		by := func(rep *engine.Report) map[string]string {
+			m := map[string]string{}
+			for _, x := range rep.Results {
+				m[x.AgencyID+" "+x.TripID] = x.Status
+			}
+			return m
+		}
+		one := by(rep)
+		slices.Reverse(b.Trips)
+		for k, s := range by(b.Check()) {
+			if one[k] != s {
+				return mangle.Break("the order of trips changes the answer: trip %s is %s one way and %s the other", k, one[k], s)
+			}
+		}
+		n := 0
+		for _, x := range rep.Results {
+			if x.Status == engine.Ready && x.Claim == nil {
+				return mangle.Break("a trip is ready without a claim: %s", x.TripID)
+			}
+			if x.Status == engine.Held && len(x.Holds) == 0 {
+				return mangle.Break("a trip is held without a reason: %s", x.TripID)
+			}
+			if x.Claim == nil || x.Status != engine.Ready {
+				continue
+			}
+			sum, ok := int64(0), true
+			for _, l := range x.Claim.Lines {
+				if l.ChargeCents < 0 {
+					return mangle.Break("a line has a negative price: trip %s, %d", x.TripID, l.ChargeCents)
+				}
+				var fits bool
+				if sum, fits = mangle.Add(sum, l.ChargeCents); !fits && l.ChargeCents != 0 {
+					ok = false
+				}
+			}
+			if !ok || sum != x.Claim.TotalCents {
+				return mangle.Break("the lines do not add up to the total: trip %s, %d and %d", x.TripID, sum, x.Claim.TotalCents)
+			}
+			if string(x.Claim.DateOfService) > string(b.AsOf) {
+				return mangle.Break("a trip in the future is ready to bill: %s on %s, today is %s", x.TripID, x.Claim.DateOfService, b.AsOf)
+			}
+			n++
+			o, err := x12.Write(x12.Envelope{Sender: x12.Sender{ID: "PRETENDBILL", Name: "Pretend Billing", ContactName: "Pat Example", ContactPhone: "(555) 555-0100"}, Control: n, Time: time.Date(2026, 12, 30, 14, 5, 0, 0, time.UTC), Test: true}, []*engine.Claim{x.Claim})
+			if err != nil {
+				return err // the sender tries each claim alone and gives this one to a person
+			}
+			for i, seg := range strings.Split(string(o.Body), "~") {
+				if strings.HasSuffix(seg, "*") || strings.HasSuffix(seg, ":") && !strings.HasPrefix(strings.TrimSpace(seg), "ISA") {
+					return mangle.Break("a written line ends in an empty field: %d %q", i, seg)
+				}
+				for _, c := range seg {
+					if c < 32 && c != '\n' || c > 126 {
+						return mangle.Break("a written line holds a character payers refuse: %q", seg)
+					}
+				}
+			}
+		}
+		return nil
+	})
+}
+
+func TestStressReplies(t *testing.T) {
+	isa := "ISA*00*          *00*          *ZZ*330897513      *ZZ*PRETENDBILL    *261230*1405*^*00501*000000007*0*T*:~"
+	wrap := func(gs, version, body string) string {
+		return isa + "GS*" + gs + "*A*B*20261230*1405*7*X*" + version + "~ST*999*0001*" + version + "~" + body + "SE*5*0001~GE*1*7~IEA*1*000000007~"
+	}
+	seeds := []struct{ name, body string }{
+		{"FS_HCFA_1_IN_C.txt", "ERROR CLAIM DETAIL\n1"},
+		{"1_EDI_STATUS_20261230.txt", strings.Repeat("1", 300)},
+		{"x_277.txt", wrap("HN", "005010X214", "HL*1**PT~STC*A7:21*20261230*U*100~TRN*2*C1~STC*A1:19*20261230~REF*1K*99~")},
+		{"x_999.999", wrap("FA", "005010X231A1", "AK1*HC*7*005010X222A1~AK2*837*0001~IK3*NM1*8**8~IK4*2**7~IK5*R~AK9*R*1*1*0~")},
+		{"x.ta1", isa + "TA1*000000007*261230*1405*A*000~IEA*0*000000001~"},
+	}
+	for _, raw := range mangle.Files(".", ".txt", ".999", ".277") {
+		seeds = append(seeds, struct{ name, body string }{"sample.txt", string(raw)})
+	}
+	mangle.Loop(t, "claims/replies", func(r *rand.Rand) []byte {
+		s := seeds[r.IntN(len(seeds))]
+		return append([]byte(s.name+"\n"), mangle.Text(r, []byte(s.body))...)
+	}, func(in []byte) error {
+		name, body, _ := bytes.Cut(in, []byte("\n"))
+		a, err := x12.Read(string(name), body)
+		if err != nil {
+			return err
+		}
+		if a == nil {
+			return mangle.Break("no reply and no error")
+		}
+		if b, _ := x12.Read(string(name), body); !mangle.Same(a, b) {
+			return mangle.Break("the same reply is read two ways")
+		}
+		return nil
+	})
+}
+
+func TestStressCorrections(t *testing.T) {
+	seed := []byte(`{"corrected_claims":[{"corrected_claim_id":"C1-2","agency_id":"BAY","claim_id":"C1","submission":"replacement","changes":[{"field":"miles","from":"9.4","to":"9.1"}],"send_by":"2027-01-30","claim":{"original_payer_claim_number":"99"}}]}`)
+	mangle.Loop(t, "claims/corrections", func(r *rand.Rand) []byte { return mangle.JSON(r, seed) }, func(in []byte) error {
+		_, err := flow.ReadCorrections(bytes.NewReader(in))
+		if err != nil {
+			return fmt.Errorf("refused: %w", err)
+		}
+		return nil
+	})
+}

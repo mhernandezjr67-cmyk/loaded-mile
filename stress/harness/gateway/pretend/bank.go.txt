@@ -1,0 +1,82 @@
+package pretend_test
+
+import (
+	"bytes"
+	"math/rand/v2"
+	"testing"
+
+	"loadedmile/gateway/bank"
+	"loadedmile/gateway/hub"
+	"loadedmile/gateway/pretend"
+	mangle "loadedmile/gateway/zzstress"
+)
+
+func TestStressBank(t *testing.T) {
+	list := []pretend.Entry{
+		{Day: "2026-12-28", Cents: 90012, Type: "165", Trace: "TR1", Words: "PRETEND PLAN HCCLAIMPMT", ID: "F1"},
+		{Day: "2026-12-28", Cents: 250000, Type: "301", Check: "1044", Words: "DEPOSIT", ID: "F2"},
+		{Day: "2026-12-28", Cents: -1500, Type: "455", Words: "CARD PROCESSOR FEE", ID: "F3"},
+		{Day: "2026-12-28", Cents: 90013, Type: "165", Trace: "TR1", Words: "PRETEND PLAN HCCLAIMPMT", ID: "F4", Fixes: "F1"},
+	}
+	type seed struct {
+		kind  string
+		rules bank.Rules
+		body  []byte
+	}
+	csv := bank.Rules{DateColumn: "Posted", CreditColumn: "Deposit", DebitColumn: "Withdrawal", TextColumn: "Details", CheckColumn: "Check No", DateFormat: "MM/DD/YYYY"}
+	seeds := []seed{{"bai", bank.Rules{}, pretend.BAI2("000111221", "2026-12-28", list)}, {"sums", bank.Rules{SkipSums: true}, pretend.BAI2("000111221", "2026-12-28", list)}, {"ofx", bank.Rules{}, pretend.OFX("000111222", list)}, {"csv", csv, pretend.CSV(list)}}
+	rules := map[string]bank.Rules{}
+	clean := map[string]int64{}
+	total := func(l []bank.Line) (n int64) {
+		for _, x := range l {
+			n += x.Cents
+		}
+		return
+	}
+	for _, s := range seeds {
+		rules[s.kind] = s.rules
+		l, err := bank.Read(s.body, "000111221", func(string) bank.Rules { return s.rules })
+		if err != nil {
+			t.Fatalf("%s: %v", s.kind, err)
+		}
+		clean[s.kind] = total(l)
+	}
+	mangle.Loop(t, "gateway/bank", func(r *rand.Rand) []byte {
+		s := seeds[r.IntN(len(seeds))]
+		return append([]byte(s.kind+"\n"), mangle.Text(r, s.body)...)
+	}, func(in []byte) error {
+		kind, body, _ := bytes.Cut(in, []byte("\n"))
+		l, err := bank.Read(body, "000111221", func(string) bank.Rules { return rules[string(kind)] })
+		if err != nil {
+			return err
+		}
+		ids, seen := bank.IDs(l), map[string]bool{}
+		if len(ids) != len(l) {
+			return mangle.Break("lines and names differ in number: %d and %d", len(l), len(ids))
+		}
+		for _, id := range ids {
+			if seen[id] {
+				return mangle.Break("two lines of one file share a name: %s", kind)
+			}
+			seen[id] = true
+		}
+		for _, x := range l {
+			x.Trace()
+			if len(x.Date) != 10 {
+				return mangle.Break("a line has no real date: %q", x.Date)
+			}
+		}
+		return nil
+	})
+}
+
+func TestStressSetup(t *testing.T) {
+	seeds := mangle.Examples("../README.md", "made_up_data")
+	if len(seeds) == 0 {
+		t.Fatal("no example setup")
+	}
+	mangle.Loop(t, "gateway/setup", func(r *rand.Rand) []byte { return mangle.JSON(r, seeds[r.IntN(len(seeds))]) }, func(in []byte) error {
+		_, err := hub.Parse(in)
+		return err
+	})
+}

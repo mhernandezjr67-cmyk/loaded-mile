@@ -1,0 +1,20 @@
+package books_test
+
+import (
+	"math/rand/v2"
+	"testing"
+
+	"loadedmile/clients/internal/books"
+	mangle "loadedmile/clients/zzstress"
+)
+
+func TestStressFeed(t *testing.T) {
+	seeds := mangle.Examples("../../README.md", "message_id")
+	if len(seeds) == 0 {
+		t.Fatal("no example of a message in the README")
+	}
+	mangle.Loop(t, "clients/feed", func(r *rand.Rand) []byte { return mangle.JSON(r, seeds[r.IntN(len(seeds))]) }, func(in []byte) error {
+		_, err := books.ReadFeed(in)
+		return err
+	})
+}
