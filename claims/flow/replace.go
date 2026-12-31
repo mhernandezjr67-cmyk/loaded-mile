@@ -25,7 +25,13 @@ type Correction struct {
 	Submission string        `json:"submission"` // new_claim or replacement
 	Changes    []Correctness `json:"changes"`
 	SendBy     engine.Date   `json:"send_by"`
-	Claim      struct {
+	// AppealRights says, for Medicare, what kind of answer it was: true when Medicare
+	// decided the claim, false when it could not process it (remark MA130).
+	AppealRights *bool       `json:"appeal_rights,omitempty"`
+	DecidedOn    engine.Date `json:"decided_on,omitempty"` // the day of the payer's answer
+
+	reopening bool // no claim goes out, only a letter
+	Claim     struct {
 		OriginalNumber string  `json:"original_payer_claim_number"`
 		Coverages      []Cover `json:"coverages"`
 	} `json:"claim"`
@@ -81,6 +87,8 @@ type CorrectResult struct {
 	SendResult
 	Sent    []SentAs  `json:"sent"`
 	NotSent []NotSent `json:"not_sent"`
+	// Warnings are about corrections that went out and may come back.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // SentAs names the claim a correction went out on. It is another claim when the
@@ -106,7 +114,7 @@ func (r *Runner) Correct(b *engine.Batch, list []Correction, approvedBy string) 
 	if strings.TrimSpace(approvedBy) == "" {
 		return nil, fmt.Errorf("a corrected claim needs the name of the person who approved it")
 	}
-	res := &CorrectResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}}, []SentAs{}, []NotSent{}}
+	res := &CorrectResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}}, []SentAs{}, []NotSent{}, nil}
 	out, taken := []outgoing{}, map[string]bool{}
 	for _, c := range list {
 		o, now, why := r.corrected(b, &c)
@@ -119,6 +127,9 @@ func (r *Runner) Correct(b *engine.Batch, list []Correction, approvedBy string) 
 		if why != "" {
 			res.NotSent = append(res.NotSent, NotSent{c.ID, c.ClaimID, why})
 			continue
+		}
+		if rec := r.Store.Claims[c.ClaimID]; c.AppealRights == nil && o.was == "" && decidedByMedicare(rec) {
+			res.Warnings = append(res.Warnings, "Claim "+c.ClaimID+" goes to Medicare as a new claim. That is right only if Medicare could not process the first one (remark MA130). If Medicare decided it, the new one comes back as a duplicate: use reopen.")
 		}
 		taken[c.ClaimID] = true
 		o.approvedBy = strings.TrimSpace(approvedBy)
@@ -216,6 +227,9 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 	frequency, number := "", ""
 	switch c.Submission {
 	case "new_claim":
+		if yes := c.AppealRights; yes != nil && *yes && !c.reopening && decidedByMedicare(rec) {
+			return nil, nil, askReopen
+		}
 	case "replacement":
 		frequency, number = "7", strings.TrimSpace(c.Claim.OriginalNumber)
 		if number == "" {

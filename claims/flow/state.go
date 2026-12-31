@@ -51,6 +51,7 @@ type Record struct {
 	Reason   string          `json:"reason,omitempty"`
 	Sources  []engine.Source `json:"sources,omitempty"`
 	Attempts []*Attempt      `json:"attempts"`
+	Reopened []string        `json:"reopened,omitempty"` // corrections for which Medicare was asked to reopen the claim
 }
 
 func (r *Record) last() *Attempt { return r.Attempts[len(r.Attempts)-1] }

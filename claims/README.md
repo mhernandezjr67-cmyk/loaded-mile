@@ -39,6 +39,7 @@ Every command but `explain` prints JSON. Errors go to standard error, and the ex
 | `release -in batch.json -settings s.json -claim ID` | Sends a stopped claim again after a person fixed it. Add `-not-received` when Office Ally says the file never came | Batch, Settings | Send result |
 | `release -in batch.json -settings s.json -file NAME -not-received` | Sends every claim of a file again after Office Ally said the file never came. It refuses if any reply shows that it did arrive, or if the file is less than a day old | Batch, Settings | [File sent again](#file-sent-again) |
 | `correct -in batch.json -settings s.json -corrected c.json -approved-by NAME` | Sends claims that `payments` corrected after a denial | Batch, Settings, [Corrected claims](#corrected-claims) | [Correct result](#correct-result) |
+| `reopen -in batch.json -settings s.json -corrected c.json -approved-by NAME -out DIR` | Writes a request to Medicare to [reopen a claim](#a-mistake-on-a-claim-medicare-has-decided) for each correction. `-office` adds the phone number, `-again` writes one a second time. It sends nothing | Batch, Settings, [Corrected claims](#corrected-claims) | [Requests](#requests-to-reopen) |
 | `add-trips -in batch.json -settings s.json -claim ID -payer-number NO -approved-by NAME` | Sends a Texas Medicaid claim again with the trips of that day that were found later. `-send-by` gives the payer's last day | Batch, Settings | [Correct result](#correct-result) |
 | `print -in batch.json -settings s.json -office office.json -claim ID,ID -out DIR` | Fills in the paper form for these claims. `-align` prints a test sheet instead. See [Claims on paper](#claims-on-paper) | Batch, Settings, [Office](#office) | [Printed](#printed) |
 | `mailed -settings s.json -file DIR/ID.json -approved-by NAME` | Writes down that a printed claim was mailed, so it is not sent again | Settings, a printed claim | [Summary](#poll-result) |
@@ -384,6 +385,8 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 | `changes` | list | `field` is `member_id`, `authorization`, `pickup_zip`, `modifiers`, `miles_tenths`, `level_code` or `first_payer`. With `first_payer` the trip goes to another payer on a claim of its own, and the old claim stays as it was decided. `trip_id` says which trip a change is about. It is needed when the claim carries several, except for `member_id` |
 | `coverages` | list | In `claim`, only read with `first_payer`: the new first payer's `payer_id` and `member_id`. The member number has to match today's trip record |
 | `send_by` | date | The payer's last day. It takes the place of the filing deadline |
+| `appeal_rights` | yes/no | For Medicare: `true` when it decided the claim, `false` when it could not process it (remark MA130). `payments` does not say it yet |
+| `decided_on` | date | The day of the payer's answer |
 
 **The trip record must be put right first.** The batch has to show each corrected value already, so every rule checks the claim that really goes. If anything else on the claim changed too, it does not go.
 
@@ -549,6 +552,7 @@ A send result, plus:
 |---|---|---|
 | `sent` | list | `corrected_claim_id`, `claim_id`, and `sent_as`: the claim it went out on. **When the payer changed, `sent_as` is a new number.** Give it to `payments` as one of the coverage's `claim_numbers`, or it cannot match the money |
 | `not_sent` | list | `corrected_claim_id`, `claim_id` and `reason` |
+| `warnings` | list of text | Claims that went out and may come back, and why |
 
 ### Reply
 
@@ -583,6 +587,7 @@ A send result, plus:
 | `attempts` | list | `file_name`, `set_control`, `batch_ref`, `sent_at`, `why`, `changes` (`field`, `before`, `after`), `corrected_claim_id` and `approved_by` when it corrects a claim the payer had decided, `answers` (`reply_file`, `kind`, `from`, `status`, `codes`, `errors`, `message`) and the `claim` as sent |
 | `files` | map | By file name: `control_number`, `office_ally_file_id`, `claim_ids` |
 | `replies` | map | Reply files already read |
+| `reopened` | list | In `claims`: the corrections for which a request to reopen was written |
 | `reply_sizes` | map | The size of each reply that could not be read, or that is plain text and may have been cut short. When the file has another size later, it is read again |
 | `early_replies` | map | Reply files that came before the 999 that says which of our files they are about, and since when. After three days a person is told. If the 999 comes within 30 days, the reply is still put on the right claim |
 | `log` | list | `at`, `claim_id`, `what` |
@@ -754,7 +759,7 @@ Medicare wants the hospital's own claim for these trips: the 837I, with the hosp
 - **Texas Medicaid** wants the ambulance claim (837P) even so. For other payers the engine asks once for each plan.
 - Hospital claims go in files of their own, with `837I` in the name. `write` then makes two files and prints both.
 - **Medicare after another insurer** (a job's health plan, no-fault, liability or workers' compensation): the claim carries what the insurer paid as a value code (12, 13, 14, 15, 43 or 47), what the contract allows as value code 44, and condition code 77 when nothing is left to pay. If the insurer paid nothing, it says when and why (occurrence code 24 and the remarks). The insurer's reasons go on the claim and not on its lines. An answer with any other reason than a deductible, a copay, a contract discount, no coverage or used-up benefits goes to a person.
-- **A correction** (`correct`) goes to Medicare as a replacement, bill type xx7, with Medicare's number for the claim and the one code that says why: D1 when the miles change, D2 when the level or the modifiers do, and D9 with words for anything else. Medicare changes a member number only after the hospital cancels the claim, which a person must do. An agency that bills for itself still has to ask Medicare to reopen a claim.
+- **A correction** (`correct`) goes to Medicare as a replacement, bill type xx7, with Medicare's number for the claim and the one code that says why: D1 when the miles change, D2 when the level or the modifiers do, and D9 with words for anything else. Medicare changes a member number only after the hospital cancels the claim, which a person must do. An agency that bills for itself has to [ask Medicare to reopen the claim](#a-mistake-on-a-claim-medicare-has-decided).
 - **A claim that only asks for Medicare's refusal** has condition code 21, bill type xx0 and every charge as not covered, in place of GY.
 - **Still done by a person:** claims to any other second payer, work accidents without an insurer's answer, and care without a transport.
 - **On paper** it goes on the UB-04. The program does not print on that form, because the drawing with the exact places is sold. `print` writes a text instead that says what goes in each box ([Claims on paper](#claims-on-paper)).
@@ -892,6 +897,25 @@ Medicare and the others that pay for rides alone are passed over. Some plans wan
 
 Any other code, a 999 format error, a possible duplicate, a late filing, or replies that disagree all go to a person.
 
+## A mistake on a claim Medicare has decided
+
+An agency that bills for itself cannot send Medicare a corrected claim. What to do depends on Medicare's answer:
+
+| Medicare's answer | What to do |
+|---|---|
+| It could not process the claim (remark MA130, no appeal rights) | Put the record right and send a new claim: `correct` with `appeal_rights: false` |
+| It decided the claim, and the claim had a small mistake | Ask Medicare to reopen it: `reopen`. A new claim would come back as a duplicate |
+| It decided the claim, and you disagree with the decision | Appeal. `packets` writes those letters |
+
+`reopen` writes a letter for each correction with the lines as they were sent and as they should be. The trip record must already be right, and nothing else on the claim may have changed. `by_hand` lists what a person must add. Medicare takes such a request within a year of its decision, and later only for a good reason. When `appeal_rights` is left out, `correct` sends a new claim as before and puts a warning in `warnings`.
+
+### Requests to reopen
+
+| Field | Meaning |
+|---|---|
+| `requests` | `corrected_claim_id`, `claim_id`, `trip_id`, `send_by` (a year after `decided_on`), `text` (the letter), `file` (where it is) and `by_hand` |
+| `not_written` | `corrected_claim_id`, `claim_id` and `reason` |
+
 ## Office Ally
 
 The connector follows Office Ally's 837P guide: host `ftp10.officeally.com`, port 22, claim files into `inbound`, replies from `outbound`, `837P` in every file name, and `OATEST` in every test name. Without `OATEST`, Office Ally treats a test as real. The 999 and 277CA files come only if you ask Office Ally to turn them on. Without them, this engine can show refusals but cannot correct them.
@@ -969,6 +993,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | `critical_access_hospital`, `rural_emergency_hospital`, `freestanding_emergency_center` | the kind of a place | Small hospitals count as hospitals. A ride to an emergency center that belongs to no hospital is not covered by Medicare |
 | `only_ambulance_within_35_miles` | a critical access hospital's `institution` | Medicare pays 101% of cost |
 | `patient_paid_cents` | the trip | The claim says what the patient has paid. For Medicaid the engine says to give it back |
+| `appeal_rights`, `decided_on` | a correction from `payments` | Whether Medicare decided the claim or could not process it (MA130). Without it a claim that Medicare has decided goes out again as a new one, and comes back as a duplicate |
 | `liability_claim_withdrawn` | an answer on the trip | Medicare may be billed in place of a liability insurer |
 
 ## Sources
@@ -1043,6 +1068,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `note-field` | [CMS Medicare Billing training for the CMS-1500 and 837P](https://www.cms.gov/Outreach-and-Education/MLN/WBT/MLN4462429-MLN-WBT-1500/1500/lesson05/03/index.html) | Key Fields in Loop 2300, loop 2300 NTE and item 19 |
 | `npi` | [45 CFR 162.406, Standard unique health identifier for health care providers](https://www.ecfr.gov/current/title-45/section-162.406) | (a) |
 | `office-ally` | [Office Ally 837P Companion Guide, revised 01/25/2023](https://assets-global.website-files.com/63167bd0b4cc9f9b0f328964/63ebe14263a8a11f72d10be7_OA_837P_CompanionGuide_20230125.pdf) | 3 to 9 and appendices A to C |
+| `overpaid-60-days` | [42 CFR 401.305, Requirements for reporting and returning of overpayments](https://www.ecfr.gov/current/title-42/section-401.305) | (b) |
 | `paper-medicare` | [Medicare Claims Processing Manual, chapter 24](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c24.pdf) | 90 |
 | `patient-paid` | [Stedi, 837 professional claim guide](https://www.stedi.com/edi/hipaa/transaction-set/837-Q1) | Loop 2300: AMT with F5, DTP with 435 |
 | `payer-order` | [42 CFR 411.20 and 411.32, Medicare as secondary payer](https://www.ecfr.gov/current/title-42/section-411.20) | 411.20(a), 411.32(a) |
@@ -1062,6 +1088,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `plan-emergency` | [1 TAC 353.4, Managed care organization requirements concerning out-of-network providers](https://law.cornell.edu/regulations/texas/1-Tex-Admin-Code-SS-353-4) | (c)(2)(C) and (D) |
 | `plan-modifiers` | [Community Health Choice, Provider Claims and Billing Guidelines, January 2026](https://provider.communityhealthchoice.org/wp-content/uploads/sites/2/2026/02/Provider-Claims-Billing-Guidelines-Jan-2026.pdf) | Services modifiers |
 | `plan-order` | [28 TAC 3.3507, Rules for COB and Order of Benefits](https://www.law.cornell.edu/regulations/texas/28-Tex-Admin-Code-SS-3-3507) | (d)(1) to (3) |
+| `reopen` | [42 CFR 405.980, Reopening of initial determinations](https://www.ecfr.gov/current/title-42/section-405.980) | (a)(3), (c) |
 | `rsnat` | [CMS MLN6805343, Repetitive Scheduled Non-Emergent Ambulance Transport Prior Authorization Model, January 2026](https://www.cms.gov/files/document/mln6805343-repetitive-scheduled-non-emergent-ambulance-transport-prior-authorization-model.pdf) | all |
 | `signature` | [42 CFR 424.36, Signature requirements](https://www.ecfr.gov/current/title-42/section-424.36) | (a) and (b) |
 | `signature-crew` | [42 CFR 424.36, Signature requirements](https://www.ecfr.gov/current/title-42/section-424.36) | (b)(6) |

@@ -45,6 +45,8 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
                                                         send a whole file again that never arrived
   claims correct -in batch.json -settings s.json -corrected c.json -approved-by NAME
                                                         send claims that payments corrected after a denial
+  claims reopen  -in batch.json -settings s.json -corrected c.json -approved-by NAME -out DIR [-office office.json] [-again]
+                                                        write the request to Medicare to reopen a claim it has decided
   claims print   -in batch.json -settings s.json -office office.json -claim ID,ID -out DIR
                                                         fill in the paper form, CMS-1500, for these claims.
                                                         -claim paper-only takes all that can go no other way
@@ -64,7 +66,7 @@ const usage = `claims: check ambulance trips, write 837P files, send them and re
   claims rules                                          list every source and everything unverified
 
 Add -answers answers.jsonl to check, explain, write, send, poll, release, correct,
-add-trips or print, and the answers people gave on the screen count.
+reopen, add-trips or print, and the answers people gave on the screen count.
 
 Use -in - to read from standard input.`
 
@@ -97,6 +99,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 	answers, addr := fs.String("answers", "", ""), fs.String("addr", "127.0.0.1:8795", "")
 	number, sendBy := fs.String("payer-number", "", ""), fs.String("send-by", "", "")
 	office, align := fs.String("office", "", ""), fs.Bool("align", false, "")
+	again := fs.Bool("again", false, "")
 	notReceived, port := fs.Bool("not-received", false, ""), fs.Int("port", 2222, "")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
 		return fmt.Errorf("could not understand the options for %q. Run \"claims help\"", args[0])
@@ -231,14 +234,14 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			}
 		}
 		return nil
-	case "send", "poll", "release", "correct", "status", "print", "mailed", "add-trips":
+	case "send", "poll", "release", "correct", "status", "print", "mailed", "add-trips", "reopen":
 		var forms *paper.Office
-		if args[0] == "print" {
+		if args[0] == "print" || args[0] == "reopen" && *office != "" {
 			var err error
 			if forms, err = readOffice(*office); err != nil {
 				return err
 			}
-			if *align {
+			if *align && args[0] == "print" {
 				if *outDir == "" {
 					return fmt.Errorf("-out is missing")
 				}
@@ -286,7 +289,7 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			return show(p)
 		}
 		var fixes []flow.Correction
-		if args[0] == "correct" {
+		if args[0] == "correct" || args[0] == "reopen" {
 			f, err := os.Open(*corrected)
 			if err != nil {
 				return fmt.Errorf("-corrected: %w", err)
@@ -296,6 +299,13 @@ func run(args []string, in io.Reader, out io.Writer) error {
 			if err != nil {
 				return err
 			}
+		}
+		if args[0] == "reopen" {
+			q, err := reopen(r, b, fixes, forms, *approvedBy, *outDir, *again)
+			if err != nil {
+				return err
+			}
+			return show(q)
 		}
 		if args[0] == "release" && *file != "" && (!*notReceived || *claim != "") {
 			return fmt.Errorf("-file goes with -not-received, and not with -claim")

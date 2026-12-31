@@ -99,3 +99,31 @@ func mailed(r *flow.Runner, file, by string, notReceived bool) error {
 	}
 	return r.Mailed(f.Claim, by, notReceived)
 }
+
+// reopen writes each request to a text file of its own, ready to sign.
+func reopen(r *flow.Runner, b *engine.Batch, fixes []flow.Correction, o *paper.Office, by, dir string, again bool) (*flow.ReopenResult, error) {
+	if dir == "" {
+		return nil, fmt.Errorf("-out is missing")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	phones := map[string]string{}
+	if o != nil {
+		for id, a := range o.Agencies {
+			phones[id] = a.Phone
+		}
+	}
+	res, err := r.Reopen(b, fixes, by, phones, again)
+	if err != nil {
+		return nil, err
+	}
+	for i := range res.Requests {
+		q := &res.Requests[i]
+		q.File = filepath.Join(dir, q.ClaimID+"-reopen.txt")
+		if err := os.WriteFile(q.File, []byte(q.Text), 0o600); err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
