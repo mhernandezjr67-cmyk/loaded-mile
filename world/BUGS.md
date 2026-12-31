@@ -31,6 +31,7 @@ Each was played again after the fix. "Seen" means the world no longer finds it i
 | 26 | `rulebook` | Seen. No price is a cent apart any more |
 | 27 | `rulebook` | Open. It needs an answer from TMHP |
 | 30 to 47 | `app` | See [The joined program](#the-joined-program-app) |
+| 51 | `payments` | Seen, since `4fe165b`. (The world's office had never sent the refunds it approved, so it could not tell. It does now, and the books match on all 18,090 claims.) |
 | 48, 49, 50 | `coverage` | Seen. 309 of 4,000 patients need a person (1,048 before), and all 4,000 come out right |
 | 61 | `claims` | Seen, since `039529d`. All 38 late rides of a 20,000-trip year join the claim of their day, and the books still match |
 | 67, 69 | `claims` | Seen, since `f82d290`, with `name_on_form` and the contract's `shared_ride`. Trips filed by hand in a 20,000-trip year: 156, now 16 |

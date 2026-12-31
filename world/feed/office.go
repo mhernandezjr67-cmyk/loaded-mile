@@ -166,6 +166,7 @@ func strict(v, into any) error {
 func newOffice(w *world.World, agency, dir string, keep func(kind, name, body string)) (*office, error) {
 	o := &office{w: w, id: agency, a: w.Agency(agency), h: w.Open(agency, fmt.Sprintf("%d-01-01", w.Year)), day: fmt.Sprintf("%d-01-01", w.Year), dir: dir, byID: map[string]*file{}, byNo: map[string]*file{}, stores: map[string]*month{},
 		past: map[string][]engine.PriorClaim{}, byHandNo: map[string]bool{}, done: map[string]bool{}, touches: map[string]int{}, touched: map[string]map[string]int{}, why: map[string]int{}, example: map[string]string{}, wrong: map[string][]string{}, problems: map[string]int{}, money: map[string]int{}, folder: map[string]int{}, keep: keep, spent: map[string]time.Duration{}, exceptions: map[string]int{}, calls: map[string]int{}, statuses: map[string]int{}, paying: map[string]int64{}, review: map[string]int{}, seen: map[string]int{}, patientMoney: map[string]int64{}, billed: map[string]int64{}}
+	o.h.Checks = true
 	if err := strict(w.GivenAgency(o.a), &o.agency); err != nil {
 		return nil, fmt.Errorf("the claims software does not read this agency: %w", err)
 	}

@@ -51,7 +51,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | Clearinghouse | Loses claim files. Refuses claims with a bad member number, claims whose diagnosis is only a heading in the code book (crews pick from NEMSIS's short list), and some by mistake |
 | Payers | Answer late, lose claims, deny by mistake, pay short, pay a lower level, pay twice, take money back wrongly |
 | Payment files | Lost, cut off, sent twice, or late |
-| Bank | Deposits that come days after the file |
+| Bank | Deposits that come days after the file. Three payers mail paper checks. Someone takes the stack to the bank on Fridays, and the bank shows one deposit |
 | Agencies | Charts finished late, some after the filing deadline. The same call entered twice |
 | Patients | Some do not pay. Some die during the year. Some lose or change coverage |
 | Shared rides | Some people hurt in the same crash ride in the same ambulance. Medicare then pays 75% of the base rate and half the miles for each, Texas Medicaid 80% and half the miles. The other payers here pay their usual price |
@@ -275,7 +275,7 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
 - **A wrong belief about a rule would be in the key too.** The key and the software were both written from the same public rules. Have a billing specialist check a sample of the key.
 - **The office works once a week**, to keep a year short. A real one works daily, so a few near-deadline claims are missed here that would not be there.
 
-Not played: three or more patients in one ambulance, air ambulances, trips outside Texas, Medicare hospital-based agencies, one deposit for several payment files, refunds asked for by letter, and audits.
+Not played: three or more patients in one ambulance, air ambulances, trips outside Texas, Medicare hospital-based agencies, refunds asked for by letter, and audits.
 
 ## Where things are
 

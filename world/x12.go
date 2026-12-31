@@ -385,14 +385,18 @@ type plb struct {
 }
 
 // file835 is a payment file with one payment in it.
-func file835(p *Payer, a *Agency, day, trace string, amount int64, list []remit, extra []plb, control int, year int) string {
+func file835(p *Payer, a *Agency, day, trace string, amount int64, list []remit, extra []plb, control int, year int, check bool) string {
 	d := compact(day)
 	return envelope("HP", "005010X221A1", p.RemitID, "LOADEDMILE", day, control, []string{set("835", "", 1, func(w *writer) {
 		method := "ACH"
 		if amount == 0 {
 			method = "NON"
 		}
-		w.seg("BPR", "I", dollars(amount), "C", method, "CCP", "01", "999999999", "DA", "000000001", p.RemitID, "", "01", "999999999", "DA", "000000002", d)
+		if check && amount > 0 {
+			w.seg("BPR", "I", dollars(amount), "C", "CHK", "", "", "", "", "", "", "", "", "", "", "", d)
+		} else {
+			w.seg("BPR", "I", dollars(amount), "C", method, "CCP", "01", "999999999", "DA", "000000001", p.RemitID, "", "01", "999999999", "DA", "000000002", d)
+		}
 		w.seg("TRN", "1", trace, p.RemitID)
 		w.seg("DTM", "405", d)
 		w.seg("N1", "PR", strings.ToUpper(p.Name), "XV", p.RemitID)

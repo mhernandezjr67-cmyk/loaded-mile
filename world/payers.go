@@ -47,3 +47,6 @@ func makePayers() []*Payer {
 
 // taxonomy is the code for ambulance companies.
 const taxonomy = "341600000X"
+
+// mailsChecks names the payers that still send paper checks.
+var mailsChecks = map[string]bool{"LONEPRAIRIE": true, "SILVERMESA": true, "BRUSHCOMP": true}

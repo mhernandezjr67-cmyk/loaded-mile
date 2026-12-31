@@ -17,6 +17,7 @@ type File struct {
 type Deposit struct {
 	DepositID, Day, Trace, PayerID string
 	Cents                          int64
+	Traces                         []string // instead of Trace, for a stack of checks paid in together
 }
 
 // House is everything outside one agency's billing office: the clearinghouse,
@@ -25,6 +26,10 @@ type House struct {
 	w   *World
 	a   *Agency
 	Day string
+	// Checks lets the payers that mail checks do so. Someone takes the stack to
+	// the bank on Fridays, and the bank shows one deposit.
+	Checks bool
+	stack  []Deposit
 
 	accounts map[string]*account // claim number and payer
 	order    []*account
@@ -116,6 +121,9 @@ func (h *House) Until(day string) {
 			if p.Payday == wd && (len(h.due[p.PayerID]) > 0 || len(h.extra[p.PayerID]) > 0) {
 				h.pay(p)
 			}
+		}
+		if wd == 5 {
+			h.payIn()
 		}
 	}
 }
@@ -579,6 +587,29 @@ func (h *House) repeated(ac *account) bool {
 	return false
 }
 
+// payIn takes the checks that have come to the bank.
+func (h *House) payIn() {
+	d, left := Deposit{Day: BankDay(h.Day)}, h.stack[:0]
+	for _, x := range h.stack {
+		if x.Day <= h.Day {
+			d.Cents, d.Traces = d.Cents+x.Cents, append(d.Traces, x.Trace)
+		} else {
+			left = append(left, x)
+		}
+	}
+	if h.stack = left; len(d.Traces) == 0 {
+		return
+	}
+	if len(d.Traces) == 1 {
+		d.Trace, d.Traces = d.Traces[0], nil
+	}
+	h.serial++
+	h.Log["deposits"]++
+	h.Log["deposits_of_checks"]++
+	d.DepositID = fmt.Sprintf("%s-DEP-%06d", h.a.AgencyID, h.Log["deposits"])
+	h.deposits = append(h.deposits, d)
+}
+
 func (h *House) pay(p *Payer) {
 	list, extra := h.due[p.PayerID], h.extra[p.PayerID]
 	h.due[p.PayerID], h.extra[p.PayerID] = nil, nil
@@ -598,7 +629,11 @@ func (h *House) pay(p *Payer) {
 	control, _ := h.number()
 	trace := fmt.Sprintf("%s%s%05d", p.ClearingID[1:], compact(h.Day)[2:], control%100000)
 	name := fmt.Sprintf("%s_%s_%s.835", h.a.AgencyID, p.ClearingID, trace)
-	body := file835(p, h.a, h.Day, trace, sum, list, extra, control, h.w.Year)
+	check := h.Checks && mailsChecks[p.PayerID]
+	if check { // the number printed on the check
+		trace = fmt.Sprintf("%08d", number(p.RemitID[8:])*1000000+control%1000000)
+	}
+	body := file835(p, h.a, h.Day, trace, sum, list, extra, control, h.w.Year, check)
 	h.Log["payment_files"]++
 	d := h.roll("remit", h.a.AgencyID, p.PayerID, h.Day)
 	f := File{Name: name, Day: AddDays(h.Day, 1), Body: body}
@@ -617,7 +652,9 @@ func (h *House) pay(p *Payer) {
 	default:
 		h.files = append(h.files, f)
 	}
-	if sum > 0 {
+	if sum > 0 && check {
+		h.stack = append(h.stack, Deposit{Day: AddDays(h.Day, d.Between(2, 6)), Trace: trace, Cents: sum})
+	} else if sum > 0 {
 		h.serial++
 		dropped := ""
 		dep := Deposit{DepositID: fmt.Sprintf("%s-DEP-%06d", h.a.AgencyID, len(h.deposits)+h.Log["deposits"]+1), Day: AddDays(h.Day, d.Between(1, 3)), Trace: trace, PayerID: p.PayerID, Cents: sum}

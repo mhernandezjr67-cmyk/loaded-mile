@@ -18,7 +18,7 @@ var kindInPayments = map[string]string{"texas_medicaid": "medicaid", "medicare_s
 // openPayments writes down what the payments software must know before any
 // money comes: agencies, payers with their contracts, patients and trips.
 func (o *office) openPayments() {
-	in := &payments.Input{Policy: &payments.Policy{UnderpaymentToleranceCents: 1, DepositWaitDays: 5}, Approvers: []payments.Approver{{Person: "Sample Manager", May: []string{"appeal", "refund", "write_off"}}}}
+	in := &payments.Input{Policy: &payments.Policy{UnderpaymentToleranceCents: 1, DepositWaitDays: 14}, Approvers: []payments.Approver{{Person: "Sample Manager", May: []string{"appeal", "refund", "write_off"}}}}
 	in.Agencies = []payments.Agency{{AgencyID: o.id, Name: o.a.Name, PayeeIDs: []string{o.a.NPI}, ChargesCents: o.a.Prices}}
 	for _, p := range o.w.Payers {
 		x := payments.Payer{PayerID: p.PayerID, Name: p.Name, Kind: p.Kind, RemitIDs: []string{p.RemitID}, PayDays: p.Lag[1] + 21, AppealDays: p.AppealDays, FilingDays: p.FilingDays, CorrectionDays: p.AppealDays, TakebackDisputeDays: p.DisputeDays, AcceptsReplacement: p.Replacement}
@@ -199,7 +199,7 @@ func (o *office) post() error {
 	in := *o.pay
 	in.AsOf, in.PaymentFiles, in.Decisions = o.day, o.newFiles, o.decisions
 	for _, d := range o.h.Deposits() {
-		o.pay.Deposits = append(o.pay.Deposits, payments.Deposit{DepositID: d.DepositID, AgencyID: o.id, Date: d.Day, AmountCents: d.Cents, Trace: d.Trace, PayerID: d.PayerID})
+		o.pay.Deposits = append(o.pay.Deposits, payments.Deposit{DepositID: d.DepositID, AgencyID: o.id, Date: d.Day, AmountCents: d.Cents, Trace: d.Trace, Traces: d.Traces, PayerID: d.PayerID})
 	}
 	in.Deposits = o.pay.Deposits
 	for i := range in.Patients {
@@ -250,9 +250,12 @@ func (o *office) work(out *payments.Output) {
 		case a.Status == "waiting" && o.once("approval", a.ApprovalID):
 			o.touch(trip, "approved_"+a.Type)
 			o.decisions = append(o.decisions, payments.Decision{ApprovalID: a.ApprovalID, Decision: "approve", Person: "Sample Manager", Date: o.day, AmountCents: a.AmountCents})
-		case a.Status == "approved" && a.Type == "refund" && o.once("refunded", a.ApprovalID):
+		}
+	}
+	for _, a := range out.State.Actions { // what a person has approved
+		if a.Status == "approved" && a.Type == "refund" && o.once("refunded", a.ApprovalID) {
 			if a.Party == "patient" {
-				o.patientMoney[trip] -= a.AmountCents
+				o.patientMoney[o.trip(a.ClaimID)] -= a.AmountCents
 			} else {
 				o.h.Refund(o.payerOf(a.ClaimID, a.Party), a.Party, a.AmountCents)
 			}
