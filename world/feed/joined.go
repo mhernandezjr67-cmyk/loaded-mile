@@ -305,8 +305,9 @@ func fullChart(w *world.World, t *world.Trip) []world.M {
 	if t.PCS != nil && t.PCS.Signed <= t.Date && !t.Has("no_pcs") {
 		first, last, _ := strings.Cut(t.PCS.Signer, " ")
 		role := map[string]string{"attending_physician": "2605005", "registered_nurse": "2605009", "discharge_planner": "2605003", "case_manager": "2605015", "social_worker": "2605017", "physician_assistant": "2605007", "nurse_practitioner": "2605011"}[t.PCS.Role]
-		if t.Has("wrong_pcs_signer") {
-			role = "2605017"
+		if t.Has("wrong_pcs_signer") { // someone from the ambulance company signed it
+			first, last, role = t.Crew[1].First, t.Crew[1].Last, "2605017"
+			set("transport/pcs_signer_employer", "ambulance_company")
 		}
 		set("transport/pcs_signer_first", first)
 		set("transport/pcs_signer_last", last)
@@ -1167,6 +1168,9 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 	}
 	if strings.Contains(k.Why, "diagnosis code") && has("fix") && n <= 4 { // someone who knows the code book writes the full code
 		return "biller", &reply{Action: "fix", Words: "The chart's code is only a heading in the code book. This is the full one.", Fix: world.M{"diagnoses": []string{t.Diagnosis()}}}
+	}
+	if strings.Contains(k.Why, "to Texas Medicaid by itself") && days < 50 { // it says so itself: Medicare passes it on
+		return wait()
 	}
 	if strings.Contains(k.Why, "emergency condition code") && has("fix") && n <= 4 {
 		return "biller", &reply{Action: "fix", Words: "The chart supports this one.", Fix: world.M{"emergency_condition_code": t.EmergencyCode()}}

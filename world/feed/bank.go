@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -298,18 +299,14 @@ func bankFiles(ctx context.Context, repo, work string, db *database, w *world.Wo
 	}
 
 	why := map[string]int{}
-	type question struct {
-		AgencyID string `json:"agency_id"`
-		Text     string `json:"text"`
-	}
-	var open []question
+	var open []bankQuestion
 	for i := range len(accounts) + 1 { // the last are the billing company's own
 		id := ""
 		if i < len(accounts) {
 			id = accounts[i].a.AgencyID
 		}
 		var ask struct {
-			Questions []question `json:"questions"`
+			Questions []bankQuestion `json:"questions"`
 		}
 		if err := getJSON("http://"+addr+"/questions?agency_id="+id, &ask); err != nil {
 			return nil, err
@@ -371,6 +368,8 @@ func bankFiles(ctx context.Context, repo, work string, db *database, w *world.Wo
 					switch d := got[id]; {
 					case d.Cents == want && d.Date == m.Day:
 						r.Right++
+					case undone[m.Ref] && d.Cents == m.Cents && askedAbout(open, x.a.AgencyID, m.Cents):
+						r.Right++ // a person was told to take it off
 					case undone[m.Ref] && d.Cents == m.Cents:
 						r.NotTakenBack++
 						example("payment still counted after the bank took it back", x.a.AgencyID+" "+m.Trace)
@@ -398,6 +397,9 @@ func bankFiles(ctx context.Context, repo, work string, db *database, w *world.Wo
 				used[found] = true
 				r.WrongNumber++
 				example("wrong payment number", fmt.Sprintf("%s: %q was read as %q", x.a.AgencyID, m.Words, got[found].Trace))
+			case undone[m.Ref] && askedAbout(open, x.a.AgencyID, m.Cents):
+				used[found] = true
+				r.Right++
 			case undone[m.Ref]:
 				used[found] = true
 				r.NotTakenBack++
@@ -446,3 +448,15 @@ func bankFiles(ctx context.Context, repo, work string, db *database, w *world.Wo
 
 // plainDollars writes money as the gateway does, without commas.
 func plainDollars(cents int64) string { return fmt.Sprintf("$%d.%02d", cents/100, cents%100) }
+
+type bankQuestion struct {
+	AgencyID string `json:"agency_id"`
+	Text     string `json:"text"`
+}
+
+// askedAbout says whether a person was asked about money of this size.
+func askedAbout(open []bankQuestion, agency string, cents int64) bool {
+	return slices.ContainsFunc(open, func(q bankQuestion) bool {
+		return q.AgencyID == agency && strings.Contains(q.Text, plainDollars(cents)+" ")
+	})
+}

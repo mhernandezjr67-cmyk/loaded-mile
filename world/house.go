@@ -77,7 +77,7 @@ type account struct {
 // Open starts the outside world for one agency on a day.
 func (w *World) Open(agency, day string) *House {
 	h := &House{w: w, a: w.Agency(agency), Day: day, accounts: map[string]*account{}, byTrip: map[string][]*account{}, members: map[string][]*Trip{}, names: map[string]string{}, people: map[string]person{},
-		controls: map[string]bool{}, events: map[string][]func(){}, due: map[string][]remit{}, extra: map[string][]plb{}, hidden: map[string]*File{}, dropped: map[string]string{}, Got: map[string]int64{}, First: map[string]string{}, sentOut: map[string]map[string]int64{}, Refunded: map[string]int64{}, Log: map[string]int{}, control: 100000, serial: 700000000}
+		controls: map[string]bool{}, events: map[string][]func(){}, due: map[string][]remit{}, extra: map[string][]plb{}, hidden: map[string]*File{}, dropped: map[string]string{}, Got: map[string]int64{}, First: map[string]string{}, sentOut: map[string]map[string]int64{}, Refunded: map[string]int64{}, Log: map[string]int{}, control: 100000, serial: 700000000 + 10000000*slices.IndexFunc(w.Agencies, func(a *Agency) bool { return a.AgencyID == agency })} // one clearinghouse serves them all, so no two files get the same number
 	know := func(p *Payer, member string, who person, t *Trip) {
 		member = strings.ReplaceAll(member, "-", "")
 		k := p.ClearingID + "|" + member
