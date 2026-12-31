@@ -8,6 +8,12 @@ To see one trip from start to end:
     go run . -explain BRC-26-009598                  # a trip of the 100,000-trip year
     go run . -trips 20000 -explain HBR-26-000169     # a trip of the 20,000-trip year (a different set of trips)
 
+## Broken right now
+
+**55. The joined program does no work since `cc0dc01`.** `dispatch` now answers only a number or `localhost` (stress finding 5). `app` calls it inside the same process under the name `inside` (`app/parts/remote.go:54`, `base = "http://inside"`), so every call for bookings gets 403 `wrong_name`. The agency's loop starts again from the top each time, so no trip moves at all and `/v1/idle` never catches up. Making it `http://localhost` cures it. Found at `ffa1a49`, still there. To see it: `cd world/feed && go run . -parts joined -joined LNC -joined-days 1 -keep`, then read `joined/program.log`.
+
+It also shows a weak spot: one part that says no to one question stops everything else for that agency.
+
 ## What is fixed
 
 Each was played again after the fix. "Seen" means the world no longer finds it in a full year.
@@ -104,9 +110,9 @@ By running other seeds and by using what the parts can do since the first list.
 | # | Folder | What happens | Evidence |
 | --- | --- | --- | --- |
 | 51 | `payments` | **It asks for a refund the payer has already taken.** A payer pays a claim twice, then takes the second payment back by itself: a `WO` line at the end of a later payment file, with our claim number in it. The claim still shows the extra money (`payer_credit_cents`, `refund_review`), and a refund waits for approval. Approving it pays the money back twice | `go run . -seed 2 -trips 20000 -explain BRC-26-000337`: $556.45, `PLB*…*WO:MC000000530R LMVRIPDKPMKJXA*556.45`. 2 trips of the full year, such as `HBR-26-013834` |
-| 52 | `claims` | **A second claim to Texas Medicaid gets fewer miles than the first payer was billed.** A Medicare Advantage plan was billed all the miles. A nearer hospital could have helped, so Medicaid's claim is cut to the nearer one, no longer adds up with the plan's answer, and is held. The rule for Medicare (23) needs to hold for every first payer | `go run . -trips 20000 -explain HBR-26-001898`: "add up to $225.00, but the charge is $99.00" |
-| 53 | `payments`, `claims` | **A claim that went to a plan that had ended has no way on.** `payments` finds the right plan and makes a corrected claim with `first_payer` changed. `claims` says "a new claim. Use send", which gives it a new number that `payments` does not know | 20 trips of 20,000, `HBR-26-001584`, typed by hand |
-| 54 | `claims` | **Two Texas Medicaid trips of one day, the second found after the first was billed, are still done by hand.** `join_texas_days` settles the rest | 41 trips of 20,000, `HBR-26-003930` |
+| 52 | `claims` | **Fixed since, in `66ae045`.** **A second claim to Texas Medicaid gets fewer miles than the first payer was billed.** A Medicare Advantage plan was billed all the miles. A nearer hospital could have helped, so Medicaid's claim is cut to the nearer one, no longer adds up with the plan's answer, and is held. The rule for Medicare (23) needs to hold for every first payer | `go run . -trips 20000 -explain HBR-26-001898`: "add up to $225.00, but the charge is $99.00" |
+| 53 | `payments`, `claims` | **`claims` half fixed since, in `5f828de`.** **A claim that went to a plan that had ended has no way on.** `payments` finds the right plan and makes a corrected claim with `first_payer` changed. `claims` says "a new claim. Use send", which gives it a new number that `payments` does not know | 20 trips of 20,000, `HBR-26-001584`, typed by hand |
+| 54 | `claims` | **Fixed since, in `5f828de` (`add-trips`).** **Two Texas Medicaid trips of one day, the second found after the first was billed, are still done by hand.** `join_texas_days` settles the rest | 41 trips of 20,000, `HBR-26-003930` |
 
 ## Smaller things
 
