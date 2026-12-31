@@ -51,6 +51,8 @@ Up to 5000 cases at once. `as_of` may be left out; then it is today in Texas.
 | `received_date` | The day the plan got the complete claim, from its own confirmation |
 | `paid_date`, `denied` | Its first answer. Leave both out if there is none |
 | `balance_paid_date` | The day it paid all of the rest, if it did |
+| `payments` | Better than `balance_paid_date`, when the days are known: `date` and `cents` of all money that had not been paid before, one entry for each day, the first on `paid_date`. Money the plan took back and paid again counts on its first day only. The amounts on the lines are then those that stand now |
+| `refused_date` | The day it first said no to this claim, when it paid later |
 | `units` | Text, up to three decimals |
 | `medicare_cents` | What Medicare would allow for the whole line. Needed only where no rate is published. `rulebook` answers it (`price`) |
 | `local_cents` | The published price of the whole line, when a person looked it up. It counts before our list |
@@ -124,6 +126,8 @@ The base is the charge minus the contract price. Up to 45 days late the penalty 
 How the books are read:
 
 - An answer the plan took back does not count, and neither does the taking back.
+- **Every dollar counts on the first day it came.** A plan that paid in time, took the money back by mistake and paid again was not late. When a short payment was made good later, only the missing part was late. When it paid the same twice by mistake, the second time is left out.
+- **A new claim starts the clock again.** When the plan said no, or the claim went to another plan, and then it confirmed a claim once more, its days count from that one.
 - The plan allowed what it paid plus the patient's deductible, coinsurance and copayment (PR 1, 2 and 3). When it tells the agency to bill the patient the rest of the charge (PR 45), that is not counted as allowed. The law forbids it.
 - `received_date` is the plan's own `filing_acceptance` paper. The day the claim was sent proves nothing, so without that paper lateness is not counted, and a claim with no answer stays `waiting`.
 - A line the plan refused, on a claim it paid, is left to the denial work.
@@ -180,6 +184,7 @@ Checked in December 2026.
 
 ## My choices
 
+- **A plan that refused in time and paid later is not asked for a penalty.** The refusal counts as its answer. If it was wrong, the penalty may run from the first day. That is a question for a health care lawyer, so `why` says it, with the amount it would be.
 - A trip that is not an emergency goes to a person. The rate rule says "covered service", but S.B. 2476 began with "emergency services", and the state's rule does not settle it. That most places published prices for planned trips speaks for counting them.
 - Between September 2024 and August 2025 a plan also had to raise the published rate at the start of a plan year. That small extra is mentioned, not counted.
 - The penalty leaves out the patient's share. The state wrote in 2005 that penalties follow what the plan owes.

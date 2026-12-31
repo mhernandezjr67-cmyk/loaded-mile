@@ -3,8 +3,10 @@ package books
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,7 +64,7 @@ func TestCase(t *testing.T) {
 	c, _ := one(t, nil)
 	yes := true
 	want := owed.Case{AgencyID: "BAY", TripID: "T1", ClaimID: "C1", PayerID: "COM", PayerName: "Meridian", PlanKind: "texas_ppo", Network: "out", Emergency: &yes, ServiceDate: "2026-09-01",
-		PickupZIP: "77001", PickupState: "TX", NPI: "1000000004", SentAs: "electronic", ReceivedDate: "2026-09-10", PaidDate: "2026-10-05", Lines: []owed.Line{
+		PickupZIP: "77001", PickupState: "TX", NPI: "1000000004", SentAs: "electronic", ReceivedDate: "2026-09-10", PaidDate: "2026-10-05", Payments: []owed.Payment{{Date: "2026-10-05", Cents: 65600}}, Lines: []owed.Line{
 			{LineID: "1", HCPCS: "A0427", Units: "1", BilledCents: 190000, AllowedCents: 72000, PaidCents: 57600, PatientCents: 14400},
 			{LineID: "2", HCPCS: "A0425", Units: "10.5", BilledCents: 31500, AllowedCents: 10000, PaidCents: 8000, PatientCents: 2000}}}
 	if !reflect.DeepEqual(c, want) {
@@ -85,7 +87,7 @@ func TestWhatThePlanDid(t *testing.T) {
 			post("a", "", "1", "2026-10-05", 57600), post("a", "", "2", "2026-10-05", 8000),
 			post("b", "a", "1", "2026-11-05", -57600), post("b", "a", "2", "2026-11-05", -8000),
 			post("c", "", "1", "2026-11-05", 60000), post("c", "", "2", "2026-11-05", 9000)},
-			[][3]int64{{60000, 60000, 0}, {9000, 9000, 0}}, "2026-11-05", false},
+			[][3]int64{{60000, 60000, 0}, {9000, 9000, 0}}, "2026-10-05", false},
 		{"taken back for good", []Posting{post("a", "", "1", "2026-10-05", 57600), post("b", "a", "1", "2026-11-05", -57600)}, [][3]int64{{}, {}}, "", false},
 		{"refused", []Posting{post("a", "", "1", "2026-10-05", 0, adj("CO", "197", 190000)), post("a", "", "2", "2026-10-05", 0, adj("PR", "96", 31500))}, [][3]int64{{}, {}}, "", true},
 		{"miles refused", []Posting{post("a", "", "1", "2026-10-05", 57600), post("a", "", "2", "2026-10-05", 0, adj("CO", "97", 31500))}, [][3]int64{{57600, 57600, 0}}, "2026-10-05", false},
@@ -252,5 +254,53 @@ func TestRead(t *testing.T) {
 	b, _ := json.Marshal(LeftOut{"b": 1, "a": 2}.Say())
 	if string(b) != `["2: a","1: b"]` {
 		t.Error(string(b))
+	}
+}
+
+// Every dollar counts on the first day it came (world/BUGS.md 84, 85 and 86).
+func TestWhenItWasPaid(t *testing.T) {
+	pay := func(answer, date string, one, two int64) []Posting {
+		return []Posting{post(answer, "", "1", date, one), post(answer, "", "2", date, two)}
+	}
+	back := func(answer, of, date string, one, two int64) []Posting {
+		return []Posting{post(answer, of, "1", date, -one), post(answer, of, "2", date, -two)}
+	}
+	no := pay("n", "2026-09-20", 0, 0)
+	other := post("s", "", "1", "2026-09-20", 0)
+	other.PayerID = "ELSE"
+	com := func(days ...string) (list []Document) {
+		for _, d := range days {
+			list = append(list, Document{"filing_acceptance", d, "COM"})
+		}
+		return
+	}
+	join := slices.Concat[[]Posting]
+	for _, x := range []struct {
+		name              string
+		docs              []Document
+		list              []Posting
+		payments          string // day and cents
+		received, refused string
+		allowed           int64
+	}{
+		{"short, and made good by a new answer", com("2026-09-10"), join(pay("a", "2026-10-05", 50000, 8000), back("b", "a", "2026-11-20", 50000, 8000), pay("c", "2026-11-20", 57600, 8000)), "2026-10-05 58000, 2026-11-20 7600", "2026-09-10", "", 65600},
+		{"in time, taken back, paid again", com("2026-09-10"), join(pay("a", "2026-10-05", 57600, 8000), back("b", "a", "2026-11-05", 57600, 8000), pay("c", "2026-12-20", 57600, 8000)), "2026-10-05 65600", "2026-09-10", "", 65600},
+		{"paid twice by mistake", com("2026-09-10"), join(pay("a", "2026-10-05", 57600, 8000), pay("c", "2026-12-20", 57600, 8000)), "2026-10-05 65600", "2026-09-10", "", 65600},
+		{"the same amount again, for another reason", com("2026-09-10"), []Posting{post("a", "", "1", "2026-10-05", 20000, adj("PR", "1", 100)), post("c", "", "1", "2026-12-20", 20000)}, "2026-10-05 20000, 2026-12-20 20000", "2026-09-10", "", 40100},
+		{"refused, then paid", com("2026-09-10"), join(no, pay("c", "2026-12-20", 57600, 8000)), "2026-12-20 65600", "2026-09-10", "2026-09-20", 65600},
+		{"refused, sent anew, then paid", com("2026-09-10", "2026-10-01"), join(no, pay("c", "2026-10-20", 57600, 8000)), "2026-10-20 65600", "2026-10-01", "", 65600},
+		{"the same, papers in another order", com("2026-10-01", "2026-09-10"), join(no, pay("c", "2026-10-20", 57600, 8000)), "2026-10-20 65600", "2026-10-01", "", 65600},
+		{"another plan answered in between", com("2026-09-10", "2026-10-01"), join([]Posting{other}, pay("c", "2026-10-20", 57600, 8000)), "2026-10-20 65600", "2026-10-01", "", 65600},
+		{"confirmed twice, one claim", com("2026-09-12", "2026-09-10"), pay("c", "2026-10-20", 57600, 8000), "2026-10-20 65600", "2026-09-10", "", 65600},
+		{"confirmed only after it paid", com("2026-10-25"), pay("c", "2026-10-20", 57600, 8000), "2026-10-20 65600", "", "", 65600},
+	} {
+		c, _ := one(t, func(in *Input, o *Output, _ *Plans) { in.Trips[0].Documents, o.State.Postings = x.docs, x.list })
+		var got []string
+		for _, p := range c.Payments {
+			got = append(got, fmt.Sprint(p.Date, " ", p.Cents))
+		}
+		if s := strings.Join(got, ", "); s != x.payments || c.ReceivedDate != x.received || c.Refused != x.refused || c.Lines[0].AllowedCents+c.Lines[1].AllowedCents != x.allowed {
+			t.Errorf("%s: %q, received %s, refused %s, lines %v", x.name, s, c.ReceivedDate, c.Refused, money(c))
+		}
 	}
 }

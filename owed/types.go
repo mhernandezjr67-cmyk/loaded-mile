@@ -24,6 +24,19 @@ type Case struct {
 	BalancePaid  string `json:"balance_paid_date,omitempty"`
 	Denied       bool   `json:"denied,omitempty"`
 	Lines        []Line `json:"lines"`
+
+	// Refused is the day the plan first said no to a claim it paid later.
+	Refused string `json:"refused_date,omitempty"`
+	// Payments are the days new money came. Money that was taken back and paid
+	// again counts on the first day only. With them, the lines hold how things
+	// stand now, and paid_date is the first of these days.
+	Payments []Payment `json:"payments,omitempty"`
+}
+
+// Payment is money of the plan that had not been paid before.
+type Payment struct {
+	Date  string `json:"date"`
+	Cents int64  `json:"cents"`
 }
 
 // Line is one line of the claim. The amounts from the plan are its first answer.

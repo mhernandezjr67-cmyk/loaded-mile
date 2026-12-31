@@ -94,6 +94,20 @@ func (c *Case) Validate(asOf string) error {
 	if c.BalancePaid != "" && c.PaidDate == "" {
 		say("balance_paid_date needs paid_date")
 	}
+	date("refused_date", c.Refused, false)
+	if c.Refused != "" && (c.PaidDate == "" || c.Refused > c.PaidDate || c.Refused < c.ServiceDate) {
+		say("refused_date must be between service_date and paid_date")
+	}
+	if len(c.Payments) > 0 && (c.Payments[0].Date != c.PaidDate || c.BalancePaid != "") {
+		say("payments must begin on paid_date, and leave balance_paid_date out")
+	}
+	for i, p := range c.Payments {
+		date("payments: date", p.Date, true)
+		if p.Cents <= 0 || p.Cents > 100_000_000 || i > 0 && p.Date <= c.Payments[i-1].Date {
+			say("payments must be above zero, in the order of their days, one for each day")
+			break
+		}
+	}
 	if c.Denied && c.PaidDate != "" {
 		say("a claim is denied or paid, not both")
 	}
@@ -409,7 +423,13 @@ func (r *Result) clock(c *Case, asOf string) {
 	if c.PaidDate != "" {
 		end = c.PaidDate
 	}
+	if n := len(c.Payments); n > 0 {
+		end = c.Payments[n-1].Date
+	}
 	r.DaysLate = max(0, between(r.PayBy, end))
+	if c.Network == "out" && c.Refused != "" && c.Refused <= r.PayBy {
+		r.DaysLate = 0
+	}
 	if r.DaysLate > 0 && c.Network == "out" {
 		r.Why = append(r.Why, "The plan was late. The law sets the day, but no penalty for providers outside the network.")
 	}
@@ -456,16 +476,32 @@ func (r *Result) penalty(c *Case, asOf string) {
 	}
 	if c.PaidDate == "" {
 		add("not_paid", r.LawfulCents, asOf)
-		r.Why = append(r.Why, "The patient's share is not known yet. The penalty is on the plan's share only, so it will come out lower.")
+		r.Why = append(r.Why, "We have no answer from the plan. First make sure that no payment file is missing.", "The patient's share is not known yet. The penalty is on the plan's share only, so it will come out lower.")
 	} else {
-		add("paid_late", paid, c.PaidDate)
+		if left := r.LawfulCents; len(c.Payments) > 0 {
+			for _, x := range c.Payments {
+				x.Cents = min(x.Cents, left)
+				left -= x.Cents
+				add("paid_late", x.Cents, x.Date)
+			}
+		} else {
+			add("paid_late", paid, c.PaidDate)
+		}
 		add("short", r.ShortCents, rest)
+		if n := len(p.Parts); n > 0 && p.Parts[n-1].What == "short" {
+			r.Why = append(r.Why, "How much of the missing part the patient would owe is not known. The penalty is on the plan's share only, so it can come out lower.")
+		}
 	}
 	if len(p.Parts) == 0 {
 		return
 	}
 	p.StillGrowing = c.PaidDate == "" || r.ShortCents > 0 && c.BalancePaid == ""
-	if c.PaidDate != "" && r.DaysLate == 0 && c.BalancePaid == "" {
+	if c.Refused != "" && c.Refused <= r.PayBy {
+		r.Why = append(r.Why, fmt.Sprintf("The plan refused the claim on %s, in time, and paid later. That refusal is taken as its answer, so no penalty is asked for. If it was wrong, a health care lawyer has to say whether the penalty runs from the first day. It would be %s.", c.Refused, dollars(p.Cents)))
+		r.DaysLate = 0
+		return
+	}
+	if c.PaidDate != "" && c.PaidDate <= r.PayBy && r.ShortCents > 0 && c.BalancePaid == "" {
 		p.NoticeBy = plus(c.PaidDate, 270)
 		if asOf > p.NoticeBy {
 			r.Why = append(r.Why, "The plan paid part of it in time, and more than 270 days have passed since. If it hears of the rest only now and pays within 30 days, it owes no penalty.")
@@ -490,7 +526,11 @@ func (r *Result) letter(c *Case) string {
 		if c.PaidDate == "" {
 			fmt.Fprintf(&b, "You received this claim on %s and had until %s to act on it. We have no payment and no decision.\n\n", c.ReceivedDate, r.PayBy)
 		} else {
-			fmt.Fprintf(&b, "You allowed %s for this claim on %s. The correct amount is %s, so it is %s short.\n\n", dollars(r.AllowedCents), c.PaidDate, dollars(r.LawfulCents), dollars(r.ShortCents))
+			on := c.PaidDate
+			if n := len(c.Payments); n > 0 {
+				on = c.Payments[n-1].Date
+			}
+			fmt.Fprintf(&b, "You allowed %s for this claim on %s. The correct amount is %s, so it is %s short.\n\n", dollars(r.AllowedCents), on, dollars(r.LawfulCents), dollars(r.ShortCents))
 		}
 		for i, l := range r.Lines {
 			from := map[string]string{"contract": "our contract", "charge": "our charge, which is the lower amount", "325_percent_of_medicare": "325 percent of the Medicare rate; no published local rate applies", "looked_up": "the local rate"}[l.From]

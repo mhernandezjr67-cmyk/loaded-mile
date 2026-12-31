@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -160,7 +161,13 @@ func Cases(in *Input, out *Output, plans *Plans, medicare Prices) (*owed.Request
 			}
 		}
 	}
-	posted := live(out.State.Postings)
+	postings := once(out.State.Postings)
+	posted := live(postings)
+	byClaim := map[[2]string][]Posting{}
+	for _, p := range postings {
+		k := [2]string{p.AgencyID, p.ClaimID}
+		byClaim[k] = append(byClaim[k], p)
+	}
 	for _, c := range in.Claims {
 		if len(c.Coverages) == 0 {
 			left["no insurance"]++
@@ -197,12 +204,11 @@ func Cases(in *Input, out *Output, plans *Plans, medicare Prices) (*owed.Request
 			if p := plan[payer.PayerID]; p != nil {
 				x.PlanKind, x.Network = p.PlanKind, cmp.Or(p.Agencies[c.AgencyID], p.Network)
 			}
-			for _, d := range t.Documents {
-				// The plan's own confirmation. The day we sent it proves nothing.
-				if d.Kind == "filing_acceptance" && d.PayerID == payer.PayerID && d.Date >= t.ServiceDate && (x.ReceivedDate == "" || d.Date < x.ReceivedDate) {
-					x.ReceivedDate = d.Date
-				}
+			mine := func(p *Posting) bool {
+				return slices.ContainsFunc(byTrip[id], func(l Line) bool { return l.LineID == p.LineID })
 			}
+			said := history(byClaim[[2]string{c.AgencyID, c.ClaimID}], payer.PayerID, mine)
+			x.ReceivedDate = received(t, payer.PayerID, said)
 			var refused int
 			var lines []Line
 			for _, l := range byTrip[id] {
@@ -220,6 +226,17 @@ func Cases(in *Input, out *Output, plans *Plans, medicare Prices) (*owed.Request
 				}
 				x.Lines = append(x.Lines, n)
 				lines = append(lines, l)
+			}
+			if x.PaidDate != "" && len(said.new) > 0 && refused < len(x.Lines) {
+				x.Payments, x.PaidDate = said.new, said.new[0].Date
+			}
+			if n := said.refused; x.PaidDate != "" && len(n) > 0 && refused < len(x.Lines) {
+				for _, day := range n { // a no to an earlier claim, one the plan could not pay, says nothing about this one
+					if day >= x.ReceivedDate && day <= x.PaidDate {
+						x.Refused = day
+						break
+					}
+				}
 			}
 			switch {
 			case refused == len(x.Lines):
@@ -257,6 +274,98 @@ type sum struct {
 	first         string
 }
 
+// once leaves out a line that a plan paid twice by mistake: two answers that both
+// stand and say exactly the same. The second is money to give back, not late money.
+func once(list []Posting) []Posting {
+	gone, seen := map[string]bool{}, map[string]bool{}
+	for _, p := range list {
+		if p.Reverses != "" {
+			gone[p.Reverses], gone[p.AnswerID] = true, true
+		}
+	}
+	list = slices.Clone(list)
+	slices.SortStableFunc(list, func(a, b Posting) int { return strings.Compare(a.Date, b.Date) })
+	return slices.DeleteFunc(list, func(p Posting) bool {
+		if gone[p.AnswerID] || p.PaidCents <= 0 {
+			return false
+		}
+		k := fmt.Sprint(key{p.AgencyID, p.ClaimID, p.LineID, p.PayerID}, p.PaidCents, p.Adjustments)
+		again := seen[k]
+		seen[k] = true
+		return again
+	})
+}
+
+// said is what a plan did with one trip over time.
+type said struct {
+	new     []owed.Payment // money it had not paid before, by day
+	refused []string       // days it said no to all of it, before it paid anything
+	others  []string       // days another plan answered, so the claim had gone there
+}
+
+func history(list []Posting, payer string, mine func(*Posting) bool) (out said) {
+	byDay, answers := map[string]int64{}, map[string]*Posting{}
+	allowed := map[string]int64{}
+	for i := range list {
+		p := &list[i]
+		if !mine(p) {
+			continue
+		}
+		if p.PayerID != payer {
+			out.others = append(out.others, p.Date)
+			continue
+		}
+		byDay[p.Date] += p.PaidCents
+		if p.Reverses == "" {
+			answers[p.AnswerID] = p
+			allowed[p.AnswerID] += p.PaidCents + share(p)
+		}
+	}
+	var now, most int64
+	for _, day := range slices.Sorted(maps.Keys(byDay)) {
+		if now += byDay[day]; now > most {
+			out.new = append(out.new, owed.Payment{Date: day, Cents: now - most})
+			most = now
+		}
+	}
+	for id, p := range answers {
+		if allowed[id] == 0 && (len(out.new) == 0 || p.Date < out.new[0].Date) {
+			out.refused = append(out.refused, p.Date)
+		}
+	}
+	slices.Sort(out.refused)
+	return out
+}
+
+// received is the day the plan got the claim it could pay, from its own
+// confirmation. The day we sent it proves nothing. When it said no, or the claim
+// went to another plan, and then it confirmed a new one, its time began again.
+func received(t *Trip, payer string, s said) string {
+	first, breaks := "", append(slices.Clone(s.refused), s.others...)
+	for _, d := range t.Documents {
+		if d.Kind != "filing_acceptance" || d.PayerID != payer || d.Date < t.ServiceDate || len(s.new) > 0 && d.Date > s.new[0].Date {
+			continue
+		}
+		again := first != "" && slices.ContainsFunc(breaks, func(no string) bool { return first <= no && no <= d.Date })
+		if first == "" || again || d.Date < first && !slices.ContainsFunc(breaks, func(no string) bool { return d.Date <= no && no <= first }) {
+			first = d.Date
+		}
+	}
+	return first
+}
+
+// share is the patient's part of what the plan allows. PR 45 is the plan telling
+// the agency to bill the patient the rest of the charge. It is no part of what
+// the plan allows, and the law forbids it.
+func share(p *Posting) (n int64) {
+	for _, a := range p.Adjustments {
+		if a.Group == "PR" && a.Reason != "45" && covered(a.Reason) {
+			n += a.Cents
+		}
+	}
+	return
+}
+
 // live adds up what still stands: an answer that was taken back does not count,
 // and neither does the taking back.
 func live(list []Posting) map[key]*sum {
@@ -280,13 +389,7 @@ func live(list []Posting) map[key]*sum {
 		if s.first == "" || p.Date < s.first {
 			s.first = p.Date
 		}
-		for _, a := range p.Adjustments {
-			// PR 45 is the plan telling the agency to bill the patient the rest of
-			// the charge. It is no part of what the plan allows, and the law forbids it.
-			if a.Group == "PR" && a.Reason != "45" && covered(a.Reason) {
-				s.patient += a.Cents
-			}
-		}
+		s.patient += share(&p)
 	}
 	return out
 }

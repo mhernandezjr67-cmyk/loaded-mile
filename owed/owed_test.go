@@ -425,3 +425,74 @@ func TestOnlyThisComputer(t *testing.T) {
 		}
 	}
 }
+
+// Money that came in parts: only the late part is late.
+func TestPaidInParts(t *testing.T) {
+	full := func() Case { // contract 40000, charge 100000; due by 2026-09-04
+		x := samples(t)[1]
+		x.Lines[0].AllowedCents, x.Lines[0].PaidCents, x.Lines[0].PatientCents = 40000, 40000, 0
+		return x
+	}
+	for _, c := range []struct {
+		name      string
+		payments  []Payment
+		refused   string
+		standing  int64
+		cents     int64
+		result    string
+		late      int
+		why       string
+		noticeSet bool
+	}{
+		{"all in time", []Payment{{"2026-09-04", 40000}}, "", 40000, 0, "nothing_owed", 0, "", false},
+		{"in time, a tenth later", []Payment{{"2026-09-04", 36000}, {"2026-09-05", 4000}}, "", 40000, 3000, "owed", 1, "", false},
+		{"both late, in two steps", []Payment{{"2026-09-05", 20000}, {"2026-10-20", 20000}}, "", 40000, 15000 + 30000, "owed", 46, "", false},
+		{"more than the price", []Payment{{"2026-09-04", 40000}, {"2026-10-20", 9000}}, "", 49000, 0, "nothing_owed", 46, "", false},
+		{"still short", []Payment{{"2026-09-04", 20000}}, "", 20000, 30000, "owed", 0, "can come out lower", true},
+		{"refused in time, paid later", []Payment{{"2026-10-20", 40000}}, "2026-09-04", 40000, 0, "nothing_owed", 0, "It would be $600.00", false},
+		{"refused too late, paid later", []Payment{{"2026-10-20", 40000}}, "2026-09-05", 40000, 60000, "owed", 46, "", false},
+	} {
+		x := full()
+		x.PaidDate, x.Payments, x.Refused = c.payments[0].Date, c.payments, c.refused
+		x.Lines[0].AllowedCents, x.Lines[0].PaidCents = c.standing, c.standing
+		r, err := rates(t).Judge(x, today)
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		p := r.Penalty
+		if p == nil {
+			p = &Penalty{}
+		}
+		if p.Cents != c.cents || r.Result != c.result || r.DaysLate != c.late || !strings.Contains(strings.Join(r.Why, " "), c.why) || (p.NoticeBy != "") != c.noticeSet {
+			t.Errorf("%s: %s, %d days, %+v, %v", c.name, r.Result, r.DaysLate, p, r.Why)
+		}
+	}
+	for name, change := range map[string]func(*Case){
+		"not on paid_date":      func(x *Case) { x.PaidDate = "2026-09-05" },
+		"with a balance":        func(x *Case) { x.BalancePaid = "2026-12-01" },
+		"nothing":               func(x *Case) { x.Payments[1].Cents = 0 },
+		"out of order":          func(x *Case) { x.Payments[1].Date = "2026-09-04" },
+		"in the future":         func(x *Case) { x.Payments[1].Date = "2027-09-04" },
+		"refused after payment": func(x *Case) { x.Refused = "2026-09-05" },
+		"refused, never paid": func(x *Case) {
+			x.Refused, x.PaidDate, x.Payments, x.Lines[0].AllowedCents, x.Lines[0].PaidCents = "2026-09-04", "", nil, 0, 0
+		},
+	} {
+		x := full()
+		x.PaidDate, x.Payments = "2026-09-04", []Payment{{"2026-09-04", 36000}, {"2026-09-05", 4000}}
+		change(&x)
+		if _, err := rates(t).Judge(x, today); err == nil {
+			t.Errorf("%s was taken", name)
+		}
+	}
+	y := full()
+	y.PaidDate, y.Payments, y.Lines[0].AllowedCents, y.Lines[0].PaidCents = "2026-09-04", []Payment{{"2026-09-04", 20000}, {"2026-09-20", 5000}}, 25000, 25000
+	if r, _ := rates(t).Judge(y, today); !strings.Contains(r.Demand, "You allowed $250.00 for this claim on 2026-09-20.") {
+		t.Error(r.Demand)
+	}
+	x := samples(t)[0] // outside the network there is no penalty, but the words about lateness count too
+	x.ReceivedDate, x.PaidDate, x.Refused = "2026-09-10", "2026-12-05", "2026-09-20"
+	if r, _ := rates(t).Judge(x, today); r.DaysLate != 0 || strings.Contains(strings.Join(r.Why, " "), "was late") {
+		t.Errorf("%d %v", r.DaysLate, r.Why)
+	}
+}
