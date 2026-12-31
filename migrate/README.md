@@ -316,7 +316,7 @@ One thing broken in a good export, 400 times in each of two styles: a row gone, 
 | The change made no difference | 52 | 30 |
 | **Nobody was told** | **18** | **13** |
 
-What went unnoticed was a changed digit, a blank or a swap in a field that nothing else in the export repeats, such as a ZIP, a member number or a memo.
+What went unnoticed was a changed digit, a blank, a swap or an extra value in a field that nothing else in the export repeats, such as a ZIP, a member number or a memo.
 
 ### Other checks
 
