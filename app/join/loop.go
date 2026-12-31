@@ -137,7 +137,7 @@ func (a *App) Pass(ctx context.Context) (int, error) {
 				name string
 				do   func(context.Context, string) (int, error)
 			}{{"bookings", a.pullBookings}, {"charts", a.pullCharts}, {"papers", a.pullPapers}, {"replies", a.readInbox}, {"bank", a.pullBank}, {"patients", a.pullPatients},
-				{"core", a.pullCore}, {"trips", a.stepDue}, {"messages", a.deliver}, {"claims", a.file}, {"upload", a.upload}, {"brief", a.brief}} {
+				{"core", a.pullCore}, {"trips", a.stepDue}, {"messages", a.deliver}, {"claims", a.file}, {"upload", a.upload}, {"duties", a.duties}, {"brief", a.brief}} {
 				if ctx.Err() != nil {
 					return
 				}
@@ -378,6 +378,31 @@ func (tr *Trip) silent() error {
 		if asked == 0 {
 			need = append(need, ask{Code: "no_receipt", Subject: f.ID, Why: "The claim to " + p.Name + " left on " + f.SentOn + " and nobody has said it arrived.", Actions: []string{"asked_the_payer"}, Body: map[string]any{"claim_id": f.ID, "office_ally_payer_id": p.OfficeAllyID}})
 		}
+	}
+	// Core also knows nothing of a claim we sent a later payer again ourselves.
+	if list, err = t.filings("trip_id=$2 AND status='accepted' AND answer IS NULL AND core_claim=filing_id AND attempt>1", tr.ID); err != nil {
+		return err
+	}
+	for _, f := range list {
+		p := t.Agency.Payer(f.Payer)
+		if f.SentOn == "" || f.ID != tr.againID(f.Payer, f.Attempt) {
+			continue
+		}
+		due := addDays(f.SentOn, p.PayDays+15)
+		var last string
+		if err := t.QueryRow(t.ctx, "SELECT coalesce(max(closed_at)::date::text,'') FROM asks WHERE agency_id=$1 AND trip_id=$2 AND code='no_answer' AND closed_by <> 'the program'", t.Agency.AgencyID, tr.ID).Scan(&last); err != nil {
+			return err
+		}
+		if last != "" {
+			due = max(due, addDays(last, 25))
+		}
+		if t.Today < due {
+			tr.wake(at(due).Add(18 * time.Hour))
+			continue
+		}
+		tr.wake(t.Now.AddDate(0, 0, 10))
+		need = append(need, ask{Code: "no_answer", Subject: f.ID, Why: p.Name + " got the claim again on " + f.SentOn + ", because an earlier payer changed its answer, and has not said anything since.",
+			Actions: []string{"asked_the_payer", "stop_waiting"}, Body: map[string]any{"claim_id": f.ID, "office_ally_payer_id": p.OfficeAllyID, "payer_id": f.Payer}})
 	}
 	return tr.asks("silent", need)
 }

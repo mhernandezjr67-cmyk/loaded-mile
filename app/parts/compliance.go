@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -43,6 +44,10 @@ type Guard interface {
 	Sent(today string, claim *engine.Claim) error
 	Release(agency, claim, person, today, words string) error
 	Finished(agency, claim, date, outcome string, paid int64) error
+	Duties(agency, today string) ([]Duty, error)
+	Settle(a *DutyAnswer) error
+	Extra(x *Extra) error
+	Report(agency, today string) (any, error)
 	Close() error
 }
 
@@ -50,7 +55,10 @@ type Guard interface {
 // stands in when the compliance part is switched off.
 type BasicGuard struct{}
 
-func (BasicGuard) Sent(*GuardAsk) error                                 { return nil }
+var _, _ Guard = BasicGuard{}, (*Compliance)(nil)
+
+func (BasicGuard) Sent(string, *engine.Claim) error                     { return nil }
+func (BasicGuard) Release(string, string, string, string, string) error { return nil }
 func (BasicGuard) Finished(string, string, string, string, int64) error { return nil }
 func (BasicGuard) Close() error                                         { return nil }
 
@@ -211,8 +219,9 @@ func (c *Compliance) Release(agency, claim, person, today, words string) error {
 	return nil
 }
 
-// signer finds a person's sign-in to the compliance part, made once and kept in
-// a file only this program can read.
+// signer finds a person's sign-in to the compliance part. It is made once and kept
+// in a file only this program can read. What they may do there follows what they
+// may do here.
 func (c *Compliance) signer(agency, person string) (id, pass string, err error) {
 	path := filepath.Join(c.dir, "people.json")
 	keep := map[string]string{}
@@ -224,32 +233,41 @@ func (c *Compliance) signer(agency, person string) (id, pass string, err error) 
 		return "", "", err
 	}
 	id = strings.ToLower(agency + "-" + strings.ReplaceAll(person, " ", "-"))
-	if keep[id] != "" {
-		return id, keep[id], nil
-	}
-	first := ""
-	for k := range keep {
-		if first == "" || k < first {
-			first = k
+	may := []string{"claims", "manage", "samples"}
+	for i := range c.set.Agencies {
+		if p := c.set.Agencies[i].Person(person); c.set.Agencies[i].AgencyID == agency && p != nil && p.Can("refund") {
+			may = append(may, "refunds", "screens")
 		}
 	}
-	keep[id] = rand.Text()
-	raw, err := json.Marshal(keep)
+	list, err := c.book.People(struct{}{})
 	if err != nil {
 		return "", "", err
 	}
-	// The file first: a crash in between leaves a passphrase nobody uses yet.
-	if err := os.WriteFile(path+".new", raw, 0o600); err != nil {
-		return "", "", err
+	in := compliance.PeopleSetIn{People: []compliance.PersonIn{{PersonID: id, Name: person, May: may}}}
+	for _, p := range list.People {
+		if p.PersonID == id && p.Active && keep[id] != "" && slices.Equal(p.May, may) {
+			return id, keep[id], nil
+		}
+		if in.By == "" && keep[p.PersonID] != "" {
+			in.Signer = compliance.Signer{By: p.PersonID, Passphrase: keep[p.PersonID]}
+		}
 	}
-	in := compliance.PeopleSetIn{People: []compliance.PersonIn{{PersonID: id, Name: person, May: []string{"claims", "manage"}, Passphrase: keep[id]}}}
-	if first != "" {
-		in.Signer = compliance.Signer{By: first, Passphrase: keep[first]}
+	if keep[id] == "" {
+		// The file first: a crash in between leaves a passphrase that is used the next time.
+		keep[id] = rand.Text()
+		raw, err := json.Marshal(keep)
+		if err != nil {
+			return "", "", err
+		}
+		if err := errors.Join(os.WriteFile(path+".new", raw, 0o600), os.Rename(path+".new", path)); err != nil {
+			return "", "", err
+		}
 	}
+	in.People[0].Passphrase = keep[id]
 	if _, err := c.book.PeopleSet(in); err != nil {
 		return "", "", fmt.Errorf("compliance: %w", err)
 	}
-	return id, keep[id], os.Rename(path+".new", path)
+	return id, keep[id], nil
 }
 
 // Sent is the part's last gate. It logs the claim as sent, once.

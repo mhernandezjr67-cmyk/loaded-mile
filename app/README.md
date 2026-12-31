@@ -158,6 +158,19 @@ The work screen has no sign-in, because the `workspace` part has none. So answer
 | `GET /v1/agencies/{agency_id}/work?limit=200` | `{"work": [{"work_id", "from", "trip_id", "code", "why", "amount_cents", "actions", "since"}]}` |
 | `POST /v1/agencies/{agency_id}/work/{work_id}` | Send `{"action", "words", "fields", "fix"}`. `fix` is laid over the claims trip, such as `{"mileage": {"charted_miles": 12.4}}` |
 | `GET /v1/agencies/{agency_id}/trips/{trip_id}` | Stage, books and history of one trip |
+| `GET /v1/agencies/{agency_id}/compliance` | `{"as_of", "due", "overpayments", "samples"}`: everything compliance has open, with deadlines. The fields are in `compliance/README.md` |
+
+**Compliance's own questions** come once a day and never hold up a claim or a trip. The person who answers signs in compliance's log under their own name.
+
+| Code | Asked | Answers |
+| --- | --- | --- |
+| `compliance_sample` | On the 1st of each month, for up to 30 random claims finished the month before | `claim_is_right`, or `claim_is_wrong` with `fields`: `error` (`level`, `necessity`, `mileage`, `signature`, `certification`, `duplicate`, `patient`, `route`, `other`), `overpaid_cents`, `underpaid_cents`. Not by the person who let the claim go |
+| `compliance_refund` | When a reader finds that money was paid by mistake. It shows the last day to return it, 60 days on | `return_it`, by someone who may refund. The money leaves the books and the payer gets a letter |
+| `compliance_pattern` | On the 15th, when last month looks unlike the agency's own past | `explained`, with `words` |
+| `compliance_exclusion` | When a crew member's name is on the exclusion list | `different_person` or `same_person`, with `words` on how the online search showed it |
+| `compliance_excluded`, `compliance_screening` | A reminder, again after 7 days | `done` |
+
+A refund that `payments` proposes opens an overpayment at compliance the same day. Approving it closes that with the person's name. Rejecting it takes a reason, which compliance keeps. When the payer takes the money back itself, `refund_gone` asks a person to confirm that nothing is left to return.
 
 Errors are `{"code", "message"}` with 400, 401, 403, 404, 409, or 503 for "try again, nothing was changed".
 
@@ -203,6 +216,7 @@ Nothing outside `app` was changed. The app translates all of these.
 | "Not covered" with another insurance left | `core` stops and offers to bill the patient | The other insurance must be asked first | Told to core as "nothing paid, all of it is left", so it asks the next one. If that one refuses too, the patient's bill says so |
 | Second payer | `core` always bills it | The first payer may already have passed the claim on | Core is told yes, and nothing more is sent |
 | Late change by a payer | `payments` works it out at any time | `core` is finished after the bill | The app sends `patients` the new balance itself |
+| The first payer changes its answer after the second paid | `payments` wants the second payer billed again | `core` is finished with both | The app sends the second payer a replacement claim. If it takes none, a person is asked to call it (`payer_out_of_date`). The patient's bill waits for the outcome |
 | Money taken back whole | `payments` may call it a contract reduction when a second payer has paid | `core` is done with the trip | The app sees it in the postings and asks a person: appeal it or accept it |
 | `status` of a bill | `patients`: `collections` | `core` does not know the word and would ask forever | Told as `closed` |
 | Events | `patients` hands each one out once | Both `core` and the books need them | The app takes them and keeps a copy for core |
@@ -221,14 +235,15 @@ Nothing outside `app` was changed. The app translates all of these.
 
 - **Worked around:** numbers of claims and takebacks by a second payer (1, 4), a full takeback that nobody hears of (3), lost claim files (17), corrected claims nobody could send (21), and the missing step from chart to claim (31).
 - **Caught, and sent to a person:** where `core` picks a lower level or more miles than the `claims` rules allow (7, 8). The two must agree or the claim waits.
-- **Still there:** a planned trip denied for a missing authorization that the payer does not ask for is proposed as a write-off (5), and rural miles look overpaid (14). A person sees both.
+- **Fixed since in `payments`, and used here:** a planned trip denied for a missing authorization the payer never asks for (5), and rural miles (14). `payments` now gets the official price of each line to the cent. Before, one price per mile was worked out by dividing, and a payer that had paid right could be told it was a few cents short.
 
 ## What is not real yet
 
 - **No live connection exists,** and none can be switched on by a setting.
 - Coverage checks, the bank, outgoing mail and cards are made-up stand-ins.
 - The tablets' "full protocol dose" and standing orders are not in the chart, so a level that depends on them goes to a person.
-- `compliance` also offers monthly samples, patterns, overpayment deadlines and audit packets. Its log here has what they need, but nobody is asked to run them yet. Its patient bill check is not used; `patients` applies the same laws itself.
+- Audit letters and packets of `compliance` are not connected. Its log here has what they need. Its patient bill check is not used; `patients` applies the same laws itself.
+- When a reader finds that a payer paid by mistake, only that payer's money goes back. The patient's part of the same mistake is left for a person to work out.
 - A payer's lump adjustments other than interest are booked and shown, but not split by trip.
 - Money a payment file gives for a patient we cannot match stays in the books as unmatched, with a question. Posting it to the right trip by hand is not built.
 - The proof does not use the `world` folder's year. It needed crews, desks and patients that work through each part's own address, so it has a smaller world of its own. Playing the `world` year through this program would be a good second check.

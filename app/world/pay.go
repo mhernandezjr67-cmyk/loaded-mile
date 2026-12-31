@@ -126,7 +126,7 @@ func (w *World) take(t *Truth, c claim) {
 		if old.OA == c.OA && c.Freq != "7" && t.decided[c.OA] == 0 {
 			w.Problems = append(w.Problems, fmt.Sprintf("trip %s was billed twice to %s: %s and %s", t.TripID, c.OA, old.ClaimID, c.ID))
 		}
-		if old.OA == c.OA && t.PayerPaid[c.OA] > 0 {
+		if old.OA == c.OA && t.PayerPaid[c.OA] > 0 && !(t.changed && c.OA != t.first() && c.Freq == "7" && c.Original != "") {
 			w.Problems = append(w.Problems, fmt.Sprintf("trip %s was billed to %s again after it had paid", t.TripID, c.OA))
 		}
 	}
@@ -294,7 +294,10 @@ func (w *World) after(t *Truth, c claim, a answer) {
 }
 
 func (w *World) reverse(t *Truth, c claim, old answer, icn string, now answer) {
-	back := answer{status: "22", icn: icn}
+	back, was := answer{status: "22", icn: icn}, c
+	if old.c.ID != "" { // a payer takes back under the number of the claim it had paid
+		was = old.c
+	}
 	for _, l := range old.lines {
 		x := answerLine{s: l.s, paid: -l.paid}
 		x.s.Cents = -l.s.Cents
@@ -303,8 +306,11 @@ func (w *World) reverse(t *Truth, c claim, old answer, icn string, now answer) {
 		}
 		back.lines = append(back.lines, x)
 	}
-	w.say(t, c, back)
-	now.status = "1"
+	w.say(t, was, back)
+	t.changed = true
+	if now.status == "" || now.status == "19" {
+		now.status = "1"
+	}
 	if now.denied {
 		now.status = "4"
 	}
@@ -434,7 +440,7 @@ func (w *World) decideSecond(t *Truth, c claim) {
 	}
 	a := answer{status: "2"}
 	was := w.price(t, claimAs(c, t.first()), 0)
-	if t.Payer == "takeback" {
+	if t.Payer == "takeback" && !t.changed {
 		was = w.price(t, claimAs(c, t.first()), 10)
 	}
 	for i, l := range c.Lines {
@@ -466,7 +472,14 @@ func (w *World) decideSecond(t *Truth, c claim) {
 		a.lines = append(a.lines, x)
 	}
 	t.share[c.OA] = a.share
-	w.say(t, c, a)
+	a.icn = w.newICN(c.OA)
+	if old := t.second; old != nil && c.Freq == "7" { // it takes the old payment back and pays by the new numbers
+		w.reverse(t, c, *old, old.icn, a)
+	} else {
+		w.say(t, c, a)
+	}
+	a.c = c
+	t.second = &a
 }
 
 func claimAs(c claim, oa string) claim { c.OA = oa; return c }

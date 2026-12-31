@@ -61,6 +61,8 @@ type Record struct {
 	LetterOn   string            `json:"letter_on,omitempty"`  // when the last one left
 	Terms      int               `json:"terms,omitempty"`      // how often the terms were posted
 	Disputed   map[string]string `json:"disputed,omitempty"`   // short payments we wrote to the payer about, and when
+	Told       map[string]string `json:"told,omitempty"`       // payers a person told that an earlier payer changed its answer, and when
+	Extra      map[string]string `json:"extra,omitempty"`      // money to give back that compliance knows of, by payer
 	Bill       json.RawMessage   `json:"bill,omitempty"`       // the last balance patient billing got
 	Bills      int               `json:"bills,omitempty"`      // how many of them came from these books and not from core
 	BillEnd    string            `json:"bill_end,omitempty"`   // what patient billing made of the last one of ours

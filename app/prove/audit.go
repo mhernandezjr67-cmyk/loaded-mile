@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -425,12 +426,12 @@ func (a *auditor) claims(ctx context.Context) error {
 }
 
 // compliance reads that part's own log, which shows any line that was changed.
-func (a *auditor) compliance(context.Context) error {
+func (a *auditor) compliance(ctx context.Context) error {
 	v, err := compliance.Verify(a.log, compliance.VerifyIn{})
 	if err != nil {
 		return err
 	}
-	bad := []string{}
+	bad, reads := []string{}, 0
 	for _, p := range v.Problems {
 		bad = append(bad, p.Where+": "+p.Why)
 	}
@@ -440,12 +441,31 @@ func (a *auditor) compliance(context.Context) error {
 	}
 	defer raw.Close()
 	checked, sent := map[string]bool{}, map[string]bool{}
+	drawn := map[string]bool{}                                 // agency and month
+	finished, pooled := map[string]string{}, map[string]bool{} // the month each claim was last decided, and the claims a sample was drawn from
+	unread, flags, names := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	type overpaid struct {
+		Trip   string `json:"trip_id"`
+		Found  string `json:"found_by"`
+		Status string `json:"status"`
+		Cents  int64  `json:"amount_cents"`
+		From   string `json:"identified_on"`
+		Back   string `json:"returned_on"`
+	}
+	extra := map[string]overpaid{}
+	var clock time.Time
+	if err := a.c.QueryRow(ctx, "SELECT clock FROM app.idle").Scan(&clock); err != nil {
+		return err
+	}
+	now := clock.Format("2006-01") // a month that is not over has no sample yet
 	d := json.NewDecoder(raw)
 	for d.More() {
 		var e struct {
 			Action string
 			Agency string `json:"agency_id"`
 			Claim  string `json:"claim_id"`
+			Ref    string
+			Data   json.RawMessage
 		}
 		if err := d.Decode(&e); err != nil {
 			return err
@@ -455,8 +475,93 @@ func (a *auditor) compliance(context.Context) error {
 			checked[e.Agency+"/"+e.Claim] = true
 		case "claim_sent":
 			sent[e.Agency+"/"+e.Claim] = true
+		case "claim_finished":
+			var v struct {
+				On string `json:"on"`
+			}
+			if err := json.Unmarshal(e.Data, &v); err != nil || len(v.On) != 10 {
+				return fmt.Errorf("claim_finished: %s %w", e.Data, err)
+			}
+			finished[e.Agency+"/"+e.Claim] = e.Agency + " " + v.On[:7]
+		case "sample_drawn":
+			var v struct {
+				Month  string
+				Claims []string
+			}
+			if err := json.Unmarshal(e.Data, &v); err != nil {
+				return err
+			}
+			drawn[e.Agency+" "+v.Month] = true
+			for c, m := range finished {
+				if m == e.Agency+" "+v.Month || drawn[m] {
+					pooled[c] = true // a claim is drawn from once, and one that came late joins the next month
+				}
+			}
+			for _, c := range v.Claims {
+				unread[e.Agency+"/"+c] = true
+			}
+			reads += len(v.Claims)
+		case "sample_reviewed":
+			delete(unread, e.Agency+"/"+e.Claim)
+		case "pattern_flagged":
+			flags[e.Ref] = true
+		case "pattern_answered":
+			delete(flags, e.Ref)
+		case "staff_screened":
+			var v struct{ Result string }
+			if err := json.Unmarshal(e.Data, &v); err != nil {
+				return err
+			}
+			if names[e.Agency+" "+e.Ref] = true; v.Result == "not_on_list" {
+				delete(names, e.Agency+" "+e.Ref)
+			}
+		case "overpayment_saved":
+			var v overpaid
+			if err := json.Unmarshal(e.Data, &v); err != nil {
+				return err
+			}
+			v.Trip = e.Agency + "/" + v.Trip
+			extra[e.Ref] = v
 		}
 	}
+	idle := []string{}
+	for c, m := range finished {
+		if !pooled[c] && !drawn[m] && !strings.HasSuffix(m, now) && !slices.Contains(idle, m+" was never sampled") {
+			idle = append(idle, m+" was never sampled")
+		}
+	}
+	for c := range unread {
+		idle = append(idle, "claim "+c+" was sampled and nobody read it")
+	}
+	for f := range flags {
+		idle = append(idle, "nobody explained "+f)
+	}
+	for s := range names {
+		idle = append(idle, "nobody settled whether staff member "+s+" is on the exclusion list")
+	}
+	a.r.check("Compliance's monthly work was done", idle, "%d samples, %d finished claims read", len(drawn), reads)
+	back, wrong, byReading := map[string]int64{}, []string{}, 0
+	for id, o := range extra {
+		if strings.HasPrefix(o.Found, "sample ") {
+			byReading++
+		}
+		switch o.Status {
+		case "returned":
+			back[o.Trip] += o.Cents
+			if from, err := time.Parse(time.DateOnly, o.From); err != nil || o.Back > from.AddDate(0, 0, 60).Format(time.DateOnly) {
+				wrong = append(wrong, fmt.Sprintf("%s was known on %s and returned on %s", id, o.From, o.Back))
+			}
+		case "not_owed":
+		default:
+			wrong = append(wrong, id+" is still "+o.Status)
+		}
+	}
+	for k, t := range a.truth {
+		if back[k] != t.Refunded {
+			wrong = append(wrong, fmt.Sprintf("%s: compliance saw %s go back, the payers got %s", k, dollars(back[k]), dollars(t.Refunded)))
+		}
+	}
+	a.r.check("Money paid by mistake went back within 60 days, and compliance's list matches the payers'", wrong, "%d overpayments, %d of them found by reading claims", len(extra), byReading)
 	for k, t := range a.truth {
 		for _, c := range t.Taken {
 			if id := t.Agency + "/" + c.ClaimID; !checked[id] || !sent[id] {
@@ -535,7 +640,7 @@ func (a *auditor) people(ctx context.Context) error {
 		all += n
 	}
 	a.r.People["questions answered in all"] = all
-	a.r.People["trips closed with nobody asked anything"] = fmt.Sprintf("%d of %d (%.1f%%)", len(a.truth)-len(touched), len(a.truth), 100*float64(len(a.truth)-len(touched))/float64(max(1, len(a.truth))))
+	a.r.People["trips closed with nobody asked anything (monthly checks aside)"] = fmt.Sprintf("%d of %d (%.1f%%)", len(a.truth)-len(touched), len(a.truth), 100*float64(len(a.truth)-len(touched))/float64(max(1, len(a.truth))))
 	odd := []string{}
 	for k, n := range a.w.Surprises {
 		odd = append(odd, fmt.Sprintf("%s (%d)", k, n))

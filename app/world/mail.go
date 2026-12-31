@@ -205,6 +205,9 @@ func (w *World) web(ctx context.Context, jar, path string, v url.Values) (*http.
 
 // ---- the billing office ----
 
+// mistake is what a made-up reviewer finds was paid too much on a sampled claim.
+const mistake = 1100
+
 type work struct {
 	WorkID      string          `json:"work_id"`
 	From        string          `json:"from"`
@@ -289,7 +292,7 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 	if t != nil && k.Code == "claim_stopped" && t.Covers[0].LateUntil != "" {
 		return "", nil, nil // the payer has not loaded the member yet; look again tomorrow
 	}
-	if t != nil {
+	if t != nil && (k.Code == "compliance_question" || !strings.HasPrefix(k.Code, "compliance_")) { // reading finished claims is not a question about the trip
 		t.Asked[k.From+" "+k.Code]++
 		asked = t.Asked[k.From+" "+k.Code]
 	}
@@ -366,6 +369,21 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return "", nil, nil
 	case "books compliance_question":
 		return say("biller", "let_it_go", "The payer paid nothing on the first claim.")
+	case "books compliance_sample":
+		if t.N%12 == 5 && k.AmountCents >= mistake { // the reader finds a mile too many
+			return "approver", &reply{Action: "claim_is_wrong", Words: "The odometer photo shows fewer miles than we billed.", Fields: map[string]string{"error": "mileage", "overpaid_cents": fmt.Sprint(mistake)}}, nil
+		}
+		return say("approver", "claim_is_right", "Read the claim beside its chart. They agree.")
+	case "books compliance_refund":
+		return say("approver", "return_it", "Our mistake. Please take this money back.")
+	case "books compliance_pattern":
+		return say("approver", "explained", "Read the claims behind it. The calls really were like this.")
+	case "books compliance_exclusion":
+		return say("approver", "different_person", "Searched online with the full number. It is someone else with the same name.")
+	case "books payer_out_of_date":
+		return say("biller", "told_the_payer", "Called with the new numbers. They noted them.")
+	case "books refund_gone":
+		return say("approver", "nothing_to_return", "The payer has put its own payment right.")
 	case "books claim_stopped":
 		return w.fixClaim(t, k, asked)
 	case "books paper_to_confirm":

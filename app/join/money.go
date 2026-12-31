@@ -335,14 +335,20 @@ func (tr *Trip) payTrip(in *payments.Input) error {
 			if g.Payer != id || g.SentOn == "" {
 				continue
 			}
-			if cv.SubmittedOn == "" {
-				cv.SubmittedOn = g.SentOn
+			first := cv.SubmittedOn == ""
+			if first || i > 0 { // for a later payer, the day it last got the numbers of the ones before it
+				cv.SubmittedOn = max(cv.SubmittedOn, g.SentOn)
+			}
+			if first {
 				doc("filing_acceptance", g.SentOn, payments.Document{PayerID: id, Reference: g.ID})
 			}
 			if g.Rec != nil && len(g.Rec.Attempts) > 0 {
 				sent := g.Rec.Attempts[len(g.Rec.Attempts)-1].Claim
 				cv.MemberID, cv.Authorization = sent.Payer.MemberID, sent.Authorization
 			}
+		}
+		if cv.SubmittedOn != "" {
+			cv.SubmittedOn = max(cv.SubmittedOn, r.Told[id])
 		}
 		c.Coverages = append(c.Coverages, cv)
 	}
@@ -743,6 +749,9 @@ func (tr *Trip) account() (*parts.CoverageQuestion, error) {
 	if err := tr.refileDenied(out); err != nil {
 		return nil, err
 	}
+	if err := tr.billNextAgain(out); err != nil {
+		return nil, err
+	}
 	if err := tr.tellCore(&acct, out); err != nil {
 		return nil, err
 	}
@@ -773,7 +782,8 @@ func (tr *Trip) terms(acct *payments.ClaimAccount, out *payments.Output) error {
 					return err
 				}
 				if err := joinErr(tr.step(a.Person, "refund.approved", map[string]any{"cents": a.AmountCents, "to": p.Name}),
-					t.send("letter", a.ApprovalID, tr.ID, parts.Letter{LetterID: a.ApprovalID, Kind: "refund", AgencyID: t.Agency.AgencyID, NPI: t.Agency.Billing.NPI, PayerID: p.OfficeAllyID, PayerClaim: no, AmountCents: a.AmountCents, Text: a.Why})); err != nil {
+					t.send("letter", a.ApprovalID, tr.ID, parts.Letter{LetterID: a.ApprovalID, Kind: "refund", AgencyID: t.Agency.AgencyID, NPI: t.Agency.Billing.NPI, PayerID: p.OfficeAllyID, PayerClaim: no, AmountCents: a.AmountCents, Text: a.Why}),
+					tr.extra(a.Party, a.ApprovalID, a.Why, "returned", a.Person, a.Note, a.AmountCents)); err != nil {
 					return err
 				}
 			}
@@ -784,7 +794,7 @@ func (tr *Trip) terms(acct *payments.ClaimAccount, out *payments.Output) error {
 		return err
 	}
 	var byHand, byPatients int64 // write-offs that did not come through the payments part
-	if err := t.QueryRow(t.ctx, `SELECT coalesce(sum(e.cents) FILTER (WHERE x.kind='write_off_by_person'),0)::bigint, coalesce(sum(e.cents) FILTER (WHERE x.kind='write_off_patient'),0)::bigint
+	if err := t.QueryRow(t.ctx, `SELECT coalesce(sum(e.cents) FILTER (WHERE x.kind IN ('write_off_by_person','refund_after_review')),0)::bigint, coalesce(sum(e.cents) FILTER (WHERE x.kind='write_off_patient'),0)::bigint
 		FROM entries e JOIN txns x USING (agency_id, txn_id) WHERE e.agency_id=$1 AND e.trip_id=$2 AND e.account='written_off'`, t.Agency.AgencyID, tr.ID).Scan(&byHand, &byPatients); err != nil {
 		return err
 	}
@@ -830,7 +840,7 @@ func (tr *Trip) refileDenied(out *payments.Output) error {
 		if cc.Submission == "replacement" {
 			frequency, no = "7", cc.Claim.OriginalPayerNo
 		}
-		id := engine.ClaimID(t.Agency.AgencyID, tr.ID, fmt.Sprintf("%s again %d", cc.PayerID, f.Attempt+1))
+		id := tr.againID(cc.PayerID, f.Attempt+1)
 		x, err := tr.facts()
 		if err != nil {
 			return err
@@ -851,6 +861,105 @@ func (tr *Trip) refileDenied(out *payments.Output) error {
 		}
 	}
 	return nil
+}
+
+// againID is the number of a claim that these books send again.
+func (tr *Trip) againID(payer string, attempt int) string {
+	return engine.ClaimID(tr.t.Agency.AgencyID, tr.ID, fmt.Sprintf("%s again %d", payer, attempt))
+}
+
+// billNextAgain sends a later payer the new numbers after an earlier one changed
+// its answer. Core orders each payer's first claim and is done with this trip by
+// then, so it never hears of these.
+func (tr *Trip) billNextAgain(out *payments.Output) error {
+	t := tr.t
+	for _, n := range out.NextPayerClaims {
+		if n.Submission != "replacement" {
+			continue
+		}
+		list, err := t.filings("trip_id=$2 AND payer_id=$3", tr.ID, n.PayerID)
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			continue
+		}
+		f := list[len(list)-1]
+		if f.Status != "answered" && len(f.Answer) == 0 || tr.Rec.Waiting == f.ID {
+			continue // it has not answered the last one yet
+		}
+		c, why, err := tr.claimNow(f.Cover)
+		if err != nil {
+			return err
+		}
+		if c == nil || c.TotalCents != tr.charged() || f.Attempt >= 4 {
+			if why == "" {
+				why = "It was already sent again several times, or its charge changed."
+			}
+			if err := t.ask(tr.ID, tr.tellPayer(n.PayerID, "The program cannot send a new claim: "+why)); err != nil {
+				return err
+			}
+			continue
+		}
+		id := tr.againID(n.PayerID, f.Attempt+1)
+		x, err := tr.facts()
+		if err != nil {
+			return err
+		}
+		if held, err := tr.guard(x, c, id, f.ID); err != nil {
+			return err
+		} else if held != "" {
+			tr.Rec.Waiting = f.ID
+			if err := t.ask(tr.ID, ask{Code: "compliance_question", Subject: "filing:" + f.ID, Why: "An earlier payer changed its answer, so " + t.Agency.Payer(n.PayerID).Name + " must get the claim again with the new numbers. " + held,
+				Actions: []string{"let_it_go", "do_not_send"}, Body: map[string]any{"claim_id": f.ID, "payer_id": n.PayerID}}); err != nil {
+				return err
+			}
+			continue
+		}
+		if f.Status != "answered" {
+			f.Status = "replaced"
+			if err := t.saveFiling(f); err != nil {
+				return err
+			}
+		}
+		if err := joinErr(tr.addFiling(id, id, f.Payer, f.Cover, f.Attempt+1, "7", n.OriginalPayerNo, "queued", c),
+			tr.step("payments", "claim.sent_again", map[string]any{"claim_id": id, "replaces": f.ID, "why": "an earlier payer changed its answer"})); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// outOfDate asks a person to call a payer that takes no replacement claims, or
+// that paid on a claim the payer before it has refused since.
+func (tr *Trip) outOfDate(out *payments.Output) ([]ask, error) {
+	if !slices.ContainsFunc(out.Exceptions, func(x payments.Exception) bool { return x.Code == "later_payer_out_of_date" }) {
+		return nil, nil
+	}
+	changed := "" // when a payer before this one last answered
+	for i, id := range tr.Rec.Order {
+		list, err := tr.answers(id)
+		if err != nil {
+			return nil, err
+		}
+		if i > 0 && len(list) > 0 && list[len(list)-1][0].Date < changed && tr.Rec.Told[id] < changed {
+			for _, x := range out.Exceptions {
+				if x.Code == "later_payer_out_of_date" {
+					q := tr.tellPayer(id, capital(x.Why)+".")
+					q.Cents = max(x.AmountCents, 0)
+					return []ask{q}, nil
+				}
+			}
+		}
+		for _, a := range list {
+			changed = max(changed, a[0].Date)
+		}
+	}
+	return nil, nil
+}
+
+func (tr *Trip) tellPayer(payer, why string) ask {
+	return ask{Code: "payer_out_of_date", Subject: payer, Why: why, Actions: []string{"told_the_payer"}, Body: map[string]any{"payer_id": payer}}
 }
 
 // newAnswer reports whether the payer has said anything since this filing or
@@ -1007,7 +1116,7 @@ func (tr *Trip) takenBack() ([]ask, error) {
 }
 
 func (tr *Trip) approvals(out *payments.Output) error {
-	need := []ask{}
+	need, extra := []ask{}, map[string]bool{}
 	denials := map[string]payments.Denial{}
 	for _, d := range out.Denials {
 		denials[d.DenialID] = d
@@ -1023,13 +1132,25 @@ func (tr *Trip) approvals(out *payments.Output) error {
 			continue // the patient's side is not finished yet
 		}
 		q := ask{Code: "approve_" + p.Type, Subject: p.ApprovalID, Why: p.Why, Cents: p.AmountCents, Actions: []string{"approve", "reject"}, Body: map[string]any{"approval_id": p.ApprovalID, "party": p.Party, "about": p.Subject}}
+		if p.Type == "refund" {
+			extra[p.Party] = true
+			q.Why += refundWarning(tr.t.Agency.Payer(p.Party))
+			if err := tr.extra(p.Party, p.ApprovalID, p.Why, "", "", "", p.AmountCents); err != nil {
+				return err
+			}
+		}
 		need = append(need, q)
 	}
 	back, err := tr.takenBack()
 	if err != nil {
 		return err
 	}
-	need = append(need, back...)
+	need = append(append(need, back...), tr.extraGone(extra)...)
+	late, err := tr.outOfDate(out)
+	if err != nil {
+		return err
+	}
+	need = append(need, late...)
 	for _, x := range out.Appeals { // an approved letter about a short payment goes out here; core sends the others
 		if x.Status != "approved_to_send" || slices.Contains(tr.Rec.Letters, x.ApprovalID) || denials[x.Subject].DenialID != "" {
 			continue
@@ -1191,7 +1312,7 @@ func (tr *Trip) finish(out *payments.Output) error {
 		return nil
 	}
 	var open, live int
-	if err := t.QueryRow(t.ctx, "SELECT count(*) FROM asks WHERE agency_id=$1 AND trip_id=$2 AND closed_at IS NULL", t.Agency.AgencyID, tr.ID).Scan(&open); err != nil {
+	if err := t.QueryRow(t.ctx, "SELECT count(*) FROM asks WHERE agency_id=$1 AND trip_id=$2 AND closed_at IS NULL AND subject NOT LIKE 'duty:%'", t.Agency.AgencyID, tr.ID).Scan(&open); err != nil {
 		return err
 	}
 	if err := t.QueryRow(t.ctx, "SELECT count(*) FROM filings WHERE agency_id=$1 AND trip_id=$2 AND status IN ('queued','in_file','sent','received','at_payer','accepted','refused','needs_person','crossed_over') AND answer IS NULL", t.Agency.AgencyID, tr.ID).Scan(&live); err != nil {
@@ -1236,6 +1357,9 @@ func (tr *Trip) billAgain(out *payments.Output) (bool, error) {
 	t, r := tr.t, &tr.Rec
 	if len(r.Bill) == 0 || r.CoreOutcome == "closed_by_manager" || tr.Stage == Closed {
 		return false, nil // the patient has no bill, or a person ended the matter
+	}
+	if !slices.Contains([]string{"bill_patient", "refund_review", "done"}, out.Claims[0].Next) {
+		return false, nil // a payer still has a say in what the patient owes
 	}
 	for _, p := range out.State.Payments {
 		if p.Status == "waiting_for_deposit" && p.PaymentCents != 0 {

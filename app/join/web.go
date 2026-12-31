@@ -195,6 +195,13 @@ func (a *App) Site() http.Handler {
 		}
 		return map[string]bool{"done": true}, a.Answer(ctx, agency, r.PathValue("work_id"), who, in)
 	}))
+	m.HandleFunc("GET /v1/agencies/{agency_id}/compliance", person(func(ctx context.Context, agency string, _ *parts.Person, _ *http.Request) (out any, err error) {
+		err = a.In(ctx, agency, func(t *Tx) (err error) {
+			out, err = a.Guard.Report(agency, t.Today)
+			return err
+		})
+		return out, err
+	}))
 	m.HandleFunc("GET /v1/agencies/{agency_id}/trips/{trip_id}", person(func(ctx context.Context, agency string, _ *parts.Person, r *http.Request) (any, error) {
 		out := struct {
 			TripID  string           `json:"trip_id"`

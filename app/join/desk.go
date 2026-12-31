@@ -142,15 +142,16 @@ var queueOf = map[string]string{
 	"claim_rejected": "sentback", "claim_stopped": "sentback", "compliance_question": "sentback", "service_refused": "sentback", "kept_failing": "sentback", "too_late_to_file": "sentback", "already_billed": "sentback",
 	"denied": "denials", "approve_appeal": "denials", "all_taken_back": "denials", "help": "patients", "dispute": "patients", "needs_review": "patients", "bankruptcy": "patients", "death": "patients",
 	"approval:write_off": "patients", "approval:refund": "patients", "approval:collections": "patients", "payer_silent": "quiet", "no_receipt": "quiet",
+	"compliance_sample": "coding", "no_answer": "quiet", "payer_out_of_date": "quiet",
 }
 
 // openAnswer says whether an answer may be given without a key.
 func openAnswer(code, action string) bool {
 	switch {
-	case strings.HasPrefix(code, "approv"), strings.HasPrefix(code, "compliance"), code == "claim_stopped", code == "claim_rejected":
+	case strings.HasPrefix(code, "approv"), strings.HasPrefix(code, "compliance"), code == "claim_stopped", code == "claim_rejected", code == "refund_gone":
 		return false
 	}
-	return slices.Contains([]string{"retry", "wait", "separate", "miles", "level", "authorization", "appeal", "to_patient", "dismiss", "answer", "done", "asked_the_payer", "asked_the_bank", "asked_the_crew", "accept", "try_again"}, action)
+	return slices.Contains([]string{"retry", "wait", "separate", "miles", "level", "authorization", "appeal", "to_patient", "dismiss", "answer", "done", "asked_the_payer", "asked_the_bank", "asked_the_crew", "told_the_payer", "accept", "try_again"}, action)
 }
 
 func plainWords(s string) string {
@@ -167,7 +168,9 @@ func capital(s string) string {
 var titles = map[string]string{"approval:collections": "Send this bill to collections?", "approval:write_off": "Forgive part of this bill?", "approval:refund": "Pay the patient back?", "approve_refund": "Pay this back to the payer?",
 	"approve_write_off": "Write this off?", "approve_appeal": "Send this appeal?", "help": "The patient asks for help paying", "dispute": "The patient says the bill is wrong", "insurance": "The patient found insurance",
 	"claim_stopped": "The claim cannot go", "claim_rejected": "The claim cannot go", "compliance_question": "Send this corrected claim?", "paper_to_confirm": "Who signed this paper?", "paper_to_read": "A paper came", "missing_paper": "A paper never came",
-	"payer_silent": "The payer has not answered", "no_receipt": "Nobody says the claim arrived", "denied": "The claim was denied", "no_chart": "The chart never came", "all_taken_back": "The payer took its money back", "balance_left": "Money is left over"}
+	"payer_silent": "The payer has not answered", "no_receipt": "Nobody says the claim arrived", "denied": "The claim was denied", "no_chart": "The chart never came", "all_taken_back": "The payer took its money back", "balance_left": "Money is left over",
+	"compliance_sample": "Read this finished claim", "compliance_refund": "Give this money back", "refund_gone": "Is nothing left to give back?",
+	"payer_out_of_date": "Call this payer with the new numbers", "no_answer": "The payer has not answered the new claim"}
 
 func titleOf(code string) string {
 	if t := titles[code]; t != "" {
@@ -192,7 +195,7 @@ func deskItem(w Work) records.Item {
 		}
 		x := records.Answer{AnswerID: act, Label: plainWords(act), Says: plainWords(act), Next: "The program carries it out in five minutes."}
 		switch act {
-		case "retry", "wait", "separate", "done", "accept", "try_again", "asked_the_payer", "asked_the_bank", "asked_the_crew":
+		case "retry", "wait", "separate", "done", "accept", "try_again", "asked_the_payer", "asked_the_bank", "asked_the_crew", "told_the_payer":
 		case "miles", "level", "authorization":
 			x.Input = &records.Input{Label: map[string]string{"miles": "Miles with the patient on board", "level": "Code", "authorization": "Number"}[act], Type: "text", Hint: map[string]string{"miles": "9.4", "level": "A0429", "authorization": ""}[act]}
 		default:

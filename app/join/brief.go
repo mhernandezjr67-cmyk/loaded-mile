@@ -172,6 +172,12 @@ func (a *App) hand(ctx context.Context, agency, kind, trip string, body []byte) 
 			return err
 		}
 		return a.Guard.Finished(agency, m.ClaimID, m.Date, m.Outcome, m.Paid)
+	case "compliance_extra":
+		var x parts.Extra
+		if err := json.Unmarshal(body, &x); err != nil {
+			return err
+		}
+		return a.Guard.Extra(&x)
 	case "patient_bill":
 		if _, err := a.Patients.Bill(ctx, agency, body); err != nil {
 			return err

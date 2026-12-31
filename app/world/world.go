@@ -207,13 +207,14 @@ func (w *World) Start() (err error) {
 }
 
 // WriteList publishes this month's list of people barred from Federal programs,
-// in the columns of the real one. The one name on it works for nobody here.
+// in the columns of the real one. The first name on it works for nobody here. The
+// second is a stranger who shares a name with one crew member of each agency.
 func WriteList(dir string, now time.Time) error {
 	path := filepath.Join(dir, "exclusions-"+now.Format("2006-01")+"-01.csv")
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	if err := os.WriteFile(path+".new", []byte("LASTNAME,FIRSTNAME,MIDNAME,BUSNAME,NPI,DOB,EXCLDATE,REINDATE,WVRSTATE\nMadeupson,Barred,,,,19700101,20250115,,\n"), 0o600); err != nil {
+	if err := os.WriteFile(path+".new", []byte("LASTNAME,FIRSTNAME,MIDNAME,BUSNAME,NPI,DOB,EXCLDATE,REINDATE,WVRSTATE\nMadeupson,Barred,,,,19700101,20250115,,\nOkafor,Jude,,,,,20240601,,\n"), 0o600); err != nil {
 		return err
 	}
 	return os.Rename(path+".new", path)

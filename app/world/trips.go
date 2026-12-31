@@ -67,6 +67,8 @@ type Truth struct {
 	Agreed      int64            `json:"agency_agreed_to_collections_cents"`
 
 	decided  map[string]int // answers given so far, by payer
+	changed  bool           // the first payer changed its answer after paying
+	second   *answer        // the second payer's last answer
 	share    map[string]int64
 	appeals  int
 	plan     int

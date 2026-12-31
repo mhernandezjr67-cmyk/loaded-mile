@@ -270,12 +270,17 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			DocID      string `json:"doc_id"`
 			PayerID    string `json:"payer_id"`
 			Payer      string `json:"office_ally_payer_id"`
+			Party      string `json:"party"`
+			Ref        string `json:"ref"`
 		}
 		if err := json.Unmarshal(raw, &body); err != nil {
 			return err
 		}
 		if err := t.exec("UPDATE asks SET closed_at=$3, closed_by=$4, action=$5, note=$6 WHERE agency_id=$1 AND ask_id=$2", agency, id, t.Now, who.Name, r.Action, r.Words); err != nil {
 			return err
+		}
+		if kind, ok := trimDuty(code); ok {
+			return t.answerDuty(tr, kind, body.Ref, body.ClaimID, cents, who, r)
 		}
 		switch r.Action {
 		case "it_arrived":
@@ -307,6 +312,14 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			if !who.Can(kind) {
 				return &parts.Refused{Status: 403, Code: "not_approver", Text: "You may not decide this."}
 			}
+			if kind == "refund" && r.Action == "reject" {
+				if len(strings.Fields(r.Words)) < 3 {
+					return no("need_words", "Say in \"words\" why the payer is owed nothing. Compliance keeps the reason.")
+				}
+				if err := tr.extra(body.Party, body.ApprovalID, "", "kept", who.Name, r.Words, cents); err != nil {
+					return err
+				}
+			}
 			tr.Rec.Decide = append(tr.Rec.Decide, payments.Decision{ApprovalID: body.ApprovalID, Decision: r.Action, Person: who.Name, Date: t.Today, AmountCents: cents, Note: r.Words})
 			tr.Rec.Money = true
 		case "attending_physician_signed", "allowed_staff_signed", "patient_signature_form":
@@ -327,6 +340,14 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 					return err
 				}
 			}
+		case "nothing_to_return":
+			if !who.Can("refund") {
+				return &parts.Refused{Status: 403, Code: "not_approver", Text: "You may not decide this."}
+			}
+			if err := tr.extra(body.PayerID, tr.Rec.Extra[body.PayerID], "", "kept", who.Name, r.Words, 0); err != nil {
+				return err
+			}
+			tr.Rec.Money = true
 		case "accept":
 			tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "chart accepted"), true
 		case "fix", "resend":
@@ -388,6 +409,20 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			}
 		case "do_not_send":
 			tr.Rec.Money, tr.Rec.Waiting = true, "no "+body.ClaimID
+			if body.PayerID != "" { // the person decided this payer needs no new claim, so nobody waits for its answer
+				tr.told(body.PayerID)
+			}
+		case "stop_waiting":
+			if !who.Can("write_off") {
+				return &parts.Refused{Status: 403, Code: "not_approver", Text: "Giving up a claim takes an approver."}
+			}
+			tr.Rec.Money = true
+			if err := t.exec("UPDATE filings SET status='given_up' WHERE agency_id=$1 AND filing_id=$2 AND status='accepted'", agency, body.ClaimID); err != nil {
+				return err
+			}
+		case "told_the_payer":
+			tr.Rec.Money = true
+			tr.told(body.PayerID)
 		case "give_up":
 			if !who.Can("write_off") {
 				return &parts.Refused{Status: 403, Code: "not_approver", Text: "Giving up a claim takes an approver."}
@@ -449,6 +484,13 @@ func (t *Tx) knownAs(trip, payer string) (id string, err error) {
 	_, err = t.one(`SELECT coalesce((SELECT b.filing_id FROM filings b WHERE b.agency_id=f.agency_id AND b.trip_id=f.trip_id AND f.status='crossed_over' AND b.cover=f.cover-1 ORDER BY b.attempt DESC LIMIT 1), f.filing_id)
 		FROM filings f WHERE f.agency_id=$1 AND f.trip_id=$2 AND f.payer_id=$3 ORDER BY f.attempt DESC LIMIT 1`, []any{t.Agency.AgencyID, trip, payer}, &id)
 	return
+}
+
+func (tr *Trip) told(payer string) {
+	if tr.Rec.Told == nil {
+		tr.Rec.Told = map[string]string{}
+	}
+	tr.Rec.Told[payer] = tr.t.Today
 }
 
 // letGo notes that a person decided the points compliance held.
