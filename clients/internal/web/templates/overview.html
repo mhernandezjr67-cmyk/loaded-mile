@@ -1,0 +1,12 @@
+{{define "main"}}{{$p := .}}{{with .D}}{{if eq $p.V.Side "agency"}}<h1>{{if .O.Papers}}We need {{many .O.Papers "paper" "papers"}} from you{{else}}Nothing is waiting on you{{end}}</h1>
+<p class="lede">You see only your own trips, papers and statements.</p>{{else}}<h1>{{if .O.PapersSent}}{{many .O.PapersSent "paper has" "papers have"}} arrived{{else}}{{$p.Agency.Name}}{{end}}</h1><p class="lede">{{with $p.Agency.Contact}}Contact: {{.}}. {{end}}Last closed month: {{month $p.Agency.ClosedThrough}}.</p>{{end}}
+<div class="figs"><div><b>{{.O.Trips}}</b><span>trips on file</span></div><div><b>{{.O.Missing}}</b><span>not accounted for</span></div>
+{{with .O.SoFar}}<div><b>{{money .CollectedCents}}</b><span>collected in {{month .Month}} so far</span></div><div><b>{{money .ClosingCents}}</b><span>open balance today</span></div>{{end}}
+{{if $p.Can "invoice"}}<div><b>{{money .O.OwedUs}}</b><span>{{if eq $p.V.Side "agency"}}you owe us{{else}}owed to us{{end}}</span></div>{{end}}</div>
+{{if and ($p.Can "money") .O.NoContract}}<p class="note bad">There is no approved contract, so no invoice can be made. <a href="{{$p.Path}}/contracts">Add one</a></p>{{end}}
+{{if .Open}}<h2>{{if eq $p.V.Side "agency"}}Papers we need{{else}}Papers to look at{{end}}</h2><ul class="list">
+{{range .Open}}<li><a href="{{$p.Path}}/papers/{{.RequestID}}"><b>{{paper .Kind}}</b></a>{{if .Patient}}, {{.Patient}}{{else if .RunID}}, run {{.RunID}}{{end}} {{if .Late}}<span class="tag bad">Late since {{day .DueOn}}</span>{{else if eq .Status "open"}}<span class="tag wait">Due {{day .DueOn}}</span>{{end}}<br><span class="quiet">{{.Why}}</span>{{if .Note}}<br><b>Sent back: {{.Note}}</b>{{end}}</li>{{end}}</ul>
+<p><a href="{{$p.Path}}/papers">See every paper</a></p>{{end}}
+{{if .Trips}}<h2>Latest trips</h2><table class="stack"><thead><tr><th>Patient</th><th>Date</th><th>Payer</th><th>Where it stands</th></tr></thead><tbody>
+{{range .Trips}}<tr><td class="top"><a href="{{$p.Path}}/trips/{{.TripID}}">{{or .Patient "Name not known"}}</a></td><td data-l="Date" class="nw">{{day .ServiceDate}}</td><td data-l="Payer">{{.Payer}}</td><td data-l="Where it stands">{{status .Status}}{{if .Reason}}. {{.Reason}}{{end}}</td></tr>{{end}}</tbody></table>
+<p><a href="{{$p.Path}}/trips">See every trip</a></p>{{end}}{{end}}{{end}}

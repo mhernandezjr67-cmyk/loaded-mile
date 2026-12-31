@@ -1,0 +1,7 @@
+{{define "main"}}<h1>Sign in</h1>
+<p class="lede">For ambulance agencies and billing staff.</p>
+<form method="post" action="/signin" class="act">
+<label for="e">Email</label><input id="e" name="email" type="email" autocomplete="username" required value="{{.Form.Get "email"}}">
+<label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required>
+<label for="c">Six-digit code <span class="hint">from your authenticator app</span></label><input id="c" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+<button>Sign in</button></form>{{end}}

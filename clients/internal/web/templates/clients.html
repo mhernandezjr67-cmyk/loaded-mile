@@ -1,0 +1,12 @@
+{{define "main"}}{{$v := .V}}{{$m := eq .V.Role "manager"}}<h1>{{many (len .D.Rows) "agency" "agencies"}}{{if .D.Sum.Missing}}, {{many .D.Sum.Missing "trip" "trips"}} not accounted for{{end}}</h1>
+<p class="lede">The agency that needs you most is first. A trip is accounted for when it is billed, being worked, or has a written reason. This covers the last 90 days.</p>
+<div class="figs"><div><b>{{.D.Sum.Missing}}</b><span>trips not accounted for</span></div><div><b>{{.D.Sum.Sent}}</b><span>papers arrived, not looked at</span></div><div><b>{{.D.Sum.Late}}</b><span>papers overdue</span></div>
+{{if ne .V.Side "agency"}}<div><b>{{money .D.Sum.Collected}}</b><span>collected this month so far</span></div>{{end}}{{if $m}}<div><b>{{.D.Sum.Drafts}}</b><span>invoices to approve</span></div><div><b>{{money .D.Sum.Owed}}</b><span>agencies owe us</span></div>{{end}}</div>
+<div class="wide"><table class="stack"><thead><tr><th>Agency</th><th class="n">Not accounted for</th><th class="n">Papers to look at</th><th class="n">Papers open</th><th class="n">Collected this month</th><th class="n">Open balance</th>{{if $m}}<th class="n">Invoices to approve</th><th class="n">Owes us</th>{{end}}</tr></thead><tbody>
+{{range .D.Rows}}<tr><td class="top"><a href="/a/{{.Agency.ID}}/">{{.Agency.Name}}</a>{{if and $m .NoContract}} <span class="tag bad">No contract</span>{{end}}</td>
+<td class="n" data-l="Not accounted for">{{if .Missing}}<a href="/a/{{.Agency.ID}}/runs">{{.Missing}}</a>{{else}}0{{end}}</td>
+<td class="n" data-l="Papers to look at">{{if .PapersSent}}<a href="/a/{{.Agency.ID}}/papers">{{.PapersSent}}</a>{{else}}0{{end}}</td>
+<td class="n" data-l="Papers open">{{.Papers}}{{if .PapersLate}} ({{.PapersLate}} late){{end}}</td>
+<td class="n" data-l="Collected this month">{{with .SoFar}}{{money .CollectedCents}}{{end}}</td><td class="n" data-l="Open balance">{{with .SoFar}}{{money .ClosingCents}}{{end}}</td>
+{{if $m}}<td class="n" data-l="Invoices to approve">{{if .Drafts}}<a href="/a/{{.Agency.ID}}/invoices">{{.Drafts}}</a>{{else}}0{{end}}</td><td class="n" data-l="Owes us">{{money .OwedUs}}{{if .LateUs}} <span class="tag bad">late</span>{{end}}</td>{{end}}</tr>{{end}}
+</tbody></table></div>{{end}}

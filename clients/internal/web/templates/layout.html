@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} · Loaded Mile</title>
+<link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<p class="test">Test system. Every patient and agency here is made up.</p>
+<header>
+<strong>{{if .Agency}}{{.Agency.Name}}{{else}}Loaded Mile{{end}}</strong>
+{{with .V}}{{if gt (len .Agencies) 1}}<a href="/clients">All agencies</a>{{end}}<span class="who">{{.Name}}, {{role .Role}}</span>
+<form method="post" action="/signout"><button class="link">Sign out</button></form>{{end}}
+</header>
+{{if .Agency}}<div class="shell"><nav aria-label="Pages">
+<a href="{{.Path}}/"{{if eq .At "overview"}} aria-current="page"{{end}}>Overview</a>
+<a href="{{.Path}}/trips"{{if eq .At "trips"}} aria-current="page"{{end}}>Trips</a>
+<a href="{{.Path}}/papers"{{if eq .At "papers"}} aria-current="page"{{end}}>Papers</a>
+<a href="{{.Path}}/runs"{{if eq .At "runs"}} aria-current="page"{{end}}>Dispatch check</a>
+{{if .Can "statement"}}<a href="{{.Path}}/statements"{{if eq .At "statements"}} aria-current="page"{{end}}>Statements</a>{{end}}
+{{if .Can "invoice"}}<a href="{{.Path}}/invoices"{{if eq .At "invoices"}} aria-current="page"{{end}}>Invoices</a>{{end}}
+{{if .Can "money"}}<a href="{{.Path}}/contracts"{{if eq .At "contracts"}} aria-current="page"{{end}}>Contract</a>
+<a href="{{.Path}}/log"{{if eq .At "log"}} aria-current="page"{{end}}>Who did what</a>{{end}}
+</nav>{{end}}
+<main id="main"{{if not .V}} class="alone"{{end}}>
+{{if .Err}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}
+{{if .Done}}<p class="note good" role="status">{{.Done}}</p>{{end}}
+{{block "main" .}}{{end}}
+</main>
+{{if .Agency}}</div>{{end}}
+</body>
+</html>

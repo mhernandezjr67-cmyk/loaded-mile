@@ -1,0 +1,2 @@
+{{define "main"}}<h1>Who did what</h1><p class="lede">The newest 300 lines, including who opened which trip. Nobody can change or remove a line.</p>
+<table class="stack"><thead><tr><th>When</th><th>Who</th><th>What</th><th>About</th></tr></thead><tbody>{{range .D}}<tr><td class="nw" data-l="When">{{.At}}</td><td data-l="Who">{{.Who}}</td><td data-l="What">{{.What}}</td><td data-l="About">{{.About}}</td></tr>{{end}}</tbody></table>{{end}}
