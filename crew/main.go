@@ -1,0 +1,103 @@
+// Command crew serves the ambulance crews' phone app and the crew desk.
+//
+//	crew                    run the server
+//	crew setpin STAFF_ID    give someone a PIN, read from standard input
+package main
+
+import (
+	"bufio"
+	"context"
+	"embed"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"loadedmile/crew/server"
+)
+
+//go:embed web
+var web embed.FS
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.LUTC)
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "crew:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	addr := flag.String("addr", "127.0.0.1:8095", "address to listen on")
+	dispatch := flag.String("dispatch", "http://127.0.0.1:8090", "address of the dispatch part")
+	charting := flag.String("charting", "", "address of the charting part, for opening a trip's chart")
+	every := flag.Duration("every", 4*time.Second, "how often to ask dispatch for news")
+	cert := flag.String("tls-cert", "", "HTTPS certificate; phones need HTTPS for location, camera and working with no signal")
+	key := flag.String("tls-key", "", "HTTPS private key")
+	sample := flag.Bool("sample", false, "made-up people only: everyone's PIN is "+server.SamplePIN)
+	flag.Parse()
+	url := os.Getenv("DATABASE_URL")
+	if url == "" {
+		return errors.New("DATABASE_URL is not set")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	db, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	s, err := server.New(ctx, db, &server.Dispatch{URL: strings.TrimRight(*dispatch, "/")})
+	if err != nil {
+		return err
+	}
+	s.ChartURL, s.Sample = strings.TrimRight(*charting, "/"), *sample
+	if flag.Arg(0) == "setpin" {
+		if err := s.Refresh(ctx); err != nil {
+			return err
+		}
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err := s.SetPIN(ctx, flag.Arg(1), strings.TrimSpace(line)); err != nil {
+			return err
+		}
+		fmt.Println("PIN set. Their phones are signed out.")
+		return nil
+	} else if flag.NArg() > 0 {
+		return fmt.Errorf("unknown command %q", flag.Arg(0))
+	}
+	files, err := fs.Sub(web, "web")
+	if err != nil {
+		return err
+	}
+	if err := s.Files(files); err != nil {
+		return err
+	}
+	go s.Run(ctx, *every, func(err error) { log.Print(err) })
+	h := &http.Server{Addr: *addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute, WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
+	go func() {
+		<-ctx.Done()
+		wait, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		h.Shutdown(wait)
+	}()
+	if *cert != "" {
+		log.Printf("crew app on https://%s, crew desk on https://%s/desk", *addr, *addr)
+		err = h.ListenAndServeTLS(*cert, *key)
+	} else {
+		log.Printf("crew app on http://%s, crew desk on http://%s/desk (without HTTPS, only this computer can use the app)", *addr, *addr)
+		err = h.ListenAndServe()
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
