@@ -894,7 +894,7 @@ These could not be confirmed from an official page. The engine takes the careful
 | U19 | Office Ally's own error code numbers and the section headings inside its text reports. | Shows the text to a person. Never corrects a claim from it. |
 | U20 | Whether Office Ally's inbound folder accepts a temporary name followed by a rename, and Office Ally's SSH host key. | Uploads under the final name and checks the size. Refuses to connect without a host key that a person entered. |
 | U21 | Which 277CA identifiers Office Ally returns for a claim sent twice under one claim_id. | Matches the file number first. If two sends could match, a person decides. |
-| U22 | Whether each HCPCS, ICD-10 and ZIP code is real and active on the trip date. | Checks the format only. No code tables are included. |
+| U22 | Whether a diagnosis or ZIP code is real after the lists end: September 30, 2027 for diagnoses and the end of 2027 for ZIP codes. CMS brings out new ones every quarter or year. | Checks both against the lists up to those days. After them it checks only how the code is written. The coding part builds the lists. |
 | U23 | Order among auto, liability and workers' compensation when more than one applies. | Holds unless payer_order_proof says how the order was confirmed. |
 | U24 | Whether a form that a representative signed before the trip covers later trips. Medicare says that a statement on file lasts until the patient or the representative takes it back, but it also wants to know why the patient could not sign that day. | Holds the trip. A form the patient signed counts when it says that it covers later trips. |
 | U25 | Whether Texas Medicaid ever wants its own authorization after Medicare or a Medicare Advantage plan has covered the trip. The handbook asks for one in case Medicare denies, and has a separate line for STAR+PLUS. | Does not ask once the first payer has covered every line, unless star_plus is marked. Asks after a denial. |
@@ -966,6 +966,8 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `form-texas` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.5 |
 | `ground-to-air` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 10.5 B |
 | `gy` | [CMS Transmittal 1003 (One-Time Notification), Change Request 7489, effective January 1, 2012](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/downloads/r1003otn.pdf) | All |
+| `icd-guidelines` | [ICD-10-CM Official Guidelines for Coding and Reporting](https://www.cms.gov/medicare/coding-billing/icd-10-codes) | I.C.19.a, 7th characters |
+| `icd-list` | [ICD-10-CM code files of CMS and CDC, fiscal years 2024 to 2027](https://www.cms.gov/medicare/coding-billing/icd-10-codes) | the list in force on the day of the trip |
 | `inpatient` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.4 |
 | `institutional` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 and 30.2 |
 | `institutional-attending` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.1 F |
@@ -1062,6 +1064,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `va-notice` | [38 CFR 17.4020, Authorized non-VA care](https://www.ecfr.gov/current/title-38/section-17.4020) | (c) |
 | `va-travel` | [38 CFR 70.4 and 70.20, Beneficiary travel](https://www.ecfr.gov/current/title-38/section-70.20) | 70.4(d) and 70.20(c) |
 | `va-two-years` | [38 CFR 17.126, Timely filing](https://www.ecfr.gov/current/title-38/section-17.126) | (a) |
+| `zip-list` | [CMS ZIP code to carrier locality file, used to price ambulance trips](https://www.cms.gov/medicare/payment/fee-schedules/ambulance) | the year of the trip |
 
 ## Checking the files with another tool
 
@@ -1078,6 +1081,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `oa` | The SFTP connector |
 | `pretend` | The pretend clearinghouse |
 | `flow` | Sending, reading replies, correcting, and the state file |
+| `codes` | The official lists of diagnosis and ZIP codes, copied from the coding part |
 | `hold` | The lock that lets one run or one screen at a time use a file. One left by a program that died is taken over by itself |
 | `paper` | The CMS-1500 form on paper |
 | `desk`, `test` | The questions screen, and its browser test |

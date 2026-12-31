@@ -1286,11 +1286,15 @@ func (x *run) claim() *Claim {
 		address("pickup", t.Origin.Address, "pickup-zip")
 	}
 
+	x.pickupZIP()
+
 	// Diagnoses
 	for _, d := range t.Diagnoses {
 		clean := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(d), ".", ""))
 		if !icd10.MatchString(clean) {
 			x.hold(rule, "\""+d+"\" is not written like an ICD-10 code.", "diagnosis")
+		} else {
+			clean = x.diagnosis(clean)
 		}
 		if has(c.Diagnoses, clean) {
 			x.fix(rule, "diagnoses", d, "removed", "The same code is listed twice.", "edits")

@@ -54,7 +54,7 @@ var (
 	digits5   = regexp.MustCompile(`^\d{5}$`)
 	digits59  = regexp.MustCompile(`^\d{5}(-?\d{4})?$`)
 	digits9   = regexp.MustCompile(`^\d{9}$`)
-	icd10     = regexp.MustCompile(`^[A-Z]\d[0-9A-Z][0-9A-Z]{0,4}$`)
+	icd10     = regexp.MustCompile(`^[A-Z][0-9A][0-9A-Z][0-9A-Z]{0,4}$`)
 	mbiFormat = regexp.MustCompile(`^[0-9][AC-HJKMNP-RT-Y][0-9AC-HJKMNP-RT-Y]\d[AC-HJKMNP-RT-Y][0-9AC-HJKMNP-RT-Y]\d[AC-HJKMNP-RT-Y]{2}\d{2}$`)
 	clock     = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 	taxID     = regexp.MustCompile(`^\d{2}-?\d{7}$`)

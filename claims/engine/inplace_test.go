@@ -18,8 +18,8 @@ func TestTreatmentInPlace(t *testing.T) {
 	for name, trip := range map[string]Trip{"state": inPlace(medicaid(emergency())), "plan": inPlace(star(emergency()))} {
 		r := check(t, trip, withPrices)
 		c := ready(t, r)
-		if codes(c) != "A0429 A0382 A0422" || c.Ambulance.Transported || c.Ambulance.Miles != 0 {
-			t.Errorf("%s: %s %+v", name, codes(c), c.Ambulance)
+		if lineCodes(c) != "A0429 A0382 A0422" || c.Ambulance.Transported || c.Ambulance.Miles != 0 {
+			t.Errorf("%s: %s %+v", name, lineCodes(c), c.Ambulance)
 		}
 		for _, l := range c.Lines {
 			if !slices.Equal(l.Modifiers, []string{"RW", "ET"}) {
@@ -27,8 +27,8 @@ func TestTreatmentInPlace(t *testing.T) {
 			}
 		}
 		trip.InPlace.ByTelehealth = T()
-		if c = ready(t, check(t, trip, withPrices)); codes(c) != "A0429 A0382 A0422 Q3014" || c.Lines[3].ChargeCents != 0 {
-			t.Errorf("%s: %s", name, codes(c))
+		if c = ready(t, check(t, trip, withPrices)); lineCodes(c) != "A0429 A0382 A0422 Q3014" || c.Lines[3].ChargeCents != 0 {
+			t.Errorf("%s: %s", name, lineCodes(c))
 		}
 	}
 	for want, change := range map[string]func(*Trip){
@@ -59,8 +59,8 @@ func TestInPlaceElsewhere(t *testing.T) {
 		t.Errorf("planned: %s %s", r.Status, holds(r))
 	}
 	x = treatedOnly(inPlace(commercial(emergency())), NoLetters)
-	if c := ready(t, check(t, x, billsAll)); codes(c) != "A0998" {
-		t.Errorf("plan: %s", codes(c))
+	if c := ready(t, check(t, x, billsAll)); lineCodes(c) != "A0998" {
+		t.Errorf("plan: %s", lineCodes(c))
 	}
 	x = inPlace(medicaid(emergency()))
 	x.InPlace = nil

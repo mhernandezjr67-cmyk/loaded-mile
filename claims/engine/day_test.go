@@ -103,10 +103,12 @@ func TestTexasDayTwins(t *testing.T) {
 
 func TestTexasDayThatDoesNotFit(t *testing.T) {
 	for want, change := range map[string]func(*Trip){
-		"a different patient name":  func(x *Trip) { x.Patient.FirstName = "Denice" },
-		"a different accident":      func(x *Trip) { x.Accident = &Accident{Kind: "other", Date: "2026-12-01"} },
-		"a different assignment":    func(x *Trip) { s := *x.Signature; s.AssignsBenefits = F(); x.Signature = &s },
-		"more than 12 diagnosis":    func(x *Trip) { x.Diagnoses = strings.Fields("A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12") },
+		"a different patient name": func(x *Trip) { x.Patient.FirstName = "Denice" },
+		"a different accident":     func(x *Trip) { x.Accident = &Accident{Kind: "other", Date: "2026-12-01"} },
+		"a different assignment":   func(x *Trip) { s := *x.Signature; s.AssignsBenefits = F(); x.Signature = &s },
+		"more than 12 diagnosis": func(x *Trip) {
+			x.Diagnoses = strings.Fields("R07.9 R06.02 R50.9 R55 R42 R11.0 R10.9 R53.1 R41.82 R56.9 R00.2 R04.0")
+		},
 		"a different policy holder": func(x *Trip) { x.Payers = append(emergencyPaid(x), x.Payers...) },
 	} {
 		b, _, home := texasDay()

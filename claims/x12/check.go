@@ -286,7 +286,7 @@ var (
 	reDay       = regexp.MustCompile(`^(18|19|20)\d\d(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$`)
 	reMoney     = regexp.MustCompile(`^\d{1,8}(\.\d{1,2})?$`)
 	reQuantity  = regexp.MustCompile(`^\d{1,4}(\.\d{1,3})?$`)
-	reDiagnosis = regexp.MustCompile(`^[A-Z]\d[0-9A-Z]{1,5}$`)
+	reDiagnosis = regexp.MustCompile(`^[A-Z][0-9A][0-9A-Z]{1,5}$`)
 	reOne       = regexp.MustCompile(`^[0-9A-Z]$`)
 	reTwo       = regexp.MustCompile(`^\d{2}$`)
 	reRevenue   = regexp.MustCompile(`^054[023568]$`)
