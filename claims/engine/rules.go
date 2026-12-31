@@ -1500,7 +1500,7 @@ func (x *run) claim() *Claim {
 	}
 
 	// Ambulance details
-	amb := Ambulance{Origin: t.Origin, Destination: t.Destination, Miles: x.miles, WeightLb: t.Patient.WeightLb, PatientsOnBoard: t.PatientsOnBoard, Transported: !x.nobodyRides(), ConditionCodes: []string{}}
+	amb := Ambulance{Origin: t.Origin, Destination: t.Destination, Miles: x.miles, WeightLb: t.Patient.WeightLb, PatientsOnBoard: t.PatientsOnBoard, Transported: !x.nobodyRides(), Emergency: x.emerg, ConditionCodes: []string{}}
 	if amb.Transported {
 		amb.TransportCode = reasonCode[t.TransportReason]
 		if no(t.NearestAppropriate) && t.TransportReason == "nearest_facility" { // whoever pays, the claim must not say so

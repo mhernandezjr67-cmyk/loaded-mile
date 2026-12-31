@@ -519,7 +519,7 @@ Everything the 837P carries, so it can be compared and sent again.
 | `claim_note` | text | The one free note a claim carries. Never set together with `pcs_note` |
 | `frequency_code`, `original_payer_claim_number` | text | `7` and the payer's number on a replacement. Left out on an original |
 | `assignment_code`, `assigns_benefits`, `release_code` |  | Assignment and release answers as the 837P writes them |
-| `ambulance` | object | `origin`, `destination`, `miles`, `weight_lb`, `transport_reason_code`, `condition_codes`, `patients_on_board`, `transported` |
+| `ambulance` | object | `origin`, `destination`, `miles`, `weight_lb`, `transport_reason_code`, `condition_codes`, `patients_on_board`, `transported`, `emergency` (a 911 call or its equal, answered at once). Every line of an emergency carries the mark for it (SV109), and so does box 24C on paper, except for Medicare and Texas Medicaid. Some states deny an ambulance claim without it |
 | `institutional` | object | Only on a hospital's claim: `bill_type`, `visit_type`, `point_of_origin`, `patient_status`, `attending_physician`. `agency` is then the hospital. `condition_codes` (list) holds `B2` for a critical access hospital with the only ambulance around. For Medicare after another insurer also the codes for that, `occurrence_codes` (list of `code` and `date`), `value_codes` (list of `code` and `amount_cents`) and `remarks` |
 
 ### File made
@@ -997,6 +997,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `diagnosis` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.2 (diagnosis code) |
 | `duplicates` | [Medicare Claims Processing Manual, chapter 1](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/clm104c01.pdf) | 120.2 B and 120.3 |
 | `edits` | [CMS Transmittal 1947, 837P 005010X222A1 edits](https://www.cms.gov/regulations-and-guidance/guidance/transmittals/2017downloads/r1947otn.pdf) | the edit for this field |
+| `emergency-mark` | [Colorado, Emergency Medical Transportation Billing Manual](https://hcpf.colorado.gov/emt-manual) | EMG indicator |
 | `external-cause` | [ICD-10-CM Official Guidelines for Coding and Reporting, FY 2027](https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2027/ICD-10-CM-October-1-2026-FY27-Guidelines.pdf) | I.C.20.a.6 |
 | `form` | [NUCC, 1500 Claim Form Reference Instruction Manual, version 12.0, July 2024](https://www.nucc.org/images/stories/PDF/1500_claim_form_instruction_manual_2024_07-v12.pdf) | Items 1 to 33 |
 | `form-medicare` | [Medicare Claims Processing Manual, chapter 26](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26pdf.pdf) | 10.2 to 10.4 and 30 |

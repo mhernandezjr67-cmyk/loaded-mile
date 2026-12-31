@@ -156,8 +156,9 @@ func (r *Runner) correct(b *engine.Batch, rec *Record) (*outgoing, string) {
 }
 
 // beside is what may change together with a correction, because it is no answer to a
-// refusal: money that has come in since, and a stay that was charted later.
-var beside = []string{"patient_paid_cents", "admitted_on"}
+// refusal: money that has come in since, a stay that was charted later, and the mark of
+// an emergency, which claims from before 2026-12-31 do not have.
+var beside = []string{"patient_paid_cents", "admitted_on", "ambulance.emergency"}
 
 const neverCame = "the clearinghouse said the file never came"
 

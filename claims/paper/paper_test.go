@@ -389,3 +389,17 @@ func TestLongNames(t *testing.T) {
 		t.Error(f.Errors)
 	}
 }
+
+// Box 24C marks an emergency for the payers that read it.
+func TestEmergencyMark(t *testing.T) {
+	c, _ := ready(t)
+	for _, x := range []struct {
+		kind   string
+		urgent bool
+		want   string
+	}{{engine.Commercial, true, "Y"}, {engine.Commercial, false, ""}, {engine.OtherMedicaid, true, "Y"}, {engine.Medicare, true, ""}, {engine.TexasMedicaid, true, ""}} {
+		c.Payer.Kind, c.Ambulance.Emergency = x.kind, x.urgent
+		_, b := fill(t, c)
+		want(t, b, "24.1 C", x.want, "24.2 C", x.want, "24.3 C", "")
+	}
+}

@@ -439,9 +439,9 @@ func (f *Form) note(p *page, c *engine.Claim) {
 }
 
 func (f *Form) lines(p *page, c *engine.Claim, sheet int) {
-	pointers := map[string][]int{}
+	pointers, urgent := map[string][]int{}, map[string]bool{"": c.Ambulance.Emergency}
 	for _, t := range c.Trips {
-		pointers[t.TripID] = t.Diagnoses
+		pointers[t.TripID], urgent[t.TripID] = t.Diagnoses, t.Ambulance.Emergency
 	}
 	for i := range linesOnPage {
 		k := sheet*linesOnPage + i
@@ -455,6 +455,10 @@ func (f *Form) lines(p *page, c *engine.Claim, sheet int) {
 			p.put(at+"B", "9") // on paper it does not take the national code (ambulance handbook, 2.4.4.1)
 		} else {
 			p.put(at+"B", "41") // an ambulance on land
+		}
+		// Medicare does not read this box, and Texas Medicaid uses it for checkups.
+		if urgent[l.TripID] && c.Payer.Kind != engine.Medicare && c.Payer.Kind != engine.TexasMedicaid {
+			p.put(at+"C", "Y")
 		}
 		p.put(at+"D", l.HCPCS)
 		if len(l.Modifiers) > 4 {

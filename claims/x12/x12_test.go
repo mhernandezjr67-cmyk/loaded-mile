@@ -80,11 +80,11 @@ NM1*45*2*ST. BRENDAN MEDICAL CENTER~
 N3*4100 HERON BAY LN~
 N4*HOUSTON*TX*77030~
 LX*1~
-SV1*HC:A0427:RH*1650*UN*1***1~
+SV1*HC:A0427:RH*1650*UN*1***1**Y~
 DTP*472*D8*20261221~
 REF*6R*` + c.ClaimID + `-1~
 LX*2~
-SV1*HC:A0425:RH*206.8*UN*9.4***1~
+SV1*HC:A0425:RH*206.8*UN*9.4***1**Y~
 DTP*472*D8*20261221~
 REF*6R*` + c.ClaimID + `-2~
 SE*36*0001~
@@ -120,7 +120,7 @@ func TestEveryOptionalPart(t *testing.T) {
 	c.Agency.Taxonomy, c.Patient.MiddleName = "341600000X", "Ray"
 	c.Payer.GroupNumber = "GRP1"
 	contains(t, write(t, &c), "REF*G1*TESTUTN0001", "NTE*CER*PCS ON FILE 20261220", "DTP*439*D8*20261220", "HI*ABK:M25551*ABF:R55*ABF:R42*ABF:R11*ABF:R10", "CR1*LB*180**A*DH*9.4",
-		"QTY*PT*2", "PRV*BI*PXC*341600000X", "SBR*P*18*GRP1******MB", "SV1*HC:A0427:RH*1650*UN*1***1:2:3:4")
+		"QTY*PT*2", "PRV*BI*PXC*341600000X", "SBR*P*18*GRP1******MB", "SV1*HC:A0427:RH*1650*UN*1***1:2:3:4**Y")
 	if !strings.Contains(write(t, &c), "*Y*A*Y*Y**AA:::TX~") {
 		t.Error("the accident code is wrong")
 	}
@@ -148,7 +148,7 @@ func TestEveryOptionalPart(t *testing.T) {
 	c.Lines = []engine.ClaimLine{{HCPCS: "A0429", Modifiers: []string{"QL"}, Units: 1000, ChargeCents: 115000}}
 	c.TotalCents, c.Ambulance.Transported, c.Patient.DeathDate = 115000, false, "2026-12-21"
 	body := write(t, &c)
-	contains(t, body, "SV1*HC:A0429:QL*1150*UN*1***1", "PAT*****D8*20261221")
+	contains(t, body, "SV1*HC:A0429:QL*1150*UN*1***1**Y", "PAT*****D8*20261221")
 	for _, no := range []string{"CR1*", "CRC*", "NM1*45*", "A0425"} {
 		if strings.Contains(body, no) {
 			t.Errorf("%s should not be there", no)
@@ -765,6 +765,19 @@ func TestHospitalAfterAnotherInsurer(t *testing.T) {
 	plan.Adjudication.Lines[1].PaidCents = 2000
 	if _, err := x12.Write(envelope(), []*engine.Claim{&c}); err == nil {
 		t.Error("an answer that does not add up went out")
+	}
+}
+
+// Every line of an emergency says so, and a planned ride says nothing.
+func TestEmergencyOnEveryLine(t *testing.T) {
+	for _, c := range claims(t) {
+		if c.Institutional != nil {
+			continue
+		}
+		body, urgent := write(t, c), c.Lines[0].HCPCS == "A0427" || c.Lines[0].HCPCS == "A0429"
+		if n := strings.Count(body, "**Y~DTP*472"); urgent != c.Ambulance.Emergency || urgent && n != len(c.Lines) || !urgent && n != 0 {
+			t.Errorf("%s: %d of %d lines", c.Lines[0].HCPCS, n, len(c.Lines))
+		}
 	}
 }
 

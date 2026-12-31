@@ -54,7 +54,7 @@ func init() {
 	for i := range linesOnPage {
 		at := 39 + 2*i
 		for name, s := range map[string]spot{"from month": {at, 1, 2}, "from day": {at, 4, 2}, "from year": {at, 7, 2}, "to month": {at, 10, 2}, "to day": {at, 13, 2}, "to year": {at, 16, 2},
-			"B": {at, 19, 2}, "D": {at, 25, 6}, "modifier 1": {at, 33, 2}, "modifier 2": {at, 36, 2}, "modifier 3": {at, 39, 2}, "modifier 4": {at, 42, 2}, "E": {at, 45, 4}, "F": {at, 50, 8}, "G": {at, 59, 4},
+			"B": {at, 19, 2}, "C": {at, 22, 1}, "D": {at, 25, 6}, "modifier 1": {at, 33, 2}, "modifier 2": {at, 36, 2}, "modifier 3": {at, 39, 2}, "modifier 4": {at, 42, 2}, "E": {at, 45, 4}, "F": {at, 50, 8}, "G": {at, 59, 4},
 			"I": {at - 1, 65, 2}, "J": {at - 1, 68, 11}, "J NPI": {at, 68, 11}} {
 			spots[fmt.Sprintf("24.%d %s", i+1, name)] = s
 		}

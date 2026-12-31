@@ -485,7 +485,11 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		}
 		code := "HC:" + strings.Join(append([]string{l.HCPCS}, l.Modifiers...), ":")
 		w.seg("LX", fmt.Sprint(i+1))
-		w.seg("SV1", code, engine.Dollars(l.ChargeCents), "UN", l.Units.String(), "", "", point)
+		urgent := ""
+		if amb.Emergency {
+			urgent = "Y"
+		}
+		w.seg("SV1", code, engine.Dollars(l.ChargeCents), "UN", l.Units.String(), "", "", point, "", urgent)
 		if other != nil {
 			w.ride(amb, &c.Ambulance)
 		}

@@ -239,6 +239,9 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			if s.At(7) == "" {
 				bad(i, 7, "1")
 			}
+			if s.At(9) != "" {
+				oneOf(i, 9, "Y") // there is no "N": a line that is no emergency says nothing
+			}
 		case "DTP":
 			if hospital && s.At(1) == "434" {
 				seen["DTP"]++

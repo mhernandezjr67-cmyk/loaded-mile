@@ -697,4 +697,5 @@ type Ambulance struct {
 	ConditionCodes  []string `json:"condition_codes"`
 	PatientsOnBoard int      `json:"patients_on_board"`
 	Transported     bool     `json:"transported"`
+	Emergency       bool     `json:"emergency,omitempty"` // an emergency call that was answered at once
 }
