@@ -61,3 +61,5 @@ summary{cursor:pointer;color:var(--blue);padding:.75rem 0}
 
 .key{font-family:ui-monospace,Consolas,monospace;font-size:1.125rem;background:var(--panel);color:var(--ink);border-radius:8px;padding:.75rem;overflow-wrap:anywhere;user-select:all}
 .note h2{margin-top:0}h3{font-size:1.125rem;margin:1.5rem 0 0}
+.photos{display:flex;flex-wrap:wrap;gap:.75rem;margin:.75rem 0}.photos img{display:block;max-width:100%;max-height:20rem;border:1px solid var(--line);border-radius:8px}
+input[type=file]{padding:.75rem}

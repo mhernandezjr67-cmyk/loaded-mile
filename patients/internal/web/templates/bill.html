@@ -4,7 +4,7 @@
 {{if $a.Paused}}
 <section class="hold"><h2>{{t .L "hold.title"}}</h2>
 {{range $a.Pauses}}<p>{{t $l (printf "hold.%s" .Reason)}}</p>{{end}}
-{{if not ($a.PausedFor "death")}}<p><strong>{{t .L "hold.lead"}}</strong></p>{{end}}</section>
+{{if not ($a.PausedFor "death")}}<p><strong>{{t .L "hold.lead"}}</strong></p>{{end}}{{if $a.PausedFor "help_request"}}<p><a class="button second" href="/bill/photo?for=income">{{t .L "photo.income"}}</a></p>{{end}}</section>
 {{end}}
 {{if gt $a.Balance 0}}
 {{if not $a.Paused}}

@@ -41,14 +41,14 @@ func (t *Tx) finishRequest(id, by, answer string) error {
 	return t.exec(`UPDATE requests SET status='done', closed_at=$2, closed_by=$3, answer=$4 WHERE request_id=$1`, id, t.Now, by, answer)
 }
 
-// Answer closes an insurance, help or dispute request with no money change,
+// Answer closes an insurance, card, help or dispute request with no money change,
 // tells the patient why, and lets billing start again.
 func (s *Service) Answer(ctx context.Context, agencyID, trip string, who Staff, kind, words string) error {
 	words, err := needWords(words)
 	if err != nil {
 		return err
 	}
-	reason := map[string]string{"insurance": PauseInsurance, "help": PauseHelp, "dispute": PauseDispute}[kind]
+	reason := map[string]string{"insurance": PauseInsurance, "help": PauseHelp, "dispute": PauseDispute, "card": PauseCard}[kind]
 	if reason == "" {
 		return bad("bad_value", "Unknown request.")
 	}
@@ -363,7 +363,11 @@ type History struct {
 		Outcome            *string
 	}
 	Messages []Message
-	Notes    []struct {
+	Photos   []struct {
+		ID, Request string
+		At          time.Time
+	}
+	Notes []struct {
 		At         time.Time
 		Who, Words string
 	}
@@ -390,6 +394,9 @@ func (s *Service) History(ctx context.Context, agencyID, trip string) (h History
 			return err
 		}
 		if h.Messages, err = t.messages(trip); err != nil {
+			return err
+		}
+		if err := collect(t, &h.Photos, `SELECT photo_id, request_id, added_at AT TIME ZONE $3 FROM photos WHERE agency_id=$1 AND trip_id=$2 ORDER BY added_at, photo_id`, agencyID, trip, t.Agency.Timezone); err != nil {
 			return err
 		}
 		if err := collect(t, &h.Notes, `SELECT at AT TIME ZONE $3, coalesce((SELECT name FROM staff WHERE staff_id=who), who), detail->>'words' FROM audit_log

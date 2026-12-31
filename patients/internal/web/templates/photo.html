@@ -1,0 +1,8 @@
+{{define "title"}}{{t .L (printf "photo.%s" (.F.Get "for"))}}{{end}}
+{{define "main"}}{{$for := .F.Get "for"}}
+<h1>{{t .L (printf "photo.%s" $for)}}</h1><p>{{t .L (printf "photo.%s.lead" $for)}}</p>
+{{if .V.Photos}}<p class="note">{{t .L "photo.have" (print .V.Photos)}}</p>{{end}}
+<form method="post" action="/bill/photo?for={{$for}}" enctype="multipart/form-data">
+<label for="photo">{{t .L "photo.pick"}}</label><p class="hint" id="ph">{{t .L "photo.hint"}}</p><input id="photo" name="photo" type="file" accept="image/jpeg,image/png" multiple required aria-describedby="ph">
+<button>{{t .L "photo.go"}}</button></form>
+{{end}}

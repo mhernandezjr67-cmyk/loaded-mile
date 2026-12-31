@@ -154,7 +154,7 @@ CREATE TABLE IF NOT EXISTS pauses (
   pause_id text PRIMARY KEY,
   agency_id text NOT NULL, trip_id text NOT NULL,
   reason text NOT NULL CHECK (reason IN
-    ('payer_pending','insurance_added','dispute','help_request','bankruptcy','death','needs_review','bad_address')),
+    ('payer_pending','insurance_added','dispute','help_request','bankruptcy','death','needs_review','bad_address','card_photo')),
   opened_on date NOT NULL, opened_by text NOT NULL, detail text NOT NULL DEFAULT '',
   closed_on date, closed_by text, outcome text,
   FOREIGN KEY (agency_id, trip_id) REFERENCES accounts,
@@ -162,10 +162,10 @@ CREATE TABLE IF NOT EXISTS pauses (
 );
 -- Reasons added after the first version.
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'pauses'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%bad_address%') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'pauses'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%card_photo%') THEN
     ALTER TABLE pauses DROP CONSTRAINT IF EXISTS pauses_reason_check;
     ALTER TABLE pauses ADD CONSTRAINT pauses_reason_check CHECK (reason IN
-      ('payer_pending','insurance_added','dispute','help_request','bankruptcy','death','needs_review','bad_address'));
+      ('payer_pending','insurance_added','dispute','help_request','bankruptcy','death','needs_review','bad_address','card_photo'));
   END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS pauses_trip ON pauses (agency_id, trip_id);
@@ -174,13 +174,29 @@ CREATE UNIQUE INDEX IF NOT EXISTS pauses_one_open ON pauses (agency_id, trip_id,
 CREATE TABLE IF NOT EXISTS requests (   -- insurance, help and disputes from patients
   request_id text PRIMARY KEY,
   agency_id text NOT NULL, trip_id text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('insurance','help','dispute')),
+  kind text NOT NULL CHECK (kind IN ('insurance','help','dispute','card')),
   body jsonb NOT NULL,
   status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','awaiting_approval','done')),
   answer text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL, closed_at timestamptz, closed_by text,
   FOREIGN KEY (agency_id, trip_id) REFERENCES accounts
 );
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'requests'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%card%') THEN
+    ALTER TABLE requests DROP CONSTRAINT IF EXISTS requests_kind_check;
+    ALTER TABLE requests ADD CONSTRAINT requests_kind_check CHECK (kind IN ('insurance','help','dispute','card'));
+  END IF;
+END $$;
+-- Pictures from a patient's phone, drawn again by package photo.
+CREATE TABLE IF NOT EXISTS photos (
+  photo_id text PRIMARY KEY,
+  agency_id text NOT NULL, trip_id text NOT NULL,
+  request_id text NOT NULL REFERENCES requests,
+  jpeg bytea NOT NULL CHECK (octet_length(jpeg) < 8000000),
+  added_at timestamptz NOT NULL, added_by text NOT NULL,
+  FOREIGN KEY (agency_id, trip_id) REFERENCES accounts
+);
+CREATE INDEX IF NOT EXISTS photos_trip ON photos (agency_id, trip_id);
 CREATE UNIQUE INDEX IF NOT EXISTS requests_one_open ON requests (agency_id, trip_id, kind) WHERE status <> 'done';
 
 CREATE TABLE IF NOT EXISTS plans (
@@ -310,7 +326,7 @@ CREATE TRIGGER approved BEFORE INSERT ON ledger FOR EACH ROW EXECUTE FUNCTION ne
 -- Each agency sees only its own rows.
 DO $$ DECLARE t text; BEGIN
   FOREACH t IN ARRAY ARRAY['accounts','intake','ledger','pauses','requests','plans','installments',
-                           'approvals','messages','outbox','audit_log'] LOOP
+                           'approvals','messages','outbox','audit_log','photos'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS own_agency ON %I', t);

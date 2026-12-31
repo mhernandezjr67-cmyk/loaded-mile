@@ -3,6 +3,8 @@
 <h1>{{t .L "ins.title"}}</h1>
 <p>{{t .L "ins.lead" (day .L .V.A.ServiceDate)}}</p>
 {{if .V.A.PausedFor "insurance_added"}}<p class="note">{{t .L "ins.again"}}</p>{{end}}
+<p><a class="button second" href="/bill/photo?for=card">{{t .L "photo.card.short"}}</a></p>
+<h2>{{t .L "photo.card.or"}}</h2>
 <form method="post">
 <fieldset><legend>{{t .L "ins.kind"}}</legend>
 {{range list "commercial" "medicare" "medicare_advantage" "medicaid" "va" "workers_comp" "other"}}<label class="pick"><input type="radio" name="kind" value="{{.}}" required{{if eq . ($p.F.Get "kind")}} checked{{end}}>{{t $p.L (printf "ins.%s" .)}}</label>{{end}}</fieldset>

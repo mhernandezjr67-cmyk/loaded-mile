@@ -103,6 +103,7 @@ type PatientView struct {
 	A       *Account
 	Offers  []Offer
 	Letters []Message
+	Photos  int // that wait with an open request
 	Today   time.Time
 }
 
@@ -113,10 +114,13 @@ func (s *Service) View(ctx context.Context, agencyID, trip string) (v PatientVie
 			return err
 		}
 		all, err := t.messages(trip)
+		if err == nil {
+			err = t.QueryRow(ctx, "SELECT count(*) FROM photos p JOIN requests r USING (request_id) WHERE p.agency_id=$1 AND p.trip_id=$2 AND r.status <> 'done'", agencyID, trip).Scan(&v.Photos)
+		}
 		if err != nil {
 			return err
 		}
-		v = PatientView{Agency: t.Agency, A: a, Today: t.Today}
+		v = PatientView{Agency: t.Agency, A: a, Today: t.Today, Photos: v.Photos}
 		for _, m := range all {
 			if m.Channel == "mail" && m.Status != "cancelled" {
 				v.Letters = append(v.Letters, m)

@@ -249,6 +249,13 @@ var pauseCases = []struct {
 			w.ok(w.TakeNotice(w.ctx, w.agency, "mailroom", Notice{trip, "bad_address", "2026-12-30", "Moved, no new address"}))
 		},
 		func(w *world, trip string) { w.ok(w.SetAddress(w.ctx, w.agency, trip, newHome, true)) }, 30000},
+	{PauseCard,
+		func(w *world, trip string) {
+			w.ok(w.AddPhotos(w.ctx, w.agency, trip, "card", [][]byte{[]byte("a picture")}))
+		},
+		func(w *world, trip string) {
+			w.ok(w.Answer(w.ctx, w.agency, trip, w.biller, "card", "We cannot read it. Please send it again."))
+		}, 30000},
 }
 
 func TestEveryPauseReasonIsTested(t *testing.T) {

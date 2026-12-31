@@ -14,10 +14,11 @@ const (
 	PauseDeath      = "death"
 	PauseReview     = "needs_review" // the law or the facts need a person
 	PauseAddress    = "bad_address"  // a letter came back
+	PauseCard       = "card_photo"   // the patient sent a photo of a card that nobody has read yet
 )
 
 // PauseReasons lists them all.
-var PauseReasons = []string{PausePayer, PauseInsurance, PauseDispute, PauseHelp, PauseBankruptcy, PauseDeath, PauseReview, PauseAddress}
+var PauseReasons = []string{PausePayer, PauseInsurance, PauseDispute, PauseHelp, PauseBankruptcy, PauseDeath, PauseReview, PauseAddress, PauseCard}
 
 func (t *Tx) openPause(a *Account, reason, by, detail string) error {
 	if p := a.pause(reason); p != nil {

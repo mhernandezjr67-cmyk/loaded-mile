@@ -82,6 +82,7 @@ func (w *Server) staffRoutes(m *http.ServeMux) {
 		}
 		writeLetter(rw, body)
 	}))
+	m.HandleFunc("GET /staff/{agency}/trip/{trip}/photo/{id}", w.staff(w.staffPhoto))
 	m.HandleFunc("POST /staff/{agency}/decide/{id}", w.worker(func(rw http.ResponseWriter, r *http.Request, p staffPage) {
 		err := w.S.Decide(r.Context(), p.Agency.ID, r.PathValue("id"), p.Who, r.FormValue("answer") == "approve", r.FormValue("words"))
 		if err != nil {

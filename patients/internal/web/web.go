@@ -82,7 +82,7 @@ func New(s *bill.Service) http.Handler {
 		"cents":  func(v any) string { f, _ := v.(float64); return bill.Dollars(int64(f)) },
 	}
 	for name, layout := range map[string]string{"signin": "layout", "bill": "layout", "pay": "layout", "insurance": "layout", "plan": "layout",
-		"help": "layout", "dispute": "layout", "tell": "layout", "contact": "layout", "address": "layout", "rights": "layout",
+		"help": "layout", "dispute": "layout", "tell": "layout", "contact": "layout", "address": "layout", "rights": "layout", "photo": "layout",
 		"staff_signin": "staff_layout", "staff_work": "staff_layout", "staff_find": "staff_layout", "staff_trip": "staff_layout",
 		"staff_settings": "staff_layout", "staff_message": "staff_layout", "staff_agency": "staff_layout", "staff_join": "staff_layout"} {
 		w.pages[name] = template.Must(template.New(layout+".html").Funcs(funcs).ParseFS(files, "templates/"+layout+".html", "templates/"+name+".html"))
@@ -100,6 +100,8 @@ func New(s *bill.Service) http.Handler {
 		m.HandleFunc("GET /bill/"+name, w.patient(w.show(name)))
 		m.HandleFunc("POST /bill/"+name, w.patient(post))
 	}
+	m.HandleFunc("GET /bill/photo", w.patient(func(rw http.ResponseWriter, r *http.Request, v visit) { w.photoPage(rw, r, v, 200, "") }))
+	m.HandleFunc("POST /bill/photo", w.patient(w.photo))
 	w.staffRoutes(m)
 	w.apiRoutes(m)
 	return safeHeaders(cleanText(http.NewCrossOriginProtection().Handler(m)))
@@ -115,7 +117,11 @@ func safeHeaders(next http.Handler) http.Handler {
 		if !strings.HasPrefix(r.URL.Path, "/static/") {
 			h.Set("Cache-Control", "no-store")
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		most := int64(1 << 20)
+		if isPhoto(r) {
+			most = allPhotos
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, most)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -257,7 +263,7 @@ func (w *Server) show(name string) patientFunc {
 }
 
 var doneKeys = map[string]string{"insurance": "ins.done", "plan": "plan.done", "help": "help.done", "dispute": "dis.done",
-	"tell": "tell.done", "contact": "con.done", "address": "adr.done", "pay": "pay.done"}
+	"tell": "tell.done", "contact": "con.done", "address": "adr.done", "photo": "photo.done", "pay": "pay.done"}
 
 func (w *Server) showWith(rw http.ResponseWriter, r *http.Request, v visit, name string, status int, errKey string) {
 	view, err := w.S.View(r.Context(), v.agency, v.trip)

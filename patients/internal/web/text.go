@@ -23,6 +23,10 @@ func badText(s string) bool { return strings.IndexByte(s, 0) >= 0 || !utf8.Valid
 
 func cleanText(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if isPhoto(r) {
+			next.ServeHTTP(rw, r)
+			return
+		}
 		var body []byte
 		if r.Body != nil {
 			var err error

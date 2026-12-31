@@ -87,6 +87,7 @@ Exactly the same messages went out before and after. To measure again, on the da
 | `death` | Anyone reports it. Covers all of the person's trips at the agency | Staff name the estate's representative, or a write-off is approved |
 | `needs_review` | The law or the facts need a person, or there is no way to reach the patient | Staff decide the amount, or enter an address |
 | `bad_address` | A letter came back. Covers the person's bills to the same address | Staff, the patient or a new balance give another address |
+| `card_photo` | The patient sends a photo of an insurance card | Staff enter the insurance (then `insurance_added` takes over), or tell the patient why not |
 
 When the last pause ends, statements start over from the first one.
 
@@ -102,6 +103,15 @@ Staff work at `/staff`. The list shows what waits, by kind. When a patient phone
 - **Change the address,** for all of that person's bills here. It stands until the sender has a new address too. On the website a patient can change it only for the bill they signed in to.
 - **Record a letter that came back.** It holds the person's bills to that address, because time should not run against someone who saw no bill.
 - **Write a note.** Notes are part of the audit log, so nobody can change them, and the patient does not see them.
+
+## Photos from a phone
+
+A patient can send a photo of the insurance card instead of typing what it says, or proof of income after asking for help. Up to four at once and twelve for one bill, 15 MB each, JPEG or PNG.
+
+- **Every picture is drawn again before it is kept.** It is turned upright, made no longer than 2,200 pixels a side, and saved as a new JPEG. Nothing else in the file stays: not the place and time that phones save, and nothing hidden in it.
+- A photo of a card holds the bill until a person has read it. They enter the insurance and the claim goes back for filing. If it cannot be read, they tell the patient, and billing starts over.
+- Only staff of the agency can open one. The log says who looked, once a day for each photo.
+- `POST /bill/photo` is the only address that takes files. Everything else still takes plain text up to 1 MB.
 
 ## Settings
 
@@ -125,11 +135,12 @@ The gate in `access` refuses addresses it does not know. These are the new ones:
 ```json
 {"on": "GET /staff/{agency}/settings", "act": "look", "need": "log.look", "say": "Opened the settings for patient bills"},
 {"on": "POST /staff/{agency}/settings/{what}", "act": "change", "need": "log.look", "say": "Changed the settings for patient bills"},
+{"on": "GET /staff/{agency}/trip/{trip}/photo/{id}", "act": "look", "need": "bills.look", "say": "Opened a patient's photo"},
 {"on": "GET /new-agency", "act": "look", "need": "log.look", "say": "Opened the form for a new agency"},
 {"on": "POST /new-agency", "act": "change", "need": "log.look", "say": "Added an agency to patient billing"}
 ```
 
-`GET /join` and `POST /join` stay closed there: they do not exist behind the gate.
+`GET /join` and `POST /join` stay closed there: they do not exist behind the gate. `/bill/photo` is for patients, like the rest of `/bill`.
 
 ## Who can be billed
 
@@ -391,6 +402,7 @@ Agency settings (days between statements, how many, smallest and longest plan) a
 ## Not here yet
 
 - Real payments, email, texts, mail or a collection agency.
-- Uploading a photo of an insurance card, or proof of income.
+- Photos in HEIC, or papers as PDF. An iPhone turns its photos into JPEG by itself when it sends them here.
+- A rule for how long photos are kept. They stay until someone decides that.
 - Rules for states other than Texas.
 - A Spanish speaker's review of the Spanish, and a lawyer's review of the rules.

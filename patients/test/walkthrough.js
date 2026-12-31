@@ -137,6 +137,16 @@ function totp(secret, step) {
     await p.fill('#zip', '75001'); await p.click('main button'); await p.waitForURL('**/bill?done=address'); ok(!(await text(p)).includes('fue devuelta'), 'the wait for an address is over');
     await b.goto(milo); ok((await text(b)).includes('9 Calle Nueva, Pecan, TX 75001'), 'staff see it');
 
+    // A photo of the card, instead of typing it. The picture is made in the browser.
+    p = await phone(); await signIn(p, 'PC-1002'); await p.goto(SITE + '/bill/insurance'); await p.click('text=Easier: send a photo'); await look(p, 'photo');
+    const card = Buffer.from(await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1000; const g = c.getContext('2d'); g.fillStyle = '#e8effa'; g.fillRect(0, 0, 1600, 1000); g.fillStyle = '#14181d'; g.font = '90px sans-serif'; g.fillText('EXAMPLE HEALTH PLAN', 100, 200); g.fillText('Member TEST-PAID-9', 100, 500); return c.toDataURL('image/jpeg').split(',')[1]; }), 'base64');
+    await p.setInputFiles('#photo', { name: 'x.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') }); await p.click('main button'); ok((await text(p)).includes('Send a photo as JPEG or PNG'), 'a file that is no photo is refused');
+    await p.setInputFiles('#photo', [{ name: 'front.jpg', mimeType: 'image/jpeg', buffer: card }, { name: 'back.jpg', mimeType: 'image/jpeg', buffer: card }]); await p.click('main button'); await p.waitForURL('**/bill?done=photo'); ok((await text(p)).includes('A person will read it'), 'the bill waits while a person reads the card'); await look(p, 'photo-sent');
+    await b.goto(SITE + '/staff/pecan-ems'); await b.click('.work li:has-text("Read an insurance card") a.button'); await b.waitForFunction(() => { const i = [...document.querySelectorAll('.photos img')]; return i.length === 2 && i.every(x => x.naturalWidth === 1600); }); ok(true, 'the office sees both photos'); await b.setViewportSize({ width: 390, height: 800 }); await look(b, 'staff-card'); await b.setViewportSize({ width: 1200, height: 900 });
+    const cardForm = b.locator('.task form[action$=say_insurance]'); await cardForm.locator('select[name=kind]').selectOption('commercial'); await cardForm.locator('[name=payer]').fill('Example Health Plan'); await cardForm.locator('[name=member]').fill('TEST-PAID-9'); await cardForm.locator('button').click(); await b.waitForURL('**?done');
+    ok((await text(b)).includes('Patient added insurance') && !(await text(b)).includes('Read the insurance card'), 'and sends the claim'); await p.goto(SITE + '/bill'); ok((await text(p)).includes('We are sending them the claim'), 'the patient sees that');
+    ok((await p.goto(b.url().replace('?done', '') + '/photo/pho_x')).url().includes('/staff/signin'), 'a patient cannot open office pages');
+
     // An approver changes how patients are billed, and lets somebody in.
     ok(!(await b.$('nav a:has-text("Settings")')) && (await b.goto(SITE + '/staff/pecan-ems/settings')).status() === 404, 'a biller has no settings');
     await a.goto(SITE + '/staff/pecan-ems'); await a.click('nav a:has-text("Settings")'); await a.fill('#plan_min', '15'); await a.fill('#count', '5'); await a.click('text=Save how patients are billed'); await a.waitForURL('**saved=terms');

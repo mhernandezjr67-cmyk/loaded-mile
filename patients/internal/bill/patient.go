@@ -91,7 +91,10 @@ func (s *Service) AddInsurance(ctx context.Context, agencyID, trip string, in In
 		if err != nil {
 			return err
 		}
-		return t.openPause(a, PauseInsurance, t.by(), eventID)
+		if err := t.openPause(a, PauseInsurance, t.by(), eventID); err != nil {
+			return err
+		}
+		return t.cardRead(a) // after the other pause, so billing does not start in between
 	})
 	return
 }
