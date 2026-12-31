@@ -498,5 +498,45 @@
       {"on": "GET /api/agencies/{agency_id}/setup", "act": "look", "need": "trips.look", "say": "State setup"},
       {"on": "POST /api/agencies/{agency_id}/setup", "act": "change", "need": "people.manage", "say": "Loaded the state setup"}
     ]
+  },
+  "privacy": {
+    "name": "Privacy", "text": "Patients' requests, who got which record, how long papers are kept, and breaches.", "opens": "mail.look",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /app.js", "act": "open"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "open"},
+      {"on": "GET /v1/agencies/{agency_id}/work", "act": "look", "need": "mail.look", "say": "Privacy work list"},
+      {"on": "GET /v1/agencies/{agency_id}/settings", "act": "look", "need": "mail.look", "say": "Privacy settings"},
+      {"on": "PUT /v1/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the privacy settings"},
+      {"on": "PUT /v1/agencies/{agency_id}/trips", "act": "change", "need": "mail.work", "say": "Loaded trips"},
+      {"on": "GET /v1/agencies/{agency_id}/requests", "act": "look", "need": "mail.look", "say": "Patients' requests list"},
+      {"on": "POST /v1/agencies/{agency_id}/requests", "act": "change", "need": "mail.work", "say": "Took a patient's request"},
+      {"on": "GET /v1/agencies/{agency_id}/requests/{request_id}", "act": "look", "need": "mail.look", "say": "Opened a patient's request"},
+      {"on": "POST /v1/agencies/{agency_id}/requests/{request_id}/events", "act": "change", "need": "mail.work", "say": "Worked on a patient's request"},
+      {"on": "GET /v1/agencies/{agency_id}/requests/{request_id}/letters/{which}", "act": "look", "need": "mail.look", "say": "Opened a letter to a patient"},
+      {"on": "GET /v1/agencies/{agency_id}/sent", "act": "look", "need": "mail.look", "shows": ["sent[]"], "say": "Records sent out list"},
+      {"on": "POST /v1/agencies/{agency_id}/sent", "act": "change", "need": "mail.work", "say": "Wrote down a record that went out"},
+      {"on": "POST /v1/agencies/{agency_id}/sent/{seq}/strike", "act": "change", "need": "mail.work", "say": "Struck a line of records sent out"},
+      {"on": "GET /v1/agencies/{agency_id}/pauses", "act": "look", "need": "mail.look", "say": "Lines left off a list"},
+      {"on": "POST /v1/agencies/{agency_id}/pauses", "act": "change", "need": "mail.work", "say": "Left an office off a patient's list for a time"},
+      {"on": "POST /v1/agencies/{agency_id}/may", "act": "look", "need": "mail.look", "say": "Asked whether a record may go out"},
+      {"on": "GET /v1/agencies/{agency_id}/keeping", "act": "look", "need": "mail.look", "say": "How long papers are kept"},
+      {"on": "GET /v1/agencies/{agency_id}/keeping/{trip_id}", "act": "look", "need": "mail.look", "say": "How long a trip's papers are kept"},
+      {"on": "GET /v1/agencies/{agency_id}/holds", "act": "look", "need": "mail.look", "say": "Papers held"},
+      {"on": "POST /v1/agencies/{agency_id}/holds", "act": "change", "need": "mail.work", "say": "Held papers"},
+      {"on": "POST /v1/agencies/{agency_id}/holds/{hold_id}/end", "act": "change", "need": "people.manage", "say": "Let go of held papers"},
+      {"on": "GET /v1/agencies/{agency_id}/lots", "act": "look", "need": "mail.look", "say": "Lots of papers to destroy"},
+      {"on": "POST /v1/agencies/{agency_id}/lots", "act": "change", "need": "mail.work", "say": "Chose papers to destroy"},
+      {"on": "POST /v1/agencies/{agency_id}/lots/{batch_id}", "act": "change", "need": "mail.work", "say": "Worked on a lot of papers to destroy"},
+      {"on": "GET /v1/agencies/{agency_id}/log", "act": "look", "need": "mail.look", "say": "The privacy part's own log"},
+      {"on": "GET /v1/breaches", "act": "look", "need": "people.manage|log.look", "agency": "all", "say": "Breaches list"},
+      {"on": "POST /v1/breaches", "act": "change", "need": "people.manage", "agency": "all", "say": "Wrote down a breach"},
+      {"on": "GET /v1/breaches/{breach_id}", "act": "look", "need": "people.manage|log.look", "agency": "all", "say": "Opened a breach"},
+      {"on": "POST /v1/breaches/{breach_id}/change", "act": "change", "need": "people.manage", "agency": "all", "say": "Changed a breach"},
+      {"on": "POST /v1/breaches/{breach_id}/events", "act": "change", "need": "people.manage", "agency": "all", "say": "Worked on a breach"},
+      {"on": "GET /v1/breaches/{breach_id}/letters/{n}", "act": "look", "need": "people.manage|log.look", "agency": "all", "say": "Opened a letter about a breach"}
+    ]
   }
 }

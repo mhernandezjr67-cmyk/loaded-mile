@@ -1,0 +1,5 @@
+{
+  "processes": [
+    {"package": ".", "ports": 21, "setup": ["migrate"], "args": ["serve", "-addr", "{addr}", "-data", "{data}"], "localArgs": ["-sample"], "health": "/healthz"}
+  ]
+}

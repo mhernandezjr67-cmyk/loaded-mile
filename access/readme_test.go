@@ -64,3 +64,22 @@ func TestWhereThePartsAre(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// ops has to keep as many ports free as the sign-in and the parts use.
+func TestOpsKeepsEnoughPorts(t *testing.T) {
+	b, err := os.ReadFile("ops.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var x struct {
+		Processes []struct {
+			Ports int `json:"ports"`
+		} `json:"processes"`
+	}
+	if err := json.Unmarshal(b, &x); err != nil || len(x.Processes) != 1 {
+		t.Fatal(err, x)
+	}
+	if n := x.Processes[0].Ports; n != inRow || n < len(order)+1 {
+		t.Errorf("ops.json asks for %d ports, inRow is %d, and %d are needed", n, inRow, len(order)+1)
+	}
+}

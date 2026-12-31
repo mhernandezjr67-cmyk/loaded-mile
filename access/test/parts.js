@@ -17,6 +17,7 @@ const parts = {
   clients: ['./cmd/clients', [['migrate'], ['demo']], ['serve', '-addr', '{a}']],
   gateway: ['.', [['migrate']], ['serve', '-addr', '{a}', '-data', '{d}']],
   quality: ['.', [], ['serve', '-addr', '{a}', '-sample']],
+  privacy: ['.', [['demo']], ['serve', '-addr', '{a}']],
   state: ['.', [], ['serve', '-addr', '{a}', '-data', '{d}', '-sample']],
 };
 let bad = 0, count = 0; const running = [];
