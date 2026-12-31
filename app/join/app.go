@@ -48,6 +48,7 @@ type Options struct {
 	Chaos       float64
 	Tune        core.Tune
 	Outside     string // the pretend outside world: eligibility, bank and mail
+	PaperURL    string // the paperpay part, which writes payment files from notices on paper
 	CoverageURL string // the coverage part itself, which takes rulings; empty: the same address as Outside
 	Clearing    *oa.Config
 	MailDir     string
@@ -73,6 +74,7 @@ type App struct {
 	Mail     parts.Mail
 	Cover    parts.Eligibility
 	Bank     parts.Bank
+	Notices  parts.Notices // payment notices on paper, typed in by a person; nil when nobody does
 	Post     parts.Post
 	Rules    parts.Rules
 	Guard    parts.Guard
@@ -89,6 +91,7 @@ type App struct {
 	house       *http.Server
 	users       sync.Map
 	nudged      sync.Map // when core last heard late answers, by agency
+	noticed     sync.Map // when paperpay was last asked for new files, by agency
 	told        sync.Map // when core last heard one claim's answer again
 	failing     sync.Map // trips that fail, and how often in a row
 	lastLetters time.Time
@@ -123,7 +126,7 @@ func Open(ctx context.Context, o Options) (a *App, err error) {
 			a = nil
 		}
 	}()
-	for _, u := range []string{o.Outside, o.CoverageURL, o.DispatchURL, o.ChartURL} {
+	for _, u := range []string{o.Outside, o.CoverageURL, o.PaperURL, o.DispatchURL, o.ChartURL} {
 		if err = parts.OnThisMachine(u); err != nil {
 			return
 		}
@@ -198,7 +201,7 @@ func Open(ctx context.Context, o Options) (a *App, err error) {
 
 	// Where trips come from.
 	if o.DispatchURL != "" {
-		a.Bookings = &parts.Dispatch{Remote: parts.Remote{URL: o.DispatchURL}, User: "billing"}
+		a.Bookings = &parts.Dispatch{Remote: parts.Remote{URL: o.DispatchURL, Key: os.Getenv("LM_DISPATCH_KEY")}, User: "billing"}
 	} else {
 		ds, h, e := parts.HostDispatch(ctx, o.DSN, o.Clock)
 		if err = e; err != nil {
@@ -229,8 +232,11 @@ func Open(ctx context.Context, o Options) (a *App, err error) {
 	if o.MailDir != "" {
 		a.Mail = &parts.MailFolder{Dir: o.MailDir}
 	}
-	out := &parts.Outside{Remote: parts.Remote{URL: o.Outside}, Coverage: parts.Remote{URL: o.CoverageURL}}
+	out := &parts.Outside{Remote: parts.Remote{URL: o.Outside}, Coverage: parts.Remote{URL: o.CoverageURL, Key: os.Getenv("LM_COVERAGE_KEY")}}
 	a.Cover, a.Bank, a.Post = out, out, out
+	if o.PaperURL != "" {
+		a.Notices = &parts.PaperPay{Remote: parts.Remote{URL: o.PaperURL, Key: os.Getenv("LM_PAPERPAY_KEY")}}
+	}
 	if a.Guard, err = parts.OpenCompliance(filepath.Join(o.Data, "compliance"), o.Lists, a.Setup); err != nil {
 		return
 	}

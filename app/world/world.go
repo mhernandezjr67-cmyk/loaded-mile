@@ -51,6 +51,7 @@ type World struct {
 	LetGo     int // takebacks a payer dropped for want of other claims
 	Paper     int // claims that came to a payer by mail
 	WholeDays int // claims that carried more than one ride
+	Stacks    int // checks that went to the bank together, as one deposit
 	Asked     int // times the program asked a payer what became of a claim
 	KeptBack  int // times a payer kept money back from a check for other claims
 
@@ -78,10 +79,14 @@ type World struct {
 	files    int
 	seen     map[string]bool
 	held     map[string]int
-	ruled    map[string]bool    // coverage problems a person has settled
-	days     map[string]*day    // what Texas Medicaid has for one patient and day
-	said     map[string]*answer // and what it last answered
-	keeps    map[string][]*kept // money payers will keep back, by payer and agency
+	ruled    map[string]bool         // coverage problems a person has settled
+	days     map[string]*day         // what Texas Medicaid has for one patient and day
+	said     map[string]*answer      // and what it last answered
+	typed    map[string][]typed      // payment files made from notices on paper, by agency
+	slips    map[string][]parts.Slip // checks that went to the bank together
+	stack    map[string][]Deposit    // checks in the drawer
+	stubs    map[string][]string     // the checks of a stack that nobody wrote a slip for
+	keeps    map[string][]*kept      // money payers will keep back, by payer and agency
 	linked   int
 }
 
@@ -113,7 +118,7 @@ type claimRef struct {
 func New(dir string, seed uint64, n, days int, from time.Time) (*World, error) {
 	w := &World{Seed: seed, Dir: dir, Set: Setup(), Surprises: map[string]int{}, Handled: map[string]int{}, Letters: map[string]parts.Letter{}, byKey: map[string]*Truth{}, byTrip: map[string]*Truth{},
 		byClaim: map[string]claimRef{}, byICN: map[string]*Truth{}, jobs: map[string][]func(){}, answers: map[string][]answer{}, token: map[string]string{}, client: &http.Client{Timeout: 30 * time.Second}, now: from,
-		r: rand.New(rand.NewPCG(seed, 999)), seen: map[string]bool{}, held: map[string]int{}, ruled: map[string]bool{}, keeps: map[string][]*kept{}, days: map[string]*day{}, said: map[string]*answer{}}
+		r: rand.New(rand.NewPCG(seed, 999)), seen: map[string]bool{}, held: map[string]int{}, ruled: map[string]bool{}, keeps: map[string][]*kept{}, typed: map[string][]typed{}, slips: map[string][]parts.Slip{}, stack: map[string][]Deposit{}, stubs: map[string][]string{}, days: map[string]*day{}, said: map[string]*answer{}}
 	for _, d := range []string{"clearinghouse", "mail/clear", "sent", "lists"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
 			return nil, err
@@ -204,6 +209,10 @@ func (w *World) Start() (err error) {
 				rw.WriteHeader(400)
 				out = map[string]string{"code": "bad_request", "message": err.Error()}
 			}
+			if raw, ok := out.([]byte); ok {
+				rw.Write(raw) //nolint:errcheck // the caller asks again
+				return
+			}
 			json.NewEncoder(rw).Encode(out) //nolint:errcheck // the caller asks again
 		})
 	}
@@ -221,6 +230,22 @@ func (w *World) Start() (err error) {
 		return map[string]bool{"saved": true}, nil
 	})
 	on("POST /letters", w.letter)
+	on("GET /v1/files", func(r *http.Request) (any, error) {
+		return map[string]any{"files": w.typed[r.URL.Query().Get("agency_id")]}, nil
+	})
+	on("GET /v1/files/{name}", func(r *http.Request) (any, error) {
+		for _, list := range w.typed {
+			for _, f := range list {
+				if f.Name == r.PathValue("name") {
+					return f.body, nil
+				}
+			}
+		}
+		return nil, errors.New("no such file")
+	})
+	on("GET /v1/deposits", func(r *http.Request) (any, error) {
+		return map[string]any{"deposits": w.slips[r.URL.Query().Get("agency_id")]}, nil
+	})
 	on("GET /bank/deposits", func(r *http.Request) (any, error) {
 		after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 		out := []Deposit{}
@@ -271,11 +296,13 @@ type Connections struct {
 	MailDir  string `json:"mail_dir"`
 	// MailTrips is where to write the list of trips for the mailroom part.
 	MailTrips string `json:"mail_trips_file,omitempty"`
-	Lists     string `json:"exclusion_lists_dir"`
+	// PaperPay is the part that makes payment files from notices on paper.
+	PaperPay string `json:"paperpay,omitempty"`
+	Lists    string `json:"exclusion_lists_dir"`
 }
 
 func (w *World) Connections() Connections {
-	return Connections{Outside: w.outside, Host: "127.0.0.1", Port: w.clearing.Port, User: "loadedmile", HostKey: w.clearing.HostKey, MailDir: filepath.Join(w.Dir, "mail"), MailTrips: filepath.Join(w.Dir, "trips.json"), Lists: filepath.Join(w.Dir, "lists")}
+	return Connections{Outside: w.outside, PaperPay: w.outside, Host: "127.0.0.1", Port: w.clearing.Port, User: "loadedmile", HostKey: w.clearing.HostKey, MailDir: filepath.Join(w.Dir, "mail"), MailTrips: filepath.Join(w.Dir, "trips.json"), Lists: filepath.Join(w.Dir, "lists")}
 }
 
 // Password is the made-up clearinghouse password.
@@ -331,6 +358,9 @@ func (w *World) Day(ctx context.Context, now time.Time) error {
 	}
 	if err := w.mail(ctx); err != nil {
 		return fmt.Errorf("patients: %w", err)
+	}
+	if err := w.medicaid(ctx); err != nil {
+		return fmt.Errorf("patients with Medicaid: %w", err)
 	}
 	return nil
 }
@@ -660,6 +690,9 @@ func (w *World) chart(t *Truth) []chart.Event {
 	v = append(v, "transport/contact", "4227001", "transport/evaluation", "4228001", "transport/crew_outcome", "4229001", "transport/outcome", "4230001",
 		"transport/destination_type", types[t.To.Kind][1], "transport/destination_name", t.To.Name, "transport/destination_address", t.To.Address.Street, "transport/destination_city", "Houston", "transport/destination_state", "TX", "transport/destination_zip", t.To.Address.Zip, "transport/destination_county", "48201", "transport/destination_reason", reasons,
 		"transport/moved_to_ambulance", "9909013", "transport/moved_from_ambulance", "9909013", "transport/mode", "4217005", "transport/patients_in_unit", 1)
+	if t.Lacked != "" {
+		v = append(v, "transport/transfer_reason", "2820001")
+	}
 	if t.PCSDay != "" && t.Paper != "pcs_late" {
 		v = append(v, "transport/pcs", "9922005", "transport/pcs_date", t.PCSDay, "transport/pcs_signer_type", "2605005", "transport/pcs_signer_last", "Oyelaran", "transport/pcs_signer_first", "Lola")
 	}
@@ -734,8 +767,12 @@ func (w *World) eligibility(r *http.Request) (any, error) {
 	t := w.byTrip[q.TripID]
 	if t == nil { // someone asks about a card, not a trip
 		for _, x := range w.Trips {
-			if x.Hidden != nil && x.Hidden.Number == q.MemberID && x.Person.Last == q.LastName {
-				return parts.Coverage{CheckedOn: w.today(), Covers: []parts.Cover{w.cover(x, *x.Hidden)}}, nil
+			if x.Hidden != nil && x.Hidden.Number == q.MemberID && x.Person.Last == q.LastName && x.Added <= w.today() {
+				c := w.cover(x, *x.Hidden)
+				if x.N%3 > 0 { // the others leave it to a person to look the day up
+					c.AddedOn = x.Added
+				}
+				return parts.Coverage{CheckedOn: w.today(), Covers: []parts.Cover{c}}, nil
 			}
 		}
 		return out, nil

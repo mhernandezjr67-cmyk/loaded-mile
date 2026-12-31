@@ -78,11 +78,15 @@ type Record struct {
 	BillEnd    string            `json:"bill_end,omitempty"`    // what patient billing made of the last one of ours
 	HandOff    int64             `json:"hand_off_cents,omitempty"`
 	SelfPay    bool              `json:"self_pay,omitempty"`
-	Stands     map[string]*stand `json:"stands,omitempty"`    // what a silent payer last said about a claim, by claim
-	WaitsFor   []string          `json:"waits_for,omitempty"` // questions about a plan that must be answered first, here or on another trip
+	AddedOn    string            `json:"medicaid_added_on,omitempty"` // a person saw that the state gave Medicaid on this day, after the trip
+	Stands     map[string]*stand `json:"stands,omitempty"`            // what a silent payer last said about a claim, by claim
+	AskStand   bool              `json:"ask_stand,omitempty"`         // the payer is to be asked what became of the claim
+	SendAgain  string            `json:"send_again,omitempty"`        // who settled what stopped a claim in core, which may go now
+	WaitsFor   []string          `json:"waits_for,omitempty"`         // questions about a plan that must be answered first, here or on another trip
 
 	CoreOutcome string `json:"core_outcome,omitempty"`
 	ClosedBy    string `json:"closed_by,omitempty"`
+	Swept       bool   `json:"swept,omitempty"` // the claims that were open when a manager closed the trip are given up
 }
 
 // Separate is a person's word that trips of one day really were different trips.
@@ -109,6 +113,7 @@ type Trip struct {
 	Rec                       Record
 	Wake                      *time.Time
 	steps                     int
+	plans                     []ask             // questions about a plan behind the last claim the rules held; not saved
 	onPaper                   map[string]string // claims just worked out that the payer takes only on paper, and why; not saved
 }
 
@@ -200,6 +205,7 @@ type Facts struct {
 	Card      string // the insurance the chart names
 	Inexact   string // why the main diagnosis cannot go on a claim yet
 	NoRide    string
+	MovedFor  string       // why the patient went from one hospital to another, as the crew was told
 	Unknown   []string     // payers that are not on the agency's list
 	Late      []parts.Late // changes made after the crew finished the chart
 }
@@ -214,7 +220,7 @@ func (tr *Trip) facts() (*Facts, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Image: c.Image, Review: c.Review, Inexact: c.Inexact, PaysAlone: c.Method == "self_pay" && c.PayerName == "", Card: c.PayerName, NoRide: c.NoRide, Late: append(c.Changes, r.Late...)}
+	f := &Facts{Trip: c.Trip, Phone: c.Phone, Words: c.Words, Image: c.Image, Review: c.Review, Inexact: c.Inexact, PaysAlone: c.Method == "self_pay" && c.PayerName == "", Card: c.PayerName, NoRide: c.NoRide, MovedFor: c.MovedFor, Late: append(c.Changes, r.Late...)}
 	t := &f.Trip
 	if b := r.Booking; b != nil {
 		if t.Necessity.Reason == "" {
@@ -260,6 +266,9 @@ func (tr *Trip) facts() (*Facts, error) {
 		x := engine.Payer{Kind: p.Kind, Name: p.Name, OfficeAllyID: p.OfficeAllyID, MemberID: cv.MemberID, Active: ptr(true), FilingCode: p.FilingCode, GroupPlan: cv.GroupPlan,
 			QMBOnly: cv.QMBOnly, TexasPlan: p.TexasPlan, TexasRegulated: cv.TexasPlan, CoversThisInjury: cv.CoversInjury,
 			Eligibility: &engine.Eligibility{CheckedDate: engine.Date(r.Coverage.CheckedOn), MemberID: cv.MemberID, LastName: cv.LastName, FirstName: cv.FirstName, BirthDate: engine.Date(cv.BirthDate), Sex: cv.Sex}}
+		if d := or(cv.AddedOn, r.AddedOn); d > day && texas(p) {
+			x.AddedDate = engine.Date(d)
+		}
 		if s := cv.Insured; s != nil && s.LastName != "" {
 			x.Subscriber = &s.Subscriber // the claims rules hold the payer's answer against the policy holder
 			x.Eligibility.LastName, x.Eligibility.FirstName, x.Eligibility.BirthDate, x.Eligibility.Sex = s.LastName, s.FirstName, s.BirthDate, s.Sex
@@ -268,7 +277,7 @@ func (tr *Trip) facts() (*Facts, error) {
 			}
 		}
 		if p.ContractID != "" {
-			x.Contract = &engine.Contract{Source: "contract " + p.ContractID, FilingLimitDays: ptr(p.FilingDays), AuthForNonEmergency: p.AuthNonEmergency, PCSForNonEmergency: p.PCSNonEmergency}
+			x.Contract = &engine.Contract{Source: "contract " + p.ContractID, FilingLimitDays: ptr(p.FilingDays), AuthForNonEmergency: p.AuthNonEmergency, PCSForNonEmergency: p.PCSNonEmergency, SharedRide: p.SharedRide}
 		}
 		for i := range terms {
 			terms[i].onPayer(&x, t.DateOfService)

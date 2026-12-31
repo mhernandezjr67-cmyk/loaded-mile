@@ -139,6 +139,12 @@ CREATE TABLE IF NOT EXISTS deposits (
 );
 ALTER TABLE deposits DROP CONSTRAINT IF EXISTS deposits_amount_cents_check;
 CREATE INDEX IF NOT EXISTS deposits_trace ON deposits (agency_id, trace);
+-- Checks that went to the bank together. The bank shows one sum.
+CREATE TABLE IF NOT EXISTS slips (
+  agency_id text NOT NULL, slip_id text NOT NULL, date date NOT NULL, amount_cents bigint NOT NULL, traces text[] NOT NULL,
+  deposit_id text NOT NULL DEFAULT '', -- the deposit it was, once found and split
+  PRIMARY KEY (agency_id, slip_id)
+);
 
 -- What a person must look at. Core and patient billing keep their own lists.
 CREATE TABLE IF NOT EXISTS asks (
@@ -225,7 +231,7 @@ CREATE TRIGGER keep BEFORE UPDATE ON files FOR EACH ROW EXECUTE FUNCTION keep_by
 
 -- KEEP AGENCIES APART: the database itself shows each agency only its own rows.
 DO $$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['trips','steps','sends','filings','files','inbox','papers','postings','payments','deposits','asks','txns','entries','outbox','events','cursors','briefs','plan_terms'] LOOP
+  FOREACH t IN ARRAY ARRAY['trips','steps','sends','filings','files','inbox','papers','postings','payments','deposits','asks','txns','entries','outbox','events','cursors','briefs','plan_terms','slips'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS own_agency ON %I', t);

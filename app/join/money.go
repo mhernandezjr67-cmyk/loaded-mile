@@ -398,14 +398,20 @@ func (tr *Trip) payRecords(in *payments.Input) error {
 	}
 	in.Trips = append(in.Trips, x)
 	in.Claims = append(in.Claims, c)
-	var paid int64 // what the patient has paid, less refunds
-	if err := t.QueryRow(t.ctx, "SELECT coalesce(sum(cents),0)::bigint FROM entries WHERE agency_id=$1 AND trip_id=$2 AND account='card_payments'", a.AgencyID, tr.ID).Scan(&paid); err != nil {
+	paid, err := tr.patientPaid()
+	if err != nil {
 		return err
 	}
 	if paid > 0 {
 		in.PatientPayments = append(in.PatientPayments, payments.PatientPayment{PatientPaymentID: "net-" + tr.ID, ClaimID: tr.Claim, Date: t.Today, AmountCents: paid})
 	}
 	return nil
+}
+
+// patientPaid is what the patient has paid for this trip, less what went back.
+func (tr *Trip) patientPaid() (cents int64, err error) {
+	_, err = tr.t.one("SELECT coalesce(sum(cents),0)::bigint FROM entries WHERE agency_id=$1 AND trip_id=$2 AND account='card_payments'", []any{tr.t.Agency.AgencyID, tr.ID}, &cents)
+	return
 }
 
 // ---- a payment file ----
@@ -593,12 +599,17 @@ func (t *Tx) takeDeposit(d parts.Deposit) error {
 	if err != nil {
 		return err
 	}
+	var rest int64 // the other checks of a stack, when it was split
+	if err := t.QueryRow(t.ctx, "SELECT coalesce(sum(amount_cents),0)::bigint FROM deposits WHERE agency_id=$1 AND starts_with(deposit_id, $2)", agency, d.DepositID+"/").Scan(&rest); err != nil {
+		return err
+	}
+	was += rest
 	key, kind := "deposit:"+d.DepositID, "deposit"
 	if seen {
 		key, kind = fmt.Sprintf("%s:%d", key, d.Seq), "deposit_corrected"
 	}
 	if err := t.exec(`INSERT INTO deposits (agency_id, deposit_id, date, amount_cents, trace) VALUES ($1,$2,$3,$4,$5)
-		ON CONFLICT (agency_id, deposit_id) DO UPDATE SET amount_cents=excluded.amount_cents, trace=excluded.trace`, agency, d.DepositID, d.Date, d.AmountCents, d.Trace); err != nil {
+		ON CONFLICT (agency_id, deposit_id) DO UPDATE SET amount_cents=excluded.amount_cents, trace=CASE WHEN $6 THEN deposits.trace ELSE excluded.trace END`, agency, d.DepositID, d.Date, d.AmountCents-rest, d.Trace, rest != 0); err != nil {
 		return err
 	}
 	if _, err := t.book(key, "", kind, d.Date, d.Trace, entry{"bank", d.AmountCents - was}, entry{"payer_cash_due", was - d.AmountCents}); err != nil {
@@ -633,14 +644,21 @@ const daysForDeposit = 7
 // matchBank asks a person about checks with no deposit and deposits with no
 // check, and closes the question when the other half turns up.
 func (t *Tx) matchBank() error {
+	if err := t.splitStacks(); err != nil {
+		return err
+	}
 	agency := t.Agency.AgencyID
 	late := addDays(t.Today, -daysForDeposit)
-	for _, q := range []struct{ code, why, sql string }{
-		{"payment_without_deposit", "The payer says it paid, and the bank has no deposit for it yet.", `SELECT p.trace, sum(p.amount_cents)::bigint FROM payments p
+	asked, checks := []string{"asked_the_bank"}, []string{"asked_the_bank", "these_checks"}
+	for _, q := range []struct {
+		do             []string
+		code, why, sql string
+	}{
+		{asked, "payment_without_deposit", "The payer says it paid, and the bank has no deposit for it yet.", `SELECT p.trace, sum(p.amount_cents)::bigint FROM payments p
 			WHERE p.agency_id=$1 AND (p.body->>'date') <= $2 AND NOT EXISTS (SELECT 1 FROM deposits d WHERE d.agency_id=$1 AND d.trace=p.trace) GROUP BY 1 HAVING sum(p.amount_cents) > 0`},
-		{"deposit_without_payment", "The bank has money from a payer, and no payment file explains it.", `SELECT d.trace, sum(d.amount_cents)::bigint FROM deposits d
+		{checks, "deposit_without_payment", "The bank has money from a payer, and no payment file explains it. If it is a stack of checks, name them.", `SELECT d.trace, sum(d.amount_cents)::bigint FROM deposits d
 			WHERE d.agency_id=$1 AND d.date <= $2::date AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.agency_id=$1 AND p.trace=d.trace) GROUP BY 1`},
-		{"bank_does_not_match", "The deposit is not the amount the payer's file gives.", `SELECT p.trace, (SELECT sum(amount_cents) FROM deposits d WHERE d.agency_id=$1 AND d.trace=p.trace)::bigint - sum(p.amount_cents)::bigint
+		{asked, "bank_does_not_match", "The deposit is not the amount the payer's file gives.", `SELECT p.trace, (SELECT sum(amount_cents) FROM deposits d WHERE d.agency_id=$1 AND d.trace=p.trace)::bigint - sum(p.amount_cents)::bigint
 			FROM payments p WHERE p.agency_id=$1 AND (p.body->>'date') <= $2 AND EXISTS (SELECT 1 FROM deposits d WHERE d.agency_id=$1 AND d.trace=p.trace) GROUP BY 1
 			HAVING sum(p.amount_cents) <> (SELECT sum(amount_cents) FROM deposits d WHERE d.agency_id=$1 AND d.trace=p.trace)`},
 	} {
@@ -672,7 +690,7 @@ func (t *Tx) matchBank() error {
 			if asked {
 				continue
 			}
-			if err := t.ask("", ask{Code: q.code, Subject: "trace:" + trace, Why: q.why, Cents: cents, Actions: []string{"asked_the_bank"}, Body: map[string]string{"trace": trace}}); err != nil {
+			if err := t.ask("", ask{Code: q.code, Subject: "trace:" + trace, Why: q.why, Cents: cents, Actions: q.do, Body: map[string]string{"trace": trace}}); err != nil {
 				return err
 			}
 		}
@@ -1040,6 +1058,9 @@ func (tr *Trip) billNextAgain(out *payments.Output) error {
 	t := tr.t
 	for _, n := range out.NextPayerClaims {
 		if n.Submission != "replacement" {
+			if err := tr.billLate(n.PayerID); err != nil {
+				return err
+			}
 			continue
 		}
 		list, err := t.filings("trip_id=$2 AND payer_id=$3", tr.ID, n.PayerID)
@@ -1093,6 +1114,57 @@ func (tr *Trip) billNextAgain(out *payments.Output) error {
 		}
 	}
 	return nil
+}
+
+// billLate makes the first claim to a later payer when core is done with the trip:
+// a person had given up on an earlier payer, and then its answer came after all.
+func (tr *Trip) billLate(payer string) error {
+	t := tr.t
+	cover := slices.Index(tr.Rec.Order, payer)
+	if tr.Rec.CoreOutcome == "" || cover < 1 {
+		return nil // core sees to it
+	}
+	list, err := t.filings("trip_id=$2 AND payer_id=$3", tr.ID, payer)
+	if err != nil || len(list) > 0 {
+		return err
+	}
+	c, why, err := tr.claimNow(cover)
+	if err != nil {
+		return err
+	}
+	if c == nil || c.TotalCents != tr.charged() {
+		if why = or(why, "Its charge changed."); slices.Contains(tr.Rec.Letters, "late "+payer+why) {
+			return nil
+		}
+		tr.Rec.Letters = append(tr.Rec.Letters, "late "+payer+why) // said once
+		return tr.step("claims", "claim.not_made", map[string]any{"payer": t.Agency.Payer(payer).Name, "why": why})
+	}
+	x, err := tr.facts()
+	if err != nil {
+		return err
+	}
+	id, status := tr.againID(payer, 1), "queued"
+	if over, err := tr.crossedOver(tr.Rec.Order[cover-1]); err != nil {
+		return err
+	} else if over {
+		status = "crossed_over"
+	}
+	held, err := tr.guard(x, c, id, "")
+	if err != nil {
+		return err
+	}
+	if held != "" {
+		status = "needs_person"
+	}
+	if err := joinErr(tr.addFiling(id, id, payer, cover, 1, "1", "", status, c),
+		tr.step("payments", "claim.made_late", map[string]any{"claim_id": id, "why": "the payer before " + t.Agency.Payer(payer).Name + " answered after the trip was given up"})); err != nil || held == "" {
+		return err
+	}
+	made, err := t.filings("filing_id=$2", id)
+	if err != nil || len(made) == 0 {
+		return err
+	}
+	return tr.filingAsk(made[0], "Compliance holds it. "+held)
 }
 
 // outOfDate asks a person to call a payer that takes no replacement claims, or
@@ -1391,7 +1463,7 @@ const gaveUp = "gave-up-"
 // the records and wants a named person to approve it; that person just did.
 func (tr *Trip) takeAppeal(q sendAsk, who string) (*sendAnswer, error) {
 	t := tr.t
-	list, err := t.filings("trip_id=$2 AND core_claim=$3 AND status='accepted' AND answer IS NOT NULL", tr.ID, q.ClaimID)
+	list, err := t.filings("trip_id=$2 AND core_claim=$3 AND status IN ('accepted','crossed_over') AND answer IS NOT NULL", tr.ID, q.ClaimID)
 	if err != nil {
 		return nil, err
 	}
@@ -1477,7 +1549,8 @@ func (tr *Trip) finish(out *payments.Output) error {
 			owed += back
 		}
 	}
-	if r.CoreOutcome == "closed_by_manager" {
+	if r.CoreOutcome == "closed_by_manager" && !r.Swept { // once: a claim made after a late answer counts
+		r.Swept = true
 		if err := t.exec("UPDATE filings SET status='given_up' WHERE agency_id=$1 AND trip_id=$2 AND status IN ('queued','sent','received','at_payer','accepted','refused','needs_person','crossed_over')", t.Agency.AgencyID, tr.ID); err != nil {
 			return err
 		}

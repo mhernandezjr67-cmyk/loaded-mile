@@ -131,6 +131,8 @@ From Go: `payments.Decode(reader)`, then `payments.Run(input)`. The same input a
 
 **Round trips.** When a payer merges both legs, each leg gets its share by charge, and the odd cent goes to the larger remainder. The legs always add back to the payer's number.
 
+**Reversals.** In one file, what a payer takes back is worked before what it pays instead. When a file corrects a claim twice (takes A back, pays B, takes B back, pays C), B is taken back after it was paid, and only C stands.
+
 **Resent files.** One payment never pays a line twice. A better copy fills in what a damaged one missed. If two copies disagree, the first posting stands and a person is told.
 
 **Several payers.** When an earlier payer takes its answer back or changes it after a later payer has paid, the later payer's money still counts, but its word on who owes the rest does not. The later payer is billed again as a `replacement` with the new numbers, unless the earlier one passed them on itself. No refund to it is proposed until it has had its `pay_days` to answer. If it takes no replacement claims, a person is told (`later_payer_out_of_date`).

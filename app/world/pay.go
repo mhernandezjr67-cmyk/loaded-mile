@@ -136,12 +136,18 @@ func (w *World) take(t *Truth, c claim) {
 			w.Problems = append(w.Problems, fmt.Sprintf("trip %s was billed to %s again after it had paid", t.TripID, c.OA))
 		}
 	}
+	if t.late(c, w.today()) {
+		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: Texas Medicaid was given on %s, and its claim came only on %s", t.TripID, t.Added, w.today()))
+	}
 	t.Taken = append(t.Taken, Taken{OA: c.OA, ClaimID: c.ID, Frequency: c.Freq, Cents: c.Cents, On: w.today()})
 	w.byClaim[c.ID] = claimRef{t: t, oa: c.OA, c: c}
 	wait := 12 + w.r.IntN(8)
 	if c.OA == t.first() {
 		if t.Payer == "silent" {
 			return
+		}
+		if t.Payer == "very_late" { // the office has given up by then
+			wait = 190
 		}
 		w.later(wait, func() { w.decide(t, c) })
 		return
@@ -150,6 +156,14 @@ func (w *World) take(t *Truth, c claim) {
 		return
 	}
 	w.later(wait, func() { w.decideSecond(t, c) })
+}
+
+// late says whether a claim came after the state's last day for it.
+func (t *Truth) late(c claim, today string) bool {
+	if t.Added == "" || c.OA != t.Hidden.OA || c.Freq == "7" {
+		return false
+	}
+	return at(t.Added).AddDate(0, 0, 95+3).Format("2006-01-02") < today || at(t.Day).AddDate(1, 0, 0).Format("2006-01-02") < today // three days for a weekend
 }
 
 func (t *Truth) first() string {
@@ -394,7 +408,7 @@ func (w *World) reverse(t *Truth, c claim, old answer, icn string, now answer) {
 // many percent, for payers that pay too little or too much.
 func (w *World) price(t *Truth, c claim, off int64) answer {
 	a := answer{status: "1"}
-	if t.Second == "itself" && len(t.Covers) > 1 && c.OA == oaMedicare {
+	if strings.HasPrefix(t.Second, "itself") && len(t.Covers) > 1 && c.OA == oaMedicare {
 		a.status = "19" // processed as first payer and passed on
 	}
 	allowed := make([]int64, len(c.Lines))
@@ -514,7 +528,7 @@ func (w *World) decideSecond(t *Truth, c claim) {
 	if c.Freq == "7" && t.Refunded > 0 {
 		return // the money it wanted back has come by itself
 	}
-	if t.decided[c.OA] == 0 && t.Second == "deny" {
+	if t.decided[c.OA] == 0 && (t.Second == "deny" || t.Second == "itself_deny") { // and pays when somebody explains
 		w.deny(t, c, "CO", "50")
 		return
 	}
@@ -643,7 +657,13 @@ func (w *World) pay() error {
 		w.Checks = append(w.Checks, c)
 		body := w.remit(c, list, keeps)
 		name := fmt.Sprintf("835_%s_%s_%s.835", oa, agency, c.Trace)
-		if err := w.clearing.Drop(name, body); err != nil {
+		if paper := oa == oaUnion && agency == "BAY"; paper { // this plan sends its notices and checks by mail
+			w.later(2, func() { w.typed[agency] = append(w.typed[agency], typed{Name: name, body: body}) })
+			again = false
+			if c.Cents > 0 {
+				trouble = "paper"
+			}
+		} else if err := w.clearing.Drop(name, body); err != nil {
 			return err
 		}
 		if again { // the same file arrives a second time under another name
@@ -661,6 +681,10 @@ func (w *World) pay() error {
 			continue
 		}
 		d := Deposit{DepositID: "DEP" + c.Trace, AgencyID: agency, AmountCents: c.Cents, Trace: c.Trace}
+		if trouble == "paper" {
+			w.drawer(d)
+			continue
+		}
 		days := 1
 		if trouble == "late" {
 			days = 11
@@ -694,6 +718,48 @@ func (w *World) pay() error {
 		}
 	}
 	return nil
+}
+
+type typed struct {
+	Name string `json:"file_name"`
+	body []byte
+}
+
+// drawer keeps checks until there are two, or a week has passed. Then they go to
+// the bank together, and the bank shows one sum. Every other time somebody writes
+// a slip that says which checks they were.
+func (w *World) drawer(d Deposit) {
+	k := d.AgencyID
+	w.stack[k] = append(w.stack[k], d)
+	take := func() {
+		list := w.stack[k]
+		if len(list) == 0 {
+			return
+		}
+		w.stack[k] = nil
+		x := list[0]
+		if x.Date = w.today(); len(list) == 1 {
+			w.bank(x)
+			return
+		}
+		w.Stacks++
+		slip := parts.Slip{DepositID: fmt.Sprintf("STACK%d", w.Stacks), Date: x.Date}
+		for _, y := range list {
+			slip.AmountCents, slip.Traces = slip.AmountCents+y.AmountCents, append(slip.Traces, y.Trace)
+		}
+		x.DepositID, x.Trace, x.AmountCents = slip.DepositID, "BANK-"+slip.DepositID, slip.AmountCents
+		w.bank(x)
+		if w.Stacks%2 == 1 {
+			w.slips[k] = append(w.slips[k], slip)
+		} else {
+			w.stubs[x.Trace] = slip.Traces
+		}
+	}
+	if len(w.stack[k]) >= 2 {
+		w.later(1, take)
+	} else {
+		w.later(7, take)
+	}
 }
 
 func (w *World) bank(d Deposit) {
@@ -821,6 +887,9 @@ func (w *World) letter(r *http.Request) (any, error) {
 			c.OA = l.PayerID
 		}
 		second := c.OA != t.first()
+		if t.Payer == "very_late" && !second {
+			break // it answers no letters either
+		}
 		if l.Kind == "appeal" && !second {
 			if t.cross != nil && t.Refunded > 0 {
 				w.later(20, func() { t.cross(-l.AmountCents) }) // it has the refund too, and gives back what it kept

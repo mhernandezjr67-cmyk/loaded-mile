@@ -49,6 +49,7 @@ type (
 		QMB      bool   `json:"qmb_only,omitempty"`
 		Network  *bool  `json:"in_network,omitempty"`
 		Texas    *bool  `json:"texas_regulated_plan,omitempty"`
+		Added    string `json:"eligibility_added_date,omitempty"`
 	}
 	authAsk struct {
 		RequestID     string       `json:"request_id"`
@@ -171,7 +172,7 @@ func (a *App) found(ag *parts.Agency, c *parts.Cover) *coreFound {
 	if p == nil {
 		return nil
 	}
-	return &coreFound{Kind: p.Kind, Name: p.Name, PayerID: p.OfficeAllyID, MemberID: c.MemberID, QMB: c.QMB, Network: p.InNetwork, Texas: c.TexasPlan}
+	return &coreFound{Kind: p.Kind, Name: p.Name, PayerID: p.OfficeAllyID, MemberID: c.MemberID, QMB: c.QMB, Network: p.InNetwork, Texas: c.TexasPlan, Added: c.AddedOn}
 }
 
 // eligibility answers from the coverage search we already made. Insurance we
@@ -242,8 +243,12 @@ func (a *App) eligibility(ctx context.Context, q eligibilityAsk) (*eligibilityAn
 				if err != nil {
 					return err
 				}
-				if _, _, _, err := tr.look(f); err != nil {
+				if why, _, plans, err := tr.look(f); err != nil {
 					return err
+				} else if why == "" && len(plans) == 0 { // core has it already, so a later correction need not start it over
+					if tr.Rec.GivenKey, err = tr.coreKey(f); err != nil {
+						return err
+					}
 				}
 				tr.Rec.Money = true
 				if err := tr.step("the program", "coverage.added", map[string]any{"payer": ag.PayerByOA(c.OfficeAllyID).Name}); err != nil {
@@ -422,6 +427,28 @@ func (tr *Trip) takeClaim(q sendAsk) (*sendAnswer, error) {
 		return refused("%s is not on the agency's payer list.", q.Payer.Name), nil
 	}
 	cover := slices.Index(tr.Rec.Order, p.PayerID)
+	if cover < 0 && slices.ContainsFunc(tr.Rec.covers(), func(c parts.Cover) bool { return a.PayerByOA(c.OfficeAllyID) == p }) {
+		// The patient found this insurance later, and the claims rules want a fact that
+		// nobody needed for a bill to the patient.
+		f, err := tr.facts()
+		if err != nil {
+			return nil, err
+		}
+		why, _, plans, err := tr.look(f)
+		if err != nil {
+			return nil, err
+		}
+		if why == "" && !slices.ContainsFunc(plans, func(q ask) bool { return q.Code != "plan_term" }) {
+			tr.plans = plans
+			if err := tr.askLaterPlan(); err != nil {
+				return nil, err
+			}
+		}
+		if why = stillMissing(why, plans); why != "" {
+			return refused("The claims rules hold it: %s", why), nil
+		}
+		cover = slices.Index(tr.Rec.Order, p.PayerID)
+	}
 	if cover < 0 {
 		return refused("Our coverage search does not show %s for this trip.", p.Name), nil
 	}
@@ -437,6 +464,9 @@ func (tr *Trip) takeClaim(q sendAsk) (*sendAnswer, error) {
 		return nil, err
 	}
 	if c == nil {
+		if err := tr.askLaterPlan(); err != nil {
+			return nil, err
+		}
 		return refused("The claims rules hold it: %s", res), nil
 	}
 	if why := differs(q, c); why != "" {
@@ -549,6 +579,9 @@ func (tr *Trip) claimNow(cover int) (*engine.Claim, string, error) {
 	if err := tr.adjudicate(&f.Trip, cover); err != nil {
 		return nil, "", err
 	}
+	if f.PatientPaidCents, err = tr.patientPaid(); err != nil { // box 29; core need not hear of it
+		return nil, "", err
+	}
 	skip := []string{tr.ID}
 	if cover < len(tr.Rec.Order) {
 		if skip, err = tr.apartFrom(tr.Rec.Order[cover]); err != nil {
@@ -571,10 +604,17 @@ func (tr *Trip) claimNow(cover int) (*engine.Claim, string, error) {
 			tr.onPaper[res.Claim.ClaimID] = why
 		}
 	}
+	tr.plans = nil
 	if res.Claim == nil {
 		why := []string{}
 		for _, h := range res.Holds {
 			why = append(why, h.Reason)
+			if q := planAsk(h); q != nil {
+				tr.plans = append(tr.plans, *q)
+			}
+		}
+		if len(tr.plans) < len(res.Holds) { // something about the trip itself is missing too
+			tr.plans = nil
 		}
 		return nil, strings.Join(why, " "), nil
 	}

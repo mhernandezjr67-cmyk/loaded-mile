@@ -187,9 +187,10 @@ func (a *App) hand(ctx context.Context, agency, kind, trip string, body []byte) 
 			return err
 		}
 		var st struct {
-			Status string `json:"status"`
+			Status  string `json:"status"`
+			Balance int64  `json:"balance_cents"` // below zero: a refund to the patient waits for its approver
 		}
-		if err := json.Unmarshal(raw, &st); err != nil || st.Status != "not_billable" && st.Status != "collections" {
+		if err := json.Unmarshal(raw, &st); err != nil || st.Balance < 0 || st.Status != "not_billable" && st.Status != "collections" {
 			return err
 		}
 		var b struct {

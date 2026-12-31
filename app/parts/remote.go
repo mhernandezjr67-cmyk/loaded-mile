@@ -20,6 +20,7 @@ type Remote struct {
 	URL     string
 	Handler http.Handler
 	Client  *http.Client
+	Key     string // a program's key, sent as the password when the other part wants one
 }
 
 // Refused is an answer that says no, with the part's own reason.
@@ -63,6 +64,9 @@ func (r *Remote) do(ctx context.Context, method, path string, headers map[string
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
+	}
+	if r.Key != "" && req.Header.Get("Authorization") == "" {
+		req.SetBasicAuth("app", r.Key)
 	}
 	var status int
 	var raw []byte

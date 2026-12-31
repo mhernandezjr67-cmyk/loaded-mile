@@ -137,7 +137,7 @@ func (a *App) Pass(ctx context.Context) (int, error) {
 			for _, job := range []struct {
 				name string
 				do   func(context.Context, string) (int, error)
-			}{{"bookings", a.pullBookings}, {"charts", a.pullCharts}, {"papers", a.pullPapers}, {"replies", a.readInbox}, {"bank", a.pullBank}, {"patients", a.pullPatients},
+			}{{"bookings", a.pullBookings}, {"charts", a.pullCharts}, {"papers", a.pullPapers}, {"notices", a.pullNotices}, {"replies", a.readInbox}, {"bank", a.pullBank}, {"patients", a.pullPatients},
 				{"core", a.pullCore}, {"trips", a.stepDue}, {"messages", a.deliver}, {"claims", a.file}, {"upload", a.upload}, {"duties", a.duties}, {"brief", a.brief}} {
 				if ctx.Err() != nil {
 					return
@@ -414,11 +414,18 @@ func (tr *Trip) silent() error {
 		}
 		tr.wake(t.Now.AddDate(0, 0, 10))
 		if asked == 0 {
-			need = append(need, ask{Code: "no_receipt", Subject: f.ID, Why: "The claim to " + p.Name + " left on " + f.SentOn + " and nobody has said it arrived.", Actions: []string{"asked_the_payer"}, Body: map[string]any{"claim_id": f.ID, "office_ally_payer_id": p.OfficeAllyID}})
+			said, wait, err := tr.payerFirst(f)
+			if err != nil {
+				return err
+			}
+			if wait {
+				continue
+			}
+			need = append(need, ask{Code: "no_receipt", Subject: f.ID, Why: "The claim to " + p.Name + " left on " + f.SentOn + " and nobody has said it arrived." + said, Actions: []string{"asked_the_payer"}, Body: map[string]any{"claim_id": f.ID, "office_ally_payer_id": p.OfficeAllyID}})
 		}
 	}
 	// Core also knows nothing of a claim we sent a later payer again ourselves.
-	if list, err = t.filings("trip_id=$2 AND status='accepted' AND answer IS NULL AND core_claim=filing_id AND attempt>1 AND joined=''", tr.ID); err != nil {
+	if list, err = t.filings("trip_id=$2 AND status='accepted' AND answer IS NULL AND core_claim=filing_id AND joined=''", tr.ID); err != nil {
 		return err
 	}
 	for _, f := range list {
@@ -439,10 +446,47 @@ func (tr *Trip) silent() error {
 			continue
 		}
 		tr.wake(t.Now.AddDate(0, 0, 10))
-		need = append(need, ask{Code: "no_answer", Subject: f.ID, Why: p.Name + " got the claim again on " + f.SentOn + ", because an earlier payer changed its answer, and has not said anything since.",
+		said, wait, err := tr.payerFirst(f)
+		if err != nil {
+			return err
+		}
+		if wait {
+			continue
+		}
+		why := p.Name + " got the claim on " + f.SentOn + ", after a late answer of the payer before it, and has not said anything since."
+		if f.Attempt > 1 {
+			why = p.Name + " got the claim again on " + f.SentOn + ", because an earlier payer changed its answer, and has not said anything since."
+		}
+		need = append(need, ask{Code: "no_answer", Subject: f.ID, Why: why + said,
 			Actions: []string{"asked_the_payer", "stop_waiting"}, Body: map[string]any{"claim_id": f.ID, "office_ally_payer_id": p.OfficeAllyID, "payer_id": f.Payer}})
 	}
 	return tr.asks("silent", need)
+}
+
+// payerFirst holds a question back while the payer itself is asked, or says that it
+// is working on the claim. Otherwise it gives what the payer said.
+func (tr *Trip) payerFirst(f *filing) (said string, wait bool, err error) {
+	t := tr.t
+	if _, ok := t.a.Cover.(parts.ClaimStatuses); !ok {
+		return "", false, nil
+	}
+	s := tr.Rec.Stands[f.ID]
+	switch {
+	case s.quiet(t.Today):
+		tr.wake(at(s.LookAgain).Add(18 * time.Hour))
+		return "", true, nil
+	case s.due(t.Today):
+		q, id, err := tr.statusQuestion()
+		if err != nil || q == nil || id != f.ID {
+			return "", false, err // nobody can be asked about this one
+		}
+		tr.Rec.AskStand = true
+		tr.wake(t.Now.Add(time.Hour))
+		return "", true, nil
+	case s.Why != "":
+		return " Asked on " + s.Day + ": " + s.Why + ".", false, nil
+	}
+	return "", false, nil
 }
 
 // deliver hands saved messages to whoever they are for. A crash after the

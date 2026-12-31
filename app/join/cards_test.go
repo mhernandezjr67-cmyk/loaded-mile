@@ -20,7 +20,7 @@ func TestTwoCardsReadOut(t *testing.T) {
 		q := tr.question(&Facts{})
 		got := []string{}
 		for _, c := range q.OtherCards {
-			got = append(got, c.MemberID)
+			got = append(got, c.MemberID+c.LastName)
 		}
 		if q.PayerName != payer || q.MemberID != number || q.LastName != last || len(got) != len(others) || len(got) > 0 && got[0] != others[0] {
 			t.Errorf("asked with %q %q %q and %q", q.PayerName, q.MemberID, q.LastName, got)
@@ -28,8 +28,8 @@ func TestTwoCardsReadOut(t *testing.T) {
 	}
 	read("Medicare Part B", "0N71E06XT76", "Sample")
 	has("Medicare Part B", "0N71E06XT76", "Sample")
-	read("Pelican Medicare Supplement", "T1", "")
-	has("Medicare Part B", "0N71E06XT76", "Sample", "T1")
+	read("Pelican Medicare Supplement", "T1", "Sample-Hale") // she married, and only this payer knows
+	has("Medicare Part B", "0N71E06XT76", "Sample", "T1Sample-Hale")
 	read("Pelican Medicare Supplement", "T2", "") // read wrong the first time
 	has("Medicare Part B", "0N71E06XT76", "Sample", "T2")
 	read("", "", "Sample-Hale") // the cards were right and the name was not

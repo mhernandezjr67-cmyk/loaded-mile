@@ -66,7 +66,8 @@ func (w *World) takeDay(list []part, whole claim) {
 		w.WholeDays++
 	}
 	w.byClaim[whole.ID] = claimRef{t: list[0].t, oa: whole.OA, c: whole, day: list}
-	if open := w.days[k]; open != nil && whole.Freq != "7" {
+	// After a denial, whoever may send no replacement by file sends a new claim.
+	if open := w.days[k]; open != nil && whole.Freq != "7" && !(open.last != nil && open.last.status == "4" && len(open.list) == len(list)) {
 		names := []string{}
 		for _, p := range list {
 			names = append(names, p.t.TripID)
@@ -77,7 +78,11 @@ func (w *World) takeDay(list []part, whole claim) {
 	if list[0].t.Payer == "silent" {
 		return
 	}
-	w.later(12+w.r.IntN(8), func() { w.decideDay(k) })
+	wait := 12 + w.r.IntN(8)
+	if list[0].t.Payer == "very_late" {
+		wait = 190
+	}
+	w.later(wait, func() { w.decideDay(k) })
 }
 
 type day struct {

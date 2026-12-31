@@ -104,6 +104,8 @@ func CoverProblems(r *Refused) []CoverProblem {
 type Card struct {
 	PayerName string `json:"payer_name"`
 	MemberID  string `json:"member_id"`
+	LastName  string `json:"last_name,omitempty"` // on this card, when payers have the patient under two names
+	FirstName string `json:"first_name,omitempty"`
 }
 
 type CoverageQuestion struct {
@@ -139,6 +141,7 @@ type Cover struct {
 	QMBOnly       *bool             `json:"qmb_only,omitempty"`
 	GroupPlan     *engine.GroupPlan `json:"group_plan,omitempty"`
 	TexasPlan     *bool             `json:"texas_regulated_plan,omitempty"`
+	AddedOn       string            `json:"eligibility_added_date,omitempty"` // the day Medicaid was given, when that was after the trip
 	// Insured is the policy holder when that is someone else, such as a parent.
 	// The names above stay the patient's.
 	Insured *Insured `json:"insured,omitempty"`
@@ -178,6 +181,54 @@ type Deposit struct {
 	Date        string `json:"date"`
 	AmountCents int64  `json:"amount_cents"`
 	Trace       string `json:"trace"`
+}
+
+// ---- payment notices on paper ----
+
+// Notices gives the payment files that a person made from notices on paper, and
+// the slips of checks that went to the bank together.
+type Notices interface {
+	Files(ctx context.Context, agency string) ([]NoticeFile, error)
+	File(ctx context.Context, name string) ([]byte, error)
+	Slips(ctx context.Context, agency string) ([]Slip, error)
+}
+
+type NoticeFile struct {
+	FileName string `json:"file_name"`
+	MadeOn   string `json:"made_on"`
+}
+
+// Slip is one deposit of several checks, by their numbers.
+type Slip struct {
+	DepositID   string   `json:"deposit_id"`
+	Date        string   `json:"date"`
+	AmountCents int64    `json:"amount_cents"`
+	Traces      []string `json:"traces"`
+}
+
+// PaperPay is the paperpay part.
+type PaperPay struct{ Remote }
+
+func (p *PaperPay) Files(ctx context.Context, agency string) ([]NoticeFile, error) {
+	var out struct {
+		Files []NoticeFile `json:"files"`
+	}
+	err := p.do(ctx, "GET", "/v1/files?agency_id="+url.QueryEscape(agency), nil, nil, &out)
+	return out.Files, err
+}
+
+func (p *PaperPay) File(ctx context.Context, name string) ([]byte, error) {
+	var raw json.RawMessage
+	err := p.do(ctx, "GET", "/v1/files/"+url.PathEscape(name), nil, nil, &raw)
+	return raw, err
+}
+
+func (p *PaperPay) Slips(ctx context.Context, agency string) ([]Slip, error) {
+	var out struct {
+		Deposits []Slip `json:"deposits"`
+	}
+	err := p.do(ctx, "GET", "/v1/deposits?agency_id="+url.QueryEscape(agency), nil, nil, &out)
+	return out.Deposits, err
 }
 
 // ---- letters and faxes to payers ----

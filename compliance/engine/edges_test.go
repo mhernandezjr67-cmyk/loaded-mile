@@ -155,6 +155,22 @@ func TestEdges(t *testing.T) {
 			i.Trip.Payers[0].Eligibility = &engine.Eligibility{CheckedDate: sample.Day, MemberID: "0F62-HN3-DA80", LastName: "Pickering", FirstName: "Dale", BirthDate: "1944-07-16", Sex: "F"}
 		}},
 		{"no eligibility record", "right_patient|note|not on file", sample.Emergency, nil},
+		{"she married, and only this payer knows", "right_patient|note|as this payer spells it", sample.Emergency, func(i *sample.Item) {
+			i.Claim.Patient.LastName, i.Claim.Payer.Subscriber.LastName = "Pickering-Hale", "Pickering-Hale"
+			i.Trip.Payers[0].Eligibility = &engine.Eligibility{CheckedDate: sample.Day, MemberID: "0F62HN3DA80", LastName: "PICKERING HALE", FirstName: "Dale", BirthDate: "1944-07-15", Sex: "F"}
+		}},
+		{"the payer's name and nobody else's", "right_patient|stop|not the one in the chart", sample.Emergency, func(i *sample.Item) {
+			i.Claim.Patient.LastName, i.Claim.Patient.FirstName = "Hale", "Robin"
+			i.Trip.Payers[0].Eligibility = &engine.Eligibility{CheckedDate: sample.Day, MemberID: "0F62HN3DA80", LastName: "Hale", FirstName: "Robin", BirthDate: "1944-07-15", Sex: "F"}
+		}},
+		{"a name neither the chart nor the payer has", "right_patient|stop|not the one in the chart", sample.Emergency, func(i *sample.Item) {
+			i.Claim.Patient.LastName = "Pickering-Hale"
+			i.Trip.Payers[0].Eligibility = &engine.Eligibility{CheckedDate: sample.Day, MemberID: "0F62HN3DA80", LastName: "Pickering", FirstName: "Dale", BirthDate: "1944-07-15", Sex: "F"}
+		}},
+		{"a payer with this name for another birth date", "right_patient|stop|not the one in the chart", sample.Emergency, func(i *sample.Item) {
+			i.Claim.Patient.LastName = "Pickering-Hale"
+			i.Trip.Payers[0].Eligibility = &engine.Eligibility{CheckedDate: sample.Day, MemberID: "0F62HN3DA80", LastName: "Pickering-Hale", FirstName: "Dale", BirthDate: "1949-07-15", Sex: "F"}
+		}},
 
 		// Necessity.
 		{"walked in, then collapsed", "clear", sample.Emergency, func(i *sample.Item) { i.Note.Narrative = "She walked to the door and collapsed." }},
@@ -183,6 +199,18 @@ func TestEdges(t *testing.T) {
 		{"restraint on the claim and in the chart", "clear", sample.Emergency, func(i *sample.Item) { codes("07")(i); i.Trip.Necessity.Restrained = yes }},
 		{"stretcher on the claim only", "medical_necessity|stop|by stretcher", sample.Emergency, func(i *sample.Item) { codes("04")(i); i.Trip.Necessity.Stretcher = nil }},
 		{"confined to a chair", "clear", sample.Dialysis, func(i *sample.Item) { i.Trip.Necessity.CannotSit = no }},
+		{"a short code filled up", "claim_lines|note|placeholders", sample.Emergency, func(i *sample.Item) {
+			i.Trip.Diagnoses, i.Claim.Diagnoses = []string{"T07"}, []string{"T07XXXA"}
+		}},
+		{"a short code with only its last letter missing", "claim_lines|note|placeholders", sample.Emergency, func(i *sample.Item) {
+			i.Trip.Diagnoses, i.Claim.Diagnoses = []string{"S79.912"}, []string{"S79912A"}
+		}},
+		{"a short code given a side", "claim_lines|review|says more than", sample.Emergency, func(i *sample.Item) {
+			i.Trip.Diagnoses, i.Claim.Diagnoses = []string{"S79.91"}, []string{"S79912A"}
+		}},
+		{"a short code for a late effect", "claim_lines|review|says more than", sample.Emergency, func(i *sample.Item) {
+			i.Trip.Diagnoses, i.Claim.Diagnoses = []string{"T07"}, []string{"T07XXXS"}
+		}},
 		{"no diagnosis", "medical_necessity|review|no diagnosis", sample.Emergency, func(i *sample.Item) { i.Claim.Diagnoses = nil }},
 		{"a symptom the crew charted", "clear", sample.Emergency, func(i *sample.Item) {
 			i.Claim.Diagnoses, i.Trip.Symptoms = append([]string{}, append(i.Claim.Diagnoses, "R0602")...), []string{"R06.02"}

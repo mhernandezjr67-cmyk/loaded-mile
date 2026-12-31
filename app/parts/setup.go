@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"loadedmile/claims/engine"
@@ -78,6 +79,7 @@ type Payer struct {
 	TexasPlan          *bool    `json:"texas_medicaid_plan,omitempty"` // other_medicaid: a health plan that runs Texas Medicaid or CHIP. The state sets its terms
 	AuthNonEmergency   *bool    `json:"authorization_for_non_emergency,omitempty"`
 	PCSNonEmergency    *bool    `json:"pcs_for_non_emergency,omitempty"`
+	SharedRide         string   `json:"shared_ride,omitempty"` // gm or none: whether it wants the mark GM on a ride with several patients
 	ContractID         string   `json:"contract_id,omitempty"`
 	PercentBps         int64    `json:"percent_bps,omitempty"` // contract price as a part of the charge
 	// RatesCents is a contract with a price for each code, and for each mile under A0425.
@@ -188,6 +190,9 @@ func ReadSetup(path string) (*Setup, error) {
 	}
 	for _, a := range s.Agencies {
 		for _, p := range a.Payers {
+			if !slices.Contains([]string{"", engine.SharedGM, engine.SharedNone}, p.SharedRide) {
+				return nil, fmt.Errorf("%s: shared_ride of %s at %s is %q. It is %s or %s", path, p.PayerID, a.AgencyID, p.SharedRide, engine.SharedGM, engine.SharedNone)
+			}
 			ways := 0
 			for _, has := range []bool{p.PercentBps > 0, len(p.RatesCents) > 0, p.MedicareBps > 0} {
 				if has {

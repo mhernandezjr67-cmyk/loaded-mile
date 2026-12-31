@@ -308,7 +308,9 @@ func (tr *Trip) question(f *Facts) parts.CoverageQuestion {
 		switch {
 		case c.PayerName+c.MemberID == "": // the card was right and the name was not
 		case q.MemberID != "" && (c.Another || i > 0 && c.PayerName != ""): // one insurance's card never takes the place of another's
-			q.OtherCards = append(q.OtherCards, c.Card)
+			q.OtherCards = append(q.OtherCards, c.Card) // with the name on it: she married, and only one payer knows
+			q.BirthDate = or(c.BirthDate, q.BirthDate)
+			continue
 		default:
 			q.PayerName, q.MemberID = or(c.PayerName, q.PayerName), c.MemberID
 		}
@@ -322,8 +324,6 @@ func (tr *Trip) question(f *Facts) parts.CoverageQuestion {
 type newCard struct {
 	parts.Card
 	Another   bool   `json:"another,omitempty"` // a second card, beside the one on the chart
-	LastName  string `json:"last_name,omitempty"`
-	FirstName string `json:"first_name,omitempty"`
 	BirthDate string `json:"birth_date,omitempty"`
 }
 
@@ -352,7 +352,7 @@ func (tr *Trip) takeCard(who string, r Reply, problems []parts.CoverProblem) err
 			tr.Rec.Cards = append(tr.Rec.Cards, old)
 		}
 		tr.Rec.Cards = slices.DeleteFunc(tr.Rec.Cards, func(c *newCard) bool { return c.PayerName == "" || strings.EqualFold(c.PayerName, f["payer_name"]) })
-		tr.Rec.Card = &newCard{Card: parts.Card{PayerName: f["payer_name"], MemberID: f["member_id"]}, Another: f["another"] == "yes", LastName: f["last_name"], FirstName: f["first_name"], BirthDate: f["birth_date"]}
+		tr.Rec.Card = &newCard{Card: parts.Card{PayerName: f["payer_name"], MemberID: f["member_id"], LastName: f["last_name"], FirstName: f["first_name"]}, Another: f["another"] == "yes", BirthDate: f["birth_date"]}
 		return nil
 	}
 	id := f["problem_id"]
@@ -364,6 +364,9 @@ func (tr *Trip) takeCard(who string, r Reply, problems []parts.CoverProblem) err
 	}
 	if len(strings.Fields(r.Words)) < 3 {
 		return no("need_words", "Say in \"words\" how you know. Coverage keeps the reason.")
+	}
+	if slices.ContainsFunc(problems, func(p parts.CoverProblem) bool { return p.ProblemID == id && p.Code == "insurance_not_asked" }) {
+		tr.Rec.Asked = append(tr.Rec.Asked, "insurance") // the same question as our own, and it has its answer
 	}
 	tr.Rec.Rulings = append(tr.Rec.Rulings, parts.Ruling{AgencyID: tr.t.Agency.AgencyID, ProblemID: id, Person: who, Date: tr.t.Today, Reason: r.Words})
 	return nil
@@ -506,6 +509,10 @@ func (tr *Trip) look(f *Facts) (why string, twins bool, plans []ask, err error) 
 		for _, h := range res.Holds {
 			if q := planAsk(h); q != nil {
 				plans = append(plans, *q)
+			} else if q := tr.lackedAsk(f, h); q != nil {
+				plans = append(plans, *q)
+			} else if q := tr.addedAsk(h); q != nil {
+				plans = append(plans, *q)
 			} else if !slices.Contains(coreChases, h.Rule) {
 				list = append(list, h.Reason)
 				twins = twins || h.Ask != nil && h.Ask.What == engine.SeparateTrips
@@ -517,6 +524,9 @@ func (tr *Trip) look(f *Facts) (why string, twins bool, plans []ask, err error) 
 	}
 	c, why := t.probe(f)
 	if c == nil {
+		if f.Inexact != "" { // a code was charted, only not a full one
+			why = f.Inexact
+		}
 		return why, false, nil, nil
 	}
 	r.Emerg = yes(f.Call.EmergencyLine) && yes(f.Call.ImmediateResponse)
@@ -760,5 +770,9 @@ func (a *App) nudge(ctx context.Context, agency string) (did int, err error) {
 		did++
 	}
 	n, err := a.askStands(ctx, agency, silent)
-	return did + n, err
+	if err != nil {
+		return did + n, err
+	}
+	again, err := a.sendAgain(ctx, agency, tasks)
+	return did + n + again, err
 }

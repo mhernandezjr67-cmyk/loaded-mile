@@ -53,6 +53,29 @@ func (w *World) mail(ctx context.Context) error {
 	return nil
 }
 
+// medicaid lets patients tell the office on its website that the state has taken
+// them on. The yes counts for the trip, and the filing days start on that day.
+func (w *World) medicaid(ctx context.Context) error {
+	for _, t := range w.Trips {
+		if t.Added == "" || t.told || t.letter.Code == "" || w.today() < at(t.Added).AddDate(0, 0, 5+t.N%40).Format(time.DateOnly) {
+			continue
+		}
+		t.told, t.toldOn = true, w.today()
+		jar, err := w.signIn(ctx, t.letter)
+		if err != nil {
+			return err
+		}
+		code, err := w.form(ctx, jar, "insurance", url.Values{"kind": {"medicaid"}, "payer": {"Texas Medicaid"}, "member": {t.Hidden.Number}, "who": {"self"}})
+		if err != nil {
+			return err
+		}
+		if code != "" {
+			w.Surprises["patient site refused insurance: "+code]++
+		}
+	}
+	return nil
+}
+
 // open is one patient with one letter.
 func (w *World) open(ctx context.Context, t *Truth, l post) error {
 	if t.protected() && l.BalanceCents > 0 {
@@ -60,6 +83,11 @@ func (w *World) open(ctx context.Context, t *Truth, l post) error {
 	}
 	if len(t.Covers) > 1 && t.Second != "silent" && t.decided[t.Covers[1].OA] == 0 && l.BalanceCents > 0 {
 		w.Problems = append(w.Problems, fmt.Sprintf("trip %s: the patient was billed before the second insurance had decided", t.TripID))
+	}
+	if t.Added != "" {
+		if t.letter = l; t.told || t.N%2 == 0 { // half of them pay what they can not know they do not owe
+			return nil
+		}
 	}
 	if t.Patient == "never" && t.Hidden == nil {
 		return nil
@@ -94,7 +122,7 @@ func (w *World) open(ctx context.Context, t *Truth, l post) error {
 		}
 		return err
 	}
-	if t.Hidden != nil && !t.told {
+	if t.Hidden != nil && !t.told && t.Added == "" {
 		t.told = true
 		return want("insurance", url.Values{"kind": {"commercial"}, "payer": {"Harbor Union Plan"}, "member": {t.Hidden.Number}, "who": {"self"}})
 	}
@@ -132,6 +160,9 @@ func (w *World) open(ctx context.Context, t *Truth, l post) error {
 
 // protected says whether the law forbids billing this patient for covered care.
 func (t *Truth) protected() bool {
+	if t.Added != "" {
+		return t.decided[t.Hidden.OA] > 0
+	}
 	if len(t.Covers) == 0 || t.Payer == "ended" {
 		return false
 	}
@@ -290,7 +321,7 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		return "", nil, fmt.Errorf("a question about trip %s, which never happened", k.TripID)
 	}
 	asked := 0
-	if t != nil && k.Code == "claim_stopped" && t.Covers[0].LateUntil != "" {
+	if t != nil && k.Code == "claim_stopped" && len(t.Covers) > 0 && t.Covers[0].LateUntil != "" {
 		return "", nil, nil // the payer has not loaded the member yet; look again tomorrow
 	}
 	if t != nil && (k.Code == "compliance_question" || !strings.HasPrefix(k.Code, "compliance_")) { // reading finished claims is not a question about the trip
@@ -309,7 +340,7 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 	}
 	switch k.From + " " + k.Code {
 	case "core denied":
-		if strings.Contains(k.Why, "A letter is ready") && t.appeals == 0 {
+		if strings.Contains(k.Why, "A letter is ready") && (t.appeals == 0 || t.appeals == 1 && t.Second == "itself_deny") {
 			t.appeals++
 			return say("biller", "appeal", "The records support this trip. Please look again.")
 		}
@@ -318,7 +349,7 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		}
 		return say("approver", "close", "The payer upheld its answer. We are not billing the patient.")
 	case "core payer_silent":
-		if asked < 3 {
+		if asked < 3 && !(t.Payer == "very_late" && asked > 0 && t.decided[t.first()] == 0) {
 			return say("biller", "wait", "")
 		}
 		return say("approver", "close", "The payer never answered.")
@@ -335,9 +366,18 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 			return say("biller", "retry", "")
 		}
 		return say("approver", "close", "We could not get what the claim needs.")
+	case "core too_late_to_file", "books medicaid_added":
+		if t.Added != "" && asked < 2 && slices.Contains(k.Actions, "added_on") {
+			return "biller", &reply{Action: "added_on", Words: "TexMedConnect shows it.", Fields: map[string]string{"added_on": t.Added}}, nil
+		}
+		w.Surprises["late: "+t.TripID+": "+k.Why]++
+		return say("approver", "close", "The days to file are over.")
 	case "core possible_duplicate":
 		return say("biller", "separate", "")
 	case "core claim_rejected":
+		if strings.Contains(k.Why, "The claims rules hold it") && slices.Contains(k.Actions, "fix") {
+			return w.fixClaim(t, k, asked)
+		}
 		if asked < 3 {
 			return say("biller", "resend", "The payer paid nothing on the first claim.")
 		}
@@ -405,10 +445,16 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 			w.Problems = append(w.Problems, fmt.Sprintf("%s was asked twice what %s wants (%s)", k.AgencyID, d.Name, d.What))
 		}
 		w.seen["term "+k.AgencyID+d.Name+d.What] = true
-		if d.What != "authorization_for_non_emergency" && d.What != "pcs_for_non_emergency" {
+		value := map[string]string{"authorization_for_non_emergency": "no", "pcs_for_non_emergency": "no", "filing_limit_days": "365", "claim_filing_code": "CI"}[d.What]
+		if value == "" {
 			return "", nil, fmt.Errorf("nobody at the office knows %s of %s", d.What, d.Name)
 		}
-		return "biller", &reply{Action: "plan_says", Words: "Page 12 of the contract.", Fields: map[string]string{"value": "no"}}, nil
+		return "biller", &reply{Action: "plan_says", Words: "Page 12 of the contract.", Fields: map[string]string{"value": value}}, nil
+	case "books service_lacked":
+		if t.Lacked == "" || asked > 1 {
+			return "", nil, fmt.Errorf("asked %d times what the first hospital of trip %s lacked, which was %q", asked, t.TripID, t.Lacked)
+		}
+		return "biller", &reply{Action: "lacked", Words: "The transfer papers of the first hospital say so.", Fields: map[string]string{"lacked": t.Lacked}}, nil
 	case "books insurance_unknown":
 		if len(t.Covers) == 0 {
 			return say("biller", "done", "The patient has no insurance.")
@@ -464,6 +510,9 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 	case "books paid_too_much":
 		return say("biller", "done", "")
 	}
+	if k.Code == "no_answer" && asked > 2 {
+		return say("approver", "stop_waiting", "They say their first answer stands.")
+	}
 	has := func(a string) bool {
 		for _, x := range k.Actions {
 			if x == a {
@@ -478,6 +527,17 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 			return say("approver", "approve", "Agreed.")
 		case has("fix"):
 			return w.fixClaim(t, k, asked)
+		case has("these_checks"):
+			var d struct {
+				Trace string `json:"trace"`
+			}
+			if err := json.Unmarshal(k.Detail, &d); err != nil {
+				return "", nil, err
+			}
+			if checks := w.stubs[d.Trace]; checks != nil { // the stubs are still in the drawer
+				return "biller", &reply{Action: "these_checks", Fields: map[string]string{"checks": strings.Join(checks, ", ")}}, nil
+			}
+			return say("biller", "asked_the_bank", "Please look for this deposit.")
 		case has("asked_the_bank"):
 			return say("biller", "asked_the_bank", "Please look for this deposit.")
 		case has("asked_the_payer"):

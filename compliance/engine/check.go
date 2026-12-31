@@ -179,18 +179,26 @@ func (x *exam) rightChart() {
 func (x *exam) rightPatient() {
 	const k = "right_patient"
 	p, q := x.t.Patient, x.c.Patient
-	for _, f := range []struct{ name, chart, claim string }{
-		{"last name", p.LastName, q.LastName}, {"first name", p.FirstName, q.FirstName},
-		{"birth date", string(p.BirthDate), string(q.BirthDate)}, {"sex", p.Sex, q.Sex},
-	} {
-		if plain(f.chart) != plain(f.claim) {
-			x.say(k, stop, "The patient's "+f.name+" on the claim is not the one in the chart.", "not-as-claimed", x.lie())
-		}
-	}
 	var on *Payer
 	for i := range x.t.Payers {
 		if y := &x.t.Payers[i]; y.Kind == x.c.Payer.Kind && plain(y.MemberID) == plain(x.c.Payer.MemberID) {
 			on = y
+		}
+	}
+	ids := []string{"name-on-card"}
+	if !x.medicare() {
+		ids = append(ids, "U-plan-rules")
+	}
+	for _, f := range []struct{ name, chart, claim string }{
+		{"last name", p.LastName, q.LastName}, {"first name", p.FirstName, q.FirstName},
+		{"birth date", string(p.BirthDate), string(q.BirthDate)}, {"sex", p.Sex, q.Sex},
+	} {
+		switch {
+		case plain(f.chart) == plain(f.claim):
+		case strings.HasSuffix(f.name, " name") && x.onCard(on):
+			x.say(k, note, "The claim has the patient's "+f.name+" as this payer spells it, "+f.claim+". The chart has "+f.chart+".", ids...)
+		default:
+			x.say(k, stop, "The patient's "+f.name+" on the claim is not the one in the chart.", "not-as-claimed", x.lie())
 		}
 	}
 	switch {
@@ -215,6 +223,22 @@ func (x *exam) rightPatient() {
 		x.say(k, note, "The payer's own eligibility record is not on file, so a typing mistake shared by the chart and the claim would not show.", "before-billing")
 	}
 	x.settled(k, "The name, birth date, sex and member number match the chart.", "not-as-claimed")
+}
+
+// onCard says that the claim has the patient's name as the payer itself wrote it in
+// its answer about this member number. One of the two names, the birth date and the
+// sex must still be the chart's, or it could be another person.
+func (x *exam) onCard(on *Payer) bool {
+	if on == nil || on.Eligibility == nil {
+		return false
+	}
+	p, q, e := x.t.Patient, x.c.Patient, on.Eligibility
+	if x.c.Payer.Relationship != "" && x.c.Payer.Relationship != "18" {
+		return false // the payer's record is of the person who holds the policy
+	}
+	return plain(e.LastName) == plain(q.LastName) && plain(e.FirstName) == plain(q.FirstName) && plain(e.MemberID) == plain(on.MemberID) &&
+		(plain(p.LastName) == plain(q.LastName) || plain(p.FirstName) == plain(q.FirstName)) &&
+		p.BirthDate == q.BirthDate && e.BirthDate == p.BirthDate && plain(p.Sex) == plain(q.Sex)
 }
 
 func (x *exam) happened() {
@@ -279,7 +303,15 @@ func (x *exam) lines() {
 	}
 	charted := append(append(slices.Clone(x.t.Diagnoses), x.t.Symptoms...), x.t.EmergencyCode)
 	for _, d := range x.c.Diagnoses {
-		if !slices.ContainsFunc(charted, func(e string) bool { return plain(e) == plain(d) }) {
+		i := slices.IndexFunc(charted, func(e string) bool { return plain(e) == plain(d) })
+		j := slices.IndexFunc(charted, func(e string) bool { return len(plain(e)) >= 3 && strings.HasPrefix(plain(d), plain(e)) })
+		switch {
+		case i >= 0:
+		case j >= 0 && firstCare(plain(charted[j]), plain(d)):
+			x.say(k, note, "Diagnosis "+d+" is the chart's "+charted[j]+", filled up with placeholders and the letter for a first treatment.", "code-placeholder")
+		case j >= 0:
+			x.say(k, review, "Diagnosis "+d+" on the claim says more than the chart's "+charted[j]+". Confirm that the crew's own words say so too.", "false-statement-any-plan", x.lie())
+		default:
 			x.say(k, stop, "Diagnosis "+d+" is on the claim but not in the chart.", "false-statement-any-plan", x.lie())
 		}
 	}
@@ -287,6 +319,12 @@ func (x *exam) lines() {
 		x.say(k, stop, "The claim carries an authorization number that is not in the chart.", "false-statement-any-plan", x.lie())
 	}
 	x.settled(k, "One trip, one unit, and the lines add up to the total.", "one-unit")
+}
+
+// firstCare says that a full diagnosis code is the short one with nothing added but
+// placeholders and the last letter, which says that this was the first treatment.
+func firstCare(short, full string) bool {
+	return len(full) == 7 && len(short) < 7 && full == short+strings.Repeat("x", 6-len(short))+"a"
 }
 
 func (x *exam) rankOf(name string) string {

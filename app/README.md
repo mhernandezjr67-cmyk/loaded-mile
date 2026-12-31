@@ -119,7 +119,7 @@ At the end the audit reads the tables with plain SQL and compares them, trip by 
 | Replies | `claims` X12 readers | TA1, 999, 277CA and text reports. A proven correction, such as a new member number, is sent again |
 | Payments | `payments` | 835 files are posted line by line and matched with the bank. Interest is booked apart |
 | Denials | `payments` drafts, `core` asks, a person sends | An appeal takes one click by a named person |
-| Second payer | `core` orders it, `claims` writes it | If the first payer passed the claim on, no second copy is sent |
+| Second payer | `core` orders it, `claims` writes it | If the first payer passed the claim on, no second copy is sent. If the first payer answers after a manager had closed the trip, the app makes this claim itself |
 | Patient | `patients` | The balance must match our books before a bill goes. A later change by a payer sends a new balance: a lower bill, or a refund |
 | Closed | app | Only when nothing is owed, sent or asked |
 
@@ -162,13 +162,17 @@ The work screen has no sign-in, because the `workspace` part has none. So answer
 
 `coverage_refused` means the coverage check could not finish. The question's `problems` list says why (`problem_id`, `code`, `payer_id`, `why`). Three answers:
 
-- `new_card`, with what the card says in `fields`: `payer_name` and `member_id`, and `last_name`, `first_name` or `birth_date` when the chart has them wrong. Add `"another": "yes"` for a second card beside the one on the chart. That is the only way to find a Medicare supplement, because Medicare never names one.
+- `new_card`, with what the card says in `fields`: `payer_name` and `member_id`, and `last_name`, `first_name` or `birth_date` when the chart has them wrong. A name given with a second insurance counts for that card only, because one payer may have the patient under an old name. Add `"another": "yes"` for a second card beside the one on the chart. That is the only way to find a Medicare supplement, because Medicare never names one.
 - `no_such_insurance`, with `problem_id` when there is more than one, and how you know in `words`. The program hands it to `coverage` as a ruling (`POST /v1/rulings`) and asks again.
 - `done` leaves it. Before the claim is made it is asked again the next day. Later the program goes on with the insurance it knew.
 
 `insurance_unknown` comes before a first bill to a patient, when no insurance is known and the crew did not write that the patient pays alone. Answer `new_card` with the card from the hospital's face sheet or the patient, or `done` when there is none. It is asked once.
 
-`plan_term` asks what a plan wants, such as an approval for planned rides, or a mark on a shared ride. It is asked **once for the plan**: every other trip that needs the answer waits for it and asks nobody. Answer `plan_says` with `value` in `fields` (the question says which values fit) and where it stands in `words`. `from` and `to` limit it to rides of those days. The answer counts from then on for every ride of the plan, and `claims`, `core` and `compliance` see the source with it. What the setup says goes first. The table `plan_terms` keeps every answer.
+`plan_term` asks what a plan wants, such as an approval for planned rides, or a mark on a shared ride. It is asked **once for the plan**: every other trip that needs the answer waits for it and asks nobody. Answer `plan_says` with `value` in `fields` (the question says which values fit) and where it stands in `words`. `from` and `to` limit it to rides of those days. The answer counts from then on for every ride of the plan, and `claims`, `core` and `compliance` see the source with it. What the setup says goes first. The table `plan_terms` keeps every answer. When only such a term stops the claim to a later payer, `core` asks about the refused claim too. Nobody sees that question: the claim goes again by itself, in the name of the person who answered for the plan.
+
+`service_lacked` comes before a planned move from one hospital to another on Texas Medicaid or one of its health plans. The state counts such a move as an emergency when the first hospital lacked the care (1 TAC 353.4(c)(2)(C)), and a health plan may not ask for an approval then. Answer `lacked` with the missing care in `lacked`, such as `heart surgery` (24 letters at most, because a claim has no more room), and in `words` who said so. The question shows the crew's reason for the move, but never takes it for an answer. `had_it` means that an approval is needed, and `core` goes on asking for it.
+
+`medicaid_added` comes when the state's days to file are over and Texas Medicaid is the only insurance. If the state gave the patient Medicaid after the trip, the 95 days start on that day (1 TAC 354.1003), up to a year after the trip. Answer `added_on` with the day in `added_on`, and in `words` where you saw it. TexMedConnect shows it. An answer that does not save the claim is refused with the last day it had. `core`'s own question `too_late_to_file` takes `added_on` too. When `coverage` sends `eligibility_added_date` with an insurance, nobody is asked.
 
 `mail_claim` is a claim that the payer takes only on paper, such as one that Medicare did not pass on to Texas Medicaid. `GET /v1/agencies/{agency_id}/claims/{claim_id}/paper` gives the filled form (`pdf_base64`) and `by_hand`, what a person must still sign, write or attach. Answer `mailed` when it is in the mail. Then the program waits for the payer as usual. `give_up` works as for any claim. The setup needs `paper_address` on the payer (`name`, `street`, `city`, `state`, `zip`), and on the agency `paper_claims` (`phone`, `signature_on_file`, and `name_on_form` when its name is longer than the box).
 
@@ -181,6 +185,8 @@ A patient who died in the crew's care is billed too. A chart with an outcome of 
 `balance_left` is money still on the books when everyone is done. When a payer has its money back twice, by our refund and by keeping it from a later payment, the question says so, with the days. That is asked at once, not when the patient is done. Answer `ask_it_back` with the letter in `words`, or `refund_never_left` (by someone who may refund) when the check was stopped or never cashed.
 
 `death` is a patient who died. Family is never billed. Answer `bill_estate` with `name`, `street`, `city`, `state` and `zip` of whoever handles the estate, or `write_off`, which is always the whole balance. `bankruptcy` takes `write_off`, or `case_dismissed` when the court closed the case without a discharge. `bad_address` is a letter that came back: answer `new_address` with the same address fields. It counts for all of the person's bills.
+
+`deposit_without_payment` is money at the bank that no payment file explains. When it is a stack of checks that went in together, answer `these_checks` with their numbers in `checks`, separated by commas. They must have their payment files and add up to the deposit, or nothing changes. Then every check has its own part of the deposit. With a slip from `paperpay` this happens without a question.
 
 `payment_held` is money a payer sent without saying clearly whose it is. The question gives what the file does say, and up to five trips that fit. Answer `belongs_to` with `{"trip_id"}` in `fields` once the payer has told you. The file goes through `payments` again: what had posted stays, and the lines must fit that trip's claim, or the answer is refused and nothing moves. The payer's own number is remembered, so its later answers find the trip by themselves. A payer that lost our number but gives its own from before, or the right member, day and charge, is matched without a question.
 
@@ -211,6 +217,8 @@ A patient who died in the crew's care is billed too. A chart with an outcome of 
 
 A refund that `payments` proposes opens an overpayment at compliance the same day. Approving it closes that with the person's name. Rejecting it takes a reason, which compliance keeps. When the payer takes the money back itself, `refund_gone` asks a person to confirm that nothing is left to return.
 
+When other parts want a key from programs, the app sends the one in `LM_COVERAGE_KEY`, `LM_DISPATCH_KEY` or `LM_PAPERPAY_KEY` to that part.
+
 `GET /v1/idle` and `GET /v1/test/letters` are for the tests. With the shared sign-in on (`LM_ACCESS_KEYS` set) they are not there.
 
 Errors are `{"code", "message"}` with 400, 401, 403, 404, 409, or 503 for "try again, nothing was changed".
@@ -229,6 +237,8 @@ A health plan that runs Texas Medicaid or CHIP for the state is an `other_medica
 
 An approval that `dispatch` keeps for a series of rides (`auth_number`, `auth_from`, `auth_to` in its billing list) goes on the claim when the coverage check shows none. `dispatch` learns which plans want one from `authorization_for_non_emergency`, and warns its people when a planned ride has none.
 
+`shared_ride` says whether the plan wants the mark `GM` on a ride with several patients: `gm` or `none`. Left out, a person is asked once for the plan.
+
 Medicare and Texas Medicaid need none. `filing_days`, `authorization_for_non_emergency` and `pcs_for_non_emergency` go to `claims` and `core` alike when the payer has a `contract_id`.
 
 ## Swapping a part
@@ -240,7 +250,7 @@ Each stand-in sits behind a Go interface in `parts/`. Write another type with th
 | `Eligibility` | A made-up service over HTTP (`POST /eligibility`) | A 270/271 connection |
 | `Bank` | A made-up list (`GET /bank/deposits`) | The bank's file or connection |
 | `Post` | A made-up mail service (`POST /letters`): appeals, refunds, questions, paper requests | A mail or fax service |
-| `Mail` | The mailroom's `clear` folder. In the proof the made-up world writes the files, in the mailroom's own format | The mailroom part writing to that folder. Under `outside` in the settings file, `mail_trips_file` names the file where the program writes the mailroom's `trips.json`, once an hour, so that papers can be tied to trips. The mailroom reads it again whenever it changes. `coverage` there is the address of the `coverage` part when it is not the one that answers `/eligibility` |
+| `Mail` | The mailroom's `clear` folder. In the proof the made-up world writes the files, in the mailroom's own format | The mailroom part writing to that folder. Under `outside` in the settings file, `paperpay` is the address of the `paperpay` part. The program asks it once an hour for payment files that somebody typed in from notices on paper, reads them like any other, and takes its deposit slips. `mail_trips_file` names the file where the program writes the mailroom's `trips.json`, once an hour, so that papers can be tied to trips. The mailroom reads it again whenever it changes. `coverage` there is the address of the `coverage` part when it is not the one that answers `/eligibility` |
 | `Bookings`, `Charts` | `dispatch` and `charting`, run inside this program | Give their addresses instead |
 | `Guard` | `compliance` | `BasicGuard` is there for when it is off |
 | `Rules` | `rulebook` | |

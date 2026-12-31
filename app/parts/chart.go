@@ -198,6 +198,8 @@ type chartDoc struct {
 		DestCity    string   `json:"destination_city"`
 		DestState   string   `json:"destination_state"`
 		DestReason  []coded  `json:"destination_reason"`
+		MoveReason  *coded   `json:"transfer_reason"`
+		MoveNotes   string   `json:"transfer_notes"`
 		Moved       *coded   `json:"moved_to_ambulance"`
 		Patients    *float64 `json:"patients_in_unit"`
 		PCS         *coded   `json:"pcs"`
@@ -256,6 +258,7 @@ type Charted struct {
 	Words     string // the crew's own words, for appeals
 	Emergency bool
 	NoRide    string // why nobody was carried, when nobody was
+	MovedFor  string // why the patient went from one hospital to another, as the crew was told
 	Changes   []Late // what the crew added or put right after they finished the chart
 }
 
@@ -580,6 +583,12 @@ func TranslateChart(a *Agency, tripID string, raw []byte) (*Charted, error) {
 	}
 	if anyCode(tr.DestReason, "4220001") {
 		t.NearestAppropriate = ptr(true)
+	}
+	if tr.MoveReason != nil {
+		out.MovedFor = tr.MoveReason.Label
+	}
+	if w := strings.TrimSpace(tr.MoveNotes); w != "" {
+		out.MovedFor = strings.TrimPrefix(out.MovedFor+": "+w, ": ")
 	}
 	for _, r := range tr.DestReason {
 		if w := destinationReasons[r.Code]; w != "" {

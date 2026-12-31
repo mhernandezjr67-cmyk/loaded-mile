@@ -2,6 +2,7 @@ package payments
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -291,9 +292,15 @@ func (e *engine) postPayment(t *edi835.Transaction, r *FileResult) {
 		ids[i] = id("ans", k, fmt.Sprint(seen[k]))
 		rec.Answers = append(rec.Answers, ids[i])
 	}
-	for _, first := range []bool{true, false} { // reversals before the answers that replace them
+	// Reversals go before the answers that replace them. One that takes back an
+	// answer of this very file goes after that answer, in the file's own order.
+	early := make([]bool, len(t.Claims))
+	for i, c := range t.Claims {
+		early[i] = c.Status == "22" && !e.takesBackOwn(payer, t.Claims[:i], c)
+	}
+	for _, first := range []bool{true, false} {
 		for i, c := range t.Claims {
-			if (c.Status == "22") != first {
+			if early[i] != first {
 				continue
 			}
 			if c.PaidReadable {
@@ -323,6 +330,30 @@ func (e *engine) postPayment(t *edi835.Transaction, r *FileResult) {
 	for _, x := range t.Problems {
 		r.Problems = append(r.Problems, where+": "+x)
 	}
+}
+
+// takesBackOwn says whether a reversal is about an answer that stands before it in
+// the same file: a payer that corrects a claim twice sends all of it at once. An
+// answer under that number that is posted already comes first.
+func (e *engine) takesBackOwn(payer string, before []*edi835.Claim, c *edi835.Claim) bool {
+	here := slices.ContainsFunc(before, func(b *edi835.Claim) bool {
+		return b.Status != "22" && b.ID == c.ID && b.PayerControl == c.PayerControl && c.PayerControl != "" && b.Paid == -c.Paid && b.Charge == -c.Charge
+	})
+	if !here {
+		return false
+	}
+	paid := map[string]int64{}
+	for _, q := range e.st.Postings {
+		if q.PayerID == payer && q.PayerClaimNo == c.PayerControl && q.Reverses == "" && !e.reversed[q.AnswerID] {
+			paid[q.AnswerID] += q.PaidCents
+		}
+	}
+	for _, x := range paid {
+		if x == -c.Paid {
+			return false
+		}
+	}
+	return true
 }
 
 // keep stores the payment. The same trace again is either a resend (same

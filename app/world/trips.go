@@ -39,6 +39,7 @@ type Truth struct {
 	Person          Person `json:"-"`
 	Covers          []Policy
 	Hidden          *Policy // cover the patient finds only after a bill comes
+	Added           string  // the day Texas Medicaid was given, when that was after the trip
 	From, To        parts.Place
 	Miles           int // tenths
 	ALS             bool
@@ -51,6 +52,7 @@ type Truth struct {
 	NoMiles         bool // the crew forgot the miles
 	Paper           string
 	PCSDay, AuthNo  string
+	Lacked          string // what the first hospital did not have
 	SNF             bool
 	Payer, Patient  string // what the payer and the patient will do
 	Second          string // what a second payer will do
@@ -83,6 +85,8 @@ type Truth struct {
 	helped   bool
 	disputed bool
 	told     bool
+	toldOn   string
+	letter   post // the last one with a code to sign in
 	each     int64
 	Asked    map[string]int `json:"questions"`
 }
@@ -179,7 +183,7 @@ type choice struct {
 }
 
 var payerWays = []choice{{"necessity", 30}, {"necessity_upheld", 15}, {"new_number", 20}, {"door_number", 25}, {"door_name", 10}, {"door_late", 4}, {"no_auth", 15}, {"records", 10}, {"not_covered", 6}, {"silent", 8},
-	{"short", 15}, {"takeback", 10}, {"taken_back", 5}, {"twice", 6}, {"interest", 15}, {"resent", 15}, {"ended", 5}, {"lost_number", 12}, {"own_number", 8}, {"helps_itself", 10}, {"keeps_wrongly", 8}, {"crossed", 8}}
+	{"short", 15}, {"takeback", 10}, {"taken_back", 5}, {"twice", 6}, {"interest", 15}, {"resent", 15}, {"ended", 5}, {"lost_number", 12}, {"own_number", 8}, {"helps_itself", 10}, {"keeps_wrongly", 8}, {"crossed", 8}, {"very_late", 8}}
 var patientWays = []choice{{"second", 120}, {"third", 100}, {"plan", 80}, {"never", 120}, {"help", 50}, {"dispute", 25}, {"declined_first", 40}, {"part", 50}}
 
 // makeTrips draws the whole season in advance, so the same seed gives the same season.
@@ -257,7 +261,7 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 			}
 		}
 		if len(t.Covers) > 1 {
-			t.Second = weighted(r, []choice{{"itself", 650}, {"silent", 25}, {"deny", 10}})
+			t.Second = weighted(r, []choice{{"itself", 600}, {"itself_deny", 50}, {"silent", 25}, {"deny", 10}})
 		}
 		if t.Kind != "refusal" && t.Paper == "" { // these follow the trip's number, so they change nothing else that is drawn
 			relatives := []string{"4514051", "4514021", "4514005", "4514047", "4514045", "4514003", "4514027", "4514017", "4514041", "4514019"}
@@ -271,7 +275,8 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 			}
 		}
 		if len(t.Covers) == 1 && t.Covers[0].OA == oaCommercial && t.N%2 == 0 && t.Payer != "door_name" {
-			t.Holder = &Person{Last: t.Person.Last, First: "Parent", Birth: "1941-07-04", Sex: "F", Street: t.Person.Street, Zip: t.Person.Zip}
+			t.Holder = &Person{Last: t.Person.Last, First: "Parent", Birth: at("1941-07-04").AddDate(0, 0, t.N).Format(time.DateOnly), // no two alike, or the payer takes one for the other
+				Sex: "F", Street: t.Person.Street, Zip: t.Person.Zip}
 		}
 		if len(t.Covers) > 0 && t.Payer == "" {
 			t.CardWay = map[int]string{5: "no_number", 17: "never_had"}[t.N%23]
@@ -348,6 +353,17 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 				if len(w.Trips)%12 == 7 && len(c) == 1 && (c[0].OA == oaMedicare || c[0].OA == oaMedicaid) {
 					t.Died, t.Dx, t.Side = true, "I46.9", ""
 				}
+				if medicaidOnly && len(w.Trips)%5 == 2 { // moved to another hospital, because the first one lacked the care
+					from := t.To
+					for t.To = place(g, "hospital"); t.To.PlaceID == from.PlaceID; {
+						t.To = place(g, "hospital")
+					}
+					t.Kind, t.Emergency, t.ALS, t.Died, t.Side, t.From, t.PCSDay = "discharge", false, false, false, "", from, date
+					t.Lacked, t.Dx, t.Call = "heart surgery", "I20.9", "2301071"
+					if c[0].OA == oaMedicaid { // the state itself approves every planned ride; its health plans may not ask
+						t.AuthNo = fmt.Sprintf("AUTH%07d", len(w.Trips))
+					}
+				}
 			default:
 				t.Kind, t.From, t.To, t.SNF = "discharge", place(g, "hospital"), place(g, "skilled_nursing"), false
 				t.Dx, t.Call, t.Booked, t.PCSDay, t.AuthNo = "Z74.01", "2301071", r.IntN(2) == 0, date, fmt.Sprintf("AUTH%07d", len(w.Trips))
@@ -365,6 +381,10 @@ func (w *World) makeTrips(n int, from time.Time, days int) {
 				if len(c) == 0 && r.IntN(5) == 0 {
 					h := policy(r, oaUnion)
 					t.Hidden = &h
+				} else if len(c) == 0 && len(w.Trips)%3 == 1 && t.Kind == "emergency" { // the state takes them on months later
+					h := policy(r, oaMedicaid)
+					t.Hidden, t.Added = &h, day.AddDate(0, 0, 60+r.IntN(150)).Format(time.DateOnly)
+					t.Miles = t.Miles/10*10 + 10
 				}
 			}
 			add(t)
@@ -398,5 +418,5 @@ func (t *Truth) Owed() bool {
 	case "necessity_upheld", "not_covered", "ended", "taken_back", "keeps_wrongly", "records":
 		return false
 	}
-	return len(t.Covers) > 0 && t.Clash == 0 && (t.carried() || t.Kind == "dialysis")
+	return (len(t.Covers) > 0 || t.Added != "") && t.Clash == 0 && (t.carried() || t.Kind == "dialysis")
 }

@@ -44,6 +44,13 @@ func (a *App) askStands(ctx context.Context, agency string, trips []string) (did
 	if !ok {
 		return 0, nil
 	}
+	if err := a.In(ctx, agency, func(t *Tx) error { // the app's own questions, beside core's
+		more, err := rowsOf[string](t, "SELECT trip_id FROM trips WHERE agency_id=$1 AND record ? 'ask_stand'", agency)
+		trips = append(trips, more...)
+		return err
+	}); err != nil {
+		return 0, err
+	}
 	for _, id := range trips {
 		if did >= asksAtOnce || ctx.Err() != nil {
 			break
@@ -51,8 +58,17 @@ func (a *App) askStands(ctx context.Context, agency string, trips []string) (did
 		var q *parts.StatusQuestion
 		filing := ""
 		if err := a.In(ctx, agency, func(t *Tx) (err error) {
-			q, filing, err = t.statusQuestion(id)
-			return err
+			q = nil
+			tr, err := t.trip(id)
+			if err != nil || tr == nil {
+				return err
+			}
+			if q, filing, err = tr.statusQuestion(); err != nil || q != nil || !tr.Rec.AskStand {
+				return err
+			}
+			tr.Rec.AskStand = false // there is nothing to ask any more
+			tr.wake(t.Now)
+			return tr.save()
 		}); err != nil {
 			return did, err
 		}
@@ -79,7 +95,8 @@ func (a *App) askStands(ctx context.Context, agency string, trips []string) (did
 			if tr.Rec.Stands == nil {
 				tr.Rec.Stands = map[string]*stand{}
 			}
-			tr.Rec.Stands[filing] = &stand{*got, t.Today}
+			tr.Rec.Stands[filing], tr.Rec.AskStand = &stand{*got, t.Today}, false
+			tr.wake(t.Now)
 			if got.Status != "cannot_ask" {
 				if err := tr.step("the payer", "claim.status", map[string]any{"claim_id": filing, "status": got.Status, "why": got.Why}); err != nil {
 					return err
@@ -96,11 +113,8 @@ func (a *App) askStands(ctx context.Context, agency string, trips []string) (did
 
 // statusQuestion is the question about the claim a trip waits for. Nil when it
 // was asked lately, or when no payer has it.
-func (t *Tx) statusQuestion(trip string) (*parts.StatusQuestion, string, error) {
-	tr, err := t.trip(trip)
-	if err != nil || tr == nil {
-		return nil, "", err
-	}
+func (tr *Trip) statusQuestion() (*parts.StatusQuestion, string, error) {
+	t := tr.t
 	if tr.Rec.LetterOn != "" && t.Today < addDays(tr.Rec.LetterOn, daysForAppeal) {
 		return nil, "", nil // it has answered, and we wrote back
 	}

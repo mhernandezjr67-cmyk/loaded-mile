@@ -63,7 +63,7 @@ func (tr *Trip) mailed(who, claim, words string) error {
 
 // onForm is the claim that a form in the mail carries: one ride, or a whole day.
 func (tr *Trip) onForm(f *filing, group []*filing, trips map[string]*Trip) (*engine.Claim, string, error) {
-	if len(group) == 1 && f.Frequency != "7" {
+	if len(group) == 1 && (f.Frequency != "7" || tr.t.Agency.Payer(f.Payer).AcceptsReplacement) {
 		return tr.claimNow(f.Cover)
 	}
 	lead, c, why, err := tr.t.dayClaim(group, trips)

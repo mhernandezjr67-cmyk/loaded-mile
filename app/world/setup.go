@@ -83,6 +83,9 @@ func Setup() *parts.Setup {
 			{PayerID: "STR", Name: "Coastal Star Plan", Kind: engine.OtherMedicaid, OfficeAllyID: oaStar, RemitIDs: []string{"R0007"}, PayDays: 30, AppealDays: 120, FilingDays: 95, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 120,
 				TexasPlan: yes, PercentBps: 5500},
 		}
+		if a.id == "CFA" { // and this one never wrote down what the supplement plan wants
+			g.Payers[5].ContractID = ""
+		}
 		if a.id == "NLM" { // Texas Medicaid takes this agency's replacements only on paper
 			g.Payers[1].AcceptsReplacement = false
 		}

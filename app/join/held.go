@@ -120,7 +120,7 @@ func (a *App) belongsTo(ctx context.Context, agency, id string, who *parts.Perso
 		}
 		if lines == 0 {
 			var why string
-			if _, err := t.one("SELECT string_agg(h->>'why', '; ') FROM payments p, jsonb_array_elements(p.body->'held') h WHERE p.agency_id=$1 AND p.payer_id=$2 AND p.trace=$3 AND h->>'claim_ref'=$4", []any{agency, body.PayerID, body.Trace, body.ClaimRef}, &why); err != nil {
+			if _, err := t.one("SELECT coalesce(string_agg(h->>'why', '; '), '') FROM payments p, jsonb_array_elements(p.body->'held') h WHERE p.agency_id=$1 AND p.payer_id=$2 AND p.trace=$3 AND h->>'claim_ref'=$4", []any{agency, body.PayerID, body.Trace, body.ClaimRef}, &why); err != nil {
 				return err
 			}
 			return no("does_not_fit", "The money does not fit trip %s: %s. Nothing was posted.", trip, or(why, "it was posted to another trip"))

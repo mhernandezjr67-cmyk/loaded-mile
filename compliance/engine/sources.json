@@ -566,5 +566,19 @@
   "title": "CMS, Prior Authorization of Repetitive, Scheduled Non-Emergent Ambulance Transport",
   "url": "https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/prior-authorization-and-pre-claim-review-initiatives/prior-authorization-repetitive-scheduled-non-emergent-ambulance-transport-rsnat",
   "quote": "applicable RSNAT claims will be subject to a prepayment medical review"
+ },
+ {
+  "id": "name-on-card",
+  "title": "Medicare Claims Processing Manual, chapter 26",
+  "section": "10.2, item 2",
+  "url": "https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c26.pdf",
+  "quote": "as shown on the patient's Medicare card"
+ },
+ {
+  "id": "code-placeholder",
+  "title": "ICD-10-CM Official Guidelines for Coding and Reporting, fiscal year 2026",
+  "section": "I.A.4 and 5",
+  "url": "https://www.cms.gov/files/document/fy-2026-icd-10-cm-coding-guidelines.pdf",
+  "quote": "a placeholder X must be used to fill in the empty characters"
  }
 ]

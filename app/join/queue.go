@@ -55,12 +55,21 @@ func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, e
 	}
 	argue := map[string]bool{} // trips on which we already wrote to the payer
 	var said map[string]*stand // and what the payer said when the program asked
+	plan := map[string]bool{}  // trips whose claim waits for a plan's terms, asked once for the plan
+	added := map[string]bool{} // trips that the day Medicaid was given may still save
 	never := map[string]bool{} // trips whose last claim a person gave up, so no payer decided anything
 	today := ""
 	if err := a.In(ctx, agency, func(t *Tx) (err error) {
 		today = t.Today
 		if said, err = t.stands(); err != nil {
 			return err
+		}
+		waiting, err := rowsOf[string](t, "SELECT trip_id FROM trips WHERE agency_id=$1 AND stage='in_core' AND (record ? 'waits_for' OR coalesce(record->>'send_again','')<>'')", agency)
+		if err != nil {
+			return err
+		}
+		for _, id := range waiting {
+			plan[id] = true
 		}
 		given, err := rowsOf[string](t, `SELECT trip_id FROM (SELECT DISTINCT ON (f.trip_id) f.trip_id, f.answer->>'message_id' AS said FROM filings f JOIN trips x USING (agency_id, trip_id)
 			WHERE f.agency_id=$1 AND x.stage='in_core' AND f.answer IS NOT NULL ORDER BY f.trip_id, f.cover DESC, f.attempt DESC) z WHERE said LIKE $2`, agency, gaveUp+"%")
@@ -74,6 +83,16 @@ func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, e
 		for _, id := range ids {
 			argue[id] = true
 		}
+		for _, k := range tasks {
+			if k.Reason != "too_late_to_file" {
+				continue
+			}
+			tr, err := t.trip(k.TripID)
+			if err != nil {
+				return err
+			}
+			added[k.TripID] = tr != nil && tr.wantsAddedDay()
+		}
 		return err
 	}); err != nil {
 		return nil, err
@@ -81,6 +100,9 @@ func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, e
 	for _, k := range tasks {
 		if k.Reason == "payer_silent" && argue[k.TripID] {
 			continue // nobody has to do anything yet
+		}
+		if k.Reason == "claim_rejected" && plan[k.TripID] {
+			continue
 		}
 		s := said[k.TripID]
 		if k.Reason == "payer_silent" && s.quiet(today) {
@@ -96,6 +118,9 @@ func (a *App) WorkList(ctx context.Context, agency string, limit int) ([]Work, e
 		}
 		if k.Reason == "denied" && never[k.TripID] { // there is nothing to appeal
 			w.Actions = slices.DeleteFunc(slices.Clone(w.Actions), func(x string) bool { return x == "appeal" })
+		}
+		if added[k.TripID] {
+			w.Actions, w.Why = append([]string{"added_on"}, w.Actions...), w.Why+addedHow
 		}
 		if k.Reason == "claim_rejected" { // the claims rules may want a fact that core has no field for
 			w.Actions = append([]string{"fix"}, w.Actions...)
@@ -204,6 +229,18 @@ func (a *App) answerCore(ctx context.Context, agency, id string, who *parts.Pers
 			return err // core starts over by itself when the new facts change what it bills
 		}
 		r.Action = "resend"
+	}
+	if tasks[i].Reason == "too_late_to_file" && r.Action == "added_on" {
+		if err := a.In(ctx, agency, func(t *Tx) error {
+			tr, err := t.trip(tasks[i].TripID)
+			if err != nil || tr == nil {
+				return joinErr(err, no("not_found", "No such trip."))
+			}
+			return joinErr(tr.addedOn(who.Name, r), tr.keepFromCore(), tr.save())
+		}); err != nil {
+			return err
+		}
+		r.Action, form["words"] = "file_anyway", "The state gave Medicaid on "+strings.TrimSpace(r.Fields["added_on"])+", and the 95 days start there. "+r.Words
 	}
 	if tasks[i].Reason == "possible_duplicate" && r.Action == "separate" { // the claims rules ask the same later
 		if err := a.In(ctx, agency, func(t *Tx) error {
@@ -375,6 +412,8 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 		}
 		letter := parts.Letter{LetterID: "ask-" + id, AgencyID: agency, NPI: t.Agency.Billing.NPI, Text: r.Words, AmountCents: cents}
 		switch r.Action {
+		case "these_checks":
+			return t.theseChecks(body.Trace, r)
 		case "asked_the_bank":
 			letter.Kind, letter.ClaimNumber = "bank_question", body.Trace
 			return t.send("letter", letter.LetterID, trip, letter)
@@ -456,6 +495,25 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			if code == "insurance_unknown" { // somebody asked, and there is none
 				tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "insurance"), true
 			}
+		case "lacked":
+			w := strings.Join(strings.Fields(r.Fields["lacked"]), " ")
+			if len(w) < 3 {
+				return no("need_words", "Write in \"lacked\" which care the first hospital did not have, such as cardiac surgery.")
+			}
+			if room := t.batch(nil, nil).LackedRoom(); len(w) > room {
+				return no("too_long", "Say it in at most %d letters. The claim has no room for more.", room)
+			}
+			if err := tr.layFix(who.Name, Reply{Words: or(strings.TrimSpace(r.Words), "Asked what the first hospital lacked"), Fix: mustJSON(map[string]any{"service_first_hospital_lacked": w})}); err != nil {
+				return err
+			}
+			tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "service_lacked"), true
+		case "added_on":
+			if err := tr.addedOn(who.Name, r); err != nil {
+				return err
+			}
+			tr.Rec.Changed = true
+		case "had_it": // then an approval is needed, and core asks for it
+			tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "service_lacked"), true
 		case "plan_says":
 			if err := tr.planSays(who.Name, body.What, body.Payer, r); err != nil {
 				return err
@@ -688,12 +746,26 @@ func (tr *Trip) fixForCore(who string, r Reply) (again bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	why, _, _, err := tr.look(f)
+	was := tr.Rec.Order
+	why, _, plans, err := tr.look(f)
 	if err != nil {
 		return false, err
 	}
-	if why != "" {
+	if why = stillMissing(why, plans); why != "" {
 		return false, no("still_missing", "The claims rules still hold it: %s", why)
+	}
+	if len(was) == 0 && len(tr.Rec.Added) > 0 { // the patient found insurance later, and it was core that asked about it
+		now := tr.Rec.Order
+		tr.Rec.Order = was
+		old, err := tr.coreKey(f)
+		if tr.Rec.Order = now; err != nil {
+			return false, err
+		}
+		if old == tr.Rec.GivenKey {
+			if tr.Rec.GivenKey, err = tr.coreKey(f); err != nil {
+				return false, err
+			}
+		}
 	}
 	key, err := tr.coreKey(f)
 	if err != nil {
@@ -713,6 +785,14 @@ func (tr *Trip) fixForCore(who string, r Reply) (again bool, err error) {
 		tr.wake(tr.t.Now)
 	}
 	return again, tr.save()
+}
+
+// stillMissing puts what is missing and the questions of their own into one text.
+func stillMissing(why string, plans []ask) string {
+	for _, q := range plans {
+		why = strings.TrimSpace(why + " " + q.Why)
+	}
+	return why
 }
 
 // coreKey stands for everything in a trip that changes what core bills.

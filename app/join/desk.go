@@ -132,12 +132,12 @@ func (a *App) takeAnswer(ctx context.Context, ag *parts.Agency, x desk.Decision)
 }
 
 // typedField names what the typed words of an answer mean.
-var typedField = map[string]string{"miles": "miles", "level": "level", "authorization": "number"}
+var typedField = map[string]string{"miles": "miles", "level": "level", "authorization": "number", "lacked": "lacked", "added_on": "added_on"}
 
 // queueOf sorts our questions into the screen's queues.
 var queueOf = map[string]string{
 	"missing_paper": "papers", "paper_to_read": "papers", "paper_without_trip": "papers", "no_chart": "papers", "paper_to_confirm": "papers",
-	"payer_order": "coverage", "coverage_refused": "coverage", "insurance_unknown": "coverage", "plan_term": "coverage", "insurance": "coverage", "authorization_denied": "coverage", "authorization_slow": "coverage",
+	"payer_order": "coverage", "coverage_refused": "coverage", "insurance_unknown": "coverage", "plan_term": "coverage", "service_lacked": "coverage", "medicaid_added": "coverage", "insurance": "coverage", "authorization_denied": "coverage", "authorization_slow": "coverage",
 	"missing_facts": "details", "check_level": "coding", "miles_disagree": "coding", "possible_duplicate": "coding", "check_outcome": "coding", "no_price": "coding", "chart_changed": "coding",
 	"claim_rejected": "sentback", "claim_stopped": "sentback", "mail_claim": "sentback", "compliance_question": "sentback", "service_refused": "sentback", "kept_failing": "sentback", "too_late_to_file": "sentback", "already_billed": "sentback",
 	"denied": "denials", "approve_appeal": "denials", "all_taken_back": "denials", "help": "patients", "dispute": "patients", "needs_review": "patients", "bankruptcy": "patients", "death": "patients", "bad_address": "patients",
@@ -151,7 +151,7 @@ func openAnswer(code, action string) bool {
 	case strings.HasPrefix(code, "approv"), strings.HasPrefix(code, "compliance"), code == "claim_stopped", code == "claim_rejected", code == "refund_gone":
 		return false
 	}
-	return slices.Contains([]string{"retry", "wait", "separate", "miles", "level", "authorization", "appeal", "to_patient", "dismiss", "answer", "done", "asked_the_payer", "asked_the_bank", "asked_the_crew", "told_the_payer", "accept", "try_again"}, action)
+	return slices.Contains([]string{"retry", "wait", "separate", "miles", "level", "authorization", "appeal", "to_patient", "dismiss", "answer", "done", "asked_the_payer", "asked_the_bank", "asked_the_crew", "told_the_payer", "accept", "try_again", "lacked", "had_it", "added_on"}, action)
 }
 
 func plainWords(s string) string {
@@ -166,7 +166,7 @@ func capital(s string) string {
 }
 
 var titles = map[string]string{"approval:collections": "Send this bill to collections?", "approval:write_off": "Forgive part of this bill?", "approval:refund": "Pay the patient back?", "approve_refund": "Pay this back to the payer?",
-	"approve_write_off": "Write this off?", "approve_appeal": "Send this appeal?", "help": "The patient asks for help paying", "dispute": "The patient says the bill is wrong", "insurance": "The patient found insurance", "bad_address": "Where does this patient live now?", "plan_term": "What does this plan want?",
+	"approve_write_off": "Write this off?", "approve_appeal": "Send this appeal?", "help": "The patient asks for help paying", "dispute": "The patient says the bill is wrong", "insurance": "The patient found insurance", "bad_address": "Where does this patient live now?", "plan_term": "What does this plan want?", "service_lacked": "What did the first hospital lack?", "medicaid_added": "When did the state give Medicaid?",
 	"claim_stopped": "The claim cannot go", "mail_claim": "Print this claim and mail it", "insurance_unknown": "Does this patient have insurance?", "claim_rejected": "The claim cannot go", "compliance_question": "Send this corrected claim?", "paper_to_confirm": "Who signed this paper?", "paper_to_read": "A paper came", "missing_paper": "A paper never came",
 	"payer_silent": "The payer has not answered", "no_receipt": "Nobody says the claim arrived", "denied": "The claim was denied", "no_chart": "The chart never came", "all_taken_back": "The payer took its money back", "balance_left": "Money is left over",
 	"compliance_sample": "Read this finished claim", "compliance_refund": "Give this money back", "refund_gone": "Is nothing left to give back?", "payment_held": "Whose money is this?",

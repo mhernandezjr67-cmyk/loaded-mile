@@ -150,6 +150,9 @@ func Audit(ctx context.Context, dsn, dir string) (*Report, error) {
 	if w.WholeDays > 0 {
 		r.Ways["Texas Medicaid: claims that carried more than one ride of a day"] = w.WholeDays
 	}
+	if w.Stacks > 0 {
+		r.Ways["payer: sent notices and checks by mail, and the checks went to the bank in stacks"] = w.Stacks
+	}
 	if w.Asked > 0 {
 		r.Ways["payer: said where a claim stands, when the program asked"] = w.Asked
 	}
