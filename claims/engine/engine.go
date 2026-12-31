@@ -120,6 +120,9 @@ func (x *run) earlier() []*PriorClaim {
 // Check runs every rule on every trip. It does not change the batch.
 func (b *Batch) Check() *Report {
 	rep := &Report{AsOf: b.AsOf, Results: []Result{}}
+	if b.AsOf.Valid() {
+		rep.Notices = Ending(b.AsOf)
+	}
 	agency := map[string]*Agency{}
 	for i := range b.Agencies {
 		agency[b.Agencies[i].AgencyID] = &b.Agencies[i]

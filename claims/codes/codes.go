@@ -25,6 +25,9 @@ const (
 	zipsUpTo      = "2027-12-31"
 )
 
+// UpTo gives the last day that each list speaks for.
+func UpTo() (diagnoses, zips string) { return diagnosesUpTo, zipsUpTo }
+
 type span struct {
 	from, to string // to is empty while it is in force
 	exact    bool   // a claim may carry it, and it is no heading

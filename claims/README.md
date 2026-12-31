@@ -427,7 +427,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 |---|---|
 | `ready` | Nothing stops every claim. Some plans' terms may still be open |
 | `missing` | The list, the worst first |
-| `stops` | `every claim`, `emergencies`, `planned rides`, `shared rides`, `calls without a ride`, `claims on paper`, or `nothing, but it is worth money` |
+| `stops` | `every claim`, `emergencies`, `planned rides`, `shared rides`, `calls without a ride`, `claims on paper`, `nothing, but the checks get weaker`, or `nothing, but it is worth money` |
 | `what` | What is missing, in words |
 | `trips_of_this_payer` | How many trips in the batch name this payer |
 
@@ -436,6 +436,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 | Field | Type | Meaning |
 |---|---|---|
 | `as_of`, `counts` |  | `counts` has `ready`, `held` and `not_billable` |
+| `notices` | list of text | About the program and not about one trip: a built-in list of codes that ends within 45 days, or has ended. Left out when there is none |
 | `results` | list | One for each trip |
 | `status` | text | `ready`, `held` or `not_billable` |
 | `filing_deadline` | date | The last day to file |

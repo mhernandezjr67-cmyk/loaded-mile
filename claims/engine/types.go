@@ -489,6 +489,7 @@ type Report struct {
 	AsOf    Date     `json:"as_of"`
 	Counts  Counts   `json:"counts"`
 	Results []Result `json:"results"`
+	Notices []string `json:"notices,omitempty"` // about the program and not about one trip
 }
 
 type Counts struct {

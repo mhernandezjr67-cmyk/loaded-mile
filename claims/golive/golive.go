@@ -38,6 +38,7 @@ const (
 	NoRide       = "calls without a ride"
 	OnPaper      = "claims on paper"
 	WorthHaving  = "nothing, but it is worth money"
+	Ending       = "nothing, but the checks get weaker"
 	pretendMBI   = "1EG4-TE5-MK73" // CMS prints this one as its example
 	pretendState = "512345678"
 )
@@ -103,6 +104,9 @@ func Records(b *engine.Batch) []Need {
 	out := []Need{}
 	if b.TestData {
 		out = append(out, Need{Stops: Everything, What: "The batch is marked as test data (test_data). Real claims need a batch without that mark."})
+	}
+	for _, what := range engine.Ending(b.AsOf) {
+		out = append(out, Need{Stops: Ending, What: what})
 	}
 	if len(b.Agencies) == 0 {
 		return append(out, Need{Stops: Everything, What: "The batch has no agency."})
@@ -342,7 +346,7 @@ func Paper(b *engine.Batch, o *paper.Office) []Need {
 
 // Sort puts what stops everything first, then what stops the most trips.
 func Sort(list []Need) {
-	rank := map[string]int{Everything: 0, Emergencies: 1, Planned: 2, Shared: 3, NoRide: 4, OnPaper: 5, WorthHaving: 6}
+	rank := map[string]int{Everything: 0, Emergencies: 1, Planned: 2, Shared: 3, NoRide: 4, OnPaper: 5, Ending: 6, WorthHaving: 7}
 	sort.SliceStable(list, func(i, j int) bool {
 		a, b := list[i], list[j]
 		if rank[a.Stops] != rank[b.Stops] {
