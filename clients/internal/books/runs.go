@@ -19,7 +19,7 @@ type RunState struct {
 
 // The rule: a run is accounted for when it has a charge in the books, someone is
 // working it, or there is a written reason. A trip that only says it was billed,
-// without a charge, is missing.
+// without a charge, is missing. A chart gets three days to arrive.
 const runSQL = `SELECT r.run_id, r.service_date::text, r.time, r.unit, r.call, r.outcome, coalesce(t.trip_id,''),
 	CASE WHEN t.trip_id IS NOT NULL THEN CASE
 			WHEN t.status='not_billed' THEN 'reason'
@@ -27,11 +27,13 @@ const runSQL = `SELECT r.run_id, r.service_date::text, r.time, r.unit, r.call, r
 			WHEN t.status IN ('checking','waiting_for_paper') THEN 'working'
 			WHEN r.reason<>'' THEN 'reason'
 			WHEN t.status='closed' AND t.reason<>'' THEN 'reason'
+			WHEN t.status='waiting_for_chart' AND r.service_date > $4::date - 3 THEN 'working'
 			ELSE 'missing' END
-		WHEN r.reason<>'' OR r.outcome<>'transported' THEN 'reason' ELSE 'missing' END,
+		WHEN r.reason<>'' OR r.outcome<>'transported' THEN 'reason' WHEN r.service_date > $4::date - 3 THEN 'working' ELSE 'missing' END,
 	CASE WHEN t.trip_id IS NOT NULL AND t.status='not_billed' THEN t.reason WHEN c.trip_id IS NOT NULL THEN '' WHEN r.reason<>'' THEN r.reason
 		WHEN t.trip_id IS NOT NULL AND t.status='closed' THEN t.reason WHEN t.trip_id IS NOT NULL AND t.status='waiting_for_chart' THEN 'No chart yet'
 		WHEN t.trip_id IS NOT NULL AND t.status NOT IN ('checking','waiting_for_paper') THEN 'Marked as billed, but no charge is in the books'
+		WHEN t.trip_id IS NULL AND r.outcome='transported' AND r.service_date > $4::date - 3 THEN 'No chart yet'
 		WHEN t.trip_id IS NULL AND r.outcome='transported' THEN 'No chart, no bill and no reason' ELSE '' END,
 	r.reason_by, EXISTS (SELECT 1 FROM requests q WHERE q.agency_id=r.agency_id AND q.run_id=r.run_id AND q.status IN ('open','sent'))
 	FROM runs r LEFT JOIN trips t ON t.agency_id=r.agency_id AND t.trip_id=r.trip_id
@@ -39,7 +41,7 @@ const runSQL = `SELECT r.run_id, r.service_date::text, r.time, r.unit, r.call, r
 	WHERE r.agency_id=$1 AND r.service_date BETWEEN $2 AND $3 ORDER BY r.service_date DESC, r.time DESC, r.run_id`
 
 func (t *Tx) runs(from, to string) ([]RunState, error) {
-	l, err := rowsOf[RunState](t, runSQL, t.Agency.ID, from, to)
+	l, err := rowsOf[RunState](t, runSQL, t.Agency.ID, from, to, t.Today)
 	for i := range l {
 		if l[i].State == "reason" && l[i].Why == "" {
 			l[i].Why, l[i].By = OutcomeWords[l[i].Outcome], "Dispatch"

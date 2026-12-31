@@ -3,6 +3,7 @@
 <div class="figs"><div><b>{{.O.Trips}}</b><span>trips on file</span></div><div><b>{{.O.Missing}}</b><span>not accounted for</span></div>
 {{with .O.SoFar}}<div><b>{{money .CollectedCents}}</b><span>collected in {{month .Month}} so far</span></div><div><b>{{money .ClosingCents}}</b><span>open balance today</span></div>{{end}}
 {{if $p.Can "invoice"}}<div><b>{{money .O.OwedUs}}</b><span>{{if eq $p.V.Side "agency"}}you owe us{{else}}owed to us{{end}}</span></div>{{end}}</div>
+{{if .O.Uneven}}<p class="note bad">The money here does not add up, so no figures are shown and the month will not close until it is found.</p>{{end}}
 {{if and ($p.Can "money") .O.NoContract}}<p class="note bad">There is no approved contract, so no invoice can be made. <a href="{{$p.Path}}/contracts">Add one</a></p>{{end}}
 {{if .Open}}<h2>{{if eq $p.V.Side "agency"}}Papers we need{{else}}Papers to look at{{end}}</h2><ul class="list">
 {{range .Open}}<li><a href="{{$p.Path}}/papers/{{.RequestID}}"><b>{{paper .Kind}}</b></a>{{if .Patient}}, {{.Patient}}{{else if .RunID}}, run {{.RunID}}{{end}} {{if .Late}}<span class="tag bad">Late since {{day .DueOn}}</span>{{else if eq .Status "open"}}<span class="tag wait">Due {{day .DueOn}}</span>{{end}}<br><span class="quiet">{{.Why}}</span>{{if .Note}}<br><b>Sent back: {{.Note}}</b>{{end}}</li>{{end}}</ul>

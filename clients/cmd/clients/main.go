@@ -27,8 +27,9 @@ import (
 const usage = `clients: the billing company's side with its ambulance agencies. Made-up data only.
 
   clients migrate                                   build or update the tables
-  clients demo                                      three made-up agencies with six months of trips; prints the logins once
-  clients serve [-addr 127.0.0.1:8100]              the pages, the JSON interface and the monthly closing
+  clients demo                                      three made-up agencies with six months of trips up to today; prints the logins once
+  clients serve [-addr 127.0.0.1:8100] [-company NAME]
+                                                    the pages, the JSON interface and the monthly closing
   clients pull -setup FILE                          read the joined program's books (its database in APP_DATABASE_URL)
   clients add-agency -id ID -name NAME -first YYYY-MM [-timezone TZ] [-close-day 5] [-contact WHO] [-email WHERE]
   clients add-key AGENCY_ID LABEL                   a machine key for the JSON interface, printed once
@@ -155,6 +156,7 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 	}
 	addr := f.String("addr", def, "")
 	every := f.Duration("every", time.Minute, "")
+	company := f.String("company", "Loaded Mile Billing (made up)", "")
 	clockFile := f.String("clock-file", "", "")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -184,7 +186,7 @@ func serve(ctx context.Context, dsn string, f *flag.FlagSet, args []string) erro
 		go func() { w.Run(ctx); close(done) }()
 		defer func() { <-done }()
 	}
-	h := &http.Server{Addr: *addr, Handler: web.New(s, false), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
+	h := &http.Server{Addr: *addr, Handler: web.New(s, *company, false), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -262,9 +264,11 @@ func demo(ctx context.Context, dsn string) error {
 	if err := books.Migrate(ctx, dsn); err != nil {
 		return err
 	}
-	w := world.New(world.Plan{Seed: 5, Agencies: 3, Months: 6, Trips: 60})
-	last, _ := time.Parse(time.DateOnly, w.LastDay)
-	now := last
+	// Six closed months and the one we are in, so the pages have something to show today.
+	today := time.Now()
+	month := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
+	w := world.New(world.Plan{Seed: 5, Agencies: 3, Months: 7, Trips: 60, First: month.AddDate(0, -6, 0).Format("2006-01")})
+	now := today
 	s, err := books.Open(ctx, dsn, func() time.Time { return now })
 	if err != nil {
 		return err
@@ -324,6 +328,9 @@ func demo(ctx context.Context, dsn string) error {
 	work := &books.Worker{S: s}
 	for i := range w.Deliveries {
 		d := &w.Deliveries[i]
+		if d.Day > today.Format(time.DateOnly) {
+			break
+		}
 		if day, _ := time.Parse(time.DateOnly, d.Day); day.Add(8*time.Hour).After(now) && d.Day != now.Format(time.DateOnly) {
 			now = day.Add(20 * time.Hour) // the afternoon in Texas, after the closing hour
 			if work.Tick(ctx) > 0 {
@@ -335,7 +342,7 @@ func demo(ctx context.Context, dsn string) error {
 			return err
 		}
 	}
-	now = last.Add(20 * time.Hour)
+	now = today
 	if work.Tick(ctx) > 0 {
 		return errors.New("a month did not close")
 	}

@@ -16,8 +16,9 @@ import (
 type Plan struct {
 	Seed     uint64
 	Agencies int
-	Months   int // full months, from January 2026
-	Trips    int // for each agency and month
+	Months   int    // full months
+	First    string // YYYY-MM; empty means 2026-01
+	Trips    int    // for each agency and month
 }
 
 // Delivery is one message and the day it reaches us, before 6 in the morning.
@@ -81,7 +82,10 @@ func terms(i int) books.Terms {
 // New makes up a world. The same plan always gives the same one.
 func New(p Plan) *World {
 	r := rand.New(rand.NewPCG(p.Seed, 77))
-	w := &World{Plan: p, Contracts: map[string][]books.Contract{}, First: "2026-01"}
+	if p.First == "" {
+		p.First = "2026-01"
+	}
+	w := &World{Plan: p, Contracts: map[string][]books.Contract{}, First: p.First}
 	end := w.First
 	for range p.Months {
 		end = nextMonth(end)

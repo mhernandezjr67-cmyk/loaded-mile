@@ -3,6 +3,7 @@ package books
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -50,6 +51,8 @@ type LateEntry struct {
 // effect is what an entry does to the open balance.
 const effect = "CASE kind WHEN 'charge' THEN cents WHEN 'payer_adjustment' THEN 0 ELSE -cents END"
 
+var errUneven = errors.New("the books do not add up")
+
 // build adds up one month. The caller holds the month lock.
 func (t *Tx) build(month string) (*Statement, error) {
 	st := &Statement{AgencyID: t.Agency.ID, AgencyName: t.Agency.Name, Month: month, Moves: map[string]int64{}, ByPayer: []PayerLine{}, ClosedAt: t.Now.Format(time.RFC3339)}
@@ -86,7 +89,7 @@ func (t *Tx) build(month string) (*Statement, error) {
 		return nil, err
 	}
 	if all != st.ClosingCents {
-		return nil, fmt.Errorf("agency %s, %s: the statement ends at %d cents and the entries at %d", t.Agency.ID, month, st.ClosingCents, all)
+		return nil, fmt.Errorf("agency %s, %s: %w: the statement ends at %d cents and the entries at %d", t.Agency.ID, month, errUneven, st.ClosingCents, all)
 	}
 	if st.ByPayer, err = rowsOf[PayerLine](t, `WITH firsts AS (
 			SELECT DISTINCT ON (trip_id) trip_id, payer_kind, period FROM entries WHERE agency_id=$1 AND kind='charge' AND period <= $2 ORDER BY trip_id, period, saved_at, on_date, entry_id)

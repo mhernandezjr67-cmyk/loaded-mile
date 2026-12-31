@@ -90,17 +90,20 @@ func (d *driver) start() error {
 	c := exec.Command(d.r.Exe, "serve", "-addr", d.addr, "-every", "150ms", "-clock-file", filepath.Join(d.r.Dir, "clock"))
 	c.Env = append(os.Environ(), "DATABASE_URL="+d.r.DSN, "LM_TEST=1", "MAILROOM_DIR="+filepath.Join(d.r.Dir, "mailroom"))
 	c.Stdout, c.Stderr = f, f
+	if err := c.Start(); err != nil {
+		return err
+	}
 	d.proc = c
-	return c.Start()
+	return nil
 }
 
 func (d *driver) kill() {
 	d.mu.Lock()
-	c := d.proc
-	d.mu.Unlock()
-	if c != nil && c.Process != nil {
-		c.Process.Kill() //nolint:errcheck // it may be gone already
-		c.Wait()         //nolint:errcheck // killed on purpose
+	defer d.mu.Unlock()
+	if d.proc != nil {
+		d.proc.Process.Kill() //nolint:errcheck // it may be gone already
+		d.proc.Wait()         //nolint:errcheck // killed on purpose
+		d.proc = nil
 	}
 }
 

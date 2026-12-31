@@ -77,8 +77,8 @@ func day(d string) string {
 var kindWords = map[string]string{"charge": "Charged", "payer_payment": "Paid by payers", "patient_payment": "Paid by patients", "contractual": "Contract and Medicare discounts",
 	"written_off": "Written off", "collections": "Sent to collections", "payer_adjustment": "Interest and other payer adjustments"}
 
-// New builds the handler for everything. secure is for a site behind https.
-func New(s *books.Service, secure bool) http.Handler {
+// New builds the handler for everything. company is the name on our invoices, and secure is for a site behind https.
+func New(s *books.Service, company string, secure bool) http.Handler {
 	w := &server{s: s, secure: secure, pages: map[string]*template.Template{}}
 	funcs := template.FuncMap{
 		"money": books.Dollars, "neg": func(c int64) string { return books.Dollars(-c) }, "month": months, "day": day,
@@ -97,7 +97,8 @@ func New(s *books.Service, secure bool) http.Handler {
 			}
 			return strconv.Itoa(n) + " " + more
 		},
-		"next": books.NextMonth, "plain": func(c int64) string { return strings.NewReplacer("$", "", ",", "").Replace(books.Dollars(c)) },
+		"company": func() string { return company },
+		"next":    books.NextMonth, "plain": func(c int64) string { return strings.NewReplacer("$", "", ",", "").Replace(books.Dollars(c)) },
 		"pair": func(p page, l []books.Paper) any {
 			p.base = "/a/" + p.Agency.ID
 			return struct {
@@ -105,7 +106,7 @@ func New(s *books.Service, secure bool) http.Handler {
 				L []books.Paper
 			}{p, l}
 		},
-		"dayPicks": func() []int { return []int{7, 30, 90, 365, 800} },
+		"dayPicks": func() []int { return []int{0, 7, 30, 90, 365} },
 		"tabs": func(c map[string]int, all int) []tab {
 			return []tab{{"missing", "Not accounted for", c["missing"]}, {"working", "Being worked", c["working"]}, {"reason", "Not billed, with a reason", c["reason"]}, {"billed", "Billed", c["billed"]}, {"all", "All", all}}
 		},
@@ -508,15 +509,19 @@ func (w *server) file(x *visit) error {
 
 func (w *server) runs(x *visit) error {
 	f := x.q.URL.Query()
-	now := time.Now()
-	if o, err := w.s.Overview(x.ctx(), x.v, x.a.ID); err == nil {
-		now, _ = time.Parse(time.DateOnly, o.Today)
+	loc, err := time.LoadLocation(x.a.Timezone)
+	if err != nil {
+		return err
 	}
+	now := w.s.Clock().In(loc)
 	days, _ := strconv.Atoi(f.Get("days"))
-	if days < 1 || days > 800 {
-		days = 90
+	from := "2000-01-01"
+	if days < 1 || days > 5000 {
+		days = 0 // any date, so an old one cannot drop out of sight
+	} else {
+		from = now.AddDate(0, 0, -days).Format(time.DateOnly)
 	}
-	c, err := w.s.Runs(x.ctx(), x.v, x.a.ID, now.AddDate(0, 0, -days).Format(time.DateOnly), now.Format(time.DateOnly))
+	c, err := w.s.Runs(x.ctx(), x.v, x.a.ID, from, now.Format(time.DateOnly))
 	if err != nil {
 		return err
 	}

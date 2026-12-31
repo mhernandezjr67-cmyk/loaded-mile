@@ -1,6 +1,10 @@
 package books
 
-import "context"
+import (
+	"context"
+	"errors"
+	"log/slog"
+)
 
 // TripLine is one trip in a list.
 type TripLine struct {
@@ -105,7 +109,7 @@ type Overview struct {
 	Papers     int // open requests
 	PapersLate int
 	PapersSent int // waiting for us to look
-	Missing    int // runs of the last 90 days that nobody accounted for
+	Missing    int // runs nobody accounted for, however old
 	Working    int
 	Trips      int
 	SoFar      *Statement // the open month, for those who may see money
@@ -113,6 +117,7 @@ type Overview struct {
 	OwedUs     int64
 	LateUs     int64
 	NoContract bool
+	Uneven     bool // the money does not add up, so no figures are shown
 	Today      string
 }
 
@@ -127,12 +132,9 @@ func (s *Service) Overview(ctx context.Context, v *Viewer, agency string) (*Over
 		if _, err := t.one("SELECT count(*) FILTER (WHERE status='open'), count(*) FILTER (WHERE status='open' AND due_on < $2), count(*) FILTER (WHERE status='sent') FROM requests WHERE agency_id=$1", []any{agency, t.Today}, &o.Papers, &o.PapersLate, &o.PapersSent); err != nil {
 			return err
 		}
-		runs, err := t.runs(addDays(t.Today, -90), t.Today)
-		if err != nil {
+		if _, err := t.one("SELECT count(*) FILTER (WHERE state='missing'), count(*) FILTER (WHERE state='working') FROM ("+runSQL+") x(a,b,c,d,e,f,g,state)", []any{agency, "2000-01-01", t.Today, t.Today}, &o.Missing, &o.Working); err != nil {
 			return err
 		}
-		c := countRuns(runs)
-		o.Missing, o.Working = c["missing"], c["working"]
 		if _, err := t.one("SELECT count(*) FROM trips WHERE agency_id=$1", []any{agency}, &o.Trips); err != nil {
 			return err
 		}
@@ -141,7 +143,12 @@ func (s *Service) Overview(ctx context.Context, v *Viewer, agency string) (*Over
 			if err != nil {
 				return err
 			}
-			if o.SoFar, err = t.build(NextMonth(closed)); err != nil {
+			o.SoFar, err = t.build(NextMonth(closed))
+			if errors.Is(err, errUneven) { // say so on this agency, and keep every other one on the page
+				slog.Error("overview", "error", err)
+				o.Uneven, err = true, nil
+			}
+			if err != nil {
 				return err
 			}
 		}
