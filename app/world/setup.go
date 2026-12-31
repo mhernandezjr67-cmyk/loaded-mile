@@ -77,7 +77,7 @@ func Setup() *parts.Setup {
 			{PayerID: "GPH", Name: "Gulf Prairie Health", Kind: engine.Commercial, OfficeAllyID: oaCommercial, RemitIDs: []string{"R0004"}, PayDays: 30, AppealDays: 180, FilingDays: 180, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
 				InNetwork: yes, AuthNonEmergency: yes, PCSNonEmergency: no, ContractID: "GPH-2026", PercentBps: 6000, FilingCode: "CI"},
 			{PayerID: "UNI", Name: "Harbor Union Plan", Kind: engine.Commercial, OfficeAllyID: oaUnion, RemitIDs: []string{"R0005"}, PayDays: 30, AppealDays: 180, FilingDays: 365, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
-				InNetwork: yes, AuthNonEmergency: no, PCSNonEmergency: no, ContractID: "UNI-2026", PercentBps: 7000, FilingCode: "CI"},
+				InNetwork: yes, ContractID: "UNI-2026", PercentBps: 7000, FilingCode: "CI"}, // nobody wrote down what it wants for planned rides
 			{PayerID: "SUP", Name: "Pelican Medicare Supplement", Kind: engine.MedicareSupp, OfficeAllyID: oaSupplement, RemitIDs: []string{"R0006"}, PayDays: 30, AppealDays: 180, FilingDays: 365, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 180,
 				InNetwork: yes, AuthNonEmergency: no, PCSNonEmergency: no, ContractID: "SUP-2026", FilingCode: "CI"},
 			{PayerID: "STR", Name: "Coastal Star Plan", Kind: engine.OtherMedicaid, OfficeAllyID: oaStar, RemitIDs: []string{"R0007"}, PayDays: 30, AppealDays: 120, FilingDays: 95, DisputeDays: 40, AcceptsReplacement: true, CorrectionDays: 120,

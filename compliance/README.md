@@ -355,7 +355,7 @@ A finding:
 |---|---|---|---|
 | `right_chart` | No chart. Claim and chart dated differently. Another agency's NPI. A trip in the future | - | `keep-records`, `before-billing`, `not-as-claimed` |
 | `right_patient` | Name, birth date, sex or member number that is not the chart's. Coverage that was not active. A payer record that shows someone else | Coverage nobody checked | `not-as-claimed`, `false-claim` |
-| `transport_happened` | Nobody was carried. A different number of patients on board | Not a ground ambulance | `no-transport`, `not-as-claimed` |
+| `transport_happened` | Nobody was carried. A different number of patients on board | Not a ground ambulance. A death before loading, when neither Medicare nor Texas Medicaid pays | `no-transport`, `tx-death`, `not-as-claimed` |
 | `claim_lines` | A trip billed as more than one unit. The same line twice. A total that does not add up. A diagnosis or authorization number the chart does not have | A code outside this program | `one-unit`, `false-statement-any-plan` |
 | `level_of_service` | **Upcoding.** ALS, ALS 2, specialty care or emergency billed without the care, the staff or the call to support it | Care that might support it, if someone settles a fact | `emergency`, `als-assessment`, `als1`, `als2`, `sct`, `necessity-level`, `not-as-claimed` |
 | `crew_certified` | Fewer than two crew. No EMT. ALS billed with no ALS staff. A certificate missing or not valid that day | Crew not on the staff list | `crew`, `crew-papers` |
@@ -364,7 +364,7 @@ A finding:
 | `physician_certification` | Missing, unsigned, undated, too old, too late, or signed by someone who may not. A claim that says one is on file when none is | Signed two days later with no clock times | `pcs-repetitive`, `pcs-other`, `pcs-late`, `pcs-who`, `pcs-not-proof` |
 | `prior_authorization` | A Texas Medicaid trip with no approved number for that date, unless Medicare covered it first | A repeating Medicare trip with none | `tx-prior-auth`, `rsnat` |
 | `origin_destination` | A route or address that is not the chart's. A place Medicare does not cover. A nearer place that could have helped | Nobody recorded whether it was the nearest | `route-letters`, `destinations`, `death` |
-| `mileage` | **Wrong mileage.** More than the loaded miles, rounded the way Medicare says. No miles in the chart. Odometer and chart that disagree | Far over the map distance | `loaded-miles`, `miles-tenth`, `miles-whole`, `oig-miles` |
+| `mileage` | **Wrong mileage.** More than the loaded miles, rounded the way Medicare says. No miles in the chart. Odometer and chart that disagree. After a death before loading: any miles for Medicare, and more than the miles to the pickup for Texas Medicaid | Far over the map distance | `loaded-miles`, `tx-death`, `miles-tenth`, `miles-whole`, `oig-miles` |
 | `signature` | **Missing or invalid signatures.** None. No date. Signed while charted as unconscious, or after death. A signer who may not sign. A crew signature without the facility's proof. The same image as another trip | Signed before the trip. A patient who refused | `signature`, `signature-other`, `signature-crew`, `signature-facility`, `tx-no-signature` |
 | `chart_changes` | A change with no author, date or label. Any change nobody mentioned since the last check. Any change during an audit | A labelled late entry | `late-entries`, `do-not-alter` |
 | `duplicate` | **Duplicate billing.** The same trip and payer twice. A claim already sent. Two payers both billed as first. Two trips that look like one | Two trips on one day whose times differ. A correction | `duplicates`, `duplicate-paid` |
@@ -492,7 +492,7 @@ The chart, exactly as the claims engine reads it. The example under [check](#che
 | `origin`, `destination` | object | `kind`, `name`, `address`, `is_patients_home`. Kinds: `diagnostic_site`, `custodial_facility`, `hospital_dialysis`, `hospital`, `transfer_point`, `dialysis_center`, `skilled_nursing`, `physician_office`, `residence`, `scene`, `physician_stop` |
 | `nearest_appropriate` | yes/no | The nearest place able to give the care |
 | `transport_reason` | text | Read for words that argue for or against an ambulance |
-| `mileage` | object | `odometer_at_pickup`, `odometer_at_destination`, `charted_miles`, `mapped_miles` |
+| `mileage` | object | `odometer_at_pickup`, `odometer_at_destination`, `charted_miles`, `mapped_miles`, `miles_to_pickup` (for a patient who died before loading) |
 | `necessity` | object | `why_other_transport_unsafe`, `cannot_get_up_without_help`, `cannot_walk`, `cannot_sit_in_chair`, `moved_by_stretcher`, `unconscious_or_in_shock`, `physically_restrained`, `visible_bleeding` |
 | `snf_stay` | object | `part_a_covered`, `billing_exclusion` |
 | `inpatient_stay` | object | `admitted`, `discharged` |
@@ -1658,5 +1658,6 @@ Every page was read on 2026-12-30. `COMPLIANCE_LIVE=1 go test ./engine -run Test
 | `tx-bill-late` | [Tex. Civ. Prac. & Rem. Code 146.003, (a)](https://tcss.legis.texas.gov/resources/CP/htm/CP.146.htm) |
 | `tx-work-injury` | [Tex. Labor Code 413.042, (a)](https://tcss.legis.texas.gov/resources/LA/htm/LA.413.htm) |
 | `tx-prior-auth` | [Texas Medicaid Provider Procedures Manual, section 5, 5.1.8](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_05_prior_authorization.pdf) |
+| `tx-death` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, 2.4.13](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) |
 | `tx-no-signature` | [Texas Medicaid Provider Procedures Manual, section 6, CMS-1500 block 12](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) |
 | `rsnat` | [CMS, Prior Authorization of Repetitive, Scheduled Non-Emergent Ambulance Transport](https://www.cms.gov/data-research/monitoring-programs/medicare-fee-service-compliance-programs/prior-authorization-and-pre-claim-review-initiatives/prior-authorization-repetitive-scheduled-non-emergent-ambulance-transport-rsnat) |

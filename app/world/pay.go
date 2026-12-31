@@ -286,6 +286,14 @@ func (w *World) decide(t *Truth, c claim) {
 	case before == 0 && t.Payer == "twice":
 		w.say(t, c, first)
 		w.later(20, func() { w.say(t, c, first) })
+	case before == 0 && t.Payer == "crossed": // pays twice, and keeps the second one back although our refund is on its way
+		w.say(t, c, first)
+		w.later(20, func() {
+			again := first
+			again.icn = w.newICN(c.OA)
+			w.say(t, c, again)
+			t.cross = func(cents int64) { w.keepBack(t, c, again.icn, cents) }
+		})
 	case before == 0 && t.Payer == "helps_itself": // pays twice, then takes the second one out of its next check
 		w.say(t, c, first)
 		w.later(20, func() {
@@ -327,7 +335,7 @@ func (w *World) keep(k string, total int64) (now []*kept) {
 	rest := []*kept{}
 	for _, x := range w.keeps[k] {
 		switch x.wait++; {
-		case x.cents > 0 && x.t.Refunded > 0:
+		case x.cents > 0 && x.t.Refunded > 0 && x.t.Payer != "crossed":
 		case x.cents <= total && x.cents <= x.t.PayerPaid[strings.Split(k, "|")[0]]:
 			total -= x.cents
 			now = append(now, x)
@@ -806,6 +814,10 @@ func (w *World) letter(r *http.Request) (any, error) {
 		}
 		second := c.OA != t.first()
 		if l.Kind == "appeal" && !second {
+			if t.cross != nil && t.Refunded > 0 {
+				w.later(20, func() { t.cross(-l.AmountCents) }) // it has the refund too, and gives back what it kept
+				break
+			}
 			if t.Payer == "keeps_wrongly" && t.PayerPaid[c.OA] == 0 {
 				w.later(20, func() { // it sees its mistake and adds the money to its next check
 					w.keepBack(t, c, l.PayerClaim, -w.price(t, c, 0).adds())
@@ -843,7 +855,9 @@ func (w *World) letter(r *http.Request) (any, error) {
 				break
 			}
 		}
-		t.Refunded += l.AmountCents
+		if t.Refunded += l.AmountCents; t.cross != nil {
+			w.later(6, func() { t.cross(l.AmountCents) })
+		}
 	case "bank_question":
 		// The bank looks into it. The late deposit or the correction is already on its way.
 	default:

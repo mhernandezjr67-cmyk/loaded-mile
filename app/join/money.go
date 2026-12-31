@@ -915,6 +915,10 @@ func (tr *Trip) terms(acct *payments.ClaimAccount, out *payments.Output) error {
 				if err != nil {
 					return err
 				}
+				ours, err := t.knownAs(tr.ID, a.Party)
+				if err != nil {
+					return err
+				}
 				ride, err := tr.whichRide(a.Party)
 				if err != nil {
 					return err
@@ -924,7 +928,7 @@ func (tr *Trip) terms(acct *payments.ClaimAccount, out *payments.Output) error {
 					return err
 				}
 				if err := joinErr(tr.step(a.Person, "refund.approved", map[string]any{"cents": a.AmountCents, "to": p.Name}),
-					t.send("letter", a.ApprovalID, tr.ID, parts.Letter{LetterID: a.ApprovalID, Kind: "refund", AgencyID: t.Agency.AgencyID, NPI: t.Agency.Billing.NPI, PayerID: p.OfficeAllyID, PayerClaim: no, AmountCents: a.AmountCents, Text: a.Why + ride}),
+					t.send("letter", a.ApprovalID, tr.ID, parts.Letter{LetterID: a.ApprovalID, Kind: "refund", AgencyID: t.Agency.AgencyID, NPI: t.Agency.Billing.NPI, ClaimNumber: ours, PayerID: p.OfficeAllyID, PayerClaim: no, AmountCents: a.AmountCents, Text: a.Why + ride}),
 					tr.extra(a.Party, a.ApprovalID, a.Why, "returned", a.Person, a.Note, a.AmountCents)); err != nil {
 					return err
 				}
@@ -1500,7 +1504,14 @@ func (tr *Trip) finish(out *payments.Output) error {
 	}
 	if owed != 0 && open == 0 && live == 0 && out != nil {
 		// Core and patient billing say nobody else pays, and the books disagree.
-		return tr.asks("rest", []ask{{Code: "balance_left", Subject: tr.Claim, Why: "Everyone is done with this trip (" + strings.ReplaceAll(r.CoreOutcome, "_", " ") + ") and " + Dollars(owed) + " is still on the books.", Cents: owed, Actions: []string{"write_off"}}})
+		q := ask{Code: "balance_left", Subject: tr.Claim, Why: "Everyone is done with this trip (" + strings.ReplaceAll(r.CoreOutcome, "_", " ") + ") and " + Dollars(owed) + " is still on the books.", Cents: owed, Actions: []string{"write_off"}}
+		if x, err := tr.twiceReturned(owed); err != nil {
+			return err
+		} else if x != nil {
+			q.Why = fmt.Sprintf("%s has its money back twice. We returned %s on %s, and on %s it also kept %s back from another payment. Ask the payer to send one of them back. If our check was stopped or never cashed, say so.", t.Agency.Payer(x.Payer).Name, Dollars(x.Sent), x.On, x.KeptOn, Dollars(x.Kept))
+			q.Actions, q.Body = []string{"ask_it_back", "refund_never_left", "write_off"}, map[string]any{"payer_id": x.Payer}
+		}
+		return tr.asks("rest", []ask{q})
 	}
 	if owed != 0 || open > 0 || live > 0 || len(r.Decide) > 0 {
 		tr.wake(t.Now.AddDate(0, 0, 7))
@@ -1521,6 +1532,29 @@ func (tr *Trip) finish(out *payments.Output) error {
 		outcome = "paid"
 	}
 	return tr.close(outcome, "")
+}
+
+// crossed is a refund of ours and money the same payer kept back, for one mistake.
+type crossed struct {
+	Payer, On, KeptOn string
+	Sent, Kept        int64
+}
+
+// twiceReturned finds out whether what is left on the books is money that a payer
+// got back twice: by our refund, and by keeping it from a later payment.
+func (tr *Trip) twiceReturned(owed int64) (*crossed, error) {
+	if owed <= 0 {
+		return nil, nil
+	}
+	var x crossed
+	ok, err := tr.t.one(`WITH b AS (SELECT x.kind, x.memo, x.date, e.cents FROM entries e JOIN txns x USING (agency_id, txn_id) WHERE e.agency_id=$1 AND e.trip_id=$2 AND e.account='owed'),
+		s AS (SELECT memo, min(date) AS day, sum(cents)::bigint AS cents FROM b WHERE kind='refund_to_payer' GROUP BY memo HAVING sum(cents) > 0)
+		SELECT s.memo, s.day::text, s.cents, k.day::text, k.cents FROM s, LATERAL (SELECT max(date) AS day, sum(cents)::bigint AS cents FROM b WHERE kind='payer_payment' AND b.cents > 0 AND b.date >= s.day) k
+		WHERE k.cents >= $3 AND s.cents >= $3 LIMIT 1`, []any{tr.t.Agency.AgencyID, tr.ID, owed}, &x.Payer, &x.On, &x.Sent, &x.KeptOn, &x.Kept)
+	if err != nil || !ok || tr.t.Agency.Payer(x.Payer) == nil {
+		return nil, err
+	}
+	return &x, nil
 }
 
 // billAgain sends patient billing a new balance when a payer changed its answer

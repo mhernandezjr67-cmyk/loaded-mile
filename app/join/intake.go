@@ -415,8 +415,11 @@ func (tr *Trip) prepare() error {
 			need = append(need, ask{Code: "no_transport", Subject: "outcome", Why: "Nobody was carried, and this agency bills some of those: " + f.NoRide + ".", Actions: []string{"close"}})
 		}
 	} else if len(need) == 0 {
-		why, twins, err := tr.look(f)
+		why, twins, plans, err := tr.look(f)
 		if err != nil {
+			return err
+		}
+		if need, err = tr.askPlans(plans); err != nil {
 			return err
 		}
 		if twins {
@@ -435,6 +438,10 @@ func (tr *Trip) prepare() error {
 	}
 	if err := tr.asks("prepare", need); err != nil {
 		return err
+	}
+	if len(need) == 0 && len(r.WaitsFor) > 0 {
+		r.Changed = false
+		return tr.step("the program", "waits_for_plan", map[string]any{"for": r.WaitsFor})
 	}
 	if len(need) > 0 {
 		r.Changed = false
@@ -472,23 +479,23 @@ func (tr *Trip) prepare() error {
 // look runs the claims rules once before core starts. It returns what only a
 // person can supply. What core chases itself is not a reason to stop. twins says
 // that the trip looks like another one of that day, and a person must compare them.
-func (tr *Trip) look(f *Facts) (why string, twins bool, err error) {
+func (tr *Trip) look(f *Facts) (why string, twins bool, plans []ask, err error) {
 	t, r := tr.t, &tr.Rec
 	r.SelfPay = len(f.Payers) == 0
 	if !r.SelfPay && f.Inexact != "" {
-		return f.Inexact, false, nil
+		return f.Inexact, false, nil, nil
 	}
 	if !r.SelfPay {
 		skip := []string{tr.ID}
 		if len(f.Payers) == 1 && f.Payers[0].Kind == engine.TexasMedicaid {
 			var err error
 			if skip, err = tr.apartFrom(t.Agency.PayerByOA(f.Payers[0].OfficeAllyID).PayerID); err != nil {
-				return "", false, err
+				return "", false, nil, err
 			}
 		}
 		past, err := t.history([]string{tr.Person}, skip)
 		if err != nil {
-			return "", false, err
+			return "", false, nil, err
 		}
 		x := f.Trip
 		if x.Signature == nil { // core asks for it; do not let it hide other gaps
@@ -497,18 +504,20 @@ func (tr *Trip) look(f *Facts) (why string, twins bool, err error) {
 		res := t.batch([]engine.Trip{x}, past).Check().Results[0]
 		list := []string{}
 		for _, h := range res.Holds {
-			if !slices.Contains(coreChases, h.Rule) {
+			if q := planAsk(h); q != nil {
+				plans = append(plans, *q)
+			} else if !slices.Contains(coreChases, h.Rule) {
 				list = append(list, h.Reason)
 				twins = twins || h.Ask != nil && h.Ask.What == engine.SeparateTrips
 			}
 		}
-		if len(list) > 0 {
-			return strings.Join(list, " "), twins, nil
+		if len(list) > 0 || len(plans) > 0 {
+			return strings.Join(list, " "), twins, plans, nil
 		}
 	}
 	c, why := t.probe(f)
 	if c == nil {
-		return why, false, nil
+		return why, false, nil, nil
 	}
 	r.Emerg = yes(f.Call.EmergencyLine) && yes(f.Call.ImmediateResponse)
 	r.Order = r.Order[:0]
@@ -517,7 +526,7 @@ func (tr *Trip) look(f *Facts) (why string, twins bool, err error) {
 			r.Order = append(r.Order, t.Agency.PayerByOA(p.OfficeAllyID).PayerID)
 		}
 	}
-	return "", false, nil
+	return "", false, nil, nil
 }
 
 func signedToday(day engine.Date) *engine.Signature {
@@ -588,6 +597,14 @@ func (tr *Trip) forCore(f *Facts) ([]byte, error) {
 	call, _ := m["call"].(map[string]any)
 	call["immediate_response"] = yes(f.Call.EmergencyLine) && yes(f.Call.ImmediateResponse)
 	m["mileage"] = map[string]any{"charted_miles": json.Number(c.Ambulance.Miles.String())}
+	if f.Outcome == engine.DiedBeforeLoading && len(c.Lines) > 1 {
+		// Texas Medicaid pays the miles to the pickup, and core bills miles only when
+		// somebody was carried. It never tells anyone where to: the claims part writes the claim.
+		m["outcome"] = engine.DiedAfterLoading
+		to := f.Origin
+		to.Kind, to.Name = "hospital", "Nobody was carried. The patient died at the pickup."
+		m["destination"] = to
+	}
 	list := []corePayer{}
 	for _, id := range tr.Rec.Order {
 		for _, p := range f.Payers {

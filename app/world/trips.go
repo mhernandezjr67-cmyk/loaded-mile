@@ -55,12 +55,13 @@ type Truth struct {
 	Payer, Patient  string // what the payer and the patient will do
 	Second          string // what a second payer will do
 	DepositTrouble  string
-	Died            bool    // after the crew came and before anybody could be loaded
-	ChartLate       int     // days until the crew hands in the chart
-	CardWay         string  // what stops the first coverage check
-	Said            bool    // the crew wrote the insurance down
-	Holder          *Person // whose policy it is, when the patient is on a parent's
-	Signer          string  // who signed when the patient could not: a relative's code, or "crew"
+	cross           func(cents int64) // keeps this money back from the payer's next check
+	Died            bool              // after the crew came and before anybody could be loaded
+	ChartLate       int               // days until the crew hands in the chart
+	CardWay         string            // what stops the first coverage check
+	Said            bool              // the crew wrote the insurance down
+	Holder          *Person           // whose policy it is, when the patient is on a parent's
+	Signer          string            // who signed when the patient could not: a relative's code, or "crew"
 	created, closed bool
 
 	// What happened, in the outside world's own books.
@@ -69,6 +70,7 @@ type Truth struct {
 	PayerPaid   map[string]int64 `json:"payer_paid_cents"`
 	PatientPaid int64            `json:"patient_paid_cents"`
 	Refunded    int64            `json:"refunded_to_payers_cents"`
+	Stopped     int64            `json:"refund_checks_stopped_cents"` // the payer had helped itself, and the bank never paid our check
 	Letters     int              `json:"statements_received"`
 	Agreed      int64            `json:"agency_agreed_to_collections_cents"`
 
@@ -177,7 +179,7 @@ type choice struct {
 }
 
 var payerWays = []choice{{"necessity", 30}, {"necessity_upheld", 15}, {"new_number", 20}, {"door_number", 25}, {"door_name", 10}, {"door_late", 4}, {"no_auth", 15}, {"records", 10}, {"not_covered", 6}, {"silent", 8},
-	{"short", 15}, {"takeback", 10}, {"taken_back", 5}, {"twice", 6}, {"interest", 15}, {"resent", 15}, {"ended", 5}, {"lost_number", 12}, {"own_number", 8}, {"helps_itself", 10}, {"keeps_wrongly", 8}}
+	{"short", 15}, {"takeback", 10}, {"taken_back", 5}, {"twice", 6}, {"interest", 15}, {"resent", 15}, {"ended", 5}, {"lost_number", 12}, {"own_number", 8}, {"helps_itself", 10}, {"keeps_wrongly", 8}, {"crossed", 8}}
 var patientWays = []choice{{"second", 120}, {"third", 100}, {"plan", 80}, {"never", 120}, {"help", 50}, {"dispute", 25}, {"declined_first", 40}, {"part", 50}}
 
 // makeTrips draws the whole season in advance, so the same seed gives the same season.

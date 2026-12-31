@@ -393,6 +393,19 @@ func (x *exam) mileage() {
 			line += l.Units
 		}
 	}
+	if x.neverLoaded() && x.texas() {
+		to := x.t.Mileage.ToPickup
+		switch {
+		case billed != line:
+			x.say(k, stop, fmt.Sprintf("The claim says %s miles in one place and %s in another.", billed, line), "not-as-claimed")
+		case to == nil && billed > 0:
+			x.say(k, stop, "The claim bills miles, and the chart does not say how far the ambulance drove to the patient.", "tx-death", "before-billing")
+		case to != nil && billed > roundUp(*to, 1000):
+			x.say(k, stop, fmt.Sprintf("The claim bills %s miles. The chart supports %s to the pickup.", billed, *to), "tx-death", "not-as-claimed", x.lie())
+		}
+		x.settled(k, "The patient died before loading. Texas Medicaid pays the miles to the pickup, and the claim bills no more than those.", "tx-death")
+		return
+	}
 	if x.neverLoaded() {
 		if billed > 0 || line > 0 {
 			x.say(k, stop, "The patient died before loading, so there are no miles to bill.", "death", "loaded-miles")
@@ -455,8 +468,18 @@ var (
 func (x *exam) signature() {
 	const k = "signature"
 	t, s := x.t, x.t.Signature
+	died := t.Outcome == diedBeforeLoading || t.Outcome == diedAfterLoading || t.Patient.DeathDate != "" && t.Patient.DeathDate <= x.asOf
 	if x.c.AssignsBenefit && (s == nil || !yes(s.AssignsBenefits)) {
-		x.say(k, stop, "The claim says the patient assigned benefits, but no signed form shows it.", "false-statement-any-plan", x.lie())
+		switch {
+		case s == nil && died && x.medicare(): // nobody has to sign, and an ambulance claim to Medicare is always assigned
+			x.say(k, note, "The claim is assigned, as the law wants for an ambulance. The patient has died, so nobody had to sign.", "assignment", "signature")
+		case s == nil && died && x.texas():
+			x.say(k, note, "The claim is assigned. The patient has died, and Texas Medicaid processes it without a signature.", "tx-no-signature")
+		case s == nil && died:
+			x.say(k, review, "The claim says benefits were assigned. The patient died before anyone could sign, and whether this payer takes that is not confirmed.", "U-plan-signature")
+		default:
+			x.say(k, stop, "The claim says the patient assigned benefits, but no signed form shows it.", "false-statement-any-plan", x.lie())
+		}
 	}
 	if x.n.SignatureImage != "" {
 		for _, o := range x.others {
@@ -466,7 +489,6 @@ func (x *exam) signature() {
 			}
 		}
 	}
-	died := t.Outcome == diedBeforeLoading || t.Outcome == diedAfterLoading || t.Patient.DeathDate != "" && t.Patient.DeathDate <= x.asOf
 	if s != nil && s.Kind == "patient" {
 		if t.Patient.DeathDate != "" && s.SignedDate > t.Patient.DeathDate {
 			x.say(k, stop, "The patient's signature is dated after the patient died.", "false-statement-any-plan", x.lie())

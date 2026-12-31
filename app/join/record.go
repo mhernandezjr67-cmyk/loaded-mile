@@ -78,6 +78,7 @@ type Record struct {
 	BillEnd    string            `json:"bill_end,omitempty"`    // what patient billing made of the last one of ours
 	HandOff    int64             `json:"hand_off_cents,omitempty"`
 	SelfPay    bool              `json:"self_pay,omitempty"`
+	WaitsFor   []string          `json:"waits_for,omitempty"` // questions about a plan that must be answered first, here or on another trip
 
 	CoreOutcome string `json:"core_outcome,omitempty"`
 	ClosedBy    string `json:"closed_by,omitempty"`
@@ -245,6 +246,10 @@ func (tr *Trip) facts() (*Facts, error) {
 		}
 	}
 	day := string(t.DateOfService)
+	terms, err := tr.t.planTerms()
+	if err != nil {
+		return nil, err
+	}
 	for _, cv := range r.covers() {
 		p := a.PayerByOA(cv.OfficeAllyID)
 		if p == nil {
@@ -263,6 +268,9 @@ func (tr *Trip) facts() (*Facts, error) {
 		}
 		if p.ContractID != "" {
 			x.Contract = &engine.Contract{Source: "contract " + p.ContractID, FilingLimitDays: ptr(p.FilingDays), AuthForNonEmergency: p.AuthNonEmergency, PCSForNonEmergency: p.PCSNonEmergency}
+		}
+		for i := range terms {
+			terms[i].onPayer(&x, t.DateOfService)
 		}
 		if cv.MedicareBasis != "" {
 			t.Patient.MedicareBasis = cv.MedicareBasis

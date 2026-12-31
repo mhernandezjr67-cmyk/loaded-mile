@@ -242,7 +242,7 @@ func (a *App) eligibility(ctx context.Context, q eligibilityAsk) (*eligibilityAn
 				if err != nil {
 					return err
 				}
-				if _, _, err := tr.look(f); err != nil {
+				if _, _, _, err := tr.look(f); err != nil {
 					return err
 				}
 				tr.Rec.Money = true

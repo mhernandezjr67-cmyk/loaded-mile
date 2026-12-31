@@ -30,6 +30,17 @@ func diedFirst(i *sample.Item) {
 	i.Claim.TotalCents, i.Claim.Ambulance.Miles, i.Claim.Ambulance.Transported = 115000, 0, false
 }
 
+// diedInTexas is the same for Texas Medicaid, which pays the miles to the pickup.
+func diedInTexas(there, billed int64) func(*sample.Item) {
+	return func(i *sample.Item) {
+		diedFirst(i)
+		i.Trip.Mileage.ToPickup, i.Claim.AssignsBenefit = q(there), true
+		i.Trip.Call.EmergencyLine, i.Trip.Call.ImmediateResponse = sample.Yes(), sample.Yes()
+		i.Claim.Lines = append(i.Claim.Lines, engine.ClaimLine{HCPCS: "A0425", Modifiers: []string{"QL"}, Units: *q(billed), ChargeCents: 11000})
+		i.Claim.TotalCents, i.Claim.Ambulance.Miles = 126000, *q(billed)
+	}
+}
+
 func nursingHome(i *sample.Item, partA *bool, exception string) {
 	home := engine.Place{Kind: "skilled_nursing", Name: "Palmetto Nursing", Address: i.Trip.Destination.Address}
 	i.Trip.Destination, i.Claim.Ambulance.Destination = home, home
@@ -117,6 +128,17 @@ func TestEdges(t *testing.T) {
 		{"died before loading, with miles", "mileage|stop|no miles to bill", sample.Emergency, func(i *sample.Item) { diedFirst(i); i.Claim.Ambulance.Miles = 1000 }},
 		{"died before loading, billed as carried", "transport_happened|stop|died before loading", sample.Emergency, func(i *sample.Item) { diedFirst(i); i.Claim.Ambulance.Transported = true }},
 		{"died before loading, private plan", "transport_happened|review|not confirmed", sample.Commercial, diedFirst},
+		{"died before loading, assigned to Medicare", "signature|note|nobody had to sign", sample.Emergency, func(i *sample.Item) { diedFirst(i); i.Claim.AssignsBenefit = true }},
+		{"died on the way, assigned to a private plan", "signature|review|could sign", sample.Commercial, func(i *sample.Item) {
+			i.Trip.Outcome, i.Trip.Patient.DeathDate, i.Trip.Signature, i.Claim.AssignsBenefit = "died_after_loading", sample.Day, nil, true
+		}},
+		{"alive, assigned and nothing signed", "signature|stop|no signed form", sample.Emergency, func(i *sample.Item) { i.Trip.Signature = nil }},
+		{"died before loading, Texas Medicaid", "clear", sample.Medicaid, diedInTexas(42, 50)},
+		{"died before loading, Texas Medicaid, too many miles", "mileage|stop|supports 4.2 to the pickup", sample.Medicaid, diedInTexas(42, 60)},
+		{"died before loading, Texas Medicaid, miles nobody charted", "mileage|stop|how far the ambulance drove", sample.Medicaid, func(i *sample.Item) {
+			diedInTexas(42, 50)(i)
+			i.Trip.Mileage.ToPickup = nil
+		}},
 		{"died on the way", "clear", sample.Emergency, func(i *sample.Item) {
 			i.Trip.Outcome, i.Trip.Patient.DeathDate, i.Trip.Signature, i.Claim.AssignsBenefit = "died_after_loading", sample.Day, nil, false
 		}},

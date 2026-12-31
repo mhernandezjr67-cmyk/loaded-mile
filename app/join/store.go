@@ -62,6 +62,7 @@ type Tx struct {
 	Agency *parts.Agency
 	Now    time.Time // at the agency
 	Today  string    // that date, YYYY-MM-DD
+	terms  *[]planTerm
 }
 
 // In runs f for one agency. An error undoes everything f did, so f must not

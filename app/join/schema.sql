@@ -199,6 +199,8 @@ CREATE INDEX IF NOT EXISTS events_for_core ON events (agency_id, seq) WHERE NOT 
 
 CREATE TABLE IF NOT EXISTS cursors (agency_id text NOT NULL, name text NOT NULL, value text NOT NULL, PRIMARY KEY (agency_id, name));
 CREATE TABLE IF NOT EXISTS briefs (agency_id text NOT NULL, date date NOT NULL, body jsonb NOT NULL, PRIMARY KEY (agency_id, date));
+-- What people said about a plan's contract. A new answer is a new row.
+CREATE TABLE IF NOT EXISTS plan_terms (agency_id text NOT NULL, term_id bigint GENERATED ALWAYS AS IDENTITY, payer_id text NOT NULL, what text NOT NULL, body jsonb NOT NULL, at timestamptz NOT NULL, PRIMARY KEY (agency_id, term_id));
 CREATE TABLE IF NOT EXISTS idle (one boolean PRIMARY KEY DEFAULT true CHECK (one), clock timestamptz NOT NULL, at timestamptz NOT NULL);
 
 -- Some rows can never change.
@@ -223,7 +225,7 @@ CREATE TRIGGER keep BEFORE UPDATE ON files FOR EACH ROW EXECUTE FUNCTION keep_by
 
 -- KEEP AGENCIES APART: the database itself shows each agency only its own rows.
 DO $$ DECLARE t text; BEGIN
-  FOREACH t IN ARRAY ARRAY['trips','steps','sends','filings','files','inbox','papers','postings','payments','deposits','asks','txns','entries','outbox','events','cursors','briefs'] LOOP
+  FOREACH t IN ARRAY ARRAY['trips','steps','sends','filings','files','inbox','papers','postings','payments','deposits','asks','txns','entries','outbox','events','cursors','briefs','plan_terms'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS own_agency ON %I', t);

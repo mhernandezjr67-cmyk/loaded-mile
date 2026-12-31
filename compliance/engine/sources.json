@@ -548,6 +548,13 @@
   "quote": "Prior authorization is a condition for reimbursement"
  },
  {
+  "id": "tx-death",
+  "title": "Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook",
+  "section": "2.4.13",
+  "url": "https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf",
+  "quote": "pronounces a client dead after the ambulance is called"
+ },
+ {
   "id": "tx-no-signature",
   "title": "Texas Medicaid Provider Procedures Manual, section 6",
   "section": "CMS-1500 block 12",

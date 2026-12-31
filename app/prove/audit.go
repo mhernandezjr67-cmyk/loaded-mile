@@ -607,7 +607,7 @@ func (a *auditor) compliance(ctx context.Context) error {
 		}
 	}
 	for k, t := range a.truth {
-		if back[k] != t.Refunded {
+		if back[k] != t.Refunded+t.Stopped {
 			wrong = append(wrong, fmt.Sprintf("%s: compliance saw %s go back, the payers got %s", k, dollars(back[k]), dollars(t.Refunded)))
 		}
 	}

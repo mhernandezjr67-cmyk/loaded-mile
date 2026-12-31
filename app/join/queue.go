@@ -326,6 +326,7 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			Payer      string               `json:"office_ally_payer_id"`
 			Party      string               `json:"party"`
 			Ref        string               `json:"ref"`
+			What       string               `json:"what"`
 			Problems   []parts.CoverProblem `json:"problems"`
 		}
 		if err := json.Unmarshal(raw, &body); err != nil {
@@ -395,6 +396,22 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 					return err
 				}
 			}
+		case "ask_it_back":
+			if len(strings.Fields(r.Words)) < 5 {
+				return no("need_words", "Write the letter in \"words\": the refund, its check number and day, and the payment the money was kept back from.")
+			}
+			if err := tr.mailAppeal(body.PayerID, "ask-"+id, r.Words, cents); err != nil {
+				return err
+			}
+			tr.Rec.Money = true
+		case "refund_never_left":
+			if !who.Can("refund") {
+				return &parts.Refused{Status: 403, Code: "not_approver", Text: "You may not decide this."}
+			}
+			if _, err := t.book("refund_stopped:"+id, tr.ID, "refund_to_payer", t.Today, body.PayerID, entry{"owed", -cents}, entry{"bank", cents}); err != nil {
+				return err
+			}
+			tr.Rec.Money = true
 		case "nothing_to_return":
 			if !who.Can("refund") {
 				return &parts.Refused{Status: 403, Code: "not_approver", Text: "You may not decide this."}
@@ -409,6 +426,10 @@ func (a *App) answerBooks(ctx context.Context, agency, id string, who *parts.Per
 			}
 			if code == "insurance_unknown" { // somebody asked, and there is none
 				tr.Rec.Asked, tr.Rec.Changed = append(tr.Rec.Asked, "insurance"), true
+			}
+		case "plan_says":
+			if err := tr.planSays(who.Name, body.What, body.Payer, r); err != nil {
+				return err
 			}
 		case "new_card", "no_such_insurance":
 			if err := tr.takeCard(who.Name, r, body.Problems); err != nil {
@@ -632,7 +653,7 @@ func (tr *Trip) fixForCore(who string, r Reply) (again bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	why, _, err := tr.look(f)
+	why, _, _, err := tr.look(f)
 	if err != nil {
 		return false, err
 	}

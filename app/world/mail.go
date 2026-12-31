@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -321,6 +322,8 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 			return say("biller", "wait", "")
 		}
 		return say("approver", "close", "The payer never answered.")
+	case "core check_outcome": // the basic rate, whatever the crew did
+		return "biller", &reply{Action: "level", Fields: map[string]string{"level": map[bool]string{true: "A0429", false: "A0428"}[t.Emergency]}}, nil
 	case "core missing_facts", "core miles_disagree":
 		action := "facts"
 		if k.Code == "miles_disagree" {
@@ -390,6 +393,22 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 			return "", nil, err
 		}
 		return say("biller", "mailed", "Signed it, added Medicare's notice, and mailed it.")
+	case "books plan_term":
+		var d struct {
+			What string `json:"what"`
+			Name string `json:"payer_name"`
+		}
+		if err := json.Unmarshal(k.Detail, &d); err != nil {
+			return "", nil, err
+		}
+		if w.seen["term "+k.AgencyID+d.Name+d.What] && asked == 0 {
+			w.Problems = append(w.Problems, fmt.Sprintf("%s was asked twice what %s wants (%s)", k.AgencyID, d.Name, d.What))
+		}
+		w.seen["term "+k.AgencyID+d.Name+d.What] = true
+		if d.What != "authorization_for_non_emergency" && d.What != "pcs_for_non_emergency" {
+			return "", nil, fmt.Errorf("nobody at the office knows %s of %s", d.What, d.Name)
+		}
+		return "biller", &reply{Action: "plan_says", Words: "Page 12 of the contract.", Fields: map[string]string{"value": "no"}}, nil
 	case "books insurance_unknown":
 		if len(t.Covers) == 0 {
 			return say("biller", "done", "The patient has no insurance.")
@@ -432,6 +451,13 @@ func (w *World) think(ctx context.Context, k work) (who string, r *reply, err er
 		}
 		return say("approver", "accept_it", "We checked the chart. The payer is right.")
 	case "books balance_left":
+		if slices.Contains(k.Actions, "ask_it_back") {
+			if t.N%3 == 0 { // the bank had never paid the check
+				t.Refunded, t.Stopped = t.Refunded-k.AmountCents, k.AmountCents
+				return say("approver", "refund_never_left", "The bank says that check was never cashed. We stopped it.")
+			}
+			return say("biller", "ask_it_back", "You cashed our refund check and kept the same money back from a later payment. Please return one of them.")
+		}
 		if k.AmountCents > 0 {
 			return say("approver", "write_off", "The payer will not pay and the patient may not be billed.")
 		}

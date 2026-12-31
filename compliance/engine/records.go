@@ -130,6 +130,7 @@ type Mileage struct {
 	OdometerAtDestination *Quantity `json:"odometer_at_destination,omitempty"`
 	Charted               *Quantity `json:"charted_miles,omitempty"`
 	Mapped                *Quantity `json:"mapped_miles,omitempty"`
+	ToPickup              *Quantity `json:"miles_to_pickup,omitempty"` // for a patient who died before loading
 }
 
 type Necessity struct {

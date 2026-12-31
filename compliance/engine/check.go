@@ -231,7 +231,9 @@ func (x *exam) happened() {
 		if x.c.Ambulance.Transported {
 			x.say(k, stop, "The claim says the patient was carried, but the chart says the patient died before loading.", "no-transport", x.lie())
 		}
-		if !x.medicare() {
+		if x.texas() {
+			x.settled(k, "The patient died after the call and before loading. Texas Medicaid pays the base rate and the miles to the pickup.", "tx-death")
+		} else if !x.medicare() {
 			x.say(k, review, "The patient died before loading. How this payer wants that billed is not confirmed.", "U-plan-rules")
 		}
 	case noTransport, diedBeforeCall:
