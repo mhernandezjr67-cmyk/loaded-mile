@@ -84,4 +84,11 @@ func TestTheSite(t *testing.T) {
 	if _, err := Paper(sums.Make(&facts.Agency{Name: "Empty", Read: d("2026-07-10")}, sums.Filter{AsOf: d("2026-07-10"), From: 1, To: d("2026-07-10")}), d("2026-07-10").Time()); err != nil {
 		t.Error("a report without trips:", err)
 	}
+	r := sums.Make(&facts.Agency{Name: "Empty", Read: d("2026-07-10")}, sums.Filter{AsOf: d("2026-07-10"), From: 1, To: d("2026-07-10")})
+	if Late(r) != "The books end on this day." {
+		t.Error(Late(r))
+	}
+	if r.Filter.AsOf = d("2026-07-09"); !strings.Contains(Late(r), "up to 2026-07-10") || !strings.Contains(Late(r), "after 2026-07-09") {
+		t.Error(Late(r))
+	}
 }

@@ -28,7 +28,7 @@ Needs Go 1.26 or later and a database that `app` has filled.
 | Where are we slow? | Trips without a chart, not charged, or waiting for our next step, with the oldest. And every open question by kind |
 | Whose papers are missing? | By crew member. A name stands out only when chance does not explain it, after allowing for how many people are compared (Fisher's exact test) |
 
-**Any day in the past.** "As it stood on" gives the report of that day. Nothing that happened later is counted.
+**Any day in the past.** "As it stood on" gives the report of that day. Nothing that is dated later is counted. **A chart or a payer's file that comes in days later with an earlier date does change it**, and the page and the paper say so. Keep the paper you sent.
 
 ## JSON
 
@@ -64,7 +64,7 @@ Every number looks like this: `{"cell": "open/payer:MCR/31-60", "trips": 14, "ce
 A season of the joined program was played with its own simulator: 5,000 trips at three agencies, 210 days, seed 11, `app` as of commit `34c3a81`. A copy of the database was put aside in the middle, on 2026-08-20.
 
 - **A second way to every main number.** `check` compares with plain SQL. It ran for each agency on six days with the finished books (502 comparisons) and on four days with the copy (388). No difference.
-- **The past stays the same.** The report for 2026-08-19 was made from the copy, and again from the finished books, seven months of made-up time later. All 818 numbers were the same.
+- **The past stays the same.** The report for 2026-08-19 was made from the copy, and again from the finished books, seven months of made-up time later. All 818 numbers were the same, because every paper in that season came in on its own day. With late papers they differ: `world` counted 222 rides instead of 216 (world/BUGS.md 89).
 - **Every number adds up to its trips.** 30 random books, every number of every report opened and added up.
 - **The statistics** give the published results of the leukemia trial that textbooks use, and of standard tables.
 - **The reader** is tested on `app`'s own table definitions. Money of a kind it does not know stops it, with the name of the kind.

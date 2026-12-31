@@ -47,12 +47,21 @@ func days(d *int) string {
 	return fmt.Sprintf("%d days", *d)
 }
 
+// Late says why a report for a past day need not be the one that was printed on that day.
+func Late(r *sums.Report) string {
+	if r.Filter.AsOf >= r.ReadOn {
+		return "The books end on this day."
+	}
+	return "Made from the books up to " + r.ReadOn.String() + ". Charts and payers' files that came in after " + r.Filter.AsOf.String() + " with an earlier date are in it, so a report made on that day can differ."
+}
+
 // Paper prints a report for people who get it by mail or file it. It holds sums only, and no patient.
 func Paper(r *sums.Report, made time.Time) ([]byte, error) {
 	p := paper.New("Billing report", [2]string{r.Agency, "As of " + r.Filter.AsOf.String()}, "Made-up data", made)
 	p.Facts([]paper.Fact{{Name: "Trips from", Value: r.Filter.From.String()}, {Name: "to", Value: min(r.Filter.To, r.Filter.AsOf).String()}, {Name: "Patients carried", Value: fmt.Sprint(r.Rides)}, {Name: "Charged", Value: money(r.Charged.Cents)},
 		{Name: "Collected", Value: money(r.Collected)}, {Name: "Still open", Value: money(r.Open.Cents)}, {Name: "Open, in days of charging", Value: days(r.DaysOpen)}, {Name: "Collected, of what is decided", Value: ofMoney(r.Decided)},
 		{Name: "Paid the first time", Value: pct(r.FirstTime)}, {Name: "Denied at first", Value: pct(r.Denied)}, {Name: "Half paid something within", Value: days(r.Speed.ToMoney.Median)}, {Name: "Nine in ten within", Value: days(r.Speed.ToMoney.Most)}})
+	p.Text(Late(r))
 	p.Right = 1
 	p.Heading("By month of the trip")
 	var rows [][]string

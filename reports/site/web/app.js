@@ -87,7 +87,7 @@ async function load() {
     const r = await api('/v1/report?' + query());
     if (me !== asked) return; // a newer question is on its way
     report = r; $('from').value = r.filter.from; $('to').value = r.filter.to; $('as_of').value = r.filter.as_of; $('as_of').max = r.read_on;
-    $('state').className = info.trouble ? 'bad' : ''; $('state').textContent = info.trouble || `Made-up data only. The books end on ${r.read_on}.`;
+    $('state').className = info.trouble ? 'bad' : ''; $('state').textContent = info.trouble || `Made-up data only. The books end on ${r.read_on}.` + (r.filter.as_of < r.read_on ? ` Charts and payers' files that came in after ${r.filter.as_of} with an earlier date are in this report, so one made on that day can differ.` : '');
     draw(r);
   } catch (e) { if (me === asked) trouble(e.message); }
 }
