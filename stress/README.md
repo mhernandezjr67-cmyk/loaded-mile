@@ -18,6 +18,7 @@ Needs Go 1.26 or newer. All but the first need everything running first, on Linu
 | `go run . walls` | Fills one agency with work, then asks for all of it as another agency and as a stranger |
 | `go run . insiders -data ../ops/.run` | With `LM_SIGNIN=on`: signs in as seven made-up people with different jobs. Those who work for one agency ask every part for what the owner saw at the others, and someone who may only look tries to change everything |
 | `go run . agree` | Asks 14 parts the same questions about rules that several of them work out by themselves: last days, prices, miles, the shape of numbers. Shows where two answers differ. No server is needed; it takes ten seconds. The questions are in `agree.go`, and how each part is asked is in `agree/` |
+| `go run . starts` | Starts a second copy of every running program when something is wrong: its address is taken, there is no database, or it is told to stop while it is getting ready. Finds programs that hang instead of ending. Linux only, two minutes |
 | `go run . twins` | Sends the same request 16 times in the same instant |
 | `go run . load -for 30s` | Pours in charts, phones and dispatch boards, and measures what the computer needs |
 | `go run . years -data ../ops/.run` | Copies old work until the largest table of each part has 200,000 rows, then times every page again. It fills that data folder with copies, so use one made for this |

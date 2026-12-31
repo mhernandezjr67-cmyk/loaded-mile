@@ -20,6 +20,7 @@ stress doors     send broken requests to every part that ops is running
 stress walls     ask for one agency's data as another agency
 stress agree     ask several parts the same question about a rule that each works out by itself
 stress insiders  sign in as people with different jobs and ask for what is not theirs
+stress starts    start every program again when its address is taken, without a database, and stop it half way
 stress twins     send the same request many times in the same instant
 stress load      more work than usual, and what it takes from the computer
 stress years     years of old work, to see which pages get slow
@@ -71,6 +72,8 @@ func run(ctx context.Context, args []string) error {
 		return walls(ctx, *root, *page, *seed, parts)
 	case "insiders":
 		return insiders(ctx, *root, *page, *data, *seed, parts)
+	case "starts":
+		return starts(ctx, *page, parts)
 	case "twins":
 		return twins(ctx, *root, *page, *seed, parts)
 	case "years":
