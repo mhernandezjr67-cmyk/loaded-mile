@@ -44,6 +44,7 @@ type Server struct {
 
 	files *site.Files
 	tick  sync.Mutex
+	wake  chan struct{}
 }
 
 // New prepares the database.
@@ -58,7 +59,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("preparing the database: %w", err)
 	}
-	return &Server{DB: db, Now: time.Now, Zone: time.Local, Log: log.Printf}, nil
+	return &Server{DB: db, Now: time.Now, Zone: time.Local, Log: log.Printf, wake: make(chan struct{}, 1)}, nil
 }
 
 // Refusal is an answer a person can act on.
@@ -274,6 +275,16 @@ func (s *Server) SaveVehicle(ctx context.Context, agency, who string, v Vehicle)
 			return no(404, "no_vehicle", "There is no such vehicle.")
 		}
 		return err
+	})
+}
+
+// Adopt adds a vehicle under an ID it has already. Nothing changes when it is known.
+func (s *Server) Adopt(ctx context.Context, agency, id, name, level string) error {
+	return s.do(ctx, agency, "", "", "", "", func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO fleet.vehicles (vehicle_id, agency_id, name, level, status_at) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, id, agency, name, level, s.Now()); err != nil {
+			return err
+		}
+		return s.place(ctx, tx, agency, id, name)
 	})
 }
 

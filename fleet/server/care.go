@@ -655,7 +655,7 @@ func (s *Server) Costs(ctx context.Context, agency, from, to string) (map[string
 	}); err != nil {
 		return nil, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT p.vehicle_id, sum(m.n*i.cents*(CASE WHEN m.why='given_back' THEN -1 ELSE 1 END))::bigint FROM fleet.moves m JOIN fleet.items i USING (item_id) JOIN fleet.places p ON p.place_id=coalesce(m.from_place, m.to_place) WHERE m.agency_id=$1 AND m.why IN ('used','given_back') AND p.vehicle_id IS NOT NULL AND m.at>=$2 AND m.at<$3 GROUP BY 1`, agency, start, end)
+	rows, err = s.DB.Query(ctx, `SELECT p.vehicle_id, sum(m.n*i.cents*(CASE WHEN m.to_place IS NOT NULL THEN -1 ELSE 1 END))::bigint FROM fleet.moves m JOIN fleet.items i USING (item_id) JOIN fleet.places p ON p.place_id=coalesce(m.from_place, m.to_place) WHERE m.agency_id=$1 AND m.why IN ('used','not_on_books','before_count','given_back') AND p.vehicle_id IS NOT NULL AND m.at>=$2 AND m.at<$3 GROUP BY 1`, agency, start, end)
 	if err != nil {
 		return nil, err
 	}
@@ -665,7 +665,7 @@ func (s *Server) Costs(ctx context.Context, agency, from, to string) (map[string
 	if err := s.down(ctx, agency, start, end, lines); err != nil {
 		return nil, err
 	}
-	total := CostLine{Name: "All", Kinds: map[string]int64{}}
+	total := &CostLine{Name: "All", Kinds: map[string]int64{}}
 	finish := func(l *CostLine, gal int64) {
 		if v, ok := plan.PerMile(l.Cents, l.Tenths); ok && l.Cents > 0 {
 			l.PerMile = &v
@@ -687,7 +687,7 @@ func (s *Server) Costs(ctx context.Context, agency, from, to string) (map[string
 			total.Kinds[k] += c
 		}
 	}
-	finish(&total, allGallons)
+	finish(total, allGallons)
 	rows, err = s.DB.Query(ctx, `SELECT cost_id, vehicle_id, to_char(on_date,'YYYY-MM-DD') AS on_date, kind, cents, gallons_thousandths, note, work_id, undone FROM fleet.costs WHERE agency_id=$1 AND fleet.costs.on_date BETWEEN $2 AND $3 ORDER BY fleet.costs.on_date DESC, cost_id LIMIT 500`, agency, a, z)
 	if err != nil {
 		return nil, err

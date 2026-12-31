@@ -201,23 +201,26 @@ func (s *Server) agencyVehicles(ctx context.Context, agency string) error {
 
 // Note is a check or a breakdown from the crews' phones.
 type Note struct {
-	Seq       int64     `json:"seq"`
-	NoteID    string    `json:"note_id"`
-	Kind      string    `json:"kind"`
-	AgencyID  string    `json:"agency_id"`
-	VehicleID string    `json:"vehicle_id"`
-	StaffID   string    `json:"staff_id"`
-	At        time.Time `json:"at"`
-	Odometer  *int64    `json:"odometer_tenths"`
-	Items     []struct {
-		Key   string `json:"key"`
-		Label string `json:"label"`
-		Must  bool   `json:"must"`
-		State string `json:"state"`
-		Note  string `json:"note"`
-	} `json:"items"`
-	What     string `json:"what"`
-	CanDrive bool   `json:"can_drive"`
+	Seq       int64       `json:"seq"`
+	NoteID    string      `json:"note_id"`
+	Kind      string      `json:"kind"`
+	AgencyID  string      `json:"agency_id"`
+	VehicleID string      `json:"vehicle_id"`
+	StaffID   string      `json:"staff_id"`
+	At        time.Time   `json:"at"`
+	Odometer  *int64      `json:"odometer_tenths"`
+	Items     []CheckItem `json:"items"`
+	What      string      `json:"what"`
+	CanDrive  bool        `json:"can_drive"`
+}
+
+// CheckItem is one line of a daily check.
+type CheckItem struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Must  bool   `json:"must"`  // unsafe to drive without it
+	State string `json:"state"` // ok, problem or not_fitted
+	Note  string `json:"note"`
 }
 
 func (s *Server) fromCrews(ctx context.Context) error {
@@ -385,9 +388,13 @@ func (s *Server) TakeChart(ctx context.Context, agency, trip string, file []byte
 		}
 	}
 	uses := map[string]int64{}
+	last := f.Start
 	for _, m := range f.Meds {
 		if id := by[m.Code]; id != "" && !m.Before {
 			uses[id]++
+			if m.At.After(last) {
+				last = m.At
+			}
 		}
 	}
 	for _, p := range f.Procs {
@@ -397,6 +404,9 @@ func (s *Server) TakeChart(ctx context.Context, agency, trip string, file []byte
 				n = min(int64(*p.Attempts), 10)
 			}
 			uses[id] += n
+			if p.At.After(last) {
+				last = p.At
+			}
 		}
 	}
 	vs, err := s.vehicles(ctx, s.DB, `agency_id=$1`, agency)
@@ -422,11 +432,18 @@ func (s *Server) TakeChart(ctx context.Context, agency, trip string, file []byte
 	if p < 0 {
 		return nil
 	}
-	on := s.today()
-	if d, err := time.Parse(isoDay, f.Date); err == nil {
-		on = d
+	if last.IsZero() {
+		last = s.Now()
 	}
-	return s.Use(ctx, agency, trip, places[p].PlaceID, on, uses)
+	return s.Use(ctx, agency, trip, places[p].PlaceID, last, uses)
+}
+
+// soon asks for a round now, so that dispatch hears of a change within a moment.
+func (s *Server) soon() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
 }
 
 // Run works until the program ends.
@@ -446,6 +463,7 @@ func (s *Server) Run(ctx context.Context, every time.Duration) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.wake:
 		case <-time.After(every):
 		}
 	}

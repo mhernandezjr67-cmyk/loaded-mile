@@ -59,14 +59,20 @@ CREATE TABLE IF NOT EXISTS fleet.lots (lot_id text PRIMARY KEY, item_id text NOT
 CREATE UNIQUE INDEX IF NOT EXISTS lots_one ON fleet.lots (item_id, lot, coalesce(expires, 'infinity'::date));
 CREATE TABLE IF NOT EXISTS fleet.stock (place_id text NOT NULL REFERENCES fleet.places, lot_id text NOT NULL REFERENCES fleet.lots, n bigint NOT NULL CHECK (n>0), PRIMARY KEY (place_id, lot_id));
 
--- Every change of the stock. Rows are only added, and the stock is always their sum.
+-- Every change of the stock. Rows are only added, and the stock is always their sum. A row
+-- with no lot changes no stock: not_on_books is something used that the books did not
+-- have, before_count something used before a count that is written down only now.
 CREATE TABLE IF NOT EXISTS fleet.moves (
   move_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agency_id text NOT NULL, at timestamptz NOT NULL, item_id text NOT NULL REFERENCES fleet.items, lot_id text REFERENCES fleet.lots, from_place text, to_place text, n bigint NOT NULL CHECK (n>0),
-  why text NOT NULL CHECK (why IN ('received','moved','used','given_back','counted','expired','damaged','recalled','not_on_books')), by_whom text NOT NULL, trip_id text NOT NULL DEFAULT '', note text NOT NULL DEFAULT '');
+  why text NOT NULL CHECK (why IN ('received','moved','used','given_back','counted','expired','damaged','recalled','not_on_books','before_count')), by_whom text NOT NULL, trip_id text NOT NULL DEFAULT '', note text NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS moves_item ON fleet.moves (agency_id, item_id, at);
 CREATE INDEX IF NOT EXISTS moves_lot ON fleet.moves (lot_id);
 CREATE INDEX IF NOT EXISTS moves_trip ON fleet.moves (agency_id, trip_id) WHERE trip_id<>'';
 CREATE TABLE IF NOT EXISTS fleet.uses (agency_id text NOT NULL, trip_id text NOT NULL, item_id text NOT NULL REFERENCES fleet.items, place_id text NOT NULL REFERENCES fleet.places, n bigint NOT NULL, on_date date NOT NULL, PRIMARY KEY (agency_id, trip_id, item_id));  -- what the newest version of each chart used
+-- What was ordered and has not come yet. left_n goes down as it is received.
+CREATE TABLE IF NOT EXISTS fleet.orders (
+  order_id text PRIMARY KEY, agency_id text NOT NULL REFERENCES fleet.agencies, item_id text NOT NULL REFERENCES fleet.items, n bigint NOT NULL CHECK (n>0), left_n bigint NOT NULL CHECK (left_n>=0), at timestamptz NOT NULL, by_whom text NOT NULL, closed text NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS orders_open ON fleet.orders (agency_id, item_id, at) WHERE left_n>0;
 
 CREATE TABLE IF NOT EXISTS fleet.events (
   seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agency_id text NOT NULL, at timestamptz NOT NULL, who text NOT NULL, what text NOT NULL, vehicle_id text NOT NULL, detail text NOT NULL);

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -284,8 +285,72 @@ func (s *Server) Receive(ctx context.Context, agency, who, place, item, lot, exp
 				return no(400, "expired", "This expired on %s. Send it back.", expires)
 			}
 		}
-		return s.put(ctx, tx, agency, who, move{item: item, lot: id, to: p.PlaceID, n: n, why: "received", note: note})
+		if err := s.put(ctx, tx, agency, who, move{item: item, lot: id, to: p.PlaceID, n: n, why: "received", note: note}); err != nil {
+			return err
+		}
+		// It fills what was ordered, the oldest order first.
+		_, err = tx.Exec(ctx, `UPDATE fleet.orders o SET left_n=o.left_n-x.take, closed=CASE WHEN o.left_n=x.take THEN 'came' ELSE '' END FROM (
+			SELECT order_id, greatest(0, least(left_n, $3::bigint-(sum(left_n) OVER (ORDER BY at, order_id)-left_n)))::bigint AS take FROM fleet.orders WHERE agency_id=$1 AND item_id=$2 AND left_n>0) x WHERE o.order_id=x.order_id AND x.take>0`, agency, item, n)
+		return err
 	})
+}
+
+// Ordered writes down what was ordered, so that nobody orders it again.
+func (s *Server) Ordered(ctx context.Context, agency, who string, items map[string]int64) error {
+	if len(items) == 0 || len(items) > 2000 {
+		return no(400, "nothing", "Nothing was ordered.")
+	}
+	return s.do(ctx, agency, who, "ordered", "", plural(len(items), "item"), func(tx pgx.Tx) error {
+		for id, n := range items {
+			if n < 1 || n > 100_000 {
+				return no(400, "bad_number", "How many? It has to be 1 or more.")
+			}
+			if _, err := s.item(ctx, tx, agency, id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO fleet.orders (order_id, agency_id, item_id, n, left_n, at, by_whom) VALUES ($1,$2,$3,$4,$4,$5,$6)`, newID("ORD"), agency, id, n, s.Now(), who); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// NotComing closes an order, or what is left of it.
+func (s *Server) NotComing(ctx context.Context, agency, who, id string) error {
+	return s.do(ctx, agency, who, "order_closed", "", id, func(tx pgx.Tx) error {
+		got, err := tx.Exec(ctx, `UPDATE fleet.orders SET left_n=0, closed='not coming' WHERE agency_id=$1 AND order_id=$2 AND left_n>0`, agency, id)
+		if err == nil && got.RowsAffected() == 0 {
+			return no(409, "closed", "This order is closed already.")
+		}
+		return err
+	})
+}
+
+// Coming is an order that has not come, or not all of it.
+type Coming struct {
+	OrderID string    `json:"order_id"`
+	ItemID  string    `json:"item_id"`
+	N       int64     `json:"n"`
+	Left    int64     `json:"left"`
+	At      time.Time `json:"at"`
+	Who     string    `json:"by"`
+	Late    bool      `json:"late"` // more than twice the usual days
+}
+
+func (s *Server) coming(ctx context.Context, agency string, lead int64) ([]Coming, error) {
+	rows, err := s.DB.Query(ctx, `SELECT order_id, item_id, n, left_n, at, by_whom, at<$2 FROM fleet.orders WHERE agency_id=$1 AND left_n>0 ORDER BY at, order_id`, agency, s.Now().AddDate(0, 0, -int(max(lead*2, 3))))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Coming])
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
 }
 
 // Move takes supplies from one place to another, or out of the books.
@@ -434,7 +499,7 @@ type Unbooked struct {
 }
 
 func (s *Server) unbooked(ctx context.Context, agency, place string) ([]Unbooked, error) {
-	rows, err := s.DB.Query(ctx, `SELECT m.from_place, m.item_id, sum(m.n)::bigint FROM fleet.moves m JOIN fleet.places p ON p.place_id=m.from_place WHERE m.agency_id=$1 AND m.why='not_on_books' AND ($2='' OR m.from_place=$2) AND (p.counted_at IS NULL OR m.at>p.counted_at) GROUP BY 1,2 ORDER BY 3 DESC, 1, 2`, agency, place)
+	rows, err := s.DB.Query(ctx, `SELECT p.place_id, m.item_id, sum(CASE WHEN m.to_place IS NOT NULL THEN -m.n ELSE m.n END)::bigint FROM fleet.moves m JOIN fleet.places p ON p.place_id=coalesce(m.from_place, m.to_place) WHERE m.agency_id=$1 AND m.lot_id IS NULL AND m.why<>'before_count' AND ($2='' OR p.place_id=$2) AND (p.counted_at IS NULL OR m.at>p.counted_at) GROUP BY 1,2 HAVING sum(CASE WHEN m.to_place IS NOT NULL THEN -m.n ELSE m.n END)>0 ORDER BY 3 DESC, 1, 2`, agency, place)
 	if err != nil {
 		return nil, err
 	}
@@ -583,9 +648,15 @@ func (s *Server) CountPlace(ctx context.Context, agency, who, place string, item
 
 // Use sets what one trip used from a place, by item. Called again for a corrected chart,
 // it books only the difference. A chart does not say which lot, so the one that expires
-// first is taken; what the books do not have is written down as such.
-func (s *Server) Use(ctx context.Context, agency, trip, place string, on time.Time, uses map[string]int64) error {
+// first is taken; what the books do not have is written down as such. When the place was
+// counted after at, the count has seen it already and the stock stays as it is.
+func (s *Server) Use(ctx context.Context, agency, trip, place string, at time.Time, uses map[string]int64) error {
+	on := at.In(s.Zone).Format(isoDay)
 	return s.do(ctx, agency, "chart", "", "", "", func(tx pgx.Tx) error {
+		var counted *time.Time
+		if err := tx.QueryRow(ctx, `SELECT counted_at FROM fleet.places WHERE place_id=$1 AND agency_id=$2`, place, agency).Scan(&counted); err != nil {
+			return err
+		}
 		rows, err := tx.Query(ctx, `SELECT item_id, place_id, n FROM fleet.uses WHERE agency_id=$1 AND trip_id=$2`, agency, trip)
 		if err != nil {
 			return err
@@ -617,7 +688,7 @@ func (s *Server) Use(ctx context.Context, agency, trip, place string, on time.Ti
 				if b.Place != place {
 					back = b.N
 				}
-				if err := s.giveBack(ctx, tx, agency, trip, id, b.Place, back); err != nil {
+				if err := s.giveBack(ctx, tx, agency, trip, id, b.Place, back, at); err != nil {
 					return err
 				}
 				if b.Place != place {
@@ -626,7 +697,11 @@ func (s *Server) Use(ctx context.Context, agency, trip, place string, on time.Ti
 					b.N = n
 				}
 			}
-			if n > b.N {
+			if n > b.N && counted != nil && at.Before(*counted) {
+				if err := s.put(ctx, tx, agency, "chart", move{item: id, from: place, n: n - b.N, why: "before_count", trip: trip}); err != nil {
+					return err
+				}
+			} else if n > b.N {
 				held, err := s.stock(ctx, tx, agency, place)
 				if err != nil {
 					return err
@@ -657,8 +732,15 @@ func (s *Server) Use(ctx context.Context, agency, trip, place string, on time.Ti
 }
 
 // giveBack undoes part of what a trip used, newest first, from the lots it was booked on.
-func (s *Server) giveBack(ctx context.Context, tx pgx.Tx, agency, trip, item, place string, n int64) error {
-	rows, err := tx.Query(ctx, `SELECT coalesce(lot_id,''), sum(CASE WHEN why='given_back' THEN -n ELSE n END)::bigint, max(move_id) FROM fleet.moves WHERE agency_id=$1 AND trip_id=$2 AND item_id=$3 AND coalesce(from_place,to_place)=$4 AND why IN ('used','given_back','not_on_books') GROUP BY 1 ORDER BY 3 DESC`, agency, trip, item, place)
+func (s *Server) giveBack(ctx context.Context, tx pgx.Tx, agency, trip, item, place string, n int64, at time.Time) error {
+	var counted *time.Time
+	if err := tx.QueryRow(ctx, `SELECT counted_at FROM fleet.places WHERE place_id=$1`, place).Scan(&counted); err != nil {
+		return err
+	}
+	if counted != nil && at.Before(*counted) { // the count has seen how many there really are
+		return s.put(ctx, tx, agency, "chart", move{item: item, to: place, n: n, why: "before_count", trip: trip})
+	}
+	rows, err := tx.Query(ctx, `SELECT coalesce(lot_id,''), sum(CASE WHEN to_place IS NOT NULL THEN -n ELSE n END)::bigint, max(move_id) FROM fleet.moves WHERE agency_id=$1 AND trip_id=$2 AND item_id=$3 AND coalesce(from_place,to_place)=$4 AND why IN ('used','given_back','not_on_books','before_count') GROUP BY 1 ORDER BY 3 DESC`, agency, trip, item, place)
 	if err != nil {
 		return err
 	}
@@ -704,6 +786,7 @@ type OrderLine struct {
 	ItemID string `json:"item_id"`
 	Shelf  int64  `json:"on_shelves"`   // good ones on all shelves
 	Bring  int64  `json:"for_vehicles"` // that vehicles are waiting for
+	Coming int64  `json:"coming"`       // ordered before and not here yet
 	Used   int64  `json:"used_90_days"`
 	N      int64  `json:"order"`
 	Cents  int64  `json:"cents"`
@@ -768,7 +851,7 @@ func (s *Server) Supplies(ctx context.Context, agency string) (map[string]any, e
 		}
 	}
 	slices.SortStableFunc(soon, func(a, b Held) int { return cmp.Compare(*a.Days, *b.Days) })
-	rows, err := s.DB.Query(ctx, `SELECT item_id, sum(CASE WHEN why='given_back' THEN -n ELSE n END)::bigint, greatest(1, least(90, extract(day FROM $2::timestamptz-min(at))::int+1))::bigint FROM fleet.moves WHERE agency_id=$1 AND why IN ('used','not_on_books','given_back') AND at>$2::timestamptz-interval '90 days' GROUP BY 1`, agency, s.Now())
+	rows, err := s.DB.Query(ctx, `SELECT item_id, sum(CASE WHEN to_place IS NOT NULL THEN -n ELSE n END)::bigint, greatest(1, least(90, extract(day FROM $2::timestamptz-min(at))::int+1))::bigint FROM fleet.moves WHERE agency_id=$1 AND why IN ('used','not_on_books','before_count','given_back') AND at>$2::timestamptz-interval '90 days' GROUP BY 1`, agency, s.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -778,18 +861,26 @@ func (s *Server) Supplies(ctx context.Context, agency string) (map[string]any, e
 	if _, err := pgx.ForEachRow(rows, []any{&id, &n, &d}, func() error { used[id], days[id] = n, max(d, 14); return nil }); err != nil {
 		return nil, err
 	}
+	coming, err := s.coming(ctx, agency, set.LeadDays)
+	if err != nil {
+		return nil, err
+	}
+	onWay := map[string]int64{}
+	for _, c := range coming {
+		onWay[c.ItemID] += c.Left
+	}
 	order := []OrderLine{}
 	for _, i := range items {
 		if !i.Active {
 			continue
 		}
-		have := shelf[i.ItemID] - bring[i.ItemID] // what the vehicles take next is as good as gone
+		have := shelf[i.ItemID] - bring[i.ItemID] + onWay[i.ItemID] // what the vehicles take next is as good as gone
 		if n := plan.Order(have, i.LeastShelf, i.WantShelf, used[i.ItemID], days[i.ItemID], set.LeadDays); n > 0 {
-			order = append(order, OrderLine{i.ItemID, shelf[i.ItemID], bring[i.ItemID], used[i.ItemID], n, n * i.Cents})
+			order = append(order, OrderLine{i.ItemID, shelf[i.ItemID], bring[i.ItemID], onWay[i.ItemID], used[i.ItemID], n, n * i.Cents})
 		}
 	}
 	short, err := s.unbooked(ctx, agency, "")
-	return map[string]any{"items": items, "places": places, "need": need, "soon": soon, "order": order, "not_on_books": short, "settings": set}, err
+	return map[string]any{"items": items, "places": places, "need": need, "soon": soon, "order": order, "coming": coming, "not_on_books": short, "settings": set}, err
 }
 
 // FindLot says where a lot is and which trips may have used it, for a recall.
@@ -828,7 +919,7 @@ func (s *Server) FindLot(ctx context.Context, agency, words string) (map[string]
 				f.Here = append(f.Here, h)
 			}
 		}
-		rows, err := s.DB.Query(ctx, `SELECT trip_id, to_char(min(at) AT TIME ZONE 'UTC','YYYY-MM-DD'), sum(CASE WHEN why='given_back' THEN -n ELSE n END)::bigint FROM fleet.moves WHERE agency_id=$1 AND lot_id=$2 AND trip_id<>'' GROUP BY 1 HAVING sum(CASE WHEN why='given_back' THEN -n ELSE n END)>0 ORDER BY 2 DESC LIMIT 500`, agency, f.LotID)
+		rows, err := s.DB.Query(ctx, `SELECT trip_id, to_char(min(at) AT TIME ZONE 'UTC','YYYY-MM-DD'), sum(CASE WHEN to_place IS NOT NULL THEN -n ELSE n END)::bigint FROM fleet.moves WHERE agency_id=$1 AND lot_id=$2 AND trip_id<>'' GROUP BY 1 HAVING sum(CASE WHEN to_place IS NOT NULL THEN -n ELSE n END)>0 ORDER BY 2 DESC LIMIT 500`, agency, f.LotID)
 		if err != nil {
 			return nil, err
 		}
