@@ -132,7 +132,7 @@ async function drive(u, crew) {
   // Somebody presses; now and then the partner does too.
   const who = [pick(live)];
   if (live.length > 1 && chance(0.15)) { who.push(live.find((h) => h !== who[0])); count("both_partners_pressed"); }
-  let done = false, seen = false;
+  let done = false, seen = false, slipped = null;
   for (const h of who) {
     for (let tries = 0; tries < 5; tries++) {
       const t = h.p.view().trips.find((x) => x.trip_id === s.trip);
@@ -150,7 +150,7 @@ async function drive(u, crew) {
       if (reading !== null && chance(0.04)) { // a slip of the finger
         const slip = pick([Math.floor(reading / 10), reading * 10 + 3, reading - 4000, reading + 90000]);
         if (h.p.lastOdometer() === null) count("odometer_slips_with_nothing_to_compare"); // rare: no reading of this vehicle was ever seen
-        else if ((await h.p.step(s.trip, { odometer: slip })).problem) count("odometer_slips_caught_on_the_phone");
+        else if (!(slipped = await h.p.step(s.trip, { odometer: slip })).step) count(slipped.problem ? "odometer_slips_caught_on_the_phone" : "odometer_slips_on_a_step_not_open");
         else { bad(`the phone took the odometer slip ${slip} for ${reading}`); }
       }
       let r = await h.p.step(s.trip, { odometer: reading, note });

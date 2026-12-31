@@ -1,0 +1,6 @@
+/state
+/data/
+/tools/nemsis-files/
+/test/out/
+node_modules/
+__pycache__/
