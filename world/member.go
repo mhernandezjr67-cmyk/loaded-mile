@@ -336,16 +336,21 @@ func (d *Desk) benefits(x *policy, day string) (out []string) {
 	return
 }
 
-// seal puts the envelope around an answer, in the separators the question used.
+// seal puts the envelope around a 271, dated the day that was asked about.
 func (q *inquiry) seal(body []string) string {
-	day := compact(q.day)
+	return q.wrap("271", "HB", "005010X279A1", q.day, body)
+}
+
+// wrap puts the envelope around an answer, in the separators the question used.
+func (q *inquiry) wrap(kind, group, version, day string, body []string) string {
+	day = compact(day)
 	if len(day) != 8 {
 		day = "20260101"
 	}
-	out := []string{fmt.Sprintf("ISA*00*          *00*          *ZZ*%-15s*ZZ*%-15s*%s*0900*^*00501*%s*0*T*:", q.receiver, q.sender, day[2:], q.control), "GS*HB*" + q.receiver + "*" + q.sender + "*" + day + "*0900*1*X*005010X279A1", "ST*271*0001*005010X279A1"}
+	out := []string{fmt.Sprintf("ISA*00*          *00*          *ZZ*%-15s*ZZ*%-15s*%s*0900*^*00501*%s*0*T*:", q.receiver, q.sender, day[2:], q.control), "GS*" + group + "*" + q.receiver + "*" + q.sender + "*" + day + "*0900*1*X*" + version, "ST*" + kind + "*0001*" + version}
 	out = append(append(out, body...), fmt.Sprintf("SE*%d*0001", len(body)+2), "GE*1*1", "IEA*1*"+q.control)
-	marks := strings.NewReplacer("*", q.sep[0], ":", q.sep[1], "^", q.sep[3])
-	return strings.ReplaceAll(marks.Replace(strings.Join(out, "\x00")+"\x00"), "\x00", q.sep[2])
+	marks := strings.NewReplacer("*", q.sep[0], ":", q.sep[1], "^", q.sep[3], "\x00", q.sep[2])
+	return marks.Replace(strings.Join(out, "\x00") + "\x00")
 }
 
 // Card is what the crew wrote down from the patient's cards and own words, with

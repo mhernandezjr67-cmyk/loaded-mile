@@ -111,6 +111,7 @@ type MoneyScore struct {
 	Review     []Count        `json:"payments_asked_for_a_person_because"`
 	Exceptions []Count        `json:"payments_exceptions"`
 	Calls      []Count        `json:"what_payers_said_when_called"`
+	Statuses   []Count        `json:"what_payers_answered_about_silent_claims"`
 	Reader     []Count        `json:"reply_files_the_claims_part_complained_about"`
 }
 
@@ -127,7 +128,7 @@ func score(w *world.World, offices []*office) *MoneyScore {
 	s := &MoneyScore{LastDay: offices[0].day, World: map[string]int{}}
 	gaps := map[string]*Gap{}
 	wrong := map[string][]string{}
-	touches, why, review, exceptions, calls, reader, example := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]string{}
+	touches, why, review, exceptions, calls, statuses, reader, example := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]string{}
 	payers := map[string]*Row{}
 	for _, p := range w.Payers {
 		payers[p.PayerID] = &Row{Name: p.Name}
@@ -174,7 +175,7 @@ func score(w *world.World, offices []*office) *MoneyScore {
 			touches[k] += n
 			row.Touches += n
 		}
-		for _, x := range []struct{ to, from map[string]int }{{why, o.why}, {exceptions, o.exceptions}, {calls, o.calls}, {reader, o.problems}, {review, o.review}} {
+		for _, x := range []struct{ to, from map[string]int }{{why, o.why}, {exceptions, o.exceptions}, {calls, o.calls}, {statuses, o.statuses}, {reader, o.problems}, {review, o.review}} {
 			for k, n := range x.from {
 				x.to[k] += n
 			}
@@ -200,6 +201,12 @@ func score(w *world.World, offices []*office) *MoneyScore {
 	s.People.Per100 = float64(s.People.Touches*1000/max(1, s.Total.Trips)) / 10
 	s.People.ByReason, s.People.HandFiled = counts(touches, example), counts(why, example)
 	s.Exceptions, s.Calls, s.Reader = counts(exceptions, example), counts(calls, example), counts(reader, example)
+	for k := range statuses {
+		if x := example["status "+k]; x != "" {
+			example[k] = x
+		}
+	}
+	s.Statuses = counts(statuses, example)
 	s.Review = counts(review, nil)
 	for _, id := range append([]string{""}, payerIDs(w)...) {
 		if r := payers[id]; r.Trips > 0 {

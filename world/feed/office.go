@@ -17,6 +17,7 @@ import (
 	"loadedmile/claims/flow"
 	"loadedmile/claims/oa"
 	"loadedmile/claims/x12"
+	"loadedmile/coverage/status"
 	"loadedmile/demo/payments"
 	"loadedmile/world"
 )
@@ -61,6 +62,8 @@ type office struct {
 	exceptions   map[string]int
 	calls        map[string]int   // what payers said on the phone
 	paying       map[string]int64 // patient checks in the mail
+	statuses     map[string]int   // what payers answered to questions about claims
+	asker        *status.Asker
 	review       map[string]int   // claims the payments part wanted looked at, by its reason
 	seen         map[string]int   // how many runs in a row it asked
 	patientMoney map[string]int64
@@ -158,7 +161,7 @@ func strict(v, into any) error {
 
 func newOffice(w *world.World, agency, dir string, keep func(kind, name, body string)) (*office, error) {
 	o := &office{w: w, id: agency, a: w.Agency(agency), h: w.Open(agency, fmt.Sprintf("%d-01-01", w.Year)), day: fmt.Sprintf("%d-01-01", w.Year), dir: dir, byID: map[string]*file{}, byNo: map[string]*file{}, stores: map[string]*month{},
-		past: map[string][]engine.PriorClaim{}, byHandNo: map[string]bool{}, done: map[string]bool{}, touches: map[string]int{}, touched: map[string]map[string]int{}, why: map[string]int{}, example: map[string]string{}, wrong: map[string][]string{}, problems: map[string]int{}, money: map[string]int{}, folder: map[string]int{}, keep: keep, spent: map[string]time.Duration{}, exceptions: map[string]int{}, calls: map[string]int{}, paying: map[string]int64{}, review: map[string]int{}, seen: map[string]int{}, patientMoney: map[string]int64{}, billed: map[string]int64{}}
+		past: map[string][]engine.PriorClaim{}, byHandNo: map[string]bool{}, done: map[string]bool{}, touches: map[string]int{}, touched: map[string]map[string]int{}, why: map[string]int{}, example: map[string]string{}, wrong: map[string][]string{}, problems: map[string]int{}, money: map[string]int{}, folder: map[string]int{}, keep: keep, spent: map[string]time.Duration{}, exceptions: map[string]int{}, calls: map[string]int{}, statuses: map[string]int{}, paying: map[string]int64{}, review: map[string]int{}, seen: map[string]int{}, patientMoney: map[string]int64{}, billed: map[string]int64{}}
 	if err := strict(w.GivenAgency(o.a), &o.agency); err != nil {
 		return nil, fmt.Errorf("the claims software does not read this agency: %w", err)
 	}
@@ -171,6 +174,9 @@ func newOffice(w *world.World, agency, dir string, keep func(kind, name, body st
 		o.byID[t.TripID] = f
 	}
 	o.openPayments()
+	if err := o.openStatus(); err != nil {
+		return nil, err
+	}
 	return o, nil
 }
 

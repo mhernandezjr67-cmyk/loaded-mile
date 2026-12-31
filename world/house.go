@@ -65,6 +65,7 @@ type account struct {
 	state    string // lost, waiting, answered
 	answer   *remit // what it last said
 	paidOn   string
+	trace    string // the payment that carried the last answer
 	answered string
 	twice    bool // a second payment is out
 	copies   int
@@ -605,7 +606,7 @@ func (h *House) pay(p *Payer) {
 			h.sentOut[k] = map[string]int64{}
 		}
 		h.sentOut[k][h.Day] += r.paid()
-		ac.paidOn = h.Day
+		ac.paidOn, ac.trace = h.Day, trace
 		if r.passedTo != nil && r.sign > 0 {
 			h.passOn(ac, r)
 		}

@@ -624,6 +624,9 @@ func (t *Trip) holderOf(i int) person {
 	return person{p.Last, p.First, p.Birth, p.Sex}
 }
 
+// Holder is the same, for the office that has to ask about the policy.
+func (t *Trip) Holder(i int) person { return t.holderOf(i) }
+
 type person struct{ Last, First, Birth, Sex string }
 
 func swapDigits(s string, d *Dice) string { // changes one digit in the middle, keeping the pattern

@@ -135,3 +135,51 @@ func TestPlainReason(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// Asking about every claim changes nothing at the payers, and no answer may
+// contradict what they then do.
+func TestStatusAnswersAreTrue(t *testing.T) {
+	w := world.Make(3, 4000)
+	o, err := newOffice(w, "HBR", t.TempDir(), func(string, string, string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.close()
+	if err := o.year("2026-07-15", 7, 2); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, f := range o.trips {
+		if f.claimID == "" || f.firstSent == "" || len(f.t.Covers) == 0 {
+			continue
+		}
+		payer := f.t.Covers[0].Payer.PayerID
+		r, err := o.askStatus(f, f.claimID, payer)
+		if err != nil {
+			t.Fatalf("%s: %v", f.t.TripID, err)
+		}
+		if r == nil || r.Status == "too_early" {
+			continue
+		}
+		seen[r.Status]++
+		got := o.h.Got[f.t.TripID+"|"+payer]
+		switch r.Status {
+		case "paid":
+			if r.Next == "find_payment" && (r.PaidCents == nil || *r.PaidCents <= 0) {
+				t.Errorf("%s: paid, and it does not say how much", f.t.TripID)
+			}
+		case "denied", "pending", "not_found":
+			if got > 0 && r.Status != "denied" {
+				t.Errorf("%s: %s, and the payer has paid %d", f.t.TripID, r.Status, got)
+			}
+		case "finished":
+		default:
+			t.Errorf("%s: %s: %s", f.t.TripID, r.Status, r.Why)
+		}
+	}
+	for _, s := range []string{"paid", "denied", "pending"} {
+		if seen[s] == 0 {
+			t.Errorf("no claim was %s: %v", s, seen)
+		}
+	}
+}

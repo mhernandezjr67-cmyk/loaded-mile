@@ -7,6 +7,7 @@ require (
 	loadedmile/charting v0.0.0-00010101000000-000000000000
 	loadedmile/claims v0.0.0
 	loadedmile/compliance v0.0.0-00010101000000-000000000000
+	loadedmile/coverage v0.0.0-00010101000000-000000000000
 	loadedmile/demo v0.0.0
 	loadedmile/dispatch v0.0.0-00010101000000-000000000000
 	loadedmile/learning v0.0.0-00010101000000-000000000000
@@ -38,6 +39,7 @@ replace (
 	loadedmile/charting => ../../charting
 	loadedmile/claims => ../../claims
 	loadedmile/compliance => ../../compliance
+	loadedmile/coverage => ../../coverage
 	loadedmile/demo => ../../
 	loadedmile/dispatch => ../../dispatch
 	loadedmile/learning => ../../learning

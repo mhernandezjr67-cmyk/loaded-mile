@@ -498,8 +498,27 @@ func (o *office) missing(m payments.MissingPayment) {
 			return
 		}
 		f := o.byNo[m.ClaimID]
-		o.touch(f.t.TripID, "called_a_payer")
 		claim := o.payerOf(m.ClaimID, m.PayerID)
+		if r, err := o.askStatus(f, claim, m.PayerID); err != nil {
+			o.problems["claim status: "+plainReason(err.Error())]++
+		} else if r != nil {
+			k := r.Status + ", so " + strings.ReplaceAll(r.Next, "_", " ")
+			o.statuses[k]++
+			if o.example["status "+k] == "" {
+				o.example["status "+k] = f.t.TripID
+			}
+			switch {
+			case r.Next == "wait":
+				return
+			case r.Next == "find_payment" && r.CheckNumber != "":
+				if o.once("file of a payment", r.CheckNumber) {
+					o.touches["asked_for_a_payment_file_again"]++
+					o.h.AskFile(r.CheckNumber, "", 0)
+				}
+				return
+			}
+		}
+		o.touch(f.t.TripID, "called_a_payer")
 		said := o.h.Call(claim, m.PayerID)
 		o.calls[m.Kind+", payer says "+said]++
 		if o.example[m.Kind+", payer says "+said] == "" {

@@ -60,7 +60,7 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 
 | Part | Input | Held against the key |
 | --- | --- | --- |
-| `claims`, `payments` | Trips; then replies, payment files, deposits and people's answers, for 18 months | Money, mistakes, deadlines, people |
+| `claims`, `payments` | Trips; then replies, payment files, deposits and people's answers, for 18 months. Silent claims are asked about through `coverage` first (276 out, 277 back), and a person calls only when it says so | Money, mistakes, deadlines, people |
 | `learning` | The finished year: trips, claims, denials, payments | Lost money found; denials predicted |
 | `charting` | Every chart, entry by entry | Planted gaps asked about; facts kept |
 | `rulebook` | Every Medicare and Texas Medicaid trip | Level, price, filing deadline |
@@ -214,6 +214,7 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
         "deadlines": {"payable_claims_that_missed_the_filing_deadline": 11, "cents": 640281, "each": ["…"]},
         "people": {"times_a_person_was_needed": 50981, "trips_that_needed_a_person": 37122, "times_per_100_trips": 50.9,
                    "by_reason": [{"what": "approved appeal", "count": 4028}]},
+        "what_payers_answered_about_silent_claims": [{"what": "pending, so wait", "count": 460, "example": "HBR-26-000023"}],
         "books": {"claims_where_the_books_match_the_payers": 91017, "claims_where_they_do_not": 327, "difference_cents": 4811169}
       }
     },
@@ -277,6 +278,7 @@ Not played: two patients in one ambulance, air ambulances, trips outside Texas, 
 | `key.go` | What each trip should pay |
 | `given.go`, `chart.go` | What the software is shown |
 | `member.go` | The payers' member files: 270 in, 271 out |
+| `status.go` | What became of a claim: 276 in, 277 out |
 | `x12.go`, `house.go` | Reading claim files, and the clearinghouse, payers and bank |
 | `cmd/world` | `make` and `answer` |
 | `feed/` | The made-up office and the scores. A module of its own, because it uses the other folders. The rest of `world` uses none of them |
