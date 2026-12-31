@@ -1,0 +1,30 @@
+{
+  "seed": 1,
+  "days": 365,
+  "calm": false,
+  "records": 13195,
+  "records_that_came_hours_late": 1948,
+  "records_sent_twice": 404,
+  "charts": 3666,
+  "containers": 3800,
+  "containers_used": 3619,
+  "containers_that_vanished": 64,
+  "crashes": 66,
+  "questions_open_at_the_end": {
+    "chart_only": 30,
+    "chart_unclear": 20,
+    "differs": 35,
+    "inventory": 1,
+    "log_only": 32,
+    "may_not_give": 33,
+    "missing": 64,
+    "moved": 43,
+    "no_witness": 29,
+    "not_counted": 6,
+    "other_person": 15,
+    "own_witness": 18
+  },
+  "questions_that_later_records_answered": 1800,
+  "comparisons": 18808,
+  "wrong": []
+}
