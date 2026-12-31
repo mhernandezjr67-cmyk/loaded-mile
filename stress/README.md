@@ -20,6 +20,7 @@ Needs Go 1.26 or newer. All but the first need everything running first, on Linu
 | `go run . load -for 30s` | Pours in charts, phones and dispatch boards, and measures what the computer needs |
 | `go run . years -data ../ops/.run` | Copies old work until the largest table of each part has 200,000 rows, then times every page again. It fills that data folder with copies, so use one made for this |
 | `go run . soak -for 6h -data ../ops/.run` | Hours of ordinary work, to find memory, open files or disk that only ever grow |
+| `node words.js -data ../ops/.run` | Puts words that try to become code into every name, note and address, then opens the pages in a real browser. It spoils that data folder |
 
 `-only core,claims` limits it to some parts. `-seed 7` tries other damage; the same seed always tries the same. Files that caused a fault go to `out/`. Exit code 1 means something was found.
 

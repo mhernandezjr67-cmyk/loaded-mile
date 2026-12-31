@@ -34,5 +34,6 @@ For the owner of each part. Nothing outside `stress/` was changed. Cross a line 
 - **The same request 16 times at once** gave no server error anywhere, and the same message always got the same answer.
 - **Years of old work** (100,000 rows in the largest table) made no page of `core`, `patients`, `clients`, `crew`, `charting` or `workspace` slow that programs or crews use. The pages of `core` for people were not measured, because they need a person's one-time code.
 - **Behind one sign-in**, 19 of the 21 parts that hold data turned every stranger away at every address.
+- **Odd names stay names.** 5,900 names, notes and addresses were changed to words that try to run as code on a page. 150 pages of `access`, `core`, `patients`, `clients`, `dispatch`, `crew`, `intake` and `state` showed them as plain words, and none ran. `workspace` and `charting` keep their work in files and were not reached this way.
 - **600 callers who never finish** did not slow any part down, and each part cut them off.
 - **No part crashed** during the attack on its addresses.
