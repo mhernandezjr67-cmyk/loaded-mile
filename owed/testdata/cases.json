@@ -1,0 +1,15 @@
+{"as_of": "2026-12-30", "cases": [
+  {"agency_id": "BAY", "trip_id": "T1", "claim_id": "LM00001", "payer_id": "GMH", "payer_name": "Gulf Made-up Health",
+   "plan_kind": "texas_ppo", "network": "out", "emergency": true, "service_date": "2026-09-01", "pickup_zip": "77001", "pickup_state": "TX",
+   "npi": "1000000004", "sent_as": "electronic", "received_date": "2026-09-10", "paid_date": "2026-10-05",
+   "lines": [
+     {"line_id": "1", "hcpcs": "A0427", "units": "1", "billed_cents": 190000, "allowed_cents": 72000, "paid_cents": 57600, "patient_cents": 14400},
+     {"line_id": "2", "hcpcs": "A0425", "units": "10.5", "billed_cents": 31500, "allowed_cents": 10000, "paid_cents": 8000, "patient_cents": 2000}]},
+  {"agency_id": "BAY", "trip_id": "T2", "claim_id": "LM00002", "payer_id": "COM", "payer_name": "Meridian Health Plan",
+   "plan_kind": "texas_hmo", "network": "in", "emergency": false, "service_date": "2026-08-01", "pickup_zip": "77001", "pickup_state": "TX",
+   "sent_as": "electronic", "received_date": "2026-08-05", "paid_date": "2026-11-03",
+   "lines": [{"line_id": "1", "hcpcs": "A0428", "units": "1", "billed_cents": 100000, "contracted_cents": 40000, "allowed_cents": 40000, "paid_cents": 40000, "patient_cents": 0}]},
+  {"agency_id": "BAY", "trip_id": "T3", "claim_id": "LM00003", "payer_id": "OAK", "payer_name": "Oak County Employers",
+   "plan_kind": "unknown", "network": "out", "emergency": true, "service_date": "2026-08-01", "pickup_zip": "77003", "pickup_state": "TX",
+   "sent_as": "paper", "lines": [{"line_id": "1", "hcpcs": "A0429", "units": "1", "billed_cents": 100000, "allowed_cents": 0, "paid_cents": 0, "patient_cents": 0}]}
+]}

@@ -1,0 +1,10 @@
+{
+  "source": "Made up. The real list is on the Texas Open Data portal.", "complete_through": "2026-12-31",
+  "places": [
+    {"name": "City of Harbor Point", "zips": ["77001", "77002"], "npis": ["1000000004"],
+     "rates": [{"applies_from": "2024-01-01", "cents": {"A0427": 150000, "A0429": 120000, "A0425": 2000}},
+               {"applies_from": "2026-01-01", "cents": {"A0427": 153000, "A0429": 122400, "A0425": 2040}}]},
+    {"name": "Mesquite Flats Emergency District", "zips": ["77002", "77003"], "npis": ["1000000012"],
+     "rates": [{"applies_from": "2024-01-01", "cents": {"A0427": 180000, "A0425": 2500}}]}
+  ]
+}

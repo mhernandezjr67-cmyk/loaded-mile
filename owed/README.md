@@ -1,3 +1,161 @@
-# Owed (being built now)
+# Owed
 
-TAKEN by the chat that built `payments`, `coverage` and `enroll`: what a private plan regulated by Texas must pay for an ambulance trip by law, and by when. Out of network: the city's or county's filed rate, or else the lower of the charge and 325% of Medicare (S.B. 2476, S.B. 916). In network: late-payment penalties. Compares that with what the plan paid, and drafts the demand for a person to approve. `patients` keeps the patient's side of the same law. The full README replaces this note when the work lands.
+Works out what Texas law makes a private health plan pay for a ground ambulance trip, and by when. Compares that with what the plan did, and drafts a demand for the rest.
+
+- **No contract with the plan:** it owes the rate the city, county or district of the pickup gave the state, or, if there is none, 325 percent of Medicare. Never more than the charge.
+- **Contract with the plan:** it owes the contract price, and an HMO or insurer that pays late owes a penalty on top.
+
+`payments` finds short payments against a contract. Without a contract there was nothing to compare with, and a plan could pay half of what the law says without anyone noticing.
+
+It sends nothing. A person approves each demand. All data is made up. This is software, not legal advice; have a health care lawyer read it before use.
+
+## Run it
+
+```
+go run ./cmd/owed check -rates testdata/rates.json -in testdata/cases.json
+go run ./cmd/owed serve -rates testdata/rates.json
+go test ./...
+```
+
+`serve` listens on 127.0.0.1:8985 (`-addr` changes it), only on this computer, because it has no sign-in. It keeps nothing. `OWED_RATES` can name the list of rates instead of `-rates`. With `LM_TEST=1` and no list, it uses the made-up one.
+
+IDs are text, money is whole cents (`_cents`), dates are `YYYY-MM-DD`. A field this page does not name is an error.
+
+## Ask: `POST /v1/owed`
+
+Up to 5000 cases at once. `as_of` may be left out; then it is today in Texas.
+
+```json
+{"as_of": "2026-12-30", "cases": [
+  {"agency_id": "BAY", "trip_id": "T1", "claim_id": "LM00001", "payer_id": "GMH", "payer_name": "Gulf Made-up Health",
+   "plan_kind": "texas_ppo", "network": "out", "emergency": true, "service_date": "2026-09-01", "pickup_zip": "77001", "pickup_state": "TX",
+   "npi": "1000000004", "sent_as": "electronic", "received_date": "2026-09-10", "paid_date": "2026-10-05",
+   "lines": [
+     {"line_id": "1", "hcpcs": "A0427", "units": "1", "billed_cents": 190000, "allowed_cents": 72000, "paid_cents": 57600, "patient_cents": 14400},
+     {"line_id": "2", "hcpcs": "A0425", "units": "10.5", "billed_cents": 31500, "allowed_cents": 10000, "paid_cents": 8000, "patient_cents": 2000}]}
+]}
+```
+
+| Field | Meaning |
+|---|---|
+| `plan_kind` | `texas_hmo`, `texas_ppo` (any insurer regulated by Texas), `texas_opted_in` (an employer's own plan that joined the Texas rules), `texas_state_employees`, `texas_retired_teachers`, `texas_active_teachers`, `self_funded`, `other_state` or `unknown` |
+| `network` | `in` (there is a contract), `out` or `unknown` |
+| `emergency` | `true`, `false`, or left out when nobody recorded it |
+| `pickup_zip`, `pickup_state` | Where the patient was picked up |
+| `npi` | The ambulance provider's number. Helps when one ZIP code belongs to two places |
+| `sent_as` | `electronic` (the plan has 30 days) or `paper` (45) |
+| `received_date` | The day the plan got the complete claim, from its own confirmation |
+| `paid_date`, `denied` | Its first answer. Leave both out if there is none |
+| `balance_paid_date` | The day it paid all of the rest, if it did |
+| `units` | Text, up to three decimals |
+| `medicare_cents` | What Medicare would allow for the whole line. Needed only where no rate is published. `rulebook` answers it (`price`) |
+| `contracted_cents` | The contract price of the whole line. Needed for `in` |
+| `allowed_cents`, `paid_cents`, `patient_cents` | From the plan's first answer: what it accepts, what it paid, and what it puts on the patient |
+
+## Answer
+
+```json
+{"as_of": "2026-12-30", "results": [
+  {"agency_id": "BAY", "trip_id": "T1", "claim_id": "LM00001", "payer_id": "GMH", "as_of": "2026-12-30",
+   "result": "owed", "basis": "Texas Insurance Code 1301.166",
+   "lawful_cents": 174420, "allowed_cents": 82000, "short_cents": 92420,
+   "lines": [{"line_id": "1", "hcpcs": "A0427", "lawful_cents": 153000, "short_cents": 81000, "from": "published_rate: City of Harbor Point"}],
+   "pay_by": "2026-10-10", "days_late": 0, "why": [], "ask": [],
+   "demand_draft": "DRAFT - not to be sent without a person's approval ...", "needs_approval": true}
+], "not_judged": [{"agency_id": "BAY", "claim_id": "LM00009", "error": "pickup_zip must be five digits"}],
+ "totals": [{"agency_id": "BAY", "payer_id": "GMH", "claims": 1, "short_cents": 92420, "penalty_cents": 0}]}
+```
+
+| `result` | Meaning |
+|---|---|
+| `owed` | The plan owes money: `short_cents`, a `penalty`, or both. A draft is ready |
+| `nothing_owed` | It paid what it had to, in time |
+| `waiting` | It still has time, or nobody knows when it got the claim |
+| `denied` | It says the trip is not covered. That is for an appeal, not this |
+| `person` | A fact is missing. See `ask` |
+| `law_does_not_apply` | See `why` |
+
+`short_cents` is on the whole claim, before the plan splits it with the patient. **Do not bill the patient for it.** The patient's share only changes when the plan sends a corrected explanation. On a line, `short_cents` only shows where the difference is, because a plan may put the money on another line. `from` is `published_rate: ` and the place, `325_percent_of_medicare`, `contract` or `charge`.
+
+Each question in `ask` has a `code` and, in `say`, the question in words:
+
+| `code` | What a person must find out |
+|---|---|
+| `plan_kind` | Who regulates the plan |
+| `network` | Whether there is a contract |
+| `emergency` | Whether a trip that is not a clear emergency counts. For a lawyer |
+| `medicare_cents`, `contracted_cents` | A price |
+| `published_rate` | The trip is newer than our list of rates |
+| `code_not_published` | The place published rates, but not for this code |
+| `two_places` | The ZIP code belongs to two places with different prices |
+| `law_expired` | The law ends on September 1, 2027. Was it extended? |
+
+### Penalty
+
+Only for `texas_hmo` and `texas_ppo` under contract.
+
+```json
+{"penalty": {"cents": 60000, "state_interest_cents": 0, "still_growing": false, "notice_by": "2027-06-01",
+  "parts": [{"what": "paid_late", "late_by_days": 60, "base_cents": 60000, "percent": 100, "part_cents": 60000}]}}
+```
+
+The base is the charge minus the contract price. Up to 45 days late the penalty is 50 percent of it, at most $100,000. After that it is 100 percent, at most $200,000. When only a part came late, only that part of the base counts, and never the patient's share.
+
+- `what`: `paid_late`, `short` (missing from a payment) or `not_paid`.
+- `state_interest_cents`: from the 91st day, 18 percent a year. By law this goes to the state, not to the agency, so it is not in `cents`.
+- `notice_by`: when the plan paid part of it in time, tell it about the rest within 270 days. After that it can still pay without a penalty.
+
+## The published rates
+
+The state publishes them on the [Texas Open Data portal](https://tdi.texas.gov/health/esbindex.html). The list in `testdata/rates.json` is made up:
+
+```json
+{"source": "where it comes from", "complete_through": "2026-12-31", "places": [
+  {"name": "City of Harbor Point", "zips": ["77001"], "npis": ["1000000004"],
+   "rates": [{"applies_from": "2026-01-01", "cents": {"A0427": 153000, "A0425": 2040}}]}
+]}
+```
+
+`cents` is for one unit: one trip, or one mile. The newest list that `applies_from` on or before the trip counts, as the state's rule says. `complete_through` is the last trip date the list is known to cover. After it, a ZIP code we do not know goes to a person instead of to 325 percent of Medicare.
+
+## Problems
+
+| Status | Meaning |
+|---|---|
+| 400, 415 | Not the JSON described here |
+| 422 | No cases, or more than 5000 |
+
+A case with mistakes comes back in `not_judged` with all of them named. The others are answered. `GET /healthz` says the program is up and how far the rates reach.
+
+## Where the rules come from
+
+Checked in December 2026.
+
+| Rule | Source |
+|---|---|
+| Published rate, or the lower of the charge and 325% of Medicare; 30 and 45 days; nothing more from the patient | S.B. 2476 (2023): Texas Insurance Code 1271.159, 1275.054, 1301.166, 1551.231, 1575.174, 1579.112 |
+| Extended to September 1, 2027; plans no longer raise the rate themselves | S.B. 916 (2025), bill analysis |
+| Never above the charge; rate of the year of the trip, or else the newest | 28 TAC 21.5071, as adopted by the Department of Insurance |
+| Two places may share a ZIP code, and nothing says which counts | The Department's 2023 adoption order |
+| Penalties, limits, 270 days | Texas Insurance Code 1301.137. 843.342 is the same for HMOs |
+| Deadlines but no penalties outside the network | Attorney General opinion KP-0250, and the text of 1301.166 |
+
+## My choices
+
+- A trip that is not an emergency goes to a person. The rate rule says "covered service", but S.B. 2476 began with "emergency services", and the state's rule does not settle it.
+- Between September 2024 and August 2025 a plan also had to raise the published rate at the start of a plan year. That small extra is mentioned, not counted.
+- The penalty leaves out the patient's share. The state wrote in 2005 that penalties follow what the plan owes.
+- A plan that never paid gets a penalty on the full contract price, with a note that it will be lower once the patient's share is known.
+
+## Not verified
+
+- S.B. 916 was read in the bill analysis, not in the enrolled text.
+- That Texas insurance cards say TDI or DOI.
+- "Current Medicare rate": this uses Medicare's rate on the trip date, with the add-ons.
+- The interest in 1301.137 is split between provider and state by type of provider. Here it all goes to the state.
+
+## Not done
+
+- No reader for the state's own files. Their columns have to be looked at first.
+- No other part asks this one yet. `payments` has the amounts and `rulebook` the Medicare prices.
+- Federal rules for employers' own plans. The federal law on surprise bills leaves out ground ambulances.

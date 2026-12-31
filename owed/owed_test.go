@@ -1,0 +1,384 @@
+package owed
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+const today = "2026-12-30"
+
+func rates(t *testing.T) *Table {
+	t.Helper()
+	x, err := ReadTable(bytes.NewReader(SampleRates))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return x
+}
+
+func samples(t *testing.T) []Case {
+	t.Helper()
+	b, err := os.ReadFile("testdata/cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var q Request
+	if err := strict(b, &q); err != nil {
+		t.Fatal(err)
+	}
+	return q.Cases
+}
+
+func codes(r *Result) string {
+	var s []string
+	for _, a := range r.Ask {
+		s = append(s, a.Code)
+	}
+	return strings.Join(s, " ")
+}
+
+func TestOutOfNetwork(t *testing.T) {
+	no := false
+	for _, c := range []struct {
+		name   string
+		change func(*Case)
+		result string
+		short  int64
+		ask    string
+	}{
+		{"published rate", nil, "owed", 92420, ""},
+		{"older rate for an older trip", func(c *Case) {
+			c.ServiceDate, c.ReceivedDate, c.PaidDate = "2025-12-31", "2026-01-05", "2026-01-20"
+		}, "owed", 150000 + 21000 - 82000, ""},
+		{"charge is lower", func(c *Case) { c.Lines[0].BilledCents = 100000 }, "owed", 100000 + 21420 - 82000, ""},
+		{"paid right", func(c *Case) { c.Lines[0].AllowedCents, c.Lines[1].AllowedCents = 153000, 21420 }, "nothing_owed", 0, ""},
+		{"right in total, other split", func(c *Case) { c.Lines[0].AllowedCents, c.Lines[1].AllowedCents = 154000, 20420 }, "nothing_owed", 0, ""},
+		{"one cent short", func(c *Case) { c.Lines[0].AllowedCents, c.Lines[1].AllowedCents = 153000, 21419 }, "owed", 1, ""},
+		{"no published rate, no Medicare price", func(c *Case) { c.PickupZIP = "79999" }, "person", 0, "medicare_cents medicare_cents"},
+		{"325 percent of Medicare", func(c *Case) {
+			c.PickupZIP = "79999"
+			c.Lines[0].MedicareCents, c.Lines[1].MedicareCents = 50001, 9000 // 162503.25 and 29250
+		}, "owed", 162503 + 29250 - 82000, ""},
+		{"two places, ours is named", func(c *Case) { c.PickupZIP = "77002" }, "owed", 92420, ""},
+		{"two places, nobody named", func(c *Case) { c.PickupZIP, c.NPI = "77002", "" }, "person", 0, "two_places"},
+		{"two places, a stranger", func(c *Case) { c.PickupZIP, c.NPI = "77002", "1000000099" }, "person", 0, "two_places"},
+		{"one place, a stranger", func(c *Case) { c.NPI = "1000000099" }, "owed", 92420, ""},
+		{"code not published", func(c *Case) { c.Lines[0].HCPCS = "A0433" }, "person", 0, "code_not_published"},
+		{"not an emergency", func(c *Case) { c.Emergency = &no }, "person", 0, "emergency"},
+		{"emergency not recorded", func(c *Case) { c.Emergency = nil }, "person", 0, "emergency"},
+		{"federal plan", func(c *Case) { c.PlanKind = "self_funded" }, "law_does_not_apply", 0, ""},
+		{"other state's plan", func(c *Case) { c.PlanKind = "other_state" }, "law_does_not_apply", 0, ""},
+		{"picked up elsewhere", func(c *Case) { c.PickupState = "LA" }, "law_does_not_apply", 0, ""},
+		{"before the law", func(c *Case) { c.ServiceDate = "2023-12-31" }, "law_does_not_apply", 0, ""},
+		{"first day of the law and of the rates", func(c *Case) {
+			c.ServiceDate, c.ReceivedDate, c.PaidDate = "2024-01-01", "2024-01-05", "2024-01-20"
+		}, "owed", 150000 + 21000 - 82000, ""},
+		{"contract not known", func(c *Case) { c.Network = "unknown" }, "person", 0, "network"},
+		{"denied", func(c *Case) {
+			c.Denied, c.PaidDate = true, ""
+			for i := range c.Lines {
+				c.Lines[i].AllowedCents, c.Lines[i].PaidCents, c.Lines[i].PatientCents = 0, 0, 0
+			}
+		}, "denied", 0, ""},
+		{"rest came later", func(c *Case) { c.BalancePaid = "2026-12-01" }, "nothing_owed", 0, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			x := samples(t)[0]
+			if c.change != nil {
+				c.change(&x)
+			}
+			r, err := rates(t).Judge(x, today)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Result != c.result || r.ShortCents != c.short || codes(r) != c.ask {
+				t.Errorf("got %s %d [%s], want %s %d [%s]", r.Result, r.ShortCents, codes(r), c.result, c.short, c.ask)
+			}
+			if r.Penalty != nil {
+				t.Error("there is no penalty outside the network")
+			}
+			if owed := r.Result == "owed"; owed != r.NeedsApproval || owed != strings.HasPrefix(r.Demand, "DRAFT") {
+				t.Errorf("approval %v, letter %q", r.NeedsApproval, r.Demand)
+			}
+		})
+	}
+}
+
+func TestDates(t *testing.T) {
+	unpaid := samples(t)[0]
+	unpaid.PaidDate = ""
+	for i := range unpaid.Lines {
+		unpaid.Lines[i].AllowedCents, unpaid.Lines[i].PaidCents, unpaid.Lines[i].PatientCents = 0, 0, 0
+	}
+	paper := unpaid
+	paper.SentAs = "paper"
+	lost := unpaid
+	lost.ReceivedDate = ""
+	for _, c := range []struct {
+		c      Case
+		on     string
+		result string
+		late   int
+	}{
+		{unpaid, "2026-10-10", "waiting", 0},
+		{unpaid, "2026-10-11", "owed", 1},
+		{paper, "2026-10-25", "waiting", 0},
+		{paper, "2026-10-26", "owed", 1},
+		{lost, today, "waiting", 0},
+	} {
+		r, err := rates(t).Judge(c.c, c.on)
+		if err != nil || r.Result != c.result || r.DaysLate != c.late {
+			t.Errorf("%s on %s: %+v %v, want %s, %d late", c.c.SentAs, c.on, r, err, c.result, c.late)
+		}
+	}
+	// The end of the law, and rates newer than our list.
+	x := samples(t)[0]
+	x.ServiceDate, x.ReceivedDate, x.PaidDate = "2027-08-31", "2027-09-05", "2027-09-20"
+	r, _ := rates(t).Judge(x, "2027-10-01")
+	if r.Result != "owed" || !strings.Contains(strings.Join(r.Why, " "), "newer rate") {
+		t.Errorf("last day of the law: %+v", r)
+	}
+	x.PickupZIP = "79999"
+	if r, _ = rates(t).Judge(x, "2027-10-01"); codes(r) != "published_rate" {
+		t.Errorf("list too old: %+v", r)
+	}
+	x.ServiceDate = "2027-09-01"
+	if r, _ = rates(t).Judge(x, "2027-10-01"); codes(r) != "law_expired" {
+		t.Errorf("law gone: %+v", r)
+	}
+}
+
+// Charge 1000.00, contract 400.00, due 2026-09-04.
+func TestPenalty(t *testing.T) {
+	for _, c := range []struct {
+		name             string
+		paid, on         string
+		allowed, patient int64
+		balance          string
+		cents, interest  int64
+		parts, notice    string
+		growing          bool
+	}{
+		{"in time", "2026-09-04", today, 40000, 0, "", 0, 0, "", "", false},
+		{"one day late", "2026-09-05", today, 40000, 0, "", 30000, 0, "paid_late", "", false},
+		{"45 days late", "2026-10-19", today, 40000, 0, "", 30000, 0, "paid_late", "", false},
+		{"46 days late", "2026-10-20", today, 40000, 0, "", 60000, 0, "paid_late", "", false},
+		{"90 days late", "2026-12-03", today, 40000, 0, "", 60000, 0, "paid_late", "", false},
+		{"91 days late", "2026-12-04", today, 40000, 0, "", 60000, 2693, "paid_late", "", false}, // 60000*.18*91/365
+		{"the patient's quarter does not count", "2026-09-05", today, 40000, 10000, "", 22500, 0, "paid_late", "", false},
+		{"half paid in time, half open", "2026-09-04", "2026-09-05", 20000, 0, "", 15000, 0, "short", "2027-06-01", true},
+		{"half paid in time, rest 46 days late", "2026-09-04", today, 20000, 0, "2026-10-20", 30000, 0, "short", "", false},
+		{"both late", "2026-09-05", "2026-10-20", 20000, 0, "", 15000 + 30000, 0, "paid_late short", "", true},
+	} {
+		x := samples(t)[1]
+		x.PaidDate, x.BalancePaid = c.paid, c.balance
+		x.Lines[0].AllowedCents, x.Lines[0].PatientCents, x.Lines[0].PaidCents = c.allowed, c.patient, c.allowed-c.patient
+		r, err := rates(t).Judge(x, c.on)
+		if err != nil {
+			t.Fatal(c.name, err)
+		}
+		p := r.Penalty
+		if p == nil {
+			p = &Penalty{}
+		}
+		var parts []string
+		for _, x := range p.Parts {
+			parts = append(parts, x.What)
+		}
+		if p.Cents != c.cents || p.StateInterestCents != c.interest || strings.Join(parts, " ") != c.parts || p.NoticeBy != c.notice || p.StillGrowing != c.growing {
+			t.Errorf("%s: %+v, want %d and %d, %s", c.name, p, c.cents, c.interest, c.parts)
+		}
+		if (r.Result == "owed") != (c.cents > 0 || r.ShortCents > 0) {
+			t.Errorf("%s: %s", c.name, r.Result)
+		}
+	}
+	x := samples(t)[1]
+	x.PlanKind = "texas_opted_in"
+	if r, _ := rates(t).Judge(x, today); r.Penalty != nil {
+		t.Error("a penalty for a plan the penalty law does not name")
+	}
+	x = samples(t)[1]
+	x.Lines[0].BilledCents, x.Lines[0].ContractedCents, x.Lines[0].AllowedCents, x.Lines[0].PaidCents = 100_000_000, 1000, 1000, 1000
+	if r, _ := rates(t).Judge(x, today); r.Penalty.Cents != 200_000_00 {
+		t.Errorf("over the limit: %+v", r.Penalty)
+	}
+	x.PaidDate = "2026-09-05"
+	if r, _ := rates(t).Judge(x, today); r.Penalty.Cents != 100_000_00 {
+		t.Errorf("over the first limit: %+v", r.Penalty)
+	}
+	x = samples(t)[1]
+	x.Lines[0].ContractedCents = 0
+	if r, _ := rates(t).Judge(x, today); codes(r) != "contracted_cents" {
+		t.Errorf("no contract price: %+v", r)
+	}
+	x = samples(t)[1]
+	x.PaidDate, x.Lines[0].AllowedCents, x.Lines[0].PaidCents = "", 0, 0
+	if r, _ := rates(t).Judge(x, today); r.Penalty == nil || r.Penalty.Parts[0].What != "not_paid" || !r.Penalty.StillGrowing || r.ShortCents != 40000 {
+		t.Errorf("never paid: %+v", r)
+	}
+}
+
+// Whatever the numbers, nothing is demanded beyond the charge or the lawful price.
+func TestNeverTooMuch(t *testing.T) {
+	tab, base := rates(t), samples(t)[0]
+	for i := range 20000 {
+		rng := rand.New(rand.NewPCG(1, uint64(i)))
+		c := base
+		c.Lines = make([]Line, 1+rng.IntN(3))
+		var billed, allowed int64
+		for j := range c.Lines {
+			l := &c.Lines[j]
+			*l = Line{LineID: string(rune('1' + j)), HCPCS: []string{"A0427", "A0429", "A0425"}[rng.IntN(3)], Units: []string{"1", "0.5", "12.4", "99.999"}[rng.IntN(4)],
+				BilledCents: 1 + rng.Int64N(400000), AllowedCents: rng.Int64N(400000)}
+			l.PatientCents = rng.Int64N(l.AllowedCents + 1)
+			l.PaidCents = l.AllowedCents - l.PatientCents
+			billed += l.BilledCents
+			allowed += l.AllowedCents
+		}
+		r, err := tab.Judge(c, today)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.LawfulCents > billed || r.ShortCents != max(0, r.LawfulCents-allowed) || r.ShortCents < 0 {
+			t.Fatalf("case %d: %+v, billed %d, allowed %d", i, r, billed, allowed)
+		}
+	}
+}
+
+func TestMistakes(t *testing.T) {
+	for want, change := range map[string]func(*Case){
+		"claim_id is empty":       func(c *Case) { c.ClaimID = "" },
+		"plan_kind must be":       func(c *Case) { c.PlanKind = "ppo" },
+		"network must be":         func(c *Case) { c.Network = "" },
+		"sent_as must be":         func(c *Case) { c.SentAs = "" },
+		"five digits":             func(c *Case) { c.PickupZIP = "7700" },
+		"service_date must be":    func(c *Case) { c.ServiceDate = "" },
+		"paid_date is in the fut": func(c *Case) { c.PaidDate = "2027-01-01" },
+		"paid_date is before":     func(c *Case) { c.PaidDate = "2026-09-09" },
+		"needs paid_date":         func(c *Case) { c.PaidDate, c.BalancePaid = "", "2026-12-01" },
+		"amounts from the plan":   func(c *Case) { c.PaidDate = "" },
+		"denied or paid":          func(c *Case) { c.Denied = true },
+		"1 to 50 lines":           func(c *Case) { c.Lines = nil },
+		"used twice":              func(c *Case) { c.Lines[1].LineID = "1" },
+		"ambulance code":          func(c *Case) { c.Lines[0].HCPCS = "99213" },
+		"units must be":           func(c *Case) { c.Lines[0].Units = "-1" },
+		"above zero":              func(c *Case) { c.Lines[0].Units = "0.000" },
+		"billed_cents is empty":   func(c *Case) { c.Lines[0].BilledCents = 0 },
+		"allowed_cents must be":   func(c *Case) { c.Lines[0].AllowedCents = -1 },
+		"more than allowed_cents": func(c *Case) { c.Lines[0].PaidCents++ },
+	} {
+		c := samples(t)[0]
+		change(&c)
+		if _, err := rates(t).Judge(c, today); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v", want, err)
+		}
+	}
+	for want, b := range map[string]string{
+		"source is empty":  strings.Replace(string(SampleRates), "Made up. The real list is on the Texas Open Data portal.", "", 1),
+		"complete_through": strings.Replace(string(SampleRates), "2026-12-31", "2026", 1),
+		"is not a ZIP":     strings.Replace(string(SampleRates), `"77001"`, `"7701"`, 1),
+		"is not an NPI":    strings.Replace(string(SampleRates), `"1000000004"`, `"4"`, 1),
+		"cannot be right":  strings.Replace(string(SampleRates), `"A0427": 150000`, `"A0427": 0`, 1),
+		"used twice":       strings.Replace(string(SampleRates), "Mesquite Flats Emergency District", "City of Harbor Point", 1),
+		"unknown field":    strings.Replace(string(SampleRates), `"places"`, `"place"`, 1),
+		"or is used twice": strings.Replace(string(SampleRates), "2026-01-01", "2024-01-01", 1),
+	} {
+		if _, err := ReadTable(strings.NewReader(b)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("rates, %s: got %v", want, err)
+		}
+	}
+}
+
+func TestHTTP(t *testing.T) {
+	srv := httptest.NewServer(Handler(rates(t), func() time.Time { return time.Date(2026, 12, 31, 5, 0, 0, 0, time.UTC) }))
+	defer srv.Close()
+	call := func(kind, body string, want int) (out Response) {
+		t.Helper()
+		p, err := http.Post(srv.URL+"/v1/owed", kind, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Body.Close()
+		if p.StatusCode != want {
+			t.Errorf("%d, want %d", p.StatusCode, want)
+		}
+		if err := json.NewDecoder(p.Body).Decode(&out); err != nil {
+			t.Error(err)
+		}
+		return out
+	}
+	const js = "application/json"
+	b, _ := json.Marshal(Request{Cases: samples(t)})
+	out := call(js, string(b), 200)
+	if out.AsOf != today || len(out.Results) != 3 || len(out.Totals) != 2 || out.Totals[0].ShortCents != 92420 || out.Totals[1].PenaltyCents != 60000 {
+		t.Errorf("%+v", out)
+	}
+	b, _ = json.Marshal(Request{Cases: append(samples(t), samples(t)[0])})
+	if out = call(js, string(b), 200); len(out.NotJudged) != 1 || out.Totals[0].ShortCents != 92420 {
+		t.Errorf("the same claim twice: %+v", out)
+	}
+	call("text/plain", string(b), 415)
+	call(js, `{"cases":[]}`, 422)
+	call(js, `{"case":[]}`, 400)
+	call(js, string(b)+"{}", 400)
+	p, err := http.Get(srv.URL + "/healthz")
+	if err != nil || p.StatusCode != 200 {
+		t.Error(err)
+	}
+	p.Body.Close()
+}
+
+// Every field, word and question must be in the README, and its samples must be real.
+func TestReadme(t *testing.T) {
+	b, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(b)
+	var walk func(reflect.Type)
+	walk = func(x reflect.Type) {
+		for x.Kind() == reflect.Pointer || x.Kind() == reflect.Slice {
+			x = x.Elem()
+		}
+		if x.Kind() != reflect.Struct {
+			return
+		}
+		for i := range x.NumField() {
+			n, _, _ := strings.Cut(x.Field(i).Tag.Get("json"), ",")
+			if !strings.Contains(doc, "`"+n+"`") && !strings.Contains(doc, `"`+n+`"`) {
+				t.Errorf("%s.%s is not in the README", x.Name(), n)
+			}
+			walk(x.Field(i).Type)
+		}
+	}
+	for _, v := range []any{Request{}, Response{}, Table{}} {
+		walk(reflect.TypeOf(v))
+	}
+	src, _ := os.ReadFile("owed.go")
+	words := append([]string{}, planKinds...)
+	for _, m := range regexp.MustCompile(`(?:\.ask\(|r\.Result = |add\()"([a-z_]+)"`).FindAllStringSubmatch(string(src), -1) {
+		words = append(words, m[1])
+	}
+	if len(words) < 25 {
+		t.Errorf("found only %d words", len(words))
+	}
+	for _, w := range words {
+		if !strings.Contains(doc, "`"+w+"`") {
+			t.Errorf("%s is not in the README", w)
+		}
+	}
+	for i, m := range regexp.MustCompile("(?s)```json\n(.*?)```").FindAllStringSubmatch(doc, -1) {
+		if !json.Valid([]byte(m[1])) {
+			t.Errorf("JSON sample %d is broken", i+1)
+		}
+	}
+}
