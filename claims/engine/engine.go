@@ -67,15 +67,27 @@ type history struct {
 	list     []PriorClaim
 	byMember map[string][]int
 	byClaim  map[string][]int
+	rides    map[string][]*Trip // rides of this batch that were no emergency, by member number
 }
 
 func (b *Batch) history() *history {
-	h := &history{b.History, map[string][]int{}, map[string][]int{}}
+	h := &history{b.History, map[string][]int{}, map[string][]int{}, map[string][]*Trip{}}
 	for i := range h.list {
 		c := &h.list[i]
 		key := MemberKey(c.MemberID)
 		h.byMember[key] = append(h.byMember[key], i)
 		h.byClaim[c.ClaimID] = append(h.byClaim[c.ClaimID], i)
+	}
+	for i := range b.Trips {
+		t := &b.Trips[i]
+		if t.Outcome != Transported && t.Outcome != DiedAfterLoading || yes(t.Call.EmergencyLine) && yes(t.Call.ImmediateResponse) || t.answered(CopyOf, "", b.AsOf) != nil {
+			continue
+		}
+		for j := range t.Payers {
+			if key := MemberKey(t.Payers[j].MemberID); key != "" && !slices.Contains(h.rides[key], t) {
+				h.rides[key] = append(h.rides[key], t)
+			}
+		}
 	}
 	return h
 }

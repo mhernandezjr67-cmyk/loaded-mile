@@ -330,3 +330,129 @@ func TestMilesToThePickup(t *testing.T) {
 		}
 	}
 }
+
+// A whole week billed at once: the rides of the same batch show the pattern too.
+func TestRepeatingRidesInOneBatch(t *testing.T) {
+	ride := func(id string, day Date, at string) Trip {
+		x := discharge()
+		x.TripID, x.DateOfService, x.PickupTime, x.Call.Repetitive = id, day, at, F()
+		if s := x.Signature; s != nil {
+			signed := *s
+			signed.SignedDate = day
+			x.Signature = &signed
+		}
+		return x
+	}
+	b := &Batch{AsOf: "2026-12-18", TestData: true, Agencies: []Agency{sampleAgency()}}
+	for i, day := range []Date{"2026-12-01", "2026-12-01", "2026-12-03", "2026-12-03", "2026-12-05", "2026-12-05"} {
+		b.Trips = append(b.Trips, ride(string(rune('A'+i)), day, []string{"07:00", "12:00"}[i%2]))
+	}
+	flagged := func() string {
+		out := ""
+		for _, r := range b.Check().Results {
+			if fixed(r, "call.repetitive") != nil {
+				out += r.TripID
+			}
+		}
+		return out
+	}
+	if got := flagged(); got != "EF" { // on the third day the sixth ride is on record for both
+		t.Errorf("three round trips in five days: %q", got)
+	}
+	b.Trips[1].PickupTime = "07:00" // the same ride, written down twice
+	if got := flagged(); got != "" {
+		t.Errorf("five rides, one of them twice: %q", got)
+	}
+	b.Trips[1].PickupTime = "12:00"
+	b.Trips[3].Call.EmergencyLine, b.Trips[3].Call.ImmediateResponse = T(), T()
+	if got := flagged(); got != "" {
+		t.Errorf("one of them was an emergency: %q", got)
+	}
+	b.Trips[3].Call.EmergencyLine = F()
+	b.Trips[3].Payers = append([]Payer(nil), b.Trips[3].Payers...)
+	b.Trips[3].Payers[0].MemberID = "0XX0XX0XX00"
+	if got := flagged(); got != "" {
+		t.Errorf("one was somebody else's: %q", got)
+	}
+}
+
+// The crew counts four earlier trips, and seven are on record.
+func TestEarlierTripsAreCounted(t *testing.T) {
+	x := dialysis()
+	x.Authorizations, x.RepetitiveBefore = nil, n(4)
+	ready(t, check(t, x))
+	add := func(days ...Date) func(*Batch) {
+		return func(b *Batch) {
+			for i, d := range days {
+				b.History = append(b.History, PriorClaim{ClaimID: "C" + string(rune('A'+i)), AgencyID: "BAY", TripID: "OLD" + string(rune('A'+i)), MemberID: x.Payers[0].MemberID, DateOfService: d, HCPCS: "A0428", RouteModifier: "RJ", Status: "sent"})
+			}
+		}
+	}
+	five := []Date{"2026-11-20", "2026-11-20", "2026-11-23", "2026-11-23", "2026-11-25"}
+	ready(t, check(t, x, add(five...)))
+	stops(t, check(t, x, add(append(five, "2026-11-25")...)), "authorization", "show 6 in the last 30 days")
+	ready(t, check(t, x, add(append(five, "2026-10-31")...))) // 31 days ago
+}
+
+// The certification's days, each at its last good one and the day after.
+func TestCertificationDays(t *testing.T) {
+	nurse := func(signed Date) Trip {
+		x := discharge() // on 2026-12-01
+		p := *x.PCS
+		p.SignerName, p.SignerRole, p.SignerEmployer, p.KnowsPatient, p.PhysicianUnavailable, p.SignedDate = "Ana Bell", "registered_nurse", "treating_facility", T(), T(), signed
+		x.PCS = &p
+		return x
+	}
+	late := func(b *Batch) { b.AsOf = "2027-02-01" }
+	ready(t, check(t, nurse("2026-12-22"), late))
+	stops(t, check(t, nurse("2026-12-23"), late), "pcs", "22 days after the trip")
+	doctor := func(day Date, off, at string) Trip {
+		x := nurse(day)
+		x.PCS.SignerRole, x.DropoffTime, x.PCS.SignedTime = "attending_physician", off, at
+		return x
+	}
+	ready(t, check(t, doctor("2026-12-02", "", "")))
+	ready(t, check(t, doctor("2026-12-03", "10:00", "10:00"))) // 48 hours to the minute
+	stops(t, check(t, doctor("2026-12-03", "10:00", "10:01")), "pcs", "more than 48 hours")
+	stops(t, check(t, doctor("2026-12-03", "10:00", "")), "pcs", "the times are missing")
+	stops(t, check(t, doctor("2026-12-04", "", "")), "pcs", "more than 48 hours")
+
+	// None came. Proof of asking counts from the trip to its 21st day.
+	none := func(asked Date, proof string) Trip {
+		x := discharge()
+		x.PCS, x.PCSAttempts = nil, []PCSAttempt{{Date: asked, To: "Dr. Hale", Proof: proof}}
+		return x
+	}
+	for _, c := range []struct {
+		asked Date
+		proof string
+		asOf  Date
+		ok    bool
+	}{
+		{"2026-12-01", "signed_return_receipt", "2026-12-23", true}, {"2026-12-22", "delivery_service_receipt", "2026-12-23", true},
+		{"2026-12-02", "signed_return_receipt", "2026-12-22", false}, // day 21 is not over
+		{"2026-11-30", "signed_return_receipt", "2026-12-23", false}, {"2026-12-23", "signed_return_receipt", "2026-12-23", false}, {"2026-12-02", "phone call", "2026-12-23", false},
+	} {
+		r := check(t, none(c.asked, c.proof), func(b *Batch) { b.AsOf = c.asOf })
+		if got := r.Claim != nil; got != c.ok {
+			t.Errorf("asked %s by %s, on %s: goes %v. %s", c.asked, c.proof, c.asOf, got, holds(r))
+		}
+	}
+}
+
+// Each missing piece of a signature stops the claim by itself.
+func TestSignaturePieces(t *testing.T) {
+	relative := Signature{Kind: "representative", SignerName: "Ruth Example", Relationship: "arranges_care", WhyPatientCouldNot: "confused", SignedDate: "2026-12-01", AuthorizesBilling: T(), AssignsBenefits: T(), ReleasesInformation: T()}
+	for what, change := range map[string]func(*Signature){
+		"": func(*Signature) {}, "a name": func(s *Signature) { s.SignerName = "" }, "a date": func(s *Signature) { s.SignedDate = "" }, "leave to bill": func(s *Signature) { s.AuthorizesBilling = F() },
+		"a day after the trip": func(s *Signature) { s.SignedDate = "2026-11-30" },
+	} {
+		x := emergency()
+		s := relative
+		change(&s)
+		x.Signature = &s
+		if r := check(t, x); (r.Claim != nil) != (what == "") {
+			t.Errorf("without %q: %s", what, holds(r))
+		}
+	}
+}

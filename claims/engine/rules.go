@@ -605,22 +605,43 @@ func (x *run) necessity() {
 
 func (x *run) nonEmergency() bool { return x.code == "A0428" || x.code == "A0426" }
 
-// isRepetitive uses the crew's word, and the trip history can prove it on its own:
-// three round trips in 10 days, or a round trip in each of three weeks.
-func (x *run) isRepetitive() {
-	if x.denial || !x.nonEmergency() || x.neverLoaded() || !(x.medicare() || x.planWantsRepeatPCS()) {
-		return
+// ridesBefore gives how many days ago each ride of this patient was that was no
+// emergency, this one first. It reads the claims already sent and the other trips of
+// this batch. A ride written down twice counts once.
+func (x *run) ridesBefore() []int {
+	own := func(agency, trip string) bool { return agency == x.t.AgencyID && trip == x.t.TripID }
+	when := func(t *Trip) string {
+		return string(t.DateOfService) + "|" + t.PickupTime + "|" + t.Origin.Kind + "|" + t.Destination.Kind
 	}
-	days := []int{0}
+	days, seen := []int{0}, map[string]bool{when(x.t): true}
 	for _, h := range x.earlier() {
-		if MemberKey(h.MemberID) == MemberKey(x.payer.MemberID) && (h.HCPCS == "A0428" || h.HCPCS == "A0426") && !(h.AgencyID == x.t.AgencyID && h.TripID == x.t.TripID) {
+		if MemberKey(h.MemberID) == MemberKey(x.payer.MemberID) && (h.HCPCS == "A0428" || h.HCPCS == "A0426") && !own(h.AgencyID, h.TripID) && !seen[h.AgencyID+"\x00"+h.TripID] {
+			seen[h.AgencyID+"\x00"+h.TripID] = true
 			if ago := Days(h.DateOfService, x.t.DateOfService); ago >= 0 {
 				days = append(days, ago)
 			}
 		}
 	}
+	for _, t := range x.h.rides[MemberKey(x.payer.MemberID)] {
+		if own(t.AgencyID, t.TripID) || seen[t.AgencyID+"\x00"+t.TripID] || seen[when(t)] {
+			continue
+		}
+		seen[when(t)] = true
+		if ago := Days(t.DateOfService, x.t.DateOfService); ago >= 0 {
+			days = append(days, ago)
+		}
+	}
+	return days
+}
+
+// isRepetitive uses the crew's word, and the trips on record can prove it on their
+// own: three round trips in 10 days, or a round trip in each of three weeks.
+func (x *run) isRepetitive() {
+	if x.denial || !x.nonEmergency() || x.neverLoaded() || !(x.medicare() || x.planWantsRepeatPCS()) {
+		return
+	}
 	in10, week := 0, [3]int{}
-	for _, d := range days {
+	for _, d := range x.ridesBefore() {
 		if d < 10 {
 			in10++
 		}
@@ -639,7 +660,7 @@ func (x *run) isRepetitive() {
 		if !x.medicare() {
 			rule, src = "pcs", "ma-coverage"
 		}
-		x.fix(rule, "call.repetitive", before, "true", "The trip history shows a repeating schedule, so the repetitive trip rules apply.", src)
+		x.fix(rule, "call.repetitive", before, "true", "The trips on record show a repeating schedule, so the repetitive trip rules apply.", src)
 	}
 }
 
@@ -966,6 +987,16 @@ func (x *run) authorization() {
 		if a != nil {
 			x.auth = a.Number
 			x.pass(rule, "Medicare approved these trips. Tracking number "+a.Number+" goes on the claim.")
+			return
+		}
+		known := -1 // this ride itself is on the list
+		for _, d := range x.ridesBefore() {
+			if d <= 30 {
+				known++
+			}
+		}
+		if t.RepetitiveBefore != nil && *t.RepetitiveBefore >= 0 && *t.RepetitiveBefore < 6 && known >= 6 {
+			x.hold(rule, fmt.Sprintf("The record says that %d one-way trips came before this one, and the trips on record show %d in the last 30 days. Only the first six can go without authorization.", *t.RepetitiveBefore, known), "rsnat")
 			return
 		}
 		if t.RepetitiveBefore != nil && *t.RepetitiveBefore >= 0 && *t.RepetitiveBefore < 6 {
