@@ -1360,6 +1360,10 @@ func (x *run) patientPaid(c *Claim) {
 	}
 }
 
+// leastCents is what no ambulance charges for a ride or for a mile. A price below it was
+// typed in dollars.
+var leastCents = map[string]int64{"A0426": 5000, "A0427": 5000, "A0428": 5000, "A0429": 5000, "A0433": 5000, "A0434": 5000, "A0425": 100, "A0888": 100}
+
 // claim builds the claim itself. It returns nil when anything it needs is missing.
 func (x *run) claim() *Claim {
 	const rule = "claim_data"
@@ -1438,6 +1442,10 @@ func (x *run) claim() *Claim {
 		}
 		if v > mostCents {
 			edit("The agency's price for " + code + " is above " + money(mostCents) + ", so it was typed wrong.")
+			return 0
+		}
+		if least := leastCents[code]; v < least {
+			edit("The agency's price for " + code + " is " + money(v) + ". Prices are in cents, so 165000 is $1,650.00. This one looks like dollars.")
 			return 0
 		}
 		return v

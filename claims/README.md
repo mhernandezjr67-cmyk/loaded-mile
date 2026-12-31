@@ -200,7 +200,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `institution` | object | Only then: `name`, `npi`, `tax_id`, `taxonomy`, `address` as the institution bills. `bill_type` (`13`, `22`, `23`, `83` or `85`), `arrangement` (`own` or `arranged`), and the codes its billing office uses for these trips: `visit_type_emergency`, `visit_type_planned`, `point_of_origin`, `patient_status`. `only_ambulance_within_35_miles` (true or false) for a critical access hospital: Medicare then pays 101% of its cost |
 | `accepts_assignment` | yes/no | Needed only for plans other than Medicare and Medicaid |
 | `als_procedures`, `bls_procedures` | list of text | Which procedures your State reserves for ALS staff, and which it does not |
-| `prices_cents` | map | Your price for each code, in cents. A0425 is per mile |
+| `prices_cents` | map | Your price for each code, in cents. A0425 is per mile. A ride under $50 or a mile under $1 is held, because it was typed in dollars. `missing` lists prices below what Medicare pays in Texas: it pays the lower of the two |
 | `map_tolerance_percent` | whole number | Optional. Your own limit for charted miles against the map |
 | `als_agreements` | list of text | Other agencies whose paramedics ride along under a written agreement. Their care then counts toward the level |
 | `bills_everyone_for_care_without_transport` | yes/no | The agency bills every patient it treats and does not transport. TRICARE pays only such agencies |
@@ -1061,6 +1061,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `level-definitions` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | ALS assessment, ALS intervention, ALS1, ALS2, BLS, emergency response, SCT |
 | `level-manual` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 30.1.1 |
 | `loaded-mileage` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | Loaded mileage |
+| `lower-of` | [42 CFR 414.610, Basis of payment (ambulance fee schedule)](https://www.ecfr.gov/current/title-42/section-414.610) | (a) |
 | `ma-ambulance` | [42 CFR 422.113, Special rules for ambulance services, emergency and urgently needed services](https://www.ecfr.gov/current/title-42/section-422.113) | (a) and (b)(2) |
 | `ma-coverage` | [42 CFR 422.101, Requirements relating to basic benefits](https://www.ecfr.gov/current/title-42/section-422.101) | (b)(2) |
 | `ma-no-contract` | [CMS, Provider Payment Dispute Resolution for Non-Contracted Providers](https://www.cms.gov/medicare/enrollment-renewal/health-plans/dispute-resolution) | All |

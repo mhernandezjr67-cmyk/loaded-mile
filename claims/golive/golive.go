@@ -114,6 +114,7 @@ func Records(b *engine.Batch) []Need {
 	}
 	for i := range b.Agencies {
 		out = append(out, agency(b, &b.Agencies[i])...)
+		out = append(out, lowPrices(&b.Agencies[i])...)
 	}
 	return out
 }

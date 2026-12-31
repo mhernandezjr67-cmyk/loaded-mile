@@ -146,6 +146,7 @@ var sources = map[string]Source{
 	"emergency-mark":          {Title: "Colorado, Emergency Medical Transportation Billing Manual", Section: "EMG indicator", URL: "https://hcpf.colorado.gov/emt-manual"},
 	"reopen":                  {Title: "42 CFR 405.980, Reopening of initial determinations", Section: "(a)(3), (c)", URL: "https://www.ecfr.gov/current/title-42/section-405.980"},
 	"overpaid-60-days":        {Title: "42 CFR 401.305, Requirements for reporting and returning of overpayments", Section: "(b)", URL: "https://www.ecfr.gov/current/title-42/section-401.305"},
+	"lower-of":                {Title: "42 CFR 414.610, Basis of payment (ambulance fee schedule)", Section: "(a)", URL: "https://www.ecfr.gov/current/title-42/section-414.610"},
 	"payer-order":             {Title: "42 CFR 411.20 and 411.32, Medicare as secondary payer", Section: "411.20(a), 411.32(a)", URL: cfr("411.20")},
 	"payer-order-age":         {Title: "42 CFR 411.172, group health plans and age", Section: "(a)", URL: cfr("411.172")},
 	"payer-order-disabled":    {Title: "42 CFR 411.101 and 411.206, large group health plans and disability", Section: "411.101, 411.206(a)", URL: cfr("411.206")},
