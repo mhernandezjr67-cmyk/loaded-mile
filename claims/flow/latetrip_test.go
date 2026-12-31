@@ -50,6 +50,13 @@ func TestLateRideJoinsTheClaim(t *testing.T) {
 				t.Errorf("%s: no %s in %s", name, s, body)
 			}
 		}
+		// The lines the payer already paid keep their numbers, and the new ones follow.
+		sent := w.rec(first).last().Claim
+		for i, was := range w.rec(first).Attempts[0].Claim.Lines {
+			if now := sent.Lines[i]; now.TripID != first || now.HCPCS != was.HCPCS || now.ChargeCents != was.ChargeCents {
+				t.Errorf("%s: line %d was %+v and is %+v", name, i+1, was, now)
+			}
+		}
 		w.poll(b)
 		w.want(first, PayerTook, "", 2)
 		if rec := w.rec(first); !slices.Equal(rec.TripIDs, []string{"2005", "2005R"}) || len(w.Store.Claims) != 1 {
@@ -81,6 +88,9 @@ func TestLateRideRefusedAndCorrected(t *testing.T) {
 	r := w.poll(b)
 	if len(r.Resent) != 1 || !strings.Contains(string(r.Resent[0].Body), ":B:7*") || !strings.Contains(string(r.Resent[0].Body), "CLM*"+id+"*") {
 		t.Fatalf("%+v %+v", r, w.rec("2005R"))
+	}
+	if l := w.rec("2005R").last().Claim.Lines; l[0].TripID != "2005R" || l[2].TripID != "2005" {
+		t.Errorf("sent again with other line numbers: %+v", l)
 	}
 }
 
@@ -137,4 +147,28 @@ func TestClaimToTheRightPayer(t *testing.T) {
 		t.Errorf("%+v", now)
 	}
 	refuse("already sent", right, same)
+}
+
+func TestKeepNumbers(t *testing.T) {
+	line := func(trip, code string) engine.ClaimLine { return engine.ClaimLine{TripID: trip, HCPCS: code} }
+	said := func(code string) engine.AdjudicatedLine { return engine.AdjudicatedLine{HCPCS: code} }
+	old := &engine.Claim{TripID: "B", Lines: []engine.ClaimLine{line("", "b1"), line("", "b2")}}
+	shared := &engine.Adjudication{Lines: []engine.AdjudicatedLine{said("a1"), said("a2"), said("B1"), said("b2")}, Dates: []engine.Date{"1", "2", "3", "4"}}
+	now := &engine.Claim{TripID: "A", Lines: []engine.ClaimLine{line("A", "a1"), line("A", "a2"), line("B", "B1"), line("B", "b2")}, OtherPayers: []engine.ClaimPayer{{Adjudication: shared}}}
+	if !keepNumbers(old, now) {
+		t.Error("a line is missing")
+	}
+	a, got := now.OtherPayers[0].Adjudication, ""
+	for i, l := range now.Lines {
+		if a.Lines[i].HCPCS != l.HCPCS {
+			t.Errorf("line %d: the first payer's answer moved to another line", i+1)
+		}
+		got += l.HCPCS + string(a.Dates[i]) + " "
+	}
+	if got != "B13 b24 a11 a22 " || shared.Lines[0].HCPCS != "a1" {
+		t.Error(got, shared.Lines)
+	}
+	if now.Lines = now.Lines[1:]; keepNumbers(old, now) {
+		t.Error("a line that was sent is gone, and nobody said so")
+	}
 }

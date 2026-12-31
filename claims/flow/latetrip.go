@@ -87,6 +87,9 @@ func (r *Runner) AddTrips(b *engine.Batch, claimID, number string, sendBy engine
 	if len(added) == 0 {
 		return res, fmt.Errorf("no other trip of %s is in today's records for this patient", old.DateOfService)
 	}
+	if !keepNumbers(old, claim) {
+		return res, fmt.Errorf("today's records bill fewer lines for a trip that claim %s already carries. Send that correction first", claimID)
+	}
 	claim.ClaimID, claim.Frequency, claim.OriginalNumber = claimID, "7", number
 	id := "trips added: " + strings.Join(added, ", ")
 	r.Store.note(r.now(), claimID, id+", approved by "+by)
@@ -99,4 +102,66 @@ func (r *Runner) AddTrips(b *engine.Batch, claimID, number string, sendBy engine
 		}
 	}
 	return res, err
+}
+
+// keepNumbers puts the lines of the next version of a claim in the order they had
+// when it was last sent, with new lines after them. A line's number is its place on
+// the claim, and payments already posted name the lines by it. It says whether every
+// line that was sent is still there with its own number.
+func keepNumbers(old, now *engine.Claim) bool {
+	type key struct {
+		trip string
+		n    int
+	}
+	keys := func(c *engine.Claim) []key {
+		seen, out := map[string]int{}, []key{}
+		for _, l := range c.Lines {
+			trip := l.TripID
+			if trip == "" {
+				trip = c.TripID
+			}
+			out = append(out, key{trip, seen[trip]})
+			seen[trip]++
+		}
+		return out
+	}
+	was, is := keys(old), keys(now)
+	order, all := []int{}, true
+	for _, k := range was {
+		if i := slices.Index(is, k); i >= 0 {
+			order = append(order, i)
+		} else {
+			all = false
+		}
+	}
+	for i := range is {
+		if !slices.Contains(order, i) {
+			order = append(order, i)
+		}
+	}
+	if slices.IsSorted(order) {
+		return all
+	}
+	now.Lines = pick(now.Lines, order)
+	now.OtherPayers = slices.Clone(now.OtherPayers)
+	for i := range now.OtherPayers {
+		// The payer before this one answered line by line, in the same order.
+		if a := now.OtherPayers[i].Adjudication; a != nil && len(a.Lines) == len(order) {
+			b := *a
+			b.Lines = pick(a.Lines, order)
+			if len(a.Dates) == len(order) {
+				b.Dates = pick(a.Dates, order)
+			}
+			now.OtherPayers[i].Adjudication = &b
+		}
+	}
+	return all
+}
+
+func pick[T any](from []T, order []int) []T {
+	out := make([]T, 0, len(order))
+	for _, i := range order {
+		out = append(out, from[i])
+	}
+	return out
 }

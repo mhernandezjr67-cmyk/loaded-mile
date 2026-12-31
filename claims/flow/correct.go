@@ -308,6 +308,7 @@ func (r *Runner) fresh(b *engine.Batch, rec *Record) *engine.Result {
 	}
 	if res.Claim != nil && res.Claim.ClaimID == rec.ClaimID { // a refused replacement is still a replacement
 		res.Claim.Frequency, res.Claim.OriginalNumber = last.Claim.Frequency, last.Claim.OriginalNumber
+		keepNumbers(last.Claim, res.Claim)
 	}
 	return res
 }
