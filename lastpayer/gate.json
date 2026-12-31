@@ -1,0 +1,18 @@
+{
+  "lastpayer": {
+    "group": "Every day", "name": "Who else can pay", "text": "Rides without insurance: Medicaid afterwards, the county, the jail, the crime victims' fund.", "opens": "bills.look",
+    "waits": [{"get": "/v1/work", "count": ["due[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Who else can pay for rides without insurance"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /rides/{agency_id}/{trip_id}", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Who else can pay for one ride"},
+      {"on": "GET /counties", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Which counties pay for ambulances"},
+      {"on": "GET /v1/work", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Who else can pay for rides without insurance"},
+      {"on": "POST /rides/{agency_id}/{trip_id}/facts", "act": "change", "need": "bills.work", "agency": "pass", "say": "Wrote down what is known about a ride without insurance"},
+      {"on": "POST /rides/{agency_id}/{trip_id}/steps", "act": "change", "need": "bills.work", "agency": "pass", "say": "Wrote down a step with another payer"},
+      {"on": "POST /rides/{agency_id}/{trip_id}/close", "act": "change", "need": "bills.work", "agency": "pass", "say": "Closed or opened a ride without insurance"},
+      {"on": "POST /counties", "act": "change", "need": "bills.work", "agency": "pass", "say": "Changed what is known about a county"}
+    ]
+  }
+}
