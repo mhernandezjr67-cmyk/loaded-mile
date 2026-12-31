@@ -85,17 +85,29 @@ func (p *Person) take(q Person) {
 
 // Order sorts messages as the hospital made them. Lines get mixed up on the way, and a
 // message is sent again when an answer is lost.
+//
+// The hospital's own count is better than its clocks, but it starts again at some point, so
+// it only speaks for messages less than a minute apart. Such a rule can go in a circle (A
+// before B, B before C, C before A). So the times make one fixed list first, and then each
+// message moves up past the ones the count puts behind it.
 func Order(es []*Event) []*Event {
 	es = slices.Clone(es)
 	slices.SortStableFunc(es, func(a, b *Event) int {
-		if a.Seq > 0 && b.Seq > 0 && a.Seq != b.Seq && a.Sent.Sub(b.Sent).Abs() < time.Minute {
-			return cmp.Compare(a.Seq, b.Seq)
-		}
 		return cmp.Or(a.Sent.Compare(b.Sent), cmp.Compare(len(a.Control), len(b.Control)), cmp.Compare(a.Control, b.Control), cmp.Compare(a.Type, b.Type))
 	})
-	return slices.CompactFunc(es, func(a, b *Event) bool {
+	es = slices.CompactFunc(es, func(a, b *Event) bool {
 		return a.Control != "" && a.Control == b.Control && a.Sent.Equal(b.Sent) && a.Type == b.Type
 	})
+	for i := range es {
+		for j := i; j > 0; j-- {
+			a, b := es[j-1], es[j]
+			if a.Seq <= 0 || b.Seq <= 0 || a.Seq <= b.Seq || a.Sent.Sub(b.Sent).Abs() >= time.Minute {
+				break
+			}
+			es[j-1], es[j] = b, a
+		}
+	}
+	return es
 }
 
 // All gives every visit the messages speak of. It does not matter in which order they came.
