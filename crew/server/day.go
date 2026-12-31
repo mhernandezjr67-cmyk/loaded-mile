@@ -22,6 +22,7 @@ type Day struct {
 	Open        []OtherShift `json:"open_shifts"`
 	Messages    []Message    `json:"messages"`
 	Emergency   *Emergency   `json:"emergency"`
+	Partner     *Emergency   `json:"partner_emergency"` // someone else on the same shift called for help
 	Notices     []Notice     `json:"notices"`
 	CheckItems  any          `json:"check_items"`
 	ChartURL    string       `json:"chart_url"`
@@ -270,6 +271,13 @@ func (s *Server) Day(ctx context.Context, p *Person) (*Day, error) {
 	} else if len(list) > 0 {
 		d.Emergency = &list[0]
 	}
+	if d.Shift != nil {
+		if list, err := s.emergencies(ctx, `shift_id=$1 AND staff_id<>$2 AND ended_at IS NULL AND received_at>$3`, d.Shift.ShiftID, p.StaffID, now.Add(-12*time.Hour)); err != nil {
+			return nil, err
+		} else if len(list) > 0 {
+			d.Partner = &list[0]
+		}
+	}
 	bad, err := s.steps(ctx, `agency_id=$1 AND staff_id=$2 AND (state='refused' OR state='held') AND taken_at>$3`, p.AgencyID, p.StaffID, now.Add(-12*time.Hour))
 	if err != nil {
 		return nil, err
@@ -316,8 +324,9 @@ func (s *Server) dayTrips(ctx context.Context, v *view, u *Unit, details bool) (
 					x.Steps = append(x.Steps, k)
 				}
 			}
+			over := t.Status == "completed" || slices.ContainsFunc(x.Steps, func(k Step) bool { return k.Step == "completed" && k.State != "refused" })
 			x.MustAnswer = x.Emergency && t.Status == "assigned" && !answered[t.TripID] && len(x.Steps) == 0
-			if x.Hidden = !details || t.Status == "completed"; !x.Hidden {
+			if x.Hidden = !details || over; !x.Hidden {
 				if t.PatientName != nil {
 					x.Patient = *t.PatientName
 				}

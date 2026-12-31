@@ -31,7 +31,7 @@ func (s *Server) Files(web fs.FS) error {
 	all := sha256.New()
 	var names []string
 	err := fs.WalkDir(web, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil || d.IsDir() || kinds[path.Ext(p)] == "" {
 			return err
 		}
 		b, err := fs.ReadFile(web, p)

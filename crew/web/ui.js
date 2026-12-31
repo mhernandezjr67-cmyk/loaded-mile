@@ -33,7 +33,7 @@ function patch(o, n) {
   for (const a of [...o.attributes]) if (!n.hasAttribute(a.name) && !(a.name === "open" && o.nodeName === "DETAILS")) o.removeAttribute(a.name);
   for (const a of n.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
   if (o.nodeName === "INPUT") { if (!busy && n.hasAttribute("value") && o.value !== n.value) o.value = n.value; return; } // a box with no stored value belongs to the person typing
-  if (o.nodeName === "TEXTAREA") { if (!busy && o.value !== n.value) { o.textContent = n.textContent; o.value = n.value; } return; }
+  if (o.nodeName === "TEXTAREA") { if (!busy && n.value && o.value !== n.value) { o.textContent = n.textContent; o.value = n.value; } return; }
   children(o, n);
   if (o.nodeName === "SELECT" && !busy) o.value = n.value;
 }
@@ -64,12 +64,4 @@ export function sheet(html, setup) {
     d.onclick = (e) => { if (e.target === d || e.target.closest("[data-cancel]")) done(undefined); };
     setup?.(d, done);
   });
-}
-
-export const clock = (iso) => (iso ? iso.slice(11, 16) : "");
-export const dayAndClock = (iso) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : "");
-
-export function drawing(strokes) {
-  const d = (strokes || "").split(";").filter(Boolean).map((s) => "M" + s.trim().split(" ").map((p) => { const [x, y] = p.split(","); return `${x} ${y / 3}`; }).join("L")).join("");
-  return `<svg class="ink" viewBox="0 0 1000 334" role="img" aria-label="Signature"><path d="${esc(d)}"/></svg>`;
 }

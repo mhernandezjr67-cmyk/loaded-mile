@@ -30,6 +30,11 @@ export function odometerProblem(now, last, loaded, arriving) {
   return "";
 }
 
+async function pinHash(pin, salt) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 200000 }, k, 256)).join();
+}
+
 export class Phone {
   // store: load() and commit(changes), where one commit is all or nothing.
   // send(method, path, body, token, signal): the network. now and mono: the clocks.
@@ -49,7 +54,7 @@ export class Phone {
     this.photos = s.photos;
     this.trail = s.trail.flat();
     this.n = Math.max(s.meta.n || 0, ...this.queue.map((q) => q.n));
-    for (const k of ["day", "person", "token", "offset", "stuck", "day_at"]) if (s.meta[k] !== undefined) this[k] = s.meta[k];
+    for (const k of ["day", "person", "token", "offset", "stuck", "day_at", "pin"]) if (s.meta[k] !== undefined) this[k] = s.meta[k];
     this.stuck ||= [];
     // Patient details do not stay on a phone that has been away from the server for most of a day.
     if (this.day && this.realNow() - this.day_at > 16 * 3600e3) this.day.trips = this.day.trips.map((t) => ({ ...t, hidden: true, patient_name: "", reason: "", needs: "", pickup: { name: "" }, dropoff: { name: "" } }));
@@ -90,9 +95,10 @@ export class Phone {
 
   // ---------- entries ----------
 
-  async record(kind, body, { hold = 0, photos = [] } = {}) {
-    const n = this.n + 1, wall = this.now(), at = new Date(this.realNow()).toISOString();
-    const q = { n, boot: this.boot, mono: this.mono(), wall, offset: this.offset, who: this.person.staff_id, hold: hold ? this.mono() + hold : 0,
+  async record(kind, body, { hold = 0, photos = [], when = null } = {}) {
+    const ago = when === null ? 0 : Math.max(0, this.realNow() - when); // touched a moment ago, saved now
+    const n = this.n + 1, wall = this.now() - ago, at = new Date(this.realNow() - ago).toISOString();
+    const q = { n, boot: this.boot, mono: this.mono() - ago, wall, offset: this.offset, who: this.person.staff_id, hold: hold ? this.mono() + hold : 0,
       action: { action_id: this.id(), n, kind, at, phone_at: new Date(wall).toISOString(), body } };
     await this.store.commit([{ t: "queue", k: n, v: q }, { t: "meta", k: "n", v: n }, ...photos.map((p) => ({ t: "photos", k: p.photo_id, v: p }))]);
     this.n = n;
@@ -134,6 +140,7 @@ export class Phone {
       const steps = Object.fromEntries((t.steps || []).filter((s) => s.state !== "refused").map((s) => [s.step, s]));
       for (const s of local) if (s.trip_id === t.trip_id && s.shift_id === shift?.shift_id && !steps[s.step]) steps[s.step] = { ...s, state: "waiting" };
       const far = Math.max(ORDER.indexOf(t.status), ...Object.keys(steps).map((s) => ORDER.indexOf(s)));
+      if (far === 6) t = { ...t, hidden: true, patient_name: "", reason: "", needs: "", weight_lb: null };
       return { ...t, done: steps, place: far, status: ORDER[far], next: far >= 1 && far < 6 ? ORDER[far + 1] : null, must_answer: t.must_answer && !gotIt.has(t.trip_id) && far < 2 };
     });
     const current = trips.find((t) => t.place > 1 && t.place < 6) || trips.find((t) => t.emergency && t.place === 1) || trips.find((t) => t.place === 1 && !t.will_call) || null;
@@ -145,18 +152,24 @@ export class Phone {
     return local ? local.body.odometer_tenths : this.view().shift?.odometer_tenths ?? null;
   }
 
+  // doubt says why an odometer reading looks wrong, or "".
+  doubt(trip_id, reading) {
+    const t = this.view().trips.find((x) => x.trip_id === trip_id);
+    return odometerProblem(reading, this.lastOdometer(), t?.done.transporting?.odometer_tenths ?? null, t?.next === "arrived");
+  }
+
   // step records the next step of a trip. A reading that looks wrong comes back
   // as {problem}. Saying it again with the note "checked" sends it, and a
   // dispatcher sees both the reading and the doubt.
-  async step(trip_id, { odometer = null, note = "" } = {}) {
+  async step(trip_id, { odometer = null, note = "", at = null } = {}) {
     const v = this.view(), t = v.trips.find((x) => x.trip_id === trip_id);
     if (!t?.next || !v.shift) return { gone: true };
     if (v.current && v.current.place > 1 && v.current.trip_id !== trip_id) return { busy: true };
     if (odometer !== null) {
-      const why = odometerProblem(odometer, this.lastOdometer(), t.done.transporting?.odometer_tenths ?? null, t.next === "arrived");
+      const why = this.doubt(trip_id, odometer);
       if (why && (note !== "checked" || odometer < 0 || odometer > 9999999)) return { problem: why };
     }
-    await this.record("step", { trip_id, shift_id: v.shift.shift_id, step: t.next, odometer_tenths: odometer, odometer_note: note }, { hold: UNDO_MS });
+    await this.record("step", { trip_id, shift_id: v.shift.shift_id, step: t.next, odometer_tenths: odometer, odometer_note: note }, { hold: UNDO_MS, when: at });
     return { step: t.next };
   }
 
@@ -205,16 +218,27 @@ export class Phone {
     const same = this.person?.staff_id === r.user.staff_id;
     this.person = r.user; this.token = r.token;
     if (!same) { this.day = null; this.trail = []; }
-    await this.store.commit([{ t: "meta", k: "person", v: this.person }, { t: "meta", k: "token", v: this.token }, ...(same ? [] : [{ t: "meta", k: "day" }, { t: "trail", k: 0 }])]);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    this.pin = { salt, hash: await pinHash(pin, salt) };
+    await this.store.commit([{ t: "meta", k: "person", v: this.person }, { t: "meta", k: "token", v: this.token }, { t: "meta", k: "pin", v: this.pin }, ...(same ? [] : [{ t: "meta", k: "day" }, { t: "trail", k: 0 }])]);
     await this.learnTime(r.server_time, sent);
+  }
+
+  // checkPIN opens the app with no signal. Five wrong tries mean a minute's wait.
+  async checkPIN(pin) {
+    this.tries = (this.tries || []).filter((t) => this.mono() - t < 60000);
+    if (this.tries.length >= 5) throw new Error("Too many tries. Wait one minute.");
+    if (this.pin && (await pinHash(pin, this.pin.salt)) === this.pin.hash) { this.tries = []; return true; }
+    this.tries.push(this.mono());
+    return false;
   }
 
   // signOut is refused while anything is unsent, so nothing is left behind.
   async signOut() {
     if (this.queue.length || this.photos.length) return false;
     try { await this.send("POST", "/api/v1/sign-out", {}, this.token); } catch { /* the session ends by itself */ }
-    Object.assign(this, { person: null, token: null, day: null, trail: [] });
-    await this.store.commit([...["person", "token", "day"].map((k) => ({ t: "meta", k })), { t: "trail", k: 0 }]);
+    Object.assign(this, { person: null, token: null, day: null, pin: null, stuck: [], trail: [] });
+    await this.store.commit([...["person", "token", "day", "day_at", "pin", "stuck"].map((k) => ({ t: "meta", k })), { t: "trail", k: 0 }]);
     return true;
   }
 
