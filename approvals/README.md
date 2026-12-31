@@ -44,6 +44,7 @@ IDs are text, miles are tenths, dates are `YYYY-MM-DD`. Errors are `{"code", "me
 | Call | In | Out |
 | --- | --- | --- |
 | `GET /v1/work` | | `{"series": [Series], "requests": [Request], "dispatch_read_on", "dispatch_trouble"}` |
+| `POST /v1/look` | | The same, after reading dispatch again now |
 | `GET /v1/series/{series_id}` | | `{"series", "patient", "places"}` |
 | `PUT /v1/series/{series_id}` | `{"by", "patient", "places"}`, as they came | The same, with what is still `missing` |
 | `POST /v1/series/{series_id}/ask` | `{"by": "Dana Whitlow"}` | The request |

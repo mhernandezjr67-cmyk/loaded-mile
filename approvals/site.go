@@ -140,6 +140,18 @@ func (d *Desk) site(g *door.Door, lacks string) http.Handler {
 	}
 
 	m.HandleFunc("GET /v1/work", func(w http.ResponseWriter, r *http.Request) { answer(w, 200, d.list(may(r))) })
+	// Look again now, without waiting for the next round.
+	again := func(r *http.Request) {
+		if lacks == "" {
+			if err := d.look(r.Context()); err != nil {
+				slog.Warn("not everything worked; trying again", "why", err)
+			}
+		}
+	}
+	m.HandleFunc("POST /v1/look", func(w http.ResponseWriter, r *http.Request) {
+		again(r)
+		answer(w, 200, d.list(may(r)))
+	})
 	m.HandleFunc("GET /v1/series/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s, p, ends := series(r, r.PathValue("id"))
 		if s == nil {
@@ -252,6 +264,10 @@ func (d *Desk) site(g *door.Door, lacks string) http.Handler {
 		}
 		l := d.list(may(r))
 		show(w, 200, "list", map[string]any{"Work": l, "Names": names, "Lacks": lacks, "Done": r.URL.Query().Get("done")})
+	})
+	m.HandleFunc("POST /{$}", func(w http.ResponseWriter, r *http.Request) {
+		again(r)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 	form := func(w http.ResponseWriter, r *http.Request, code int, key, wrong string) {
 		s, p, ends := series(r, key)
@@ -418,9 +434,9 @@ button{font:inherit;font-weight:600;padding:.5rem 1rem;border-radius:6px;border:
 {{define "list"}}{{$n := .Names}}{{template "top" "Rides that need a plan's yes"}}<h1>Rides that need a plan's yes</h1>
 {{with .Lacks}}<p class="box"><b>Nothing is read yet.</b> {{.}}</p>{{end}}
 {{range $a, $w := .Work.Away}}<p class="box warm">{{index $n $a}}: dispatch cannot be read now, so this list may be old. {{$w}}</p>{{end}}
-<h2>Not asked yet</h2>{{range .Work.Series}}<section class="card"><p><a href="/series/{{.Key}}"><b>{{.Patient}}</b></a>, {{.Payer}} <span class="soft">{{index $n .AgencyID}}</span></p>
+<h2>Not asked yet</h2>{{if not .Lacks}}<form method="post" action="/"><button>Look in dispatch again</button></form>{{end}}{{range .Work.Series}}<section class="card"><p><a href="/series/{{.Key}}"><b>{{.Patient}}</b></a>, {{.Payer}} <span class="soft">{{index $n .AgencyID}}</span></p>
 <p>{{len .Trips}} {{plural (len .Trips) "ride" "rides"}}{{if .RoundTrip}}, there and back{{end}}: {{(index .Ends 0).Name}} to {{(index .Ends 1).Name}}. First on <b>{{date .From}}</b>{{if ne .From .To}}, last on {{date .To}}{{end}}.</p>
-{{if .Closed}}<p class="soft">Not from here. {{.Closed}}.</p>{{else if .Missing}}<p class="warm">{{len .Missing}} {{plural (len .Missing) "thing is" "things are"}} missing</p>{{else}}<p class="good">Ready to ask</p>{{end}}</section>{{else}}<p>Every planned ride that needs a plan's yes has one, or was asked about.</p>{{end}}
+{{if .Closed}}<p class="soft">Not from here. {{.Closed}}.</p>{{else if .Missing}}<p class="warm">{{len .Missing}} {{plural (len .Missing) "thing is" "things are"}} missing</p>{{else}}<p class="good">Ready to ask</p>{{end}}</section>{{else}}{{if and .Work.Looked (not .Work.Away)}}<p>Every planned ride that needs a plan's yes has one, or was asked about.</p>{{else}}<p>Dispatch was not read yet, so nobody knows.</p>{{end}}{{end}}
 <h2>Asked</h2>{{range .Work.Asks}}<section class="card"><p><a href="/requests/{{.ID}}"><b>{{.Series.Patient}}</b></a>, {{.Series.Payer}} <span class="soft">{{index $n .AgencyID}}</span></p>
 <p><span class="{{if eq .Status "approved"}}good{{else if ne .Status "asking"}}warm{{end}}">{{status .Status}}</span>{{with .Number}}, number {{.}}{{end}}. {{len .Series.Trips}} {{plural (len .Series.Trips) "ride" "rides"}} from {{date .Series.From}}.</p>{{with .Trouble}}<p class="warm">{{.}}</p>{{end}}</section>{{else}}<p>Nothing was asked yet.</p>{{end}}{{template "end"}}{{end}}
 {{define "place"}}{{$k := .Kinds}}{{$p := .P}}{{$n := .N}}<fieldset><legend>{{.Legend}}</legend><div class="grid"><label>What kind of place<select name="{{$n}}letter"><option value=""></option>{{range $k}}<option value="{{.Letter}}"{{if eq .Letter $p.Letter}} selected{{end}}>{{.Words}}</option>{{end}}</select></label>

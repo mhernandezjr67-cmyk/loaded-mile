@@ -389,6 +389,58 @@ func TestLostAnswers(t *testing.T) {
 	}
 }
 
+// The plan's yes comes when the rides have been driven already.
+func TestLate(t *testing.T) {
+	w := start(t)
+	w.book("BAY", "P-ADV", 1, "")
+	w.look()
+	s := w.only()
+	if err := w.desk.keep(&s, full("Sample9"), ends); err != nil {
+		t.Fatal(err)
+	}
+	w.set(true, false)
+	a, err := w.desk.open(t.Context(), s.Key, "Dana")
+	if err != nil || a.Status != "asking" {
+		t.Fatal(a, err)
+	}
+	w.set(false, false)
+	w.desk.now = func() time.Time { return noon.AddDate(0, 0, 5) }
+	w.look()
+	if n := w.count("SELECT count(*) FROM trips WHERE auth_id IS NOT NULL"); n != 2 || !w.desk.ask(a.ID).InBook {
+		t.Errorf("%d rides have the number", n)
+	}
+}
+
+// Dispatch has no rule for this plan and never says that it has the number.
+func TestNoRuleInDispatch(t *testing.T) {
+	w := start(t)
+	w.book("BAY", "P-GPH", 2, "")
+	w.look()
+	s := w.only()
+	if err := w.desk.keep(&s, full("Sample9"), ends); err != nil {
+		t.Fatal(err)
+	}
+	a, err := w.desk.open(t.Context(), s.Key, "Dana")
+	if err != nil || !a.InBook {
+		t.Fatal(a, err)
+	}
+	if err := w.desk.change(a.ID, func(x *Ask) { x.InBook = false }); err != nil {
+		t.Fatal(err)
+	}
+	w.again()
+	var all sync.WaitGroup
+	for range 6 {
+		all.Go(func() { w.desk.look(context.Background()) }) //nolint:errcheck // counted below
+	}
+	all.Wait()
+	if n := w.count("SELECT count(*) FROM authorizations"); n != 1 {
+		t.Errorf("dispatch has the number %d times", n)
+	}
+	if l := w.desk.list(func(string) bool { return true }); len(l.Series) != 0 || len(w.plan.Heard()) != 1 {
+		t.Errorf("the rides came back: %+v", l.Series)
+	}
+}
+
 func TestPending(t *testing.T) {
 	w := start(t)
 	w.plan.Approve = func(string) []string { return []string{"HCR*A4", "REF*NT*CASE77"} }

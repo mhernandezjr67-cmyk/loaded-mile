@@ -133,7 +133,8 @@ type Ask struct {
 	By        string   `json:"asked_by"`
 	On        string   `json:"asked_on"`
 	Decided   *Decided `json:"decided,omitempty"`
-	InBook    bool     `json:"in_dispatch"` // dispatch has the number
+	InBook    bool     `json:"in_dispatch"`             // dispatch has the number
+	Told      bool     `json:"dispatch_told,omitempty"` // it was sent there
 	Trouble   string   `json:"trouble,omitempty"`
 	PayerID   string   `json:"dispatch_payer_id"`
 }
@@ -326,6 +327,9 @@ type Desk struct {
 	parts *parts
 	now   func() time.Time
 	quiet bool // a trial on a copy: ask nobody
+
+	looking sync.Mutex // one look at a time, so that an old one never covers a new one
+	writing sync.Mutex // one number at a time goes into dispatch
 }
 
 func (d *Desk) today(agency string) string {
@@ -335,13 +339,15 @@ func (d *Desk) today(agency string) string {
 // look reads the planned rides of every agency from dispatch, and carries on with
 // whatever was not finished.
 func (d *Desk) look(ctx context.Context) error {
+	d.looking.Lock()
+	defer d.looking.Unlock()
 	var all error
 	list := []Series{}
 	for _, a := range d.conf.Agencies {
 		from := d.now().In(d.conf.zone(a.AgencyID))
 		trips, err := d.parts.planned(ctx, a.AgencyID, from.Format(time.DateOnly), from.AddDate(0, 0, d.conf.Days).Format(time.DateOnly))
 		if err == nil {
-			err = d.finish(ctx, a.AgencyID, trips)
+			err = d.finish(ctx, a.AgencyID)
 		}
 		d.book.mu.Lock()
 		if err != nil {
@@ -380,7 +386,7 @@ func (d *Desk) unasked(agency string, trips []Trip) []Trip {
 
 // finish sends questions that never got an answer again, under the same number,
 // and writes approvals into dispatch.
-func (d *Desk) finish(ctx context.Context, agency string, trips []Trip) error {
+func (d *Desk) finish(ctx context.Context, agency string) error {
 	d.book.mu.Lock()
 	todo := []string{}
 	for _, a := range d.book.Asks {
@@ -392,10 +398,6 @@ func (d *Desk) finish(ctx context.Context, agency string, trips []Trip) error {
 	if d.quiet {
 		return nil
 	}
-	missing := map[string]bool{}
-	for i := range trips {
-		missing[trips[i].TripID] = trips[i].needs(d.conf.payer(agency, trips[i].Payer).wants)
-	}
 	var all error
 	for _, id := range todo {
 		a := d.ask(id)
@@ -404,7 +406,7 @@ func (d *Desk) finish(ctx context.Context, agency string, trips []Trip) error {
 			a = d.ask(id)
 		}
 		if a.Status == "approved" && !a.InBook {
-			all = errors.Join(all, d.note(ctx, a, missing))
+			all = errors.Join(all, d.note(ctx, id))
 		}
 	}
 	return all
@@ -443,19 +445,38 @@ func (d *Desk) change(id string, f func(*Ask)) error {
 }
 
 // note writes an approval into dispatch, which then ties it to the rides. Dispatch
-// takes the same number twice, so it is only told while a ride still lacks one.
-func (d *Desk) note(ctx context.Context, a *Ask, missing map[string]bool) error {
-	still := false
-	for _, t := range a.Series.Trips {
-		still = still || missing[t]
+// takes the same number twice, so it is read first, and one writes at a time. A plan
+// that dispatch has no rule for is told once: nothing there shows whether it has it.
+func (d *Desk) note(ctx context.Context, id string) error {
+	d.writing.Lock()
+	defer d.writing.Unlock()
+	a := d.ask(id)
+	if a.InBook {
+		return nil
 	}
-	if still {
+	trips, err := d.parts.planned(ctx, a.AgencyID, a.Series.From, a.Series.To)
+	if err != nil {
+		return err
+	}
+	tied, wants := false, false
+	for _, t := range trips {
+		if slices.Contains(a.Series.Trips, t.TripID) {
+			tied = tied || t.AuthID != ""
+			for _, g := range t.Gaps {
+				wants = wants || g.Code == "auth_missing"
+			}
+		}
+	}
+	if !tied && (wants || !a.Told) {
+		if err := d.change(id, func(x *Ask) { x.Told = true }); err != nil {
+			return err
+		}
 		if err := d.parts.record(ctx, a); err != nil {
-			d.change(a.ID, func(x *Ask) { x.Trouble = "Dispatch did not take the number: " + err.Error() }) //nolint:errcheck // it is tried again
+			d.change(id, func(x *Ask) { x.Told, x.Trouble = false, "Dispatch did not take the number: "+err.Error() }) //nolint:errcheck // it is tried again
 			return err
 		}
 	}
-	return d.change(a.ID, func(x *Ask) { x.InBook, x.Trouble = true, "" })
+	return d.change(id, func(x *Ask) { x.InBook, x.Trouble = true, "" })
 }
 
 // send puts the question to coverage. Coverage gives the same answer for the same
@@ -598,11 +619,7 @@ func (d *Desk) open(ctx context.Context, key, by string) (*Ask, error) {
 	}
 	out := d.ask(a.ID)
 	if out.Status == "approved" {
-		all := map[string]bool{}
-		for _, t := range s.Trips {
-			all[t] = true
-		}
-		if err := d.note(ctx, out, all); err != nil {
+		if err := d.note(ctx, out.ID); err != nil {
 			slog.Warn("dispatch waits for a number", "request", a.ID, "why", err)
 		}
 		out = d.ask(a.ID)
@@ -660,11 +677,7 @@ func (d *Desk) decide(ctx context.Context, id string, w Word) (*Ask, error) {
 		return nil, err
 	}
 	if a = d.ask(id); a.Status == "approved" {
-		all := map[string]bool{}
-		for _, t := range a.Series.Trips {
-			all[t] = true
-		}
-		if err := d.note(ctx, a, all); err != nil {
+		if err := d.note(ctx, id); err != nil {
 			slog.Warn("dispatch waits for a number", "request", id, "why", err)
 		}
 		a = d.ask(id)
