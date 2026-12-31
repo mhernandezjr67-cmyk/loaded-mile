@@ -4,18 +4,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"mime"
-	"net"
 	"net/http"
-	"net/url"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,73 +20,14 @@ import (
 
 	"loadedmile/state/nemsis"
 	"loadedmile/state/pass"
+	"loadedmile/state/site"
 	"loadedmile/state/soap"
 )
 
-type asset struct {
-	body, small []byte
-	kind, tag   string
-}
-
 // Files readies the screens.
-func (s *Server) Files(web fs.FS) error {
-	s.files = map[string]asset{}
-	return fs.WalkDir(web, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := fs.ReadFile(web, p)
-		if err != nil {
-			return err
-		}
-		sum := sha256.Sum256(b)
-		a := asset{body: b, kind: mime.TypeByExtension(path.Ext(p)), tag: `"` + hex.EncodeToString(sum[:8]) + `"`}
-		if a.kind == "" {
-			a.kind = "application/octet-stream"
-		}
-		var z bytes.Buffer
-		g := gzip.NewWriter(&z)
-		g.Write(b) //nolint:errcheck // a Buffer never fails
-		g.Close()  //nolint:errcheck // same
-		if z.Len() < len(b)*9/10 {
-			a.small = z.Bytes()
-		}
-		s.files["/"+p] = a
-		return nil
-	})
-}
-
-func (s *Server) file2(w http.ResponseWriter, r *http.Request) {
-	p := r.URL.Path
-	if p == "/" {
-		p = "/index.html"
-	}
-	a, ok := s.files[p]
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	h := w.Header()
-	h.Set("Content-Type", a.kind)
-	h.Set("ETag", a.tag)
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Vary", "Accept-Encoding")
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Referrer-Policy", "no-referrer")
-	if r.Header.Get("If-None-Match") == a.tag {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	b := a.body
-	if a.small != nil && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
-		h.Set("Content-Encoding", "gzip")
-		b = a.small
-	}
-	h.Set("Content-Length", strconv.Itoa(len(b)))
-	if r.Method != "HEAD" {
-		w.Write(b) //nolint:errcheck // the reader has gone away
-	}
+func (s *Server) Files(web fs.FS) (err error) {
+	s.files, err = site.Read(web)
+	return err
 }
 
 // What a person needs for each kind of request. Names are those of the access part.
@@ -166,7 +102,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		s.reply(w, r, map[string]any{"ok": true, "part": "state", "official_check": s.Official != nil}, nil)
 	})
-	m.HandleFunc("GET /", s.file2)
+	m.Handle("GET /", s.files)
 
 	const a = "/api/agencies/{agency_id}"
 	on("GET /api/agencies", canSee, s.agencies)
@@ -273,30 +209,9 @@ func (s *Server) Handler() http.Handler {
 // a name that only pretends to be this computer.
 func (s *Server) sameSite(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !plain(r) {
-			s.reply(w, r, nil, no(400, "bad_letters", "The address has letters that cannot be read."))
+		if status, code, words := site.Refused(r, pass.FromEnv("state") != nil); status != 0 {
+			s.reply(w, r, nil, no(status, code, "%s", words))
 			return
-		}
-		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" && strings.HasPrefix(r.URL.Path, "/api/") {
-			s.reply(w, r, nil, no(403, "other_site", "Another web page asked for this."))
-			return
-		}
-		if o := r.Header.Get("Origin"); o != "" && r.Method != "GET" {
-			if u, err := url.Parse(o); err != nil || u.Host != r.Host {
-				s.reply(w, r, nil, no(403, "other_site", "Another web page asked for this."))
-				return
-			}
-		}
-		if pass.FromEnv("state") == nil {
-			h, _, err := net.SplitHostPort(r.Host)
-			if err != nil {
-				h = r.Host
-			}
-			ip := net.ParseIP(strings.Trim(h, "[]"))
-			if h != "localhost" && (ip == nil || !ip.IsLoopback()) {
-				s.reply(w, r, nil, no(403, "not_home", "Without the shared sign-in, this program answers this computer only."))
-				return
-			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -307,7 +222,7 @@ func body(r ask, to any) error {
 	if err != nil {
 		return no(413, "too_big", "This is too large.")
 	}
-	d := json.NewDecoder(bytes.NewReader(clean(b)))
+	d := json.NewDecoder(bytes.NewReader(site.Clean(b)))
 	d.DisallowUnknownFields()
 	if err := d.Decode(to); err != nil {
 		return no(400, "bad_request", "The request could not be read: %v.", err)

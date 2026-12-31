@@ -19,6 +19,7 @@ import (
 
 	"loadedmile/state/nemsis"
 	"loadedmile/state/official"
+	"loadedmile/state/site"
 	"loadedmile/state/soap"
 )
 
@@ -39,7 +40,7 @@ type Server struct {
 	Log      func(string, ...any)
 
 	kick  chan struct{}
-	files map[string]asset
+	files *site.Files
 	tick  sync.Mutex
 }
 

@@ -1,4 +1,4 @@
-package server
+package site
 
 import (
 	"bytes"
@@ -9,9 +9,9 @@ import (
 	"unicode/utf8"
 )
 
-// clean takes out what PostgreSQL cannot keep: zero bytes and broken letters. They are
+// Clean takes out what PostgreSQL cannot keep: zero bytes and broken letters. They are
 // never part of a word.
-func clean(b []byte) []byte {
+func Clean(b []byte) []byte {
 	if utf8.Valid(b) && !bytes.Contains(b, []byte(`\u0000`)) && !bytes.Contains(b, []byte(`\ud`)) && !bytes.Contains(b, []byte(`\uD`)) {
 		return b
 	}
@@ -47,8 +47,8 @@ func clean(b []byte) []byte {
 	return out
 }
 
-// plain says whether an address holds only whole letters.
-func plain(r *http.Request) bool {
+// Plain says whether an address holds only whole letters.
+func Plain(r *http.Request) bool {
 	q, err := url.QueryUnescape(r.URL.RawQuery)
 	return err == nil && utf8.ValidString(r.URL.Path+q) && !strings.Contains(r.URL.Path+q, "\x00")
 }

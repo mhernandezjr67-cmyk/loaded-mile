@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,12 +13,15 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"loadedmile/state/site"
 )
 
 // Charting reads finished charts through the charting part's own addresses, with its
 // billing sign-in.
 type Charting struct {
 	URL, UserID, PIN string
+	Device           string // what charting calls this computer
 	HTTP             *http.Client
 
 	mu    sync.Mutex
@@ -80,7 +84,7 @@ func (c *Charting) signIn(ctx context.Context) error {
 }
 
 func (c *Charting) tryIn(ctx context.Context) error {
-	b, err := fetch(ctx, c.HTTP, "POST", trimURL(c.URL)+"/api/v1/sign-in", nil, map[string]string{"user_id": c.UserID, "pin": c.PIN, "device_id": "state-reporting"})
+	b, err := fetch(ctx, c.HTTP, "POST", trimURL(c.URL)+"/api/v1/sign-in", nil, map[string]string{"user_id": c.UserID, "pin": c.PIN, "device_id": cmp.Or(c.Device, "state-reporting")})
 	if err != nil {
 		return fmt.Errorf("signing in to charting: %w", err)
 	}
@@ -165,7 +169,7 @@ func fetch(ctx context.Context, h *http.Client, method, address string, head map
 		return nil, &partError{res.StatusCode, words}
 	}
 	if method == "GET" && bytes.HasPrefix(bytes.TrimSpace(b), []byte("{")) {
-		b = clean(b)
+		b = site.Clean(b)
 	}
 	return b, nil
 }

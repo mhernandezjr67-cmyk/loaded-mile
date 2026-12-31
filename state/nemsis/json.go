@@ -253,6 +253,9 @@ func ToRecord(top, report *Node) Record {
 	return rec
 }
 
+// ToJSON gives any part of a file as JSON, in the shape Compose reads.
+func ToJSON(def *Def, n *Node) any { return toJSON(def, n) }
+
 func toJSON(def *Def, n *Node) any {
 	if def.Kids == nil {
 		if len(n.Attrs) == 0 {

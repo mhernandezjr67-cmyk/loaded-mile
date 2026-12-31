@@ -73,7 +73,7 @@ func File(f *measure.Facts, x Extra) ([]byte, []nemsis.Problem, error) {
 	for _, v := range f.Vitals {
 		g := m{"eVitals.01": at(v.At), "eVitals.02": yn(v.Before),
 			"eVitals.BloodPressureGroup": m{"eVitals.06": num(v.SBP), "eVitals.07": num(v.DBP)}, "eVitals.HeartRateGroup": m{"eVitals.10": num(v.HR)}, "eVitals.12": num(v.SpO2), "eVitals.14": num(v.RR), "eVitals.15": some(v.Effort), "eVitals.16": num(v.ETCO2), "eVitals.18": num(v.Glucose),
-			"eVitals.GlasgowScoreGroup": m{"eVitals.21": some(v.Motor), "eVitals.23": num(v.GCS)}, "eVitals.26": some(v.AVPU), "eVitals.PainScaleGroup": m{"eVitals.27": num(v.Pain)}, "eVitals.StrokeScaleGroup": m{"eVitals.29": some(v.StrokeResult), "eVitals.30": some(v.StrokeScale)}, "eVitals.CardiacRhythmGroup": m{"eVitals.04": all(v.ECG)}}
+			"eVitals.GlasgowScoreGroup": m{"eVitals.21": some(v.Motor), "eVitals.23": num(v.GCS)}, "eVitals.26": some(v.AVPU), "eVitals.PainScaleGroup": m{"eVitals.27": num(v.Pain)}, "eVitals.StrokeScaleGroup": m{"eVitals.29": some(v.StrokeResult), "eVitals.30": some(v.StrokeScale)}, "eVitals.CardiacRhythmGroup": m{"eVitals.03": all(v.Rhythm), "eVitals.04": all(v.ECG)}}
 		if v.SBP == nil && v.DBP == nil { // a reading that was tried and could not be had
 			g["eVitals.BloodPressureGroup"] = nil
 		}
@@ -142,6 +142,9 @@ func File(f *measure.Facts, x Extra) ([]byte, []nemsis.Problem, error) {
 		"eDisposition": m{"eDisposition.DestinationGroup": m{"eDisposition.01": some(f.Destination)}, "eDisposition.14": all(f.Position),
 			"eDisposition.IncidentDispositionGroup": m{"eDisposition.27": orBlank(f.Contact, "4227001"), "eDisposition.28": some(f.Eval), "eDisposition.29": "4229001", "eDisposition.30": some(f.Transport), "eDisposition.31": all(f.Reason)},
 			"eDisposition.18":                       all(f.TransportMode), "eDisposition.23": all(f.Designation), "eDisposition.HospitalTeamActivationGroup": groups("eDisposition.24", f.Alert)},
+	}
+	if f.Asked {
+		pcr["eOther"] = m{"eOther.01": yn(true)}
 	}
 	if len(airs) > 0 {
 		pcr["eAirway"] = m{"eAirway.AirwayGroup": m{"eAirway.ConfirmationGroup": airs}}

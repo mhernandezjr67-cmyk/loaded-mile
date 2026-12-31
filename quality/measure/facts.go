@@ -18,7 +18,7 @@ type Vital struct {
 	Before                                            bool // taken before this crew arrived
 	SBP, DBP, HR, SpO2, RR, ETCO2, Glucose, GCS, Pain *float64
 	Motor, AVPU, Effort, StrokeResult, StrokeScale    string
-	ECG                                               []string
+	ECG, Rhythm                                       []string
 }
 
 // Med is one medication given.
@@ -88,6 +88,7 @@ type Facts struct {
 	Designation          []string
 	Destination          string
 	Acuity               string
+	Asked                bool // the crew asked for a review (eOther.01)
 
 	Times map[string]time.Time // by field name, such as eTimes.06
 }
@@ -166,6 +167,7 @@ func facts(p *nemsis.Node, agency string) *Facts {
 		Contact: one("eDisposition", "eDisposition.IncidentDispositionGroup", "eDisposition.27"), Eval: one("eDisposition", "eDisposition.IncidentDispositionGroup", "eDisposition.28"),
 		Transport: one("eDisposition", "eDisposition.IncidentDispositionGroup", "eDisposition.30"), Reason: list("eDisposition", "eDisposition.IncidentDispositionGroup", "eDisposition.31"),
 		Designation: list("eDisposition", "eDisposition.23"), Destination: one("eDisposition", "eDisposition.DestinationGroup", "eDisposition.01"),
+		Asked: one("eOther", "eOther.01") == yes,
 		Times: map[string]time.Time{},
 	}
 	switch one("eSituation", "eSituation.02") {
@@ -212,7 +214,7 @@ func facts(p *nemsis.Node, agency string) *Facts {
 			SpO2: n("eVitals.12"), RR: n("eVitals.14"), ETCO2: n("eVitals.16"), Glucose: n("eVitals.18"), GCS: n("eVitals.GlasgowScoreGroup", "eVitals.23"), Pain: n("eVitals.PainScaleGroup", "eVitals.27"),
 			Motor: strings.TrimSpace(g.Value("eVitals.GlasgowScoreGroup", "eVitals.21")), AVPU: strings.TrimSpace(g.Value("eVitals.26")), Effort: strings.TrimSpace(g.Value("eVitals.15")),
 			StrokeResult: strings.TrimSpace(g.Value("eVitals.StrokeScaleGroup", "eVitals.29")), StrokeScale: strings.TrimSpace(g.Value("eVitals.StrokeScaleGroup", "eVitals.30")),
-			ECG: texts(g.All("eVitals.CardiacRhythmGroup", "eVitals.04"))}
+			ECG: texts(g.All("eVitals.CardiacRhythmGroup", "eVitals.04")), Rhythm: texts(g.All("eVitals.CardiacRhythmGroup", "eVitals.03"))}
 		if strings.TrimSpace(g.Value("eVitals.18")) == "Low" { // the meter's own word for too low to measure
 			z := 0.0
 			v.Glucose = &z

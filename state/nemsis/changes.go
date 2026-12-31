@@ -16,6 +16,16 @@ func Changes(before, after Record) []string {
 	return out
 }
 
+// ChangesIn does the same for any part of a file, such as a care report.
+func ChangesIn(def *Def, before, after any) []string {
+	out := []string{}
+	diff(def, before, after, "", &out)
+	return out
+}
+
+// Words puts one field's value, as JSON has it, in words.
+func Words(def *Def, v any) string { return say(def, v) }
+
 func diff(def *Def, a, b any, where string, out *[]string) {
 	d := D()
 	if def.Kids == nil {
