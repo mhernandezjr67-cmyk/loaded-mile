@@ -85,11 +85,23 @@ Exactly the same messages went out before and after. To measure again, on the da
 | `help_request` | The patient asks for financial help | Staff answer, or a write-off is approved |
 | `bankruptcy` | Anyone reports it. Covers all of the person's trips at the agency | Staff record a dismissal, or a write-off is approved |
 | `death` | Anyone reports it. Covers all of the person's trips at the agency | Staff name the estate's representative, or a write-off is approved |
-| `needs_review` | The law or the facts need a person, or there is no way to reach the patient | Staff decide the amount |
+| `needs_review` | The law or the facts need a person, or there is no way to reach the patient | Staff decide the amount, or enter an address |
+| `bad_address` | A letter came back. Covers the person's bills to the same address | Staff, the patient or a new balance give another address |
 
 When the last pause ends, statements start over from the first one.
 
 **A person decides** every write-off, refund and collections request. It must be an `approver`, and never the one who asked. The database checks both, and refuses a write-off or refund entry that has no matching approval.
+
+## In the office
+
+Staff work at `/staff`. The list shows what waits, by kind. When a patient phones, staff can:
+
+- **Find** the patient by name, phone number, trip, claim, or the code on the bill.
+- **Enter what the patient says:** insurance, a payment plan, a request for help, a dispute, or how to reach them. It does the same as on the website, and the log shows who typed it. Payments stay on the website, so nobody reads a card number over the phone.
+- **Mail the bill again,** once a day at most. A copy changes no dates and does not count as a statement.
+- **Change the address,** for all of that person's bills here. It stands until the sender has a new address too. On the website a patient can change it only for the bill they signed in to.
+- **Record a letter that came back.** It holds the person's bills to that address, because time should not run against someone who saw no bill.
+- **Write a note.** Notes are part of the audit log, so nobody can change them, and the patient does not see them.
 
 ## Who can be billed
 
@@ -253,7 +265,7 @@ Also what `GET /v1/trips/{trip_id}` and `POST /v1/notices` return.
 
 ### In: `POST /v1/notices`
 
-News of a bankruptcy or a death from another system. `type` is `bankruptcy` or `death`. `date` is the filing date or the date of death.
+News from another system. `type` is `bankruptcy`, `death` or `bad_address` (a letter came back). `date` is the filing date, the date of death, or the day the letter came back.
 
 <!-- example: notice -->
 ```json

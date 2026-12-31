@@ -4,6 +4,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"loadedmile/patients/internal/bill"
@@ -21,6 +23,12 @@ type staffPage struct {
 	Work             []bill.WorkItem
 	H                *bill.History
 	Requests         []bill.WorkItem // what is waiting on this trip
+	Kinds            []bill.WorkKind
+	Kind, Q          string
+	Found            []bill.Found
+	Offers           []bill.Offer
+	Reasons          []string // for a dispute
+	Here             string
 	Email            string
 	Gate             bool // signed in at the gate, which has its own way out
 }
@@ -48,6 +56,7 @@ func (w *Server) staffRoutes(m *http.ServeMux) {
 		http.Redirect(rw, r, "/staff/"+p.Agencies[0].ID, http.StatusSeeOther)
 	}))
 	m.HandleFunc("GET /staff/{agency}", w.staff(func(rw http.ResponseWriter, r *http.Request, p staffPage) { w.work(rw, r, p, 200) }))
+	m.HandleFunc("GET /staff/{agency}/find", w.staff(w.find))
 	m.HandleFunc("GET /staff/{agency}/trip/{trip}", w.staff(func(rw http.ResponseWriter, r *http.Request, p staffPage) { w.trip(rw, r, p, 200) }))
 	m.HandleFunc("GET /staff/{agency}/trip/{trip}/letter/{id}", w.staff(func(rw http.ResponseWriter, r *http.Request, p staffPage) {
 		body, err := w.S.Letter(r.Context(), p.Agency.ID, r.PathValue("trip"), r.PathValue("id"))
@@ -167,11 +176,20 @@ func (w *Server) worker(f func(http.ResponseWriter, *http.Request, staffPage)) h
 }
 
 func (w *Server) work(rw http.ResponseWriter, r *http.Request, p staffPage, status int) {
-	items, err := w.S.Work(r.Context(), p.Agency.ID)
+	kinds, err := w.S.WorkKinds(r.Context(), p.Agency.ID)
+	for _, k := range kinds {
+		if k.Kind == r.URL.Query().Get("kind") {
+			p.Kind = k.Kind
+		}
+	}
+	var items []bill.WorkItem
+	if err == nil {
+		items, err = w.S.WorkPart(r.Context(), p.Agency.ID, p.Kind, "", 200)
+	}
 	if err != nil {
 		_, p.Err = staffProblem(err)
 	}
-	p.Title, p.Work = "Waiting for a person", items
+	p.Title, p.Work, p.Kinds, p.Here = "Waiting for a person", items, kinds, "work"
 	if r.URL.Query().Has("done") {
 		p.Done = "Saved."
 	}
@@ -191,20 +209,26 @@ func (w *Server) trip(rw http.ResponseWriter, r *http.Request, p staffPage, stat
 		w.work(rw, r, p, status)
 		return
 	}
-	items, err := w.S.Work(r.Context(), p.Agency.ID)
+	if p.Requests, err = w.S.WorkPart(r.Context(), p.Agency.ID, "", trip, 50); err == nil && p.CanWork() {
+		p.Offers, err = w.S.OfficeOffers(r.Context(), p.Agency.ID, trip)
+	}
 	if err != nil {
 		_, p.Err = staffProblem(err)
 	}
-	for _, i := range items {
-		if i.TripID == trip {
-			p.Requests = append(p.Requests, i)
-		}
-	}
-	p.Title, p.H = "Trip "+trip, &h
+	p.Title, p.H, p.Reasons = "Trip "+trip, &h, bill.DisputeReasons
 	if r.URL.Query().Has("done") {
 		p.Done = "Saved."
 	}
 	w.render(rw, status, "staff_trip", p)
+}
+
+func (w *Server) find(rw http.ResponseWriter, r *http.Request, p staffPage) {
+	p.Title, p.Here, p.Q = "Find a patient", "find", strings.TrimSpace(r.URL.Query().Get("q"))
+	var err error
+	if p.Found, err = w.S.Find(r.Context(), p.Agency.ID, p.Q); err != nil {
+		_, p.Err = staffProblem(err)
+	}
+	w.render(rw, 200, "staff_find", p)
 }
 
 func (w *Server) act(rw http.ResponseWriter, r *http.Request, p staffPage) {
@@ -214,7 +238,27 @@ func (w *Server) act(rw http.ResponseWriter, r *http.Request, p staffPage) {
 		cents = -1
 	}
 	var err error
+	phone := bill.As(ctx, p.Who) // what a patient says on the phone, in the name of who typed it
 	switch r.PathValue("action") {
+	case "note":
+		err = w.S.Note(ctx, agency, trip, p.Who, words)
+	case "address":
+		err = w.S.SetAddress(phone, agency, trip, addressOf(r), true)
+	case "returned":
+		err = w.S.MailCameBack(ctx, agency, trip, p.Who.ID, words)
+	case "copy":
+		err = w.S.Copy(ctx, agency, trip, p.Who)
+	case "say_insurance":
+		_, err = w.S.AddInsurance(phone, agency, trip, insuranceOf(r))
+	case "say_dispute":
+		err = w.S.Dispute(phone, agency, trip, bill.Dispute{Reason: r.FormValue("reason"), Text: words})
+	case "say_help":
+		err = w.S.AskForHelp(phone, agency, trip, helpOf(r))
+	case "say_plan":
+		months, _ := strconv.Atoi(r.FormValue("months"))
+		err = w.S.StartPlan(phone, agency, trip, months)
+	case "say_contact":
+		err = w.S.SetContact(phone, agency, trip, r.FormValue("language"), r.FormValue("email") != "", r.FormValue("text") != "")
 	case "answer":
 		err = w.S.Answer(ctx, agency, trip, p.Who, r.FormValue("kind"), words)
 	case "writeoff":
@@ -222,8 +266,7 @@ func (w *Server) act(rw http.ResponseWriter, r *http.Request, p staffPage) {
 	case "dismissed":
 		err = w.S.Dismissed(ctx, agency, trip, p.Who, words)
 	case "estate":
-		err = w.S.BillEstate(ctx, agency, trip, p.Who, r.FormValue("rep"), bill.Address{Line1: r.FormValue("line1"), Line2: r.FormValue("line2"),
-			City: r.FormValue("city"), State: r.FormValue("state"), Zip: r.FormValue("zip")})
+		err = w.S.BillEstate(ctx, agency, trip, p.Who, r.FormValue("rep"), addressOf(r))
 	case "review":
 		err = w.S.Review(ctx, agency, trip, p.Who, cents, r.FormValue("guardian"), words)
 	case "notice":

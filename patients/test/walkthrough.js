@@ -123,6 +123,20 @@ function totp(secret, step) {
     p = await phone(); await signIn(p, 'PC-1003'); ok((await text(p)).includes('You owe nothing') && (await text(p)).includes('We lowered your bill'), 'the patient sees it'); await look(p, 'forgiven');
     ok((await a.goto(SITE + '/staff/nowhere')).status() === 404, 'other agencies are closed');
 
+    // The office: the phone rings, and a letter came back.
+    await b.goto(SITE + '/staff/pecan-ems'); await b.click('nav >> text=Find a patient'); await b.fill('#q', 'specimen, m'); await b.click('main button');
+    ok((await b.$$('main tr')).length === 2 && (await text(b)).includes('Milo Specimen'), 'found by name'); await b.setViewportSize({ width: 390, height: 800 }); await look(b, 'staff-find'); await b.setViewportSize({ width: 1200, height: 900 });
+    await b.click('main td a'); const milo = b.url();
+    await b.fill('form[action$=note] textarea', 'Kit phoned. Will call back Friday.'); await b.click('form[action$=note] button'); await b.waitForURL('**?done'); ok((await b.innerText('.written')).includes('Kit phoned'), 'a note');
+    await b.click('summary:has-text("A letter came back")'); await b.fill('form[action$=returned] [name=words]', 'Moved, left no address'); await b.click('form[action$=returned] button'); await b.waitForURL('**?done');
+    ok((await text(b)).includes('A letter came back') && (await text(b)).includes('Moved, left no address'), 'the bill waits for an address'); await look(b, 'staff-letter-back');
+    await b.click('summary:has-text("Email, texts or language")'); await b.selectOption('form[action$=say_contact] select', 'es'); await b.click('form[action$=say_contact] button'); await b.waitForURL('**?done'); ok((await text(b)).includes('reads Spanish'), 'language by phone');
+    await b.goto(SITE + '/staff/pecan-ems'); await b.click('.kinds a:has-text("A letter came back")'); ok((await b.$$('.work li')).length === 1, 'one kind of work'); await look(b, 'staff-one-kind');
+    p = await phone(); await signIn(p, 'PC-1004', 'es'); ok((await text(p)).includes('fue devuelta'), 'the patient is asked for an address'); await p.click('a[href="/bill/address"]'); await look(p, 'address-es');
+    await p.fill('#line1', '9 Calle Nueva'); await p.fill('#city', 'Pecan'); await p.fill('#state', 'tx'); await p.fill('#zip', '750'); await p.click('main button'); ok((await text(p)).includes('código postal') && await p.inputValue('#line1') === '9 Calle Nueva', 'a short ZIP is refused and nothing typed is lost');
+    await p.fill('#zip', '75001'); await p.click('main button'); await p.waitForURL('**/bill?done=address'); ok(!(await text(p)).includes('fue devuelta'), 'the wait for an address is over');
+    await b.goto(milo); ok((await text(b)).includes('9 Calle Nueva, Pecan, TX 75001'), 'staff see it');
+
     // The answer from Medicaid comes back and ends the hold.
     const [st, trip] = await api('GET', '/v1/trips/PC-1001'); ok(st === 200 && trip.paused[0] === 'insurance_added', 'trip JSON');
     ok((await api('GET', '/v1/trips/PC-1001', null, 'nope'))[0] === 401, 'bad key refused');

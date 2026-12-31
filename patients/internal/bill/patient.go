@@ -77,8 +77,8 @@ func (s *Service) AddInsurance(ctx context.Context, agencyID, trip string, in In
 		var replaces string
 		if p := a.pause(PauseInsurance); p != nil {
 			replaces = p.Detail // a correction: the new event takes over
-			if err := t.exec(`UPDATE requests SET status='done', closed_at=$3, closed_by='patient', answer='replaced by a correction'
-				WHERE agency_id=$1 AND trip_id=$2 AND kind='insurance' AND status <> 'done'`, t.Agency.ID, trip, t.Now); err != nil {
+			if err := t.exec(`UPDATE requests SET status='done', closed_at=$3, closed_by=$4, answer='replaced by a correction'
+				WHERE agency_id=$1 AND trip_id=$2 AND kind='insurance' AND status <> 'done'`, t.Agency.ID, trip, t.Now, t.by()); err != nil {
 				return err
 			}
 		}
@@ -91,7 +91,7 @@ func (s *Service) AddInsurance(ctx context.Context, agencyID, trip string, in In
 		if err != nil {
 			return err
 		}
-		return t.openPause(a, PauseInsurance, patientWho, eventID)
+		return t.openPause(a, PauseInsurance, t.by(), eventID)
 	})
 	return
 }
@@ -114,7 +114,7 @@ func (t *Tx) request(a *Account, kind string, body any) (string, error) {
 		id, t.Agency.ID, a.TripID, kind, j, t.Now); err != nil {
 		return "", err
 	}
-	return id, t.audit(a.TripID, patientWho, kind+".requested", map[string]any{"request_id": id})
+	return id, t.audit(a.TripID, t.by(), kind+".requested", map[string]any{"request_id": id})
 }
 
 // Help is a request for financial help.
@@ -145,7 +145,7 @@ func (s *Service) AskForHelp(ctx context.Context, agencyID, trip string, h Help)
 		if _, err := t.request(a, "help", h); err != nil {
 			return err
 		}
-		return t.openPause(a, PauseHelp, patientWho, "")
+		return t.openPause(a, PauseHelp, t.by(), "")
 	})
 }
 
@@ -169,7 +169,7 @@ func (s *Service) Dispute(ctx context.Context, agencyID, trip string, d Dispute)
 		if _, err := t.request(a, "dispute", d); err != nil {
 			return err
 		}
-		return t.openPause(a, PauseDispute, patientWho, d.Reason)
+		return t.openPause(a, PauseDispute, t.by(), d.Reason)
 	})
 }
 
@@ -177,13 +177,13 @@ func (s *Service) Dispute(ctx context.Context, agencyID, trip string, d Dispute)
 // or another system.
 type Notice struct {
 	TripID string `json:"trip_id"`
-	Type   string `json:"type"` // bankruptcy or death
+	Type   string `json:"type"` // bankruptcy, death or bad_address
 	Date   string `json:"date"`
 	Detail string `json:"detail"`
 }
 
 func (s *Service) TakeNotice(ctx context.Context, agencyID, by string, n Notice) error {
-	if err := oneOf("type", n.Type, PauseBankruptcy, PauseDeath); err != nil {
+	if err := oneOf("type", n.Type, PauseBankruptcy, PauseDeath, PauseAddress); err != nil {
 		return err
 	}
 	on, err := parseDay("date", n.Date, true)
@@ -192,6 +192,9 @@ func (s *Service) TakeNotice(ctx context.Context, agencyID, by string, n Notice)
 	}
 	if n.Detail = strings.TrimSpace(n.Detail); len(n.Detail) > 1000 {
 		return bad("too_long", "That is too long.")
+	}
+	if n.Type == PauseAddress {
+		return s.MailCameBack(ctx, agencyID, n.TripID, by, strings.TrimSpace("Reported "+n.Date+". "+n.Detail))
 	}
 	return s.do(ctx, agencyID, n.TripID, func(t *Tx, a *Account) error {
 		if on.After(t.Today) {
@@ -273,7 +276,7 @@ func (s *Service) StartPlan(ctx context.Context, agencyID, trip string, months i
 		if _, err := t.emit(a, "plan.started", map[string]any{"plan_id": id, "months": months, "total_cents": a.Balance}); err != nil {
 			return err
 		}
-		return t.audit(trip, patientWho, "plan.started", map[string]any{"plan_id": id, "months": months, "total_cents": a.Balance})
+		return t.audit(trip, t.by(), "plan.started", map[string]any{"plan_id": id, "months": months, "total_cents": a.Balance})
 	})
 }
 
@@ -338,7 +341,7 @@ func (s *Service) Pay(ctx context.Context, agencyID, trip string, cents int64, t
 		if _, err := t.emit(a, "payment.posted", map[string]any{"amount_cents": cents, "test": true}); err != nil {
 			return err
 		}
-		if err := t.audit(trip, patientWho, "payment.posted", map[string]any{"amount_cents": cents}); err != nil {
+		if err := t.audit(trip, t.by(), "payment.posted", map[string]any{"amount_cents": cents}); err != nil {
 			return err
 		}
 		if err := t.refresh(a); err != nil {
@@ -360,7 +363,7 @@ func (s *Service) SetContact(ctx context.Context, agencyID, trip, lang string, e
 			agencyID, trip, lang, email, text); err != nil {
 			return err
 		}
-		return t.audit(trip, patientWho, "contact.changed", map[string]any{"language": lang, "email": a.EmailOK, "text": a.TextOK})
+		return t.audit(trip, t.by(), "contact.changed", map[string]any{"language": lang, "email": a.EmailOK, "text": a.TextOK})
 	})
 }
 
@@ -382,7 +385,7 @@ func (s *Service) TextReply(ctx context.Context, agencyID, phone, body string) (
 	}
 	return true, s.In(ctx, agencyID, func(t *Tx) error {
 		rows, err := t.Query(ctx, `UPDATE accounts SET text_ok = false, text_stopped = true
-			WHERE agency_id=$1 AND right(phone, 10) = $2 RETURNING trip_id`, agencyID, num)
+			WHERE agency_id=$1 AND phone_key = $2 RETURNING trip_id`, agencyID, num)
 		if err != nil {
 			return err
 		}

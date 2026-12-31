@@ -4,7 +4,7 @@
 <body class="staff"><a class="skip" href="#main">Skip to the page</a>
 <p class="test">Test mode. Made-up patients only. No money moves and no message leaves this machine.</p>
 <header class="top"><strong>{{if .Agency.ID}}<a href="/staff/{{.Agency.ID}}">{{.Agency.Name}}</a>{{else}}Patient billing{{end}}</strong>
-{{if .Who.ID}}<nav>{{$cur := .Agency.ID}}{{range .Agencies}}{{if ne .ID $cur}}<a href="/staff/{{.ID}}">{{.Name}}</a> {{end}}{{end}}</nav>
+{{if .Who.ID}}{{if .Agency.ID}}<nav><a href="/staff/{{.Agency.ID}}"{{if eq .Here "work"}} aria-current="page"{{end}}>Waiting</a> <a href="/staff/{{.Agency.ID}}/find"{{if eq .Here "find"}} aria-current="page"{{end}}>Find a patient</a></nav>{{end}}<nav>{{$cur := .Agency.ID}}{{range .Agencies}}{{if ne .ID $cur}}<a href="/staff/{{.ID}}">{{.Name}}</a> {{end}}{{end}}</nav>
 {{if .Gate}}<span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span>{{else}}<form method="post" action="/signout"><span class="quiet">{{.Who.Name}}, {{.Who.Role}}</span> <button class="link">Sign out</button></form>{{end}}{{end}}</header>
 <main id="main">{{if .Err}}<p class="note bad" role="alert">{{.Err}}</p>{{end}}{{if .Done}}<p class="note good" role="status">{{.Done}}</p>{{end}}
 {{block "main" .}}{{end}}</main></body></html>

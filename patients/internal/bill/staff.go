@@ -257,12 +257,15 @@ func (s *Service) Dismissed(ctx context.Context, agencyID, trip string, who Staf
 // estate, by mail only. Family members are never billed.
 func (s *Service) BillEstate(ctx context.Context, agencyID, trip string, who Staff, rep string, addr Address) error {
 	rep = strings.TrimSpace(rep)
-	if rep == "" || addr.Line1 == "" || addr.City == "" || len(addr.State) != 2 || addr.Zip == "" {
-		return bad("need_estate", "Enter the estate representative's name and full address.")
+	if rep == "" || len(rep) > 200 || addr.check() != nil {
+		return bad("need_estate", "Enter the estate representative's name and full address, with a two-letter state and ZIP code.")
 	}
 	return s.do(ctx, agencyID, trip, func(t *Tx, a *Account) error {
-		if !a.PausedFor(PauseDeath) {
+		if !a.PausedFor(PauseDeath) && a.EstateRep == "" { // an estate on file can move
 			return conflict("not_paused", "The trip is not paused for that.")
+		}
+		if err := t.closePause(a, PauseAddress, who.ID, "new address"); err != nil {
+			return err
 		}
 		a.EstateRep, a.Address, a.BillTo, a.EmailOK, a.TextOK = rep, addr, "estate", false, false
 		if err := t.exec(`UPDATE accounts SET email_stopped=true, text_stopped=true WHERE agency_id=$1 AND trip_id=$2`, agencyID, trip); err != nil {
@@ -333,7 +336,7 @@ func (s *Service) Review(ctx context.Context, agencyID, trip string, who Staff, 
 
 // WorkItem is one thing waiting for a person.
 type WorkItem struct {
-	Kind       string // approval, insurance, help, dispute, bankruptcy, death, needs_review, payer_pending
+	Kind       string // approval, insurance, help, dispute, bankruptcy, death, needs_review, bad_address, payer_pending
 	ID, TripID string
 	Name       string
 	Cents      int64
@@ -341,31 +344,6 @@ type WorkItem struct {
 	Body       json.RawMessage
 	AskedBy    string
 	Since      time.Time
-}
-
-// Work lists what is waiting at an agency, oldest first. Dates are the agency's own. A payer that has not
-// answered shows up only after 45 days.
-func (s *Service) Work(ctx context.Context, agencyID string) (items []WorkItem, err error) {
-	err = s.In(ctx, agencyID, func(t *Tx) error {
-		rows, err := t.Query(ctx, `
-			SELECT 'approval:' || p.kind, p.approval_id, p.trip_id, a.first_name || ' ' || a.last_name, p.amount_cents, p.reason, '{}'::jsonb, p.asked_by, (p.asked_at AT TIME ZONE $3)::date
-			  FROM approvals p JOIN accounts a USING (agency_id, trip_id) WHERE p.agency_id=$1 AND p.status='waiting'
-			UNION ALL
-			SELECT r.kind, r.request_id, r.trip_id, a.first_name || ' ' || a.last_name, 0, '', r.body, 'patient', (r.created_at AT TIME ZONE $3)::date
-			  FROM requests r JOIN accounts a USING (agency_id, trip_id) WHERE r.agency_id=$1 AND r.status='open'
-			UNION ALL
-			SELECT p.reason, p.pause_id, p.trip_id, a.first_name || ' ' || a.last_name, 0, p.detail, '{}'::jsonb, p.opened_by, p.opened_on
-			  FROM pauses p JOIN accounts a USING (agency_id, trip_id) WHERE p.agency_id=$1 AND p.closed_on IS NULL
-			   AND (p.reason IN ('bankruptcy','death','needs_review') OR p.reason='payer_pending' AND p.opened_on <= $2::date - 45)
-			   AND NOT EXISTS (SELECT 1 FROM approvals w WHERE w.agency_id=p.agency_id AND w.trip_id=p.trip_id AND w.closes_pause=p.reason AND w.status='waiting')
-			ORDER BY 9, 2 LIMIT 500`, agencyID, t.Today, t.Agency.Timezone)
-		if err != nil {
-			return err
-		}
-		items, err = pgx.CollectRows(rows, pgx.RowToStructByPos[WorkItem])
-		return err
-	})
-	return
 }
 
 // History is everything on file for one trip, for staff.
@@ -385,7 +363,11 @@ type History struct {
 		Outcome            *string
 	}
 	Messages []Message
-	Audit    []struct {
+	Notes    []struct {
+		At         time.Time
+		Who, Words string
+	}
+	Audit []struct {
 		At          time.Time
 		Who, Action string
 		Detail      string
@@ -408,6 +390,10 @@ func (s *Service) History(ctx context.Context, agencyID, trip string) (h History
 			return err
 		}
 		if h.Messages, err = t.messages(trip); err != nil {
+			return err
+		}
+		if err := collect(t, &h.Notes, `SELECT at AT TIME ZONE $3, coalesce((SELECT name FROM staff WHERE staff_id=who), who), detail->>'words' FROM audit_log
+			WHERE agency_id=$1 AND trip_id=$2 AND action='note.added' ORDER BY audit_id DESC LIMIT 100`, agencyID, trip, t.Agency.Timezone); err != nil {
 			return err
 		}
 		return collect(t, &h.Audit, `SELECT at AT TIME ZONE $3, who, action, detail::text FROM audit_log WHERE agency_id=$1 AND trip_id=$2 ORDER BY audit_id DESC LIMIT 200`, agencyID, trip, t.Agency.Timezone)

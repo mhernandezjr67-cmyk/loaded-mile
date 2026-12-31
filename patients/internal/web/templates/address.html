@@ -1,0 +1,12 @@
+{{define "title"}}{{t .L "adr.title"}}{{end}}
+{{define "main"}}{{$a := .V.A.Address}}
+<h1>{{t .L "adr.title"}}</h1><p>{{t .L "adr.lead"}}</p>
+{{if $a.Line1}}<p class="note">{{t .L "adr.now"}}<br><b>{{$a.Line1}}{{with $a.Line2}}, {{.}}{{end}}, {{$a.City}}, {{$a.State}} {{$a.Zip}}</b></p>{{end}}
+<form method="post">
+<label for="line1">{{t .L "adr.line1"}}</label><input id="line1" name="line1" required maxlength="100" autocomplete="address-line1" value="{{.F.Get "line1"}}">
+<label for="line2">{{t .L "adr.line2"}} ({{t .L "optional"}})</label><input id="line2" name="line2" maxlength="100" autocomplete="address-line2" value="{{.F.Get "line2"}}">
+<label for="city">{{t .L "adr.city"}}</label><input id="city" name="city" required maxlength="100" autocomplete="address-level2" value="{{.F.Get "city"}}">
+<label for="state">{{t .L "adr.state"}}</label><input id="state" name="state" required maxlength="2" autocomplete="address-level1" autocapitalize="characters" value="{{.F.Get "state"}}">
+<label for="zip">{{t .L "adr.zip"}}</label><input id="zip" name="zip" required maxlength="10" inputmode="numeric" autocomplete="postal-code" value="{{.F.Get "zip"}}">
+<button>{{t .L "con.go"}}</button></form>
+{{end}}

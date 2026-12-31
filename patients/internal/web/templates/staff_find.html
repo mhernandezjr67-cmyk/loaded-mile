@@ -1,0 +1,6 @@
+{{define "main"}}{{$p := .}}<h1>Find a patient</h1>
+<form><label for="q">Name, phone number, trip number, claim number, or the code on the bill</label><input id="q" name="q" value="{{.Q}}" required autocomplete="off"><button>Find</button></form>
+{{if .Q}}{{if not .Found}}<p>Nobody matches “{{.Q}}”.</p>{{else}}<p class="quiet">Before you talk about a bill, ask for the patient's date of birth.</p>
+<table class="stack"><tr><th scope="col">Patient</th><th scope="col">Born</th><th scope="col">Trip</th><th scope="col">Bill</th></tr>
+{{range .Found}}<tr><td><a href="/staff/{{$p.Agency.ID}}/trip/{{.TripID}}"><b>{{.Name}}</b></a></td><td data-is="Born">{{iso .Born}}</td><td>{{.TripID}}<br><span class="quiet">{{iso .ServiceDate}}</span></td><td>{{if gt .Cents 0}}Owes {{money .Cents}}{{else}}{{words .Status}}{{end}}{{if .Paused}}<br><span class="quiet">on hold</span>{{end}}</td></tr>{{end}}</table>
+{{if eq (len .Found) 100}}<p class="quiet">The newest 100 are shown.</p>{{end}}{{end}}{{end}}{{end}}

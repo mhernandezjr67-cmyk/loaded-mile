@@ -50,3 +50,11 @@ footer{border-top:1px solid var(--line);margin-top:2.5rem;padding-block:1rem 2re
 .task{background:var(--panel);border-radius:12px;padding:1rem;margin:1rem 0}.task h2{margin-top:0}
 summary{cursor:pointer;color:var(--blue);padding:.75rem 0}
 @media(min-width:40rem){button,.button{width:auto;display:inline-block;min-width:11rem}.staff form{max-width:32rem}.work li{display:grid;grid-template-columns:1fr 19rem;gap:1.5rem;align-items:start}.work button,.work .button{min-width:7rem;margin-top:.25rem}}
+
+/* staff */
+.staff nav{display:flex;gap:0 1.1rem;flex-wrap:wrap}.staff nav a{padding:.5rem 0}.staff nav a[aria-current]{color:var(--ink);font-weight:700;text-decoration-color:var(--orange);text-decoration-thickness:3px;text-underline-offset:6px}
+.staff select{width:100%;min-height:3rem;padding:.625rem .75rem;border:1px solid var(--edge);border-radius:8px;background:var(--bg);color:inherit;font:inherit;font-weight:400}
+.staff details{border-top:1px solid var(--line)}.staff details form{padding-bottom:1rem}.staff summary{font-weight:600}
+.kinds{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;list-style:none;padding:0;margin:.5rem 0 1rem}.kinds li{margin:0;padding:.35rem 0}
+.written{border-left:3px solid var(--line);padding-left:.875rem;margin:.75rem 0}.written p{margin:0;white-space:pre-line}
+@media (max-width:640px){.stack,.stack tbody,.stack tr,.stack td{display:block}.stack tr:first-child{display:none}.stack tr{padding:.75rem 0;border-bottom:1px solid var(--line)}.stack td{border:0;padding:.15rem 0}.stack td[data-is]::before{content:attr(data-is) ": ";color:var(--mute)}}

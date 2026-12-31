@@ -102,9 +102,17 @@ CREATE TABLE IF NOT EXISTS accounts (
   created_at timestamptz NOT NULL,
   PRIMARY KEY (agency_id, trip_id)
 );
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS address_ours boolean NOT NULL DEFAULT false; -- given to us here, not by the sender
+-- For finding a patient on the phone (see Find).
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS name_key text GENERATED ALWAYS AS (lower(first_name || ' ' || last_name)) STORED;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS phone_key text GENERATED ALWAYS AS (right(phone, 10)) STORED;
+CREATE INDEX IF NOT EXISTS accounts_name ON accounts (agency_id, name_key text_pattern_ops);
+CREATE INDEX IF NOT EXISTS accounts_last_name ON accounts (agency_id, person_key text_pattern_ops);
+CREATE INDEX IF NOT EXISTS accounts_phone ON accounts (agency_id, phone_key);
+CREATE INDEX IF NOT EXISTS accounts_claim ON accounts (agency_id, claim_id);
 CREATE INDEX IF NOT EXISTS accounts_next ON accounts (agency_id, next_statement_on) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS accounts_due ON accounts (agency_id, due_on) WHERE status = 'open';
-CREATE INDEX IF NOT EXISTS accounts_person ON accounts (agency_id, person_key);
+DROP INDEX IF EXISTS accounts_person; -- accounts_last_name took its place
 
 -- Every balance message we took, so a repeat gives the same answer.
 CREATE TABLE IF NOT EXISTS intake (
@@ -135,12 +143,20 @@ CREATE TABLE IF NOT EXISTS pauses (
   pause_id text PRIMARY KEY,
   agency_id text NOT NULL, trip_id text NOT NULL,
   reason text NOT NULL CHECK (reason IN
-    ('payer_pending','insurance_added','dispute','help_request','bankruptcy','death','needs_review')),
+    ('payer_pending','insurance_added','dispute','help_request','bankruptcy','death','needs_review','bad_address')),
   opened_on date NOT NULL, opened_by text NOT NULL, detail text NOT NULL DEFAULT '',
   closed_on date, closed_by text, outcome text,
   FOREIGN KEY (agency_id, trip_id) REFERENCES accounts,
   CHECK ((closed_on IS NULL) = (closed_by IS NULL))
 );
+-- Reasons added after the first version.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'pauses'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%bad_address%') THEN
+    ALTER TABLE pauses DROP CONSTRAINT IF EXISTS pauses_reason_check;
+    ALTER TABLE pauses ADD CONSTRAINT pauses_reason_check CHECK (reason IN
+      ('payer_pending','insurance_added','dispute','help_request','bankruptcy','death','needs_review','bad_address'));
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS pauses_trip ON pauses (agency_id, trip_id);
 CREATE UNIQUE INDEX IF NOT EXISTS pauses_one_open ON pauses (agency_id, trip_id, reason) WHERE closed_on IS NULL;
 

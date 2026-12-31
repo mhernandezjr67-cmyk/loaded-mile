@@ -25,6 +25,7 @@
 {{if not ($a.PausedFor "dispute")}}<a href="/bill/dispute"><b>{{t .L "do.dispute"}}</b><span>{{t .L "do.dispute.sub"}}</span></a>{{end}}
 <a href="/bill/tell"><b>{{t .L "do.tell"}}</b><span>{{t .L "do.tell.sub"}}</span></a>
 {{end}}
+{{if not $a.EstateRep}}<a href="/bill/address"><b>{{t .L "do.address"}}</b><span>{{t .L "do.address.sub"}}</span></a>{{end}}
 <a href="/bill/contact"><b>{{t .L "do.contact"}}</b><span>{{t .L "do.contact.sub"}}</span></a>
 <a href="/rights"><b>{{t .L "do.rights"}}</b><span>{{t .L "do.rights.sub"}}</span></a>
 </nav>

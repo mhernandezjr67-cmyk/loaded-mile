@@ -330,11 +330,20 @@ func (t *Tx) takeBalance(b *Balance, p parsed, person string) (*Answer, error) {
 		if old.BillTo == "estate" {
 			billTo, addr = "estate", nil
 		}
+		// An address we were given here stands until the sender has a new one.
+		moved := senderMoved(old, b)
+		var ours bool
+		if err := t.QueryRow(t.ctx, "SELECT address_ours FROM accounts WHERE agency_id=$1 AND trip_id=$2", t.Agency.ID, b.TripID).Scan(&ours); err != nil {
+			return nil, err
+		}
+		if ours && !moved {
+			addr = nil
+		}
 		if err := t.exec(`UPDATE accounts SET claim_id=$3, email=$4, phone=$5, email_ok = $6 AND NOT email_stopped, text_ok = $7 AND NOT text_stopped,
 			address = coalesce($8, address), guardian_name = CASE WHEN $9 = '' THEN guardian_name ELSE $9 END, bill_to=$10, date_of_service=$11,
-			balance_json=$12, as_of=$13, decision=$14, first_billed_on=$15 WHERE agency_id=$1 AND trip_id=$2`,
+			balance_json=$12, as_of=$13, decision=$14, first_billed_on=$15, address_ours=$16 WHERE agency_id=$1 AND trip_id=$2`,
 			t.Agency.ID, b.TripID, b.ClaimID, b.Patient.Email, digits(b.Patient.Phone), b.Patient.EmailConsent, b.Patient.TextConsent,
-			addr, b.GuardianName, billTo, p.dos, src, p.asOf, dec, firstBilled); err != nil {
+			addr, b.GuardianName, billTo, p.dos, src, p.asOf, dec, firstBilled, ours && !moved); err != nil {
 			return nil, err
 		}
 	}
@@ -358,19 +367,26 @@ func (t *Tx) takeBalance(b *Balance, p parsed, person string) (*Answer, error) {
 		}
 	}
 
+	// A new address from the sender ends the wait for one.
+	if old != nil && senderMoved(old, b) && a.Address != old.Address && a.Address.Line1 != "" {
+		if err := t.closePause(a, PauseAddress, "system", "new address received"); err != nil {
+			return nil, err
+		}
+	}
+
 	// Pauses that follow from the facts.
 	type rule struct {
 		reason, detail string
 		on             bool
 	}
-	noContact := a.Address.Line1 == "" && !(a.EmailOK && a.Email != "") && !(a.TextOK && a.Phone != "")
+	unreachable := a.Address.Line1 == "" && !(a.EmailOK && a.Email != "") && !(a.TextOK && a.Phone != "")
 	reviewWhy := strings.Join(d.Notes, " ")
-	if d.Action == rules.Bill && noContact {
-		reviewWhy = "There is no address, email or phone to send a bill to."
+	if d.Action == rules.Bill && unreachable {
+		reviewWhy = noContact
 	}
 	for _, r := range []rule{
 		{PausePayer, c.PayerName, d.Action == rules.Hold},
-		{PauseReview, reviewWhy, d.Action == rules.Review || d.Action == rules.Bill && noContact},
+		{PauseReview, reviewWhy, d.Action == rules.Review || d.Action == rules.Bill && unreachable},
 	} {
 		if r.on {
 			err = t.openPause(a, r.reason, "system", r.detail)

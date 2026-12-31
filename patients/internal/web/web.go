@@ -52,8 +52,8 @@ func New(s *bill.Service) http.Handler {
 		"cents":  func(v any) string { f, _ := v.(float64); return bill.Dollars(int64(f)) },
 	}
 	for name, layout := range map[string]string{"signin": "layout", "bill": "layout", "pay": "layout", "insurance": "layout", "plan": "layout",
-		"help": "layout", "dispute": "layout", "tell": "layout", "contact": "layout", "rights": "layout",
-		"staff_signin": "staff_layout", "staff_work": "staff_layout", "staff_trip": "staff_layout"} {
+		"help": "layout", "dispute": "layout", "tell": "layout", "contact": "layout", "address": "layout", "rights": "layout",
+		"staff_signin": "staff_layout", "staff_work": "staff_layout", "staff_find": "staff_layout", "staff_trip": "staff_layout"} {
 		w.pages[name] = template.Must(template.New(layout+".html").Funcs(funcs).ParseFS(files, "templates/"+layout+".html", "templates/"+name+".html"))
 	}
 	m := http.NewServeMux()
@@ -65,7 +65,7 @@ func New(s *bill.Service) http.Handler {
 	m.HandleFunc("GET /bill", w.patient(w.show("bill")))
 	m.HandleFunc("GET /bill/letter/{id}", w.patient(w.letter))
 	for name, post := range map[string]patientFunc{"pay": w.pay, "insurance": w.insurance, "plan": w.plan, "help": w.help,
-		"dispute": w.dispute, "tell": w.tell, "contact": w.contact} {
+		"dispute": w.dispute, "tell": w.tell, "contact": w.contact, "address": w.address} {
 		m.HandleFunc("GET /bill/"+name, w.patient(w.show(name)))
 		m.HandleFunc("POST /bill/"+name, w.patient(post))
 	}
@@ -226,7 +226,7 @@ func (w *Server) show(name string) patientFunc {
 }
 
 var doneKeys = map[string]string{"insurance": "ins.done", "plan": "plan.done", "help": "help.done", "dispute": "dis.done",
-	"tell": "tell.done", "contact": "con.done", "pay": "pay.done"}
+	"tell": "tell.done", "contact": "con.done", "address": "adr.done", "pay": "pay.done"}
 
 func (w *Server) showWith(rw http.ResponseWriter, r *http.Request, v visit, name string, status int, errKey string) {
 	view, err := w.S.View(r.Context(), v.agency, v.trip)
@@ -278,9 +278,7 @@ func (w *Server) pay(rw http.ResponseWriter, r *http.Request, v visit) {
 }
 
 func (w *Server) insurance(rw http.ResponseWriter, r *http.Request, v visit) {
-	_, err := w.S.AddInsurance(r.Context(), v.agency, v.trip, bill.Insurance{Kind: r.FormValue("kind"), PayerName: r.FormValue("payer"),
-		MemberID: r.FormValue("member"), GroupNumber: r.FormValue("group"), Relationship: r.FormValue("who"),
-		HolderName: r.FormValue("holder"), HolderBirth: r.FormValue("holder_birth"), StartedOn: r.FormValue("start")})
+	_, err := w.S.AddInsurance(r.Context(), v.agency, v.trip, insuranceOf(r))
 	w.finish(rw, r, v, "insurance", err)
 }
 
@@ -289,21 +287,43 @@ func (w *Server) plan(rw http.ResponseWriter, r *http.Request, v visit) {
 	w.finish(rw, r, v, "plan", w.S.StartPlan(r.Context(), v.agency, v.trip, n))
 }
 
-func (w *Server) help(rw http.ResponseWriter, r *http.Request, v visit) {
+func helpOf(r *http.Request) bill.Help {
 	n, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("people")))
 	c, ok := Cents(r.FormValue("income"))
 	if !ok {
 		c = -1
 	}
-	w.finish(rw, r, v, "help", w.S.AskForHelp(r.Context(), v.agency, v.trip, bill.Help{Household: n, YearlyIncomeCents: c, Situation: r.FormValue("story")}))
+	return bill.Help{Household: n, YearlyIncomeCents: c, Situation: r.FormValue("story")}
+}
+
+func (w *Server) help(rw http.ResponseWriter, r *http.Request, v visit) {
+	w.finish(rw, r, v, "help", w.S.AskForHelp(r.Context(), v.agency, v.trip, helpOf(r)))
 }
 
 func (w *Server) dispute(rw http.ResponseWriter, r *http.Request, v visit) {
 	w.finish(rw, r, v, "dispute", w.S.Dispute(r.Context(), v.agency, v.trip, bill.Dispute{Reason: r.FormValue("reason"), Text: r.FormValue("more")}))
 }
 
+func (w *Server) address(rw http.ResponseWriter, r *http.Request, v visit) {
+	w.finish(rw, r, v, "address", w.S.SetAddress(r.Context(), v.agency, v.trip, addressOf(r), false))
+}
+
+func addressOf(r *http.Request) bill.Address {
+	return bill.Address{Line1: r.FormValue("line1"), Line2: r.FormValue("line2"), City: r.FormValue("city"), State: r.FormValue("state"), Zip: r.FormValue("zip")}
+}
+
+func insuranceOf(r *http.Request) bill.Insurance {
+	return bill.Insurance{Kind: r.FormValue("kind"), PayerName: r.FormValue("payer"),
+		MemberID: r.FormValue("member"), GroupNumber: r.FormValue("group"), Relationship: r.FormValue("who"),
+		HolderName: r.FormValue("holder"), HolderBirth: r.FormValue("holder_birth"), StartedOn: r.FormValue("start")}
+}
+
 func (w *Server) tell(rw http.ResponseWriter, r *http.Request, v visit) {
-	w.finish(rw, r, v, "tell", w.S.TakeNotice(r.Context(), v.agency, "patient", bill.Notice{TripID: v.trip, Type: r.FormValue("what"), Date: r.FormValue("date"), Detail: r.FormValue("more")}))
+	what := r.FormValue("what")
+	if what == bill.PauseAddress { // for the office only: it holds the person's other bills too
+		what = ""
+	}
+	w.finish(rw, r, v, "tell", w.S.TakeNotice(r.Context(), v.agency, "patient", bill.Notice{TripID: v.trip, Type: what, Date: r.FormValue("date"), Detail: r.FormValue("more")}))
 }
 
 func (w *Server) contact(rw http.ResponseWriter, r *http.Request, v visit) {
