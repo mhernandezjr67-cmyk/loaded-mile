@@ -305,6 +305,9 @@ func Text(r *rand.Rand, raw []byte) []byte {
 		if n := bytes.Count(b, []byte{'~'}); n > bytes.Count(b, sep) {
 			sep = []byte{'~'}
 		}
+		if n := bytes.Count(b, []byte{'\r'}); n > bytes.Count(b, sep) { // HL7
+			sep = []byte{'\r'}
+		}
 		parts := bytes.Split(b, sep)
 		i, j := r.IntN(len(parts)), r.IntN(len(parts))
 		switch r.IntN(12) {
@@ -320,7 +323,7 @@ func Text(r *rand.Rand, raw []byte) []byte {
 			parts[i], parts[j] = parts[j], parts[i]
 			b = bytes.Join(parts, sep)
 		case 4, 5, 6: // one field of one line
-			for _, c := range []byte{'*', ',', '\t', '>', ';'} {
+			for _, c := range []byte{'*', '|', ',', '\t', '>', ';', '^'} {
 				if f := bytes.Split(parts[i], []byte{c}); len(f) > 1 {
 					k := r.IntN(len(f))
 					switch r.IntN(4) {

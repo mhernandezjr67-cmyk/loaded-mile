@@ -1,0 +1,94 @@
+package hl7_test
+
+import (
+	"bufio"
+	"bytes"
+	"io"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	"loadedmile/hospital/fake"
+	"loadedmile/hospital/hl7"
+	mangle "loadedmile/hospital/zzstress"
+)
+
+func TestStressParse(t *testing.T) {
+	zone, _ := time.LoadLocation("America/Chicago")
+	now := time.Date(2026, 12, 31, 3, 0, 0, 0, time.UTC)
+	town := fake.Make(5, 40, 60, time.Date(2026, 12, 1, 0, 0, 0, 0, zone), 10)
+	mangle.Loop(t, "hospital/hl7", func(r *rand.Rand) []byte {
+		return mangle.Text(r, []byte(town.Lines[r.IntN(len(town.Lines))].Text))
+	}, func(in []byte) error {
+		m, err := hl7.Parse(in)
+		if err != nil {
+			m = nil
+		}
+		// Every message gets an answer the hospital's own reader can read, and it names the message.
+		for _, code := range []string{hl7.Accept, hl7.Error, hl7.Reject} {
+			raw := hl7.Ack(m, code, "a | text ^ with ~ marks \\ & more\r\nMSH|", "LM1", now)
+			back, err := hl7.Parse(raw)
+			if err != nil {
+				return mangle.Break("our own answer cannot be read: %v: %q", err, raw)
+			}
+			if back.First("MSA").Get(1) != code {
+				return mangle.Break("the answer says %q and not %q", back.First("MSA").Get(1), code)
+			}
+			if m != nil {
+				if want, got := m.Head(zone).Control, back.First("MSA").Get(2); want != got {
+					return mangle.Break("the answer names another message: %q, not %q", got, want)
+				}
+			}
+		}
+		if m == nil {
+			return err
+		}
+		for _, s := range m.Segments {
+			for f := range 60 {
+				for _, x := range s.Reps(f) {
+					_, _, _ = x.C(1), x.At(2, 2), x.Whole(1)
+				}
+				hl7.Time(s.Get(f), zone)
+			}
+		}
+		if h := m.Head(zone); !h.Sent.IsZero() && (h.Sent.Year() < 1849 || h.Sent.Year() > 2201) {
+			return mangle.Break("sent in the year %d", h.Sent.Year())
+		}
+		m.Shape()
+		again, err := hl7.Parse(in)
+		if err != nil || again.Shape() != m.Shape() {
+			return mangle.Break("the same message is read in two ways")
+		}
+		return nil
+	})
+	mangle.Loop(t, "hospital/frames", func(r *rand.Rand) []byte {
+		var b bytes.Buffer
+		for range 1 + r.IntN(5) {
+			_ = hl7.WriteFrame(&b, []byte(town.Lines[r.IntN(len(town.Lines))].Text))
+		}
+		return mangle.Text(r, b.Bytes())
+	}, func(in []byte) error {
+		r := bufio.NewReader(bytes.NewReader(in))
+		for n := 0; ; n++ {
+			b, err := hl7.ReadFrame(r)
+			if err != nil {
+				if err != io.EOF && err != io.ErrUnexpectedEOF {
+					return err
+				}
+				break
+			}
+			if n > len(in) {
+				return mangle.Break("more messages than bytes")
+			}
+			_ = b
+		}
+		total := 0
+		for _, b := range hl7.Split(in) {
+			total += len(b)
+		}
+		if total > 2*len(in)+100 {
+			return mangle.Break("a file grows when it is parted")
+		}
+		return nil
+	})
+}

@@ -1,0 +1,153 @@
+package pays
+
+import (
+	"encoding/json"
+	"math/rand/v2"
+	"slices"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	mangle "loadedmile/accidents/zzstress"
+)
+
+type zzcase struct {
+	A     Accident
+	Trips []Trip
+	C     Case
+	Today string
+}
+
+func zzpick(r *rand.Rand, l ...string) string { return l[r.IntN(len(l))] }
+
+func zzmake(r *rand.Rand) zzcase {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, r.IntN(500))
+	on := func(from, span int) string { return start.AddDate(0, 0, from+r.IntN(span)).Format(time.DateOnly) }
+	maybe := func(s string) string {
+		if r.IntN(4) == 0 {
+			return ""
+		}
+		return s
+	}
+	cover := func() Cover {
+		return Cover{Has: zzpick(r, "yes", "yes", "no", "unknown", ""), Name: zzpick(r, "Lone Star Made-up", ""), PIP: zzpick(r, "yes", "no", ""), MedPay: zzpick(r, "yes", "no", ""), Accepted: r.IntN(4) == 0}
+	}
+	day := on(0, 1)
+	x := zzcase{Today: on(0, 900), A: Accident{Happened: zzpick(r, "yes", "yes", "yes", "no", ""), Private: r.IntN(8) == 0, Date: maybe(day), Time: maybe(zzpick(r, "00:00", "08:30", "23:59")),
+		Kind: maybe(zzpick(r, Kinds...)), Place: maybe(zzpick(r, Places...)), Role: maybe(zzpick(r, Roles...)), AtWork: zzpick(r, "yes", "no", "no", ""), Comp: cover(), Auto: cover(), Fault: maybe(zzpick(r, Faults...)), Liable: cover(), Attorney: cover(), Suit: zzpick(r, "yes", "no", "", "")}}
+	if r.IntN(5) == 0 {
+		x.A.SettledOn = on(20, 700)
+	}
+	x.C = Case{AskedOn: maybe(on(0, 60)), Choice: zzpick(r, "", "", "medicare", "keep_claim"), Unanswered: r.IntN(4) == 0, CalledOff: r.IntN(12) == 0}
+	if r.IntN(4) == 0 {
+		x.C.LienFiledOn = on(1, 100)
+	}
+	if r.IntN(6) == 0 {
+		x.C.Turns18On = on(0, 5000)
+	}
+	for range 1 + r.IntN(3) {
+		charge := int64(r.IntN(4)) * int64(r.IntN(200000))
+		t := Trip{ServiceDate: start.AddDate(0, 0, r.IntN(6)).Format(time.DateOnly), ServiceTime: maybe(zzpick(r, "00:00", "08:30", "23:59")), State: zzpick(r, "TX", "TX", "TX", "OK", ""),
+			County: zzpick(r, "Bell", "bell county", "Harris", "HARRIS COUNTY", "Medina", "ñandú", "el  paso", ""), ChargeCents: charge, Health: Health{Kind: zzpick(r, HealthKinds...), Assigned: r.IntN(2) == 0, FilingDays: r.IntN(3) * 90}}
+		if charge > 0 {
+			t.OpenCents = r.Int64N(charge + 1)
+		}
+		for range r.IntN(4) {
+			b := Bill{Kind: zzpick(r, BillKinds...), Status: zzpick(r, Statuses...), On: on(0, 400)}
+			if b.Status == "denied" {
+				b.Reason = zzpick(r, Reasons...)
+			}
+			if b.Status == "paid" {
+				b.PaidCents = r.Int64N(charge + 1)
+			}
+			t.Bills = append(t.Bills, b)
+		}
+		x.Trips = append(x.Trips, t)
+	}
+	return x
+}
+
+func TestStressPays(t *testing.T) {
+	mangle.Loop(t, "accidents/pays", func(r *rand.Rand) []byte {
+		raw, _ := json.Marshal(zzmake(r))
+		return raw
+	}, func(in []byte) error {
+		var x zzcase
+		if err := json.Unmarshal(in, &x); err != nil {
+			return err
+		}
+		good := func(d string) bool { _, err := time.Parse(time.DateOnly, d); return err == nil }
+		var ts []*Trip
+		for i := range x.Trips {
+			tr := &x.Trips[i]
+			ts = append(ts, tr)
+			p := Decide(&x.A, tr, &x.C, x.Today)
+			if p == nil || !slices.Contains(States, p.State) || p.Say == "" {
+				return mangle.Break("no answer")
+			}
+			if again := Decide(&x.A, tr, &x.C, x.Today); !mangle.Same(p, again) {
+				return mangle.Break("the same facts give two answers")
+			}
+			if !utf8.ValidString(p.Say) {
+				return mangle.Break("broken letters")
+			}
+			for _, d := range p.Clock {
+				if !good(d.By) {
+					return mangle.Break("a clock without a day: %s %q", d.What, d.By)
+				}
+			}
+			kinds := map[string]bool{}
+			for _, n := range p.Next {
+				if kinds[n.Kind] {
+					return mangle.Break("one payer is billed twice in one answer: %s", n.Kind)
+				}
+				kinds[n.Kind] = true
+				if n.By != "" && !good(n.By) {
+					return mangle.Break("a last day that is none: %q", n.By)
+				}
+				if b := tr.bill(n.Kind); b != nil && (b.Status == "sent" || b.Status == "paid") {
+					return mangle.Break("a payer who has the bill gets it again: %s %s", n.Kind, b.Status)
+				}
+				if slices.ContainsFunc(p.Hold, func(h Hold) bool { return h.Kind == n.Kind }) {
+					return mangle.Break("one payer is to be billed and not to be billed: %s, state %s", n.Kind, p.State)
+				}
+			}
+			if kinds["health"] && tr.Health.Kind == "none" {
+				return mangle.Break("health coverage is billed and there is none")
+			}
+			// Medicare and another payer are never asked at the same time.
+			if kinds["health"] && kinds["liability"] && tr.Health.medicare() {
+				return mangle.Break("Medicare and the other side are billed together")
+			}
+			if kinds["patient"] && x.A.Happened == "yes" && !x.C.CalledOff && x.A.AtWork == "yes" && x.A.Comp.Has == "yes" {
+				if wc := tr.bill("workers_comp"); wc == nil || wc.Status != "denied" {
+					return mangle.Break("an injured worker is billed")
+				}
+			}
+			if kinds["patient"] && (tr.Health.Kind == "medicaid" || tr.Health.Kind == "medicare_and_medicaid") {
+				return mangle.Break("a patient with Medicaid is billed, state %s", p.State)
+			}
+		}
+		v := Lien(&x.A, ts, &x.C, x.Today)
+		if again := Lien(&x.A, ts, &x.C, x.Today); !mangle.Same(v, again) {
+			return mangle.Break("the same facts give two liens")
+		}
+		var open int64
+		for _, tr := range ts {
+			open += max(0, tr.OpenCents)
+		}
+		switch {
+		case v.Cents < 0 || v.Cents > LienCap || v.Cents > open:
+			return mangle.Break("a lien for more than is owed: %d of %d", v.Cents, open)
+		case v.Allowed && v.Cents == 0:
+			return mangle.Break("a lien for nothing")
+		case v.Allowed && slices.Contains(bigCounties, v.County):
+			return mangle.Break("a lien in a big county")
+		case v.Allowed && (x.A.Private || x.A.SettledOn != "" || x.A.Fault != "other"):
+			return mangle.Break("a lien that the facts do not allow")
+		case !utf8.ValidString(v.County):
+			return mangle.Break("a county's name breaks when it is written with a capital")
+		}
+		return nil
+	})
+}

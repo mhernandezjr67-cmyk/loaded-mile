@@ -1,0 +1,91 @@
+package plan
+
+import (
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	mangle "loadedmile/members/zzstress"
+)
+
+func TestStressMembers(t *testing.T) {
+	p := Program{AgencyID: "BAY", Name: "Bayline Care", Government: true, Terms: Terms{Emergency: true, NonEmergency: true, UninsuredOff: 40, TripsPerYear: 3, WaitDays: 1, MostPeople: 8}, ApprovedOn: "2026-01-02", Contract: "2026-01-03",
+		Areas:   []Area{{AreaID: "BELL", Name: "Bell", Kind: "county", PermittedBy: "Judge", PermittedOn: "2026-01-04", Primary: true}, {AreaID: "TOWN", Name: "Town", Kind: "town", PermittedBy: "Mayor", PermittedOn: "2026-01-04", NoticeSentOn: "2026-02-01"}},
+		Adverts: []Advert{{"Leaflet", "2026-02-01"}}, Bonds: []Bond{{Number: "B1", Cents: 5_000_000, From: "2026-01-01", To: "2027-12-31"}},
+		Periods: []Period{{PeriodID: "P26", EnrollFrom: "2026-09-01", EnrollTo: "2026-12-31", CoverFrom: "2026-10-01", CoverTo: "2027-09-30", Prices: map[string]int64{"household": 6000, "person": 4500}, DatesSentOn: "2026-08-01"}}, ReviewedOn: "2026-06-01"}
+	raw, _ := json.Marshal(p)
+	mangle.Loop(t, "members/enroll", func(r *rand.Rand) []byte { return mangle.JSON(r, raw) }, func(in []byte) error {
+		var q Program
+		if err := json.Unmarshal(in, &q); err != nil {
+			return err
+		}
+		if err := q.Check(); err != nil {
+			return err
+		}
+		var last error
+		sold := 0
+		for i := range q.Periods {
+			x := &q.Periods[i]
+			from, _ := time.Parse(Day, x.CoverFrom)
+			for kind, price := range x.Prices {
+				was := price
+				for d := 0; d <= 366; d += 13 {
+					on := from.AddDate(0, 0, d).Format(Day)
+					if on > x.CoverTo {
+						break
+					}
+					f := Fee(price, x, on)
+					if f < 0 || f > price || f > was {
+						return mangle.Break("the fee for fewer days is higher: %d after %d of %d", f, was, price)
+					}
+					was = f
+				}
+				for _, today := range []string{x.EnrollFrom, x.EnrollTo, "2026-12-30"} {
+					for _, a := range q.Areas {
+						m := &Membership{MembershipID: "M1", PeriodID: x.PeriodID, AreaID: a.AreaID, Kind: kind, Address: "1 Made-up Rd", NoMedicaid: true, People: []Person{{Name: "Pena, Rosa", DOB: "1941-02-03"}}}
+						held := int64(1_000_000)
+						if err := q.Enroll(m, today, held); err != nil {
+							last = err
+							continue
+						}
+						sold++
+						switch {
+						case m.FeeCents <= 0 || m.FeeCents > price:
+							return mangle.Break("a fee of %d for a price of %d", m.FeeCents, price)
+						case m.CoverFrom > m.CoverTo || m.CoverFrom < today:
+							return mangle.Break("covered from %s to %s, sold on %s", m.CoverFrom, m.CoverTo, today)
+						case q.ApprovedOn == "" || q.ApprovedOn > today || q.Contract == "" || a.PermittedOn == "":
+							return mangle.Break("sold without a permission")
+						case held+m.FeeCents > q.Bonded(today):
+							return mangle.Break("more money taken in than the bond covers")
+						}
+						if a.PermittedOn > today {
+							return mangle.Break("sold before the place permits it: on %s, from %s", today, a.PermittedOn)
+						}
+					}
+				}
+			}
+		}
+		if sold == 0 {
+			return last
+		}
+		return nil
+	})
+	names := []string{"Pena, Rosa", "Rosa Maria Peña", "PEÑA JR., Rosa M", "de la Cruz, José", "José de la Cruz III", "O'Neil-Smith, Ann", "Cher", ""}
+	mangle.Loop(t, "members/names", func(r *rand.Rand) []byte { return mangle.Text(r, []byte(names[r.IntN(len(names))]+" ")) }, func(in []byte) error {
+		if Key(string(in), "2000-01-01") != Key(string(in), "2000-01-01") {
+			return mangle.Break("one name, two keys")
+		}
+		return nil
+	})
+	mangle.Loop(t, "members/dollars", func(r *rand.Rand) []byte { return []byte(fmt.Sprint(r.Int64()>>r.IntN(63) - 5)) }, func(in []byte) error {
+		var n int64
+		_, _ = fmt.Sscan(string(in), &n)
+		if s := Dollars(n); n < 0 != (s[0] == '-') {
+			return mangle.Break("%d is written as %s", n, s)
+		}
+		return nil
+	})
+}

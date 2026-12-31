@@ -1,0 +1,139 @@
+package owed
+
+import (
+	"bytes"
+	"encoding/json"
+	"math/rand/v2"
+	"os"
+	"slices"
+	"testing"
+
+	mangle "loadedmile/owed/zzstress"
+)
+
+func TestStressOwed(t *testing.T) {
+	rates, err1 := os.ReadFile("testdata/rates.json")
+	cases, err2 := os.ReadFile("testdata/cases.json")
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	table, err := ReadTable(bytes.NewReader(rates))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(tb *Table, q Request) error {
+		out := tb.Answer(q, "2026-12-30")
+		if _, err := json.Marshal(out); err != nil {
+			return mangle.Break("the answer cannot be written down: %v", err)
+		}
+		if !mangle.Same(out, tb.Answer(q, "2026-12-30")) {
+			return mangle.Break("one batch gives two answers")
+		}
+		if len(out.Results)+len(out.NotJudged) != len(q.Cases) {
+			return mangle.Break("%d cases and %d answers", len(q.Cases), len(out.Results)+len(out.NotJudged))
+		}
+		var short, fines, s2, f2 int64
+		for _, r := range out.Results {
+			i := slices.IndexFunc(q.Cases, func(c Case) bool { return c.AgencyID == r.AgencyID && c.ClaimID == r.ClaimID && c.TripID == r.TripID })
+			c := q.Cases[i]
+			var billed, lines, allowed int64
+			for _, l := range c.Lines {
+				billed += l.BilledCents
+				allowed += l.AllowedCents
+			}
+			for _, l := range r.Lines {
+				lines += l.LawfulCents
+				if l.LawfulCents < 0 || l.ShortCents < 0 {
+					return mangle.Break("an amount below zero")
+				}
+			}
+			switch {
+			case r.LawfulCents > billed:
+				return mangle.Break("more is owed than was charged")
+			case r.Result != "person" && r.Result != "law_does_not_apply" && lines != r.LawfulCents:
+				return mangle.Break("the lines do not add up")
+			case r.ShortCents < 0 || r.ShortCents > max(0, r.LawfulCents-allowed):
+				return mangle.Break("short by more than is missing: %d", r.ShortCents)
+			case r.DaysLate < 0:
+				return mangle.Break("late by less than no days")
+			case r.Result == "owed" != (r.Demand != "") || r.Result == "owed" != r.NeedsApproval:
+				return mangle.Break("a demand without anything owed, or the other way round")
+			}
+			if p := r.Penalty; p != nil {
+				var sum int64
+				for _, x := range p.Parts {
+					sum += x.Cents
+					if x.Cents < 0 || x.BaseCents < 0 || x.BaseCents > billed {
+						return mangle.Break("a penalty on more than was charged: %d", x.BaseCents)
+					}
+				}
+				if sum != p.Cents || p.StateInterestCents < 0 {
+					return mangle.Break("the penalty does not add up")
+				}
+				if c.Network != "in" {
+					return mangle.Break("a penalty without a contract")
+				}
+			}
+			if r.Result == "owed" {
+				short += r.ShortCents
+				if r.Penalty != nil {
+					fines += r.Penalty.Cents
+				}
+			}
+		}
+		for _, x := range out.Totals {
+			s2, f2 = s2+x.ShortCents, f2+x.PenaltyCents
+		}
+		if short != s2 || fines != f2 {
+			return mangle.Break("the totals are not the sum of the claims")
+		}
+		return nil
+	}
+	mangle.Loop(t, "owed/cases", func(r *rand.Rand) []byte { return mangle.JSON(r, cases) }, func(in []byte) error {
+		var q Request
+		if err := strict(in, &q); err != nil {
+			return err
+		}
+		return check(table, q)
+	})
+	var good Request
+	if err := strict(cases, &good); err != nil {
+		t.Fatal(err)
+	}
+	mangle.Loop(t, "owed/rates", func(r *rand.Rand) []byte { return mangle.JSON(r, rates) }, func(in []byte) error {
+		tb, err := ReadTable(bytes.NewReader(in))
+		if err != nil {
+			return err
+		}
+		return check(tb, good)
+	})
+	prices := []byte("\"year\",\"ordinance_or_resolution\",\"political_subdivision\",\"res_rate\",\"non_res_rate\",\"code\"\n\"2024\",\"\",\"City of A\",\"1000\",\"1200.50\",\"A0427\"\n\"2024\",\"\",\"City of A\",\"0\",\"20\",\"A0425\"\n\"2025\",\"\",\"City of A\",\"1024\",\"1024\",\"A0427\"\n\"2024\",\"\",\"City of B\",\"900\",\"900\",\"A0427\"\n")
+	zips := []byte("\"year\",\"political_subdivision\",\"zip_code\"\n\"2024\",\"City of A\",\"75001\"\n\"2024\",\"City of A\",\"75002\"\n\"2025\",\"City of A\",\"75001\"\n\"2024\",\"City of B\",\"75001\"\n")
+	npis := []byte("\"year\",\"political_subdivision\",\"npi\"\n\"2024\",\"City of A\",\"1000000004\"\n")
+	mangle.Loop(t, "owed/state", func(r *rand.Rand) []byte {
+		l := [][]byte{prices, zips, npis}
+		k := r.IntN(3)
+		l[k] = mangle.Text(r, l[k])
+		return bytes.Join(l, []byte("\x1e"))
+	}, func(in []byte) error {
+		l := bytes.SplitN(in, []byte("\x1e"), 3)
+		if len(l) < 3 {
+			return nil
+		}
+		tb, rep, err := ReadState(bytes.NewReader(l[0]), bytes.NewReader(l[1]), bytes.NewReader(l[2]), "2026-12-30")
+		if err != nil {
+			return err
+		}
+		raw, err := json.Marshal(tb)
+		if err != nil {
+			return mangle.Break("the list cannot be written down")
+		}
+		if _, err := ReadTable(bytes.NewReader(raw)); err != nil {
+			return mangle.Break("a list it made itself is refused: %v", err)
+		}
+		if n := tb.Prices(); n != rep.Prices {
+			return mangle.Break("%d prices, and the report says %d", n, rep.Prices)
+		}
+		return check(tb, good)
+	})
+}

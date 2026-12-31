@@ -1,0 +1,98 @@
+package vial
+
+import (
+	"encoding/json"
+	"math/rand/v2"
+	"testing"
+	"time"
+
+	mangle "loadedmile/drugs/zzstress"
+)
+
+// Whatever is written about a vial, nothing appears from nowhere and nothing is lost without a word.
+func TestStressVial(t *testing.T) {
+	type story struct {
+		F    Facts
+		L    []Event
+		Mix  uint64
+		Late int
+	}
+	start := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	mangle.Loop(t, "drugs/vial", func(r *rand.Rand) []byte {
+		s := story{F: Facts{Holds: int64(r.IntN(5)) * 2500, Unit: "mg", Expires: "2026-12-05"}, Mix: r.Uint64(), Late: r.IntN(500)}
+		pick := func(l ...string) string { return l[r.IntN(len(l))] }
+		if r.IntN(5) > 0 {
+			s.L = append(s.L, Event{Type: "receive", Place: "SAFE", By: "A"})
+		}
+		for range r.IntN(9) {
+			s.L = append(s.L, Event{Type: pick("move", "move", "count", "count", "give", "give", "waste", "send", "finding", "receive"), Place: pick("SAFE", "M1", "M1", "M2"), To: pick("SAFE", "M1", "M2"), By: pick("A", "B"), Witness: pick("", "A", "B", " b "),
+				Listed: r.IntN(3) > 0, Trip: pick("T1", "T1", "T2", ""), Amount: int64(r.IntN(6)) * 1250, Order: pick("standing", ""), Finding: pick("theft", "loss", "error")})
+		}
+		for i := range s.L {
+			s.L[i].Seq, s.L[i].ID = int64(i+1), string(rune('a'+i))
+			s.L[i].At = start.Add(time.Duration(i*r.IntN(20)) * time.Hour)
+		}
+		raw, _ := json.Marshal(s)
+		return raw
+	}, func(in []byte) error {
+		var s story
+		if err := json.Unmarshal(in, &s); err != nil {
+			return err
+		}
+		now := start.Add(time.Duration(s.Late) * time.Hour)
+		a := Tell(s.F, s.L, now)
+		r := rand.New(rand.NewPCG(s.Mix, 1))
+		mixed := append([]Event{}, s.L...)
+		r.Shuffle(len(mixed), func(i, j int) { mixed[i], mixed[j] = mixed[j], mixed[i] })
+		if b := Tell(s.F, mixed, now); !mangle.Same(a, b) {
+			return mangle.Break("the order of arrival changes the story")
+		}
+		if a.Left < 0 || a.Given < 0 || a.Wasted < 0 {
+			return mangle.Break("an amount below zero")
+		}
+		if a.Status != Unknown && s.F.Holds > 0 && a.Left+a.Given+a.Wasted != s.F.Holds {
+			return mangle.Break("%d in the vial, %d given, %d wasted, %d left", s.F.Holds, a.Given, a.Wasted, a.Left)
+		}
+		if a.Status == Used && a.Left != 0 || a.Status == Open && a.Left == 0 && s.F.Holds > 0 {
+			return mangle.Break("used up with something left, or open with nothing left")
+		}
+		codes, keys := map[string]bool{}, map[string]bool{}
+		for _, p := range a.Problems {
+			codes[p.Code] = true
+			if keys[p.Key] {
+				return mangle.Break("two problems with one key: %s", p.Key)
+			}
+			keys[p.Key] = true
+		}
+		// What was taken and is not in the sums has to stand in the problems.
+		var took int64
+		for _, e := range s.L {
+			if e.Type == "give" || e.Type == "waste" {
+				took += e.Amount
+			}
+		}
+		if s.F.Holds > 0 && took > a.Given+a.Wasted && !codes["too_much"] && !codes["after_end"] {
+			return mangle.Break("%d was taken, %d is in the sums, and nobody is told", took, a.Given+a.Wasted)
+		}
+		if a.Status == Missing && !codes["missing"] {
+			return mangle.Break("it is missing and nobody is told")
+		}
+		if a.Status == Gone && a.Left > 0 && a.Given > 0 && !codes["left_over"] {
+			return nil // sent away with a rest in it: the paper says how much
+		}
+		return nil
+	})
+	mangle.Loop(t, "drugs/amount", func(r *rand.Rand) []byte { return mangle.Text(r, []byte("62.5")) }, func(in []byte) error {
+		n, err := ReadAmount(string(in))
+		if err != nil {
+			return err
+		}
+		if n < 0 {
+			return mangle.Break("an amount below zero")
+		}
+		if back, err := ReadAmount(Amount(n)); err != nil || back != n {
+			return mangle.Break("%q is %d and is written as %s", in, n, Amount(n))
+		}
+		return nil
+	})
+}

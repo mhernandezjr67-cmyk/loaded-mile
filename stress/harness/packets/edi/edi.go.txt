@@ -1,0 +1,140 @@
+package edi
+
+import (
+	"bytes"
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	mangle "loadedmile/packets/zzstress"
+)
+
+func zzwrap(kind, guide string, body string) []byte {
+	return []byte("ISA*00*          *00*          *ZZ*MADEUP         *ZZ*BAYLINE01      *261220*1200*^*00602*000000009*0*T*:~\nGS*" + kind + "*MADEUP*BAYLINE01*20261220*1200*9*X*" + guide + "~\n" + body + "GE*1*9~\nIEA*1*000000009~\n")
+}
+
+// zzcount puts the end of a transaction right, so that the damage in the middle is read.
+func zzcount(set, guide string, middle []byte) []byte {
+	b := "ST*" + set + "*0001*" + guide + "~" + strings.TrimRight(string(middle), "~\n") + "~"
+	return []byte(fmt.Sprintf("%sSE*%d*0001~\n", b, strings.Count(b, "~")+1))
+}
+
+const zzask = "BHT*0085*48*REQ77*20261220*1200*RQ~HL*1**20*1~NM1*PR*2*MADE-UP HEALTH PLAN*****PI*47163~PER*IC*RECORDS DESK*TE*8005550100*FX*8005550101~HL*2*1*21*1~NM1*41*2*BAYLINE EMS*****46*BAYLINE01~HL*3*2*19*1~NM1*1P*2*BAYLINE EMS*****XX*1234567893~TRN*1*NOT-A-CLAIM~HL*4*3*PT~NM1*QC*1*PENA*ROSA****MI*MBR001~TRN*1*PC-9~STC*R4:67796-3::LOI*20261220********R4:18789-8::LOI**PLEASE HURRY~REF*EJ*LMB4SCIPNX43H5~REF*CTN*CASE5~DTP*472*RD8*20261227-20261228~DTP*106*D8*20270119~PER*IC*CLAIMS ROOM*TE*8005550199~N3*PO BOX 1~N4*AUSTIN*TX*78701~SVC*HC:A0428*300~STC*R4:52017-1::LOI*20261220~REF*FJ*L1~DTP*472*D8*20261228~TRN*1*PC-10~STC*R4:11503-0::LOI*20261220~HL*5*3*PT~NM1*QC*1*DOE*JOHN****MI*MBR002~TRN*1*PC-11~STC*R4:18682-5::LOI*20261221"
+
+func TestStressEDI(t *testing.T) {
+	mangle.Loop(t, "packets/asks", func(r *rand.Rand) []byte {
+		if r.IntN(5) == 0 {
+			return mangle.Text(r, zzwrap("HN", "006020X313", string(zzcount("277", "006020X313", []byte(zzask)))))
+		}
+		return zzwrap("HN", "006020X313", string(zzcount("277", "006020X313", mangle.Text(r, []byte(zzask)))))
+	}, func(in []byte) error {
+		got, err := ReadAsks(in)
+		if err != nil {
+			return err
+		}
+		again, err := ReadAsks(in)
+		if err != nil || !mangle.Same(got, again) {
+			return mangle.Break("one file is read in two ways")
+		}
+		for _, a := range got {
+			for _, d := range []string{a.From, a.To, a.AskedOn, a.Due} {
+				if _, err := time.Parse("2006-01-02", d); d != "" && err != nil {
+					return mangle.Break("a day that is none: %q", d)
+				}
+			}
+			for _, w := range a.Wants {
+				if w.Name != "" && loinc[w.Code].name != w.Name {
+					return mangle.Break("a code has another code's name")
+				}
+			}
+		}
+		return nil
+	})
+	good := [][2]string{
+		{"999", "AK1*PI*41*006020X314~AK2*275*0001*006020X314~IK5*A~AK9*A*1*1*1"},
+		{"999", "AK1*PI*41*006020X314~AK2*275*0001*006020X314~IK3*BDS*17*2100*8~IK4*3**10~IK5*R*5~AK9*R*1*1*0"},
+		{"824", "BGN*11*X*20261231***ATT-ABC123DEF456~OTI*TR*TN*PC-9~TED*024*NO CLAIM FOUND"},
+		{"824", "BGN*11*X*20261231~OTI*TA*TN*PC-9*****41"},
+	}
+	mangle.Loop(t, "packets/replies", func(r *rand.Rand) []byte {
+		x := good[r.IntN(len(good))]
+		return zzwrap("FA", "005010X231A1", string(zzcount(x[0], "005010X231A1", mangle.Text(r, []byte(x[1])))))
+	}, func(in []byte) error {
+		got, err := ReadReplies(in)
+		if err != nil {
+			return err
+		}
+		for _, x := range got {
+			if x.State != "arrived" && x.State != "refused" && x.State != "look" {
+				return mangle.Break("an answer that means nothing: %q", x.State)
+			}
+			// Bad news anywhere in the file is never good news.
+			if x.State == "arrived" && (bytes.Contains(in, []byte("~IK5*R")) || bytes.Contains(in, []byte("~AK9*R"))) && len(got) == 1 {
+				return mangle.Break("a refusal is read as good news")
+			}
+		}
+		return nil
+	})
+	mangle.Loop(t, "packets/write", func(r *rand.Rand) []byte {
+		b := make([]byte, 8)
+		for i := range b {
+			b[i] = byte(r.IntN(256))
+		}
+		return b
+	}, func(in []byte) error {
+		var seed uint64
+		for _, c := range in {
+			seed = seed<<8 | uint64(c)
+		}
+		r := rand.New(rand.NewPCG(seed, 3))
+		word := func(s string) string {
+			if r.IntN(8) > 0 {
+				return s
+			}
+			return string(mangle.Text(r, []byte(s)))
+		}
+		a := &Attachment{ID: word("ATT-ABC123DEF456"), Number: int64(1 + r.IntN(1_000_000_000)), At: time.Date(2026, 12, 31, 1, 30, 0, 0, time.UTC),
+			Payer:       Payer{PayerID: word("47163"), Name: word("Made-up Health Plan"), Version: []string{"5010", "6020", ""}[r.IntN(3)], Form: []string{"pdf", "cda", ""}[r.IntN(3)], Sender: word("BAYLINE01"), Receiver: word("MADEUP")},
+			Provider:    Provider{Name: word("Bayline EMS"), NPI: word("1234567893"), Street: word("100 Made Up Road"), City: word("Corpus Christi"), State: word("TX"), ZIP: word("78401-0001"), Phone: word("361-555-0100")},
+			Patient:     Person{First: word("Rosa"), Middle: word("Á."), Last: word("O'Peña & Son"), Born: word("1941-02-03"), Sex: word("F"), MemberID: word("MBR001")},
+			ClaimNumber: word("LMB4SCIPNX43H5"), From: "2026-12-27", To: "2026-12-28"}
+		for i := range 1 + r.IntN(3) {
+			pdf := make([]byte, r.IntN(4000))
+			for k := range pdf {
+				pdf[k] = "%PDF~*:^\n\x00\xffIEA"[r.IntN(14)]
+			}
+			a.Papers = append(a.Papers, Paper{Control: word(fmt.Sprint("LM", i)), Title: word("Patient care report"), Code: word("67796-3"), Name: word("EMS patient care report"), Date: word("2026-12-28"), PDF: append([]byte("%PDF-1.7 "), pdf...)})
+		}
+		raw, err := Write(a)
+		if err != nil {
+			return err
+		}
+		files, err := Parse(raw)
+		if err != nil {
+			return mangle.Break("our own file cannot be read: %v", err)
+		}
+		if len(files) != 1 {
+			return mangle.Break("one file became %d", len(files))
+		}
+		n, lines := 0, 0
+		for _, s := range files[0].Segments {
+			if s[0] == "BIN" || s[0] == "BDS" {
+				n++
+				continue
+			}
+			lines++
+			for _, e := range s {
+				if !utf8.ValidString(e) || strings.ContainsAny(e, "\r\n\x00") {
+					return mangle.Break("a letter that X12 does not know: %q", e)
+				}
+			}
+		}
+		if n != len(a.Papers) {
+			return mangle.Break("%d papers went in and %d are in the file", len(a.Papers), n)
+		}
+		return nil
+	})
+}

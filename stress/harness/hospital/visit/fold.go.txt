@@ -1,0 +1,137 @@
+package visit_test
+
+import (
+	"encoding/json"
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"loadedmile/hospital/fake"
+	"loadedmile/hospital/hl7"
+	"loadedmile/hospital/match"
+	"loadedmile/hospital/visit"
+	mangle "loadedmile/hospital/zzstress"
+)
+
+// A few visits' messages, some damaged. Whatever order they come in, the visits are the same, and so is the trip they go to.
+func TestStressVisits(t *testing.T) {
+	zone, _ := time.LoadLocation("America/Chicago")
+	town := fake.Make(9, 60, 90, time.Date(2026, 12, 1, 0, 0, 0, 0, zone), 6)
+	byHospital := map[string][]string{}
+	for _, l := range town.Lines {
+		byHospital[l.Hospital] = append(byHospital[l.Hospital], l.Text)
+	}
+	type load struct {
+		Hospital int
+		Texts    [][]byte
+		Mix      uint64
+	}
+	mangle.Loop(t, "hospital/visits", func(r *rand.Rand) []byte {
+		l := load{Hospital: r.IntN(len(town.Hospitals)), Mix: r.Uint64()}
+		all := byHospital[town.Hospitals[l.Hospital].HospitalID]
+		at := r.IntN(len(all))
+		counts, clock := r.IntN(2) == 0, time.Date(2026, 12, 10, 8, 0, 0, 0, zone)
+		for i, s := range all[at:min(len(all), at+12+r.IntN(30))] {
+			if counts { // a busy hospital that counts its messages. Its programs write the time a little early or late
+				head, rest, _ := strings.Cut(s, "\r")
+				f := strings.Split(head, "|")
+				for len(f) < 13 {
+					f = append(f, "")
+				}
+				clock = clock.Add(time.Duration(r.IntN(50)) * time.Second)
+				f[6], f[12] = clock.Add(time.Duration(r.IntN(100)-50)*time.Second).Format("20060102150405-0700"), strconv.Itoa(i+1)
+				s = strings.Join(f, "|") + "\r" + rest
+			}
+			b := []byte(s)
+			if r.IntN(3) == 0 {
+				b = mangle.Text(r, b)
+			}
+			l.Texts = append(l.Texts, b)
+		}
+		raw, _ := json.Marshal(l)
+		return raw
+	}, func(in []byte) error {
+		var l load
+		if err := json.Unmarshal(in, &l); err != nil {
+			return err
+		}
+		h := &town.Hospitals[l.Hospital]
+		h.Outcome = false
+		var es []*visit.Event
+		seen := map[string]bool{}
+		for _, b := range l.Texts {
+			m, err := hl7.Parse(b)
+			if err != nil {
+				continue
+			}
+			e, err := visit.From(m, h)
+			if err != nil || seen[e.Control] { // two with one number are told apart by nothing
+				continue
+			}
+			seen[e.Control] = true
+			es = append(es, e)
+		}
+		if len(es) == 0 {
+			return visit.OnlyATest
+		}
+		vs := visit.All(h.HospitalID, zone, es)
+		_, err := json.Marshal(vs)
+		if err != nil {
+			return mangle.Break("the visits cannot be written down: %v", err)
+		}
+		r := rand.New(rand.NewPCG(l.Mix, 1))
+		for range 3 {
+			r.Shuffle(len(es), func(i, j int) { es[i], es[j] = es[j], es[i] })
+			if again := visit.All(h.HospitalID, zone, es); !mangle.Same(sorted(vs), sorted(again)) {
+				b, _ := json.Marshal(sorted(again))
+				a, _ := json.Marshal(sorted(vs))
+				i := 0
+				for i < min(len(a), len(b)) && a[i] == b[i] {
+					i++
+				}
+				return mangle.Break("the order of arrival changes the visits: ...%s and ...%s", cut(a, i), cut(b, i))
+			}
+		}
+		for i := range town.Trips {
+			tr := &town.Trips[i]
+			if tr.HospitalID != h.HospitalID {
+				continue
+			}
+			f, maybe := match.Choose(tr, vs, zone)
+			back := slices.Clone(vs)
+			slices.Reverse(back)
+			g, _ := match.Choose(tr, back, zone)
+			if (f == nil) != (g == nil) || f != nil && f.Visit.Number != g.Visit.Number {
+				return mangle.Break("the order of the visits decides which one a trip gets")
+			}
+			if f == nil {
+				_ = maybe
+				continue
+			}
+			// Sure means the names agree or can be mistaken for each other, and nothing says it is somebody else.
+			if f.Visit.Status == "cancelled" {
+				return mangle.Break("a trip is tied to a cancelled visit")
+			}
+			if tr.Patient.Sex != "" && f.Visit.Person.Sex != "" && tr.Patient.Sex != f.Visit.Person.Sex {
+				return mangle.Break("a trip is tied to a patient of the other sex")
+			}
+			a, b := visit.LastKey(tr.Patient.Last), visit.LastKey(f.Visit.Person.Last)
+			c, d := visit.Fold(tr.Patient.First), visit.Fold(f.Visit.Person.First)
+			if a != b && c != d && a != d && !strings.HasPrefix(d, c[:min(1, len(c))]) && tr.Patient.DOB != f.Visit.Person.DOB {
+				return mangle.Break("a trip is tied to somebody else: %s %s %s and %s %s %s", a, c, tr.Patient.DOB, b, d, f.Visit.Person.DOB)
+			}
+		}
+		return nil
+	})
+}
+
+func sorted(vs []*visit.Visit) []*visit.Visit {
+	vs = slices.Clone(vs)
+	slices.SortFunc(vs, func(a, b *visit.Visit) int { return strings.Compare(a.Number, b.Number) })
+	return vs
+}
+
+func cut(b []byte, i int) []byte { return b[max(0, i-60):min(len(b), i+100)] }
