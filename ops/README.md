@@ -1,5 +1,7 @@
 # Operations
 
+TAKEN: this folder and `.github/workflows/ops.yml` are being worked on now, by the chat that built them. In progress: starting `access` and `gateway`, copying backups to a second place, noticing a stuck worker, and the Windows checks.
+
 Keeps the Loaded Mile billing software running without anyone watching it. It finds each part by itself, starts it, restarts what fails, backs up, updates safely, and tells a person when a person is needed.
 
 Everything here runs on made-up data. Nothing is deployed, bought or signed up for, and no message leaves the computer until sending is switched on.
