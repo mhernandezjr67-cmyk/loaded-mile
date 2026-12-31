@@ -51,6 +51,17 @@ Everything `app prove` checks, and between the parts:
 - The mailroom tied no paper to a wrong trip.
 - The payers understood every question.
 
+### Results on December 31, 2026
+
+1,000 trips over 40 days, played until the last one closed (223 days in 10.6 minutes), with the three proposals in `patches/` applied. The programs died 156 times: `app` 84, `clients` 26, `gateway` 24, `coverage` 22.
+
+- All 1,000 trips closed, and all 27 checks passed. $1,463,844.80 billed, $0.00 left unexplained.
+- 799 bank lines in 373 files, 162 letters, 2,949 coverage questions, 78 rides a plan had to approve, 31 scanned papers.
+- The agencies sent 29 of the papers in on their own pages. The mailroom sent 12 on by itself, a clerk decided the other 19, and none was tied to a wrong trip.
+- 622 trips closed without `app` asking anybody anything, monthly compliance checks aside. The clerk at `coverage`'s desk had 128 calls on top of that, and 241 to nursing homes.
+
+Without the first two proposals, 26 of the trips stay open for ever and no month can be closed.
+
 ## What people still carry by hand
 
 No part does these yet. `-help-with` does them, by name, and counts them.
