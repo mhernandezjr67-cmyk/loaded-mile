@@ -405,6 +405,9 @@ func sheetRows(b []byte, shared []string, dates []bool, d1904 bool) ([]Row, erro
 				formula, hasV = false, false
 			}
 			if shut {
+				if col < 0 { // the cell ends in another row than it began in
+					return nil, errXML
+				}
 				v, why := cell(kind, value.String(), inline.String(), style, shared, dates, d1904)
 				if formula && !hasV {
 					why = "a formula has no saved answer. Open the file in Excel, save it, and export again"
