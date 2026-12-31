@@ -102,6 +102,7 @@ type NotSent struct {
 // record must already show each corrected fact, so every rule checks the claim
 // that really goes, and nothing else on the claim may have changed.
 func (r *Runner) Correct(b *engine.Batch, list []Correction, approvedBy string) (*CorrectResult, error) {
+	r.index = nil
 	if strings.TrimSpace(approvedBy) == "" {
 		return nil, fmt.Errorf("a corrected claim needs the name of the person who approved it")
 	}

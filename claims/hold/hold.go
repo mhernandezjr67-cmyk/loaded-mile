@@ -121,6 +121,9 @@ func (l *Lock) live(beat time.Duration) {
 
 // Release lets the next program in. It leaves a lock alone that is no longer its own.
 func (l *Lock) Release() {
+	if l == nil {
+		return // a state that was never on the disk has no lock
+	}
 	l.once.Do(func() {
 		close(l.stop)
 		if is, err := os.ReadFile(l.path); err == nil && string(is) == l.mark {

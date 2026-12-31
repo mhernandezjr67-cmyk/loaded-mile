@@ -124,6 +124,7 @@ type SendResult struct {
 // Send checks a batch and sends every claim that is ready. Claims that were
 // already sent are left alone, so running it twice does no harm.
 func (r *Runner) Send(b *engine.Batch) (*SendResult, error) {
+	r.index = nil
 	rep := r.check(b, "")
 	res := &SendResult{Report: rep, Files: []*x12.Output{}}
 	ready := []outgoing{}

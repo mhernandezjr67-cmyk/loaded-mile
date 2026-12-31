@@ -20,6 +20,7 @@ type NotPrinted struct {
 // or that the clearinghouse never got the file. Nothing is written down: Mailed
 // does that, once the paper is in the mail.
 func (r *Runner) Paper(b *engine.Batch, ids []string, notReceived bool) ([]*engine.Claim, []NotPrinted) {
+	r.index = nil
 	out, no := []*engine.Claim{}, []NotPrinted{}
 	paper := *b
 	paper.OnPaper = true
@@ -62,6 +63,7 @@ func (r *Runner) Paper(b *engine.Batch, ids []string, notReceived bool) ([]*engi
 
 // PaperOnly lists the claims that wait for nothing but a printer.
 func (r *Runner) PaperOnly(b *engine.Batch) []string {
+	r.index = nil
 	ids := []string{}
 	for _, x := range r.check(b, "").Results {
 		if rec := r.Store.Claims[x.ClaimID]; x.PaperOnly && (rec == nil || r.mayMail(rec, false) == nil) {

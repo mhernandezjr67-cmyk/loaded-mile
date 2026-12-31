@@ -545,3 +545,19 @@ func TestALockLeftByADeadProgram(t *testing.T) {
 	}
 	st.Close()
 }
+
+// A program that keeps the claims elsewhere may change them between two calls.
+func TestClaimsAddedFromOutside(t *testing.T) {
+	w := start(t)
+	b := only(sample.Batch(), "2001")
+	w.send(b)
+	rec := w.rec("2001")
+	delete(w.Store.Claims, rec.ClaimID)
+	if ids := w.PaperOnly(b); len(ids) != 0 {
+		t.Fatal(ids)
+	}
+	w.Store.Claims[rec.ClaimID] = rec
+	if r := w.send(b); len(r.Files) != 0 {
+		t.Error("sent twice")
+	}
+}

@@ -23,6 +23,7 @@ func onlyOnce(c *engine.Claim) bool {
 // found after it went out. The new version replaces the old one whole. number is
 // the payer's own number for the claim, so the payer must have decided it.
 func (r *Runner) AddTrips(b *engine.Batch, claimID, number string, sendBy engine.Date, by string) (*CorrectResult, error) {
+	r.index = nil
 	by, number = strings.TrimSpace(by), strings.TrimSpace(number)
 	rec := r.Store.Claims[claimID]
 	switch {

@@ -162,6 +162,7 @@ const neverCame = "the clearinghouse said the file never came"
 // file never came. That second kind also takes a claim still marked sent, once
 // it has been silent for a day. The engine still checks the trip.
 func (r *Runner) Release(b *engine.Batch, claimID string, notReceived bool) (*SendResult, error) {
+	r.index = nil
 	rec := r.Store.Claims[claimID]
 	if rec == nil {
 		return nil, fmt.Errorf("claim %s is not in the state file", claimID)
@@ -222,6 +223,7 @@ type FileResult struct {
 // ReleaseFile sends every claim of a file again after Office Ally said the file
 // never came. A claim whose trip no longer passes waits for a person.
 func (r *Runner) ReleaseFile(b *engine.Batch, name string) (*FileResult, error) {
+	r.index = nil
 	res := &FileResult{SendResult{&engine.Report{AsOf: b.AsOf, Results: []engine.Result{}}, []*x12.Output{}}, []Waiting{}}
 	if err := r.lost(name, true); err != nil {
 		return nil, err
