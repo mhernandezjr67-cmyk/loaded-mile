@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -142,7 +143,24 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 		return r, err
 	}
 	go r.keepRunning()
-	return r, r.settle(ctx, First)
+	// Nothing has happened yet, so the first day settles in seconds. If it does
+	// not, a part refuses the program, and its log says why.
+	first, stop := context.WithTimeout(ctx, 2*time.Minute)
+	defer stop()
+	if err := r.settle(first, First); err != nil {
+		return r, fmt.Errorf("the program never got through its first day: %w. The last thing it said: %s", err, r.lastWords())
+	}
+	return r, nil
+}
+
+// lastWords is the end of the program's own log.
+func (r *Run) lastWords() string {
+	raw, err := os.ReadFile(filepath.Join(r.Dir, "program.log"))
+	if err != nil {
+		return err.Error()
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	return lines[len(lines)-1]
 }
 
 func joinErr(list ...error) error {

@@ -51,7 +51,7 @@ func (r *Remote) do(ctx context.Context, method, path string, headers map[string
 	}
 	base := strings.TrimSuffix(r.URL, "/")
 	if r.Handler != nil {
-		base = "http://inside"
+		base = "http://localhost" // never dialled; dispatch answers no made-up host name
 	}
 	req, err := http.NewRequestWithContext(ctx, method, base+path, body)
 	if err != nil {
