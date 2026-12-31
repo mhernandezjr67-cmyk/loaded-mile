@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}}, Loaded Mile</title><meta name="robots" content="noindex"><link rel="stylesheet" href="/static/style.css">{{if .Who}}<script src="/_access/keeper.js" defer></script>{{end}}</head>
 <body><a class="skip" href="#main">Skip to the page</a>
 <header><a class="brand" href="/"><svg viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="6" width="26" height="14" rx="3" fill="currentColor"/><rect x="1" y="12" width="26" height="3.4" class="stripe"/><circle cx="8" cy="21" r="4" fill="currentColor" class="wheel"/><circle cx="20" cy="21" r="4" fill="currentColor" class="wheel"/></svg>Loaded Mile</a>
-{{if .Who}}<nav aria-label="Pages">{{range .Nav}}<a href="{{.At}}"{{if .Here}} aria-current="page"{{end}}>{{.Name}}{{if .N}}<span class="n">{{.N}}<span class="sr"> open</span></span>{{end}}</a>{{end}}</nav>{{end}}</header>
+{{if .Who}}<nav aria-label="Pages">{{range .Nav}}<a href="{{.At}}"{{if .Here}} aria-current="page"{{end}}>{{.Name}}{{if .N}}<span class="n">{{.N}}<span class="sr"> open</span></span>{{end}}</a>{{end}}</nav><div class="me" data-keeper></div>{{end}}</header>
 <main id="main"{{if .Slim}} class="slim"{{end}}><h1 id="h1" tabindex="-1">{{.Title}}</h1>{{if .Err}}<p class="err" role="alert">{{.Err}}</p>{{end}}{{if .Done}}<p class="ok" role="status">{{.Done}}</p>{{end}}{{end}}
 {{define "end"}}</main><footer>{{if .Sample}}Made-up people and data. <a href="/letters">Letters that would have been sent</a>{{else}}Made-up data only.{{end}}</footer></body></html>{{end}}
 {{define "code"}}{{if not .Who.Fresh}}<label>Code from your authenticator app<input class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required><span class="hint">Needed for this step. It then counts for 10 minutes.</span></label>{{end}}{{end}}
@@ -35,7 +35,7 @@
 
 {{define "home"}}{{template "top" .}}
 {{range .Who.Emergencies}}<p class="err">Emergency access to {{index $.Agencies .AgencyID}} is open until {{when $ .EndsAt}}. Everything you open there is written down and looked at.</p>{{end}}
-{{if .Cards}}<div class="cards">{{range .Cards}}{{if .Up}}<a class="card" href="{{.At}}"><b>{{.Name}}</b><span>{{.Text}}</span><span class="st good">Running</span></a>{{else}}<div class="card off"><b>{{.Name}}</b><span>{{.Text}}</span><span class="st bad">Not running now</span></div>{{end}}{{end}}</div>{{else}}<p class="info">No part of the program is connected that your job includes.</p>{{end}}
+{{if .Cards}}{{range .Cards}}{{if .Group}}<h2 class="group">{{.Group}}</h2>{{end}}<div class="cards">{{range .Cards}}{{if .Up}}<a class="card" href="{{.At}}"><b>{{.Name}}</b><span>{{.Text}}</span></a>{{else}}<div class="card off"><b>{{.Name}}</b><span>{{.Text}}</span><span class="st bad">Not running now</span></div>{{end}}{{end}}</div>{{end}}{{else}}<p class="info">No part of the program is connected that your job includes.</p>{{end}}
 <section class="box"><h2>Your jobs</h2><ul>{{range .Who.Grants}}<li>{{jobName .Role}}, {{agencyName $ .AgencyID}}</li>{{end}}</ul></section>{{template "end" .}}{{end}}
 
 {{define "account"}}{{template "top" .}}<p>{{.Who.Name}}, {{.Who.Email}}</p><div class="two">

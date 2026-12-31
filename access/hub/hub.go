@@ -59,6 +59,15 @@ type card struct {
 	Up             bool
 }
 
+// few parts need no headings.
+const few = 6
+
+// cards is one group of parts on the first page.
+type cards struct {
+	Group string // empty: too few to need a heading
+	Cards []card
+}
+
 // view is everything any page may show.
 type view struct {
 	Title, Err, Done, Next, Text, Life, SecretText, Older string
@@ -70,7 +79,7 @@ type view struct {
 	Link                                                  *door.Link
 	QR                                                    template.URL
 	Spares, PartIDs                                       []string
-	Cards                                                 []card
+	Cards                                                 []cards
 	Agencies                                              map[string]string
 	AgencyList                                            []door.Agency
 	Names                                                 map[string]string
@@ -513,10 +522,32 @@ func (h *Hub) running(ctx context.Context) map[string]bool {
 func (h *Hub) home(w http.ResponseWriter, r *http.Request, v *view) {
 	v.Title = "Hello, " + v.Who.Name
 	up := h.running(r.Context())
+	var on, off []*gate.Gate
 	for _, g := range h.Gates {
-		if g.MayOpen(v.Who) {
-			v.Cards = append(v.Cards, card{g.Part.Name, g.Part.Text, g.Site + g.Part.Home + map[bool]string{true: "/"}[g.Part.Home == ""], up[g.Part.ID]})
+		if g.MayOpen(v.Who) && up[g.Part.ID] {
+			on = append(on, g)
+		} else if g.MayOpen(v.Who) {
+			off = append(off, g)
 		}
+	}
+	add := func(name, group string, list []*gate.Gate) {
+		x := cards{Group: name}
+		for _, g := range list {
+			if group == "" || g.Part.Group == group {
+				x.Cards = append(x.Cards, card{g.Part.Name, g.Part.Text, g.Site + g.Part.Home + map[bool]string{true: "/"}[g.Part.Home == ""], up[g.Part.ID]})
+			}
+		}
+		if len(x.Cards) > 0 {
+			v.Cards = append(v.Cards, x)
+		}
+	}
+	if len(on)+len(off) <= few {
+		add("", "", append(on, off...))
+	} else {
+		for _, name := range gate.Groups {
+			add(name, name, on)
+		}
+		add("Not running now", "", off)
 	}
 	h.render(w, 200, "home", v)
 }

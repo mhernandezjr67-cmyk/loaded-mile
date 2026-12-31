@@ -36,6 +36,7 @@ type Part struct {
 	ID         string            `json:"-"`
 	Name       string            `json:"name"`
 	Text       string            `json:"text"`
+	Group      string            `json:"group"`      // where it stands on the first page
 	Opens      string            `json:"opens"`      // who sees it on the first page
 	Everywhere bool              `json:"everywhere"` // it mixes agencies, so a person needs all of them
 	Names      string            `json:"names"`      // the header in which it takes a name
@@ -63,6 +64,9 @@ type Keep struct {
 	Need string `json:"need"`
 }
 
+// Groups are the headings of the first page, in order.
+var Groups = []string{"Every day", "Trips", "Money", "Agencies", "Letters, audits and privacy", "This program"}
+
 // Parts reads the list and checks that it makes sense.
 func Parts() (map[string]*Part, error) {
 	out := map[string]*Part{}
@@ -79,6 +83,9 @@ func Parts() (map[string]*Part, error) {
 	}
 	for id, p := range out {
 		p.ID = id
+		if !slices.Contains(Groups, p.Group) {
+			return nil, fmt.Errorf("%s: there is no group %q", id, p.Group)
+		}
 		if !known[p.Opens] {
 			return nil, fmt.Errorf("%s: nobody has %q", id, p.Opens)
 		}

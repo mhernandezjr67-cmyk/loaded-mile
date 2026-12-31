@@ -55,6 +55,7 @@ const up = async (name, u) => { for (let i = 0; i < 300; i++) { try { if ((await
   const password = fs.readFileSync(path.join(data, 'sample-password.txt'), 'utf8').trim(), code = (await (await fetch(hub + '/letters')).text()).match(/msalinas@sample\.example<\/span><\/td><td>[^<]*<\/td><td class="mono">(\d{6})</)[1];
   await p.goto(hub + '/'); await p.getByLabel('Email').fill('msalinas@sample.example'); await p.getByLabel('Password').fill(password); await p.getByLabel(/^Code from/).fill(code); await p.keyboard.press('Enter'); await p.waitForSelector('.cards');
   const cards = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('a.card')].map(a => [a.querySelector('b').textContent, a.href])));
+  if (names.length > 6) { const heads = await p.locator('h2.group').allInnerTexts(); ok('many parts stand in groups', heads.length > 3 && await p.locator('.cards').count() === heads.length, heads); if (process.env.SHOTS) { fs.mkdirSync(shots, { recursive: true }); await p.screenshot({ path: path.join(shots, 'home-many.png'), fullPage: true }); } }
   const list = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'gate', 'parts.json')));
   for (const name of names.filter(n => port[n])) {
     const at = cards[list[name].name]; if (!at) { ok(name + ' is on the first page', false, Object.keys(cards)); continue; }

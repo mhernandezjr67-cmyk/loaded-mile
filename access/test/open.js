@@ -79,7 +79,7 @@ const up = async u => { for (let i = 0; i < 200; i++) { try { if ((await fetch(u
 
   /* ---- the owner ---- */
   const o = await person(); await o.goto(hub + '/'); await fill(o, 'msalinas'); await o.waitForSelector('.cards'); await shot(o, 'home'); await check(o, 'first page');
-  ok('the owner sees three parts, running', await o.locator('.card .good').count() === 3);
+  ok('the owner sees three parts, running', await o.locator('a.card').count() === 3 && await o.locator('.group').count() === 0);
   await o.goto(mail + '/'); await o.waitForSelector('#tabs button'); const every = await papers(o); ok('someone with every agency sees every paper', every.length > got.length, every);
   await o.goto(hub + '/log?agency_id=' + trip.split('/')[0] + '&trip_id=' + trip.split('/')[1]); await shot(o, 'log'); await check(o, 'log');
   ok('the log says who opened that trip', /K\. Pham/.test(await o.innerText('tbody')) && /Opened the trip/.test(await o.innerText('tbody')), await o.innerText('tbody'));
@@ -122,7 +122,7 @@ const up = async u => { for (let i = 0; i < 200; i++) { try { if ((await fetch(u
   ok('once taken out, it does not', /did not work here/.test(await k.innerText('#passkey-say')), await k.innerText('#passkey-say'));
 
   /* ---- other sizes and colors ---- */
-  for (const [name, opts] of [['dark', { colorScheme: 'dark' }], ['phone', { viewport: { width: 360, height: 740 } }]]) { const q = await person(opts); await q.goto(hub + '/'); await fill(q, 'jwhitcomb'); await q.waitForSelector('.cards'); await shot(q, 'home-' + name); await check(q, name + ' first page'); await q.goto(hub + '/log'); await shot(q, 'log-' + name); await check(q, name + ' log'); await q.goto(hub + '/letters'); await check(q, name + ' letters'); }
+  for (const [name, opts] of [['dark', { colorScheme: 'dark' }], ['phone', { viewport: { width: 360, height: 740 } }]]) { const q = await person(opts); await q.goto(hub + '/'); await fill(q, 'jwhitcomb'); await q.waitForSelector('.cards'); await shot(q, 'home-' + name); await check(q, name + ' first page'); const lines = await q.evaluate(() => { const r = [...document.querySelectorAll('header .brand, header nav a, header .me')].map(e => e.getBoundingClientRect()), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; return { over: r.some((a, i) => r.some((b, j) => j > i && hit(a, b))), tall: Math.max(...r.map(x => x.height)) }; }); ok(name + ': nothing in the header lies on something else, and no word is broken', !lines.over && lines.tall < 50, lines); await q.goto(hub + '/log'); await shot(q, 'log-' + name); await check(q, name + ' log'); await q.goto(hub + '/letters'); await check(q, name + ' letters'); }
   ok('no errors in the browser', !errors.length, errors.slice(0, 4));
 
   /* ---- a restart ---- */

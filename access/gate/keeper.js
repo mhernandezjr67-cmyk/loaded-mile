@@ -61,6 +61,10 @@
   addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   addEventListener('pageshow', e => { if (e.persisted) ping(); });
   out.onclick = async () => { try { const r = await fetch('/_access/out', { method: 'POST' }); if (r.ok || r.status === 401) cover('You are signed out'); } catch { live.textContent = 'The server did not answer. You are still signed in.'; } };
-  const start = () => { document.body.append(host); ping(); };
+  const start = () => {
+    const spot = document.querySelector('[data-keeper]'); /* the sign-in's own pages have room for it at the top */
+    if (spot) { host.style.position = 'static'; pill.style.border = pill.style.padding = '0'; front.remove(); }
+    (spot || document.body).append(host); ping();
+  };
   document.body ? start() : addEventListener('DOMContentLoaded', start);
 })();

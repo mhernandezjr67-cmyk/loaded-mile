@@ -1,6 +1,6 @@
 {
   "workspace": {
-    "name": "Work screen",
+    "group": "Every day", "name": "Work screen",
     "text": "The biller's inbox, trips and questions.",
     "opens": "trips.look",
     "names": "X-User-Id",
@@ -28,7 +28,7 @@
     }
   },
   "dispatch": {
-    "name": "Dispatch",
+    "group": "Every day", "name": "Dispatch",
     "text": "The trip board, bookings, crews and vehicles.",
     "opens": "dispatch.look",
     "names": "X-User-Id",
@@ -75,7 +75,7 @@
     }
   },
   "mailroom": {
-    "name": "Mailroom",
+    "group": "Every day", "name": "Mailroom",
     "text": "Incoming mail and faxes. Each person sees the papers of their own agencies.",
     "opens": "mail.look",
     "routes": [
@@ -91,7 +91,7 @@
     ]
   },
   "core": {
-    "name": "Billing engine",
+    "group": "Trips", "name": "Billing engine",
     "text": "Every trip by stage.",
     "opens": "trips.look",
     "routes": [
@@ -113,7 +113,7 @@
     }
   },
   "patients": {
-    "name": "Patient bills",
+    "group": "Money", "name": "Patient bills",
     "text": "Patient balances and questions.",
     "opens": "bills.look",
     "home": "/staff",
@@ -139,7 +139,7 @@
     }
   },
   "app": {
-    "name": "Agency totals",
+    "group": "Agencies", "name": "Agency totals",
     "text": "Where every agency stands.",
     "opens": "trips.look",
     "everywhere": true,
@@ -159,7 +159,7 @@
     }
   },
   "ops": {
-    "name": "Running parts",
+    "group": "This program", "name": "Running parts",
     "text": "Whether every part is up, and the last backup.",
     "opens": "system.look",
     "everywhere": true,
@@ -173,7 +173,7 @@
     }
   },
   "gateway": {
-    "name": "Outside connections",
+    "group": "Letters, audits and privacy", "name": "Outside connections",
     "text": "Bank files, letters and faxes, and what they need from a person.",
     "opens": "mail.look",
     "routes": [
@@ -199,7 +199,7 @@
     }
   },
   "clients": {
-    "name": "Agency clients",
+    "group": "Agencies", "name": "Agency clients",
     "text": "Statements, contracts and invoices for each agency.",
     "opens": "bills.look",
     "routes": [
@@ -236,7 +236,7 @@
     }
   },
   "claims": {
-    "name": "Held claims",
+    "group": "Every day", "name": "Held claims",
     "text": "What each held claim needs from a person, and what the answer frees.",
     "opens": "trips.look",
     "routes": [
@@ -255,7 +255,7 @@
     ]
   },
   "audits": {
-    "name": "Audits",
+    "group": "Letters, audits and privacy", "name": "Audits",
     "text": "Government and plan audits, their due days and appeals.",
     "opens": "bills.look",
     "routes": [
@@ -276,7 +276,7 @@
     ]
   },
   "collections": {
-    "name": "Collections",
+    "group": "Money", "name": "Collections",
     "text": "Patient debts placed with a collection agency, and what comes back.",
     "opens": "bills.look",
     "routes": [
@@ -304,7 +304,7 @@
     }
   },
   "packets": {
-    "name": "Records",
+    "group": "Letters, audits and privacy", "name": "Records",
     "text": "The papers behind each letter, and records sent out.",
     "opens": "mail.look",
     "routes": [
@@ -324,6 +324,15 @@
       {"on": "POST /documents", "act": "change", "need": "mail.work", "agency": "pass", "say": "Added a paper"},
       {"on": "POST /documents/{id}/remove", "act": "change", "need": "mail.work", "agency": "pass", "say": "Took a paper out"},
       {"on": "GET /print/{kind}", "act": "look", "need": "mail.look", "agency": "pass", "say": "Printed a record"},
+      {"on": "GET /requests", "act": "look", "need": "mail.look", "agency": "pass", "say": "What payers ask for list"},
+      {"on": "POST /requests", "act": "change", "need": "mail.work", "agency": "pass", "say": "Read a payer's file of requests"},
+      {"on": "POST /replies", "act": "change", "need": "mail.work", "agency": "pass", "say": "Read a payer's answers"},
+      {"on": "POST /requests/{id}/close", "act": "change", "need": "mail.work", "agency": "pass", "say": "Closed a payer's request"},
+      {"on": "POST /requests/{id}/answer", "act": "change", "need": "mail.work", "agency": "pass", "say": "Answered a payer's request with papers"},
+      {"on": "POST /attachments", "act": "change", "need": "mail.work", "agency": "pass", "say": "Made an electronic attachment"},
+      {"on": "GET /attachments", "act": "look", "need": "mail.look", "agency": "pass", "shows": ["attachments[]"], "say": "Electronic attachments list"},
+      {"on": "GET /attachments/{id}/file", "act": "look", "need": "mail.look", "agency": "pass", "say": "Downloaded an electronic attachment"},
+      {"on": "POST /attachments/{id}/news", "act": "change", "need": "mail.work", "agency": "pass", "say": "Wrote down what became of an attachment"},
       {"on": "GET /releases", "act": "look", "need": "mail.look", "agency": "pass", "shows": ["releases[]"], "say": "Records sent out list"}
     ],
     "closed": {
@@ -332,7 +341,7 @@
     }
   },
   "reports": {
-    "name": "Reports",
+    "group": "Money", "name": "Reports",
     "text": "Days until paid, denials, and money by age, each down to its trips.",
     "opens": "bills.look",
     "routes": [
@@ -349,7 +358,7 @@
     ]
   },
   "rounds": {
-    "name": "Daily rounds",
+    "group": "Every day", "name": "Daily rounds",
     "text": "What the program found on its own that needs a person.",
     "opens": "bills.look",
     "routes": [
@@ -361,7 +370,7 @@
     ]
   },
   "intake": {
-    "name": "Intake",
+    "group": "Trips", "name": "Intake",
     "text": "Trips from agencies that chart in other software.",
     "opens": "trips.look",
     "routes": [
@@ -394,7 +403,7 @@
     }
   },
   "facilities": {
-    "name": "Facility bills",
+    "group": "Money", "name": "Facility bills",
     "text": "Bills to hospitals, nursing homes and hospices.",
     "opens": "bills.look",
     "routes": [
@@ -426,7 +435,7 @@
     }
   },
   "quality": {
-    "name": "Quality review",
+    "group": "Trips", "name": "Quality review",
     "text": "Charts reviewed by the medical director's team.",
     "opens": "trips.look",
     "routes": [
@@ -467,7 +476,7 @@
     }
   },
   "state": {
-    "name": "State reporting",
+    "group": "Agencies", "name": "State reporting",
     "text": "The agency's record and its runs, sent to the state.",
     "opens": "trips.look",
     "routes": [
@@ -504,7 +513,7 @@
     ]
   },
   "privacy": {
-    "name": "Privacy", "text": "Patients' requests, who got which record, how long papers are kept, and breaches.", "opens": "mail.look",
+    "group": "Letters, audits and privacy", "name": "Privacy", "text": "Patients' requests, who got which record, how long papers are kept, and breaches.", "opens": "mail.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /app.js", "act": "open"},
@@ -544,7 +553,7 @@
     ]
   },
   "migrate": {
-    "name": "Import", "text": "An old billing system taken over, checked and undone if need be.", "opens": "trips.work", "everywhere": true,
+    "group": "This program", "name": "Import", "text": "An old billing system taken over, checked and undone if need be.", "opens": "trips.work", "everywhere": true,
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /healthz", "act": "open"},
@@ -566,7 +575,7 @@
     ]
   },
   "members": {
-    "name": "Memberships", "text": "Ambulance membership programs: households, fees and what a membership pays.", "opens": "bills.look",
+    "group": "Money", "name": "Memberships", "text": "Ambulance membership programs: households, fees and what a membership pays.", "opens": "bills.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /healthz", "act": "open"},
@@ -585,7 +594,7 @@
     ]
   },
   "enroll": {
-    "name": "Enrollments", "text": "Which payers each agency may bill, its licenses, and when they run out.", "opens": "bills.look",
+    "group": "Agencies", "name": "Enrollments", "text": "Which payers each agency may bill, its licenses, and when they run out.", "opens": "bills.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /style.css", "act": "open"},
@@ -598,7 +607,7 @@
     "closed": {"/v1/": "Only for programs, with their key."}
   },
   "series": {
-    "name": "Repeating rides", "text": "Patients who ride again and again, and Medicare's approval ahead of time.", "opens": "bills.look",
+    "group": "Trips", "name": "Repeating rides", "text": "Patients who ride again and again, and Medicare's approval ahead of time.", "opens": "bills.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /style.css", "act": "open"},
@@ -612,7 +621,7 @@
     "closed": {"/v1/": "Only for programs, with their key."}
   },
   "drugs": {
-    "name": "Controlled drugs", "text": "Every vial from the day it came to the day it was used or destroyed.", "opens": "trips.look",
+    "group": "Agencies", "name": "Controlled drugs", "text": "Every vial from the day it came to the day it was used or destroyed.", "opens": "trips.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
@@ -633,7 +642,7 @@
     ]
   },
   "fleet": {
-    "name": "Vehicles and supplies", "text": "Service, faults and papers of every vehicle, and supplies by lot.", "opens": "dispatch.look",
+    "group": "Agencies", "name": "Vehicles and supplies", "text": "Service, faults and papers of every vehicle, and supplies by lot.", "opens": "dispatch.look",
     "routes": [
       {"on": "GET /{$}", "act": "open"},
       {"on": "GET /index.html", "act": "open"},
