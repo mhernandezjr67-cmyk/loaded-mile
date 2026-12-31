@@ -513,7 +513,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 				continue
 			}
 			a := o.Adjudication.Lines[i]
-			w.seg("SVD", o.OfficeAllyID, engine.Dollars(a.PaidCents), code, "", l.Units.String())
+			w.seg("SVD", w.text("other payer ID", o.OfficeAllyID, 80), engine.Dollars(a.PaidCents), code, "", l.Units.String())
 			groups, by := []string{}, map[string][]string{}
 			for _, adj := range a.Adjustments {
 				if by[adj.Group] == nil {
