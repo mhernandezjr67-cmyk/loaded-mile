@@ -127,7 +127,7 @@ const pages = {
   todo() {
     const t = all.view.to_do, late = t.filter(x => x.late).length, c = all.view.counts;
     return [h('h1', {}, t.length ? `${many(t.length, 'thing')} to do${late ? `, ${late} late` : ''}` : 'Nothing to do'),
-      h('div', { class: 'facts' }, [['good', 'points of the rule in order'], ['decided', 'decided in another way'], ['unknown', 'not known yet'], ['bad', 'not in order']].map(([k, w]) => h('div', {}, h('button', { type: 'button', onclick: () => { location.hash = '#rule/' + k; } }, h('b', {}, c[k] ?? 0), w)))),
+      h('div', { class: 'facts' }, [['good', 'points of the rule in order'], ['decided', 'decided in another way'], ['unknown', 'not known yet'], ['bad', 'not in order']].map(([k, w]) => h('div', {}, h('button', { type: 'button', onclick: () => { location.hash = '#rule/' + k; } }, h('b', {}, String(c[k] ?? 0)), w)))),
       h('div', { class: 'work' }, t.map(w => h('button', { type: 'button', class: w.late ? 'over' : '', onclick: () => { location.hash = go(w); } }, w.on ? h('span', {}, day(w.on), h('br'), h('span', { class: w.late ? 'late' : 'mute' }, left(w.on))) : h('span', { class: 'late' }, 'Now'), h('b', {}, nice(w.what)), h('span', { class: 'mute' }, nice(w.about)))))];
   },
   rule(only) {
@@ -181,7 +181,7 @@ const pages = {
     return [h('div', { class: 'row apart' }, h('h1', {}, 'The binder'), btn('Print', () => { document.body.classList.add('binder'); print(); }, 'go noprint')), h('p', { class: 'mute noprint' }, 'Everything on paper, for an agency or an auditor who asks how patients\' records are kept safe. It names the people who work here, and no patient.'),
       h('section', { class: 'box' }, h('h2', {}, s.company || 'The company'), h('p', {}, `How the HIPAA Security Rule (45 CFR 164.302 to 164.318) is kept, on ${day(today)}.`), h('p', {}, `Security official: ${s.official || 'nobody is named'}${s.contact ? ', ' + s.contact : ''}.`), h('p', {}, `Of ${v.points.length} points, ${c.good ?? 0} are in order, ${c.decided ?? 0} are decided in another way, ${c.unknown ?? 0} are not known yet, and ${c.bad ?? 0} are not in order.`)),
       parts.map(([sec, name]) => [h('h2', {}, `${name} (${sec})`), v.points.filter(p => p.ref.startsWith(sec)).map(point)]), h('h2', {}, 'Rounds in the last year'), table('Rounds in the last year', ['Day', 'What', 'Found', 'By'], of('round').filter(e => e.doc.on > add(today, -366)).sort((a, b) => b.doc.on.localeCompare(a.doc.on)).map(e => [day(e.doc.on), v.duties.find(d => d.id === e.doc.duty)?.title, e.doc.note, e.by])),
-      h('h2', {}, 'Contracts'), table('Contracts', ['With', 'Signed', 'Ended'], of('contract').map(e => [e.doc.party, day(e.doc.signed_on) || 'Not signed', day(e.doc.ended_on)])), h('h2', {}, 'Each day so far'), table('Each day so far', ['Day', 'In order', 'Decided', 'Not known', 'Not in order'], days.slice(0, 400).map(d => [day(d.day), ...['good', 'decided', 'unknown', 'bad'].map(k => d.counts?.[k] ?? 0)]))];
+      h('h2', {}, 'Contracts'), table('Contracts', ['With', 'Signed', 'Ended'], of('contract').map(e => [e.doc.party, day(e.doc.signed_on) || 'Not signed', day(e.doc.ended_on)])), h('h2', {}, 'Each day so far'), table('Each day so far', ['Day', 'In order', 'Decided', 'Not known', 'Not in order'], days.slice(0, 400).map(d => [day(d.day), ...['good', 'decided', 'unknown', 'bad'].map(k => String(d.counts?.[k] ?? 0))]))];
   },
   settings() {
     const d = all.settings, e = of('company')[0];

@@ -136,7 +136,7 @@ func (f From) Mind(ctx context.Context, s *store.Store, every time.Duration, war
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(every):
+		case <-time.After(map[bool]time.Duration{true: min(every, time.Minute), false: every}[err != nil]): // a part that is only starting is asked again soon
 		}
 	}
 }

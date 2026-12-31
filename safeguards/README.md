@@ -102,13 +102,13 @@ Checks: `two_steps`, `jobs`, `logoff`, `left_open`, `idle_people`, `alerts`, `em
     TEST_DATABASE_URL=postgres://.../something_test go test -race -p 1 ./...
     DATABASE_URL=postgres://.../something_test node test/screen.js
 
-- **One thing broken at a time:** 70 cases, each day at its edge. The right point turns, and somebody is told.
+- **One thing broken at a time:** 71 cases, each day at its edge. The right point turns, and somebody is told.
 - **Any mix:** 3,000 random companies. No point is green without something green behind it, and trouble always reaches the list of things to do.
 - **The quotes** are held against copies of both sources in `rule/testdata`.
 - **Rights, versions, twenty people at once, old days**, and neighbors that are down, slow, lie or refuse our key.
 - **Nothing can be taken away.** The database refuses to change, delete or empty any table here.
 - **Do the tests notice?** 66 rules were broken on purpose. 58 were caught at once and 5 more after new tests. One showed a line that did nothing, and it is gone. The last two do the same thing in another way.
-- **The screen** in Chromium: 103 checks over every page and form, with axe, in light, dark and phone size, and without a mouse.
+- **The screen** in Chromium: 104 checks over every page and form, with axe, in light, dark and phone size, and without a mouse.
 
 Not tried: a real company, a screen reader used by a person, Safari and Firefox.
 

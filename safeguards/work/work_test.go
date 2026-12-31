@@ -96,6 +96,7 @@ func TestOneThingBroken(t *testing.T) {
 		"a page without https":          {func(i *Input) { i.Ops.Sites[0].URL = "http://a.example" }, "164.312(e)(1)", Bad, "HTTPS"},
 		"no pages, on a server":         {func(i *Input) { i.Ops.Sites = nil }, "164.312(e)(2)(i)", Bad, "HTTPS"},
 		"no pages, on trial":            {func(i *Input) { i.Ops.Sites, i.Ops.Testing = nil, true }, "164.312(e)(1)", Unknown, "-"},
+		"plain pages, on trial":         {func(i *Input) { i.Ops.Sites[0].URL, i.Ops.Testing = "http://127.0.0.1:8100", true }, "164.312(e)(1)", Unknown, "-"},
 		"ops silent for 49 hours":       {func(i *Input) { i.Ops.At = now.Add(-49 * time.Hour) }, "164.308(a)(7)(ii)(B)", Unknown, "makes the copies"},
 		"ops never connected":           {func(i *Input) { i.Ops = nil }, "164.308(a)(7)(ii)(A)", Unknown, "makes the copies"},
 		"access silent":                 {func(i *Input) { i.Access.At = now.Add(-49 * time.Hour) }, "164.312(a)(1)", Unknown, "Connect the sign-in"},

@@ -440,7 +440,7 @@ func (l *looker) ops() {
 	switch {
 	case len(o.Sites) > 0 && !plain:
 		say(Good, "%s, all with https.", many(len(o.Sites), "address", "addresses"))
-	case o.Testing && len(o.Sites) == 0:
+	case o.Testing:
 		say(Unknown, "This is a trial on one computer. No page crosses a network.")
 	default:
 		say(Bad, "Some pages have no address with https (LM_SITE in ops).")
