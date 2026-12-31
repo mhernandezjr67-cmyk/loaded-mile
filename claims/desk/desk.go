@@ -343,7 +343,11 @@ type Reason struct {
 	Text   string `json:"reason"`
 	Trips  int    `json:"trips"`
 	TripID string `json:"example_trip_id"`
-	Ours   bool   `json:"a_question_here"`
+	// Of the trips held for it, the nearest filing deadline that can still be met, and
+	// whether it is close. The example is then the trip with that deadline.
+	Due   engine.Date `json:"file_by,omitempty"`
+	Hurry bool        `json:"hurry,omitempty"`
+	Ours  bool        `json:"a_question_here"`
 }
 
 // check makes an answer from what came, or says what is wrong with it.
@@ -494,14 +498,14 @@ func (d *Desk) effect(q *Question, after *engine.Report) Effect {
 				continue
 			}
 			e.Held++
-			tally(count, &r)
+			tally(count, &r, after.AsOf)
 		}
 	}
 	e.Reasons = ranked(count)
 	return e
 }
 
-func tally(count map[string]*Reason, r *engine.Result) {
+func tally(count map[string]*Reason, r *engine.Result, asOf engine.Date) {
 	seen := map[string]bool{}
 	for _, h := range r.Holds {
 		k := h.Rule + "\x00" + Plain(h.Reason)
@@ -513,6 +517,9 @@ func tally(count map[string]*Reason, r *engine.Result) {
 			count[k] = &Reason{Rule: h.Rule, Text: Plain(h.Reason), TripID: r.TripID, Ours: h.Ask.Answerable()}
 		}
 		count[k].Trips++
+		if x, due := count[k], r.FilingDeadline; due != "" && !due.Before(asOf) && (x.Due == "" || due.Before(x.Due)) {
+			x.Due, x.TripID, x.Hurry = due, r.TripID, engine.Days(asOf, due) <= hurry
+		}
 	}
 }
 
@@ -631,10 +638,22 @@ func (d *Desk) Elsewhere(may May, agency string) []Reason {
 	for i := range d.report.Results {
 		r := &d.report.Results[i]
 		if r.Status == engine.Held && may.ok(r.AgencyID) && (agency == "" || r.AgencyID == agency) {
-			tally(count, r)
+			tally(count, r, d.report.AsOf)
 		}
 	}
-	return slices.DeleteFunc(ranked(count), func(r Reason) bool { return r.Ours })
+	out := slices.DeleteFunc(ranked(count), func(r Reason) bool { return r.Ours })
+	slices.SortStableFunc(out, func(a, b Reason) int { // what would soon be too late comes first
+		switch {
+		case a.Hurry != b.Hurry && a.Hurry:
+			return -1
+		case a.Hurry != b.Hurry:
+			return 1
+		case a.Hurry:
+			return strings.Compare(string(a.Due), string(b.Due))
+		}
+		return 0
+	})
+	return out
 }
 
 // Agencies lists the agencies of the batch that the person may see.

@@ -609,6 +609,14 @@ func TestDeadlinesComeFirst(t *testing.T) {
 	if !l[0].Hurry || l[0].PayerID != "TESTZ" || l[0].Due != "2027-01-09" || l[0].Waiting != 1 {
 		t.Errorf("%+v", l[0])
 	}
+	// The same on the list of what others have to find out.
+	b = batch()
+	b.Trips = append(b.Trips, trip("SOON", "2001", func(x *engine.Trip) { x.DateOfService, x.Mileage = "2026-01-08", engine.Mileage{} }),
+		trip("M8", "2001", func(x *engine.Trip) { x.Crew = nil }), trip("M9", "2001", func(x *engine.Trip) { x.Crew, x.DateOfService = nil, "2026-12-19" }))
+	r.Load(b)
+	if e := r.Elsewhere(nil, ""); len(e) < 2 || !e[0].Hurry || e[0].TripID != "SOON" || e[0].Due != "2027-01-08" || e[len(e)-1].Hurry {
+		t.Errorf("%+v", e)
+	}
 	for _, q := range l[1:] {
 		if q.Hurry || q.PayerID == "TESTY" && q.Due != "" {
 			t.Errorf("%+v", q)

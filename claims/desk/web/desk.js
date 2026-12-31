@@ -124,8 +124,8 @@ async function questions(id, saved) {
 
 async function elsewhere() {
   const turn = ++shown, p = await call('api/elsewhere' + query()); if (turn !== shown) return;
-  main.replaceChildren(el('section', { class: 'wide' }, el('h1', { tabindex: -1 }, 'Waiting on others'), el('p', { class: 'mute' }, 'These trips need a fact from the crew, the patient or the payer. Put it on the trip record. It cannot be answered here.'),
-    p.reasons.length ? el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', { scope: 'col', class: 'r' }, 'Trips'), el('th', { scope: 'col' }, 'What is missing'), el('th', { scope: 'col' }, 'Example'))), el('tbody', {}, p.reasons.map(r => el('tr', {}, el('td', { class: 'r num' }, r.trips.toLocaleString('en-US')), el('td', {}, r.reason), el('td', { class: 'num' }, r.example_trip_id)))))) : el('p', {}, 'Nothing.')));
+  main.replaceChildren(el('section', { class: 'wide' }, el('h1', { tabindex: -1 }, 'Waiting on others'), el('p', { class: 'mute' }, 'These trips need a fact from the crew, the patient or the payer. Put it on the trip record. It cannot be answered here. What must be filed within 14 days is on top.'),
+    p.reasons.length ? el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', { scope: 'col', class: 'r' }, 'Trips'), el('th', { scope: 'col' }, 'What is missing'), el('th', { scope: 'col' }, 'File by'), el('th', { scope: 'col' }, 'Example'))), el('tbody', {}, p.reasons.map(r => el('tr', {}, el('td', { class: 'r num' }, r.trips.toLocaleString('en-US')), el('td', {}, r.reason), el('td', {}, r.file_by ? el(r.hurry ? 'strong' : 'span', { class: r.hurry ? 'soon' : 'mute' }, day(r.file_by)) : ''), el('td', { class: 'num' }, r.example_trip_id)))))) : el('p', {}, 'Nothing.')));
 }
 
 async function answers() {

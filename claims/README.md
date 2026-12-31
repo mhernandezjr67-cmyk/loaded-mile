@@ -699,7 +699,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 | `trips_waiting`, `trips_with_nothing_else` | Trips behind a question, and those that wait for nothing but it |
 | `first_trip_date`, `file_by`, `hurry` | The earliest trip, the nearest filing deadline among them that can still be met, and whether it is within 14 days. Those questions come first. So does the question for a plan's filing limit when the earliest trip is more than 60 days old, because some plans give 90 days |
 | `trips_waiting_on_answers` | In `totals`, beside `ready`, `held`, `not_billable` and `questions`: trips held only by questions on this screen |
-| `still_held_by`, `reasons` | `rule`, `reason` with its numbers taken out, `trips`, `example_trip_id`, `a_question_here` |
+| `still_held_by`, `reasons` | `rule`, `reason` with its numbers taken out, `trips`, `example_trip_id`, `a_question_here`. `file_by` is the nearest filing deadline among them, and the example is that trip. In `api/elsewhere` the reasons with a deadline within 14 days (`hurry`) come first |
 | `question_id`, `agency_name` | The same question always has the same ID |
 | `answer_id`, `answered_by`, `user_id`, `answered_on`, `at` | Who answered, and when. `user_id` comes from the pass |
 | `withdrawn` | On an answer that was taken back: `by`, `user_id`, `at`, `why` |
