@@ -2,6 +2,8 @@
 
 Finds out who covered a patient on the day of a trip. It writes the X12 270 question, reads the 271 answer, follows one payer's answer to the next payer, and says "nobody" only when every payer really answered.
 
+TAKEN here, in this folder only: claim status (276/277) and prior authorization (278), over the same payer connection.
+
 **Made-up data only.** It has never spoken to a real payer. Read [Not verified](#not-verified) first.
 
 ## Try it
