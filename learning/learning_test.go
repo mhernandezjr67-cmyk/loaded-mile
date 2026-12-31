@@ -129,6 +129,11 @@ func TestInputIsChecked(t *testing.T) {
 		"twice":                 {func(b *Book) { b.Claims = append(b.Claims, b.Claims[0]) }, "appears twice"},
 		"unknown value":         {func(b *Book) { b.Claims[0].Facts.Signature = "maybe" }, "not a known value"},
 		"unknown payer":         {func(b *Book) { b.Claims[0].PayerID = "x" }, "not in payers"},
+		"price below zero":      {func(b *Book) { b.Trips[0].ExpectedAllowedCents = p(int64(-1)) }, "not a possible amount"},
+		"claim below zero":      {func(b *Book) { b.Claims[0].ExpectedAllowedCents = p(int64(-1)) }, "not a possible amount"},
+		"charge below zero":     {func(b *Book) { b.Claims[0].ChargeCents = -5 }, "not a possible amount"},
+		"charge of a trillion":  {func(b *Book) { b.Claims[0].ChargeCents = 1e14 }, "not a possible amount"},
+		"miles below zero":      {func(b *Book) { b.Trips[0].MilesTenths = -10 }, "not a possible distance"},
 	} {
 		b := small()
 		c.change(b)

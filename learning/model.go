@@ -267,8 +267,26 @@ func (b *Book) Prepare() error {
 			no("%s: payer %q is not in payers", what, v)
 		}
 	}
+	// Charges and prices are never below zero, and nothing here is worth ten million dollars.
+	// Payments may be negative: payers take money back.
+	money := func(what string, below bool, l ...int64) {
+		for _, v := range l {
+			if v < 0 && !below || v > 1e9 || v < -1e9 {
+				no("%s: %d cents is not a possible amount", what, v)
+			}
+		}
+	}
+	price := func(what string, v *int64) {
+		if v != nil {
+			money(what, false, *v)
+		}
+	}
 	for i := range b.Trips {
 		t := &b.Trips[i]
+		price("trip "+t.TripID, t.ExpectedAllowedCents)
+		if t.MilesTenths < 0 || t.MilesTenths > 1e6 {
+			no("trip %s: %d tenths of a mile is not a possible distance", t.TripID, t.MilesTenths)
+		}
 		id("trip", t.TripID)
 		b.trips[t.TripID] = t
 		if !agencies[t.AgencyID] {
@@ -292,6 +310,8 @@ func (b *Book) Prepare() error {
 		id("claim", c.ClaimID)
 		b.claims[c.ClaimID] = c
 		link(what, c.TripID, c.AgencyID)
+		money(what, false, c.ChargeCents)
+		price(what, c.ExpectedAllowedCents)
 		payer(what, c.PayerID)
 		day(what, c.CreatedOn)
 		dayp(what, c.SentOn)
@@ -321,6 +341,7 @@ func (b *Book) Prepare() error {
 		what := "denial " + d.DenialID
 		id("denial", d.DenialID)
 		link(what, d.TripID, d.AgencyID)
+		money(what, false, d.AmountCents)
 		claim(what, d.ClaimID, d.TripID)
 		day(what, d.DeniedOn)
 		dayp(what, d.WorkedOn)
@@ -331,6 +352,7 @@ func (b *Book) Prepare() error {
 		what := "payment " + p.PaymentID
 		id("payment", p.PaymentID)
 		link(what, p.TripID, p.AgencyID)
+		money(what, true, p.AllowedCents, p.PaidCents, p.PatientCents, p.SequestrationCents)
 		claim(what, p.ClaimID, p.TripID)
 		day(what, p.PaidOn)
 		b.paid[p.ClaimID] = append(b.paid[p.ClaimID], p)
