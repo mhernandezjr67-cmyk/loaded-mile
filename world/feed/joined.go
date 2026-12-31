@@ -24,6 +24,8 @@ import (
 	"syscall"
 	"time"
 
+	"loadedmile/claims/engine"
+	"loadedmile/claims/paper"
 	"loadedmile/claims/pretend"
 	"loadedmile/world"
 )
@@ -184,6 +186,8 @@ func (j *joined) setup(repo string) (world.M, error) {
 					x["rates_cents"] = j.w.Contracts(p, a)[0].Rates
 				}
 			}
+			addr := addresses(j.w)[p.ClearingID]
+			x["paper_address"] = world.M{"name": addr.Name, "street": addr.Street, "city": addr.City, "state": addr.State, "zip": addr.Zip}
 			payers = append(payers, x)
 		}
 		crew := []world.M{}
@@ -205,7 +209,7 @@ func (j *joined) setup(repo string) (world.M, error) {
 				}
 			}
 		}
-		list = append(list, world.M{"agency_id": id, "phone": "555-010-0100", "timezone": "America/Chicago", "billing": billing, "payers": payers, "crew": crew, "places": places, "als_calls": append(world.AssessmentCalls(), urgentCall), "reason_for_rides_home": "nearest_facility", "form_assigns_benefits": true, "form_releases_information": true, "bills_no_transport": false,
+		list = append(list, world.M{"agency_id": id, "phone": "555-010-0100", "paper_claims": signer(a), "timezone": "America/Chicago", "billing": billing, "payers": payers, "crew": crew, "places": places, "als_calls": append(world.AssessmentCalls(), urgentCall), "reason_for_rides_home": "nearest_facility", "form_assigns_benefits": true, "form_releases_information": true, "bills_no_transport": false,
 			"people": []world.M{{"name": "Bea Biller", "email": "biller-" + id + "@example.com", "may": []string{"answer", "appeal"}, "key_sha256": biller}, {"name": "Avery Approver", "email": "approver-" + id + "@example.com", "may": []string{"answer", "appeal", "refund", "write_off"}, "key_sha256": boss}}})
 	}
 	return world.M{"made_up_data": true, "sender": world.M{"submitter_id": "LOADEDMILE", "submitter_name": "LOADED MILE BILLING", "contact_name": "TEST DESK", "contact_phone": "5550100100"}, "agencies": list}, nil
@@ -1074,6 +1078,10 @@ type jobItem struct {
 	Why     string   `json:"why"`
 	Cents   int64    `json:"amount_cents"`
 	Actions []string `json:"actions"`
+	Detail  struct {
+		Claim string `json:"claim_id"`
+		Form  string `json:"form"`
+	} `json:"detail"`
 }
 
 type reply struct {
@@ -1110,6 +1118,37 @@ func (j *joined) office(ctx context.Context) (did int, err error) {
 		}
 	}
 	return did, nil
+}
+
+// post prints a claim that a payer takes only on paper and puts it in the mail.
+func (j *joined) post(k jobItem, t *world.Trip) error {
+	var in struct {
+		PDF   string        `json:"pdf_base64"`
+		Claim *engine.Claim `json:"claim"`
+	}
+	if err := j.call(context.Background(), "GET", j.at[0]+k.Detail.Form, j.key(k.Agency, "biller"), nil, &in); err != nil {
+		return err
+	}
+	if in.Claim == nil || !strings.HasPrefix(in.PDF, "JVBER") { // %PDF
+		return fmt.Errorf("the form did not print")
+	}
+	a := j.w.Agency(k.Agency)
+	form := paper.Fill(in.Claim, &paper.Office{Payers: addresses(j.w), Agencies: map[string]paper.Signer{k.Agency: signer(a)}}, engine.Date(j.day))
+	if len(form.Errors) > 0 {
+		return errors.New(form.Errors[0])
+	}
+	h, notice := j.houses[k.Agency], []world.Paid(nil)
+	for i, c := range t.Covers {
+		if i > 0 && c.Payer.ClearingID == in.Claim.Payer.OfficeAllyID {
+			notice = h.Notice(t, t.Covers[i-1].Payer.PayerID)
+		}
+	}
+	c, err := h.ReadForm(boxesOf(form), notice)
+	if err != nil {
+		return err
+	}
+	j.papers = append(j.papers, jobs{world.AddDays(j.day, 4), func() error { h.Mail(c); return nil }})
+	return nil
 }
 
 func (j *joined) strange(k jobItem, what string) {
@@ -1260,6 +1299,12 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		return say("approver", "approve", "Agreed.")
 	case "patients payer_pending":
 		return "", nil
+	case "books mail_claim":
+		if err := j.post(k, t); err != nil {
+			j.strange(k, plainReason(err.Error()))
+			return stop("The form could not be mailed.")
+		}
+		return say("biller", "mailed", "Signed it, put the insurer's notice behind it, and mailed it.")
 	case "books compliance_question":
 		return say("biller", "let_it_go", "Checked the chart. The claim is right.")
 	case "books paper_to_confirm":
@@ -1278,7 +1323,7 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		if t.Key.Payable {
 			return say("approver", "claim_is_right", "Read the claim beside its chart. They agree.")
 		}
-		return say("approver", "claim_is_wrong", "Nobody owes for this trip.", "error", "medical_necessity", "overpaid_cents", fmt.Sprint(max(0, k.Cents)))
+		return say("approver", "claim_is_wrong", "Nobody owes for this trip.", "error", "necessity", "overpaid_cents", fmt.Sprint(max(0, k.Cents)))
 	case "books compliance_refund":
 		return say("approver", "return_it", "Our mistake. Please take this money back.")
 	case "books compliance_pattern":

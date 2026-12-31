@@ -405,7 +405,16 @@ func flatten(at string, v any, into map[string]string) {
 		}
 	case []any:
 		for i, v := range x {
-			flatten(fmt.Sprintf("%s.%d", at, i), v, into)
+			name := fmt.Sprint(i)
+			if m, ok := v.(map[string]any); ok { // by what it is about, not by its place in the list
+				for _, k := range []string{"who", "payer_id", "month", "code"} {
+					if m[k] != nil {
+						name = fmt.Sprint(m[k])
+						break
+					}
+				}
+			}
+			flatten(at+"."+name, v, into)
 		}
 	default:
 		into[at] = fmt.Sprint(x)

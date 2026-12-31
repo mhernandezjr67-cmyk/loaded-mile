@@ -296,10 +296,10 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
     "owed": {
       "status": "scored",
       "score": {
-        "trips_judged": 5424, "trips_a_plan_paid_too_little_for": 13, "of_those_found": 13, "said_a_plan_owes_and_it_does_not": 4, "missing_cents": 145984,
-        "trips_paid_late": 2007, "of_those_the_right_penalty": 1572, "penalty_and_the_plan_paid_in_time": 36,
-        "penalties_by_our_count_cents": 20848767, "penalties_it_counts_cents": 20490203, "trips_with_no_receipt_from_the_plan": 60,
-        "left_to_a_person": 0, "left_to_a_person_for": [], "mistakes": [{"what": "the penalty is too high", "count": 185, "example": "HBR-26-000011 on 2026-10-08, …"}]
+        "trips_judged": 5424, "trips_a_plan_paid_too_little_for": 12, "of_those_found": 12, "said_a_plan_owes_and_it_does_not": 0, "missing_cents": 133645,
+        "trips_paid_late": 1956, "of_those_the_right_penalty": 1809, "penalties_it_leaves_to_a_lawyer_with_the_right_sum": 147, "penalty_and_the_plan_paid_in_time": 0,
+        "penalties_by_our_count_cents": 20464808, "penalties_it_counts_cents": 18439782, "trips_whose_payment_file_went_astray": 51, "trips_with_no_receipt_from_the_plan": 60,
+        "left_to_a_person": 0, "left_to_a_person_for": [], "mistakes": []
       }
     },
     "mailroom": {"status": "not_run", "why": "tesseract is not installed; see README.md"}

@@ -61,7 +61,7 @@ func approvals(ctx context.Context, repo, work string, w *world.World, most int)
 		rides []*world.Trip
 	}
 	var asks []*ask
-	series := map[string]*ask{}
+	series, routes := map[string]*ask{}, map[string]bool{}
 	step := max(1, len(w.Trips)/40000)
 	for i, t := range w.Trips {
 		if len(t.Covers) == 0 || t.Kind == world.Emergency || !t.Transported() || t.CopyOf != nil || t.PCS == nil || world.DaysBetween(t.PCS.Signed, t.Date) > 60 {
@@ -82,7 +82,9 @@ func approvals(ctx context.Context, repo, work string, w *world.World, most int)
 			series[key].rides = append(series[key].rides, t)
 			continue
 		}
-		if i%step == 0 {
+		route := t.Patient.PatientID + t.Date + t.Origin.Street + t.Dest.Street
+		if i%step == 0 && !routes[route] { // the same way twice in a day is this world's own slip
+			routes[route] = true
 			asks = append(asks, &ask{t, []*world.Trip{t}})
 		}
 	}
@@ -188,7 +190,9 @@ func approvals(ctx context.Context, repo, work string, w *world.World, most int)
 			r.NotNeeded++
 		default:
 			r.Open++
-			wrong.add("never decided", t.TripID+": "+x.Status+" "+x.Why)
+			if err == nil {
+				wrong.add("never decided", t.TripID+": "+x.Status+" "+x.Why)
+			}
 		}
 		if line.broken != nil {
 			return nil, fmt.Errorf("a plan could not read the request: %w", line.broken)

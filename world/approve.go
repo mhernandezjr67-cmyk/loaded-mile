@@ -20,6 +20,7 @@ type Asked struct {
 	GoodFrom, GoodTo      string
 	Again                 int // how often the same rides were asked for once more
 	Shown                 bool
+	Streets               []string // where the rides begin and end
 }
 
 // Approvals is where payers decide about planned rides (278 in, 278 out).
@@ -44,6 +45,7 @@ type rideAsk struct {
 	order                                         []string
 	conditions, diagnoses, addresses              int
 	reason                                        string
+	streets                                       []string
 }
 
 func readAsk(raw string) (q rideAsk, err error) {
@@ -76,6 +78,7 @@ func readAsk(raw string) (q rideAsk, err error) {
 			}
 		case "N3":
 			q.addresses++
+			q.streets = append(q.streets, at(s, 1))
 		case "TRN":
 			q.inquiry.from = at(s, 3)
 		case "DMG":
@@ -165,14 +168,14 @@ func (a *Approvals) Answer(raw string) (string, error) {
 // file finds the rides on file, or opens a file and decides.
 func (a *Approvals) file(p *Payer, q *rideAsk) *Asked {
 	for _, f := range a.Files {
-		if f.Payer == p && f.Member == q.member && f.Birth == q.birth && f.Code == q.code && f.From <= q.to && q.from <= f.To && slices.ContainsFunc(q.order, func(w string) bool { return f.Ways[w] > 0 }) {
+		if f.Payer == p && f.Member == q.member && f.Birth == q.birth && f.Code == q.code && slices.Equal(f.Streets, q.streets) && f.From <= q.to && q.from <= f.To && slices.ContainsFunc(q.order, func(w string) bool { return f.Ways[w] > 0 }) {
 			f.Again++
 			a.Log["asked twice for the same rides"]++
 			return f
 		}
 	}
 	d := Roll(a.d.w.Seed, "approval", p.PayerID, q.member, q.from, q.to)
-	f := &Asked{Payer: p, Member: q.member, Last: q.last, First: q.first, Birth: q.birth, From: q.from, To: q.to, Code: q.code, Ways: q.ways, TripRef: q.ref, File: "F" + d.digits(8), GoodFrom: q.from, GoodTo: q.to}
+	f := &Asked{Payer: p, Member: q.member, Last: q.last, First: q.first, Birth: q.birth, From: q.from, To: q.to, Code: q.code, Ways: q.ways, TripRef: q.ref, Streets: q.streets, File: "F" + d.digits(8), GoodFrom: q.from, GoodTo: q.to}
 	given := a.Knows(q.ref)
 	f.Number = "PA" + d.digits(9)
 	if given != nil {

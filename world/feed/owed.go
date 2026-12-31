@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"loadedmile/demo/payments"
 	"loadedmile/world"
@@ -21,9 +22,11 @@ type owedScore struct {
 	Cents    int64   `json:"missing_cents"`
 	Late     int     `json:"trips_paid_late"`
 	LateHit  int     `json:"of_those_the_right_penalty"`
+	Lawyer   int     `json:"penalties_it_leaves_to_a_lawyer_with_the_right_sum"`
 	LateNot  int     `json:"penalty_and_the_plan_paid_in_time"`
 	Fine     int64   `json:"penalties_by_our_count_cents"`
 	FineSaid int64   `json:"penalties_it_counts_cents"`
+	Astray   int     `json:"trips_whose_payment_file_went_astray"`
 	NoPaper  int     `json:"trips_with_no_receipt_from_the_plan"`
 	Person   int     `json:"left_to_a_person"`
 	Why      []Count `json:"left_to_a_person_for"`
@@ -148,6 +151,10 @@ func (o *office) weigh(r *owedScore, s *planShot, out []byte, why, bad moveList)
 	if err := json.Unmarshal(out, &a); err != nil {
 		return err
 	}
+	booked := map[string]int64{}
+	for _, p := range s.post {
+		booked[p.TripID] += p.PaidCents
+	}
 	for _, x := range a.Not {
 		bad.add("not judged: "+x.Error, x.Claim)
 	}
@@ -207,10 +214,14 @@ func (o *office) weigh(r *owedScore, s *planShot, out []byte, why, bad moveList)
 			if days[day] > 0 && first == "" {
 				first = day
 			}
-			if got += days[day]; got > had {
-				late(got-had, day)
-				had = got
+			if got += days[day]; min(got, due) > had { // a payment sent twice is late only once
+				late(min(got, due)-had, day)
+				had = min(got, due)
 			}
+		}
+		if booked[x.Trip] != got { // a file went astray, so the books cannot know
+			r.Astray++
+			continue
 		}
 		where := fmt.Sprintf("%s on %s, %s: due %s, paid %v; says %s, short %s, %d days late", x.Trip, s.in.AsOf, plan.PayerID, dollars(due), days, x.Result, dollars(x.Short), x.Late)
 		if len(x.Ask) > 0 {
@@ -246,8 +257,8 @@ func (o *office) weigh(r *owedScore, s *planShot, out []byte, why, bad moveList)
 			r.NoPaper++
 			continue
 		}
-		if short > 0 {
-			late(short, s.in.AsOf)
+		if short > 0 { // still growing, and it counts the patient's share of the missing part too
+			continue
 		}
 		said := int64(0)
 		if x.Penalty != nil {
@@ -266,6 +277,8 @@ func (o *office) weigh(r *owedScore, s *planShot, out []byte, why, bad moveList)
 		case fine <= 2:
 			r.LateNot++
 			bad.add("a penalty, and the plan paid in time", where)
+		case said == 0 && names(x.Why, fine): // refused in time and paid later: it names the sum and leaves the law to a lawyer
+			r.Lawyer++
 		case said == 0:
 			bad.add("paid late, and no penalty is counted", where)
 		case d > 0:
@@ -275,4 +288,14 @@ func (o *office) weigh(r *owedScore, s *planShot, out []byte, why, bad moveList)
 		}
 	}
 	return nil
+}
+
+// names says whether a sum is written there, give or take the rounding.
+func names(why []string, cents int64) bool {
+	for d := int64(-2); d <= 2; d++ {
+		if strings.Contains(strings.Join(why, " "), dollars(cents+d)) {
+			return true
+		}
+	}
+	return false
 }

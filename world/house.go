@@ -943,3 +943,14 @@ func (h *House) CallAbout(t *Trip, payerID string) string {
 func (h *House) PaidBy(t *Trip, payerID string) map[string]int64 {
 	return maps.Clone(h.sentOut[t.TripID+"|"+payerID])
 }
+
+// Notice is what a payer's last answer to a trip's claim says, line by line, as
+// it stands on the paper that goes behind a claim to the next payer.
+func (h *House) Notice(t *Trip, payerID string) (lines []Paid) {
+	for _, ac := range h.byTrip[t.TripID+"|"+payerID] {
+		if ac.answer != nil {
+			lines = append([]Paid{}, ac.answer.lines...)
+		}
+	}
+	return
+}

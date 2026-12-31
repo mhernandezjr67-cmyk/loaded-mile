@@ -771,20 +771,12 @@ func (o *office) mailIt(f *file, claimID string) {
 		giveUp(no[0].Reason)
 		return
 	}
-	form := paper.Fill(list[0], &paper.Office{Payers: o.addresses(), Agencies: map[string]paper.Signer{o.id: {Phone: "555-555-0100", SignatureOnFile: true, NameOnForm: shortName(o.a.Name)}}}, b.AsOf)
+	form := paper.Fill(list[0], &paper.Office{Payers: addresses(o.w), Agencies: map[string]paper.Signer{o.id: signer(o.a)}}, b.AsOf)
 	if len(form.Errors) > 0 {
 		giveUp(form.Errors[0])
 		return
 	}
-	var pages [][]world.FormBox
-	for _, p := range form.Pages {
-		var boxes []world.FormBox
-		for _, x := range p.Boxes {
-			boxes = append(boxes, world.FormBox{Box: x.Box, Value: x.Value})
-		}
-		pages = append(pages, boxes)
-	}
-	c, err := o.h.ReadForm(pages, f.prior)
+	c, err := o.h.ReadForm(boxesOf(form), f.prior)
 	if err != nil {
 		o.mistake("paper_claim_a_payer_cannot_read: "+err.Error(), f.t.TripID)
 		giveUp("the form cannot be read")
@@ -808,9 +800,24 @@ func shortName(s string) string {
 	return s
 }
 
-func (o *office) addresses() map[string]paper.Address {
+func signer(a *world.Agency) paper.Signer {
+	return paper.Signer{Phone: "555-555-0100", SignatureOnFile: true, NameOnForm: shortName(a.Name)}
+}
+
+func boxesOf(form *paper.Form) (pages [][]world.FormBox) {
+	for _, p := range form.Pages {
+		var boxes []world.FormBox
+		for _, x := range p.Boxes {
+			boxes = append(boxes, world.FormBox{Box: x.Box, Value: x.Value})
+		}
+		pages = append(pages, boxes)
+	}
+	return
+}
+
+func addresses(w *world.World) map[string]paper.Address {
 	out := map[string]paper.Address{}
-	for _, p := range o.w.Payers {
+	for _, p := range w.Payers {
 		out[p.ClearingID] = paper.Address{Name: p.Name, Street: "100 Sample Way", City: "Austin", State: "TX", Zip: "78701"}
 	}
 	return out
