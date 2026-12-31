@@ -1,0 +1,33 @@
+{
+  "incidents": {
+    "group": "Agencies", "name": "Incidents", "text": "Complaints and things that went wrong, who has to be told by when, and what was found.", "opens": "dispatch.look",
+    "knows": "/api/agencies",
+    "waits": [{"get": "/api/agencies/{agency_id}/today", "count": ["due[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /index.html", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /{file}", "act": "open"},
+      {"on": "GET /fonts/{file}", "act": "open"},
+      {"on": "GET /api/agencies", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "agency": "pass", "say": "Agencies in incidents"},
+      {"on": "POST /api/agencies", "act": "change", "need": "people.manage", "agency": "pass", "say": "Added an agency to incidents"},
+      {"on": "GET /api/agencies/{agency_id}/lists", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened the form for an incident"},
+      {"on": "POST /api/agencies/{agency_id}/reports", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Reported an incident"},
+      {"on": "GET /api/agencies/{agency_id}/today", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Open incidents"},
+      {"on": "GET /api/agencies/{agency_id}/cases", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Incidents of a year"},
+      {"on": "GET /api/agencies/{agency_id}/cases/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened an incident"},
+      {"on": "PUT /api/agencies/{agency_id}/cases/{id}", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Changed an incident"},
+      {"on": "POST /api/agencies/{agency_id}/cases/{id}/close", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Closed an incident"},
+      {"on": "POST /api/agencies/{agency_id}/cases/{id}/reopen", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened a closed incident again"},
+      {"on": "POST /api/agencies/{agency_id}/cases/{id}/files", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Added a paper to an incident"},
+      {"on": "GET /api/agencies/{agency_id}/files/{id}", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Opened a paper of an incident"},
+      {"on": "POST /api/agencies/{agency_id}/steps/{of}/{step}", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Marked a step of an incident"},
+      {"on": "POST /api/agencies/{agency_id}/steps/{of}/{step}/undo", "act": "change", "need": "dispatch.look|dispatch.work|people.manage", "say": "Took a mark back on an incident"},
+      {"on": "GET /api/agencies/{agency_id}/trends", "act": "look", "need": "dispatch.look|dispatch.work|people.manage", "say": "Trends of incidents"},
+      {"on": "POST /api/agencies/{agency_id}/people", "act": "change", "need": "people.manage", "say": "Added a person to incidents"},
+      {"on": "GET /api/agencies/{agency_id}/settings", "act": "look", "need": "people.manage", "say": "Setup of incidents"},
+      {"on": "PUT /api/agencies/{agency_id}/settings", "act": "change", "need": "people.manage", "say": "Changed the setup of incidents"},
+      {"on": "GET /api/agencies/{agency_id}/events", "act": "look", "need": "people.manage", "say": "Record of use of incidents"}
+    ]
+  }
+}
