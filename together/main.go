@@ -38,11 +38,13 @@ func main() {
 
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New("use: together prove -dir FOLDER. See README.md")
+		return errors.New("use: together show, or together prove -dir FOLDER. See README.md")
 	}
 	switch args[0] {
 	case "prove":
 		return proveIt(ctx, args[1:])
+	case "show":
+		return showIt(ctx, args[1:])
 	case "part-coverage":
 		return partCoverage(ctx, args[1:])
 	case "part-gateway":

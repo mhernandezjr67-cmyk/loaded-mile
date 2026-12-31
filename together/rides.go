@@ -94,7 +94,7 @@ func (f *front) settleRides(p *payers, today string, did map[string]int) (n int,
 
 func (f *front) trip(id string) *world.Truth {
 	for _, t := range f.w.Trips {
-		if t.TripID == id {
+		if id != "" && t.TripID == id { // a ride booked for later has no number yet
 			return t
 		}
 	}

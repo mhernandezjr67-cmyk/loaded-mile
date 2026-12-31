@@ -34,6 +34,8 @@ type Plan struct {
 	Days      int
 	Seed      uint64
 	Patched   bool
+	Screens   bool // with app's work screen, for people
+	Stop      int  // show: leave everything as it is on this day
 	Chaos     float64
 	KillEvery time.Duration
 	Helping   map[string]bool
@@ -127,6 +129,7 @@ type Run struct {
 	Payers    *payers
 	Papers    *mailDesk
 	Office    *office
+	Work      string // app's work screen
 	LastMonth string // the last one closed
 	Front     *front
 	Carrier   *carrier
@@ -261,6 +264,14 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 		}
 	}
 	r.Say("building the parts")
+	if p.Screens { // the tablet app runs in the browser; it goes into our own folder, never into the repository
+		to := filepath.Join(r.Dir, "charting-web")
+		c := exec.CommandContext(ctx, "sh", "-c", `cp -r web "$0" && cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$0/" && chmod u+w "$0/wasm_exec.js" && GOOS=js GOARCH=wasm go build -trimpath -ldflags "-s -w" -o "$0/chart.wasm" ./wasm`, to)
+		c.Dir = filepath.Join(r.Repo, "charting")
+		if raw, err := c.CombinedOutput(); err != nil {
+			return r, fmt.Errorf("the tablet app does not build: %w: %s", err, raw)
+		}
+	}
 	app, err := r.build(ctx, "app", "app", ".")
 	if err != nil {
 		return r, err
@@ -319,6 +330,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	n := 0
 	fmt.Sscan(first, &n)
 	gatewayAt, coverageAt := fmt.Sprintf("%s:%d", host, n+5), fmt.Sprintf("%s:%d", host, n+6)
+	r.Work = fmt.Sprintf("http://%s:%d", host, n+4)
 	r.Gateway, r.Coverage = "http://"+gatewayAt, "http://"+coverageAt
 	if r.Front, err = newFront(r.Gateway, r.Coverage, r.World, p.Helping); err != nil {
 		return r, err
@@ -361,7 +373,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if r.World.At, err = prove.Sites(at); err != nil {
 		return r, err
 	}
-	cfg := prove.Config{Addr: at, DatabaseURL: r.DSN["app"], Data: filepath.Join(r.Dir, "data"), SetupFile: filepath.Join(r.Dir, "setup.json"), ClockFile: r.Clock, Chaos: p.Chaos, NoScreen: true, Outside: &out}
+	cfg := prove.Config{Addr: at, DatabaseURL: r.DSN["app"], Data: filepath.Join(r.Dir, "data"), SetupFile: filepath.Join(r.Dir, "setup.json"), ClockFile: r.Clock, Chaos: p.Chaos, NoScreen: !p.Screens, Outside: &out}
 	for path, v := range map[string]any{"setup.json": r.World.Set, "app.json": cfg, "coverage.json": forCoverage(r.World.Set, payersAt), "gateway/setup.json": forGateway(r.World.Set, r.Coverage, carrierAt)} {
 		if err := write(filepath.Join(r.Dir, path), v); err != nil {
 			return r, err
@@ -369,7 +381,7 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	}
 	r.start("coverage", []string{passwordEnv + "=" + password}, self, "part-coverage", "-setup", filepath.Join(r.Dir, "coverage.json"), "-data", filepath.Join(r.Dir, "coverage"), "-addr", coverageAt, "-clock", r.Clock)
 	r.start("gateway", []string{"DATABASE_URL=" + r.DSN["gateway"]}, self, "part-gateway", "-setup", filepath.Join(r.Dir, "gateway", "setup.json"), "-addr", gatewayAt, "-clock", r.Clock)
-	r.start("app", []string{prove.PasswordEnv + "=" + r.World.Password()}, app, "serve", "-config", filepath.Join(r.Dir, "app.json"))
+	r.start("app", []string{prove.PasswordEnv + "=" + r.World.Password(), "LM_WORKSPACE_WEB=" + filepath.Join(r.Repo, "workspace", "web"), "LM_CHART_WEB=" + filepath.Join(r.Dir, "charting-web")}, app, "serve", "-config", filepath.Join(r.Dir, "app.json"))
 	r.start("clients", []string{"DATABASE_URL=" + r.DSN["clients"], "MAILROOM_DIR=" + filepath.Join(r.Dir, "mailroom", "in"), "LM_TEST=1"}, clients, "serve", "-addr", clientsAt, "-clock-file", r.Clock, "-every", "300ms")
 	for name, u := range map[string]string{"coverage": r.Coverage, "gateway": r.Gateway, "clients": r.Office.at} {
 		if err := r.healthy(ctx, name, u+"/healthz"); err != nil {
@@ -487,6 +499,7 @@ func (r *Run) Season(ctx context.Context) error {
 		if err := r.World.Day(ctx, day.Add(22*time.Hour)); err != nil {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 		}
+		r.Papers.leave = r.Stop > 0 && n >= r.Stop-3
 		if err := r.Papers.day(ctx, day.Format(time.DateOnly), func() ([]bookTrip, error) { return tripList(ctx, r.DSN["app"], ids) }); err != nil {
 			return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 		}
@@ -503,6 +516,12 @@ func (r *Run) Season(ctx context.Context) error {
 			if err := again(ctx, func() error { return r.Office.pull(ctx) }); err != nil {
 				return fmt.Errorf("%s: %w", day.Format(time.DateOnly), err)
 			}
+		}
+		if r.Stop > 0 && n >= r.Stop-3 { // the last days stay on the desks, for people to look at
+			if n >= r.Stop {
+				return again(ctx, func() error { return r.Office.pull(ctx) })
+			}
+			continue
 		}
 		var facts int
 		if err := again(ctx, func() (err error) { facts, err = r.nursingHomes(ids); return }); err != nil {

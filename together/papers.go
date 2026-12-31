@@ -39,6 +39,7 @@ type mailDesk struct {
 	drawn    map[string]string // the picture's fingerprint to its trip
 	kind     map[string]string // and to what it is
 	seen     map[string]bool
+	leave    bool           // the clerk has gone home
 	waiting  bool           // a paper came before we knew the trip
 	Count    map[string]int `json:"papers"`
 	Wrong    []string       `json:"tied_to_a_wrong_trip"`
@@ -132,6 +133,9 @@ func (m *mailDesk) day(ctx context.Context, today string, trips func() ([]bookTr
 	}
 	if raw, err := exec.CommandContext(ctx, m.bin, "run", "-in", filepath.Join(m.dir, "in"), "-trips", m.book(), "-out", m.out(), "-today", today).CombinedOutput(); err != nil {
 		return fmt.Errorf("the mailroom: %w: %s", err, raw)
+	}
+	if m.leave {
+		return nil
 	}
 	return m.clerk(ctx, today)
 }
@@ -242,36 +246,11 @@ func (m *mailDesk) clerk(ctx context.Context, today string) error {
 	if err != nil || len(held) == 0 {
 		return err
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	at, shut, err := m.open(ctx, today)
 	if err != nil {
 		return err
 	}
-	at := l.Addr().String()
-	l.Close()
-	open, shut := context.WithCancel(ctx)
 	defer shut()
-	log := &bytes.Buffer{}
-	screen := exec.CommandContext(open, m.bin, "serve", "-addr", at, "-trips", m.book(), "-out", m.out(), "-today", today)
-	screen.Stdout, screen.Stderr = log, log
-	screen.Cancel = func() error { return screen.Process.Signal(os.Interrupt) }
-	screen.WaitDelay = 5 * time.Second
-	if err := screen.Start(); err != nil {
-		return err
-	}
-	defer func() { shut(); screen.Wait() }() //nolint:errcheck // we stopped it
-	up := false
-	for range 100 {
-		if resp, err := http.Get("http://" + at + "/healthz"); err == nil {
-			resp.Body.Close()
-			if up = resp.StatusCode == 200; up {
-				break
-			}
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if !up {
-		return fmt.Errorf("the mailroom's screen does not open: %s", log)
-	}
 	raw, err := os.ReadFile(m.book())
 	if err != nil {
 		return err
@@ -312,6 +291,49 @@ func (m *mailDesk) clerk(ctx context.Context, today string) error {
 		}
 	}
 	return nil
+}
+
+// open starts the mailroom's own screen.
+func (m *mailDesk) open(ctx context.Context, today string) (at string, shut func(), err error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", nil, err
+	}
+	at = l.Addr().String()
+	l.Close()
+	open, stop := context.WithCancel(ctx)
+	log := &bytes.Buffer{}
+	screen := exec.CommandContext(open, m.bin, "serve", "-addr", at, "-trips", m.book(), "-out", m.out(), "-today", today)
+	screen.Stdout, screen.Stderr = log, log
+	screen.Cancel = func() error { return screen.Process.Signal(os.Interrupt) }
+	screen.WaitDelay = 5 * time.Second
+	if err := screen.Start(); err != nil {
+		stop()
+		return "", nil, err
+	}
+	shut = func() { stop(); screen.Wait() } //nolint:errcheck // we stopped it
+	for range 100 {
+		if resp, err := http.Get("http://" + at + "/healthz"); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == 200 {
+				return at, shut, nil
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	shut()
+	return "", nil, fmt.Errorf("the mailroom's screen does not open: %s", log)
+}
+
+// leaveOpen keeps the screen open for people. It ends with the run.
+func (m *mailDesk) leaveOpen(ctx context.Context, today string) (string, error) {
+	if _, err := os.Stat(m.book()); errors.Is(err, fs.ErrNotExist) {
+		if err := write(m.book(), map[string]any{"agencies": []any{}, "trips": []any{}}); err != nil {
+			return "", err
+		}
+	}
+	at, _, err := m.open(ctx, today)
+	return "http://" + at, err
 }
 
 // signatureForm stands in for the kind of paper the mailroom does not know yet:

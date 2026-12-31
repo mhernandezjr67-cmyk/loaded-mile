@@ -1,0 +1,189 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"html/template"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+	"time"
+)
+
+// show plays some weeks of made-up trips and then leaves everything open, with
+// work still waiting on every desk, so that people can look around.
+func showIt(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("show", flag.ContinueOnError)
+	p := Plan{Say: func(f string, a ...any) { fmt.Printf(f+"\n", a...) }, Patched: true, Screens: true}
+	fs.StringVar(&p.Dir, "dir", "", "a new folder; left out, a temporary one that is deleted at the end")
+	fs.StringVar(&p.Repo, "repo", "..", "the folder with all the parts")
+	fs.IntVar(&p.Trips, "trips", 240, "how many trips")
+	fs.IntVar(&p.Days, "days", 40, "days over which they happen")
+	fs.IntVar(&p.Stop, "stop", 32, "the day on which the clock slows down to normal")
+	fs.Uint64Var(&p.Seed, "seed", 1, "the same number makes the same trips")
+	addr := fs.String("addr", "127.0.0.1:8090", "the first page; this computer only")
+	help := fs.String("help-with", helpers, "facts the made-up world adds because no part can find them out yet")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(*addr, "127.0.0.1:") {
+		return errors.New("this is a test and answers only on this computer, such as -addr 127.0.0.1:8090")
+	}
+	if p.Stop < 1 {
+		return errors.New("-stop must be 1 or more")
+	}
+	if p.Dir == "" {
+		dir, err := os.MkdirTemp("", "together-")
+		if err != nil {
+			return err
+		}
+		os.Chmod(dir, 0o755)    //nolint:errcheck // when root runs this, the database runs as somebody else
+		defer os.RemoveAll(dir) //nolint:errcheck // only made-up data
+		p.Dir = dir
+	} else if l, err := os.ReadDir(p.Dir); err == nil && len(l) > 0 {
+		return fmt.Errorf("%s is not empty", p.Dir)
+	}
+	p.Helping = helping(*help)
+	r, err := Start(ctx, p)
+	if r != nil {
+		defer r.Close()
+	}
+	if err != nil {
+		return err
+	}
+	if err := r.Season(ctx); err != nil {
+		return err
+	}
+	list, err := r.screens(ctx)
+	if err != nil {
+		return err
+	}
+	from, began := r.time(), time.Now()
+	go func() { // from here on a minute is a minute
+		for ctx.Err() == nil {
+			time.Sleep(time.Second)
+			say("clock", r.set(from.Add(time.Since(began))))
+		}
+	}()
+	s := &http.Server{Addr: *addr, ReadHeaderTimeout: 10 * time.Second, Handler: r.door(list)}
+	go func() { <-ctx.Done(); s.Close() }()
+	r.Say("\nEverything is open. Start at http://%s and press Ctrl+C here to stop.", *addr)
+	if err := s.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+type screen struct {
+	Name, What, At string
+	Email          string
+	Password       string
+	secret         string
+	Code           string
+	Letter, Born   string
+	Crew           string
+}
+
+func (r *Run) screens(ctx context.Context) ([]screen, error) {
+	app := r.World.At
+	list := []screen{
+		{Name: "The whole company", What: "Every agency's trips and money on one page, and what waits for a person", At: app.App},
+		{Name: "The biller's desk", What: "The list of work: what stops a claim, and what to do about it", At: r.Work},
+		{Name: "Dispatch", What: "The board with today's calls and crews", At: app.Dispatch},
+		{Name: "Charting", What: "What a crew fills in on the truck. It also works without internet", At: app.Charting, Crew: r.World.Set.Agencies[0].AgencyID + "-101"},
+		{Name: "The patient's bill", What: "What a patient sees. The link is in the letter each one gets", At: app.Patients},
+	}
+	if c, born, err := r.letter(); err != nil {
+		return nil, err
+	} else if c != "" {
+		p := &list[len(list)-1]
+		p.What = "What a patient sees, with the code from the letter"
+		p.Letter, p.Born = c, usDate(born)
+	}
+	if r.Papers.bin != "" {
+		at, err := r.Papers.leaveOpen(ctx, r.time().Format(time.DateOnly))
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, screen{Name: "The mailroom", What: "Scanned papers the program would not decide by itself", At: at})
+	}
+	who := []string{}
+	for k := range r.Office.people {
+		who = append(who, k)
+	}
+	sort.Strings(who)
+	for _, k := range who {
+		l := r.Office.people[k]
+		s := screen{Name: "The agencies' pages, as " + k, What: "What the ambulance service sees: its trips, the papers we ask for, its monthly statement", At: r.Office.at, Email: l.email, Password: l.password, secret: l.secret}
+		if k == "biller" {
+			s.Name, s.What = "The agencies' pages, as our biller", "Every agency, and the papers they sent in"
+		}
+		list = append(list, s)
+	}
+	return list, nil
+}
+
+// letter picks one patient's bill that is still open, for looking at.
+func (r *Run) letter() (code, born string, err error) {
+	var got struct {
+		Letters []struct {
+			Code, BirthDate string
+			BalanceCents    int64
+		} `json:"letters"`
+	}
+	if err := get(r.World.At.App+"/v1/test/letters", &got); err != nil {
+		return "", "", err
+	}
+	for _, l := range got.Letters {
+		if l.Code != "" && l.BirthDate != "" && l.BalanceCents > 0 {
+			code, born = l.Code, l.BirthDate
+		}
+	}
+	return code, born, nil
+}
+
+var first = template.Must(template.New("").Parse(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="20">
+<title>Loaded Mile, everything together</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1c2430;background:#fff}
+h1{font-size:1.5rem;margin:0}li{margin:0 0 1.1rem}ol,ul{padding:0;list-style:none}a{color:#0a58a8;font-weight:600}code{background:#eef1f5;padding:.1rem .35rem;border-radius:4px}
+.note{background:#fff6dc;padding:.7rem 1rem;border-radius:6px}small{color:#55606f}
+@media(prefers-color-scheme:dark){body{background:#12161c;color:#e6eaf0}a{color:#8ec2ff}code{background:#232a34}.note{background:#3a3214}small{color:#a3adba}}</style>
+<h1>Loaded Mile, everything together</h1>
+<p>It is <b>{{.Now}}</b> in here. {{.Trips}} made-up trips so far.</p>
+<p class="note">Every patient, trip, payer and dollar is made up. Nothing leaves this computer.</p>
+<ul>{{range .List}}<li><a href="{{.At}}" target="_blank" rel="noopener">{{.Name}}</a><br>{{.What}}{{if .Email}}<br><small>Sign in with <code>{{.Email}}</code> <code>{{.Password}}</code> and the code <code>{{.Code}}</code></small>{{end}}{{if .Crew}}<br><small>Sign in as <code>{{.Crew}}</code> with the PIN <code>246810</code></small>{{end}}{{if .Letter}}<br><small>One letter's code is <code>{{.Letter}}</code>, and that patient was born on <code>{{.Born}}</code></small>{{end}}</li>{{end}}</ul>
+<p><small>The codes change every half minute, like the ones on a phone. Each works once.</small></p></html>`))
+
+// door is the first page: where everything is, and how to get in.
+func (r *Run) door(list []screen) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path != "/" {
+			http.NotFound(w, q)
+			return
+		}
+		now := r.time()
+		view := append([]screen{}, list...)
+		for i := range view {
+			if view[i].secret != "" {
+				view[i].Code = code(view[i].secret, now)
+			}
+		}
+		started := 0
+		for _, t := range r.World.Trips {
+			if t.Day <= now.Format(time.DateOnly) {
+				started++
+			}
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		zone, err := time.LoadLocation("America/Chicago")
+		if err != nil {
+			zone = time.UTC
+		}
+		first.Execute(w, map[string]any{"Now": now.In(zone).Format("Monday, January 2, 2006, 3:04 PM"), "Trips": started, "List": view}) //nolint:errcheck // the reader has gone away
+	})
+}
