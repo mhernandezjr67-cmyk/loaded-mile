@@ -337,3 +337,23 @@ func TestTexasSharedRide(t *testing.T) {
 		t.Errorf("%q %+v", c.Note, c.Lines)
 	}
 }
+
+// together/FOUND.md 1: no payer may be told that the hospital was the nearest one
+// when the chart says it was not.
+func TestNeverSaysNearestWhenItWasNot(t *testing.T) {
+	for name, trip := range map[string]Trip{"plan": commercial(emergency()), "Medicare": emergency(), "Texas Medicaid": func() Trip {
+		x := emergency()
+		x.Payers = []Payer{{Kind: TexasMedicaid, Name: "Texas Medicaid", OfficeAllyID: "TESTMCD", MemberID: "123456789", Active: T()}}
+		return x
+	}()} {
+		trip.NearestAppropriate, trip.TransportReason = F(), "nearest_facility"
+		trip.NearestFacility = &NearerPlace{Name: "Bay General", LoadedMiles: 5000, Basis: "road map", AnsweredBy: "Pat", AnsweredOn: "2026-12-10"}
+		if r := check(t, trip); r.Claim != nil || !strings.Contains(r.Holds[0].Reason, "says it was the nearest facility") {
+			t.Errorf("%s: %+v", name, r.Holds)
+		}
+		trip.TransportReason = "specialized_care"
+		if r := check(t, trip); r.Claim == nil || r.Claim.Ambulance.TransportCode != "D" {
+			t.Errorf("%s: %+v", name, r.Holds)
+		}
+	}
+}

@@ -1108,7 +1108,7 @@ func (x *run) claim() *Claim {
 	amb := Ambulance{Origin: t.Origin, Destination: t.Destination, Miles: x.miles, WeightLb: t.Patient.WeightLb, PatientsOnBoard: t.PatientsOnBoard, Transported: !x.neverLoaded(), ConditionCodes: []string{}}
 	if amb.Transported {
 		amb.TransportCode = reasonCode[t.TransportReason]
-		if x.near && t.TransportReason == "nearest_facility" {
+		if no(t.NearestAppropriate) && t.TransportReason == "nearest_facility" { // whoever pays, the claim must not say so
 			x.hold(rule, "The reason for this destination says it was the nearest facility, but the record also says a nearer one could have given the care.", "nearest")
 		}
 		if amb.TransportCode == "" {
