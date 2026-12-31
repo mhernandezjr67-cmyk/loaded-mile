@@ -685,3 +685,45 @@ func TestASignInLastsWhileItIsUsed(t *testing.T) {
 	code, _ = r.call("GET", "/api/v1/desk", used, nil)
 	r.want("and so does the screen once nobody uses it", code, 401)
 }
+
+func TestTheVehicleLogForAnotherProgram(t *testing.T) {
+	r := start(t)
+	a := r.signIn("C1-A")
+	items := []map[string]string{}
+	for _, c := range CheckItems {
+		items = append(items, map[string]string{"key": c.Key, "state": "ok", "note": ""})
+	}
+	r.sync(a, r.act("check", map[string]any{"shift_id": "S1", "vehicle_id": "V1", "odometer_tenths": 1, "items": items[1:], "photo_ids": []string{}})) // refused, so not in the log
+	items[0]["state"], items[0]["note"] = "problem", "Bald"
+	r.sync(a, r.act("check", map[string]any{"shift_id": "S1", "vehicle_id": "V1", "odometer_tenths": 451204, "items": items, "photo_ids": []string{}}))
+	r.sync(a, r.act("breakdown", map[string]any{"shift_id": "S1", "trip_id": "", "what": "Will not start", "can_drive": false, "patient_aboard": false, "odometer_tenths": nil, "lat": nil, "lon": nil, "photo_ids": []string{}}))
+	ask := func(key, after string) (int, map[string]any) {
+		q := httptest.NewRequest("GET", "/api/v1/vehicle-log?after="+after, nil)
+		q.SetBasicAuth("fleet", key)
+		w := httptest.NewRecorder()
+		r.h.ServeHTTP(w, q)
+		out := map[string]any{}
+		json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	code, _ := ask("", "0")
+	r.want("no key is set up", code, 401)
+	r.s.ProgramKey = "a long made-up key"
+	code, _ = ask("wrong", "0")
+	r.want("a wrong key", code, 401)
+	_, v := ask("a long made-up key", "0")
+	r.want("the newest wait a few seconds", len(v["notes"].([]any)), 0)
+	r.pass(10 * time.Second)
+	_, v = ask("a long made-up key", "0")
+	notes := v["notes"].([]any)
+	if len(notes) != 2 {
+		t.Fatalf("%d notes: %v", len(notes), notes)
+	}
+	first, second := notes[0].(map[string]any), notes[1].(map[string]any)
+	it := first["items"].([]any)[0].(map[string]any)
+	r.want("the check", fmt.Sprint(first["kind"], first["vehicle_id"], it["state"], it["note"], it["must"], len(first["items"].([]any))), "check V1 problem Bald true 15")
+	r.want("the breakdown", fmt.Sprint(second["kind"], second["vehicle_id"], second["what"], second["can_drive"]), "breakdown V1 Will not start false")
+	r.want("the odometer", v["odometers"].([]any)[0].(map[string]any)["odometer_tenths"], 451204)
+	_, v = ask("a long made-up key", fmt.Sprint(int64(first["seq"].(float64))))
+	r.want("from a point on", len(v["notes"].([]any)), 1)
+}

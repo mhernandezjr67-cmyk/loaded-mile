@@ -29,13 +29,14 @@ import (
 var schema string
 
 type Server struct {
-	DB       *pgxpool.Pool
-	Dispatch *Dispatch
-	Now      func() time.Time
-	ChartURL string // the charting part, for opening a trip's chart
-	Sample   bool   // made-up people: everyone's PIN is SamplePIN
-	Kick     chan struct{}
-	Access   *Access // the shared sign-in part, if there is one
+	DB         *pgxpool.Pool
+	Dispatch   *Dispatch
+	Now        func() time.Time
+	ChartURL   string // the charting part, for opening a trip's chart
+	Sample     bool   // made-up people: everyone's PIN is SamplePIN
+	ProgramKey string // lets another program read the vehicle log
+	Kick       chan struct{}
+	Access     *Access // the shared sign-in part, if there is one
 
 	mu    sync.Mutex
 	view  map[string]*view // agency_id -> what dispatch last said

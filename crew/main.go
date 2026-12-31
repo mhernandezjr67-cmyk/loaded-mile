@@ -108,6 +108,7 @@ func run() error {
 	if err := s.Files(files); err != nil {
 		return err
 	}
+	s.ProgramKey = os.Getenv("LM_CREW_KEY")
 	if os.Getenv("LM_TRIAL") == "1" {
 		log.Print("a trial on a copy of the data: nothing is passed on to dispatch")
 	} else {

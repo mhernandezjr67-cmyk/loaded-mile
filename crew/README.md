@@ -173,6 +173,14 @@ The body is a JPEG, up to 8 MB. The phone makes it smaller first, which also dro
 {"agency_id": "AGY-CEDAR", "trip_id": "TRP-ABCDEFGHJKLM", "steps": [{"trip_id": "TRP-ABCDEFGHJKLM", "shift_id": "SHF-000012", "step": "transporting", "at": "2027-03-01T09:24:10-06:00", "staff_id": "CRW-CEDAR-01", "odometer_tenths": 451339, "state": "sent", "detail": "", "sent_at": "2027-03-01T11:02:44-06:00"}]}
 ```
 
+`GET /api/v1/vehicle-log?after=0` is for a program such as `fleet`, not a person. It needs the key in `LM_CREW_KEY`, sent as the password of HTTP Basic sign-in. It gives finished checks and breakdowns, 500 at a time, and each vehicle's newest odometer reading:
+
+```json
+{"notes": [{"seq": 41, "note_id": "5b0e...", "kind": "check", "agency_id": "AGY-CEDAR", "vehicle_id": "VEH-CEDAR-03", "staff_id": "CRW-CEDAR-01", "at": "2027-03-01T08:59:00-06:00", "odometer_tenths": 451339,
+   "items": [{"key": "tires", "label": "Tires and wheels", "must": true, "state": "problem", "note": "Bald, left front"}], "what": "", "can_drive": false, "photo_ids": []}],
+ "odometers": [{"agency_id": "AGY-CEDAR", "vehicle_id": "VEH-CEDAR-03", "odometer_tenths": 451339, "at": "2027-03-01T08:59:00-06:00"}]}
+```
+
 `GET /api/v1/live` gives positions and arrival times. The estimate is dispatch's own formula from where the vehicle really is, times how this agency's last 60 loaded drives compared with it.
 
 ```json
@@ -191,7 +199,7 @@ The body is a JPEG, up to 8 MB. The phone makes it smaller first, which also dro
     cd sim && go build -o sim . && DATABASE_URL=<empty database> node phones.mjs 30 1 report.json
     cd test && SIM=../sim/sim DATABASE_URL=<empty database> node e2e.mjs
 
-- **Go tests:** 19, on a real PostgreSQL.
+- **Go tests:** 21, on a real PostgreSQL.
 - **30 days:** `sim/` runs the real dispatch part and this server on a made-up clock. Every crew member has a phone running the real `web/phone.js`. RESULTS_HERE
 - **Every screen in a browser:** 108 checks at 390 by 844 and 320 by 568, light and dark, in Chromium. The same test runs in WebKit, Safari's engine, without the restart with no signal.
 
