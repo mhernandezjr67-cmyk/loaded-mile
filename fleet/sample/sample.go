@@ -154,7 +154,7 @@ func Fill(ctx context.Context, s *server.Server, days int, seed uint64) (c Count
 		if it.Dated {
 			lot, ends = fmt.Sprintf("SMP%05d", r.IntN(100000)), clock.AddDate(0, 0, life).Format(time.DateOnly)
 		}
-		return s.Receive(ctx, Agency, "SUPPLY-1", shelf, id, lot, ends, n, "")
+		return s.Receive(ctx, Agency, "SUPPLY-1", shelf, id, lot, ends, n, "", "")
 	}
 	for _, it := range list {
 		if err := receive(it.ItemID, it.WantVehicle*int64(len(fleet))+it.WantShelf/2+1, days+20+r.IntN(300)); err != nil {

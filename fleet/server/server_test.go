@@ -269,6 +269,12 @@ func TestSupplies(t *testing.T) {
 	r.want("POST", "/places/"+on2+"/count", j{"items": []string{saline}, "lines": []j{}}, 200, `"changes":0`)
 	r.want("GET", "/places/"+on2, nil, 200, `"not_on_books":[]`)
 
+	// A bar code belongs to one item, and is known after the first delivery.
+	r.want("POST", "/places/"+shelf+"/receive", j{"item_id": mask, "n": 1, "gtin": "00614141007349"}, 200, "")
+	r.want("POST", "/places/"+shelf+"/receive", j{"item_id": saline, "n": 1, "lot": "x1", "expires": "2027-01-01", "gtin": "614141007349"}, 409, "gtin_taken")
+	r.want("POST", "/places/"+shelf+"/receive", j{"item_id": mask, "n": 1, "gtin": "00614141007348"}, 400, "bad_gtin")
+	r.want("GET", "/setup", nil, 200, `"gtins":["00614141007349"]`)
+
 	// Waste, and more than there is.
 	lot := r.want("GET", "/places/"+on, nil, 200, "")["lines"].([]any)[1].(j)["lots"].([]any)[0].(j)
 	r.want("POST", "/places/"+on+"/move", j{"lot_id": lot["lot_id"], "n": 9, "why": "damaged"}, 409, "not_there")
@@ -278,7 +284,7 @@ func TestSupplies(t *testing.T) {
 	r.want("PUT", "/places/"+shelf, j{"name": "Shelf", "active": false}, 409, "not_empty")
 
 	// Ten people take the last ones at the same moment.
-	r.want("POST", "/places/"+shelf+"/receive", j{"item_id": mask, "n": 5}, 200, "")
+	r.want("POST", "/places/"+shelf+"/receive", j{"item_id": mask, "n": 4}, 200, "")
 	id := ""
 	r.ok(r.s.DB.QueryRow(ctx, `SELECT lot_id FROM fleet.lots WHERE item_id=$1`, mask).Scan(&id))
 	var wg sync.WaitGroup

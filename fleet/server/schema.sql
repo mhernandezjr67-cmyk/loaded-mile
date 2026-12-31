@@ -51,7 +51,7 @@ CREATE INDEX IF NOT EXISTS costs_date ON fleet.costs (agency_id, on_date);
 
 CREATE TABLE IF NOT EXISTS fleet.items (
   item_id text PRIMARY KEY, agency_id text NOT NULL REFERENCES fleet.agencies, name text NOT NULL, unit text NOT NULL, codes text[] NOT NULL DEFAULT '{}', dated boolean NOT NULL, want_vehicle bigint NOT NULL DEFAULT 0, want_shelf bigint NOT NULL DEFAULT 0, least_shelf bigint NOT NULL DEFAULT 0,
-  cents bigint NOT NULL DEFAULT 0, active boolean NOT NULL DEFAULT true);
+  cents bigint NOT NULL DEFAULT 0, active boolean NOT NULL DEFAULT true, gtins text[] NOT NULL DEFAULT '{}');   -- gtins: the numbers in the bar codes of its packages
 CREATE TABLE IF NOT EXISTS fleet.places (
   place_id text PRIMARY KEY, agency_id text NOT NULL REFERENCES fleet.agencies, name text NOT NULL, vehicle_id text UNIQUE REFERENCES fleet.vehicles, active boolean NOT NULL DEFAULT true, counted_at timestamptz);
 CREATE TABLE IF NOT EXISTS fleet.wants (place_id text NOT NULL REFERENCES fleet.places, item_id text NOT NULL REFERENCES fleet.items, want bigint NOT NULL, PRIMARY KEY (place_id, item_id));   -- where one place differs from the item's own number

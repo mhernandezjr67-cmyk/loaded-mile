@@ -26,10 +26,11 @@ type Item struct {
 	LeastShelf  int64    `json:"least_shelf" db:"least_shelf"`
 	Cents       int64    `json:"cents" db:"cents"` // for one
 	Active      bool     `json:"active" db:"active"`
+	GTINs       []string `json:"gtins" db:"gtins"` // the 14-digit numbers in the bar codes of its packages
 }
 
 func (s *Server) items(ctx context.Context, q db, agency string) ([]Item, error) {
-	rows, err := q.Query(ctx, `SELECT item_id, name, unit, codes, dated, want_vehicle, want_shelf, least_shelf, cents, active FROM fleet.items WHERE agency_id=$1 ORDER BY active DESC, name, item_id`, agency)
+	rows, err := q.Query(ctx, `SELECT item_id, name, unit, codes, dated, want_vehicle, want_shelf, least_shelf, cents, active, gtins FROM fleet.items WHERE agency_id=$1 ORDER BY active DESC, name, item_id`, agency)
 	if err != nil {
 		return nil, err
 	}
@@ -56,8 +57,24 @@ func (s *Server) SaveItem(ctx context.Context, agency, who string, v Item) (stri
 			codes = append(codes, c)
 		}
 	}
+	gtins := []string{}
+	for _, g := range v.GTINs {
+		if g = strings.TrimSpace(g); g == "" {
+			continue
+		}
+		g, ok := GTIN(g)
+		if !ok {
+			return "", no(400, "bad_gtin", "%s is not a bar code number. One of its digits checks the others.", clip(g, 40))
+		}
+		if !slices.Contains(gtins, g) {
+			gtins = append(gtins, g)
+		}
+	}
 	id := v.ItemID
 	return id, s.do(ctx, agency, who, "item_saved", "", v.Name, func(tx pgx.Tx) error {
+		if err := freeGTIN(ctx, tx, agency, id, gtins); err != nil {
+			return err
+		}
 		var other string
 		err := tx.QueryRow(ctx, `SELECT name FROM fleet.items WHERE agency_id=$1 AND active AND item_id<>$2 AND codes && $3 LIMIT 1`, agency, id, codes).Scan(&other)
 		if err == nil && (id == "" || v.Active) {
@@ -67,15 +84,48 @@ func (s *Server) SaveItem(ctx context.Context, agency, who string, v Item) (stri
 		}
 		if id == "" {
 			id = newID("ITM")
-			_, err := tx.Exec(ctx, `INSERT INTO fleet.items (item_id, agency_id, name, unit, codes, dated, want_vehicle, want_shelf, least_shelf, cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, agency, v.Name, v.Unit, codes, v.Dated, v.WantVehicle, v.WantShelf, v.LeastShelf, v.Cents)
+			_, err := tx.Exec(ctx, `INSERT INTO fleet.items (item_id, agency_id, name, unit, codes, dated, want_vehicle, want_shelf, least_shelf, cents, gtins) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, agency, v.Name, v.Unit, codes, v.Dated, v.WantVehicle, v.WantShelf, v.LeastShelf, v.Cents, gtins)
 			return err
 		}
-		got, err := tx.Exec(ctx, `UPDATE fleet.items SET name=$3, unit=$4, codes=$5, dated=$6, want_vehicle=$7, want_shelf=$8, least_shelf=$9, cents=$10, active=$11 WHERE agency_id=$1 AND item_id=$2`, agency, id, v.Name, v.Unit, codes, v.Dated, v.WantVehicle, v.WantShelf, v.LeastShelf, v.Cents, v.Active)
+		got, err := tx.Exec(ctx, `UPDATE fleet.items SET name=$3, unit=$4, codes=$5, dated=$6, want_vehicle=$7, want_shelf=$8, least_shelf=$9, cents=$10, active=$11, gtins=$12 WHERE agency_id=$1 AND item_id=$2`, agency, id, v.Name, v.Unit, codes, v.Dated, v.WantVehicle, v.WantShelf, v.LeastShelf, v.Cents, v.Active, gtins)
 		if err == nil && got.RowsAffected() == 0 {
 			return no(404, "no_item", "There is no such item.")
 		}
 		return err
 	})
+}
+
+// GTIN checks the number in a bar code and makes it 14 digits long.
+func GTIN(g string) (string, bool) {
+	if n := len(g); n != 8 && n != 12 && n != 13 && n != 14 {
+		return g, false
+	}
+	long := strings.Repeat("0", 14-len(g)) + g
+	sum := 0
+	for i, c := range []byte(long) {
+		if c < '0' || c > '9' {
+			return g, false
+		}
+		if i%2 == 0 {
+			sum += 3 * int(c-'0')
+		} else {
+			sum += int(c - '0')
+		}
+	}
+	return long, sum%10 == 0
+}
+
+// freeGTIN makes sure that no other item has one of these numbers.
+func freeGTIN(ctx context.Context, tx pgx.Tx, agency, item string, gtins []string) error {
+	var other string
+	err := tx.QueryRow(ctx, `SELECT name FROM fleet.items WHERE agency_id=$1 AND item_id<>$2 AND gtins && $3 LIMIT 1`, agency, item, gtins).Scan(&other)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err == nil {
+		return no(409, "gtin_taken", "This bar code belongs to %s.", other)
+	}
+	return err
 }
 
 // Place is a vehicle or a shelf that holds supplies.
@@ -262,8 +312,16 @@ func (s *Server) item(ctx context.Context, q db, agency, id string) (Item, error
 	return list[i], nil
 }
 
-// Receive puts new supplies in a place.
-func (s *Server) Receive(ctx context.Context, agency, who, place, item, lot, expires string, n int64, note string) error {
+// Receive puts new supplies in a place. gtin is the bar code's number, when there was
+// one: the item keeps it, and the next scan finds the item by itself.
+func (s *Server) Receive(ctx context.Context, agency, who, place, item, lot, expires string, n int64, note, gtin string) error {
+	if gtin != "" {
+		g, ok := GTIN(gtin)
+		if !ok {
+			return no(400, "bad_gtin", "The bar code was not read well. Scan it again.")
+		}
+		gtin = g
+	}
 	if n < 1 || n > 100_000 {
 		return no(400, "bad_number", "How many? It has to be 1 or more.")
 	}
@@ -287,6 +345,14 @@ func (s *Server) Receive(ctx context.Context, agency, who, place, item, lot, exp
 		}
 		if err := s.put(ctx, tx, agency, who, move{item: item, lot: id, to: p.PlaceID, n: n, why: "received", note: note}); err != nil {
 			return err
+		}
+		if gtin != "" && !slices.Contains(it.GTINs, gtin) {
+			if err := freeGTIN(ctx, tx, agency, item, []string{gtin}); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE fleet.items SET gtins=array_append(gtins,$2) WHERE item_id=$1`, item, gtin); err != nil {
+				return err
+			}
 		}
 		// It fills what was ordered, the oldest order first.
 		_, err = tx.Exec(ctx, `UPDATE fleet.orders o SET left_n=o.left_n-x.take, closed=CASE WHEN o.left_n=x.take THEN 'came' ELSE '' END FROM (

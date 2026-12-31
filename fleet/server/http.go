@@ -326,11 +326,12 @@ func (s *Server) Handler() http.Handler {
 			Expires string `json:"expires"`
 			N       int64  `json:"n"`
 			Note    string `json:"note"`
+			GTIN    string `json:"gtin"`
 		}](q)
 		if err != nil {
 			return nil, err
 		}
-		return ok, s.Receive(q.Context(), q.agency, q.who, q.PathValue("id"), in.ItemID, in.Lot, in.Expires, in.N, in.Note)
+		return ok, s.Receive(q.Context(), q.agency, q.who, q.PathValue("id"), in.ItemID, in.Lot, in.Expires, in.N, in.Note, in.GTIN)
 	})
 	on("POST /places/{id}/move", change, func(q ask) (any, error) {
 		in, err := read[struct {

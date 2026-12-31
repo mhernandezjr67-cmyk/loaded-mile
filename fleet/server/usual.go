@@ -52,7 +52,7 @@ var UsualItems = []Item{
 
 func init() {
 	for i := range UsualItems {
-		UsualItems[i].Active = true
+		UsualItems[i].Active, UsualItems[i].GTINs = true, []string{}
 		if UsualItems[i].Codes == nil {
 			UsualItems[i].Codes = []string{}
 		}
