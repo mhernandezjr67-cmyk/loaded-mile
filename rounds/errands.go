@@ -24,6 +24,7 @@ import (
 
 // Round is what every errand is given.
 type Round struct {
+	conf  *Config
 	set   *parts.Setup
 	rides func(ctx context.Context, a *parts.Agency) ([]*Ride, error)
 	now   time.Time
@@ -48,6 +49,24 @@ type refusal struct {
 
 func (r *refusal) Error() string { return fmt.Sprintf("answered %d: %s", r.Status, r.Text) }
 
+// key is what a part behind the shared sign-in wants from a program: its own key,
+// which ops hands to this one too.
+func (r *Round) key(at string) string {
+	c := r.conf
+	if c == nil {
+		return ""
+	}
+	if c.Series != nil && c.Series.DispatchURL != "" && strings.HasPrefix(at, strings.TrimRight(c.Series.DispatchURL, "/")+"/") {
+		return os.Getenv("LM_DISPATCH_KEY")
+	}
+	for s, env := range map[*Site]string{c.Enroll: "LM_ENROLL_KEY", c.Coding: "LM_CODING_KEY", c.Series: "LM_SERIES_KEY", c.Owed: "LM_OWED_KEY"} {
+		if s != nil && strings.HasPrefix(at, strings.TrimRight(s.URL, "/")+"/") {
+			return os.Getenv(env)
+		}
+	}
+	return ""
+}
+
 func (r *Round) call(ctx context.Context, method, at string, head map[string]string, in, out any) error {
 	var body io.Reader
 	switch x := in.(type) {
@@ -70,6 +89,9 @@ func (r *Round) call(ctx context.Context, method, at string, head map[string]str
 	}
 	for k, v := range head {
 		req.Header.Set(k, v)
+	}
+	if key := r.key(at); key != "" {
+		req.SetBasicAuth("rounds", key)
 	}
 	resp, err := r.web.Do(req)
 	if err != nil {

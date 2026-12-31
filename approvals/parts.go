@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -51,6 +52,12 @@ func (p *parts) call(ctx context.Context, method, at string, head map[string]str
 	}
 	for k, v := range head {
 		req.Header.Set(k, v)
+	}
+	// Behind the shared sign-in the other parts let in only programs with their key.
+	for part, env := range map[string]string{p.dispatch: "LM_DISPATCH_KEY", p.coverage: "LM_COVERAGE_KEY"} {
+		if key := os.Getenv(env); key != "" && strings.HasPrefix(at, part+"/") {
+			req.SetBasicAuth("approvals", key)
+		}
 	}
 	resp, err := p.web.Do(req)
 	if err != nil {
@@ -105,6 +112,13 @@ type result struct {
 	PayerRef  string `json:"payer_file"`
 	ValidFrom string `json:"valid_from"`
 	ValidTo   string `json:"valid_to"`
+	Looked    string `json:"looked"`
+}
+
+// stands asks the plan, through coverage, where a request stands.
+func (p *parts) stands(ctx context.Context, id string) (*result, error) {
+	r := &result{}
+	return r, p.call(ctx, "POST", p.coverage+"/v1/authorizations/again", nil, map[string]string{"request_id": id}, r)
 }
 
 func (p *parts) authorize(ctx context.Context, q request) (*result, error) {

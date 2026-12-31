@@ -33,7 +33,7 @@ Without a config file, and with `LM_TEST` set, it takes `DISPATCH_URL`, `COVERAG
 2. **One question for a series.** All rides of one patient between the same two places in the next 30 days go in one question. Rides booked later make a new one.
 3. **What is typed in is kept,** finished or not: the patient's facts for the next time, and a place's address for everybody who rides there.
 4. **Asking.** The question is saved before it goes. If the answer is lost or the program dies, the same question is sent again under the same number, and coverage never asks the plan twice.
-5. **The plan's answer.** An approval goes into dispatch, which ties it to the rides. When the plan is still looking, or the answer is not clear, a person enters what the letter or the phone call says. After a no, the rides are back on the list and may be asked about again.
+5. **The plan's answer.** An approval goes into dispatch, which ties it to the rides. When the plan is still looking, or the answer is not clear, it is asked once a day where the request stands, if it answers that by computer. A person can always enter what the letter or the phone call says. After a no, the rides are back on the list and may be asked about again.
 
 What must be there before anything goes: name, birth date, sex, member number, 1 to 12 diagnosis codes, why an ambulance is needed, both addresses, and a signed certification that says so. For more than two rides it may be at most 60 days old at the first one.
 
@@ -70,4 +70,4 @@ A request's `status` is `asking` (on its way), `not_sent` (coverage refused it, 
 - **Dispatch does not say** a patient's birth date, sex or address, nor what a certification on file says. They are typed in here once.
 - **Diagnosis codes** are checked for their shape, not against the official list. The `coding` part can do that.
 - Which facts each plan wants was not checked with any plan.
-- `access` and `ops` do not list this part yet.
+- `access` does not list this part yet. `ops` starts it by the file `ops.json` here, and hands it the keys of `dispatch` and `coverage` (`LM_DISPATCH_KEY`, `LM_COVERAGE_KEY`).

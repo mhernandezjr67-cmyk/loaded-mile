@@ -136,6 +136,8 @@ type Ask struct {
 	InBook    bool     `json:"in_dispatch"`             // dispatch has the number
 	Told      bool     `json:"dispatch_told,omitempty"` // it was sent there
 	Trouble   string   `json:"trouble,omitempty"`
+	LookedOn  string   `json:"looked_on,omitempty"` // the last day the plan was asked where it stands
+	Looked    string   `json:"looked,omitempty"`    // what came of that
 	PayerID   string   `json:"dispatch_payer_id"`
 }
 
@@ -347,7 +349,7 @@ func (d *Desk) look(ctx context.Context) error {
 		from := d.now().In(d.conf.zone(a.AgencyID))
 		trips, err := d.parts.planned(ctx, a.AgencyID, from.Format(time.DateOnly), from.AddDate(0, 0, d.conf.Days).Format(time.DateOnly))
 		if err == nil {
-			err = d.finish(ctx, a.AgencyID)
+			err = errors.Join(d.follow(ctx, a.AgencyID), d.finish(ctx, a.AgencyID))
 		}
 		d.book.mu.Lock()
 		if err != nil {
@@ -494,9 +496,63 @@ func (d *Desk) send(ctx context.Context, id string) error {
 		}
 		return fmt.Errorf("coverage: %w", err)
 	}
-	return d.change(id, func(x *Ask) {
-		x.Status, x.Why, x.Number, x.PlanFile, x.ValidFrom, x.ValidTo, x.Trouble = res.Status, res.Why, res.Number, res.PayerRef, res.ValidFrom, res.ValidTo, ""
-	})
+	return d.change(id, func(x *Ask) { x.take(res) })
+}
+
+func (a *Ask) take(r *result) {
+	a.Status, a.Why, a.Number, a.PlanFile, a.ValidFrom, a.ValidTo, a.Trouble = r.Status, r.Why, r.Number, r.PayerRef, r.ValidFrom, r.ValidTo, ""
+	if r.Looked != "" {
+		a.Looked = r.Looked
+	}
+}
+
+// waits says that the plan has not decided, as far as anybody here knows.
+func (a *Ask) waits() bool {
+	return slices.Contains([]string{"pending", "needs_person", "unsure"}, a.Status)
+}
+
+// follow asks once a day where an open question stands. That opens nothing with
+// the plan. A plan that does not answer this by computer has to be called.
+func (d *Desk) follow(ctx context.Context, agency string) error {
+	today := d.today(agency)
+	d.book.mu.Lock()
+	todo := []string{}
+	for _, a := range d.book.Asks {
+		if a.AgencyID == agency && a.waits() && a.On[:10] < today && a.LookedOn < today {
+			todo = append(todo, a.ID)
+		}
+	}
+	d.book.mu.Unlock()
+	if d.quiet {
+		return nil
+	}
+	var all error
+	for _, id := range todo {
+		a := d.ask(id)
+		// Somebody may have entered the plan's word in coverage itself.
+		res, err := d.parts.authorize(ctx, a.Request)
+		words := ""
+		if err == nil && (&Ask{Status: res.Status}).waits() {
+			var no *refusal
+			if res, err = d.parts.stands(ctx, id); errors.As(err, &no) && (no.Status == 422 || no.Status == 400) {
+				res, err, words = nil, nil, no.Words
+			}
+		}
+		if err != nil {
+			all = errors.Join(all, fmt.Errorf("where %s stands: %w", id, err))
+			continue
+		}
+		all = errors.Join(all, d.change(id, func(x *Ask) {
+			if x.waits() { // a person may have been faster
+				if x.LookedOn = today; res != nil {
+					x.take(res)
+				} else {
+					x.Looked = words
+				}
+			}
+		}))
+	}
+	return all
 }
 
 var (
@@ -642,7 +698,7 @@ func (d *Desk) decide(ctx context.Context, id string, w Word) (*Ask, error) {
 	if a == nil {
 		return nil, errNoSuch
 	}
-	if !slices.Contains([]string{"pending", "needs_person", "unsure"}, a.Status) {
+	if !a.waits() {
 		return nil, errors.New("this question does not wait for the plan's word")
 	}
 	bad := []string{}

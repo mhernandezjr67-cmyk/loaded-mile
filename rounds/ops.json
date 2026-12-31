@@ -1,0 +1,12 @@
+{
+  "programKey": "LM_ROUNDS_KEY",
+  "usesKeysOf": ["dispatch", "enroll", "series"],
+  "processes": [
+    {
+      "package": ".",
+      "args": ["serve", "-addr", "{addr}"],
+      "env": {"APP_DATABASE_URL": "{read:app}", "APP_SETUP": "{data:app}/setup.json", "DISPATCH_URL": "{url:app+3}"},
+      "health": "/healthz"
+    }
+  ]
+}

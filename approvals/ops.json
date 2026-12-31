@@ -1,0 +1,12 @@
+{
+  "programKey": "LM_APPROVALS_KEY",
+  "usesKeysOf": ["dispatch", "coverage"],
+  "processes": [
+    {
+      "package": ".",
+      "args": ["serve", "-addr", "{addr}"],
+      "env": {"DISPATCH_URL": "{url:app+3}", "COVERAGE_URL": "{url:coverage}", "APP_SETUP": "{data:app}/setup.json"},
+      "health": "/healthz"
+    }
+  ]
+}

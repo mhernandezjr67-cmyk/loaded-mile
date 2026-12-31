@@ -536,3 +536,30 @@ func TestConfig(t *testing.T) {
 		}
 	}
 }
+
+// Behind the shared sign-in each part wants its own key, and nobody else's.
+func TestKeys(t *testing.T) {
+	got := map[string]string{}
+	at := func(name string) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, got[name], _ = r.BasicAuth()
+			w.Write([]byte("{}")) //nolint:errcheck // a test
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	c := &Config{Enroll: &Site{URL: at("enroll")}, Coding: &Site{URL: at("coding") + "/"}, Series: &Site{}}
+	c.Series.URL, c.Series.DispatchURL = at("series"), at("dispatch")
+	for _, n := range []string{"ENROLL", "SERIES", "DISPATCH"} {
+		t.Setenv("LM_"+n+"_KEY", "key-of-"+n)
+	}
+	r := &Round{conf: c, web: http.DefaultClient}
+	for _, u := range []string{c.Enroll.URL, strings.TrimRight(c.Coding.URL, "/"), c.Series.URL, c.Series.DispatchURL} {
+		if err := r.call(t.Context(), "GET", u+"/v1/x", nil, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got["enroll"] != "key-of-ENROLL" || got["series"] != "key-of-SERIES" || got["dispatch"] != "key-of-DISPATCH" || got["coding"] != "" {
+		t.Errorf("%q", got)
+	}
+}

@@ -233,7 +233,7 @@ func (w *Walker) visit(ctx context.Context, e *Errand) error {
 		w.mu.Lock()
 		kept := w.kept[e.Name]
 		w.mu.Unlock()
-		r := &Round{set: set, now: w.now(), kept: kept, web: &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+		r := &Round{conf: w.conf, set: set, now: w.now(), kept: kept, web: &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 		r.rides = func(ctx context.Context, a *parts.Agency) ([]*Ride, error) {
 			db, err := pgx.Connect(ctx, w.dsn)
 			if err != nil {

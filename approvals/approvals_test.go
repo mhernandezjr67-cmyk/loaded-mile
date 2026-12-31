@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -44,7 +46,11 @@ type world struct {
 	mu     sync.Mutex
 	dir    string
 	config *Config
+	clock  *time.Time
 }
+
+// now moves the time for every part.
+func (w *world) now(t time.Time) { *w.clock = t }
 
 var shared struct {
 	once sync.Once
@@ -106,7 +112,8 @@ func database(t *testing.T) string {
 func start(t *testing.T) *world {
 	t.Helper()
 	ctx := t.Context()
-	w := &world{t: t, dir: t.TempDir()}
+	clock := noon
+	w := &world{t: t, dir: t.TempDir(), clock: &clock}
 	var err error
 	if w.db, err = pgxpool.New(ctx, database(t)); err != nil {
 		t.Fatal(err)
@@ -116,7 +123,7 @@ func start(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	s := dispatch.New(w.db)
-	s.Now = func() time.Time { return noon }
+	s.Now = func() time.Time { return clock }
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +151,7 @@ func start(t *testing.T) *world {
 		c.Agencies = append(c.Agencies, check.Agency{AgencyID: a, Name: a, NPI: "1234567893"})
 	}
 	for _, p := range [][3]string{{"ADV", "Live Oak Advantage", "medicare_advantage"}, {"GPH", "Gulf Prairie Health", "commercial"}, {"UNI", "Harbor Union Plan", "commercial"}} {
-		c.Payers = append(c.Payers, check.Payer{PayerID: p[0], Name: p[1], Kind: p[2], OfficeAllyID: "OA" + p[0], AskAs: "PL" + p[0], ReceiverID: "HUB", Ask: "when_named", Searches: [][]string{{"member_id", "last_name", "first_name", "birth_date"}}, PastDays: 900, FutureDays: 60, Auth: &check.AuthSetup{AskAs: "PL" + p[0], ReceiverID: "HUB", DateCode: "AAH"}})
+		c.Payers = append(c.Payers, check.Payer{PayerID: p[0], Name: p[1], Kind: p[2], OfficeAllyID: "OA" + p[0], AskAs: "PL" + p[0], ReceiverID: "HUB", Ask: "when_named", Searches: [][]string{{"member_id", "last_name", "first_name", "birth_date"}}, PastDays: 900, FutureDays: 60, Auth: &check.AuthSetup{AskAs: "PL" + p[0], ReceiverID: "HUB", DateCode: "AAH", Inquiry: map[string]string{"ADV": "51"}[p[0]]}})
 	}
 	l, err := link.From(c)
 	if err != nil {
@@ -154,8 +161,9 @@ func start(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := func() time.Time { return noon }
+	now := func() time.Time { return clock }
 	real := serve.Handler(&check.Checker{Config: c, Carrier: l, Now: now, Keep: store.Keep, Rulings: store.Rulings}, &status.Asker{Config: c, Carrier: l, Now: now, Keep: store.KeepStatus}, &auth.Desk{Config: c, Carrier: l, Now: now, Keep: store.KeepAuth, Log: store.LogAuth}, store)
+	real = serve.Locked(real)
 	front := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		w.mu.Lock()
 		block, lose := w.block, w.lose
@@ -205,7 +213,7 @@ func (w *world) again() {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	w.desk = &Desk{conf: w.config, book: b, parts: newParts(w.config), now: func() time.Time { return noon }}
+	w.desk = &Desk{conf: w.config, book: b, parts: newParts(w.config), now: func() time.Time { return *w.clock }}
 }
 
 func (w *world) set(block, lose bool) {
@@ -243,6 +251,7 @@ func (w *world) book(agency, payer string, in int, patient string) string {
 	req, _ := http.NewRequest("POST", w.config.Dispatch+"/api/agencies/"+agency+"/trips", strings.NewReader(string(raw)))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-User-Id", dsp)
+	req.SetBasicAuth("test", os.Getenv("LM_DISPATCH_KEY"))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		w.t.Fatal(err)
@@ -404,7 +413,7 @@ func TestLate(t *testing.T) {
 		t.Fatal(a, err)
 	}
 	w.set(false, false)
-	w.desk.now = func() time.Time { return noon.AddDate(0, 0, 5) }
+	w.now(noon.AddDate(0, 0, 5))
 	w.look()
 	if n := w.count("SELECT count(*) FROM trips WHERE auth_id IS NOT NULL"); n != 2 || !w.desk.ask(a.ID).InBook {
 		t.Errorf("%d rides have the number", n)
@@ -438,6 +447,36 @@ func TestNoRuleInDispatch(t *testing.T) {
 	}
 	if l := w.desk.list(func(string) bool { return true }); len(l.Series) != 0 || len(w.plan.Heard()) != 1 {
 		t.Errorf("the rides came back: %+v", l.Series)
+	}
+}
+
+// Both other parts stand behind the shared sign-in and let in only programs.
+func TestLockedDoors(t *testing.T) {
+	public, _, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "public.txt")
+	if err := os.WriteFile(file, []byte("k1 "+base64.StdEncoding.EncodeToString(public)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LM_ACCESS_KEYS", file)
+	t.Setenv("LM_DISPATCH_KEY", "a-made-up-key-of-dispatch-1")
+	t.Setenv("LM_COVERAGE_KEY", "a-made-up-key-of-coverage-2")
+	w := start(t)
+	resp, err := http.Get(w.config.Dispatch + "/api/agencies/BAY/billing?from=2026-06-15&to=2026-06-20")
+	if err != nil || resp.StatusCode != 401 {
+		t.Fatal("dispatch is open to anybody", err)
+	}
+	resp.Body.Close()
+	w.book("BAY", "P-ADV", 2, "")
+	w.look()
+	s := w.only()
+	if err := w.desk.keep(&s, full("Sample9"), ends); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := w.desk.open(t.Context(), s.Key, "Dana"); err != nil || a.Status != "approved" || !a.InBook {
+		t.Fatalf("%+v %v", a, err)
 	}
 }
 
@@ -476,6 +515,84 @@ func TestPending(t *testing.T) {
 	}
 	if _, err := w.desk.decide(t.Context(), a.ID, yes); err == nil {
 		t.Error("a settled question was settled again")
+	}
+}
+
+// The plan is asked once a day where it stands, and says yes on the second one.
+func TestFollow(t *testing.T) {
+	w := start(t)
+	w.plan.Approve = func(string) []string { return []string{"HCR*A4", "REF*NT*CASE77"} }
+	w.book("BAY", "P-ADV", 6, "")
+	w.look()
+	s := w.only()
+	if err := w.desk.keep(&s, full("Sample9"), ends); err != nil {
+		t.Fatal(err)
+	}
+	a, err := w.desk.open(t.Context(), s.Key, "Dana")
+	if err != nil || a.Status != "pending" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	asked := 0
+	head := []string{"HL*4*3*EV*1"}
+	tail := []string{"REF*NT*CASE77", "DTP*AAH*RD8*20260621-20260621", "HL*5*4*SS*0", "SV1*HC:A0428:NJ**UN*1", "HL*6*4*SS*0", "SV1*HC:A0428:JN**UN*1"}
+	w.plan.Inquire = func(string) []string {
+		asked++
+		if asked == 1 {
+			return slices.Concat(head, []string{"HCR*A4**0U"}, tail)
+		}
+		return slices.Concat(head, []string{"HCR*A1*AU55"}, tail)
+	}
+	w.look()
+	w.look()
+	if asked != 0 {
+		t.Error("it was asked again the same day")
+	}
+	for i := 1; i <= 2; i++ {
+		w.now(noon.AddDate(0, 0, i))
+		w.look()
+		w.look()
+		if asked != i {
+			t.Errorf("day %d: asked %d times", i, asked)
+		}
+		if x := w.desk.ask(a.ID); i == 1 && (x.Status != "pending" || x.LookedOn != "2026-06-16" || x.Looked == "") {
+			t.Errorf("%+v", x)
+		}
+	}
+	if a = w.desk.ask(a.ID); a.Status != "approved" || a.Number != "AU55" || !a.InBook {
+		t.Errorf("%+v", a)
+	}
+	if n := w.count("SELECT count(*) FROM trips WHERE auth_id IS NOT NULL"); n != 2 {
+		t.Errorf("%d rides have the number", n)
+	}
+}
+
+// This plan answers no such question by computer, and says so.
+func TestCannotFollow(t *testing.T) {
+	w := start(t)
+	w.plan.Approve = func(string) []string { return []string{"HCR*A4"} }
+	w.book("BAY", "P-GPH", 6, "")
+	w.look()
+	s := w.only()
+	if err := w.desk.keep(&s, full("Sample9"), ends); err != nil {
+		t.Fatal(err)
+	}
+	a, err := w.desk.open(t.Context(), s.Key, "Dana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.now(noon.AddDate(0, 0, 1))
+	w.look()
+	if a = w.desk.ask(a.ID); a.Status != "pending" || !strings.Contains(a.Looked, "call") {
+		t.Errorf("%+v", a)
+	}
+	// Somebody enters the word in coverage, and not here.
+	if err := w.desk.parts.decide(t.Context(), a.ID, Word{"approved", "PA9", "2026-06-21", "2026-06-21", "Eve", "Phone"}, "2026-06-16"); err != nil {
+		t.Fatal(err)
+	}
+	w.now(noon.AddDate(0, 0, 2))
+	w.look()
+	if a = w.desk.ask(a.ID); a.Status != "approved" || a.Number != "PA9" || !a.InBook {
+		t.Errorf("%+v", a)
 	}
 }
 
