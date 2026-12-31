@@ -170,8 +170,13 @@ func (j *joined) setup(repo string) (world.M, error) {
 			}
 			if p.Kind != "medicare" && p.Kind != "texas_medicaid" {
 				x["contract_id"], x["in_network"], x["authorization_for_non_emergency"], x["pcs_for_non_emergency"] = p.PayerID+"-"+id, true, p.AuthNeeded, p.PCSNeeded
-				if p.Method == "percent_of_charge" { // the setup has no place for a contract with a price for each code
+				switch {
+				case p.Method == "percent_of_charge":
 					x["percent_bps"] = p.PercentBps
+				case p.Method == "fee_schedule" && p.RateBps == 10000:
+					x["medicare_share_bps"] = p.RateBps
+				case p.Method == "fee_schedule":
+					x["rates_cents"] = j.w.Contracts(p, a)[0].Rates
 				}
 			}
 			payers = append(payers, x)
@@ -195,7 +200,7 @@ func (j *joined) setup(repo string) (world.M, error) {
 				}
 			}
 		}
-		list = append(list, world.M{"agency_id": id, "phone": "555-010-0100", "timezone": "America/Chicago", "billing": billing, "payers": payers, "crew": crew, "places": places, "als_calls": append(world.AssessmentCalls(), urgentCall), "form_assigns_benefits": true, "form_releases_information": true, "bills_no_transport": false,
+		list = append(list, world.M{"agency_id": id, "phone": "555-010-0100", "timezone": "America/Chicago", "billing": billing, "payers": payers, "crew": crew, "places": places, "als_calls": append(world.AssessmentCalls(), urgentCall), "reason_for_rides_home": "nearest_facility", "form_assigns_benefits": true, "form_releases_information": true, "bills_no_transport": false,
 			"people": []world.M{{"name": "Bea Biller", "email": "biller-" + id + "@example.com", "may": []string{"answer", "appeal"}, "key_sha256": biller}, {"name": "Avery Approver", "email": "approver-" + id + "@example.com", "may": []string{"answer", "appeal", "refund", "write_off"}, "key_sha256": boss}}})
 	}
 	return world.M{"made_up_data": true, "sender": world.M{"submitter_id": "LOADEDMILE", "submitter_name": "LOADED MILE BILLING", "contact_name": "TEST DESK", "contact_phone": "5550100100"}, "agencies": list}, nil
@@ -399,6 +404,12 @@ func (j *joined) eligibility(r *http.Request) (any, error) {
 		if i == 0 && t.Auth != nil && !j.open(t, "no_authorization") {
 			x["authorization"] = world.M{"number": t.Auth.Number, "decision": "approved", "valid_from": t.Auth.From, "valid_to": t.Auth.To, "requested_by": "physician"}
 		}
+		if who := t.Holder(i); who.First != p.First || who.Birth != p.Birth { // a child on a parent's plan
+			x["insured"] = world.M{"last_name": who.Last, "first_name": who.First, "birth_date": who.Birth, "sex": who.Sex, "member_id": c.Member, "patient_relationship_code": "19", "address": world.M{"street": p.Street, "city": p.Town.City(), "state": "TX", "zip": p.Town.Zip()}}
+		}
+		if c.Payer.Kind == "auto_no_fault" || c.Payer.Kind == "workers_comp" {
+			x["covers_this_injury"] = true
+		}
 		covers = append(covers, x)
 	}
 	return world.M{"checked_on": j.day, "covers": covers}, nil
@@ -587,8 +598,6 @@ func (j *joined) outside(day string) error {
 			kind := "replies received"
 			if strings.HasSuffix(f.Name, ".835") {
 				kind = "payment files received"
-				// The program does not know a payment file whose lines are wrapped.
-				body = strings.NewReplacer("\r", "", "\n", "").Replace(body)
 			}
 			j.r.Files[kind]++
 			if err := put(filepath.Join(j.clear, "outbound", f.Name), []byte(body)); err != nil {
@@ -1186,6 +1195,9 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 			return say("approver", "reject", "Not worth a letter.")
 		}
 	case "core claim_rejected":
+		if has("fix") && n <= 3 {
+			return "biller", &reply{Action: "fix", Words: "Asked the crew and read the record.", Fix: j.record(t)}
+		}
 		if t.Sign == "representative" && !j.fixed[t.TripID] && strings.Contains(k.Why, "why the patient could not") {
 			j.fixed[t.TripID] = true
 			j.amend(t, "Billing asked why the patient did not sign", world.M{"path": "signatures/ffff04/notes", "value": "The patient was too confused to sign."})
@@ -1217,6 +1229,21 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		return say("biller", "appeal_it", "The chart shows this trip was needed. Please pay the claim again.")
 	case "books balance_left":
 		return say("approver", "write_off", "The payer will not pay and the patient may not be billed.")
+	case "books compliance_sample":
+		if t.Key.Payable {
+			return say("approver", "claim_is_right", "Read the claim beside its chart. They agree.")
+		}
+		return say("approver", "claim_is_wrong", "Nobody owes for this trip.", "error", "medical_necessity", "overpaid_cents", fmt.Sprint(max(0, k.Cents)))
+	case "books compliance_refund":
+		return say("approver", "return_it", "Our mistake. Please take this money back.")
+	case "books compliance_pattern":
+		return say("approver", "explained", "Read the claims behind it. The calls really were like this.")
+	case "books compliance_exclusion":
+		return say("approver", "different_person", "Searched with the full number. It is someone else with the same name.")
+	case "books payer_out_of_date":
+		return say("biller", "told_the_payer", "Called with the new numbers.")
+	case "books refund_gone":
+		return say("approver", "nothing_to_return", "The payer has put its own payment right.")
 	case "books chart_needs_review":
 		if t.Has("not_needed") {
 			return stop("The chart does not show why a wheelchair van was not safe. No payer covers that.")
@@ -1288,9 +1315,6 @@ func (j *joined) record(t *world.Trip) world.M {
 	}
 	if len(twins) > 0 {
 		out["answers"] = []world.M{{"question": "separate_trips", "trip_ids": twins, "basis": "a run report for each trip, with its own times", "answered_by": "Bea Biller", "answered_on": j.day}}
-	}
-	if sign, ok := out["signature"].(world.M); ok && sign["signed_date"] == nil {
-		sign["signed_date"] = t.Date // without it one trip stops every payment file of the agency, BUGS.md 32
 	}
 	if call, ok := out["call"].(world.M); ok && t.Code == "A0429" && t.CallNeedsALS() {
 		call["als_assessment_needed_by_call"] = false // as the chart says

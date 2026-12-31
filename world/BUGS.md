@@ -8,6 +8,27 @@ To see one trip from start to end:
     go run . -explain BRC-26-009598                  # a trip of the 100,000-trip year
     go run . -trips 20000 -explain HBR-26-000169     # a trip of the 20,000-trip year (a different set of trips)
 
+## What is fixed
+
+Each was played again after the fix. "Seen" means the world no longer finds it in a full year.
+
+| # | Folder | State |
+| --- | --- | --- |
+| 1, 2, 3, 4 | `payments` | Seen. No trip billed that nobody owes for (55 before), no patient billed too much (43 before), no money left unposted ($37,789.16 before) |
+| 5 | `payments` | Seen, with the contract's `authorization_for_non_emergency` given |
+| 6, 16, 17, 18, 21, 23, 24, 25 | `claims` | Seen. A year of `claims` and `payments` took 16 minutes. It takes under 4 now |
+| 7, 8, 9, 10, 19, 28 | `core` | Seen. 0 of 1,023 claims wrong (13 of 970 before), 62 trips stop for a person (117 before) |
+| 11, 29 | `mailroom` | Seen |
+| 12 | `claims` | Seen, once `pays_without_transport` is entered for each plan |
+| 13 | `claims` | Seen for whole days with `join_texas_days`. 54 is what is left |
+| 14, 15 | `payments` | Seen, with `areas` in the contract. "Paid above contract" fell from 1,807 to 1 in a 20,000-trip year |
+| 20 | `charting` | Seen. 0 of 92,296 good charts get a needless question (3,493 before) |
+| 22 | `payments` | Not seen again |
+| 26 | `rulebook` | Seen. No price is a cent apart any more |
+| 27 | `rulebook` | Open. It needs an answer from TMHP |
+| 30 to 47 | `app` | See [The joined program](#the-joined-program-app) |
+| 48, 49, 50 | `coverage` | Seen. 309 of 4,000 patients need a person (1,048 before), and all 4,000 come out right |
+
 ## Fix first: money or compliance
 
 | # | Folder | What happens | Evidence |
@@ -75,6 +96,17 @@ To play it: `cd world/feed && go run . -trips 20000 -parts coverage`.
 | 19 | `core` | A crew signature for a patient who could not sign is not accepted, because it has no `authorizes_billing`. In the `claims` format it never does. Core waits seven days, then asks a person | Most of the 51 trips that stopped for a signature, out of 1,000 |
 | 20 | `charting` | It asks "Did anyone sign for the patient?" when a crew member did, or when the patient died | 3,493 good charts |
 | 21 | `payments` | It makes corrected claims that `claims` has no way to send | 117 typed by hand |
+
+## Found later on 2026-12-30
+
+By running other seeds and by using what the parts can do since the first list.
+
+| # | Folder | What happens | Evidence |
+| --- | --- | --- | --- |
+| 51 | `payments` | **It asks for a refund the payer has already taken.** A payer pays a claim twice, then takes the second payment back by itself: a `WO` line at the end of a later payment file, with our claim number in it. The claim still shows the extra money (`payer_credit_cents`, `refund_review`), and a refund waits for approval. Approving it pays the money back twice | `go run . -seed 2 -trips 20000 -explain BRC-26-000337`: $556.45, `PLB*…*WO:MC000000530R LMVRIPDKPMKJXA*556.45`. 2 trips of the full year, such as `HBR-26-013834` |
+| 52 | `claims` | **A second claim to Texas Medicaid gets fewer miles than the first payer was billed.** A Medicare Advantage plan was billed all the miles. A nearer hospital could have helped, so Medicaid's claim is cut to the nearer one, no longer adds up with the plan's answer, and is held. The rule for Medicare (23) needs to hold for every first payer | `go run . -trips 20000 -explain HBR-26-001898`: "add up to $225.00, but the charge is $99.00" |
+| 53 | `payments`, `claims` | **A claim that went to a plan that had ended has no way on.** `payments` finds the right plan and makes a corrected claim with `first_payer` changed. `claims` says "a new claim. Use send", which gives it a new number that `payments` does not know | 20 trips of 20,000, `HBR-26-001584`, typed by hand |
+| 54 | `claims` | **Two Texas Medicaid trips of one day, the second found after the first was billed, are still done by hand.** `join_texas_days` settles the rest | 41 trips of 20,000, `HBR-26-003930` |
 
 ## Smaller things
 
