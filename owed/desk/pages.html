@@ -1,0 +1,52 @@
+{{define "top"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{.Title}}</title><link rel="stylesheet" href="/style.css"></head><body>
+<header><a href="/">Letters to private plans</a><span>{{day .Today}}. Made-up data only</span></header><main><h1 class="noprint">{{.Title}}</h1>{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}{{end}}
+{{define "end"}}</main></body></html>{{end}}
+{{define "by"}}{{if not .Signed}}<label>Your name <input name="by" value="{{.Name}}" required autocomplete="name"></label>{{end}}{{end}}
+
+{{define "rows"}}{{if .}}<div class="wide"><table><thead><tr><th>By</th><th>Plan and claim</th><th>Money</th><th>What to do</th></tr></thead><tbody>
+{{range .}}<tr><td>{{if .DueDate}}{{day .DueDate}}{{else}}no date{{end}}</td><td><a href="/items/{{.ItemID}}">{{.Payer}}, {{.ClaimID}}</a><br><small>{{.AgencyID}}, {{if eq .About "takeback"}}wants money back{{else}}owes money{{end}}</small></td><td>{{money .Cents}}</td><td><b>{{say .Status}}</b>{{if .Todo}}<br>{{.Todo}}{{end}}</td></tr>
+{{end}}</tbody></table></div>{{else}}<p>Nothing.</p>{{end}}{{end}}
+
+{{define "home"}}{{template "top" .}}
+<p>{{money .Open}} open with private plans. <a href="/takebacks/new">A plan wants money back</a></p>
+<section><h2>To do</h2>{{template "rows" .Todo}}</section>
+<section><h2>Waiting for the plan</h2>{{template "rows" .Waiting}}</section>
+{{if .Closed}}<details><summary>Closed ({{len .Closed}})</summary>{{template "rows" .Closed}}</details>{{end}}
+{{template "end" .}}{{end}}
+
+{{define "choose"}}{{$now := index . 0}}{{range $i, $x := .}}{{if $i}}<option value="{{$x}}"{{if eq $x $now}} selected{{end}}>{{if $x}}{{words $x}}{{else}}nobody knows{{end}}</option>{{end}}{{end}}{{end}}
+
+{{define "because"}}<label>Why, in the plan's words <select name="because">{{template "choose" (list .Because "" "paid_twice" "another_plan_first" "not_covered" "wrong_price" "other")}}</select></label>{{end}}
+{{define "asked"}}<label>The letter arrived on <input type="date" name="notice_date" value="{{.Notice}}"></label>
+<label>Does it name the claim, the amount, the reasons and the right to appeal? <select name="notice_gives_reasons">{{template "choose" (list (yes .Reasons) "" "yes" "no")}}</select></label>
+<label>The plan kept the money back on <input type="date" name="taken_date" value="{{.Taken}}"></label>{{template "because" .}}
+<label>When another plan should pay first: has it paid? <select name="other_plan_paid">{{template "choose" (list (yes .OtherPaid) "" "yes" "no")}}</select></label>
+<label>The plan calls it the end of an audit <select name="after_audit">{{if .Audit}}<option value="yes">yes</option><option value="no">no</option>{{else}}<option value="no">no</option><option value="yes">yes</option>{{end}}</select></label>
+<label>The plan speaks of fraud or a false statement <select name="fraud_alleged">{{if .Fraud}}<option value="yes">yes</option><option value="no">no</option>{{else}}<option value="no">no</option><option value="yes">yes</option>{{end}}</select></label>{{end}}
+{{define "plan"}}<label>Who regulates the plan? <select name="plan_kind">{{$now := .T.PlanKind}}{{range .Kinds}}<option value="{{.}}"{{if eq . $now}} selected{{end}}>{{words .}}</option>{{end}}</select></label>{{end}}
+
+{{define "new"}}{{template "top" .}}<p>Enter the letter of the plan, or money it kept back.</p>
+<form method="post" action="/takebacks"><label>Agency ID <input name="agency_id" value="{{.T.AgencyID}}" required></label><label>Claim ID <input name="claim_id" value="{{.T.ClaimID}}" required></label>
+<label>Payer ID <input name="payer_id" value="{{.T.PayerID}}" required></label><label>Name of the plan <input name="payer_name" value="{{.T.PayerName}}" required></label>{{template "plan" .}}
+<label>The day the money reached the agency <input type="date" name="money_came_date" value="{{.T.MoneyCame}}" required></label>
+<label>How much the plan wants, such as 656.00 <input name="cents" inputmode="decimal" value="{{if .T.Cents}}{{money .T.Cents}}{{end}}" required></label>{{template "asked" .T}}
+<label>No letter came, somebody looked <select name="no_notice"><option value="no">no</option><option value="yes"{{if .T.NoNotice}} selected{{end}}>yes</option></select></label>{{template "by" .}}<button>Save</button></form>{{template "end" .}}{{end}}
+
+{{define "item"}}{{template "top" .}}{{$at := print "/items/" .V.ItemID}}{{$p := .}}
+<section class="answer noprint"><h2>{{say .V.Status}}{{if .V.DueDate}}, by {{day .V.DueDate}}{{end}}</h2><p>{{money .V.Cents}}. {{.V.Todo}}</p>
+{{with .V.Result}}{{range .Why}}<p>{{.}}</p>{{end}}{{range .Ask}}<p>{{.Say}}</p>{{end}}{{end}}{{with .V.Takeback}}{{range .Why}}<p>{{.}}</p>{{end}}{{end}}</section>
+{{if .V.Letter}}<section><h2 class="noprint">{{if .V.Approved}}The approved letter{{else}}Draft of the letter{{end}}</h2><pre class="letter">{{.V.Letter}}</pre>{{if .V.Approved}}<p class="noprint"><small>Approved by {{range .V.Item.History}}{{if .Step}}{{if eq .Step.Kind "approved"}}{{.By}}, {{day .Step.Date}}. {{end}}{{end}}{{end}}Print this page to get the letter alone.</small></p>{{end}}</section>{{end}}
+{{if .May}}<section class="noprint"><h2>Write down</h2>
+{{if eq .V.Status "decide"}}<details open><summary>Approve the letter</summary><p>The letter goes out as it stands above. Read it first.</p><form method="post" action="{{$at}}/step"><input type="hidden" name="seen" value="{{.V.Seen}}"><input type="hidden" name="step" value="approved">{{template "by" .}}<button>Approve</button></form></details>{{end}}
+{{if eq .V.Status "send"}}<details open><summary>It was sent</summary><form method="post" action="{{$at}}/step"><input type="hidden" name="seen" value="{{.V.Seen}}"><input type="hidden" name="step" value="sent"><label>Sent on <input type="date" name="date" value="{{.Today}}" required></label><label>How: fax number, the plan's page or tracking number <input name="note" required></label>{{template "by" .}}<button>Save</button></form></details>{{end}}
+{{if .V.Sent}}{{if ne .V.Status "closed"}}<details{{if not .V.Answered}} open{{end}}><summary>The plan answered</summary><form method="post" action="{{$at}}/step"><input type="hidden" name="seen" value="{{.V.Seen}}"><input type="hidden" name="step" value="answered"><label>Answered on <input type="date" name="date" value="{{.Today}}" required></label><label>Money it sent or promised, such as 656.00 <input name="money" inputmode="decimal"></label><label>What it said <input name="note" required></label>{{template "by" .}}<button>Save</button></form></details>{{end}}{{end}}
+{{if .V.Takeback}}{{if ne .V.Status "closed"}}<details{{if or (eq .V.Status "find_out") (eq .V.Status "appeal")}} open{{end}}><summary>What you found out about the takeback</summary><form method="post" action="{{$at}}/facts"><input type="hidden" name="seen" value="{{.V.Seen}}">{{template "plan" .}}{{template "asked" .T}}
+<label>No letter came, somebody looked <select name="no_notice"><option value="no">no</option><option value="yes"{{if .T.NoNotice}} selected{{end}}>yes</option></select></label>
+<label>We appealed in writing on <input type="date" name="appealed_date" value="{{.T.Appealed}}"></label><label>The appeal was decided on <input type="date" name="appeal_decided_date" value="{{.T.Decided}}"></label>
+<label>We won the appeal <select name="appeal_won"><option value="no">no</option><option value="yes"{{if .T.AppealWon}} selected{{end}}>yes</option></select></label>
+<label>Repayment was arranged on <input type="date" name="repayment_arranged_date" value="{{.T.ArrangedOn}}"></label>{{template "by" .}}<button>Save</button></form></details>{{end}}{{end}}
+{{if eq .V.Status "closed"}}<details><summary>Open it again</summary><form method="post" action="{{$at}}/step"><input type="hidden" name="seen" value="{{.V.Seen}}"><input type="hidden" name="step" value="reopened"><label>Why <input name="note" required></label>{{template "by" .}}<button>Open it</button></form></details>
+{{else}}<details{{if eq .V.Status "settled"}} open{{end}}><summary>Close it</summary><form method="post" action="{{$at}}/step"><input type="hidden" name="seen" value="{{.V.Seen}}"><input type="hidden" name="step" value="closed"><label>Why <input name="note" required></label>{{template "by" .}}<button>Close it</button></form></details>{{end}}</section>{{end}}
+<section class="noprint"><h2>What happened</h2>{{range .V.Item.History}}<p><b>{{if .Step}}{{.Step.Kind}}{{if .Step.Cents}} {{money .Step.Cents}}{{end}}, {{day .Step.Date}}{{else if .Takeback}}facts about the takeback{{else}}claim from the books{{end}}</b>{{with .Step}}{{if .Note}}: {{.Note}}{{end}}{{end}}<br><small>{{.By}}, {{when .At}}</small></p>{{end}}</section>
+{{template "end" .}}{{end}}

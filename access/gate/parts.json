@@ -1006,5 +1006,50 @@
     "closed": {
       "GET /api/v1/attended": "Only for programs, with their key."
     }
+  },
+  "costs": {
+    "place": 41, "group": "Agencies", "name": "Costs", "text": "What a ride costs, and which contracts carry their share.", "opens": "people.manage",
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /static/site.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /a/{agency}", "act": "look", "need": "people.manage", "say": "Opened what a ride costs"},
+      {"on": "GET /a/{agency}/m/{month}", "act": "look", "need": "people.manage", "say": "Opened a month's costs"},
+      {"on": "POST /a/{agency}/m/{month}/costs", "act": "change", "need": "people.manage", "say": "Wrote down a cost"},
+      {"on": "POST /a/{agency}/m/{month}/file", "act": "change", "need": "people.manage", "say": "Took in a file of costs"},
+      {"on": "POST /a/{agency}/m/{month}/undo", "act": "change", "need": "people.manage", "say": "Took a cost back"},
+      {"on": "POST /a/{agency}/m/{month}/restore", "act": "change", "need": "people.manage", "say": "Counted a cost again"},
+      {"on": "POST /a/{agency}/m/{month}/answer", "act": "change", "need": "people.manage", "say": "Answered a question about a month's costs"},
+      {"on": "POST /a/{agency}/m/{month}/approve", "act": "change", "need": "people.manage", "say": "Approved a month's costs"},
+      {"on": "GET /a/{agency}/by/{what}", "act": "look", "need": "people.manage", "say": "Opened the rides behind a number"},
+      {"on": "GET /a/{agency}/rides/{trip}", "act": "look", "need": "people.manage", "say": "Opened what one trip cost"},
+      {"on": "GET /a/{agency}/offer", "act": "look", "need": "people.manage", "say": "Tried out a price"},
+      {"on": "GET /a/{agency}/prices", "act": "look", "need": "people.manage", "say": "Opened the lowest prices"},
+      {"on": "GET /a/{agency}/groups", "act": "look", "need": "people.manage", "say": "Opened the costs in Medicare's groups"},
+      {"on": "GET /a/{agency}/log", "act": "look", "need": "people.manage", "say": "Opened the log of costs"}
+    ],
+    "closed": {
+      "/v1/": "The other parts call these on this computer, with a key.",
+      "POST /person": "Only for trying it alone. The sign-in says who it is."
+    }
+  },
+  "owed": {
+    "place": 42, "group": "Money", "name": "Letters to private plans", "text": "What private plans still owe under Texas law, and money they want back: the letters, their last days and answers.", "opens": "bills.look",
+    "waits": [{"get": "/v1/work", "count": ["work[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/work", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Letters to private plans that wait"},
+      {"on": "GET /items/{item_id}", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Opened a letter to a private plan"},
+      {"on": "POST /items/{item_id}/step", "act": "change", "need": "bills.work", "agency": "pass", "say": "Approved, sent or closed a letter to a private plan"},
+      {"on": "POST /items/{item_id}/facts", "act": "change", "need": "bills.work", "agency": "pass", "say": "Wrote down facts about money a plan wants back"},
+      {"on": "GET /takebacks/new", "act": "open"},
+      {"on": "POST /takebacks", "act": "change", "need": "bills.work", "agency": "pass", "say": "Entered money a plan wants back"}
+    ],
+    "closed": {
+      "POST /v1/owed": "Only for programs.",
+      "POST /v1/takebacks": "Only for programs."
+    }
   }
 }

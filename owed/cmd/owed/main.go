@@ -23,6 +23,8 @@ import (
 
 	"loadedmile/owed"
 	"loadedmile/owed/books"
+	"loadedmile/owed/desk"
+	"loadedmile/owed/door"
 )
 
 func main() {
@@ -46,6 +48,7 @@ func run(args []string, w io.Writer) error {
 	plans := f.String("plans", "", "for books: who regulates each plan, and which have a contract")
 	in := f.String("in", "", "the cases")
 	asOf := f.String("as-of", time.Now().Format(time.DateOnly), "the day to answer for")
+	data := f.String("data", os.Getenv("DATA_DIR"), "for serve: a private folder for the letters; without it nothing is kept")
 	addr := f.String("addr", "127.0.0.1:8985", "address on this computer")
 	if err := f.Parse(args[1:]); err != nil {
 		return err
@@ -62,7 +65,7 @@ func run(args []string, w io.Writer) error {
 		return err
 	}
 	if args[0] == "serve" {
-		return serve(*addr, t)
+		return serve(*addr, t, *data)
 	}
 	if args[0] == "books" {
 		return fromBooks(w, t, *input, *output, *plans)
@@ -209,14 +212,22 @@ func update(w io.Writer, from [3]string, out string, accept bool) error {
 	return os.Rename(out+".new", out)
 }
 
-func serve(addr string, t *owed.Table) error {
+func serve(addr string, t *owed.Table, data string) error {
 	host, _, err := net.SplitHostPort(addr)
 	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
 		return errors.New("the address must be on this computer, such as 127.0.0.1:8985")
 	}
+	h := owed.Handler(t, time.Now)
+	if data != "" {
+		s, err := desk.Open(data, t, time.Now)
+		if err != nil {
+			return err
+		}
+		h = desk.Handler(s, h, door.FromEnv("owed", "LM_OWED_KEY"))
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	srv := &http.Server{Addr: addr, Handler: owed.Handler(t, time.Now), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute}
+	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

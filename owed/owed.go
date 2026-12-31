@@ -541,7 +541,7 @@ func (r *Result) letter(c *Case) string {
 		}
 		b.WriteString("\n")
 		if c.Network == "out" {
-			fmt.Fprintf(&b, "%s sets this amount for emergency medical services providers outside your network, and pays them directly. The patient owes only the copayment, coinsurance and deductible.\n\n", r.Basis)
+			fmt.Fprintf(&b, "%s sets this amount for emergency medical services providers outside your network. You pay them directly. The patient owes only the copayment, coinsurance and deductible.\n\n", r.Basis)
 		}
 		b.WriteString("Please process the claim again, pay your share of the difference, and send a corrected explanation of payment.\n")
 	}

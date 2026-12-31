@@ -19,7 +19,7 @@ go run ./cmd/owed update
 go test ./...
 ```
 
-`serve` listens on 127.0.0.1:8985 (`-addr` changes it), only on this computer, because it has no sign-in. It keeps nothing. Without `-rates` or `OWED_RATES` it uses the state's own list, built in. With `LM_TEST=1` it uses the made-up one in `testdata`.
+`serve` listens on 127.0.0.1:8985 (`-addr` changes it), only on this computer, and keeps nothing unless it gets a folder: with `-data` or `DATA_DIR` it has [a desk for the letters](#the-desk). Without `-rates` or `OWED_RATES` it uses the state's own list, built in. With `LM_TEST=1` it uses the made-up one in `testdata`.
 
 IDs are text, money is whole cents (`_cents`), dates are `YYYY-MM-DD`. A field this page does not name is an error.
 
@@ -158,6 +158,38 @@ A Texas HMO or insurer may take back an overpayment only when its written notice
 
 Money the agency knows it was paid twice is a question of its own: the law may bar the plan, and a lawyer should still say whether to keep it. `why` says so. Medicare and Medicaid take money back under other rules (`compliance` and `audits` know them).
 
+## The desk
+
+A drafted letter brings no money until somebody reads it, sends it and asks after it. With a folder (`-data`), `serve` keeps every claim a plan owes on and every takeback, and shows at `/` what to do next, the nearest last day first.
+
+1. **It fills itself.** What other programs ask at `POST /v1/owed` and `POST /v1/takebacks` lands here when a plan owes money or wants some. The same list can come every day; only news is written down. A letter that came by mail is entered by hand.
+2. **A person reads the draft and approves it.** From then on the letter stays as it was approved, with the date and that person's name under it. When the plan pays some of it before it goes, the letter has to be approved again, so it never asks for too much.
+3. **A person sends it and enters how.** Nothing is sent from here. Printing the page gives the letter alone.
+4. **After 30 days without an answer** it is back on the list. The law names no day for the answer; 30 is the time a plan has for a claim.
+5. **When the books show the money,** the desk says so, and a person closes it. When a plan takes money after its request was closed, it opens again.
+
+| `status` | Meaning |
+|---|---|
+| `decide` | Read the draft and approve it, or close it |
+| `find_out` | A fact is missing, such as whether a letter came |
+| `appeal` | A plan asked in time. `due_date` is the last day to appeal or to arrange repayment |
+| `send` | Approved, not sent |
+| `wait` | With the plan |
+| `answer_overdue` | No answer, or an answer without the money |
+| `settled` | Nothing is left to ask for. Close it |
+| `closed` | Done |
+
+`GET /v1/work` lists what waits for a person, without `wait` and `closed`:
+
+```json
+{"work": [{"item_id": "t-629f9e65b44e04c0", "agency_id": "BAY", "claim_id": "LM00022", "payer_id": "GMH", "payer_name": "Gulf Made-up Health", "about": "takeback", "status": "appeal",
+  "to_do": "Decide: appeal in writing, or arrange how to pay it back. Then enter the day here.", "due_date": "2027-01-24", "cents": 12050}]}
+```
+
+`about` is `money_owed` or `takeback`. The file `entries.jsonl` holds one line for each thing that happened, with who and when: `at`, `by`, `item_id`, and a `case`, a `takeback` or a `step` (`kind`, `date`, `cents`, `letter`, `note`). Steps are `approved`, `sent`, `answered`, `closed` and `reopened`. No line is ever changed.
+
+**Who gets in.** Alone on one computer, everybody, and a typed name is written down, not checked. With `LM_ACCESS_KEYS` set, people need a pass from `access` ([gate.json](gate.json) is the door there): `bills.look` to read and `bills.work` to change, each for their own agencies. Programs send `LM_OWED_KEY` as the password. Without it the two questions are still answered, but nothing is kept.
+
 ## Straight from the payments part: `books`
 
 `owed books` reads what `payments` was given and what it answered, and judges every trip that went to a private plan first. It asks `rulebook` for the Medicare price where no local rate is published. The only thing it needs besides is who regulates each plan, which neither part knows ([testdata/plans.json](testdata/plans.json)):
@@ -211,7 +243,10 @@ What the real list looks like:
 |---|---|
 | 403 | The caller is a web page, or used a name other than this computer's |
 | 400, 415 | Not the JSON described here |
-| 422 | No cases, or more than 5000 |
+| 401, 404 | No pass, or nothing there for you |
+| 409 | Somebody else changed the letter meanwhile |
+| 422 | No cases, or more than 5000, or a step that cannot come now |
+| 503 | It could not be written to disk. Nothing was kept; send it again |
 
 A case with mistakes comes back in `not_judged` with all of them named. The others are answered. `GET /healthz` says the program is up and how far the rates reach.
 

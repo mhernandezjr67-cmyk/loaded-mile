@@ -1,0 +1,18 @@
+{
+  "owed": {
+    "group": "Money", "name": "Letters to private plans", "text": "What private plans still owe under Texas law, and money they want back: the letters, their last days and answers.", "opens": "bills.look",
+    "waits": [{"get": "/v1/work", "count": ["work[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/work", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Letters to private plans that wait"},
+      {"on": "GET /items/{item_id}", "act": "look", "need": "bills.look|bills.work", "agency": "pass", "say": "Opened a letter to a private plan"},
+      {"on": "POST /items/{item_id}/step", "act": "change", "need": "bills.work", "agency": "pass", "say": "Approved, sent or closed a letter to a private plan"},
+      {"on": "POST /items/{item_id}/facts", "act": "change", "need": "bills.work", "agency": "pass", "say": "Wrote down facts about money a plan wants back"},
+      {"on": "GET /takebacks/new", "act": "open"},
+      {"on": "POST /takebacks", "act": "change", "need": "bills.work", "agency": "pass", "say": "Entered money a plan wants back"}
+    ],
+    "closed": {"POST /v1/owed": "Only for programs.", "POST /v1/takebacks": "Only for programs."}
+  }
+}
