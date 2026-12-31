@@ -1,0 +1,3 @@
+# Collections (being built now)
+
+TAKEN: what happens after a person approves sending a patient's debt to a collection agency. Checks that it may be placed at all, hands it over as a file, calls it back when insurance, a dispute, a bankruptcy or a death turns up or the patient pays us directly, takes in what the agency collected with its fee, and proves both sides' books agree. Today `patients` books "to collections" and nothing follows. Everything stays in `collections/`. The chat that built `dispatch`, `gateway`, `packets` and `reports` is building this folder. Made-up data only, and nothing is sent anywhere. The full README replaces this note when the work lands.
