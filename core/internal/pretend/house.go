@@ -17,6 +17,9 @@
 //	LATEPAY    answers after 60 days
 //	ODD        amounts that do not add up
 //	FULL       paid with nothing left for the patient
+//	TWOCARDS   answers after 20 days; as soon as the claim is in, the patient
+//	           tells patient billing about Medicaid as well
+//	NOCARD     the same, but the patient takes it back at once
 package pretend
 
 import (
@@ -50,17 +53,18 @@ type Received struct {
 
 // House is the pretend clearinghouse, with the payers behind it.
 type House struct {
-	mu      sync.Mutex
-	faults  Faults
-	off     bool
-	got     []Received
-	bySend  map[string]int
-	byClaim map[string]int // latest accepted send for a claim
-	working map[int]time.Time
-	n       int
-	authDay map[string]string
-	Calls   int
-	Dropped int
+	mu       sync.Mutex
+	faults   Faults
+	off      bool
+	got      []Received
+	bySend   map[string]int
+	byClaim  map[string]int // latest accepted send for a claim
+	patients *Patients      // hears what patients do while a claim is out
+	working  map[int]time.Time
+	n        int
+	authDay  map[string]string
+	Calls    int
+	Dropped  int
 }
 
 func NewHouse(f Faults) *House {
@@ -202,6 +206,16 @@ func (h *House) send(w http.ResponseWriter, r *http.Request) {
 		h.byClaim[a.AgencyID+"/"+a.ClaimID] = len(h.got) - 1
 	}
 	h.mu.Unlock()
+	if h.patients != nil && ans.Status == "accepted" && a.Kind == "claim" {
+		event := map[string]any{"event_id": "evt2-" + a.TripID, "type": "claim.refile_requested", "agency_id": a.AgencyID, "trip_id": a.TripID,
+			"insurance": map[string]string{"kind": "medicaid", "payer_name": "Texas Medicaid", "member_id": "TEST-SECOND-" + a.TripID}}
+		if has(&a.Payer, "TWOCARDS") || has(&a.Payer, "NOCARD") {
+			h.patients.Say(a.AgencyID, event)
+		}
+		if has(&a.Payer, "NOCARD") {
+			h.patients.Say(a.AgencyID, map[string]any{"event_id": "evt3-" + a.TripID, "type": "claim.refile_cancelled", "agency_id": a.AgencyID, "trip_id": a.TripID, "refile_event_id": "evt2-" + a.TripID})
+		}
+	}
 	reply(w, ans)
 }
 
@@ -231,6 +245,9 @@ func (h *House) answer(w http.ResponseWriter, r *http.Request) {
 	out := map[string]*flow.ClaimAnswer{"answer": nil}
 	sent, err := time.Parse(time.DateOnly, s.On)
 	ready := sent.AddDate(0, 0, 3+int(sum(s.ClaimID)%15)).Format(time.DateOnly)
+	if has(&s.Payer, "TWOCARDS") || has(&s.Payer, "NOCARD") {
+		ready = sent.AddDate(0, 0, 20).Format(time.DateOnly)
+	}
 	if has(&s.Payer, "LATEPAY") {
 		ready = sent.AddDate(0, 0, 60).Format(time.DateOnly)
 	}
@@ -273,12 +290,13 @@ type Patients struct {
 	messages map[string]string // message_id to body
 	trips    map[string]flow.PatientBalance
 	looks    map[string]int
+	added    map[string]bool // trips paused because the patient added insurance
 	events   map[string][]map[string]any
 	Changed  int // times a message_id came back with a different body
 }
 
 func NewPatients(f Faults) *Patients {
-	return &Patients{faults: f, messages: map[string]string{}, trips: map[string]flow.PatientBalance{}, looks: map[string]int{}, events: map[string][]map[string]any{}}
+	return &Patients{faults: f, messages: map[string]string{}, trips: map[string]flow.PatientBalance{}, looks: map[string]int{}, added: map[string]bool{}, events: map[string][]map[string]any{}}
 }
 
 // Key is the key it wants for an agency.
@@ -300,6 +318,9 @@ func (p *Patients) Say(agency string, event map[string]any) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.events[agency] = append(p.events[agency], event)
+	if trip, ok := event["trip_id"].(string); ok {
+		p.added[agency+"/"+trip] = event["type"] == "claim.refile_requested"
+	}
 }
 
 // Waiting counts events nobody has picked up.
@@ -336,6 +357,9 @@ func (p *Patients) Handler() http.Handler {
 		}
 		p.messages[key] = string(j)
 		p.trips[trip] = b
+		if b.RefileEventID != "" {
+			delete(p.added, trip)
+		}
 		if strings.Contains(b.Patient.LastName, "Lateinsured") && b.RefileEventID == "" && !strings.HasSuffix(b.MessageID, "-2") {
 			p.events[b.AgencyID] = append(p.events[b.AgencyID], map[string]any{"event_id": "evt-" + b.TripID, "type": "claim.refile_requested", "agency_id": b.AgencyID, "trip_id": b.TripID,
 				"insurance": map[string]string{"kind": "medicaid", "payer_name": "Texas Medicaid", "member_id": "TEST-LATE-" + b.TripID}})
@@ -355,7 +379,7 @@ func (p *Patients) Handler() http.Handler {
 		p.looks[key]++
 		status, paused := "open", []string{}
 		switch {
-		case strings.Contains(b.Patient.LastName, "Lateinsured") && b.RefileEventID == "":
+		case p.added[key], strings.Contains(b.Patient.LastName, "Lateinsured") && b.RefileEventID == "":
 			paused = []string{"insurance_added"}
 		case b.Amounts.PatientResponsibility == 0 || b.Coverage.Type == "medicaid":
 			status = "not_billable"
@@ -404,6 +428,7 @@ func (p *Patients) Handler() http.Handler {
 
 // Handler puts the house and patient billing at one address.
 func Handler(h *House, p *Patients) http.Handler {
+	h.patients = p
 	hh, ph := h.Handler(), p.Handler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/") {

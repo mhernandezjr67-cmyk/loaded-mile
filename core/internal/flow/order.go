@@ -1,0 +1,127 @@
+package flow
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// GroupPlan says whether a health plan comes from somebody's job.
+type GroupPlan struct {
+	CurrentJob    *bool `json:"from_current_employment,omitempty"`
+	EmployerSize  *int  `json:"employer_size,omitempty"`
+	MultiEmployer *bool `json:"multi_employer,omitempty"`
+}
+
+// Who pays first. Two payers with the same rank need a rule or proof.
+var payRank = map[string]int{WorkersComp: 0, VA: 0, Auto: 1, Liability: 1, Medicare: 2, Advantage: 2, Commercial: 2, Supplement: 3, OtherMedicaid: 4, TexasMedicaid: 4}
+
+// inOrder puts payers in the order they pay. ask is a question for a person when
+// no rule settles it.
+func (c *Chart) inOrder() (list []Payer, ask string) {
+	list = slices.Clone(c.Payers)
+	if c.PayerOrderProof != "" {
+		return list, ""
+	}
+	slices.SortStableFunc(list, func(a, b Payer) int { return payRank[a.Kind] - payRank[b.Kind] })
+	for i := 1; i < len(list); i++ {
+		a, b := &list[i-1], &list[i]
+		if payRank[a.Kind] != payRank[b.Kind] {
+			continue
+		}
+		why := ""
+		three := i+1 < len(list) && payRank[list[i+1].Kind] == payRank[b.Kind]
+		if !three && (a.Kind == Medicare && b.Kind == Commercial || a.Kind == Commercial && b.Kind == Medicare) {
+			job := a
+			if a.Kind == Medicare {
+				job = b
+			}
+			first, unknown := c.jobPlanFirst(job)
+			if unknown == "" {
+				if first != (a == job) {
+					*a, *b = *b, *a
+				}
+				continue
+			}
+			why = " " + unknown
+		}
+		return nil, fmt.Sprintf("Which pays first: %s or %s?%s", a.Name, b.Name, why)
+	}
+	return list, ""
+}
+
+// jobPlanFirst says whether a plan pays before Medicare (42 CFR 411.162, 411.172
+// and 411.206). unknown says which fact is missing.
+//
+//   - Medicare for kidney failure: the plan pays first for 30 months, whether or
+//     not somebody still has the job.
+//   - Medicare for age: the plan pays first when it comes from a current job, the
+//     patient's or a spouse's, at an employer with 20 or more people.
+//   - Medicare for a disability: the same, with 100 or more.
+//   - Otherwise Medicare pays first.
+func (c *Chart) jobPlanFirst(p *Payer) (first bool, unknown string) {
+	need := 20
+	switch c.Patient.MedicareBasis {
+	case "esrd":
+		start, ok := day(c.Patient.ESRDStart)
+		on, ok2 := day(c.DateOfService)
+		if !ok || !ok2 {
+			return false, "The patient has Medicare for kidney failure, and the chart does not say since when. The other plan pays first for 30 months."
+		}
+		month := (on.Year()-start.Year())*12 + int(on.Month()) - int(start.Month()) + 1
+		if month < 1 {
+			return false, "The trip came before the first month of Medicare on the chart."
+		}
+		return month <= 30, ""
+	case "disability":
+		need = 100
+	case "age":
+	default:
+		return false, "The chart does not say why the patient has Medicare: age, a disability or kidney failure."
+	}
+	g := p.GroupPlan
+	switch {
+	case g == nil || g.CurrentJob == nil:
+		return false, "The chart does not say whether " + p.Name + " comes from a job that the patient or a spouse still has."
+	case !*g.CurrentJob:
+		return false, ""
+	case g.EmployerSize == nil:
+		return false, fmt.Sprintf("The chart does not say how big the employer is. With %d people or more, %s pays first.", need, p.Name)
+	case *g.EmployerSize >= need:
+		return true, ""
+	case g.MultiEmployer == nil || *g.MultiEmployer:
+		// One large employer in a shared plan is enough.
+		return false, fmt.Sprintf("Ask %s whether any employer in the plan has %d people or more. If so, it pays first.", p.Name, need)
+	}
+	return false, ""
+}
+
+const (
+	diedBeforeCall    = "died_before_dispatch"
+	diedBeforeLoading = "died_before_loading"
+	diedAfterLoading  = "died_after_loading"
+)
+
+// neverLoaded: the ambulance came, and the patient was pronounced dead before
+// being put on board.
+func (c *Chart) neverLoaded() bool { return c.Outcome == diedBeforeLoading }
+
+// died settles a trip where the patient died, when the payers' rules are clear.
+// Medicare's are in the Benefit Policy Manual, chapter 10, section 10.2.6: dead
+// before the call, nothing; dead before loading, the basic level with no miles;
+// dead after loading, like any other trip. Texas Medicaid does not pay for a call
+// without a transport either, but has its own terms for a death before loading.
+func (c *Chart) died() (finish bool, ask string) {
+	only := func(kinds ...string) bool {
+		return len(c.Payers) > 0 && !slices.ContainsFunc(c.Payers, func(p Payer) bool { return !oneOf(p.Kind, kinds...) })
+	}
+	switch {
+	case c.Outcome == diedAfterLoading, c.OutcomeOK:
+		return false, ""
+	case c.Outcome == diedBeforeCall && only(Medicare, Supplement, TexasMedicaid):
+		return true, ""
+	case c.Outcome == diedBeforeLoading && only(Medicare, Supplement):
+		return false, ""
+	}
+	return false, "The chart says: " + strings.ReplaceAll(c.Outcome, "_", " ") + ". Decide whether this trip can be billed."
+}

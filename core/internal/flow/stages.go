@@ -80,8 +80,12 @@ func (t *Tx) received(tr *Trip) (Next, error) {
 	case "no_transport":
 		return Next{Finish: "nobody_transported"}, nil
 	default:
-		if !c.OutcomeOK {
-			return stuck("check_outcome", "The chart says: %s. Decide whether this trip can be billed.", words(c.Outcome)), nil
+		finish, ask := c.died()
+		if finish {
+			return Next{Finish: "nobody_transported"}, nil
+		}
+		if ask != "" {
+			return stuck("check_outcome", "%s", ask), nil
 		}
 	}
 	if !c.SeparateTrip {
@@ -129,10 +133,15 @@ func (t *Tx) qa(tr *Trip) (Next, error) {
 		}
 	}
 	need(c.Origin.Kind != "", "where the patient was picked up")
-	need(c.Destination.Kind != "", "where the patient was taken")
 	need(c.Call.ImmediateResponse != nil, "whether it was an emergency response")
-	need(strings.TrimSpace(c.Necessity.Reason) != "", "why the patient needed an ambulance")
-	n, why := c.miles()
+	n, why := int64(0), ""
+	if c.neverLoaded() { // nobody was taken anywhere
+		n = 1
+	} else {
+		need(c.Destination.Kind != "", "where the patient was taken")
+		need(strings.TrimSpace(c.Necessity.Reason) != "", "why the patient needed an ambulance")
+		n, why = c.miles()
+	}
 	if n == 0 && strings.HasPrefix(why, "There are no") {
 		missing = append(missing, "miles")
 	}
@@ -236,20 +245,12 @@ func (t *Tx) authorization(tr *Trip) (Next, *Call, error) {
 
 // ---- insurance review ----
 
-// Who pays first. Two payers with the same rank need proof of the order.
-var payRank = map[string]int{WorkersComp: 0, VA: 0, Auto: 1, Liability: 1, Medicare: 2, Advantage: 2, Commercial: 2, Supplement: 3, OtherMedicaid: 4, TexasMedicaid: 4}
-
 func (t *Tx) insuranceReview(tr *Trip) (Next, *Call, error) {
 	c, st := &tr.Chart, &tr.State
 	if len(c.Payers) > 1 && st.KnownPayers == 0 {
-		list := slices.Clone(c.Payers)
-		if c.PayerOrderProof == "" {
-			slices.SortStableFunc(list, func(a, b Payer) int { return payRank[a.Kind] - payRank[b.Kind] })
-			for i := 1; i < len(list); i++ {
-				if payRank[list[i].Kind] == payRank[list[i-1].Kind] {
-					return stuck("payer_order", "Which pays first: %s or %s?", list[i-1].Name, list[i].Name), nil, nil
-				}
-			}
+		list, ask := c.inOrder()
+		if ask != "" {
+			return stuck("payer_order", "%s", ask), nil, nil
 		}
 		if err := tr.fix("payers", list); err != nil {
 			return Next{}, nil, err
@@ -342,6 +343,9 @@ func (t *Tx) coding(tr *Trip) (Next, error) {
 	if p := tr.payer(); p != nil && c.uncertified(t.Today) != "" {
 		return goTo(QA, p.Name+" needs a physician certification"), nil
 	}
+	if c.neverLoaded() {
+		return t.codeNeverLoaded(tr)
+	}
 	level := c.Level
 	if level == "" {
 		var ask string
@@ -381,11 +385,37 @@ func (t *Tx) coding(tr *Trip) (Next, error) {
 		return Line{Code: code, Modifiers: from + to, Description: codeWords[code][0], Spanish: codeWords[code][1], Quantity: qty, ChargeCents: cents}
 	}
 	tr.State.Lines = []Line{line(level, "1", base), line("A0425", miles(n), (n*perMile+5)/10)}
-	note := fmt.Sprintf("%s, %s miles", level, miles(n))
+	return coded(c, fmt.Sprintf("%s, %s miles", level, miles(n))), nil
+}
+
+func coded(c *Chart, note string) Next {
 	if c.SelfPay {
-		return goTo(Invoicing, note), nil
+		return goTo(Invoicing, note)
 	}
-	return goTo(Filing, note), nil
+	return goTo(Filing, note)
+}
+
+// codeNeverLoaded bills a patient who was pronounced dead before loading: the
+// basic level, no miles, and QL in place of the two places (Medicare Claims
+// Processing Manual, chapter 15, sections 30.2.1 and 30.2.4).
+func (t *Tx) codeNeverLoaded(tr *Trip) (Next, error) {
+	c := &tr.Chart
+	if _, ask := c.died(); ask != "" { // another payer has turned up since
+		return stuck("check_outcome", "%s", ask), nil
+	}
+	level := "A0428"
+	if isTrue(c.Call.ImmediateResponse) {
+		level = "A0429"
+	}
+	if c.Level != "" {
+		level = c.Level
+	}
+	base := t.Agency.Prices[level]
+	if base <= 0 {
+		return stuck("no_price", "The agency has no price for %s.", level), nil
+	}
+	tr.State.Lines = []Line{{Code: level, Modifiers: "QL", Description: codeWords[level][0], Spanish: codeWords[level][1], Quantity: "1", ChargeCents: base}}
+	return coded(c, level+", died before loading, no miles"), nil
 }
 
 func total(lines []Line) (sum int64) {

@@ -101,8 +101,11 @@ func (t *Tx) balance(tr *Trip) (*PatientBalance, error) {
 	p.FirstName, p.LastName, p.DateOfBirth, p.Language = c.Patient.FirstName, c.Patient.LastName, c.Patient.BirthDate, c.Patient.Language
 	p.Email, p.EmailConsent, p.Phone, p.TextConsent = c.Patient.Email, c.Patient.EmailConsent, c.Patient.Phone, c.Patient.TextConsent
 	p.Address.Line1, p.Address.City, p.Address.State, p.Address.Zip = c.Patient.Address.Street, c.Patient.Address.City, c.Patient.Address.State, c.Patient.Address.Zip
+	// A chart can say how the patient died and leave the date empty.
 	if c.Patient.DeathDate >= c.DateOfService {
 		p.DeceasedOn = c.Patient.DeathDate
+	} else if oneOf(c.Outcome, diedBeforeCall, diedBeforeLoading, diedAfterLoading) {
+		p.DeceasedOn = c.DateOfService
 	}
 
 	// The last payer that paid sets the patient's share. If none paid, the

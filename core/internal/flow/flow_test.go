@@ -222,7 +222,7 @@ func TestEveryKindOfTrip(t *testing.T) {
 		if st.Waiting != nil {
 			reason = st.Waiting.Reason
 		}
-		if st.Outcome != m.Outcome || reason != m.Reason {
+		if !m.Right(st.Outcome, reason) {
 			t.Errorf("%s: got %q %q at %s, want %q %q (%+v)", m.Kind, st.Outcome, reason, st.Stage, m.Outcome, m.Reason, st.Waiting)
 		}
 	}
@@ -865,7 +865,9 @@ func TestPeopleFixCharts(t *testing.T) {
 	w.take("P", "TEST-PAID", func(t obj) {
 		t["payers"] = []any{obj{"kind": "commercial", "name": "One", "member_id": "1"}, obj{"kind": "commercial", "name": "Two", "member_id": "2"}}
 	})
-	w.take("X", "TEST-PAID", func(t obj) { t["outcome"] = "died_after_loading" })
+	w.take("X", "TEST-PAID", func(t obj) {
+		t["outcome"], t["payers"] = "died_before_dispatch", []any{obj{"kind": "commercial", "name": "One", "member_id": "TEST-PAID"}}
+	})
 	w.days(8)
 	w.at("F", "qa/missing_facts")
 	w.at("M", "qa/miles_disagree")

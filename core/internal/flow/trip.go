@@ -70,6 +70,9 @@ type Chart struct {
 		TextConsent  bool    `json:"text_consent"`
 		GuardianName string  `json:"guardian_name"`
 		DoctorCare   *bool   `json:"under_physician_care"`
+		// Why the patient has Medicare: age, disability or esrd (kidney failure).
+		MedicareBasis string `json:"medicare_basis"`
+		ESRDStart     string `json:"esrd_medicare_start"`
 	} `json:"patient"`
 	Call struct {
 		ImmediateResponse *bool `json:"immediate_response"`
@@ -168,17 +171,18 @@ type Auth struct {
 }
 
 type Payer struct {
-	Kind           string `json:"kind"`
-	Name           string `json:"name"`
-	PayerID        string `json:"office_ally_payer_id"`
-	MemberID       string `json:"member_id"`
-	GroupNumber    string `json:"group_number,omitempty"`
-	Active         *bool  `json:"active_on_date_of_service,omitempty"`
-	QMB            bool   `json:"qmb_only,omitempty"`
-	TexasRegulated *bool  `json:"texas_regulated_plan,omitempty"`
-	InNetwork      *bool  `json:"in_network,omitempty"`
-	AddedDate      string `json:"eligibility_added_date,omitempty"` // when Medicaid was given after the trip
-	Contract       *Terms `json:"contract,omitempty"`
+	Kind           string     `json:"kind"`
+	Name           string     `json:"name"`
+	PayerID        string     `json:"office_ally_payer_id"`
+	MemberID       string     `json:"member_id"`
+	GroupNumber    string     `json:"group_number,omitempty"`
+	Active         *bool      `json:"active_on_date_of_service,omitempty"`
+	QMB            bool       `json:"qmb_only,omitempty"`
+	TexasRegulated *bool      `json:"texas_regulated_plan,omitempty"`
+	InNetwork      *bool      `json:"in_network,omitempty"`
+	AddedDate      string     `json:"eligibility_added_date,omitempty"` // when Medicaid was given after the trip
+	Contract       *Terms     `json:"contract,omitempty"`
+	GroupPlan      *GroupPlan `json:"group_plan,omitempty"`
 }
 
 // Terms is what the agency's contract with a plan says. It never overrules

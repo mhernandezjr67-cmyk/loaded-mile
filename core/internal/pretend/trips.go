@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -11,10 +13,15 @@ import (
 type Made struct {
 	Trip    map[string]any
 	Kind    string
-	Outcome string         // how it should finish, or
+	Outcome string         // how it should finish ("a or b" when both are right), or
 	Reason  string         // why a person should be asked
 	Later   map[string]any // a newer chart that arrives when a paper is asked for
 	Payers  int            // claims that should reach a payer and be accepted
+}
+
+// Right says whether a trip ended as it should.
+func (m Made) Right(outcome, reason string) bool {
+	return reason == m.Reason && slices.Contains(strings.Split(m.Outcome, " or "), outcome)
 }
 
 type obj = map[string]any
@@ -52,6 +59,12 @@ var kinds = []struct {
 	}},
 	{"signature comes late", 25, "paid_by_patient", "", 1, func(t obj, n int) { delete(t, "signature") }},
 	{"patient adds insurance later", 20, "patient_owes_nothing", "", 1, func(t obj, n int) { t["payers"] = []any{}; name(t, "Lateinsured") }},
+	{"patient adds a second card while the claim is out", 10, "paid_by_insurance or patient_owes_nothing", "", 2, func(t obj, n int) {
+		t["payers"] = list(payer("commercial", "Example Health Plan", "TEST-TWOCARDS", n))
+	}},
+	{"patient adds a card and takes it back", 5, "paid_by_patient", "", 1, func(t obj, n int) {
+		t["payers"] = list(payer("commercial", "Example Health Plan", "TEST-NOCARD", n))
+	}},
 	{"planned Medicare trip", 20, "paid_by_patient", "", 1, func(t obj, n int) {
 		planned(t)
 		t["pcs"] = obj{"signer_name": "Dr. Sample", "signer_role": "attending_physician", "signed_date": t["date_of_service"], "certifies_necessity": true}

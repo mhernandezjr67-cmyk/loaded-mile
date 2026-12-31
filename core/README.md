@@ -57,7 +57,7 @@ In both, every trip ended where it should, for the reason it should.
 
 Run again the same evening after the coding rules below were added, with `-freezers 20`: 513 freezes, 285 kills, 19 database crashes, 11 outages, 8,805 claims expected and accepted, 0 billed twice, 8,821 trips finished with no person and 1,179 sent to one. The totals differ because the made-up trips now include level 2 care, a nearer hospital, crew signatures and good and bad certifications.
 
-Run once more after the speed work below, which changed how the worker picks its next trip: 556 freezes, 320 kills, 19 database crashes, 12 outages, 8,805 claims expected and accepted, 0 billed twice.
+Run twice more on 2026-12-31. After the speed work below, which changed how the worker picks its next trip: 556 freezes, 320 kills, 19 database crashes, 8,805 claims expected and accepted, 0 billed twice. Then with 144 patients who send in another insurance card while a claim is still out, some of whom take it back: 497 freezes, 284 kills, 18 database crashes, 8,916 claims expected and accepted, 0 billed twice, and every one of the 144 handled.
 
 This test found two real faults, both fixed, each now with its own small test:
 
@@ -86,10 +86,10 @@ To measure again, on the database a crash test left behind: `DATABASE_URL=... go
 
 | Stage | What happens by itself | When a person is asked |
 | --- | --- | --- |
-| `received` | Trips with nobody transported are finished | `possible_duplicate`, `check_outcome` (the patient died) |
+| `received` | Trips with nobody transported are finished | `possible_duplicate`, `check_outcome` (the patient died, and the payer's rule is not known) |
 | `qa` | Checks the facts a claim needs. Asks for a signature or physician certification that is missing or will not hold up, says why, then waits up to 7 days | `missing_facts`, `miles_disagree`, `missing_paper` |
 | `authorization` | Asks the payer when a planned trip needs approval; waits up to 14 days | `authorization_denied`, `authorization_slow` |
-| `insurance_review` | Puts payers in order, checks each was active, searches for coverage nobody mentioned | `payer_order` |
+| `insurance_review` | Puts payers in order, checks each was active, searches for coverage nobody mentioned | `payer_order` (no rule settles it, or a fact is missing) |
 | `coding` | Level, miles, places and price | `check_level`, `miles_disagree` (a nearer hospital), `no_price`, `missing_facts` |
 | `filing` | Makes the claim and freezes it | `too_late_to_file`, `already_billed` |
 | `transmission` | Sends it, once | `claim_rejected` |
@@ -111,6 +111,18 @@ These follow the [`claims`](../claims/README.md) folder, which names the officia
 - **Miles for Medicare:** Medicare pays only as far as the nearest place able to give the care. If `nearest_appropriate` is `false` or missing, a person enters the miles that count.
 - **Physician certification,** for planned Medicare and Medicare Advantage trips: who signed, who they work for, and when are all checked. A repeating trip needs the attending physician's own signature from the 60 days before. Whether every Advantage plan wants the same is not confirmed; we use the stricter reading.
 - **Signature:** a crew member may sign for a patient who cannot, when the file also shows why, that nobody else could, and the hospital's proof. Nobody has to sign for a patient who has died.
+
+- **When the patient died.** Before the ambulance was called: Medicare and Texas Medicaid pay nothing, and the trip ends. After the call but before loading: Medicare pays the basic level with no miles, and the claim shows QL ([Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf), 30.2.1 and 30.2.4). After loading: like any other trip. For other payers a person decides. Patient billing is told of the death even when the chart leaves the date empty.
+
+**Who pays first.** Work and car insurance, then a job plan and Medicare, then a Medicare supplement, then Medicaid. Between a job plan and Medicare:
+
+| Why the patient has Medicare (`medicare_basis`) | The job plan pays first when | Source |
+| --- | --- | --- |
+| `age` | It comes from a job the patient or a spouse still has, at an employer with 20 or more people | [42 CFR 411.172](https://www.ecfr.gov/current/title-42/section-411.172) |
+| `disability` | The same, with 100 or more | [42 CFR 411.206](https://www.ecfr.gov/current/title-42/section-411.206) |
+| `esrd` | The trip is in the first 30 months from `esrd_medicare_start` | [42 CFR 411.162](https://www.ecfr.gov/current/title-42/section-411.162) |
+
+Otherwise Medicare pays first. When the chart leaves out a fact this needs, or a small employer shares its plan with others, a person is asked and told which fact is missing. Two job plans, or a job plan next to Medicare Advantage, always go to a person.
 
 **Filing deadlines.** A late claim goes to a person, who can close it or file it anyway and say why. Trips that wait for a person and run out of time within 30 days are at the top of the list, soonest first.
 
@@ -201,7 +213,7 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
       "first_name": "Rosa", "last_name": "Ejemplo", "birth_date": "1950-02-03", "death_date": "",
       "address": {"street": "10 Example Street", "city": "Pecan", "state": "TX", "zip": "75000"},
       "language": "es", "email": "rosa@example.com", "email_consent": true, "phone": "555-010-0110", "text_consent": true,
-      "guardian_name": "", "under_physician_care": true
+      "guardian_name": "", "under_physician_care": true, "medicare_basis": "age", "esrd_medicare_start": ""
     },
     "call": {"immediate_response": true, "repetitive": false, "als_assessment_needed_by_call": false},
     "crew": [{"name": "J. Example", "level": "paramedic"}, {"name": "B. Example", "level": "emt"}],
@@ -224,7 +236,8 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
     "authorizations": [{"kind": "medicare", "number": "AUTH1", "decision": "approved", "valid_from": "2026-12-01", "valid_to": "2026-12-31"}],
     "payers": [{"kind": "medicare", "name": "Medicare Part B", "office_ally_payer_id": "TEST", "member_id": "TEST-PAID-1", "group_number": "",
       "active_on_date_of_service": true, "qmb_only": false, "texas_regulated_plan": false, "in_network": true, "eligibility_added_date": "",
-      "contract": {"source": "", "filing_limit_days": null, "authorization_for_non_emergency": null, "pcs_for_non_emergency": null}}],
+      "contract": {"source": "", "filing_limit_days": null, "authorization_for_non_emergency": null, "pcs_for_non_emergency": null},
+      "group_plan": {"from_current_employment": null, "employer_size": null, "multi_employer": null}}],
     "payer_order_proof": ""
   }
 }
@@ -248,6 +261,8 @@ If a newer chart arrives before a claim is out, the trip starts over with the ne
 | `charted_miles` | With the patient on board. If empty, the odometer is used |
 | `kind` of payer | `medicare`, `medicare_advantage`, `medicare_supplement`, `texas_medicaid`, `other_medicaid`, `commercial`, `auto_no_fault`, `liability`, `workers_comp`, `va` |
 | `contract` | What the agency's contract with the plan says, and in `source` where that is written. Without a `source` it is not used. It never overrules Medicare or Texas Medicaid. `authorization_for_non_emergency` and `pcs_for_non_emergency` decide whether planned trips need those |
+| `medicare_basis`, `esrd_medicare_start` | Why the patient has Medicare: `age`, `disability` or `esrd` (kidney failure), and the first month of Medicare for kidney failure |
+| `group_plan` | On a job plan: `from_current_employment`, `employer_size` and `multi_employer`. These decide [who pays first](#coding-rules) |
 | `eligibility_added_date` | The day Medicaid was given, when that was after the trip |
 | `payer_order_proof` | If filled in, `payers` is already in billing order |
 | `language`, `email`, `phone`, consents, `guardian_name` | Passed to patient billing |

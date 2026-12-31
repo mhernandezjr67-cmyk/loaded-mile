@@ -165,7 +165,7 @@ func (c *Chart) unsigned(today time.Time) string {
 	if c.SignatureOnFile {
 		return ""
 	}
-	if d, ok := day(c.Patient.DeathDate); ok && !d.After(today) {
+	if d, ok := day(c.Patient.DeathDate); ok && !d.After(today) || c.neverLoaded() {
 		return "" // nobody has to sign for a patient who has died
 	}
 	s := c.Signature
@@ -218,7 +218,7 @@ func (c *Chart) uncertified(today time.Time) string {
 		return p.Kind == Medicare || p.Kind == Advantage
 	})
 	repeating := isTrue(c.Call.Repetitive)
-	if !wants || isTrue(c.Call.ImmediateResponse) || c.PCSOnFile || !repeating && c.Patient.DoctorCare != nil && !*c.Patient.DoctorCare {
+	if !wants || c.neverLoaded() || isTrue(c.Call.ImmediateResponse) || c.PCSOnFile || !repeating && c.Patient.DoctorCare != nil && !*c.Patient.DoctorCare {
 		return ""
 	}
 	p := c.PCS

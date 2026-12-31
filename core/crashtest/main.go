@@ -318,7 +318,7 @@ func report(ctx context.Context, s *flow.Service, made map[string][]pretend.Made
 				reason = st.Waiting.Reason
 				people++
 			}
-			if st.Outcome != m.Outcome || reason != m.Reason {
+			if !m.Right(st.Outcome, reason) {
 				fail("%s (%s): %q %q at %s, want %q %q", id, m.Kind, st.Outcome, reason, st.Stage, m.Outcome, m.Reason)
 			}
 			kinds[m.Outcome+m.Reason]++
