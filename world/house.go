@@ -248,6 +248,9 @@ func (h *House) take(p *Payer, c *Filed) status {
 	case who.Sex != c.Sex:
 		return refuse("A7:157:IL")
 	}
+	if p.Kind == "texas_medicaid" && c.Taxonomy == "" { // it finds the provider's enrollment by NPI and taxonomy together
+		return refuse("A7:145:85")
+	}
 	rides := h.matchAll(p, c)
 	if rides == nil || len(rides) > 1 && p.Kind != "texas_medicaid" { // only Texas Medicaid takes a whole day on one claim
 		return refuse("A7:187") // no ride on that day, as far as the payer can tell
@@ -838,7 +841,7 @@ func (h *House) Truth(t *Trip, place int, claim string, prior []Paid) *Filed {
 	c := t.Covers[place]
 	who := t.holderOf(place)
 	f := &Filed{ClaimID: claim, ClearingID: c.Payer.ClearingID, Member: strings.ReplaceAll(c.Member, "-", ""), Last: strings.ToUpper(who.Last), First: strings.ToUpper(who.First), Birth: who.Birth, Sex: who.Sex,
-		PatientLast: strings.ToUpper(t.Patient.Last), PatientFirst: strings.ToUpper(t.Patient.First), NPI: h.a.NPI, Day: t.Date, PickupZip: t.Origin.Town.zip + t.Origin.Zip4, Frequency: "1", Diagnoses: []string{undotted(t.Diagnosis())}, Prior: prior}
+		PatientLast: strings.ToUpper(t.Patient.Last), PatientFirst: strings.ToUpper(t.Patient.First), NPI: h.a.NPI, Taxonomy: taxonomy, Day: t.Date, PickupZip: t.Origin.Town.zip + t.Origin.Zip4, Frequency: "1", Diagnoses: []string{undotted(t.Diagnosis())}, Prior: prior}
 	if x := strings.ReplaceAll(t.EmergencyCode(), ".", ""); x != "" && x != f.Diagnoses[0] && c.Payer.Kind == "texas_medicaid" {
 		f.Diagnoses = append(f.Diagnoses, x)
 	}

@@ -58,6 +58,9 @@ type problem struct {
 func (p *problem) Words() string { return p.words }
 func (p *problem) Why() string   { return p.why }
 
+// Symptom is the code the crew charted for what it saw.
+func (p *problem) Symptom() string { return p.symptom }
+
 var emergencies = []problem{
 	{words: "chest pain", code: "R07.9", dispatch: "2301021", dx: "R07.9", symptom: "R07.9", why: "Crushing chest pain needed heart monitoring and a crew ready to treat it on the way", weight: 13, als: 92, two: 2, bls: []string{"oxygen"}, adv: []string{"ecg", "monitor"}, big: []string{"shock"}, meds: []string{"aspirin", "nitro"}},
 	{words: "trouble breathing", code: "R06.02", dispatch: "2301013", dx: "J96.9", symptom: "R06.02", why: "Short of breath at rest and needed oxygen and watching during the trip", weight: 14, als: 74, two: 4, bls: []string{"oxygen"}, adv: []string{"cpap", "monitor"}, big: []string{"intubate"}, meds: []string{"albuterol"}},

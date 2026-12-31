@@ -197,6 +197,7 @@ func (o *office) given(f *file) (*engine.Trip, error) {
 		for i := range t.Payers { // read once in each plan's contract: no ride, no payment
 			if c := t.Payers[i].Contract; c != nil {
 				c.PaysNoTransport = ptr(false)
+				c.SharedRide = "gm"
 			}
 		}
 		if f.t.NearerMiles > 0 && (f.settled["nearer_hospital"] || f.asked["road miles"]) {
@@ -210,6 +211,9 @@ func (o *office) given(f *file) (*engine.Trip, error) {
 			if full, _, _ := coding.Exact(d, f.t.Date, coding.Details{Side: side}); full != "" {
 				t.Diagnoses[i] = full
 			}
+		}
+		if full, _, _ := coding.Exact(f.t.Problem.Symptom(), f.t.Date, coding.Details{}); full != "" { // charted beside the diagnosis
+			t.Symptoms = []string{full}
 		}
 		if f.asked["emergency code"] { // read in the chart
 			t.EmergencyCode = f.t.EmergencyCode()
@@ -756,7 +760,7 @@ func (o *office) mailIt(f *file, claimID string) {
 		giveUp(no[0].Reason)
 		return
 	}
-	form := paper.Fill(list[0], &paper.Office{Payers: o.addresses(), Agencies: map[string]paper.Signer{o.id: {Phone: "555-555-0100", SignatureOnFile: true}}}, b.AsOf)
+	form := paper.Fill(list[0], &paper.Office{Payers: o.addresses(), Agencies: map[string]paper.Signer{o.id: {Phone: "555-555-0100", SignatureOnFile: true, NameOnForm: shortName(o.a.Name)}}}, b.AsOf)
 	if len(form.Errors) > 0 {
 		giveUp(form.Errors[0])
 		return
@@ -783,6 +787,14 @@ func (o *office) mailIt(f *file, claimID string) {
 	f.lastClaim = list[0]
 	f.state = "in the mail"
 	o.after(4, func() { o.filed(f, c, o.h.Mail(c)) })
+}
+
+// shortName fits an agency's name into the 29 letters of box 33.
+func shortName(s string) string {
+	for len(s) > 29 {
+		s = s[:strings.LastIndex(s, " ")]
+	}
+	return s
 }
 
 func (o *office) addresses() map[string]paper.Address {

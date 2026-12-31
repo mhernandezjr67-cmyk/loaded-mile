@@ -173,7 +173,7 @@ func (w *World) Chart(t *Trip) []M {
 		transport[7] = "4230013"
 	} else {
 		transport = append(transport, "transport/destination_type", placeCode[t.Dest.Kind][1], "transport/destination_name", t.Dest.Name, "transport/destination_address", t.Dest.Street, "transport/destination_zip", t.Dest.Town.zip, "transport/destination_city", t.Dest.Town.city, "transport/destination_state", "TX", "transport/destination_county", "48201",
-			"transport/destination_reason", []string{"4220001"}, "transport/moved_to_ambulance", "9909013", "transport/position", []string{"4214013"}, "transport/mode", map[bool]string{true: "4217001", false: "4217005"}[t.emergency()], "transport/patients_in_unit", float64(1), "transport/final_acuity", "4219005")
+			"transport/destination_reason", []string{"4220001"}, "transport/moved_to_ambulance", "9909013", "transport/position", []string{"4214013"}, "transport/mode", map[bool]string{true: "4217001", false: "4217005"}[t.emergency()], "transport/patients_in_unit", float64(t.onBoard()), "transport/final_acuity", "4219005")
 	}
 	if !t.emergency() {
 		transport = append(transport, "transport/transfer_reason", map[string]string{Dialysis: "2820007", Discharge: "2820027", Transfer: "2820015"}[t.Kind])

@@ -12,6 +12,7 @@ type Filed struct {
 	PatientLast, PatientFirst   string
 	NPI, Day, PickupZip         string
 	Frequency, OriginalNo, Auth string
+	Taxonomy                    string // what kind of provider bills
 	Diagnoses                   []string
 	Lines                       []Line
 	Total                       int64
@@ -148,6 +149,10 @@ func read837(raw string) (*claimFile, error) {
 		case "SBR":
 			if c.ClaimID != "" {
 				other++
+			}
+		case "PRV":
+			if at(s, 1) == "BI" && at(s, 2) == "PXC" && c.ClaimID == "" {
+				c.Taxonomy = at(s, 3)
 			}
 		case "NM1":
 			who = at(s, 1)

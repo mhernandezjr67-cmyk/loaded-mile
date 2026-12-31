@@ -69,6 +69,7 @@ func (h *House) ReadForm(pages [][]FormBox, notice []Paid) (*Filed, error) {
 				c.Last, c.First = name(on["4"])
 				c.Birth = on["11a year"] + "-" + on["11a month"] + "-" + on["11a day"]
 			}
+			c.Taxonomy = strings.TrimPrefix(on["33b"], "ZZ")
 			if on["1 Medicare"] != "" { // Medicare wants the pickup's ZIP code where others want the authorization
 				c.PickupZip, c.Auth = c.Auth, ""
 			}

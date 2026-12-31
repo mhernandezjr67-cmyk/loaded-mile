@@ -31,7 +31,7 @@ func (w *World) GivenAgency(a *Agency) M {
 			bls = append(bls, p.name)
 		}
 	}
-	return M{"agency_id": a.AgencyID, "name": a.Name, "npi": a.NPI, "tax_id": a.TaxID, "taxonomy": "341600000X",
+	return M{"agency_id": a.AgencyID, "name": a.Name, "npi": a.NPI, "tax_id": a.TaxID, "taxonomy": taxonomy,
 		"address": address(a.Street, a.Town, "0001"), "institution_based": false, "accepts_assignment": true,
 		"als_procedures": als, "bls_procedures": bls, "prices_cents": a.Prices}
 }

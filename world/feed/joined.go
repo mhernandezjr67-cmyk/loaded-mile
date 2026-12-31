@@ -189,14 +189,14 @@ func (j *joined) setup(repo string) (world.M, error) {
 		_, boss := hashKey(id, "approver")
 		places := []world.M{}
 		for _, p := range a.Hospitals {
-			places = append(places, world.M{"place_id": "PLC-" + p.Street, "kind": p.Kind, "name": p.Name, "address": world.M{"street": p.Street, "city": p.Town.City(), "state": "TX", "zip": p.Town.Zip()}})
+			places = append(places, world.M{"place_id": "PLC-" + id + "-" + p.Street, "kind": p.Kind, "name": p.Name, "address": world.M{"street": p.Street, "city": p.Town.City(), "state": "TX", "zip": p.Town.Zip()}})
 		}
 		seen := map[string]bool{}
 		for _, t := range j.trips {
 			for _, p := range []*world.Place{t.Origin, t.Dest} {
 				if t.Agency == a && p != nil && !seen[p.Name+p.Street] && (p.Kind == "skilled_nursing" || p.Kind == "dialysis_center") {
 					seen[p.Name+p.Street] = true
-					places = append(places, world.M{"place_id": "PLC-" + p.Street, "kind": p.Kind, "name": p.Name, "address": world.M{"street": p.Street, "city": p.Town.City(), "state": "TX", "zip": p.Town.Zip()}})
+					places = append(places, world.M{"place_id": "PLC-" + id + "-" + p.Street, "kind": p.Kind, "name": p.Name, "address": world.M{"street": p.Street, "city": p.Town.City(), "state": "TX", "zip": p.Town.Zip()}})
 				}
 			}
 		}
@@ -1162,6 +1162,12 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 		j.strange(k, plainReason(k.Why))
 		return "", nil
 	}
+	if strings.Contains(k.Why, "diagnosis code") && has("fix") && n <= 4 { // someone who knows the code book writes the full code
+		return "biller", &reply{Action: "fix", Words: "The chart's code is only a heading in the code book. This is the full one.", Fix: world.M{"diagnoses": []string{t.Diagnosis()}}}
+	}
+	if strings.Contains(k.Why, "emergency condition code") && has("fix") && n <= 4 {
+		return "biller", &reply{Action: "fix", Words: "The chart supports this one.", Fix: world.M{"emergency_condition_code": t.EmergencyCode()}}
+	}
 	switch name {
 	case "core denied":
 		if n <= 2 && t.Key.Payable && has("appeal") {
@@ -1315,7 +1321,7 @@ func (j *joined) think(k jobItem) (who string, r *reply) {
 func (j *joined) record(t *world.Trip) world.M {
 	g := j.w.Given(t, func(kind string) bool { return !j.open(t, kind) }, nil)
 	out := world.M{}
-	for _, k := range []string{"call", "care", "crew", "mileage", "necessity", "nearest_appropriate", "transport_reason", "pcs", "signature", "snf_stay", "accident", "origin", "destination", "pcs_attempts", "repetitive_one_way_trips_before"} {
+	for _, k := range []string{"call", "care", "crew", "mileage", "necessity", "nearest_appropriate", "transport_reason", "pcs", "signature", "snf_stay", "accident", "origin", "destination", "other_patients", "pcs_attempts", "repetitive_one_way_trips_before"} {
 		if v, ok := g[k]; ok {
 			out[k] = v
 		}

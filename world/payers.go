@@ -44,3 +44,6 @@ func makePayers() []*Payer {
 	}
 	return ps
 }
+
+// taxonomy is the code for ambulance companies.
+const taxonomy = "341600000X"
