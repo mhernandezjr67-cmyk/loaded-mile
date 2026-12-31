@@ -322,3 +322,20 @@ func TestAgreesWithTheRulebook(t *testing.T) {
 		t.Errorf("only %d rules were compared", n)
 	}
 }
+
+// A decision that changes claims and names no amount must not make a debt vanish.
+func TestDecisionWithoutAnAmount(t *testing.T) {
+	won := []Finding{{ClaimID: "C1", Outcome: "allowed"}, {ClaimID: "C3", Outcome: "allowed"}}
+	steps := func(s *Sample, cents int64) *View {
+		return medicare(t, Event{Type: "results", On: "2026-10-15", Findings: bad}, Event{Type: "demanded", On: "2026-11-02", Cents: cents, Sample: s}, Event{Type: "appealed", On: "2026-11-20", Level: "redetermination"},
+			Event{Type: "decided", On: "2027-01-10", Level: "redetermination", Outcome: "partly", Findings: won}).Look("2027-01-11")
+	}
+	v := steps(nil, 60000)
+	if m := v.Money; m.PrincipalCents != 0 || !m.Estimated || v.Stage == "settled" || !v.has("new_amount") {
+		t.Errorf("%s %+v", v.Stage, m)
+	}
+	v = steps(&Sample{Strata: []Stratum{{Units: 300, PaidCents: 12000000}}}, 900000)
+	if m := v.Money; m.PrincipalCents != 900000 || v.Stage != "demand" || !v.has("new_amount_unknown") {
+		t.Errorf("%s %+v", v.Stage, m)
+	}
+}

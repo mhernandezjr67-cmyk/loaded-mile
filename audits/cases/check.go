@@ -156,6 +156,9 @@ func (l *looker) checkSample(s *Sample, demand int64) *Check {
 		c.Now = estimate(e)
 	}
 	c.NowCents = amount(list)
+	if l.brief {
+		return c
+	}
 
 	// What each win is worth. Leaving a claim at zero changes the middle and the
 	// spread, so it is worked out for each and not by a share.
@@ -237,16 +240,24 @@ func (l *looker) picks(s *Sample) {
 		return
 	}
 	drawn, twice := map[string]bool{}, []string{}
-	rows := map[int]bool{}
+	type place struct {
+		part string // each part of a list has rows of its own
+		row  int
+	}
+	rows := map[place]bool{}
 	units := 0
 	for _, p := range s.Strata {
 		units += p.Units
 	}
 	for _, p := range s.RandomOrder {
-		if drawn[p.ClaimID] || rows[p.Row] {
+		at := place{row: p.Row}
+		if k := l.at[p.ClaimID]; k != nil {
+			at.part = k.Stratum
+		}
+		if drawn[p.ClaimID] || rows[at] {
 			twice = append(twice, p.ClaimID)
 		}
-		drawn[p.ClaimID], rows[p.Row] = true, true
+		drawn[p.ClaimID], rows[at] = true, true
 		if p.Row < 1 || p.Row > units {
 			l.say("act", "row_outside", "sample.papers", "Row %d was drawn, and the list has %d rows.", p.Row, units)
 		}

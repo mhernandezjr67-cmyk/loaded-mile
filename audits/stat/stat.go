@@ -207,22 +207,30 @@ func Student(p, df float64) float64 {
 	if df > 1e7 {
 		return Normal(p)
 	}
-	lo, hi := 0.0, 1.0
-	for studentCDF(hi, df) < p {
-		lo, hi = hi, hi*2
-	}
-	for range 200 {
-		mid := (lo + hi) / 2
-		if studentCDF(mid, df) < p {
-			lo = mid
+	lo, hi := 0.0, math.Inf(1)
+	t := max(Normal(p), 0.1)
+	la, _ := math.Lgamma((df + 1) / 2)
+	lb, _ := math.Lgamma(df / 2)
+	height := math.Exp(la-lb) / math.Sqrt(df*math.Pi)
+	for range 200 { // Newton's steps, kept between the bounds found so far
+		off := studentCDF(t, df) - p
+		if off > 0 {
+			hi = t
 		} else {
-			hi = mid
+			lo = t
 		}
-		if hi-lo < 1e-13*hi {
-			break
+		next := t - off/(height*math.Pow(1+t*t/df, -(df+1)/2))
+		if next <= lo || next >= hi {
+			if next = (lo + hi) / 2; math.IsInf(hi, 1) {
+				next = 2 * t
+			}
 		}
+		if math.Abs(next-t) < 1e-13*t {
+			return next
+		}
+		t = next
 	}
-	return (lo + hi) / 2
+	return t
 }
 
 func studentCDF(t, df float64) float64 { return 1 - incBeta(df/2, 0.5, df/(df+t*t))/2 }

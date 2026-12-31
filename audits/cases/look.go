@@ -14,9 +14,10 @@ type Due struct {
 	Code   string `json:"code"`
 	What   string `json:"what"`
 	On     string `json:"on"`
-	Aim    string `json:"aim,omitempty"` // a safer day, when the last day rests on the mail or on how somebody counts
-	Kind   string `json:"kind"`          // must, may, or watch for what the other side may do
-	State  string `json:"state"`         // open, done, or missed; a watched day is open or passed
+	Aim    string `json:"aim,omitempty"`     // a safer day, when the last day rests on the mail or on how somebody counts
+	Kind   string `json:"kind"`              // must, may, or watch for what the other side may do
+	State  string `json:"state"`             // open, done, or missed; a watched day is open or passed
+	DoneOn string `json:"done_on,omitempty"` // a missed day with this was dealt with late
 	Rule   string `json:"rule,omitempty"`
 	Source string `json:"source,omitempty"`
 	URL    string `json:"url,omitempty"`
@@ -109,11 +110,17 @@ type looker struct {
 	v     *View
 	today string
 	at    map[string]*Now
+	brief bool
 }
 
 // Look works out where a case stands on a day. The case must have been checked.
-func (c *Case) Look(today string) *View {
-	l := &looker{c: c, today: today, v: &View{Today: today, Due: []Due{}, Claims: []Now{}, Remarks: []Remark{}}, at: map[string]*Now{}}
+func (c *Case) Look(today string) *View { return c.look(today, false) }
+
+// Brief is Look without what each claim is worth in an appeal, for long lists.
+func (c *Case) Brief(today string) *View { return c.look(today, true) }
+
+func (c *Case) look(today string, brief bool) *View {
+	l := &looker{brief: brief, c: c, today: today, v: &View{Today: today, Due: []Due{}, Claims: []Now{}, Remarks: []Remark{}}, at: map[string]*Now{}}
 	for _, k := range c.Claims {
 		l.v.Claims = append(l.v.Claims, Now{Claim: k})
 	}
@@ -164,7 +171,7 @@ func (l *looker) say(weight, code, ruleID, f string, a ...any) *Remark {
 
 // due adds a day. done is when it was dealt with, or empty.
 func (l *looker) due(kind, code, ruleID, what, on, done string) *Due {
-	d := Due{Code: code, What: what, On: on, Kind: kind, State: "open"}
+	d := Due{Code: code, What: what, On: on, Kind: kind, State: "open", DoneOn: done}
 	if ruleID != "" {
 		x := rules.Get(ruleID)
 		d.Rule, d.Source, d.URL = x.Text, x.Source, x.URL
@@ -376,7 +383,7 @@ func (l *looker) stage() {
 		s = l.v.Own.State
 	case l.v.Money != nil && l.v.Money.BalanceCents < 0:
 		s = "money_back"
-	case l.v.Money != nil && l.v.Money.PrincipalCents == 0, l.v.Money != nil && l.v.Money.BalanceCents == 0 && (l.v.Appeal == nil || l.v.Appeal.State != "running"):
+	case l.v.Money != nil && l.v.Money.PrincipalCents == 0 && !l.v.Money.Estimated, l.v.Money != nil && l.v.Money.BalanceCents == 0 && !l.v.Money.Estimated && (l.v.Appeal == nil || l.v.Appeal.State != "running"):
 		s = "settled"
 	case l.v.Appeal != nil && l.v.Appeal.State == "running":
 		s = "appeal"
@@ -395,7 +402,7 @@ func (l *looker) stage() {
 	if s == "records" {
 		s = "with_reviewer"
 		for _, d := range l.v.Due {
-			if d.Code == "records" && (d.State == "open" || d.State == "missed" && c.last("sent") == nil) {
+			if d.Code == "records" && d.DoneOn == "" {
 				s = "records"
 			}
 		}

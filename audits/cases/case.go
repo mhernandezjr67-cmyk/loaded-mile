@@ -104,7 +104,7 @@ var Papers = map[string]string{
 
 // Types are the events a case can have, in the words the screen uses.
 var Types = map[string]string{
-	"requested": "Records were asked for", "extended": "More time was given", "sent": "Records were sent", "results": "The reviewer's findings came", "educated": "The education call was held",
+	"requested": "Records were asked for", "extended": "More time was given", "sent": "Records were sent", "results": "Findings came for the claims", "educated": "The education call was held",
 	"demanded": "A demand came", "rebutted": "A rebuttal was sent", "appealed": "An appeal arrived there", "decided": "A decision came", "paid": "The agency paid", "recouped": "Money was taken out of payments",
 	"given_back": "Money came back", "plan_asked": "A payment plan was asked for", "plan_approved": "The payment plan was approved", "plan_refused": "The payment plan was refused", "referred": "The case went to CMS",
 	"found": "The agency found money it should not have", "look_started": "The look for more of the same began", "look_ended": "The look for more of the same ended", "disclosed": "The case was disclosed to the government", "disclosure_ended": "The disclosure ended",
@@ -333,6 +333,9 @@ func (c *Case) Take(e Event, today string) error {
 			return err
 		}
 	case "rebutted", "plan_asked":
+		if e.Type == "rebutted" && c.Reviewer == "tx_oig_audit" && c.last("results") != nil {
+			break // an answer to the draft report
+		}
 		if err := need("demanded", "no demand came yet"); err != nil {
 			return err
 		}

@@ -69,7 +69,9 @@ func (l *looker) denied() bool {
 }
 
 // principal is what the demand is worth after the decisions so far.
-func (l *looker) principal(d *Event) (cents int64, estimated bool) {
+// known is false when a decision changed claims and nobody can tell yet by how much.
+func (l *looker) principal(d *Event) (cents int64, estimated, known bool) {
+	known = true
 	cents = d.Cents
 	for _, e := range l.c.Events {
 		if e.Type != "decided" {
@@ -78,32 +80,37 @@ func (l *looker) principal(d *Event) (cents int64, estimated bool) {
 		switch e.Outcome {
 		case "reversed":
 			if len(e.ClaimIDs) == 0 {
-				cents, estimated = 0, false
+				cents, estimated, known = 0, false, true
 				continue
 			}
 			fallthrough
 		case "partly":
 			if e.Cents > 0 {
-				cents, estimated = min(cents, e.Cents), false
+				cents, estimated, known = min(cents, e.Cents), false, true
 				continue
 			}
 			// The decision changed claims and gave no new amount, so it is worked out.
-			if l.v.Check != nil && l.v.Check.Now != nil && l.v.Check.Stated > 0 {
-				cents = max(0, min(cents, l.v.Check.NowCents))
-			} else if d.Sample == nil {
-				cents = max(0, min(cents, l.overNow(nil)))
+			switch {
+			case d.Sample == nil:
+				cents, estimated = max(0, min(cents, l.overNow(nil))), true
+			case l.v.Check.Found:
+				cents, estimated = max(0, min(cents, l.v.Check.NowCents)), true
+			default: // how the reviewer projects is not known, so nor is the new amount
+				known = false
 			}
-			estimated = true
 		}
 	}
-	return cents, estimated
+	return cents, estimated, known
 }
 
 func (l *looker) money(d *Event) {
 	m := &Money{DemandCents: d.Cents}
 	l.v.Money = m
-	m.PrincipalCents, m.Estimated = l.principal(d)
-	if m.Estimated {
+	known := false
+	m.PrincipalCents, m.Estimated, known = l.principal(d)
+	if !known {
+		l.say("act", "new_amount_unknown", "sample.papers", "The decision changed claims, and no letter with the new amount is written down yet. How the reviewer projects is not known either, so the old amount stands here until the letter comes. Ask for it.")
+	} else if m.Estimated {
 		l.say("act", "new_amount", "", "The decision changed claims, and no letter with the new amount is written down yet. %s is worked out here. Hold the letter against it when it comes.", Dollars(m.PrincipalCents)).Cents = m.PrincipalCents
 	}
 	type move struct {
@@ -217,6 +224,9 @@ func (l *looker) medicare(d *Event) {
 	if a1 != nil {
 		first = a1.On
 	}
+	if !l.c.NoStop {
+		mark("may", "stop_first", "demand.stop_first", "Have the first appeal there, so that no money is taken", first)
+	}
 	if m.PrincipalCents > 0 || a1 == nil {
 		if rebut != "" || a1 == nil {
 			mark("may", "rebuttal", "demand.rebuttal", "Send a rebuttal, if there is a reason the money should not be taken yet", rebut)
@@ -224,9 +234,6 @@ func (l *looker) medicare(d *Event) {
 		if a1 == nil || paidOff != "" {
 			mark("may", "pay_free", "demand.no_interest", "Pay in full without interest", paidOff)
 		}
-	}
-	if !l.c.NoStop {
-		mark("may", "stop_first", "demand.stop_first", "Have the first appeal there, so that no money is taken", first)
 	}
 	l.appeals(d, l.first("demanded"))
 

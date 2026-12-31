@@ -44,7 +44,7 @@ func (l *looker) own() {
 
 	// Walk the days: those of a prompt look, and those of a disclosure, do not count.
 	stopped := func(day string) bool {
-		if look != nil && look.On <= rules.Add(found.On, r.Days) && day >= look.On && day < lookMost && (ended == nil || day < ended.On) {
+		if look != nil && look.On < rules.Add(found.On, r.Days) && day >= look.On && day < lookMost && (ended == nil || day < ended.On) {
 			return true
 		}
 		in := false
@@ -99,8 +99,8 @@ func (l *looker) own() {
 			l.due("must", "look_ends", "own.look", "The look for more of the same must end", lookMost, "")
 		}
 	}
-	if look != nil && look.On > rules.Add(found.On, r.Days) {
-		l.say("act", "look_too_late", "own.look", "The look began after the 60 days were over, so it stopped nothing.")
+	if look != nil && look.On >= rules.Add(found.On, r.Days) {
+		l.say("act", "look_too_late", "own.look", "The look began when the 60 days were over, so it stopped nothing.")
 	} else if look == nil && back == nil {
 		l.say("know", "look", "own.look", "If the same mistake may be in other claims, begin the look now and write the day down. %s", rules.Get("own.look").Text)
 	}
