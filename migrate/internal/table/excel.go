@@ -60,6 +60,9 @@ func readExcel(file, name string) ([]*Table, error) {
 	if err != nil {
 		return nil, err
 	}
+	if b == nil && parts["content.xml"] != nil {
+		return nil, bad("it is an OpenDocument sheet (.ods). Open it and save it as .xlsx or .csv")
+	}
 	if b == nil {
 		return nil, bad("it is a zip file, not an Excel workbook. Unzip it first")
 	}
@@ -120,29 +123,37 @@ func readExcel(file, name string) ([]*Table, error) {
 		if err != nil {
 			return nil, bad("sheet %q: %v", s.Name, err)
 		}
-		has := false
+		out, empty = sheetTable(out, empty, name, s.Name, s.State == "hidden" || s.State == "veryHidden", raw)
+	}
+	return booked(out, empty)
+}
+
+// sheetTable adds one sheet's rows as a table, or notes that it is empty.
+func sheetTable(out []*Table, empty []string, name, sheet string, hidden bool, raw []Row) ([]*Table, []string) {
+	has := false
+	for _, r := range raw {
+		has = has || len(trimRight(r.Cells)) > 0
+	}
+	if !has {
+		return out, append(empty, sheet)
+	}
+	t := &Table{ID: name + "#" + sheet, File: name, Sheet: sheet, Source: Excel}
+	if hidden {
+		t.Warnings = append(t.Warnings, "This sheet is hidden in the workbook.")
+	}
+	if err := finish(t, raw); err != nil {
+		// A cover sheet or a chart page. Keep it, so a person sees it was there.
+		t.Columns = nil
 		for _, r := range raw {
-			has = has || len(trimRight(r.Cells)) > 0
-		}
-		if !has {
-			empty = append(empty, s.Name)
-			continue
-		}
-		t := &Table{ID: name + "#" + s.Name, File: name, Sheet: s.Name, Source: Excel}
-		if s.State == "hidden" || s.State == "veryHidden" {
-			t.Warnings = append(t.Warnings, "This sheet is hidden in the workbook.")
-		}
-		if err := finish(t, raw); err != nil {
-			// A cover sheet or a chart page. Keep it, so a person sees it was there.
-			t.Columns = nil
-			for _, r := range raw {
-				if len(trimRight(r.Cells)) > 0 {
-					t.Rows = append(t.Rows, Row{At: r.At, Cells: r.Cells, Bad: "no_headings", Note: "the sheet has no row of column headings"})
-				}
+			if len(trimRight(r.Cells)) > 0 {
+				t.Rows = append(t.Rows, Row{At: r.At, Cells: r.Cells, Bad: "no_headings", Note: "the sheet has no row of column headings"})
 			}
 		}
-		out = append(out, t)
 	}
+	return append(out, t), empty
+}
+
+func booked(out []*Table, empty []string) ([]*Table, error) {
 	if len(out) == 0 {
 		return nil, bad("every sheet in the workbook is empty")
 	}

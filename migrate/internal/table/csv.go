@@ -113,8 +113,17 @@ func splitWide(s string, sep byte, usual int) []Row {
 	for i < len(s) {
 		start, at := i, line
 		cells, next, lines, open, odd := oneRow(s, i, sep)
-		if usual > 0 && lines > 1 && len(cells) != usual {
-			open = true
+		if usual > 0 && lines > 1 && !open {
+			if len(cells) != usual {
+				open = true
+			} else if odd {
+				// It has the right width, but perhaps by swallowing whole rows. If the
+				// next line is a full row by itself, it is one.
+				j := i + strings.IndexByte(s[i:], '\n') + 1
+				if c, _, _, o, _ := oneRow(s, j, sep); !o && len(c) == usual {
+					open = true
+				}
+			}
 		}
 		r := Row{At: at}
 		if open {

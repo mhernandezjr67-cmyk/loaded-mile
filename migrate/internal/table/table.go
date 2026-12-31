@@ -90,7 +90,7 @@ func ReadFile(path, name string) ([]*Table, error) {
 	case bytes.HasPrefix(head, []byte("PK\x03\x04")):
 		return readExcel(path, name)
 	case bytes.HasPrefix(head, []byte{0xD0, 0xCF, 0x11, 0xE0}):
-		return nil, bad("it is an old .xls workbook, or one locked with a password. Open it in Excel and save it as .xlsx without a password")
+		return readXLS(path, name)
 	case bytes.HasPrefix(head, []byte("%PDF")):
 		return nil, bad("it is a PDF. Ask the old system for CSV or Excel instead")
 	}
