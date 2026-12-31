@@ -70,7 +70,7 @@ var Reasons = map[string]struct {
 	"miles_disagree":       {"Which miles count?", []string{"miles", "close"}},
 	"missing_paper":        {"A paper never came", []string{"paper", "retry", "close"}},
 	"authorization_denied": {"Authorization refused", []string{"authorization", "lacked", "close"}},
-	"authorization_slow":   {"Authorization is slow", []string{"authorization", "retry", "close"}},
+	"authorization_slow":   {"Authorization is slow", []string{"authorization", "lacked", "retry", "close"}},
 	"payer_order":          {"Which insurance pays first?", []string{"first_payer", "close"}},
 	"check_level":          {"Choose the level of service", []string{"level", "close"}},
 	"no_price":             {"The agency has no price", []string{"retry", "close"}},

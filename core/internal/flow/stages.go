@@ -220,6 +220,9 @@ func hasAuth(c *Chart, p *Payer) bool {
 	})
 }
 
+// A plan may not ask for approval of such a move (1 TAC 353.4(c)(2)(C)).
+const noneNeeded = " None is needed if the first hospital lacked the care. If so, say which."
+
 func (t *Tx) authorization(tr *Trip) (Next, *Call, error) {
 	c, p := &tr.Chart, tr.payer()
 	// With several payers, the right order comes first. Insurance review sends
@@ -243,7 +246,7 @@ func (t *Tx) authorization(tr *Trip) (Next, *Call, error) {
 			case "denied":
 				why := fmt.Sprintf("%s refused to authorize the trip: %s", ask.Payer.Name, got.Reason)
 				if tr.Chart.moveOnTexasPlan(&ask.Payer) {
-					why = strings.TrimRight(why, ". ") + ". None is needed if the first hospital lacked the care. If so, say which."
+					why = strings.TrimRight(why, ". ") + "." + noneNeeded
 				}
 				return stuck("authorization_denied", "%s", why), nil
 			}
@@ -254,7 +257,11 @@ func (t *Tx) authorization(tr *Trip) (Next, *Call, error) {
 			}
 			asked, _ := time.Parse(time.DateOnly, tr.State.AuthAskedOn)
 			if days(asked, t.Today) >= 14 {
-				return stuck("authorization_slow", "%s has not answered since %s.", ask.Payer.Name, tr.State.AuthAskedOn), nil
+				why := ask.Payer.Name + " has not answered since " + tr.State.AuthAskedOn + "."
+				if tr.Chart.moveOnTexasPlan(&ask.Payer) {
+					why += noneNeeded
+				}
+				return stuck("authorization_slow", "%s", why), nil
 			}
 			return waitUntil(t.Now.Add(24 * time.Hour)), nil
 		}}, nil

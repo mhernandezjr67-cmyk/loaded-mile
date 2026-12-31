@@ -1,11 +1,42 @@
 package flow_test
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	. "loadedmile/core/internal/flow"
 	"loadedmile/core/internal/pretend"
 )
+
+// A plan that never answers must not keep a move between hospitals waiting for an
+// approval that nobody needs (world/BUGS.md 98).
+func TestSilentPlanAndAMoveBetweenHospitals(t *testing.T) {
+	w := setup(t, pretend.Faults{})
+	w.take("A", "", func(o obj) {
+		o["call"] = obj{"immediate_response": false, "repetitive": false}
+		o["origin"], o["destination"] = o["destination"], o["destination"]
+		o["payers"] = []any{obj{"kind": "other_medicaid", "name": "Texas plan", "member_id": "TEST-MUTE", "texas_medicaid_plan": true}}
+	})
+	w.Out = mute{w.Out}
+	w.idle()
+	for range 20 {
+		w.days(1)
+	}
+	if s := w.at("A", "authorization/authorization_slow"); !strings.Contains(s.Waiting.Detail, "None is needed if the first hospital lacked the care") {
+		t.Fatalf("%+v", s.Waiting)
+	}
+	w.ok(w.act("A", w.biller, "lacked", Form{"lacked": "a burn unit"}))
+	w.idle()
+	w.at("A", "awaiting_payment")
+}
+
+// mute never decides on an authorization.
+type mute struct{ Partners }
+
+func (mute) Authorize(context.Context, AuthAsk) (AuthAnswer, error) {
+	return AuthAnswer{Decision: "pending"}, nil
+}
 
 func TestTexasMedicaidRules(t *testing.T) {
 	w := setup(t, pretend.Faults{})
