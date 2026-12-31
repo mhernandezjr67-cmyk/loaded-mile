@@ -255,7 +255,7 @@ func (x *run) mileage() {
 		miles, how = *near, how+", and the nearer facility was "+near.String()+" miles away"
 	}
 	id := "mileage"
-	if x.medicare() {
+	if x.medicare() || x.afterMedicare() { // the next payer's claim must match what Medicare was charged
 		x.miles = MedicareMiles(miles)
 		how += ", billed as " + x.miles.String() + "."
 	} else {
@@ -273,6 +273,16 @@ func (x *run) mileage() {
 		x.fix(rule, "mileage_units", d.MileageUnits.String(), x.miles.String(), how, id)
 	}
 	x.pass(rule, how)
+}
+
+// afterMedicare reports whether Medicare has already answered for this trip.
+func (x *run) afterMedicare() bool {
+	for i, p := range x.ordered {
+		if i < x.at && p.Kind == Medicare && p.Adjudication != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (x *run) bedConfined() bool {

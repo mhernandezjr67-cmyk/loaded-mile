@@ -1105,3 +1105,24 @@ func TestTwoRealTripsOnOneDay(t *testing.T) {
 		t.Error("a word about some other trip settles nothing")
 	}
 }
+
+// From 100 miles Medicare is charged whole miles. The supplement's claim must
+// show the same charge, or the two do not add up (world/BUGS.md 23).
+func TestNextPayerIsChargedTheSameMiles(t *testing.T) {
+	x := emergency()
+	x.Mileage.Charted = q("120.4")
+	first := ready(t, check(t, x))
+	if first.Lines[1].Units.String() != "121" {
+		t.Fatalf("Medicare: %s miles", first.Lines[1].Units)
+	}
+	lines := []AdjudicatedLine{}
+	for _, l := range first.Lines {
+		lines = append(lines, AdjudicatedLine{l.HCPCS, l.ChargeCents - 1000, []Adjustment{{"PR", "2", 1000}}})
+	}
+	x.Payers[0].Adjudication = &Adjudication{"2026-12-10", lines}
+	x.Payers = append(x.Payers, Payer{Kind: MedicareSupp, Name: "Silver Example", OfficeAllyID: "TESTSUP", MemberID: "0SUP1", Active: T(), FilingCode: "CI",
+		Contract: &Contract{Source: "Silver contract", FilingLimitDays: n(365), AuthForNonEmergency: F(), PCSForNonEmergency: F()}})
+	if second := ready(t, check(t, x)); second.TotalCents != first.TotalCents {
+		t.Errorf("Medicare was charged %d and the supplement %d", first.TotalCents, second.TotalCents)
+	}
+}
