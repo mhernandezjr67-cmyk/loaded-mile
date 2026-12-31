@@ -1,0 +1,30 @@
+package flow
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	zz "loadedmile/core/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	on := func(s string) *time.Time {
+		d, err := time.Parse(time.DateOnly, s)
+		if err != nil {
+			return nil
+		}
+		return &d
+	}
+	file := func(p *Payer, day, first string) string {
+		d, _ := FileBy(p, *on(day), on(first))
+		return d.Format(time.DateOnly)
+	}
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"file-medicare":    func(q zz.Q) string { return file(&Payer{Kind: Medicare}, q.Day, "") },
+		"file-texas":       func(q zz.Q) string { return file(&Payer{Kind: TexasMedicaid}, q.Day, "") },
+		"file-texas-added": func(q zz.Q) string { return file(&Payer{Kind: TexasMedicaid, AddedDate: q.Then}, q.Day, "") },
+		"file-texas-after": func(q zz.Q) string { return file(&Payer{Kind: TexasMedicaid}, q.Day, q.Then) },
+		"npi":              func(q zz.Q) string { return fmt.Sprint(GoodNPI(q.Text)) },
+	})
+}

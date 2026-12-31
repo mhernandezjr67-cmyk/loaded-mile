@@ -1,0 +1,14 @@
+package visit
+
+import (
+	"fmt"
+	"testing"
+
+	zz "loadedmile/hospital/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"medicare-number": func(q zz.Q) string { return fmt.Sprint(mbi.MatchString(q.Text)) },
+	})
+}

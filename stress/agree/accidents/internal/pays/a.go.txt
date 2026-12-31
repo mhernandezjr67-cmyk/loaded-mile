@@ -1,0 +1,15 @@
+package pays
+
+import (
+	"testing"
+
+	zz "loadedmile/accidents/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"file-medicare": func(q zz.Q) string { return HealthBy(&Trip{ServiceDate: q.Day, Health: Health{Kind: "medicare"}}) },
+		"file-texas":    func(q zz.Q) string { return HealthBy(&Trip{ServiceDate: q.Day, Health: Health{Kind: "medicaid"}}) },
+		"first-bill":    func(q zz.Q) string { return PatientBillBy(q.Day) },
+	})
+}

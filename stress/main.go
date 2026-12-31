@@ -18,6 +18,7 @@ import (
 const usage = `stress readers   feed broken files to every reader
 stress doors     send broken requests to every part that ops is running
 stress walls     ask for one agency's data as another agency
+stress agree     ask several parts the same question about a rule that each works out by itself
 stress insiders  sign in as people with different jobs and ask for what is not theirs
 stress twins     send the same request many times in the same instant
 stress load      more work than usual, and what it takes from the computer
@@ -64,6 +65,8 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		return report(list, *out)
+	case "agree":
+		return agree(ctx, *root, *seed, parts)
 	case "walls":
 		return walls(ctx, *root, *page, *seed, parts)
 	case "insiders":

@@ -1,0 +1,20 @@
+package rules
+
+import (
+	"testing"
+	"time"
+
+	zz "loadedmile/patients/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"first-bill": func(q zz.Q) string {
+			d, err := time.Parse(time.DateOnly, q.Day)
+			if err != nil {
+				return ""
+			}
+			return TimelyDeadline(d).Format(time.DateOnly)
+		},
+	})
+}

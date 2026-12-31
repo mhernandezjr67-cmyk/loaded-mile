@@ -1,0 +1,20 @@
+package price
+
+import (
+	"fmt"
+	"testing"
+
+	zz "loadedmile/checkup/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"price-medicare": func(q zz.Q) string {
+			l, ok := Medicare(q.Day, q.Zip, []Line{{Code: q.Code, Units: 1000}, {Code: "A0425", Units: q.N}}, q.Yes)
+			if !ok {
+				return ""
+			}
+			return fmt.Sprint(l[0] + l[1])
+		},
+	})
+}

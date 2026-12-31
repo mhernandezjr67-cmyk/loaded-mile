@@ -1,0 +1,118 @@
+package look_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"loadedmile/checkup/edi"
+	"loadedmile/checkup/fake"
+	"loadedmile/checkup/look"
+	mangle "loadedmile/checkup/zzstress"
+)
+
+// An agency's old files, some of them damaged. The report is the same in whatever order they are given, and names nobody.
+func TestStressLook(t *testing.T) {
+	y := fake.Make(3, 160, time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC))
+	var names []string
+	for n := range y.Files {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	type file struct {
+		Name string
+		B    []byte
+	}
+	tell := func(l []file) (*edi.Files, *look.Report) {
+		f := &edi.Files{}
+		for _, x := range l {
+			f.Add(x.Name, x.B)
+		}
+		return f, look.Tell(f, look.Look(f, y.Last), "Made-up EMS", y.Last)
+	}
+	mangle.Loop(t, "checkup/look", func(r *rand.Rand) []byte {
+		var l []file
+		for _, i := range r.Perm(len(names))[:min(len(names), 2+r.IntN(12))] {
+			b := y.Files[names[i]]
+			if r.IntN(3) == 0 {
+				b = mangle.Text(r, b)
+			}
+			l = append(l, file{names[i], b})
+		}
+		raw, _ := json.Marshal(l)
+		return raw
+	}, func(in []byte) error {
+		var l []file
+		if err := json.Unmarshal(in, &l); err != nil {
+			return err
+		}
+		f, rep := tell(l)
+		raw, err := json.Marshal(rep)
+		if err != nil {
+			return mangle.Break("the report cannot be written down: %v", err)
+		}
+		if f.Read+len(f.Refused) < len(l) {
+			return mangle.Break("%d files were given, %d read and %d refused", len(l), f.Read, len(f.Refused))
+		}
+		if len(f.Claims)+len(f.Answers) == 0 {
+			return fmt.Errorf("nothing was read")
+		}
+		for _, k := range rep.Kinds {
+			if k.All.Cents < 0 || k.Can.Rides+k.Ask.Rides+k.Late.Rides != k.All.Rides || k.Can.Cents+k.Ask.Cents+k.Late.Cents != k.All.Cents {
+				return mangle.Break("a kind does not add up: %+v", k)
+			}
+		}
+		if rep.Missed.Cents < 0 || rep.Can.Cents+rep.Ask.Cents+rep.Late.Cents != rep.Missed.Cents {
+			return mangle.Break("what was missed is not the sum of its parts: %+v %+v %+v %+v", rep.Missed, rep.Can, rep.Ask, rep.Late)
+		}
+		n := 0
+		for _, c := range rep.States {
+			n += c
+		}
+		if n != rep.Rides {
+			return mangle.Break("%d rides, and %d with a state", rep.Rides, n)
+		}
+		for _, c := range f.Claims {
+			if len(c.No) > 5 && bytes.Contains(raw, []byte(c.No)) {
+				return mangle.Break("the report names a claim")
+			}
+			if len(c.Last) > 3 && len(c.First) > 3 && bytes.Contains(raw, []byte(c.Last)) && bytes.Contains(raw, []byte(c.First)) {
+				return mangle.Break("the report names a patient")
+			}
+		}
+		same := func(a, b *look.Report) string {
+			x, y := *a, *b
+			for _, r := range []*look.Report{&x, &y} { // lists of files keep the order they were given in
+				r.NotUsed, r.Warnings, r.Files, r.Repeated = nil, nil, 0, 0
+				r.ExtraRows = slices.Clone(r.ExtraRows)
+				slices.SortFunc(r.ExtraRows, func(a, b look.ExtraRow) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+			}
+			p, _ := json.Marshal(x)
+			q, _ := json.Marshal(y)
+			for i := range min(len(p), len(q)) {
+				if p[i] != q[i] {
+					return fmt.Sprintf("%s and %s", p[max(0, i-80):min(len(p), i+60)], q[max(0, i-80):min(len(q), i+60)])
+				}
+			}
+			return ""
+		}
+		if _, again := tell(l); same(rep, again) != "" {
+			return mangle.Break("the same files give two reports: %s", same(rep, again))
+		}
+		back := slices.Clone(l)
+		slices.Reverse(back)
+		if _, again := tell(back); same(rep, again) != "" {
+			return mangle.Break("the order of the files changes the report: %s", same(rep, again))
+		}
+		// Agencies keep copies.
+		if _, again := tell(append(slices.Clone(l), l...)); same(rep, again) != "" {
+			return mangle.Break("a second copy of the files changes the report: %s", same(rep, again))
+		}
+		return nil
+	})
+}

@@ -1,0 +1,13 @@
+package payments
+
+import (
+	"testing"
+
+	zz "loadedmile/payments/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"first-bill": func(q zz.Q) string { return firstOfMonth(q.Day, 11) },
+	})
+}

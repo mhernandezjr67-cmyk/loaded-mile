@@ -1,0 +1,14 @@
+package profile
+
+import (
+	"fmt"
+	"testing"
+
+	zz "loadedmile/agencies/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"npi": func(q zz.Q) string { return fmt.Sprint(GoodNPI(q.Text)) },
+	})
+}

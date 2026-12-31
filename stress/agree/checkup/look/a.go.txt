@@ -1,0 +1,17 @@
+package look
+
+import (
+	"testing"
+
+	zz "loadedmile/checkup/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"file-medicare":    func(q zz.Q) string { return plus(q.Day, medicareYears, 0) },
+		"file-texas":       func(q zz.Q) string { return plus(q.Day, 0, medicaidDays) },
+		"file-texas-after": func(q zz.Q) string { return plus(q.Then, 0, medicaidDays) },
+		"appeal-medicare":  func(q zz.Q) string { return plus(q.Day, 0, medicareAppeal) },
+		"appeal-texas":     func(q zz.Q) string { return plus(q.Day, 0, medicaidAppeal) },
+	})
+}

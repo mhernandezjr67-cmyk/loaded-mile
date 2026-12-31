@@ -1,0 +1,15 @@
+package check
+
+import (
+	"fmt"
+	"testing"
+
+	zz "loadedmile/coverage/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"npi":             func(q zz.Q) string { return fmt.Sprint(validNPI(q.Text)) },
+		"medicare-number": func(q zz.Q) string { return fmt.Sprint(mbi.MatchString(q.Text)) },
+	})
+}

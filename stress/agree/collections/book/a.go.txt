@@ -1,0 +1,13 @@
+package book
+
+import (
+	"testing"
+
+	zz "loadedmile/collections/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"first-bill": func(q zz.Q) string { return elevenths(q.Day) },
+	})
+}

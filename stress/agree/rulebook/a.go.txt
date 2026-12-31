@@ -1,0 +1,60 @@
+package rulebook
+
+import (
+	"fmt"
+	"testing"
+
+	zz "loadedmile/rulebook/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	b, err := BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	is, not := true, false
+	due := func(payer, question string, day string, x Trip) string {
+		a := b.Ask(Request{Question: question, Payer: payer, TripDate: Date(day), Trip: x})
+		if a.Status == Refused || a.Result["due"] == nil || a.Result["may_be_later"] == true {
+			return ""
+		}
+		return fmt.Sprint(a.Result["due"])
+	}
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"file-medicare":    func(q zz.Q) string { return due("medicare", "filing_deadline", q.Day, Trip{}) },
+		"file-texas":       func(q zz.Q) string { return due("texas_medicaid", "filing_deadline", q.Day, Trip{OutOfStateProvider: &not}) },
+		"file-texas-added": func(q zz.Q) string { return due("texas_medicaid", "filing_deadline", q.Day, Trip{OutOfStateProvider: &not, EligibilityAdded: Date(q.Then)}) },
+		"file-texas-after": func(q zz.Q) string { return due("texas_medicaid", "filing_deadline", q.Day, Trip{OutOfStateProvider: &not, OtherPayerDecision: Date(q.Then)}) },
+		"appeal-medicare":  func(q zz.Q) string { return due("medicare", "appeal_deadline", q.Day, Trip{AppealLevel: "redetermination", NoticeDate: Date(q.Day)}) },
+		"appeal-texas":     func(q zz.Q) string { return due("texas_medicaid", "appeal_deadline", q.Day, Trip{AppealLevel: "appeal", NoticeDate: Date(q.Day)}) },
+		"miles-medicare": func(q zz.Q) string {
+			m := Miles(q.N)
+			a := b.Ask(Request{Question: "mileage", Payer: "medicare", TripDate: "2026-11-02", Trip: Trip{Vehicle: "ground", LoadedMiles: &m, NearestAppropriate: &is}})
+			u, err := ParseMiles(fmt.Sprint(a.Result["units"]))
+			if err != nil {
+				return ""
+			}
+			return fmt.Sprint(int64(u))
+		},
+		"price-medicare": func(q zz.Q) string {
+			m := Miles(q.N)
+			x := Trip{Vehicle: "ground", HCPCS: q.Code, PickupZip: q.Zip, PatientsOnBoard: 1, CMSDataPenalty: &not, LoadedMiles: &m, NearestAppropriate: &is, Origin: "R", Destination: "H", ESRD: &not}
+			if q.Yes {
+				x.Destination, x.ESRD = "J", &is
+			}
+			a := b.Ask(Request{Question: "price", Payer: "medicare", TripDate: Date(q.Day), Trip: x})
+			if a.Status == Refused || a.Result["fee_schedule_cents"] == nil {
+				return ""
+			}
+			return fmt.Sprint(a.Result["fee_schedule_cents"])
+		},
+		"price-texas": func(q zz.Q) string {
+			m := Miles(q.N)
+			a := b.Ask(Request{Question: "price", Payer: "texas_medicaid", TripDate: Date(q.Day), Trip: Trip{Vehicle: "ground", HCPCS: q.Code, PatientsOnBoard: 1, LoadedMiles: &m, NearestAppropriate: &is, EmergencyCondition: &is}})
+			if a.Status == Refused || a.Result["fee_schedule_cents"] == nil {
+				return ""
+			}
+			return fmt.Sprint(a.Result["fee_schedule_cents"])
+		},
+	})
+}

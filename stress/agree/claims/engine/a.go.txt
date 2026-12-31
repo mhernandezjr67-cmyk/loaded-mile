@@ -1,0 +1,36 @@
+package engine
+
+import (
+	"fmt"
+	"testing"
+
+	zz "loadedmile/claims/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	file := func(q zz.Q, p Payer, first Date, added Date) string {
+		p.AddedDate = added
+		b := &Batch{AsOf: Date(q.Day)}
+		a := &Agency{}
+		a.Address.State = "TX"
+		x := &run{b: b, a: a, t: &Trip{TripID: "t", DateOfService: Date(q.Day)}, r: &Result{}, h: b.history()}
+		x.ordered = []Payer{p}
+		if first != "" {
+			x.ordered = []Payer{{Kind: Commercial, Name: "First"}, p}
+			x.at = 1
+			x.ordered[0].Adjudication = &Adjudication{Date: first}
+		}
+		x.payer = &x.ordered[x.at]
+		x.deadline()
+		return string(x.r.FilingDeadline)
+	}
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"file-medicare":    func(q zz.Q) string { return string(MedicareDeadline(Date(q.Day))) },
+		"file-texas":       func(q zz.Q) string { return file(q, Payer{Kind: TexasMedicaid}, "", "") },
+		"file-texas-added": func(q zz.Q) string { return file(q, Payer{Kind: TexasMedicaid}, "", Date(q.Then)) },
+		"file-texas-after": func(q zz.Q) string { return file(q, Payer{Kind: TexasMedicaid}, Date(q.Then), "") },
+		"npi":              func(q zz.Q) string { return fmt.Sprint(NPIValid(q.Text)) },
+		"medicare-number":  func(q zz.Q) string { return fmt.Sprint(mbiFormat.MatchString(q.Text)) },
+		"miles-medicare":   func(q zz.Q) string { return fmt.Sprint(int64(MedicareMiles(Quantity(q.N)))) },
+	})
+}

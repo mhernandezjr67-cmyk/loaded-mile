@@ -1,0 +1,34 @@
+package world
+
+import (
+	"fmt"
+	"testing"
+
+	zz "loadedmile/world/zzask"
+)
+
+func TestStressAgree(t *testing.T) {
+	at := map[string]town{}
+	for _, x := range []town{houston, houston2, baytown, webster, alvin, liverpool, dallas, dallas2, irving, palestine, athens, fredrick, harper, llano} {
+		at[x.zip] = x
+	}
+	zz.Answer(t, map[string]func(zz.Q) string{
+		"price-medicare": func(q zz.Q) string {
+			x, ok := at[q.Zip]
+			if !ok || q.Day < "2026-01-01" || q.Day > "2026-12-31" {
+				return ""
+			}
+			base, miles := medicareAllowed(q.Code, x.key(), q.N/100, q.Yes)
+			if base == 0 {
+				return ""
+			}
+			return fmt.Sprint(base + miles)
+		},
+		"price-texas": func(q zz.Q) string {
+			if q.Day < "2026-01-01" || q.Day > "2026-12-31" {
+				return ""
+			}
+			return fmt.Sprint(texasFee(q.Code, q.Day) + perMile(texasFee("A0425", q.Day), q.N/100))
+		},
+	})
+}

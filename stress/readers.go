@@ -19,7 +19,7 @@ import (
 	"loadedmile/stress/mangle"
 )
 
-//go:embed harness mangle/mangle.go
+//go:embed harness mangle/mangle.go agree ask/ask.go
 var parts embed.FS
 
 // Result is what one reader made of its broken files.
@@ -35,11 +35,11 @@ type Result struct {
 
 type job struct{ module, pkg string }
 
-func jobs() (list []job) {
+func jobs(tree string) (list []job) {
 	seen := map[job]bool{}
-	_ = fs.WalkDir(parts, "harness", func(p string, d fs.DirEntry, err error) error {
+	_ = fs.WalkDir(parts, tree, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
-			rel := strings.TrimPrefix(path.Dir(p), "harness/")
+			rel := strings.TrimPrefix(path.Dir(p), tree+"/")
 			m, pkg, _ := strings.Cut(rel, "/")
 			if j := (job{m, pkg}); !seen[j] {
 				seen[j] = true
@@ -73,65 +73,16 @@ func readers(ctx context.Context, root, out string, each time.Duration, seed uin
 	helper = []byte(strings.Replace(string(helper), "\npackage mangle\n", "\npackage zzstress\n", 1))
 	copied := map[string]bool{}
 	var all []Result
-	for _, j := range jobs() {
+	for _, j := range jobs("harness") {
 		if len(only) > 0 && !slices.Contains(only, j.module) {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(root, j.module)); err != nil {
 			continue // this part does not exist yet
 		}
-		// Most parts are modules of their own. One without a go.mod belongs to the module at the top.
-		home, inside, name := filepath.Join(work, j.module), "", "loadedmile/"+j.module
-		if _, err := os.Stat(filepath.Join(root, j.module, "go.mod")); err != nil {
-			mod, err := os.ReadFile(filepath.Join(root, "go.mod"))
-			if err != nil {
-				return nil, err
-			}
-			first, _, _ := strings.Cut(string(mod), "\n")
-			home, inside = filepath.Join(work, "top"), j.module
-			name = strings.TrimSpace(strings.TrimPrefix(first, "module ")) + "/" + j.module
-			if err := os.MkdirAll(home, 0o700); err != nil {
-				return nil, err
-			}
-			sums, _ := os.ReadFile(filepath.Join(root, "go.sum"))
-			if err := errors.Join(os.WriteFile(filepath.Join(home, "go.mod"), mod, 0o600), os.WriteFile(filepath.Join(home, "go.sum"), sums, 0o600)); err != nil {
-				return nil, err
-			}
-		}
-		folder := filepath.Join(home, inside)
-		if !copied[j.module] {
-			copied[j.module] = true
-			if _, err := os.Stat(folder); err != nil { // it may be here already, as a neighbour
-				if err := os.CopyFS(folder, os.DirFS(filepath.Join(root, j.module))); err != nil {
-					return nil, err
-				}
-			}
-			if err := neighbours(root, work, j.module); err != nil {
-				return nil, err
-			}
-			dir := filepath.Join(folder, "zzstress")
-			if err := os.MkdirAll(dir, 0o700); err != nil {
-				return nil, err
-			}
-			if err := os.WriteFile(filepath.Join(dir, "mangle.go"), helper, 0o600); err != nil {
-				return nil, err
-			}
-		}
-		from := path.Join("harness", j.module, j.pkg)
-		files, _ := parts.ReadDir(from)
-		for _, f := range files {
-			if f.IsDir() {
-				continue
-			}
-			b, err := parts.ReadFile(path.Join(from, f.Name()))
-			if err != nil {
-				return nil, err
-			}
-			b = []byte(strings.ReplaceAll(string(b), `"loadedmile/`+j.module, `"`+name))
-			file := "zzstress_" + strings.TrimSuffix(f.Name(), ".go.txt") + "_test.go"
-			if err := os.WriteFile(filepath.Join(folder, filepath.FromSlash(j.pkg), file), b, 0o600); err != nil {
-				return nil, err
-			}
+		home, inside, err := place(root, work, "harness", "zzstress/mangle.go", helper, j, copied)
+		if err != nil {
+			return nil, err
 		}
 		list, err := try(ctx, home, "./"+path.Join(inside, j.pkg), out, each, seed)
 		if err != nil {
@@ -140,6 +91,65 @@ func readers(ctx context.Context, root, out string, each time.Duration, seed uin
 		all = append(all, list...)
 	}
 	return all, nil
+}
+
+// place copies a part to the work folder, once, and puts our tests for one of its packages into the copy.
+// helper is a file they use, and as is where it goes. It gives the folder of the module and the part's place in it.
+func place(root, work, tree, as string, helper []byte, j job, copied map[string]bool) (home, inside string, err error) {
+	// Most parts are modules of their own. One without a go.mod belongs to the module at the top.
+	home, name := filepath.Join(work, j.module), "loadedmile/"+j.module
+	if _, err := os.Stat(filepath.Join(root, j.module, "go.mod")); err != nil {
+		mod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+		if err != nil {
+			return "", "", err
+		}
+		first, _, _ := strings.Cut(string(mod), "\n")
+		home, inside = filepath.Join(work, "top"), j.module
+		name = strings.TrimSpace(strings.TrimPrefix(first, "module ")) + "/" + j.module
+		if err := os.MkdirAll(home, 0o700); err != nil {
+			return "", "", err
+		}
+		sums, _ := os.ReadFile(filepath.Join(root, "go.sum"))
+		if err := errors.Join(os.WriteFile(filepath.Join(home, "go.mod"), mod, 0o600), os.WriteFile(filepath.Join(home, "go.sum"), sums, 0o600)); err != nil {
+			return "", "", err
+		}
+	}
+	folder := filepath.Join(home, inside)
+	if !copied[j.module] {
+		copied[j.module] = true
+		if _, err := os.Stat(folder); err != nil { // it may be here already, as a neighbour
+			if err := os.CopyFS(folder, os.DirFS(filepath.Join(root, j.module))); err != nil {
+				return "", "", err
+			}
+		}
+		if err := neighbours(root, work, j.module); err != nil {
+			return "", "", err
+		}
+		at := filepath.Join(folder, filepath.FromSlash(as))
+		if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+			return "", "", err
+		}
+		if err := os.WriteFile(at, helper, 0o600); err != nil {
+			return "", "", err
+		}
+	}
+	from := path.Join(tree, j.module, j.pkg)
+	files, _ := parts.ReadDir(from)
+	for _, f := range files {
+		if f.IsDir() {
+			continue
+		}
+		b, err := parts.ReadFile(path.Join(from, f.Name()))
+		if err != nil {
+			return "", "", err
+		}
+		b = []byte(strings.ReplaceAll(string(b), `"loadedmile/`+j.module, `"`+name))
+		file := "zzstress_" + strings.TrimSuffix(f.Name(), ".go.txt") + "_test.go"
+		if err := os.WriteFile(filepath.Join(folder, filepath.FromSlash(j.pkg), file), b, 0o600); err != nil {
+			return "", "", err
+		}
+	}
+	return home, inside, nil
 }
 
 // neighbours copies the parts that a part builds with, such as "replace loadedmile/claims => ../claims".
