@@ -92,6 +92,8 @@ CREATE TABLE IF NOT EXISTS intake.trip (
 	UNIQUE (agency_id, report_key)
 );
 CREATE INDEX IF NOT EXISTS trip_status ON intake.trip (agency_id, status, day);
+-- The summary counts from this one alone, without opening a chart.
+CREATE INDEX IF NOT EXISTS trip_counts ON intake.trip (agency_id, status) INCLUDE (billable, run, incident, asks);
 CREATE INDEX IF NOT EXISTS trip_day ON intake.trip (agency_id, day, trip_id);
 CREATE INDEX IF NOT EXISTS trip_run ON intake.trip (agency_id, run) WHERE run <> '';
 CREATE INDEX IF NOT EXISTS trip_report ON intake.trip (agency_id, report);
