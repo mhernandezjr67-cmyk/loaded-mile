@@ -765,3 +765,26 @@ func badWeeks(t *testing.T, seed uint64) {
 	slices.Sort(codes)
 	t.Logf("%d charts, %d corrections, %d agency versions, requests %v, answers %v", trips, corrections, version, w.state.Asked, codes)
 }
+
+// An agency near a border reports to two states. Trouble at one must not hold up the other.
+func TestTwoStates(t *testing.T) {
+	w := newWorld(t)
+	w.save(sampleRecord(t), 0)
+	two := &pretend.Server{Users: map[string]string{"bay2": "other"}, NeedsAgency: true, Now: w.clock, Checker: w.state.Checker}
+	h := httptest.NewServer(two)
+	defer h.Close()
+	w.call("POST", "/places", map[string]any{"state": "22", "name": "Louisiana (made up)", "url": h.URL, "username": "bay2", "password": "other", "organization": "LA-9", "schema_version": "3.5.1", "active": true, "send_charts": true, "send_agency_data": true, "from_date": "2026-01-06", "days_allowed": 30, "report_empty_months": false}, 200)
+	w.state.Trouble = func(string) pretend.Trouble { return pretend.WebError }
+	w.chart.put("T1", "2026-01-05", "one")
+	w.chart.put("T2", "2026-01-07", "two")
+	w.tick()
+	if a, b := len(w.state.Kept()), len(two.Kept()); a != 0 || b != 2 { // the agency's data and T2; T1 is from before it began there
+		t.Fatalf("the first has %d, the second %d", a, b)
+	}
+	w.state.Trouble = nil
+	w.pass(time.Hour)
+	w.tick()
+	if a, b := len(w.state.Kept()), len(two.Kept()); a != 3 || b != 2 {
+		t.Fatalf("the first has %d, the second %d", a, b)
+	}
+}
