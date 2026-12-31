@@ -1,0 +1,24 @@
+{
+  "safeguards": {
+    "group": "Letters, audits and privacy",
+    "name": "Safeguards",
+    "text": "What the HIPAA Security Rule asks of us, who does it, and the proof.",
+    "opens": "log.look",
+    "everywhere": true,
+    "waits": [{"get": "/v1/todo", "count": ["to_do[]"]}],
+    "routes": [
+      {"on": "GET /{$}", "act": "open"},
+      {"on": "GET /app.js", "act": "open"},
+      {"on": "GET /style.css", "act": "open"},
+      {"on": "GET /healthz", "act": "open"},
+      {"on": "GET /v1/me", "act": "look", "need": "log.look|people.manage", "agency": "all", "say": "Safeguards opened"},
+      {"on": "GET /v1/view", "act": "look", "need": "log.look|people.manage", "agency": "all", "say": "Safeguards overview"},
+      {"on": "GET /v1/todo", "act": "look", "need": "log.look|people.manage", "agency": "all", "say": "Safeguards work list"},
+      {"on": "POST /v1/entries/{kind}", "act": "change", "need": "people.manage", "agency": "all", "say": "Wrote something down in safeguards"},
+      {"on": "GET /v1/entries/{kind}/{id}", "act": "look", "need": "log.look|people.manage", "agency": "all", "say": "Opened an entry in safeguards"},
+      {"on": "GET /v1/days", "act": "look", "need": "log.look|people.manage", "agency": "all", "say": "Safeguards by day"},
+      {"on": "GET /v1/days/{day}", "act": "look", "need": "log.look|people.manage", "agency": "all", "say": "Opened an old day in safeguards"},
+      {"on": "POST /v1/again", "act": "change", "need": "people.manage", "agency": "all", "say": "Asked the other parts for their proof"}
+    ]
+  }
+}

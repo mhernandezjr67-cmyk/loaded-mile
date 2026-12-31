@@ -1,0 +1,13 @@
+{
+  "programKey": "LM_SAFEGUARDS_KEY",
+  "serviceKey": "LM_ACCESS_KEY",
+  "usesKeysOf": ["privacy"],
+  "processes": [
+    {
+      "package": ".",
+      "args": ["serve", "-addr", "{addr}"],
+      "env": {"OPS_URL": "{ops}"},
+      "health": "/healthz"
+    }
+  ]
+}

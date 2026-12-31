@@ -1,0 +1,192 @@
+{
+ "from": {
+  "ComplianceAsCode": "github.com/ComplianceAsCode/content, controls/hipaa.yml, read December 31, 2026",
+  "Prowler": "github.com/prowler-cloud/prowler, prowler/compliance/aws/hipaa_aws.json, read December 31, 2026"
+ },
+ "points": {
+  "164.308(a)(1)(ii)(A)": {
+   "Prowler": "Conduct an accurate and thorough assessment of the potential risks and vulnerabilities to the confidentiality, integrity, and availability of electronic protected health information held by the covered entity or business associate."
+  },
+  "164.308(a)(1)(ii)(B)": {
+   "ComplianceAsCode": "Implement security measures sufficient to reduce risks and vulnerabilities to a reasonable and appropriate level to comply with \u00a7 164.306(a).",
+   "Prowler": "Implement security measures sufficient to reduce risks and vulnerabilities to a reasonable and appropriate level to comply with 164.306(a): Ensure the confidentiality, integrity, and availability of all electronic protected health information the covered entity or business associate creates, receives, maintains, or transmits."
+  },
+  "164.308(a)(1)(ii)(D)": {
+   "ComplianceAsCode": "Implement procedures to regularly review records of information system activity, such as audit logs, access reports, and security incident tracking reports.",
+   "Prowler": "Implement procedures to regularly review records of information system activity, such as audit logs, access reports, and security incident tracking reports."
+  },
+  "164.308(a)(3)": {
+   "ComplianceAsCode": "Implement policies and procedures to ensure that all members of its workforce have appropriate access to electronic protected health information, as provided under paragraph (a)(4) of this section, and to prevent those workforce members who do not have access under paragraph (a)(4) of this section from obtaining access to electronic protected health information."
+  },
+  "164.308(a)(3)(i)": {
+   "ComplianceAsCode": "Implement policies and procedures to ensure that all members of its workforce have appropriate access to electronic protected health information, as provided under paragraph (a)(4) of this section, and to prevent those workforce members who do not have access under paragraph (a)(4) of this section from obtaining access to electronic protected health information.",
+   "Prowler": "Implement policies and procedures to ensure that all members of its workforce have appropriate access to electronic protected health information, as provided under paragraph (a)(4) of this section, and to prevent those workforce members who do not have access under paragraph (a)(4) of this section from obtaining access to electronic protected health information."
+  },
+  "164.308(a)(3)(ii)(A)": {
+   "ComplianceAsCode": "Implement procedures for the authorization and/or supervision of workforce members who work with electronic protected health information or in locations where it might be accessed.",
+   "Prowler": "Implement procedures for the authorization and/or supervision of workforce members who work with electronic protected health information or in locations where it might be accessed."
+  },
+  "164.308(a)(3)(ii)(B)": {
+   "Prowler": "Implement procedures to determine that the access of a workforce member to electronic protected health information is appropriate."
+  },
+  "164.308(a)(3)(ii)(C)": {
+   "Prowler": "Implement procedures for terminating access to electronic protected health information when the employment of, or other arrangement with, a workforce member ends or as required by determinations made as specified in paragraph (a)(3)(ii)(b)."
+  },
+  "164.308(a)(4)": {
+   "ComplianceAsCode": "Implement policies and procedures for authorizing access to electronic protected health information that are consistent with the applicable requirements of subpart E of this part."
+  },
+  "164.308(a)(4)(i)": {
+   "ComplianceAsCode": "Implement policies and procedures for authorizing access to electronic protected health information that are consistent with the applicable requirements of subpart E of this part.",
+   "Prowler": "Implement policies and procedures for authorizing access to electronic protected health information that are consistent with the applicable requirements of subpart E of this part."
+  },
+  "164.308(a)(4)(ii)(A)": {
+   "Prowler": "If a health care clearinghouse is part of a larger organization, the clearinghouse must implement policies and procedures that protect the electronic protected health information of the clearinghouse from unauthorized access by the larger organization."
+  },
+  "164.308(a)(4)(ii)(B)": {
+   "Prowler": "Implement policies and procedures for granting access to electronic protected health information, As one illustrative example, through access to a workstation, transaction, program, process, or other mechanism."
+  },
+  "164.308(a)(4)(ii)(C)": {
+   "Prowler": "Implement policies and procedures that, based upon the covered entity's or the business associate's access authorization policies, establish, document, review, and modify a user's right of access to a workstation, transaction, program, or process."
+  },
+  "164.308(a)(5)(ii)(A)": {
+   "ComplianceAsCode": "Periodic security updates."
+  },
+  "164.308(a)(5)(ii)(B)": {
+   "ComplianceAsCode": "Procedures for guarding against, detecting, and reporting malicious software.",
+   "Prowler": "Procedures for guarding against, detecting, and reporting malicious software."
+  },
+  "164.308(a)(5)(ii)(C)": {
+   "ComplianceAsCode": "Procedures for monitoring log-in attempts and reporting discrepancies.",
+   "Prowler": "Procedures for monitoring log-in attempts and reporting discrepancies."
+  },
+  "164.308(a)(5)(ii)(D)": {
+   "Prowler": "Procedures for creating, changing, and safeguarding passwords."
+  },
+  "164.308(a)(6)(i)": {
+   "Prowler": "Implement policies and procedures to address security incidents."
+  },
+  "164.308(a)(6)(ii)": {
+   "ComplianceAsCode": "Identify and respond to suspected or known security incidents; mitigate, to the extent practicable, harmful effects of security incidents that are known to the covered entity or business associate; and document security incidents and their outcomes.",
+   "Prowler": "Identify and respond to suspected or known security incidents; mitigate, to the extent practicable, harmful effects of security incidents that are known to the covered entity or business associate; and document security incidents and their outcomes."
+  },
+  "164.308(a)(7)(i)": {
+   "ComplianceAsCode": "Establish (and implement as needed) policies and procedures for responding to an emergency or other occurrence (for example, fire, vandalism, system failure, and natural disaster) that damages systems that contain electronic protected health information.",
+   "Prowler": "Establish (and implement as needed) policies and procedures for responding to an emergency or other occurrence (for example, fire, vandalism, system failure, and natural disaster) that damages systems that contain electronic protected health information."
+  },
+  "164.308(a)(7)(ii)(A)": {
+   "ComplianceAsCode": "Establish and implement procedures to create and maintain retrievable exact copies of electronic protected health information.",
+   "Prowler": "Establish and implement procedures to create and maintain retrievable exact copies of electronic protected health information."
+  },
+  "164.308(a)(7)(ii)(B)": {
+   "Prowler": "Establish (and implement as needed) procedures to restore any loss of data."
+  },
+  "164.308(a)(7)(ii)(C)": {
+   "Prowler": "Establish (and implement as needed) procedures to enable continuation of critical business processes for protection of the security of electronic protected health information while operating in emergency mode."
+  },
+  "164.308(a)(8)": {
+   "ComplianceAsCode": "Perform a periodic technical and nontechnical evaluation, based initially upon the standards implemented under this rule and, subsequently, in response to environmental or operational changes affecting the security of electronic protected health information, that establishes the extent to which a covered entity's or business associate's security policies and procedures meet the requirements of this subpart.",
+   "Prowler": "Perform a periodic technical and nontechnical evaluation, based initially upon the standards implemented under this rule and subsequently, in response to environmental or operational changes affecting the security of electronic protected health information, that establishes the extent to which an entity's security policies and procedures meet the requirements of this subpart."
+  },
+  "164.308(b)(1)": {
+   "ComplianceAsCode": "A covered entity may permit a business associate to create, receive, maintain, or transmit electronic protected health information on the covered entity's behalf only if the covered entity obtains satisfactory assurances, in accordance with \u00a7 164.314(a), that the business associate will appropriately safeguard the information. A covered entity is not required to obtain such satisfactory assurances from a business associate that is a subcontractor"
+  },
+  "164.308(b)(2)": {
+   "ComplianceAsCode": "A business associate may permit a business associate that is a subcontractor to create, receive, maintain, or transmit electronic protected health information on its behalf only if the business associate obtains satisfactory assurances, in accordance with \u00a7 164.314(a), that the subcontractor will appropriately safeguard the information."
+  },
+  "164.310(a)(1)": {
+   "ComplianceAsCode": "Implement policies and procedures to limit physical access to its electronic information systems and the facility or facilities in which they are housed, while ensuring that properly authorized access is allowed."
+  },
+  "164.310(a)(2)(i)": {
+   "ComplianceAsCode": "Establish (and implement as needed) procedures that allow facility access in support of restoration of los data under the disaster recovery plan and emergency mode operations plan in the event of an emergency."
+  },
+  "164.310(a)(2)(ii)": {
+   "ComplianceAsCode": "Establish (and implement as needed) procedures that allow facility access in support of restoration of lost data under the disaster recovery plan and emergency mode operations plan in the event of an emergency."
+  },
+  "164.310(a)(2)(iii)": {
+   "ComplianceAsCode": "Implement procedures to control and validate a person's access to facilities based on their role or function, including visitor control, and control of access to software programs for testing and revision."
+  },
+  "164.310(a)(2)(iv)": {
+   "ComplianceAsCode": "Implement policies and procedures to document repairs and modifications to the physical components of a facility which are related to security (for example, hardware, walls, doors, and locks)."
+  },
+  "164.310(b)": {
+   "ComplianceAsCode": "Implement policies and procedures that specify the proper functions to be performed, the manner in which those functions are to be performed, and the physical attributes of the surroundings of a specific workstation or class of workstation that can access electronic protected health information."
+  },
+  "164.310(c)": {
+   "ComplianceAsCode": "Implement physical safeguards for all workstations that access electronic protected health information, to restrict access to authorized users."
+  },
+  "164.310(d)": {
+   "ComplianceAsCode": "Implement procedures to verify that a person or entity seeking access to electronic protected health information is the one claimed."
+  },
+  "164.310(d)(2)": {
+   "ComplianceAsCode": "Implement policies and procedures that govern the receipt and removal of hardware and electronic media that contain electronic protected health information into and out of a facility, and the movement of these items within the facility."
+  },
+  "164.310(d)(2)(iii)": {
+   "ComplianceAsCode": "Maintain a record of the movements of hardware and electronic media and any person responsible therefore."
+  },
+  "164.312(a)": {
+   "ComplianceAsCode": "Implement technical policies and procedures for electronic information systems that maintain electronic protected health information to allow access only to those persons or software programs that have been granted access rights as specified in \u00a7 164.308(a)(4)."
+  },
+  "164.312(a)(1)": {
+   "ComplianceAsCode": "Implement technical policies and procedures for electronic information systems that maintain electronic protected health information to allow access only to those persons or software programs that have been granted access rights as specified in \u00a7 164.308(a)(4).",
+   "Prowler": "Implement technical policies and procedures for electronic information systems that maintain electronic protected health information to allow access only to those persons or software programs that have been granted access rights as specified in 164.308(a)(4)."
+  },
+  "164.312(a)(2)(i)": {
+   "ComplianceAsCode": "Assign a unique name and/or number for identifying and tracking user identity.",
+   "Prowler": "Assign a unique name and/or number for identifying and tracking user identity."
+  },
+  "164.312(a)(2)(ii)": {
+   "ComplianceAsCode": "Establish (and implement as needed) procedures for obtaining necessary electronic protected health information during an emergency.",
+   "Prowler": "Establish (and implement as needed) procedures for obtaining necessary electronic protected health information during an emergency."
+  },
+  "164.312(a)(2)(iii)": {
+   "ComplianceAsCode": "Implement electronic procedures that terminate an electronic session after a predetermined time of inactivity."
+  },
+  "164.312(a)(2)(iv)": {
+   "ComplianceAsCode": "Implement a mechanism to encrypt and decrypt electronic protected health information.",
+   "Prowler": "Implement a mechanism to encrypt and decrypt electronic protected health information."
+  },
+  "164.312(b)": {
+   "ComplianceAsCode": "Implement hardware, software, and/or procedural mechanisms that record and examine activity in information systems that contain or use electronic protected health information.",
+   "Prowler": "Implement hardware, software, and/or procedural mechanisms that record and examine activity in information systems that contain or use electronic protected health information."
+  },
+  "164.312(c)": {
+   "ComplianceAsCode": "Implement policies and procedures to protect electronic protected health information from improper alteration or destruction."
+  },
+  "164.312(c)(1)": {
+   "ComplianceAsCode": "Implement policies and procedures to protect electronic protected health information from improper alteration or destruction.",
+   "Prowler": "Implement policies and procedures to protect electronic protected health information from improper alteration or destruction."
+  },
+  "164.312(c)(2)": {
+   "ComplianceAsCode": "Implement electronic mechanisms to corroborate that electronic protected health information has not been altered or destroyed in an unauthorized manner.",
+   "Prowler": "Implement electronic mechanisms to corroborate that electronic protected health information has not been altered or destroyed in an unauthorized manner."
+  },
+  "164.312(d)": {
+   "ComplianceAsCode": "Implement procedures to verify that a person or entity seeking access to electronic protected health information is the one claimed.",
+   "Prowler": "Implement procedures to verify that a person or entity seeking access to electronic protected health information is the one claimed."
+  },
+  "164.312(e)": {
+   "ComplianceAsCode": "Implement technical security measures to guard against unauthorized access to electronic protected health information that is being transmitted over an electronic communications network."
+  },
+  "164.312(e)(1)": {
+   "ComplianceAsCode": "Implement technical security measures to guard against unauthorized access to electronic protected health information that is being transmitted over an electronic communications network.",
+   "Prowler": "Implement technical security measures to guard against unauthorized access to electronic protected health information that is being transmitted over an electronic communications network."
+  },
+  "164.312(e)(2)(i)": {
+   "ComplianceAsCode": "Implement security measures to ensure that electronically transmitted electronic protected health information is not improperly modified without detection until disposed of.",
+   "Prowler": "Implement security measures to ensure that electronically transmitted electronic protected health information is not improperly modified without detection until disposed of."
+  },
+  "164.312(e)(2)(ii)": {
+   "ComplianceAsCode": "Implement a mechanism to encrypt electronic protected health information whenever deemed appropriate.",
+   "Prowler": "Implement a mechanism to encrypt electronic protected health information whenever deemed appropriate."
+  },
+  "164.314(a)(2)(i)(C)": {
+   "ComplianceAsCode": "Report to the covered entity any security incident of which it becomes aware, including breaches of unsecured protected health information as required by \u00a7 164.410."
+  },
+  "164.314(a)(2)(iii)": {
+   "ComplianceAsCode": "The requirements of paragraphs (a)(2)(i) and (a)(2)(ii) of this section apply to the contract or other arrangement between a business associate and a subcontractor required by \u00a7 164.308(b)(4) in the same manner as such requirements apply to contracts or other arrangements between a covered entity and business associate."
+  },
+  "164.314(b)(2)(i)": {
+   "ComplianceAsCode": "Implement administrative, physical, and technical safeguards that reasonably and appropriately protect the confidentiality, integrity, and availability of the electronic protected health information that it creates, receives, maintains, or transmits on behalf of the group health plan;"
+  }
+ }
+}
