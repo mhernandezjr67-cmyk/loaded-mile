@@ -53,6 +53,14 @@ func TestIssues(t *testing.T) {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
+	later := inOrder()
+	later.Areas[0].PermittedOn = "2026-12-20" // sold there from that day, not before (stress/FINDINGS.md 22)
+	if got := codes(later.Issues(&later.Periods[0], "2026-12-19", 0), "stop"); got != "no_permission:R" {
+		t.Errorf("the day before the permission: %q", got)
+	}
+	if got := codes(later.Issues(&later.Periods[0], "2026-12-20", 0), "stop"); got != "" {
+		t.Errorf("on the day of the permission: %q", got)
+	}
 	p.Areas[1].NoticeSentOn = "2026-10-16" // exactly 30 days before
 	if got := codes(p.Issues(&p.Periods[0], day, 0), "stop"); got != "" {
 		t.Errorf("30 days before was refused: %q", got)

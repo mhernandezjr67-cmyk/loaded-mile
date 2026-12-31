@@ -334,6 +334,10 @@ func (p *Program) Issues(x *Period, today string, held int64) []Issue {
 		}
 		if a.PermittedOn == "" || a.PermittedBy == "" {
 			say(stop, "no_permission", "", a.AreaID, "%s: %s has not permitted the sale in writing.", a.Name, office)
+		} else if a.PermittedOn > today {
+			say(stop, "no_permission", a.PermittedOn, a.AreaID, "%s: %s permits the sale only from %s.", a.Name, office, a.PermittedOn)
+		} else if a.PermittedOn > x.EnrollFrom {
+			say("act", "permitted_late", "", a.AreaID, "%s: %s permitted the sale on %s, after enrollment began on %s. Look at what was sold there before.", a.Name, office, a.PermittedOn, x.EnrollFrom)
 		}
 		if a.Primary {
 			continue
