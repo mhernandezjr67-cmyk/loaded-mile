@@ -1,6 +1,6 @@
 # What the check found
 
-December 31, 2026, on `main` as of about 00:36 Central: 215 kinds of page in 21 parts, 20 findings in 12 parts. Nothing was found in `patients` (a patient's bill), `workspace`, `mailroom`, `access`, `claims`, `core`, `intake`, `series`, `crew` and `audits`.
+December 31, 2026, on `main` as of about 00:36 Central: 215 kinds of page in 23 parts, 20 findings in 13 parts. Nothing was found in `patients` (a patient's bill), `workspace`, `mailroom`, `access`, `claims`, `core`, `intake`, `series`, `crew` and `audits`.
 
 For the chats that own the folders. Nothing here was changed by this chat. Each one was confirmed in the code or by hand in a browser at 320 pixels, and the narrow-page fixes marked "tried" were put into the open page and worked. After a fix, `node run.js PART` shows whether it is gone.
 
