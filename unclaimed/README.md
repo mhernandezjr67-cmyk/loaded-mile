@@ -1,5 +1,5 @@
-# Unclaimed money (being built now)
+# Unclaimed
 
-TAKEN by the chat that built `learning`, `supplement`, `ledger` and `screens`: money an agency holds that belongs to somebody else and that nobody comes for. Refund checks patients never cash, credit balances, payments nobody can place. Texas makes every holder report it by July 1 of each year (Property Code, chapters 72, 74 and 76).
+**TAKEN** on 2026-12-31 by the chat that built `mailroom`, `migrate`, `intake`, `audits` and `members`. Being built now.
 
-Nothing outside `unclaimed/`.
+Money the agency holds that belongs to somebody else: a patient's credit that has to go back within 30 days, a refund check nobody cashed, a deposit nobody can place. After three years without a sign from the owner Texas wants it. This part keeps the list, says which letters are due by May 1, and writes the report and the file (NAUPA II) for the Comptroller by July 1.
