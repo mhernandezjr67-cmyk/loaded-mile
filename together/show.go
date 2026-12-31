@@ -94,6 +94,7 @@ type screen struct {
 
 func (r *Run) screens(ctx context.Context) ([]screen, error) {
 	app := r.World.At
+	app.App, app.Dispatch = r.App, r.Dispatch
 	list := []screen{
 		{Name: "The whole company", What: "Every agency's trips and money on one page, and what waits for a person", At: app.App},
 		{Name: "The biller's desk", What: "The list of work: what stops a claim, and what to do about it", At: r.Work},

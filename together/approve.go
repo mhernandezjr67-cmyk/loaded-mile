@@ -239,7 +239,7 @@ func (r *Run) startApprovals(ctx context.Context, at string) error {
 	if r.Schedule, err = newScheduler(r.World.At.Dispatch, "http://"+at, r.Front, func() string { return r.time().Format(time.DateOnly) }); err != nil {
 		return err
 	}
-	r.Front.schedule = r.Schedule
+	r.Front.schedule, r.Dispatch = r.Schedule, r.World.At.Dispatch
 	r.Schedule.Booked = r.Schedule.book()
 	r.World.At.Dispatch, err = r.listen(r.Schedule)
 	return err

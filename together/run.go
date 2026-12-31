@@ -12,11 +12,13 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -129,6 +131,8 @@ type Run struct {
 	Plan
 	World       *world.World
 	Schedule    *scheduler
+	App         string // app itself; the made-up season comes by hide
+	Dispatch    string // and dispatch itself; the season comes by the scheduler
 	DB          *pg.Server
 	DSN         map[string]string // by part
 	Parts       map[string]*part
@@ -456,6 +460,9 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 		out.MailDir, out.MailTrips = r.Papers.out(), r.Papers.book()
 	}
 	if r.World.At, err = prove.Sites(at); err != nil {
+		return r, err
+	}
+	if err := r.hide(); err != nil {
 		return r, err
 	}
 	cfg := prove.Config{Addr: at, DatabaseURL: r.DSN["app"], Data: filepath.Join(r.Dir, "data"), SetupFile: filepath.Join(r.Dir, "setup.json"), ClockFile: r.Clock, Chaos: p.Chaos, NoScreen: !p.Screens, Outside: &out}
@@ -845,6 +852,54 @@ func (r *Run) desk(agencies []string) (n int, err error) {
 	return n, nil
 }
 
+// hide keeps questions about coverage away from the people of app/world. They know
+// nothing of the real coverage part, and say "never signed up for Medicare" to all.
+// Those questions are the clerk's.
+func (r *Run) hide() error {
+	r.App = r.World.At.App
+	u, err := url.Parse(r.App)
+	if err != nil {
+		return err
+	}
+	to := httputil.NewSingleHostReverseProxy(u)
+	to.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(502) }
+	to.ModifyResponse = func(resp *http.Response) error {
+		if resp.Request.Method != "GET" || !strings.HasSuffix(resp.Request.URL.Path, "/work") || resp.StatusCode != 200 {
+			return nil
+		}
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+		resp.Body.Close()
+		var all map[string]json.RawMessage
+		var list []json.RawMessage
+		if err := json.Unmarshal(raw, &all); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(all["work"], &list); err != nil {
+			return err
+		}
+		list = slices.DeleteFunc(list, func(x json.RawMessage) bool {
+			var k struct {
+				Code string `json:"code"`
+			}
+			return json.Unmarshal(x, &k) == nil && k.Code == "coverage_refused"
+		})
+		if all["work"], err = json.Marshal(list); err != nil {
+			return err
+		}
+		if raw, err = json.Marshal(all); err != nil {
+			return err
+		}
+		resp.Body, resp.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
+		resp.Header.Set("Content-Length", fmt.Sprint(len(raw)))
+		return nil
+	}
+	r.World.At.App, err = r.listen(to)
+	return err
+}
+
 // clerk answers at app's own work list what only somebody with a telephone can
 // find out, and what the made-up office of app/world does not know about the real
 // coverage part: whether Medicare Part A was paying for a stay (Medicare says so
@@ -862,7 +917,7 @@ func (r *Run) clerk(agencies []string) (n int, err error) {
 				} `json:"detail"`
 			} `json:"work"`
 		}
-		at := r.World.At.App + "/v1/agencies/" + a + "/work"
+		at := r.App + "/v1/agencies/" + a + "/work"
 		if err := r.asBiller(a, "GET", at+"?limit=500", nil, &got); err != nil {
 			return n, err
 		}
