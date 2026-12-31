@@ -114,7 +114,7 @@ func TestFileNames(t *testing.T) {
 	if err := b.Put(name, []byte(strings.Replace(string(body), "*T*:", "*P*:", 1))); err == nil {
 		t.Error("a production file went out under a test name")
 	}
-	if n := oa.ClaimFileName("X1", "000000009", false); n != "X1_837P_000000009.837" {
+	if n := oa.ClaimFileName("X1", "000000009", false, false) + oa.ClaimFileName("X1", "000000010", true, true); n != "X1_837P_000000009.837X1_OATEST_837I_000000010.837" {
 		t.Error(n)
 	}
 }

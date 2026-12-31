@@ -153,19 +153,36 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		if len(claims) == 0 {
 			return fmt.Errorf("no trip is ready, so there is no file to write")
 		}
-		// A preview always carries the test mark, so it can never be billed by accident.
-		o, err := x12.Write(x12.Envelope{Sender: s.Sender, Control: 1, Time: time.Now(), Test: true}, claims)
-		if err != nil {
-			return err
-		}
-		o.Name = oa.ClaimFileName(s.Sender.ID, o.Control, true)
 		if err := os.MkdirAll(*outDir, 0o700); err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(*outDir, o.Name), o.Body, 0o600); err != nil {
-			return err
+		// A preview always carries the test mark, so it can never be billed by accident.
+		// A hospital's claims are another kind and get a file of their own.
+		control := 0
+		for _, hospital := range []bool{false, true} {
+			kind := []*engine.Claim{}
+			for _, c := range claims {
+				if (c.Institutional != nil) == hospital {
+					kind = append(kind, c)
+				}
+			}
+			if len(kind) == 0 {
+				continue
+			}
+			control++
+			o, err := x12.Write(x12.Envelope{Sender: s.Sender, Control: control, Time: time.Now(), Test: true}, kind)
+			if err != nil {
+				return err
+			}
+			o.Name = oa.ClaimFileName(s.Sender.ID, o.Control, true, hospital)
+			if err := os.WriteFile(filepath.Join(*outDir, o.Name), o.Body, 0o600); err != nil {
+				return err
+			}
+			if err := show(o); err != nil {
+				return err
+			}
 		}
-		return show(o)
+		return nil
 	case "send", "poll", "release", "correct", "status", "print", "mailed", "add-trips":
 		var forms *paper.Office
 		if args[0] == "print" {

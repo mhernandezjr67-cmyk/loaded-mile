@@ -1,0 +1,115 @@
+package engine
+
+import (
+	"regexp"
+	"strings"
+)
+
+// A hospital or nursing facility that owns an ambulance bills Medicare on the
+// institutional claim, the 837I, with its own number.
+
+// Hospital is what an institutional claim says besides the rest.
+type Hospital struct {
+	BillType      string     `json:"bill_type"`
+	VisitType     string     `json:"visit_type"`
+	PointOfOrigin string     `json:"point_of_origin"`
+	PatientStatus string     `json:"patient_status"`
+	Attending     *Attending `json:"attending_physician,omitempty"`
+}
+
+const (
+	Professional  = "professional"
+	Institutional = "institutional"
+)
+
+var (
+	oneCode = regexp.MustCompile(`^[0-9A-Z]$`)
+	twoCode = regexp.MustCompile(`^\d{2}$`)
+)
+
+// form decides which kind of claim this payer wants from an ambulance that
+// belongs to an institution.
+func (x *run) form() {
+	const rule = "record"
+	if x.payer == nil || !yes(x.a.InstitutionBased) {
+		return
+	}
+	switch {
+	case x.medicare():
+	case x.texas():
+		x.note(rule, "The ambulance belongs to a hospital. Texas Medicaid still wants the professional claim, with the ambulance's own NPI and taxonomy code.", "tx-form")
+		return
+	default:
+		form := ""
+		if c := x.contract(); c != nil {
+			form = c.ClaimForm
+		}
+		switch form {
+		case Professional:
+			return
+		case Institutional:
+		default:
+			x.askPlan(AskForm, rule, "The ambulance belongs to a hospital. Whether "+x.payer.Name+" wants its trips on the professional claim or on the hospital's is not on file.", x.planSource())
+			return
+		}
+	}
+	if x.at > 0 {
+		x.hold(rule, "An earlier payer has answered. A hospital's claim to the next one needs value and occurrence codes that this engine does not work out, so a person must write it.", "U33")
+		return
+	}
+	i := x.a.Institution
+	if i == nil {
+		x.hold(rule, "The ambulance belongs to an institution, and "+x.payer.Name+" wants the institution's claim. Add its own name, numbers and codes to the agency record, under institution.", "institutional")
+		return
+	}
+	missing := []string{}
+	for _, f := range []struct {
+		name string
+		ok   bool
+	}{
+		{"name", !blank(i.Name)}, {"NPI", NPIValid(i.NPI)}, {"tax ID", taxID.MatchString(i.TaxID)}, {"nine-digit ZIP code and address", !blank(i.Address.Street) && !blank(i.Address.City) && stateCode.MatchString(i.Address.State) && len(onlyDigits(i.Address.Zip)) == 9},
+		{"bill_type (13, 22, 23, 83 or 85)", has([]string{"13", "22", "23", "83", "85"}, i.BillType)}, {"arrangement (own or arranged)", i.Arrangement == "own" || i.Arrangement == "arranged"},
+		{"visit types", oneCode.MatchString(i.VisitUrgent) && oneCode.MatchString(i.VisitPlanned)}, {"point_of_origin", oneCode.MatchString(i.PointOfOrigin)}, {"patient_status", twoCode.MatchString(i.PatientStatus)},
+	} {
+		if !f.ok {
+			missing = append(missing, f.name)
+		}
+	}
+	if len(missing) > 0 {
+		x.hold(rule, "The institution's record lacks a usable "+strings.Join(missing, ", ")+". Its billing office has them.", "institutional-codes")
+		return
+	}
+	if c := i.NPI[0]; c != '1' && c != '2' && !x.b.TestData {
+		x.hold(rule, "The institution's NPI "+i.NPI+" is a made-up test number, and this batch is not marked as test data.", "npi")
+		return
+	}
+	x.inst = i
+}
+
+// hospital turns the claim into an institutional one.
+func (x *run) hospital(c *Claim) {
+	const rule = "claim_data"
+	i, t := x.inst, x.t
+	c.Agency = ClaimAgency{i.Name, i.NPI, strings.ReplaceAll(i.TaxID, "-", ""), i.Taxonomy, i.Address}
+	h := &Hospital{BillType: i.BillType, VisitType: i.VisitPlanned, PointOfOrigin: i.PointOfOrigin, PatientStatus: i.PatientStatus}
+	if x.emerg {
+		h.VisitType = i.VisitUrgent
+	}
+	if t.Patient.DeathDate == t.DateOfService && t.Patient.DeathDate != "" {
+		h.PatientStatus = "20"
+	}
+	// Medicare refuses an emergency claim that names the attending physician, and a
+	// planned one that does not.
+	if x.nonEmergency() && !x.neverLoaded() {
+		if a := t.Attending; a == nil || blank(a.LastName) || blank(a.FirstName) || !NPIValid(a.NPI) {
+			x.hold(rule, "A hospital's claim for a planned trip has to name the attending physician with an NPI. Add attending_physician to the trip.", "institutional-attending")
+		} else {
+			h.Attending = a
+		}
+	}
+	if t.Accident != nil && t.Accident.Kind == "work" {
+		x.hold(rule, "The trip came from a work accident. A hospital's claim says that with an occurrence code this engine does not choose, so a person must write it.", "U33")
+	}
+	x.note(rule, "If the same hospital also treated the patient that day, ask its billing office whether this trip belongs on the claim for the visit.", "U33")
+	c.Institutional = h
+}

@@ -134,8 +134,16 @@ func (r *Runner) dispatch(all []outgoing, res *SendResult) error {
 		}
 		good = append(good, o)
 	}
+	// A hospital's claims are another kind of file.
+	sort.SliceStable(good, func(i, j int) bool { return good[i].claim.Institutional == nil && good[j].claim.Institutional != nil })
 	for len(good) > 0 {
 		n := min(len(good), x12.MaxClaims)
+		for i := range n {
+			if (good[i].claim.Institutional == nil) != (good[0].claim.Institutional == nil) {
+				n = i
+				break
+			}
+		}
 		if err := r.sendFile(good[:n], res); err != nil {
 			return err
 		}
@@ -167,7 +175,7 @@ func (r *Runner) sendFile(batch []outgoing, res *SendResult) error {
 	if err != nil {
 		return err
 	}
-	out.Name = oa.ClaimFileName(r.Sender.ID, out.Control, r.Test)
+	out.Name = oa.ClaimFileName(r.Sender.ID, out.Control, r.Test, out.Institutional)
 	at := r.now().UTC().Format(time.RFC3339)
 	sheet := &Sheet{Control: out.Control}
 	r.Store.Files[out.Name] = sheet

@@ -158,15 +158,19 @@ var plainName = regexp.MustCompile(`^[A-Za-z0-9._ -]{1,150}$`)
 
 // ClaimFileName builds a name Office Ally accepts. Without OATEST in the name it
 // would treat a test as real, whatever the file itself says.
-func ClaimFileName(submitterID, control string, test bool) string {
-	if test {
-		return fmt.Sprintf("%s_OATEST_837P_%s.837", submitterID, control)
+func ClaimFileName(submitterID, control string, test, institutional bool) string {
+	kind := "837P"
+	if institutional {
+		kind = "837I"
 	}
-	return fmt.Sprintf("%s_837P_%s.837", submitterID, control)
+	if test {
+		kind = "OATEST_" + kind
+	}
+	return fmt.Sprintf("%s_%s_%s.837", submitterID, kind, control)
 }
 
 func (b *Box) checkName(name string) error {
-	if !plainName.MatchString(name) || !strings.Contains(name, "837P") || !strings.HasSuffix(name, ".837") {
+	if !plainName.MatchString(name) || !(strings.Contains(name, "837P") || strings.Contains(name, "837I")) || !strings.HasSuffix(name, ".837") {
 		return fmt.Errorf("%q is not a claim file name Office Ally accepts", name)
 	}
 	if strings.Contains(name, "OATEST") != b.c.Test {

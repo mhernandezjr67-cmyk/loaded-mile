@@ -533,3 +533,74 @@ func TestInsurerBeforeTexasMedicaid(t *testing.T) {
 		t.Error("a Medicare plan is not other insurance")
 	}
 }
+
+// hospitalClaims are the sample's Medicare trips as a hospital would bill them.
+func hospitalClaims(t *testing.T) []*engine.Claim {
+	t.Helper()
+	yes := true
+	b := sample.Batch()
+	b.Agencies[0].InstitutionBased = &yes
+	b.Agencies[0].Institution = &engine.Institution{Name: "Gulf Example Hospital District", NPI: "9000000023", TaxID: "00-7654321", Taxonomy: "282NR1301X", Address: engine.Address{Street: "1 Pretend Hospital Dr", City: "Exampleton", State: "TX", Zip: "77001-0001"},
+		BillType: "85", Arrangement: "own", VisitUrgent: "1", VisitPlanned: "3", PointOfOrigin: "1", PatientStatus: "01"}
+	out := []*engine.Claim{}
+	for i := range b.Trips {
+		b.Trips[i].Attending = &engine.Attending{LastName: "Moreau", FirstName: "Elise", NPI: "9000000031"}
+	}
+	for _, r := range b.Check().Results {
+		if r.Claim != nil && r.Claim.Institutional != nil {
+			out = append(out, r.Claim)
+		}
+	}
+	if len(out) < 2 {
+		t.Fatalf("%d hospital claims in the sample", len(out))
+	}
+	return out
+}
+
+func TestHospitalFile(t *testing.T) {
+	list := hospitalClaims(t)
+	urgent := list[0]
+	if urgent.Institutional.Attending != nil {
+		t.Fatal("the first trip of the sample should be an emergency")
+	}
+	later := *urgent // the same as a planned trip
+	part := *urgent.Institutional
+	part.VisitType, part.Attending = "3", &engine.Attending{LastName: "Moreau", FirstName: "Elise", NPI: "9000000031"}
+	later.Institutional, later.Lines = &part, append([]engine.ClaimLine(nil), urgent.Lines...)
+	later.Lines[0].HCPCS = "A0428"
+	planned := &later
+	got := write(t, urgent)
+	zip := urgent.Ambulance.Origin.Address.Zip[:5]
+	contains(t, got, "GS*HC*PRETENDBILL*OA*20261230*1405*7*X*005010X223A2", "ST*837*0001*005010X223A2", "NM1*85*2*GULF EXAMPLE HOSPITAL DISTRICT*****XX*9000000023", "CL1*1*1*01", "HI*BE:A0:::"+zip, "LX*2")
+	for _, s := range []string{"***85:A:1**A*Y*Y~", "SV2*0540*HC:" + urgent.Lines[0].HCPCS + ":" + urgent.Lines[0].Modifiers[0] + ":QN*", "*******MA~", "DTP*434*RD8*"} {
+		if !strings.Contains(got, s) {
+			t.Errorf("no %s", s)
+		}
+	}
+	for _, s := range []string{"SV1*", "CR1*", "NM1*PW", "NM1*71", "41:B:"} {
+		if strings.Contains(got, s) {
+			t.Errorf("%s does not belong on a hospital's claim", s)
+		}
+	}
+	contains(t, write(t, planned), "NM1*71*1*MOREAU*ELISE****XX*9000000031")
+
+	two := *urgent
+	two.Ambulance.PatientsOnBoard = 2
+	h := *urgent.Institutional
+	h.PatientStatus = "20"
+	two.Institutional, two.Patient.DeathDate = &h, two.DateOfService
+	two.Accident = &engine.Accident{Kind: "auto", State: "TX", Date: two.DateOfService}
+	contains(t, write(t, &two), "HI*BE:A0:::"+zip+"*BE:32:::2", "HI*BH:05:D8:"+two.DateOfService.Compact()+"*BH:55:D8:"+two.DateOfService.Compact(), "CL1*1*1*20")
+
+	env := envelope()
+	if _, err := x12.Write(env, []*engine.Claim{urgent, claims(t)[1]}); err == nil || !strings.Contains(err.Error(), "file of its own") {
+		t.Errorf("two kinds in one file: %v", err)
+	}
+	bad := *planned
+	h = *planned.Institutional
+	h.Attending = nil
+	bad.Institutional = &h
+	if _, err := x12.Write(env, []*engine.Claim{&bad}); err == nil {
+		t.Error("a planned trip without its physician")
+	}
+}

@@ -49,7 +49,8 @@ type run struct {
 	pcs   string
 	extra string // the claim note
 	repet bool
-	near  bool // only the miles to a nearer facility are billed
+	near  bool         // only the miles to a nearer facility are billed
+	inst  *Institution // set when this payer wants the institutional claim
 }
 
 // Check runs every rule on every trip. It does not change the batch.
@@ -100,6 +101,7 @@ func checkTrip(b *Batch, t *Trip, a *Agency) *Result {
 		x.r.ClaimID = ClaimID(t.AgencyID, t.TripID, x.payerKey())
 		x.identity()
 	}
+	x.form()
 	x.level()
 	x.places()
 	x.modifiers()
@@ -339,8 +341,6 @@ func (x *run) basics() {
 	}
 	if a.InstitutionBased == nil {
 		x.hold(rule, "The agency record does not say whether a hospital or other institution owns the ambulance. That decides which claim form is used.", "institutional")
-	} else if *a.InstitutionBased {
-		x.hold(rule, "The agency belongs to an institution. Its trips go on an institutional claim (837I), and this engine makes only the professional claim (837P).", "institutional")
 	}
 	if !NPIValid(a.NPI) {
 		x.hold(rule, "The agency's NPI "+a.NPI+" fails its check digit.", "npi")

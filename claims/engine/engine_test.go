@@ -379,7 +379,7 @@ func TestAgencyHolds(t *testing.T) {
 		{"only made-up test numbers", func(b *Batch) { b.TestData = false }},
 		{"tax ID", func(b *Batch) { b.Agencies[0].TaxID = "12" }},
 		{"whether a hospital", func(b *Batch) { b.Agencies[0].InstitutionBased = nil }},
-		{"837I", func(b *Batch) { b.Agencies[0].InstitutionBased = T() }},
+		{"wants the institution's claim", func(b *Batch) { b.Agencies[0].InstitutionBased = T() }},
 		{"no price for A0429", func(b *Batch) { delete(b.Agencies[0].PricesCents, "A0429") }},
 		{"higher than Medicare", func(b *Batch) { b.Agencies[0].PricesCents["A0429"] = 10_000_000 }},
 		{"nine digits", func(b *Batch) { b.Agencies[0].Address.Zip = "77089" }},

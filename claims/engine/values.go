@@ -136,6 +136,9 @@ func (b *Batch) validate() error {
 			if p.Contract != nil && !validLetters(p.Contract.LettersNoTransport) {
 				return fmt.Errorf("trip %q has letters_without_transport %q. It is %s or %s", t.TripID, p.Contract.LettersNoTransport, NoLetters, PickupTwice)
 			}
+			if p.Contract != nil && !has([]string{"", Professional, Institutional}, p.Contract.ClaimForm) {
+				return fmt.Errorf("trip %q has claim_form %q. It is %s or %s", t.TripID, p.Contract.ClaimForm, Professional, Institutional)
+			}
 		}
 		for _, a := range t.Answers {
 			if !has([]string{SeparateTrips, SignerIsNotCrew, CopyOf}, a.Question) {

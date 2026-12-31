@@ -114,6 +114,9 @@ func money(cents int64) string { return fmt.Sprintf("%d %02d", cents/100, cents%
 func Fill(c *engine.Claim, o *Office, filed engine.Date) *Form {
 	f := &Form{ClaimID: c.ClaimID, AgencyID: c.AgencyID, TripID: c.TripID, Pages: []Page{}, ByHand: []string{}, Errors: []string{}, Claim: c}
 	medicare, medicaid := c.Payer.Kind == engine.Medicare, c.Payer.Kind == engine.TexasMedicaid || c.Payer.Kind == engine.OtherMedicaid
+	if c.Institutional != nil {
+		f.fail("A hospital's claim goes on another form, the UB-04, which this program does not print.")
+	}
 	n := (len(c.Lines) + linesOnPage - 1) / linesOnPage
 	if n == 0 {
 		f.fail("The claim has no lines.")

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// CheckSet looks at one 837P transaction the way a clearinghouse's front door
+// CheckSet looks at one claim transaction the way a clearinghouse's front door
 // would, using rows of CMS's public edit list. It is not a certified validator.
 func CheckSet(f *File, t Transaction) []FieldError {
 	var errs []FieldError
@@ -43,6 +43,7 @@ func CheckSet(f *File, t Transaction) []FieldError {
 	seen := map[string]int{}
 	total, lines := int64(0), int64(0)
 	claimAt := -1
+	hospital, planned := t.Segments[0].At(3) == VersionI, false
 	for i, s := range t.Segments {
 		switch s[0] {
 		case "BHT":
@@ -56,13 +57,19 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			oneOf(i, 4, "0 1")
 		case "NM1":
 			names := map[string]string{"41": "1000A", "40": "1000B", "85": "2010AA", "IL": "2010BA", "PR": "2010BB", "QC": "2010CA", "PW": "2310E", "45": "2310F"}
+			if hospital {
+				names = map[string]string{"41": "1000A", "40": "1000B", "85": "2010AA", "IL": "2010BA", "PR": "2010BB", "QC": "2010CA", "71": "2310A"}
+				if names[s.At(1)] == "" {
+					bad(i, 1, "7")
+				}
+			}
 			loop = names[s.At(1)]
 			if claimAt >= 0 && s.At(1) == "IL" {
 				loop = "2330A"
 			} else if claimAt >= 0 && s.At(1) == "PR" {
 				loop = "2330B"
 			}
-			oneOf(i, 1, "41 40 85 IL PR QC PW 45")
+			oneOf(i, 1, "41 40 85 IL PR QC PW 45 71")
 			oneOf(i, 2, "1 2")
 			seen[loop]++
 			switch loop {
@@ -88,6 +95,11 @@ func CheckSet(f *File, t Transaction) []FieldError {
 				}
 			case "2310F":
 				size(i, 3, 60)
+			case "2310A":
+				size(i, 3, 60)
+				size(i, 4, 35)
+				oneOf(i, 8, "XX")
+				match(i, 9, reNPI)
 			}
 		case "N3":
 			size(i, 1, 55)
@@ -114,6 +126,15 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			size(i, 1, 38)
 			match(i, 2, reMoney)
 			total = cents(s.At(2))
+			if hospital {
+				if !strings.Contains(" 13 22 23 83 85 ", " "+f.Part(s.At(5), 1)+" ") || f.Part(s.At(5), 2) != "A" || !strings.Contains("17", f.Part(s.At(5), 3)) || f.Part(s.At(5), 3) == "" {
+					bad(i, 5, "7")
+				}
+				oneOf(i, 7, "A B C")
+				oneOf(i, 8, "N W Y")
+				oneOf(i, 9, "I Y")
+				break
+			}
 			if f.Part(s.At(5), 1) != "41" || f.Part(s.At(5), 2) != "B" || !strings.Contains("17", f.Part(s.At(5), 3)) || f.Part(s.At(5), 3) == "" {
 				bad(i, 5, "7")
 			}
@@ -134,7 +155,32 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			for n := 3; n < len(s); n++ {
 				oneOf(i, n, "01 04 05 06 07 08 09 12")
 			}
+		case "CL1":
+			seen["CL1"]++
+			match(i, 1, reOne)
+			match(i, 2, reOne)
+			match(i, 3, reTwo)
+		case "SV2":
+			match(i, 1, reRevenue)
+			if f.Part(s.At(2), 1) != "HC" || !reHCPCS.MatchString(f.Part(s.At(2), 2)) || !strings.Contains(" QM QN ", " "+f.Part(s.At(2), 4)+" ") {
+				bad(i, 2, "7")
+			}
+			code := f.Part(s.At(2), 2)
+			planned = planned || (code == "A0426" || code == "A0428") && f.Part(s.At(2), 3) != "QL"
+			match(i, 3, reMoney)
+			lines += cents(s.At(3))
+			oneOf(i, 4, "UN")
+			match(i, 5, reQuantity)
 		case "HI":
+			if kind := f.Part(s.At(1), 1); hospital && kind != "ABK" {
+				if kind == "BE" && f.Part(s.At(1), 2) == "A0" && reZip.MatchString(f.Part(s.At(1), 5)) {
+					seen["value code A0"]++
+				}
+				if !strings.Contains(" ABF BE BH ", " "+kind+" ") {
+					bad(i, 1, "7")
+				}
+				break
+			}
 			for n := 1; n < len(s); n++ {
 				want := "ABF"
 				if n == 1 {
@@ -168,6 +214,12 @@ func CheckSet(f *File, t Transaction) []FieldError {
 				bad(i, 7, "1")
 			}
 		case "DTP":
+			if hospital && s.At(1) == "434" {
+				seen["DTP"]++
+				oneOf(i, 2, "RD8")
+				match(i, 3, reDays)
+				break
+			}
 			oneOf(i, 1, "439 472 573")
 			oneOf(i, 2, "D8")
 			match(i, 3, reDay)
@@ -177,7 +229,16 @@ func CheckSet(f *File, t Transaction) []FieldError {
 			oneOf(i, 1, "CO CR OA PI PR")
 		}
 	}
-	for _, need := range []string{"1000A", "1000B", "2010AA", "2010BA", "2010BB", "2300", "HI", "2310E", "2400"} {
+	needs := []string{"1000A", "1000B", "2010AA", "2010BA", "2010BB", "2300", "HI", "2310E", "2400"}
+	if hospital {
+		needs = []string{"1000A", "1000B", "2010AA", "2010BA", "2010BB", "2300", "DTP", "CL1", "HI", "value code A0", "2400"}
+		if planned {
+			needs = append(needs, "2310A") // only an unplanned ride goes without the attending physician
+		} else if seen["2310A"] > 0 {
+			errs = append(errs, FieldError{Segment: "NM1", Position: fmt.Sprint(len(t.Segments)), Loop: "2310A", Code: "2"})
+		}
+	}
+	for _, need := range needs {
 		if seen[need] == 0 {
 			errs = append(errs, FieldError{Segment: need, Position: fmt.Sprint(len(t.Segments)), Loop: need, Code: "I6"}) // situation needs it
 		}
@@ -197,6 +258,10 @@ var (
 	reMoney     = regexp.MustCompile(`^\d{1,8}(\.\d{1,2})?$`)
 	reQuantity  = regexp.MustCompile(`^\d{1,4}(\.\d{1,3})?$`)
 	reDiagnosis = regexp.MustCompile(`^[A-Z]\d[0-9A-Z]{1,5}$`)
+	reOne       = regexp.MustCompile(`^[0-9A-Z]$`)
+	reTwo       = regexp.MustCompile(`^\d{2}$`)
+	reRevenue   = regexp.MustCompile(`^054[023568]$`)
+	reDays      = regexp.MustCompile(`^\d{8}-\d{8}$`)
 	reHCPCS     = regexp.MustCompile(`^A0\d{3}$`)
 )
 

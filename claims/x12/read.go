@@ -63,11 +63,11 @@ type FieldError struct {
 }
 
 var (
-	nameFS       = regexp.MustCompile(`^FS_HCFA_(\d+)_IN_C\.txt$`)
+	nameFS       = regexp.MustCompile(`^FS_(?:HCFA|UB)_(\d+)_IN_C\.txt$`)
 	nameEDIText  = regexp.MustCompile(`^(\d+)_EDI_STATUS_\d{8}\.txt$`)
 	name999      = regexp.MustCompile(`^(\d+)_(.+)_999\.999$`)
-	name277File  = regexp.MustCompile(`^.+_(\d+)_HCFA_277ca_\d{8}\.txt$`)
-	name277Payer = regexp.MustCompile(`^(\d+)_EDI_STATUS_HCFA_\d{8}\.277$`)
+	name277File  = regexp.MustCompile(`^.+_(\d+)_(?:HCFA|UB)_277ca_\d{8}\.txt$`)
+	name277Payer = regexp.MustCompile(`^(\d+)_EDI_STATUS_(?:HCFA|UB)_\d{8}\.277$`)
 )
 
 // Read recognises a reply by its content first and its name second.

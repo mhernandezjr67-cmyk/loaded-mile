@@ -86,6 +86,9 @@ func (x *run) treated(pays map[string]bool) *Claim {
 		x.pass(rule, why+" That is A0998.")
 	}
 	x.basics()
+	if yes(x.a.InstitutionBased) {
+		x.hold("record", "How a hospital bills care without a transport was not confirmed.", "U33")
+	}
 	x.identity()
 	x.noRideLetters()
 	x.necessity()

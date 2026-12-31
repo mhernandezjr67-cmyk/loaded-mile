@@ -44,6 +44,31 @@ type Agency struct {
 	MapTolerancePct   *int             `json:"map_tolerance_percent,omitempty"`
 
 	BillsEveryoneForCare *bool `json:"bills_everyone_for_care_without_transport,omitempty"`
+
+	Institution *Institution `json:"institution,omitempty"` // only when institution_based is true
+}
+
+// Institution is the hospital or nursing facility that owns the ambulance, as it
+// bills. Its billing office knows the codes.
+type Institution struct {
+	Name          string  `json:"name"`
+	NPI           string  `json:"npi"`
+	TaxID         string  `json:"tax_id"`
+	Taxonomy      string  `json:"taxonomy,omitempty"`
+	Address       Address `json:"address"`
+	BillType      string  `json:"bill_type"`            // 13, 22, 23, 83 or 85
+	Arrangement   string  `json:"arrangement"`          // own or arranged
+	VisitUrgent   string  `json:"visit_type_emergency"` // priority of visit
+	VisitPlanned  string  `json:"visit_type_planned"`
+	PointOfOrigin string  `json:"point_of_origin"`
+	PatientStatus string  `json:"patient_status"`
+}
+
+// Attending is the physician in charge of the patient's care.
+type Attending struct {
+	LastName  string `json:"last_name"`
+	FirstName string `json:"first_name"`
+	NPI       string `json:"npi"`
 }
 
 type Trip struct {
@@ -75,6 +100,7 @@ type Trip struct {
 	Accident           *Accident       `json:"accident,omitempty"`
 	PCS                *PCS            `json:"pcs,omitempty"`
 	PCSAttempts        []PCSAttempt    `json:"pcs_attempts,omitempty"`
+	Attending          *Attending      `json:"attending_physician,omitempty"`
 	Signature          *Signature      `json:"signature,omitempty"`
 	Authorizations     []Authorization `json:"authorizations,omitempty"`
 	RepetitiveBefore   *int            `json:"repetitive_one_way_trips_before,omitempty"`
@@ -320,6 +346,7 @@ type Contract struct {
 	PCSRepeatDays       *int   `json:"pcs_days_for_repeating_trips,omitempty"`
 	PaysNoTransport     *bool  `json:"pays_without_transport,omitempty"`
 	LettersNoTransport  string `json:"letters_without_transport,omitempty"` // none or pickup_twice
+	ClaimForm           string `json:"claim_form,omitempty"`                // professional or institutional
 
 	TermSources map[string]string `json:"term_sources,omitempty"` // where one term was read, by its field name, when not in source
 }
@@ -355,6 +382,9 @@ func (c *Contract) sourced() *Contract {
 	}
 	if !blank(c.Per(AskLetters)) {
 		x.LettersNoTransport = c.LettersNoTransport
+	}
+	if !blank(c.Per(AskForm)) {
+		x.ClaimForm = c.ClaimForm
 	}
 	return &x
 }
@@ -470,6 +500,7 @@ type Ask struct {
 const (
 	AskNoTransport = "pays_without_transport"
 	AskLetters     = "letters_without_transport"
+	AskForm        = "claim_form"
 	AskAuth        = "authorization_for_non_emergency"
 	AskPCS         = "pcs_for_non_emergency"
 	AskDeadline    = "filing_limit_days"
@@ -514,7 +545,8 @@ type Claim struct {
 	ReleaseCode    string       `json:"release_code"`
 	Accident       *Accident    `json:"accident,omitempty"`
 	Ambulance      Ambulance    `json:"ambulance"`
-	Trips          []ClaimTrip  `json:"trips,omitempty"` // only when the claim holds several: each trip, the first one included
+	Institutional  *Hospital    `json:"institutional,omitempty"` // set when it goes as an institutional claim (837I)
+	Trips          []ClaimTrip  `json:"trips,omitempty"`         // only when the claim holds several: each trip, the first one included
 }
 
 // ClaimTrip is one of several trips on a claim. Its lines carry its trip_id.

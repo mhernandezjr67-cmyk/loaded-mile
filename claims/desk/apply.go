@@ -102,6 +102,11 @@ func onPlan(p *engine.Payer, x *Answer) {
 			return
 		}
 		c.LettersNoTransport = x.Value.Text
+	case engine.AskForm:
+		if known(c.ClaimForm != "") {
+			return
+		}
+		c.ClaimForm = x.Value.Text
 	case engine.AskAuth:
 		if known(c.AuthForNonEmergency != nil) {
 			return

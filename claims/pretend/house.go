@@ -150,7 +150,18 @@ func read(f *x12.File, t x12.Transaction) *claim {
 		case "CLM":
 			c.id, c.total, c.frequency = s.At(1), s.At(2), f.Part(s.At(5), 3)
 		case "HI":
-			c.diag = f.Part(s.At(1), 2)
+			switch f.Part(s.At(1), 1) {
+			case "ABK":
+				c.diag = f.Part(s.At(1), 2)
+			case "BE":
+				if f.Part(s.At(1), 2) == "A0" {
+					c.pickupZip = f.Part(s.At(1), 5)
+				}
+			}
+		case "SV2":
+			if c.code == "" {
+				c.code = f.Part(s.At(2), 2)
+			}
 		case "SV1":
 			if c.code == "" {
 				c.code = f.Part(s.At(1), 2)

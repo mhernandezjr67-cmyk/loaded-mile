@@ -1,6 +1,6 @@
 # Ambulance claims engine
 
-It takes ambulance trips as JSON, checks each one, fixes what the records prove, and holds the rest with a plain reason and its source. Trips that pass become 837P claims. It can send them by SFTP, read the replies, and correct and resend the refusals it can prove.
+It takes ambulance trips as JSON, checks each one, fixes what the records prove, and holds the rest with a plain reason and its source. Trips that pass become 837P claims, or 837I claims for an ambulance that a hospital owns. It can send them by SFTP, read the replies, and correct and resend the refusals it can prove.
 
 **Made-up data only.** Every person, agency and number in this folder is invented. Nothing here connects to a live system: the connector refuses any computer but its own unless `allow_live` is set.
 
@@ -190,7 +190,8 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 |---|---|---|
 | `agency_id`, `name`, `npi`, `tax_id`, `taxonomy` | text | Who is billing. `taxonomy` is optional |
 | `address` | address | A street address, not a PO box, with a nine-digit ZIP |
-| `institution_based` | yes/no | `true` when a hospital or similar owns the service. Those trips are held, since they need an 837I |
+| `institution_based` | yes/no | Does a hospital, nursing facility or similar own the ambulance? If yes, see [Ambulances a hospital owns](#ambulances-a-hospital-owns) |
+| `institution` | object | Only then: `name`, `npi`, `tax_id`, `taxonomy`, `address` as the institution bills. `bill_type` (`13`, `22`, `23`, `83` or `85`), `arrangement` (`own` or `arranged`), and the codes its billing office uses for these trips: `visit_type_emergency`, `visit_type_planned`, `point_of_origin`, `patient_status` |
 | `accepts_assignment` | yes/no | Needed only for plans other than Medicare and Medicaid |
 | `als_procedures`, `bls_procedures` | list of text | Which procedures your State reserves for ALS staff, and which it does not |
 | `prices_cents` | map | Your price for each code, in cents. A0425 is per mile |
@@ -268,6 +269,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 
 | Field | Type | Meaning |
 |---|---|---|
+| `attending_physician` | object | `last_name`, `first_name`, `npi`. Only needed for a planned trip on a hospital's claim |
 | `signer_name` | text | Certification or signature |
 | `signer_role` | text | `attending_physician`, `physician_assistant`, `nurse_practitioner`, `clinical_nurse_specialist`, `registered_nurse`, `licensed_practical_nurse`, `social_worker`, `case_manager` or `discharge_planner` |
 | `signer_employer` | text | `attending_physician`, `treating_facility` or `ambulance_company` |
@@ -300,7 +302,7 @@ A batch may also say `"join_texas_days": true`. Every trip a Texas Medicaid pati
 | `star_plus` | yes/no | The Texas Medicaid patient is in STAR+PLUS, so its own authorization is asked for even after Medicare paid |
 | `eligibility_added_date` | date | The day Texas Medicaid added the patient, if later than the trip |
 | `texas_regulated_plan` | yes/no | Uses the Texas 95-day limit |
-| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
+| `contract` | object | The plan's own terms: `source` (where you read them), `filing_limit_days`, `authorization_for_non_emergency`, `pcs_for_non_emergency`, `pcs_days_for_repeating_trips` (how long one certification lasts), `pays_without_transport`. Enter `pays_without_transport` once, and calls without a transport stop going to a person: with `false` they close, with `true` they are [billed](#care-without-a-transport). `letters_without_transport` is `none` or `pickup_twice`. `claim_form` is `professional` or `institutional`, for ambulances a hospital owns. `term_sources` names where single terms were read, by field name, when `source` does not cover them. A term with no source at all is ignored |
 | `adjudication` | object | This payer already answered: `date`, and `lines` with `hcpcs`, `paid_cents` and `adjustments` (`group`, `reason`, `amount_cents`). `line_dates` gives a date for each line when they were answered on different days |
 
 ### Answers
@@ -478,6 +480,7 @@ Everything the 837P carries, so it can be compared and sent again.
 | `frequency_code`, `original_payer_claim_number` | text | `7` and the payer's number on a replacement. Left out on an original |
 | `assignment_code`, `assigns_benefits`, `release_code` |  | Assignment and release answers as the 837P writes them |
 | `ambulance` | object | `origin`, `destination`, `miles`, `weight_lb`, `transport_reason_code`, `condition_codes`, `patients_on_board`, `transported` |
+| `institutional` | object | Only on a hospital's claim: `bill_type`, `visit_type`, `point_of_origin`, `patient_status`, `attending_physician`. `agency` is then the hospital |
 
 ### File made
 
@@ -628,6 +631,7 @@ An answer to save, and what comes back. `last_answer_id` is the question's own `
 |---|---|
 | `pays_without_transport`, `authorization_for_non_emergency`, `pcs_for_non_emergency` | `yes`: true or false |
 | `letters_without_transport` | `text`: `none` or `pickup_twice` |
+| `claim_form` | `text`: `professional` or `institutional` |
 | `filing_limit_days` | `days`: 1 to 1100 |
 | `claim_filing_code` | `text`: two letters or digits |
 | `separate_trips` | `yes`: true for two trips, or `keep_trip_id` for the one that stays |
@@ -657,7 +661,7 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 
 | Check | What it does |
 |---|---|
-| `record` | Needs a real date, a ground ambulance, two crew members with levels, and an agency that bills the 837P. |
+| `record` | Needs a real date, a ground ambulance and two crew members with levels. |
 | `payer_order` | Drops coverage that was not active, then puts payers in order: injury insurance, job plan or Medicare by the employer-size and kidney rules, Medicare supplement, TRICARE, Medicaid last. VA has [its own rule](#veterans-affairs-and-tricare). |
 | `patient_identity` | Compares the claim with the payer's own answer. One different detail is corrected. Two or more hold the trip. |
 | `level_of_service` | Works out the code from dispatch and care: A0428, A0429, A0426, A0427, A0433 or A0434. It never looks at price. |
@@ -688,6 +692,20 @@ Its tests: `go test ./desk`, and in a real browser `go build -o claims ./cmd/cla
 - It follows Medicare on miles, and pays only as far as the closest hospital able to give the care, unless the trip went to a military hospital.
 - Whether a non-emergency trip needs approval comes from the contractor's list, entered under `contract` as for any plan.
 - **It pays for [care without a transport](#care-without-a-transport)**, which Medicare does not.
+
+## Ambulances a hospital owns
+
+Medicare wants the hospital's own claim for these trips: the 837I, with the hospital's NPI. The engine makes it when `institution_based` is true and `institution` is filled in.
+
+- Every line has revenue code 0540, and QN after the origin and destination letters, or QM when the ambulance only works for the hospital.
+- The pickup ZIP code goes in value code A0. The number of patients goes in value code 32, in place of GM.
+- A planned trip names the attending physician, with an NPI. Medicare refuses an emergency that names one.
+- The mileage, certification and signature rules are the same as for other agencies.
+- **Texas Medicaid** wants the ambulance claim (837P) even so. For other payers the engine asks once for each plan.
+- Hospital claims go in files of their own, with `837I` in the name. `write` then makes two files and prints both.
+- **Still done by a person:** claims to a second payer, work accidents, care without a transport, and the paper form (UB-04).
+
+If the same hospital also treated the patient that day, its billing office may have to put the trip on the claim for the visit. The engine says so on every such claim and cannot check it.
 
 ## Care without a transport
 
@@ -770,6 +788,8 @@ These could not be confirmed from an official page. The engine takes the careful
 | U29 | The newest TRICARE ambulance pages. TRICARE's manual site refused our reader, so older editions were read through a search service. | Uses the federal regulation for payer order, deadline and the closest facility. Uses the older manuals for miles, military hospitals and care without a transport. |
 | U30 | How each payer wants a call without a transport billed (A0998): with which letters, and whether it wants an earlier payer's refusal first. Published policies disagree. | Asks for the letters once per plan. Passes over Medicare, Texas Medicaid and VA, which pay for rides only. Holds when any other payer comes first. |
 | U31 | How to attach a Medicare Advantage plan's explanation of benefits to a Texas Medicaid claim through Office Ally. Texas Medicaid's guide asks for an electronic attachment (275). | Sends the claim without it and says so. |
+| U32 | Office Ally's payer IDs for hospital claims, which can differ from those for ambulance claims. | Uses the payer ID on the trip. Check it against the institutional column of Office Ally's payer list. |
+| U33 | The hospital claim beyond Medicare's ambulance chapter: the national code book (NUBC) is sold and was not read. That covers visit type, point of origin and patient status, accidents, and a hospital that is the second payer's biller. | Takes the codes from the hospital's own billing office. Holds work accidents, claims after another payer and care without a transport. |
 
 ## Still open
 
@@ -798,6 +818,9 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `form-texas` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.5 |
 | `inpatient` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.1.4 |
 | `institutional` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30 and 30.2 |
+| `institutional-attending` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2.1 F |
+| `institutional-codes` | [Medicare Claims Processing Manual, chapter 15](https://www.cms.gov/regulations-and-guidance/guidance/manuals/downloads/clm104c15.pdf) | 30.2 and 30.2.1 |
+| `institutional-edits` | [CMS Transmittal 10424, 837I 005010X223A2 edits](https://www.cms.gov/files/document/r10424otn.pdf) | the edit for this field |
 | `level-definitions` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | ALS assessment, ALS intervention, ALS1, ALS2, BLS, emergency response, SCT |
 | `level-manual` | [Medicare Benefit Policy Manual, chapter 10](https://www.cms.gov/Regulations-and-Guidance/Guidance/Manuals/Downloads/bp102c10.pdf) | 30.1.1 |
 | `loaded-mileage` | [42 CFR 414.605, Definitions](https://www.ecfr.gov/current/title-42/section-414.605) | Loaded mileage |
@@ -840,6 +863,7 @@ Read on 2026-12-30. Rules change, so check them again before relying on them.
 | `tx-dual` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3 |
 | `tx-duplicate` | [Texas Medicaid Provider Procedures Manual, Section 6: Claims Filing, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/1_06_claims_filing.pdf) | 6.4.2.8.1 (28 lines) and the duplicate claim edit |
 | `tx-file` | [Texas Medicaid 837P Companion Guide D00020, January 2025](https://www.tmhp.com/sites/default/files/file-library/edi/acute-care-companion-guides/2025/pdf/D00020_837P_Acute_Care_Companion_Guide.pdf) | 7 and 10 |
+| `tx-form` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.4.3.2 and the claim form section |
 | `tx-handbook` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2 to 2.4 |
 | `tx-nearest` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.1 |
 | `tx-no-transport` | [Texas Medicaid Provider Procedures Manual, Ambulance Services Handbook, December 2026](https://www.tmhp.com/sites/default/files/file-library/resources/provider-manuals/tmppm/pdf-chapters/2026/2026-12-december/2_01_ambulance_services.pdf) | 2.2.6.10 and 2.4.13 |

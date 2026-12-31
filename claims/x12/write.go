@@ -12,7 +12,8 @@ import (
 const (
 	OfficeAllyID   = "330897513"
 	OfficeAllyName = "OFFICE ALLY"
-	Version        = "005010X222A1"
+	Version        = "005010X222A1" // the professional claim, 837P
+	VersionI       = "005010X223A2" // the institutional claim, 837I
 )
 
 // Sender is the company that sends the file.
@@ -38,12 +39,14 @@ type Sent struct {
 	BatchRef   string `json:"batch_ref"`
 }
 
-// Output is a finished 837P file.
+// Output is a finished claim file.
 type Output struct {
 	Name    string `json:"file_name"`
 	Control string `json:"control_number"`
 	Body    []byte `json:"-"`
 	Claims  []Sent `json:"claims"`
+
+	Institutional bool `json:"institutional,omitempty"` // an 837I and not an 837P
 }
 
 // MaxClaims is Office Ally's limit of transaction sets in one file.
@@ -53,6 +56,7 @@ type writer struct {
 	b     strings.Builder
 	count int
 	err   error
+	kind  string // the version of the file
 }
 
 func (w *writer) seg(parts ...string) {
@@ -100,7 +104,8 @@ func (w *writer) person(code string, p engine.ClaimPerson, idKind, id string) {
 	w.seg("NM1", code, "1", w.text("last name", p.LastName, 60), w.text("first name", p.FirstName, 35), middle, "", "", idKind, id)
 }
 
-// Write makes one 837P file. Each claim gets its own transaction set, so one bad
+// Write makes one claim file, all of one kind: professional (837P) or, for
+// claims that carry a hospital's part, institutional (837I). Each claim gets its own transaction set, so one bad
 // claim cannot take the others down with it.
 func Write(e Envelope, claims []*engine.Claim) (*Output, error) {
 	if len(claims) == 0 || len(claims) > MaxClaims {
@@ -113,7 +118,10 @@ func Write(e Envelope, claims []*engine.Claim) (*Output, error) {
 	if len(id) < 2 || len(id) > 15 || strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
 		return nil, fmt.Errorf("the submitter ID must be 2 to 15 capital letters or digits")
 	}
-	w := &writer{}
+	w := &writer{kind: Version}
+	if claims[0].Institutional != nil {
+		w.kind = VersionI
+	}
 	usage := "P"
 	if e.Test {
 		usage = "T"
@@ -122,8 +130,8 @@ func Write(e Envelope, claims []*engine.Claim) (*Output, error) {
 	day, clock := e.Time.Format("20060102"), e.Time.Format("1504")
 	w.seg("ISA", "00", strings.Repeat(" ", 10), "00", strings.Repeat(" ", 10), "ZZ", fmt.Sprintf("%-15s", id), "ZZ", fmt.Sprintf("%-15s", OfficeAllyID),
 		e.Time.Format("060102"), clock, "^", "00501", ctrl, "0", usage, ":")
-	w.seg("GS", "HC", id, "OA", day, clock, fmt.Sprint(e.Control), "X", Version)
-	out := &Output{Control: ctrl}
+	w.seg("GS", "HC", id, "OA", day, clock, fmt.Sprint(e.Control), "X", w.kind)
+	out := &Output{Control: ctrl, Institutional: w.kind == VersionI}
 	seen := map[string]bool{}
 	for i, c := range claims {
 		if seen[c.ClaimID] {
@@ -131,6 +139,9 @@ func Write(e Envelope, claims []*engine.Claim) (*Output, error) {
 		}
 		if c.TestData && !e.Test {
 			return nil, fmt.Errorf("claim %s is test data and cannot go in a production file", c.ClaimID)
+		}
+		if (c.Institutional != nil) != out.Institutional {
+			return nil, fmt.Errorf("claim %s is of the other kind and needs a file of its own", c.ClaimID)
 		}
 		seen[c.ClaimID] = true
 		s := Sent{ClaimID: c.ClaimID, SetControl: fmt.Sprintf("%04d", i+1)}
@@ -223,7 +234,7 @@ func joinInts(l []int) string {
 }
 
 func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
-	w.seg("ST", "837", s.SetControl, Version)
+	w.seg("ST", "837", s.SetControl, w.kind)
 	w.seg("BHT", "0019", "00", s.BatchRef, day, clock, "CH")
 	w.seg("NM1", "41", "2", w.text("submitter name", e.Sender.Name, 35), "", "", "", "", "46", e.Sender.ID)
 	phone := strings.Map(func(r rune) rune {
@@ -259,8 +270,13 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		group = w.text("group number", p.GroupNumber, 50)
 	}
 	w.seg("HL", "2", "1", "22", child)
-	w.seg("SBR", p.Position, rel, group, "", p.InsuranceType, "", "", "", p.FilingCode)
-	if self && c.Patient.DeathDate != "" {
+	hospital := c.Institutional != nil
+	if hospital {
+		w.seg("SBR", p.Position, rel, group, "", "", "", "", "", p.FilingCode)
+	} else {
+		w.seg("SBR", p.Position, rel, group, "", p.InsuranceType, "", "", "", p.FilingCode)
+	}
+	if self && c.Patient.DeathDate != "" && !hospital {
 		w.seg("PAT", "", "", "", "", "D8", c.Patient.DeathDate.Compact())
 	}
 	w.person("IL", p.Subscriber, "MI", w.text("member ID", p.MemberID, 80))
@@ -269,7 +285,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 	w.seg("NM1", "PR", "2", w.text("payer name", p.Name, 35), "", "", "", "", "PI", w.text("payer ID", p.OfficeAllyID, 80))
 	if !self {
 		w.seg("HL", "3", "2", "23", "0")
-		if c.Patient.DeathDate != "" {
+		if c.Patient.DeathDate != "" && !hospital {
 			w.seg("PAT", p.Relationship, "", "", "", "D8", c.Patient.DeathDate.Compact())
 		} else {
 			w.seg("PAT", p.Relationship)
@@ -300,6 +316,11 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		w.err = fmt.Errorf("claim %s has frequency code %q, and only 1 and 7 are used", c.ClaimID, frequency)
 	case c.Payer.Kind == engine.Medicare:
 		w.err = fmt.Errorf("claim %s is marked as a replacement, which Medicare refuses", c.ClaimID)
+	}
+	if hospital {
+		w.hospital(c, frequency, assigns)
+		w.seg("SE", fmt.Sprint(w.count+1), s.SetControl)
+		return
 	}
 	w.seg("CLM", c.ClaimID, engine.Dollars(c.TotalCents), "", "", "41:B:"+frequency, "Y", c.AssignmentCode, assigns, c.ReleaseCode, "", cause)
 	if c.Accident != nil {
@@ -336,28 +357,7 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 	w.seg(hi...)
 	w.places(amb)
 
-	// Other payers
-	for _, o := range c.OtherPayers {
-		og := ""
-		if o.GroupNumber != "" {
-			og = w.text("group number", o.GroupNumber, 50)
-		}
-		w.seg("SBR", o.Position, o.Relationship, og, "", "", "", "", "", o.FilingCode)
-		if a := o.Adjudication; a != nil {
-			paid := int64(0)
-			for _, l := range a.Lines {
-				paid += l.PaidCents
-			}
-			w.seg("AMT", "D", engine.Dollars(paid))
-		}
-		w.seg("OI", "", "", assigns, "", "", c.ReleaseCode)
-		w.person("IL", o.Subscriber, "MI", w.text("other member ID", o.MemberID, 80))
-		w.address("other policy holder", o.Subscriber.Address)
-		w.seg("NM1", "PR", "2", w.text("other payer name", o.Name, 60), "", "", "", "", "PI", w.text("other payer ID", o.OfficeAllyID, 80))
-		if o.Adjudication != nil && c.Payer.Kind == engine.TexasMedicaid {
-			w.seg("DTP", "573", "D8", o.Adjudication.Date.Compact())
-		}
-	}
+	w.others(c, assigns)
 
 	// Lines
 	point := "1"
@@ -430,4 +430,85 @@ func (w *writer) claim(e Envelope, c *engine.Claim, s Sent, day, clock string) {
 		}
 	}
 	w.seg("SE", fmt.Sprint(w.count+1), s.SetControl)
+}
+
+// others writes who else covers the patient.
+func (w *writer) others(c *engine.Claim, assigns string) {
+	for _, o := range c.OtherPayers {
+		og := ""
+		if o.GroupNumber != "" {
+			og = w.text("group number", o.GroupNumber, 50)
+		}
+		w.seg("SBR", o.Position, o.Relationship, og, "", "", "", "", "", o.FilingCode)
+		if a := o.Adjudication; a != nil {
+			paid := int64(0)
+			for _, l := range a.Lines {
+				paid += l.PaidCents
+			}
+			w.seg("AMT", "D", engine.Dollars(paid))
+		}
+		w.seg("OI", "", "", assigns, "", "", c.ReleaseCode)
+		w.person("IL", o.Subscriber, "MI", w.text("other member ID", o.MemberID, 80))
+		w.address("other policy holder", o.Subscriber.Address)
+		w.seg("NM1", "PR", "2", w.text("other payer name", o.Name, 60), "", "", "", "", "PI", w.text("other payer ID", o.OfficeAllyID, 80))
+		if o.Adjudication != nil && c.Payer.Kind == engine.TexasMedicaid {
+			w.seg("DTP", "573", "D8", o.Adjudication.Date.Compact())
+		}
+	}
+}
+
+// hospital writes the claim of a hospital that owns the ambulance, from the claim
+// segment on. Revenue code 0540 is ambulance, value code A0 the pickup ZIP code and
+// value code 32 the number of patients on board.
+func (w *writer) hospital(c *engine.Claim, frequency, assigns string) {
+	h, day := c.Institutional, c.DateOfService.Compact()
+	w.seg("CLM", c.ClaimID, engine.Dollars(c.TotalCents), "", "", h.BillType+":A:"+frequency, "", c.AssignmentCode, assigns, c.ReleaseCode)
+	w.seg("DTP", "434", "RD8", day+"-"+day)
+	w.seg("CL1", h.VisitType, h.PointOfOrigin, h.PatientStatus)
+	if c.Authorization != "" {
+		w.seg("REF", "G1", w.text("authorization number", c.Authorization, 50))
+	}
+	if frequency == "7" {
+		w.seg("REF", "F8", w.text("payer's number for the claim being replaced", c.OriginalNumber, 50))
+	}
+	if note := strings.TrimSpace(c.PCSNote + " " + c.Note); note != "" {
+		w.seg("NTE", "ADD", w.text("claim note", note, 80))
+	}
+	for i, d := range c.Diagnoses {
+		if i == 0 {
+			w.seg("HI", "ABK:"+d)
+		}
+	}
+	if len(c.Diagnoses) > 1 {
+		hi := []string{"HI"}
+		for _, d := range c.Diagnoses[1:] {
+			hi = append(hi, "ABF:"+d)
+		}
+		w.seg(hi...)
+	}
+	when := []string{"HI"}
+	if c.Accident != nil {
+		when = append(when, "BH:05:D8:"+c.Accident.Date.Compact()) // an accident no other insurance covers
+	}
+	if h.PatientStatus == "20" {
+		when = append(when, "BH:55:D8:"+c.Patient.DeathDate.Compact())
+	}
+	if len(when) > 1 {
+		w.seg(when...)
+	}
+	values := []string{"HI", "BE:A0:::" + zip(c.Ambulance.Origin.Address.Zip)[:5]}
+	if n := c.Ambulance.PatientsOnBoard; n > 1 {
+		values = append(values, fmt.Sprintf("BE:32:::%d", n))
+	}
+	w.seg(values...)
+	if a := h.Attending; a != nil {
+		w.seg("NM1", "71", "1", w.text("attending physician's last name", a.LastName, 60), w.text("attending physician's first name", a.FirstName, 35), "", "", "", "XX", a.NPI)
+	}
+	w.others(c, assigns)
+	for i, l := range c.Lines {
+		w.seg("LX", fmt.Sprint(i+1))
+		w.seg("SV2", "0540", "HC:"+strings.Join(append([]string{l.HCPCS}, l.Modifiers...), ":"), engine.Dollars(l.ChargeCents), "UN", l.Units.String())
+		w.seg("DTP", "472", "D8", day)
+		w.seg("REF", "6R", fmt.Sprintf("%s-%d", c.ClaimID, i+1))
+	}
 }

@@ -230,7 +230,18 @@ func (x *run) modifiers() {
 		x.hold(rule, "The record does not say how many patients were on board.", "multiple-patients")
 		return
 	}
-	if t.PatientsOnBoard > 1 {
+	if x.inst != nil {
+		m, words := "QN", "the hospital's own ambulance"
+		if x.inst.Arrangement == "arranged" {
+			m, words = "QM", "an ambulance that works for the hospital"
+		}
+		x.mods = append(x.mods, m)
+		why += " " + m + " says it was " + words + "."
+		ids = append(ids, "institutional-codes")
+	}
+	if t.PatientsOnBoard > 1 && x.inst != nil && x.medicare() {
+		x.note(rule, "More than one patient was on board. A hospital says that with value code 32, and not with GM.", "institutional-codes")
+	} else if t.PatientsOnBoard > 1 {
 		if !x.medicare() && !x.texas() {
 			x.hold(rule, "More than one patient was on board. How this payer wants that billed was not confirmed.", x.planSource())
 			return
@@ -1155,6 +1166,10 @@ func (x *run) claim() *Claim {
 		}
 	}
 
+	if x.inst != nil {
+		x.hospital(c)
+	}
+
 	// Payers
 	for i := range x.ordered {
 		cp := x.claimPayer(i)
@@ -1218,6 +1233,8 @@ func (x *run) claimPayer(i int) ClaimPayer {
 	}
 	if cp.FilingCode == "" {
 		x.ask(Ask{What: AskFilingCode, PayerID: p.OfficeAllyID, PayerName: p.Name}, rule, "The claim filing code for "+p.Name+" is not on file. The clearinghouse or plan can supply it.", "edits", "U14")
+	} else if p.Kind == Medicare && x.inst != nil && i == x.at {
+		cp.FilingCode = "MA" // the hospital side of Medicare, though Part B pays
 	} else if p.Kind == Medicare && cp.FilingCode != "MB" {
 		x.fix(rule, "claim_filing_code", cp.FilingCode, "MB", "Medicare Part B claims must use MB.", "edits")
 		cp.FilingCode = "MB"
