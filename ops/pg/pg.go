@@ -30,26 +30,24 @@ const Admin = "lm_admin"
 // ErrMissing explains how to get PostgreSQL.
 var ErrMissing = errors.New("PostgreSQL 14 or newer was not found. Install it (Windows: winget install PostgreSQL.PostgreSQL.17, Mac: brew install postgresql@17, Ubuntu: sudo apt install postgresql), or set LM_PG_BIN to the folder that holds pg_ctl")
 
-// FindBin finds the folder that holds the PostgreSQL programs, newest first.
-func FindBin() (string, error) {
-	exe := ""
+func exe() string {
 	if runtime.GOOS == "windows" {
-		exe = ".exe"
+		return ".exe"
 	}
-	has := func(dir string) bool {
-		for _, n := range []string{"initdb", "pg_ctl", "pg_dump", "pg_restore", "pg_dumpall"} {
-			if _, err := os.Stat(filepath.Join(dir, n+exe)); err != nil {
-				return false
-			}
+	return ""
+}
+
+func complete(dir string) bool {
+	for _, n := range []string{"initdb", "pg_ctl", "pg_dump", "pg_restore", "pg_dumpall"} {
+		if _, err := os.Stat(filepath.Join(dir, n+exe())); err != nil {
+			return false
 		}
-		return true
 	}
-	if d := os.Getenv("LM_PG_BIN"); d != "" {
-		if !has(d) {
-			return "", fmt.Errorf("LM_PG_BIN is %s, but the PostgreSQL programs are not all there", d)
-		}
-		return d, nil
-	}
+	return true
+}
+
+// installed lists the folders that hold the PostgreSQL programs, newest first.
+func installed() []string {
 	var dirs []string
 	for _, g := range []string{"/usr/lib/postgresql/*/bin", "/usr/pgsql-*/bin", "/opt/homebrew/opt/postgresql@*/bin", "/usr/local/opt/postgresql@*/bin", `C:\Program Files\PostgreSQL\*\bin`} {
 		m, _ := filepath.Glob(g)
@@ -62,18 +60,69 @@ func FindBin() (string, error) {
 	if d := os.Getenv("PGBIN"); d != "" {
 		dirs = append(dirs, d)
 	}
-	for _, d := range dirs {
-		if v := version(d); has(d) && (v == 0 || v >= 14) {
-			return d, nil
+	return slices.DeleteFunc(dirs, func(d string) bool { v := version(d); return !complete(d) || v != 0 && v < 14 })
+}
+
+// FindBin finds the newest PostgreSQL programs.
+func FindBin() (string, error) {
+	if d := os.Getenv("LM_PG_BIN"); d != "" {
+		if !complete(d) {
+			return "", fmt.Errorf("LM_PG_BIN is %s, but the PostgreSQL programs are not all there", d)
 		}
+		return d, nil
+	}
+	if dirs := installed(); len(dirs) > 0 {
+		return dirs[0], nil
 	}
 	return "", ErrMissing
 }
 
+// BinFor finds the programs for a server that has been used before. PostgreSQL
+// 17 cannot open what 16 wrote, and an ordinary system update can put 17 beside
+// 16, so the version that made the data goes before the newest one.
+func BinFor(dir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "data", "PG_VERSION"))
+	if err != nil {
+		return FindBin() // nothing is there yet
+	}
+	return pick(strings.TrimSpace(string(b)), os.Getenv("LM_PG_BIN"), installed())
+}
+
+func pick(made, set string, dirs []string) (string, error) {
+	want, err := strconv.Atoi(made)
+	if err != nil {
+		return "", fmt.Errorf("the database files say they were made by PostgreSQL %q", made)
+	}
+	if set != "" {
+		dirs = []string{set}
+	}
+	for _, d := range dirs {
+		if version(d) == want {
+			return d, nil
+		}
+	}
+	return "", fmt.Errorf("the data was written by PostgreSQL %d, and that version is not installed here any more. Install it again. RUNBOOK.md says how to move to a newer one", want)
+}
+
+// version is the main version of the programs in a folder, or 0 when they do not say.
 func version(dir string) int {
-	s := strings.TrimFunc(filepath.Base(filepath.Dir(dir)), func(r rune) bool { return r < '0' || r > '9' })
-	n, _ := strconv.Atoi(s)
-	return n
+	digits := func(s string) int {
+		n, _ := strconv.Atoi(strings.TrimFunc(s, func(r rune) bool { return r < '0' || r > '9' }))
+		return n
+	}
+	if n := digits(filepath.Base(filepath.Dir(dir))); n >= 9 {
+		return n
+	}
+	out, err := exec.Command(filepath.Join(dir, "pg_ctl"+exe()), "--version").Output()
+	if err != nil {
+		return 0
+	}
+	for _, w := range strings.Fields(string(out)) { // pg_ctl (PostgreSQL) 16.10
+		if n := digits(strings.SplitN(w, ".", 2)[0]); n >= 9 {
+			return n
+		}
+	}
+	return 0
 }
 
 // Server is one PostgreSQL server: ours, or one that already runs elsewhere.

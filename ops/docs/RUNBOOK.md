@@ -8,6 +8,8 @@ Start with the status page, http://127.0.0.1:7070, or `go run . status`. The log
 | *X failed and was restarted*, "it held 4100 MB of memory" | It was ended before it could harm the others | If it comes back, look for the file or request it was working on. A part that needs more for a good reason gets it with `LM_PART_MEMORY_MB` |
 | *X keeps failing* or *X is down* | It is tried once a minute. The other parts are fine | Read the last lines of its log. If it began after an update, run `update` with the version shown as "Before that" on the status page |
 | *The database is down* | Restarting did not help | Check the disk space first. Then read `postgres/server.log`. If its files are damaged, see "Lost everything" below |
+| *It does not start*, "the data was written by PostgreSQL 16" | Nothing was changed | Install that version of PostgreSQL again. Then see "Move to a newer PostgreSQL" |
+| *The database is running out of connections* | It still works | Restart the part that holds the most. If it comes back, that part does not give connections back, and its owner has to fix it |
 | *Disk space is running low* | Nothing has stopped | Free space or raise `LM_DISK_LIMIT_GB` this week |
 | *The disk is almost full* | Old logs, spare backups and the emergency space were cleared | Act today. Look at `ops/.run/aside`, which holds copies set aside by restores and undone updates |
 | *The emergency disk space is used up* | Something is still filling the disk, and parts may not be saving | Act now. Find the biggest file and stop whatever writes it. Then delete it |
@@ -27,6 +29,18 @@ Start with the status page, http://127.0.0.1:7070, or `go run . status`. The log
     go run . restore 20261218T060000.000Z
 
 It asks you to type `restore`. The parts stop, each backup is checked and restored beside the live data, and only then swapped in. The old data stays, in databases named `..._replaced_...` and in the `aside` folder. Remove them by hand once you are sure.
+
+## Move to a newer PostgreSQL
+
+A newer PostgreSQL cannot open the files of an older one. When a system update puts a new version beside the old one, nothing changes here: the version that made the data goes on being used. Keep the old one installed until the move is done.
+
+1. Run `backup`.
+2. Stop the software. Rename the folder `postgres` in `LM_DIR` to `postgres-old`.
+3. Start it again. It makes an empty database with the newest version it finds.
+4. Run `restore` with the backup from step 1.
+5. Look at the pages. Remove `postgres-old` after a week.
+
+The software is down from step 2 to step 4, which took under two minutes with the made-up data. If something goes wrong, stop it, and rename the folders back.
 
 ## Lost everything
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,5 +93,24 @@ func TestCache(t *testing.T) {
 		if got := cache(all); got != want {
 			t.Errorf("%d GB: %d MB, not %d", all>>30, got, want)
 		}
+	}
+}
+
+// A system update that brings a newer PostgreSQL must not stop the software.
+func TestTheVersionThatMadeTheDataIsUsed(t *testing.T) {
+	both := []string{"/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/16/bin"}
+	if d, err := pick("16", "", both); err != nil || d != both[1] {
+		t.Errorf("%s %v", d, err)
+	}
+	if d, err := pick("16", "/opt/pg/16/bin", both); err != nil || d != "/opt/pg/16/bin" {
+		t.Errorf("the setting is not used: %s %v", d, err)
+	}
+	for _, c := range [][]string{both[:1], nil} {
+		if _, err := pick("16", "", c); err == nil || !strings.Contains(err.Error(), "PostgreSQL 16") {
+			t.Errorf("%v: %v", c, err)
+		}
+	}
+	if _, err := pick("", "", both); err == nil {
+		t.Error("an empty version file was believed")
 	}
 }

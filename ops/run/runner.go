@@ -114,7 +114,11 @@ func Open(ctx context.Context, c Config) (*Runner, error) {
 		return nil, err
 	}
 	if c.PG == "" {
-		if c.PG, err = pg.FindBin(); err != nil {
+		find := pg.FindBin
+		if c.AdminDB == "" {
+			find = func() (string, error) { return pg.BinFor(filepath.Join(c.Dir, "postgres")) }
+		}
+		if c.PG, err = find(); err != nil {
 			return nil, err
 		}
 	}
