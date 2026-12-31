@@ -58,14 +58,15 @@ type Total struct {
 func (t *Table) Answer(q Request, today string) Response {
 	out := Response{AsOf: cmp.Or(q.AsOf, today), Results: []Result{}, NotJudged: []Refusal{}, Totals: []Total{}}
 	sum := map[[2]string]*Total{}
-	seen := map[[2]string]bool{}
+	seen := map[[3]string]bool{}
 	for _, c := range q.Cases {
-		id := [2]string{c.AgencyID, c.ClaimID}
-		if seen[id] {
-			out.NotJudged = append(out.NotJudged, Refusal{c.AgencyID, c.ClaimID, "the same claim is in this batch twice"})
+		// Both legs of a round trip can be on one claim.
+		if one := [3]string{c.AgencyID, c.ClaimID, c.TripID}; seen[one] {
+			out.NotJudged = append(out.NotJudged, Refusal{c.AgencyID, c.ClaimID, "the same trip and claim are in this batch twice"})
 			continue
+		} else {
+			seen[one] = true
 		}
-		seen[id] = true
 		r, err := t.Judge(c, out.AsOf)
 		if err != nil {
 			out.NotJudged = append(out.NotJudged, Refusal{c.AgencyID, c.ClaimID, err.Error()})

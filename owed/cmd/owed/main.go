@@ -2,6 +2,7 @@
 //
 //	owed update -out data/rates.json
 //	owed check -rates rates.json -in cases.json [-as-of 2026-12-30]
+//	owed books -input payments-input.json -output payments-output.json -plans plans.json [-rates rates.json]
 //	owed serve -rates rates.json [-addr 127.0.0.1:8985]
 package main
 
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"loadedmile/owed"
+	"loadedmile/owed/books"
 )
 
 func main() {
@@ -31,7 +33,7 @@ func main() {
 }
 
 func run(args []string, w io.Writer) error {
-	usage := errors.New("usage: owed check|serve|update (see README.md)")
+	usage := errors.New("usage: owed check|books|serve|update (see README.md)")
 	if len(args) == 0 {
 		return usage
 	}
@@ -39,6 +41,9 @@ func run(args []string, w io.Writer) error {
 	rates := f.String("rates", os.Getenv("OWED_RATES"), "the list of published rates")
 	out := f.String("out", "data/rates.json", "for update: where the new list goes")
 	accept := f.Bool("accept-losses", false, "for update: also when many places are gone")
+	input := f.String("input", "", "for books: what the payments part was given")
+	output := f.String("output", "", "for books: what the payments part answered")
+	plans := f.String("plans", "", "for books: who regulates each plan, and which have a contract")
 	in := f.String("in", "", "the cases")
 	asOf := f.String("as-of", time.Now().Format(time.DateOnly), "the day to answer for")
 	addr := f.String("addr", "127.0.0.1:8985", "address on this computer")
@@ -46,7 +51,7 @@ func run(args []string, w io.Writer) error {
 		return err
 	}
 	switch args[0] {
-	case "check", "serve":
+	case "check", "serve", "books":
 	case "update":
 		return update(w, owed.StateFiles, *out, *accept)
 	default:
@@ -58,6 +63,9 @@ func run(args []string, w io.Writer) error {
 	}
 	if args[0] == "serve" {
 		return serve(*addr, t)
+	}
+	if args[0] == "books" {
+		return fromBooks(w, t, *input, *output, *plans)
 	}
 	b, err := os.ReadFile(*in)
 	if err != nil {
@@ -72,6 +80,47 @@ func run(args []string, w io.Writer) error {
 	e := json.NewEncoder(w)
 	e.SetIndent("", "  ")
 	return e.Encode(t.Answer(q, *asOf))
+}
+
+// fromBooks judges every claim the payments part has on file.
+func fromBooks(w io.Writer, t *owed.Table, input, output, plans string) error {
+	var in books.Input
+	var out books.Output
+	var p books.Plans
+	for _, x := range []struct {
+		name string
+		v    any
+		lax  bool
+	}{{input, &in, true}, {output, &out, true}, {plans, &p, false}} {
+		f, err := os.Open(x.name)
+		if err != nil {
+			return err
+		}
+		err = books.Read(f, x.v, x.lax)
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("%s: %w", x.name, err)
+		}
+	}
+	dir, err := os.MkdirTemp("", "owed-rulebook")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	medicare, err := books.Rulebook(dir)
+	if err != nil {
+		return err
+	}
+	q, left, err := books.Cases(&in, &out, &p, medicare)
+	if err != nil {
+		return err
+	}
+	e := json.NewEncoder(w)
+	e.SetIndent("", "  ")
+	return e.Encode(struct {
+		owed.Response
+		LeftOut []string `json:"left_out"`
+	}{t.Answer(*q, in.AsOf), append([]string{}, left.Say()...)})
 }
 
 // table opens the rates: a file, or the state's list this program was built with.

@@ -13,6 +13,7 @@ It sends nothing. A person approves each demand. All patients, claims and plans 
 
 ```
 go run ./cmd/owed check -rates testdata/rates.json -in testdata/cases.json
+go run ./cmd/owed books -input payments-input.json -output payments-output.json -plans plans.json
 go run ./cmd/owed serve
 go run ./cmd/owed update
 go test ./...
@@ -110,6 +111,25 @@ The base is the charge minus the contract price. Up to 45 days late the penalty 
 - `state_interest_cents`: from the 91st day, 18 percent a year. By law this goes to the state, not to the agency, so it is not in `cents`.
 - `notice_by`: when the plan paid part of it in time, tell it about the rest within 270 days. After that it can still pay without a penalty.
 
+## Straight from the payments part: `books`
+
+`owed books` reads what `payments` was given and what it answered, and judges every trip that went to a private plan first. It asks `rulebook` for the Medicare price where no local rate is published. The only thing it needs besides is who regulates each plan, which neither part knows ([testdata/plans.json](testdata/plans.json)):
+
+```json
+{"plans": [{"payer_id": "COM", "plan_kind": "texas_ppo", "network": "out", "agencies": {"BAY": "in"}}]}
+```
+
+`agencies` is for agencies whose `network` differs. A plan that is not listed comes back as a question. The answer is the one above, plus `left_out`: how many claims were no question for this part, and why.
+
+How the books are read:
+
+- An answer the plan took back does not count, and neither does the taking back.
+- The plan allowed what it paid plus the patient's deductible, coinsurance and copayment (PR 1, 2 and 3). When it tells the agency to bill the patient the rest of the charge (PR 45), that is not counted as allowed. The law forbids it.
+- `received_date` is the plan's own `filing_acceptance` paper. The day the claim was sent proves nothing, so without that paper lateness is not counted, and a claim with no answer stays `waiting`.
+- A line the plan refused, on a claim it paid, is left to the denial work.
+- For a contract, the price comes from the claim's own `allowed_cents`, a percent of the charge, or a plain price list. A contract with prices by area becomes a question.
+- All claims are taken as sent by computer (30 days).
+
 ## The published rates
 
 `data/rates.json` is the [state's list](https://tdi.texas.gov/health/esbindex.html): 320 cities, counties and districts and 5,176 prices, downloaded on 2026-12-30. The state publishes new lists early in the year.
@@ -174,5 +194,6 @@ Checked in December 2026.
 
 ## Not done
 
-- No other part asks this one yet. `payments` has the amounts and `rulebook` the Medicare prices.
+- Nobody runs `owed books` by itself yet. `app` could do it after each run of `payments`.
+- A plan that pays second.
 - Federal rules for employers' own plans. The federal law on surprise bills leaves out ground ambulances.
