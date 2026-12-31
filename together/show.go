@@ -44,10 +44,13 @@ func showIt(ctx context.Context, args []string) error {
 		os.Chmod(dir, 0o755)    //nolint:errcheck // when root runs this, the database runs as somebody else
 		defer os.RemoveAll(dir) //nolint:errcheck // only made-up data
 		p.Dir = dir
-	} else if l, err := os.ReadDir(p.Dir); err == nil && len(l) > 0 {
+	} else if l, err := os.ReadDir(p.Dir); err == nil && len(l) > 0 && os.Getenv(patchedHere) == "" {
 		return fmt.Errorf("%s is not empty", p.Dir)
 	}
 	p.Helping = helping(*help)
+	if done, err := rebuilt(ctx, p); done {
+		return err
+	}
 	r, err := Start(ctx, p)
 	if r != nil {
 		defer r.Close()

@@ -335,10 +335,43 @@ func (r *Run) start(name string, env []string, args ...string) {
 	go p.keep()
 }
 
+// patchedHere names the folder this very program was built from, once it has the
+// proposals in it.
+const patchedHere = "TOGETHER_SRC"
+
+// rebuilt runs this program again from a copy of the code that has our proposals,
+// because the made-up world runs inside it. It says false when there is no need to.
+func rebuilt(ctx context.Context, p Plan) (bool, error) {
+	list, _ := filepath.Glob(filepath.Join(p.Repo, "together", "patches", "*.patch"))
+	if !p.Patched || len(list) == 0 || os.Getenv(patchedHere) != "" {
+		return false, nil
+	}
+	r := &Run{Plan: p}
+	var err error
+	if r.Dir, err = filepath.Abs(p.Dir); err == nil {
+		if err = os.MkdirAll(filepath.Join(r.Dir, "bin"), 0o755); err == nil {
+			err = r.patch(ctx)
+		}
+	}
+	if err != nil {
+		return true, err
+	}
+	bin, err := r.build(ctx, "together", "together", ".")
+	if err != nil {
+		return true, err
+	}
+	c := exec.CommandContext(ctx, bin, os.Args[1:]...)
+	c.Env, c.Stdout, c.Stderr = append(os.Environ(), patchedHere+"="+r.Repo), os.Stdout, os.Stderr
+	c.Cancel = func() error { return c.Process.Signal(os.Interrupt) }
+	c.WaitDelay = time.Minute
+	return true, c.Run()
+}
+
 // self is the program that runs the parts with no program of their own that fits
 // here (part-coverage and so on). With proposals it is built from the code that has them.
 func (r *Run) self(ctx context.Context) (string, error) {
-	if list, _ := filepath.Glob(filepath.Join(r.Repo, "together", "patches", "*.patch")); !r.Patched || len(list) == 0 {
+	list, _ := filepath.Glob(filepath.Join(r.Repo, "together", "patches", "*.patch"))
+	if !r.Patched || len(list) == 0 || os.Getenv(patchedHere) != "" {
 		return os.Executable()
 	}
 	return r.build(ctx, "parts", "together", ".")
@@ -357,7 +390,9 @@ func Start(ctx context.Context, p Plan) (r *Run, err error) {
 	if err := r.set(prove.First); err != nil {
 		return r, err
 	}
-	if p.Patched {
+	if src := os.Getenv(patchedHere); p.Patched && src != "" {
+		r.Repo = src
+	} else if p.Patched {
 		if err := r.patch(ctx); err != nil {
 			return r, err
 		}

@@ -88,10 +88,13 @@ func proveIt(ctx context.Context, args []string) error {
 	if p.Dir == "" {
 		return errors.New("name a new folder with -dir")
 	}
-	if l, err := os.ReadDir(p.Dir); err == nil && len(l) > 0 {
+	if l, err := os.ReadDir(p.Dir); err == nil && len(l) > 0 && os.Getenv(patchedHere) == "" {
 		return fmt.Errorf("%s is not empty", p.Dir)
 	}
 	p.Helping = helping(*help)
+	if done, err := rebuilt(ctx, p); done {
+		return err
+	}
 	return play(ctx, p)
 }
 
