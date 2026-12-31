@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"loadedmile/claims/engine"
@@ -30,9 +32,10 @@ type Correction struct {
 
 // Correctness is one fact the payments part found to be wrong on the claim.
 type Correctness struct {
-	Field string `json:"field"`
-	From  string `json:"from"`
-	To    string `json:"to"`
+	Field  string `json:"field"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+	TripID string `json:"trip_id"` // needed when the claim carries several trips
 }
 
 // Cover is one policy on the corrected claim, first payer first.
@@ -194,14 +197,14 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 	last := rec.last()
 	if len(last.Claim.Trips) > 0 {
 		for _, ch := range c.Changes {
-			if ch.Field != "member_id" {
-				return nil, nil, "This claim holds several trips, and the correction does not say in a way we can check which one it changes. Correct it by hand."
+			if ch.Field == "first_payer" {
+				return nil, nil, "This claim holds several trips, and another payer may want each on a claim of its own. Bill them by hand."
 			}
 		}
 	}
 	batch := *b
 	if c.SendBy != "" {
-		batch.Refile = map[string]engine.Date{rec.TripID: c.SendBy}
+		batch.Refile = lastDay(last.Claim, c.SendBy)
 	}
 	for _, ch := range c.Changes {
 		if ch.Field == "first_payer" {
@@ -240,23 +243,39 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 	}
 	claim := *now.Claim
 	claim.Frequency, claim.OriginalNumber = frequency, number
-	allowed, names := []string{}, []string{}
+	allowed, names := map[string][]string{}, []string{} // by trip; "" is the whole claim
+	day := len(claim.Trips) > 1
 	for _, ch := range c.Changes {
 		if correctable[ch.Field] == nil {
 			return nil, now, "A change of " + strings.ReplaceAll(ch.Field, "_", " ") + " cannot be sent from here."
 		}
-		if got := onClaim(&claim, ch.Field); !strings.EqualFold(got, plain(ch.Field, ch.To)) {
+		trip := ""
+		if day && ch.Field != "member_id" {
+			if trip = ch.TripID; !slices.Contains(claim.TripIDs(), trip) {
+				return nil, now, "This claim carries trips " + strings.Join(claim.TripIDs(), " and ") + ", and the change of " + strings.ReplaceAll(ch.Field, "_", " ") + " does not name one of them."
+			}
+		}
+		if got := onClaim(&claim, trip, ch.Field); !strings.EqualFold(got, plain(ch.Field, ch.To)) {
 			return nil, now, fmt.Sprintf("The correction says %s is %s, but today's trip record gives %q. Put the record right first.", strings.ReplaceAll(ch.Field, "_", " "), ch.To, got)
 		}
-		allowed = append(allowed, correctable[ch.Field]...)
-		names = append(names, fmt.Sprintf("%s from %s to %s", ch.Field, ch.From, ch.To))
+		allowed[trip] = append(allowed[trip], correctable[ch.Field]...)
+		name := fmt.Sprintf("%s from %s to %s", ch.Field, ch.From, ch.To)
+		if trip != "" {
+			name += " on trip " + trip
+			allowed[""] = append(allowed[""], "total_cents")
+		}
+		names = append(names, name)
 	}
 	changes := Compare(last.Claim, &claim)
 	if len(changes) == 0 {
 		return nil, now, "The corrected claim is the same as the one the payer decided."
 	}
 	for _, ch := range changes {
-		if !within(ch.Field, append(allowed, "frequency_code", "original_payer_claim_number")) {
+		field, ok := ch.Field, within(ch.Field, append(allowed[""], "frequency_code", "original_payer_claim_number"))
+		if trip, of := tripOf(&claim, field); day && !ok && trip != "" {
+			ok = within(of, allowed[trip])
+		}
+		if !ok {
 			return nil, now, "The records also changed " + strings.ReplaceAll(ch.Field, "_", " ") + ", which the correction does not name."
 		}
 	}
@@ -264,20 +283,67 @@ func (r *Runner) corrected(b *engine.Batch, c *Correction) (*outgoing, *engine.R
 	return &outgoing{claim: &claim, changes: changes, why: "corrected after the payer's decision: " + strings.Join(names, "; "), correction: c.ID}, now, ""
 }
 
-func onClaim(c *engine.Claim, field string) string {
+// onClaim reads one fact from the claim, for one trip when it carries several.
+func onClaim(c *engine.Claim, trip, field string) string {
+	ride, auth, line := c.Ambulance, c.Authorization, c.Lines[0]
+	if trip != "" {
+		for _, t := range c.Trips {
+			if t.TripID == trip {
+				ride, auth = t.Ambulance, t.Authorization
+			}
+		}
+		for _, l := range c.Lines {
+			if l.TripID == trip {
+				line = l // a trip's first line is the ride itself
+				break
+			}
+		}
+	}
 	switch field {
 	case "member_id":
 		return c.Payer.MemberID
 	case "authorization":
-		return c.Authorization
+		return auth
 	case "pickup_zip":
-		return plain(field, c.Ambulance.Origin.Address.Zip)
+		return plain(field, ride.Origin.Address.Zip)
 	case "modifiers":
-		return strings.Join(c.Lines[0].Modifiers, " ")
+		return strings.Join(line.Modifiers, " ")
 	case "miles_tenths":
-		return fmt.Sprint(int64(c.Ambulance.Miles) / 100)
+		return fmt.Sprint(int64(ride.Miles) / 100)
 	}
-	return c.Lines[0].HCPCS
+	return line.HCPCS
+}
+
+// place is a line or a trip in the name of a field.
+var place = regexp.MustCompile(`^(lines|trips)\[(\d+)\]`)
+
+// tripOf says which trip a field of a claim with several trips belongs to, and the
+// field's name on a claim for that trip alone.
+func tripOf(c *engine.Claim, field string) (trip, name string) {
+	if m := place.FindStringSubmatch(field); m != nil {
+		i, _ := strconv.Atoi(m[2])
+		if m[1] == "lines" && i < len(c.Lines) {
+			return c.Lines[i].TripID, field
+		}
+		if m[1] == "trips" && i < len(c.Trips) {
+			return c.Trips[i].TripID, strings.TrimPrefix(field[len(m[0]):], ".")
+		}
+		return "", field
+	}
+	// The front of the claim repeats its first trip.
+	if len(c.Trips) > 0 && (field == "authorization" || strings.HasPrefix(field, "ambulance.")) {
+		return c.Trips[0].TripID, field
+	}
+	return "", field
+}
+
+// lastDay gives every trip on a claim the payer's last day.
+func lastDay(c *engine.Claim, day engine.Date) map[string]engine.Date {
+	out := map[string]engine.Date{}
+	for _, id := range c.TripIDs() {
+		out[id] = day
+	}
+	return out
 }
 
 func plain(field, v string) string {

@@ -133,7 +133,7 @@ func TestNoLateRideForOthers(t *testing.T) {
 	if _, err := w.AddTrips(twoRides(), w.rec("2005").ClaimID, "ICN", "", "Pat"); err == nil || !strings.Contains(err.Error(), "only on paper") {
 		t.Error(err)
 	}
-	x := Correction{ID: "cor9", AgencyID: "BAY", ClaimID: c.ClaimID, Submission: "replacement", Changes: []Correctness{{"member_id", "1", "2"}}}
+	x := Correction{ID: "cor9", AgencyID: "BAY", ClaimID: c.ClaimID, Submission: "replacement", Changes: []Correctness{{"member_id", "1", "2", ""}}}
 	x.Claim.OriginalNumber = "ICN"
 	if r, _ := w.Correct(twoRides(), []Correction{x}, "Pat"); len(r.NotSent) != 1 || !strings.Contains(r.NotSent[0].Reason, "only on paper") {
 		t.Errorf("%+v", r)
@@ -146,7 +146,7 @@ func TestNoLateRideForOthers(t *testing.T) {
 // Bug 53: the plan on file had ended, and payments found the right one.
 func TestClaimToTheRightPayer(t *testing.T) {
 	w, batch, id := denied(t)
-	fixed := Correction{ID: "cor5", AgencyID: "BAY", ClaimID: id, Submission: "new_claim", SendBy: "2027-02-28", Changes: []Correctness{{"first_payer", "TESTMER", "MCR"}}}
+	fixed := Correction{ID: "cor5", AgencyID: "BAY", ClaimID: id, Submission: "new_claim", SendBy: "2027-02-28", Changes: []Correctness{{"first_payer", "TESTMER", "MCR", ""}}}
 	fixed.Claim.Coverages = []Cover{{"MCR", "0K41-RT7-WE29"}}
 	right := only(sample.Batch(), "2001")
 	fixed.Claim.Coverages[0].MemberID = right.Trips[0].Payers[0].MemberID

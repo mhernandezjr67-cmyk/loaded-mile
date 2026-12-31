@@ -157,7 +157,7 @@ func denied(t *testing.T) (*world, func() *engine.Batch, string) {
 }
 
 func fix(id string) Correction {
-	c := Correction{ID: "cor1", AgencyID: "BAY", ClaimID: id, Submission: "replacement", Changes: []Correctness{{"member_id", "0RP51720486", "0RP-99999999"}}, SendBy: "2027-04-01"}
+	c := Correction{ID: "cor1", AgencyID: "BAY", ClaimID: id, Submission: "replacement", Changes: []Correctness{{"member_id", "0RP51720486", "0RP-99999999", ""}}, SendBy: "2027-04-01"}
 	c.Claim.OriginalNumber = "ICN 7"
 	return c
 }
@@ -259,7 +259,7 @@ func TestMedicareTakesNoReplacement(t *testing.T) {
 	w.poll(only(sample.Batch(), "2001"))
 	b := only(sample.Batch(), "2001")
 	b.Trips[0].Origin.Address.Zip = "77034"
-	c := Correction{ID: "cor2", AgencyID: b.Trips[0].AgencyID, ClaimID: claimID("2001"), Submission: "replacement", Changes: []Correctness{{"pickup_zip", "77089", "77034"}}}
+	c := Correction{ID: "cor2", AgencyID: b.Trips[0].AgencyID, ClaimID: claimID("2001"), Submission: "replacement", Changes: []Correctness{{"pickup_zip", "77089", "77034", ""}}}
 	c.Claim.OriginalNumber = "ICN"
 	if r, _ := w.Correct(b, []Correction{c}, "R. Quill"); len(r.NotSent) != 1 || !strings.Contains(r.NotSent[0].Reason, "Medicare refuses replacement") {
 		t.Errorf("%+v", r)

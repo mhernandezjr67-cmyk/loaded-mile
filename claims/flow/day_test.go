@@ -119,14 +119,59 @@ func TestDayClaimMemberNumberOnly(t *testing.T) {
 	for i := range b.Trips {
 		b.Trips[i].Payers[0].MemberID = "012345679"
 	}
-	c := Correction{ID: "cor5", AgencyID: "BAY", ClaimID: id, Submission: "replacement", Changes: []Correctness{{"member_id", "012345678", "012345679"}}}
+	c := Correction{ID: "cor5", AgencyID: "BAY", ClaimID: id, Submission: "replacement", Changes: []Correctness{{"member_id", "012345678", "012345679", ""}}}
 	c.Claim.OriginalNumber = "ICN 9"
 	lines := c
-	lines.Changes = []Correctness{{"miles_tenths", "93", "98"}}
+	lines.Changes = []Correctness{{"miles_tenths", "93", "98", ""}}
+	if r, _ := w.Correct(b, []Correction{lines}, "R. Quill"); len(r.NotSent) != 1 || !strings.Contains(r.NotSent[0].Reason, "does not name one of them") {
+		t.Errorf("%+v", r)
+	}
+	lines.Changes = []Correctness{{"first_payer", "TESTTXM", "MCR", "2005"}}
 	if r, _ := w.Correct(b, []Correction{lines}, "R. Quill"); len(r.NotSent) != 1 || !strings.Contains(r.NotSent[0].Reason, "holds several trips") {
 		t.Errorf("%+v", r)
 	}
 	if r, err := w.Correct(b, []Correction{c}, "R. Quill"); err != nil || len(r.Files) != 1 || strings.Count(string(r.Files[0].Body), "LX*") != 4 {
 		t.Errorf("%v %+v", err, r)
+	}
+}
+
+// A correction may change one trip of a day, and only that one.
+func TestCorrectOneTripOfADay(t *testing.T) {
+	for _, trip := range []string{"2005", "2005R"} {
+		w := start(t)
+		id := mustSend(w)
+		w.poll(twoRides())
+		w.house.Decided = map[string]string{id: "ICN 9"}
+		more := func(ids ...string) *engine.Batch {
+			b := twoRides()
+			for i := range b.Trips {
+				if slices.Contains(ids, b.Trips[i].TripID) {
+					ten, _ := engine.ParseQuantity("9.8")
+					b.Trips[i].Mileage = engine.Mileage{Charted: &ten}
+				}
+			}
+			return b
+		}
+		c := Correction{ID: "cor8", AgencyID: "BAY", ClaimID: id, Submission: "replacement", SendBy: "2027-04-01", Changes: []Correctness{{"miles_tenths", "93", "98", trip}}}
+		c.Claim.OriginalNumber = "ICN 9"
+		for want, b := range map[string]*engine.Batch{"today's trip record gives": twoRides(), "The records also changed": more("2005", "2005R")} {
+			if r, _ := w.Correct(b, []Correction{c}, "R. Quill"); len(r.NotSent) != 1 || !strings.Contains(r.NotSent[0].Reason, want) {
+				t.Errorf("%s: want %q: %+v", trip, want, r.NotSent)
+			}
+		}
+		was := w.rec("2005").last().Claim
+		r, err := w.Correct(more(trip), []Correction{c}, "R. Quill")
+		if err != nil || len(r.Files) != 1 {
+			t.Fatalf("%s: %v %+v", trip, err, r)
+		}
+		now := w.rec("2005").last().Claim
+		for i, l := range now.Lines {
+			if l.TripID != was.Lines[i].TripID || (l.Units != was.Lines[i].Units) != (l.TripID == trip && l.HCPCS == "A0425") {
+				t.Errorf("%s: line %d was %+v and is %+v", trip, i+1, was.Lines[i], l)
+			}
+		}
+		if now.Frequency != "7" || now.FilingDeadline != "2027-04-01" {
+			t.Errorf("%s: %s %s", trip, now.Frequency, now.FilingDeadline)
+		}
 	}
 }

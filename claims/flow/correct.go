@@ -272,7 +272,7 @@ func (r *Runner) fresh(b *engine.Batch, rec *Record) *engine.Result {
 	c := *b
 	last := rec.last()
 	if last.Correction != "" && last.Claim.FilingDeadline != "" { // the payer's own day still holds
-		c.Refile = map[string]engine.Date{rec.TripID: last.Claim.FilingDeadline}
+		c.Refile = lastDay(last.Claim, last.Claim.FilingDeadline)
 	}
 	c.Trips = nil
 	ids := last.Claim.TripIDs()

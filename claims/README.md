@@ -365,7 +365,7 @@ One corrected claim, a list of them, or the whole output of `payments`. These fi
 |---|---|---|
 | `corrected_claim_id` | text | Each one is sent once, ever |
 | `submission` | text | `replacement` (frequency 7, needs the payer's own number) or `new_claim` (frequency 1). Medicare takes no replacements |
-| `changes` | list | `field` is `member_id`, `authorization`, `pickup_zip`, `modifiers`, `miles_tenths`, `level_code` or `first_payer`. With `first_payer` the trip goes to another payer on a claim of its own, and the old claim stays as it was decided |
+| `changes` | list | `field` is `member_id`, `authorization`, `pickup_zip`, `modifiers`, `miles_tenths`, `level_code` or `first_payer`. With `first_payer` the trip goes to another payer on a claim of its own, and the old claim stays as it was decided. `trip_id` says which trip a change is about. It is needed when the claim carries several, except for `member_id` |
 | `coverages` | list | In `claim`, only read with `first_payer`: the new first payer's `payer_id` and `member_id`. The member number has to match today's trip record |
 | `send_by` | date | The payer's last day. It takes the place of the filing deadline |
 
@@ -800,7 +800,7 @@ These could not be confirmed from an official page. The engine takes the careful
 
 ## Still open
 
-- **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent waits until Texas Medicaid has decided that claim. Then a person sends both with `add-trips`. A correction of miles or level on such a claim is still done by hand.
+- **Two Texas Medicaid trips on one day** go on one claim only with `join_texas_days`. `app` and `core` still count one trip for each claim, so they have to learn `trips` before they turn it on. A trip found after the day's claim was sent waits until Texas Medicaid has decided that claim. Then a person sends both with `add-trips`. `correct` can change one trip of such a claim when the change names its `trip_id`. A change of payer for a whole day is still done by hand.
 - **The questions screen stands by itself.** `app` does not show it or use its answers yet, and the sign-in part does not list its addresses. `desk.Routes()` lists them, and `(*desk.Answers).Apply` puts the answers on a batch.
 
 ## Sources
