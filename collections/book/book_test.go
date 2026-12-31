@@ -586,9 +586,10 @@ func TestTheBank(t *testing.T) {
 	if sum[0].Sent != 2250 || sum[0].Banked != 750 || sum[0].Fee != 750 {
 		t.Fatalf("%+v", sum[0])
 	}
+	b.load(b.from([]any{"PAYMENT", ref, "P3", 4000}))
 	b.now = b.now.AddDate(0, 0, 8)
 	b.work()
-	b.count("not_banked", 1)
+	b.count("not_banked", 1) // the third. About the second there is a question already
 	b.banked = append(b.banked, map[string]any{"seq": 4, "deposit_id": "D2", "date": "2026-06-05", "amount_cents": 1500, "trace": "TR2"}, map[string]any{"seq": 5, "deposit_id": "D1", "date": "2026-06-05", "amount_cents": 0, "trace": "TR1"})
 	b.work() // the bank corrects both: the second is right now, and the first was taken back
 	b.count("bank_amount", 1)
@@ -596,7 +597,7 @@ func TestTheBank(t *testing.T) {
 		t.Fatalf("%+v", sum[0])
 	}
 	b.work()
-	b.count("not_banked", 0) // that question says enough
+	b.count("not_banked", 1)
 }
 
 func TestNothingPrivateGoesOut(t *testing.T) {
