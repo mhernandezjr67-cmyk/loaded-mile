@@ -62,6 +62,8 @@ A closed trip opens again when `app` asks a new question about it, such as a pay
 
 JSON in and out. Days are `YYYY-MM-DD`. Money is whole cents. An unknown field is an error. An error looks like `{"code": "until", "error": "The new day has to be after ..."}`. With the sign-in, names come from the pass, and `by` counts for nothing.
 
+`GET /v1/counts` is only for programs with the key: `{"open": 1, "late": 0}`, the open breaches and those with a missed day.
+
 Addresses under `/v1/agencies/{agency_id}`:
 
 | Address | In | Out |

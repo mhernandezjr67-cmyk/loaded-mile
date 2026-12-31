@@ -364,6 +364,8 @@ func TestABreachFromStartToEnd(t *testing.T) {
 	id := dig(o.want("written down", 200, "Boss", boss, "POST", "/v1/breaches", obj{"title": "Fax", "what_happened": "A fax went to the wrong number.", "found_on": "2027-01-04", "people": []obj{who("Pat Madeup")}}), "breach", "breach_id").(string)
 	at := "/v1/breaches/" + id
 	o.want("two more", 200, "Boss", boss, "POST", at+"/change", obj{"people": []obj{who("Kim Other"), who("<b>Lee</b>")}}, `"people":3`)
+	o.want("counted for another program", 200, "program", nil, "GET", "/v1/counts", nil, `"open":1`, `"late":0`)
+	o.want("counted for a person", 403, "Boss", boss, "GET", "/v1/counts", nil)
 	o.want("it is on the first page", 200, "Boss", boss, "GET", "/v1/agencies/BAY/work", nil, "Tell Bayline")
 	if _, _, s := o.ask("Rae", rae, "GET", "/v1/agencies/BAY/work", nil); strings.Contains(s, "Tell Bayline") {
 		t.Error("someone who may not see breaches sees one")

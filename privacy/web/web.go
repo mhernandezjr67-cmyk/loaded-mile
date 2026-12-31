@@ -313,6 +313,27 @@ func (s *Server) breaches(on func(string, func(*http.Request) (any, error))) {
 		list, err := s.breachList(r.Context())
 		return map[string]any{"breaches": list}, err
 	})
+	// For the part safeguards: how many are open, and whether a day was missed. No names.
+	on("GET /v1/counts", func(r *http.Request) (any, error) {
+		if !door.Program(r.Context()) {
+			return nil, book.Refusal{Code: "not_allowed", Text: "Only another program may ask this."}
+		}
+		list, err := s.breachList(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		open, late := 0, 0
+		for _, b := range list {
+			if b.View.Closed != "" {
+				continue
+			}
+			open++
+			if slices.ContainsFunc(b.View.Due, func(d book.Due) bool { return d.State == "missed" && d.Kind == "must" }) {
+				late++
+			}
+		}
+		return map[string]int{"open": open, "late": late}, nil
+	})
 	on("POST /v1/breaches", func(r *http.Request) (any, error) {
 		if !may(r) {
 			return nil, refused
