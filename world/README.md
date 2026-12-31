@@ -25,7 +25,7 @@ Needs Go 1.26 or newer. Some parts also need PostgreSQL 14 or newer, or `tessera
 | --- | --- | --- |
 | `-seed` | `1` | The same seed and number of trips always give the same year |
 | `-trips` | `100000` | At least 100 |
-| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `gateway`, `series`, `facilities`, `joined`, `ops` |
+| `-parts` | all | `claims_and_payments`, `learning`, `charting`, `coding`, `rulebook`, `patients`, `dispatch`, `mailroom`, `core`, `workspace`, `compliance`, `coverage`, `gateway`, `series`, `facilities`, `migrate`, `joined`, `ops` |
 | `-joined`, `-joined-days` | `CDR,LNC`, `30` | The agencies the joined program works for, and how many days of trips it gets, from 2026-03-02. 30 days of these two is about 1,600 trips and 5 minutes |
 | `-out` | `out` | Where results go |
 | `-until` | `2027-06-30` | Last day played, so late answers can still arrive |
@@ -78,10 +78,11 @@ Everything is drawn from the seed and the name of the thing it happens to, so th
 | `gateway` | A year of files from six banks, one for each agency: BAI2 (two kinds), OFX (old and XML) and CSV (two kinds). Paper checks, card payouts, payroll and taxes are mixed in. Files come late, twice, cut off or with a digit changed, and the plug is pulled while some are read | Each payment's day, amount and number, payments taken back, and questions to people |
 | `series` | Every dialysis patient whose first payer is Medicare: the year's rides, the doctor's statements and Medicare's approvals, asked on December 31 and again as of July 1 | Which rides may be billed and with which number, rides counted before, and reminders of a statement that runs out |
 | `facilities` | Up to 20,000 rides with where they went, what for, and hospital and nursing home stays | Whether it finds the rides a nursing home owes for, and never names a facility that does not owe |
+| `migrate` | Each agency's year as its former billing program exports it: seven CSV reports with headings, words and habits of the world's own, some people typed in twice, twins and namesakes, and the program's own totals. One person answers for every column, another only what is asked | Every patient, trip, claim and cent after the move, who was joined with whom, the bills and trips handed to the other parts, and facts lost without a word |
 | `joined` | The charts of two agencies for 30 days, sent from the crews' tablets to the whole program in `app`; then replies, payment files, deposits, mail, patients' card payments and people's answers until every trip is closed | Money, mistakes, deadlines, questions, and whether its books match the payers |
 | `ops` | This repository | Whether everything starts, is backed up, restored and scanned |
 
-Not scored: the demo program at the top of the repository, which takes no input, and the folders begun on the evening of 2026-12-30 (`access`, `clients`, `crew`, `facilities`, `gateway`, `migrate`, `packets`, `stress`).
+Not scored: the demo program at the top of the repository, which takes no input, and the folders begun on the evening of 2026-12-30 or later that are not in the table above (`access`, `accidents`, `approvals`, `audits`, `clients`, `crew`, `ledger`, `owed`, `packets`, `stress` and others).
 
 ### How the joined program is played
 
@@ -256,6 +257,23 @@ Reply files (999 and 277CA) and payment files (835), under the names Office Ally
         "files": {"claim files sent": 420}, "what_the_payers_did": {"payment_files": 288}, "examples": {"billed a trip nobody owes for": "LNC-26-001131: …"}
       }
     },
+    "migrate": {
+      "status": "scored",
+      "score": {
+        "columns": {"all": 62, "right": 43, "asked": 5, "asked_by_the_kind_of_fact_that_is_missing": 3, "left_out_without_a_word": ["Calls.csv Result (trip.status)"],
+                    "given_a_wrong_meaning": [], "sheets": 7, "sheets_understood": 7, "social_security_column_kept_out": true},
+        "words_a_person_had_to_explain": 15,
+        "records": {"claims": 4557, "patients": 1718, "payments": 13766, "trips": 4994}, "records_right": {"claims": 4557, "patients": 1712, "payments": 13766, "trips": 4994},
+        "wrong": [{"what": "patients: last name", "count": 6, "example": "HBR 21299: …"}],
+        "owed_in_the_old_program_cents": 67662719, "owed_in_the_new_books_cents": 67662719,
+        "second_records_of_one_person": 61, "of_those_joined": 21, "of_those_asked_about": 40, "different_people_joined": 0, "different_people_asked_about": 0,
+        "stopped_for": [], "could_not_go_live": [], "asked_only_after_everything_was_approved": [],
+        "files_with_a_social_security_number": 0,
+        "patient_balances_handed_over": 803, "patient_balances_there_are": 803, "balances_of_patients_who_may_not_be_billed": 0,
+        "unbilled_trips_there_are": 119, "unbilled_trips_handed_over": 119, "billed_trips_handed_over_to_be_billed_again": 0,
+        "lost_when_a_person_only_answers_what_is_asked": [{"what": "payments with no date", "count": 3373, "example": "[Receipts_Adj.csv:5]; …"}]
+      }
+    },
     "mailroom": {"status": "not_run", "why": "tesseract is not installed; see README.md"}
   }
 }
@@ -286,6 +304,7 @@ Not played: three or more patients in one ambulance, air ambulances, trips outsi
 | `given.go`, `chart.go` | What the software is shown |
 | `member.go` | The payers' member files: 270 in, 271 out |
 | `status.go` | What became of a claim: 276 in, 277 out |
+| `old.go` | An agency's former billing program and its reports |
 | `x12.go`, `house.go` | Reading claim files, and the clearinghouse, payers and bank |
 | `cmd/world` | `make` and `answer` |
 | `feed/` | The made-up office and the scores. A module of its own, because it uses the other folders. The rest of `world` uses none of them |

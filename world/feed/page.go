@@ -201,6 +201,12 @@ func (c *Card) markdown() string {
 		p.counts("Mistake|Rides|Example", x.Mistakes, 8)
 		p.counts("Left to a person, by rule|Rides|Example", x.Why, 8)
 	}
+	if x := got[moveScore](c, "migrate"); x != nil {
+		p.f("## Moving from an old billing program\n")
+		p.counts("Wrong after the move|Records|Example", x.Wrong, 12)
+		p.counts("The move stopped for|Times|Example", append(x.Stops, x.Refused...), 8)
+		p.counts("Lost without a word when a person only answers what is asked|Records in one agency|Example", x.Unnoticed, 8)
+	}
 	if x := got[seriesScore](c, "series"); x != nil && len(x.Wrong) > 0 {
 		p.f("## Standing rides\n")
 		p.counts("Judged wrong|Rides|Example", x.Wrong, 8)
@@ -292,6 +298,13 @@ func (c *Card) line(name string) string {
 	case "facilities":
 		s := got[payScore](c, name)
 		return fmt.Sprintf("Asked who owes for %s rides. Found %d of %d that a nursing home owes for, and named a facility wrongly %d times. %s left to a person", n(s.Asked), s.Found, s.Owed, s.False, n(s.Person))
+	case "migrate":
+		s := got[moveScore](c, name)
+		all, right := 0, 0
+		for k, v := range s.Records {
+			all, right = all+v, right+s.Right[k]
+		}
+		return fmt.Sprintf("Moved %s records of an old billing program, %s right. Owed before %s, after %s. %d of %d people typed in twice joined, %d asked about, %d mixed up. %d of %d columns understood, %d left out without a word", n(all), n(right), cash(s.OldOwed), cash(s.Owed), s.Joined, s.Alike, s.Asked, s.Mixed, s.Columns.Right, s.Columns.All, len(s.Columns.Silent))
 	case "joined":
 		s := got[joinedScore](c, name)
 		return fmt.Sprintf("%s trips from chart to closed, %s of %s collected. %s questions for people. Books match the payers on %s trips, differ on %s", n(s.Trips), cash(s.Got-s.Extra+s.PatientGot), cash(s.Due+s.PatientDue), n(s.Questions), n(s.Agree), n(s.Differ))

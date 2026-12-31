@@ -46,7 +46,7 @@ type Card struct {
 	ResultSHA string           `json:"result_sha256"` // everything above that must repeat exactly
 }
 
-var allParts = []string{"claims_and_payments", "learning", "charting", "coding", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "coverage", "gateway", "series", "facilities", "joined", "ops"}
+var allParts = []string{"claims_and_payments", "learning", "charting", "coding", "rulebook", "patients", "dispatch", "mailroom", "core", "workspace", "compliance", "coverage", "gateway", "series", "facilities", "migrate", "joined", "ops"}
 
 // loose parts run against a real clock or real programs, so they are left out
 // of result_sha256.
@@ -218,6 +218,7 @@ func run() error {
 	try("series", func() (any, error) { return standing(ctx, *repo, dir, w) })
 	try("gateway", withDB(func(db *database) (any, error) { return bankFiles(ctx, *repo, dir, db, w) }))
 	try("facilities", withDB(func(db *database) (any, error) { return whoPays(ctx, *repo, dir, db, w, 20000) }))
+	try("migrate", func() (any, error) { return move(ctx, *repo, dir, w) })
 	try("joined", withDB(func(db *database) (any, error) {
 		return runJoined(ctx, *repo, dir, db, w, strings.Split(*together, ","), "2026-03-02", *month)
 	}))
