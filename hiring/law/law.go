@@ -23,16 +23,17 @@ type Facts struct {
 	Applied  string `json:"applied_on"`
 	Talked   string `json:"talked_on"`
 	Offered  string `json:"offered_on"`
-	Start    string `json:"start_on"`    // the first day of work for pay
-	Short    bool   `json:"short"`       // hired for less than three business days
-	Bad      string `json:"bad_on"`      // the first notice about a background report went out
-	End      string `json:"end"`         // not_hired, declined: how it ended before the first day
-	Ended    string `json:"ended_on"`    //
-	Left     string `json:"left_on"`     // the last day of work
-	How      string `json:"left_how"`    // quit, let_go
-	Payday   string `json:"next_payday"` // the next regular one after the last day
-	Withheld bool   `json:"withholding"` // child support is taken from the pay
-	Insured  bool   `json:"health_plan"` // they are in the agency's health plan
+	Start    string `json:"start_on"`      // the first day of work for pay
+	Known    bool   `json:"worked_before"` // they worked here before this program did, so nothing is asked about how they began
+	Short    bool   `json:"short"`         // hired for less than three business days
+	Bad      string `json:"bad_on"`        // the first notice about a background report went out
+	End      string `json:"end"`           // not_hired, declined: how it ended before the first day
+	Ended    string `json:"ended_on"`      //
+	Left     string `json:"left_on"`       // the last day of work
+	How      string `json:"left_how"`      // quit, let_go
+	Payday   string `json:"next_payday"`   // the next regular one after the last day
+	Withheld bool   `json:"withholding"`   // child support is taken from the pay
+	Insured  bool   `json:"health_plan"`   // they are in the agency's health plan
 }
 
 // Goals are the agency's own, from its setup.
@@ -55,6 +56,7 @@ type Own struct {
 	Days  int    `json:"days"` // after the application, the first day or the last day
 	Stops bool   `json:"stops"`
 	Field bool   `json:"field"` // only for those who go out
+	Since string `json:"since"` // nobody is asked for it who applied, began or left earlier
 }
 
 // Parts of the way.
@@ -110,7 +112,11 @@ func Steps(f Facts, g Goals) []Step {
 		}
 		return out
 	}
-	if f.Offered == "" && f.Start == "" {
+	if f.Known {
+		// How they began is in older papers.
+	} else if f.Offered == "" && f.Start == "" && f.Talked != "" {
+		add("decide", "before", "Tell them yes or no", days(f.Talked, g.Answer), false, false, "The agency's own goal, from the setup. Good people take the first offer.")
+	} else if f.Offered == "" && f.Start == "" {
 		add("answer", "before", "Answer them", days(f.Applied, g.Answer), false, false, "The agency's own goal, from the setup. Good people take the first offer.")
 	} else {
 		if f.Job != "office" && f.Job != "other" && f.Job != "driver" && f.Job != "dispatcher" {
@@ -167,7 +173,7 @@ func Steps(f Facts, g Goals) []Step {
 	}
 	for _, o := range g.Own {
 		from := map[string]string{"before": f.Applied, "first": f.Start, "leaving": f.Left}[o.Part]
-		if from == "" || o.Field && !field || o.Part == "before" && f.Offered == "" && f.Start == "" {
+		if from == "" || from < o.Since || f.Known && o.Part != "leaving" || o.Field && !field || o.Part == "before" && f.Offered == "" && f.Start == "" {
 			continue
 		}
 		add("own:"+o.OwnID, o.Part, o.Title, days(from, o.Days), false, o.Stops && o.Part != "leaving", "The agency's own step, from the setup.")

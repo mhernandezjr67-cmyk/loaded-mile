@@ -211,6 +211,8 @@ func (s *Server) clean(name *string, f *law.Facts, m *Form) error {
 		return bad("Say on which day it was decided.")
 	case f.End != "" && f.Start != "" && f.Start <= f.Ended:
 		return bad("They began before that. Write down their last day instead.")
+	case f.Known && f.Start == "":
+		return bad("Say on which day they began to work here, about.")
 	case f.Left != "" && f.Start == "":
 		return bad("Somebody who never began cannot leave. Say that it came to nothing instead.")
 	case f.Left != "" && f.Left < f.Start:

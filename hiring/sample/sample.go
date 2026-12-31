@@ -40,7 +40,7 @@ func Fill(ctx context.Context, s *server.Server, seed uint64) (c Count, err erro
 		return c, err
 	}
 	g := server.First
-	g.Own = []law.Own{{Title: "Order the uniform and the badge", Part: "first", Days: 0, Field: true}, {Title: "A day riding along with a supervisor", Part: "first", Days: 5, Field: true}}
+	g.Own = []law.Own{{Title: "Order the uniform and the badge", Part: "first", Days: 0, Field: true, Since: "2020-01-01"}, {Title: "A day riding along with a supervisor", Part: "first", Days: 5, Field: true, Since: "2020-01-01"}}
 	if err := s.SaveSettings(ctx, Agency, who, 0, g); err != nil {
 		return c, err
 	}
@@ -136,7 +136,7 @@ func Fill(ctx context.Context, s *server.Server, seed uint64) (c Count, err erro
 		{0, law.Facts{Job: "paramedic", Applied: at(-3)}, server.Form{Source: from[0]}, late("answer"), ""},
 		{0, law.Facts{Job: "paramedic", Applied: at(-9)}, server.Form{Source: from[4]}, late("answer"), ""},
 		{1, law.Facts{Job: "emt", Applied: at(-2)}, server.Form{Source: from[1]}, late("answer"), ""},
-		{2, law.Facts{Job: "dispatcher", Applied: at(-12), Talked: at(-4)}, server.Form{Source: from[2]}, late("answer"), "Six years in a 911 center. Can begin after two weeks' notice."},
+		{2, law.Facts{Job: "dispatcher", Applied: at(-12), Talked: at(-4)}, server.Form{Source: from[2]}, late("decide"), "Six years in a 911 center. Can begin after two weeks' notice."},
 		{1, law.Facts{Job: "emt", Applied: at(-21), Talked: at(-15), Offered: at(-6)}, server.Form{Source: from[3], Offer: "Part time, three days a week."}, late("permission", "answer"), ""},
 		{0, law.Facts{Job: "paramedic", Applied: at(-30), Talked: at(-24), Offered: at(-14), Start: at(6)}, server.Form{Source: from[0], Offer: "Full time, nights.", Trainer: "Emery Testwood"}, nil, ""},
 		{1, law.Facts{Job: "emt", Applied: at(-35), Talked: at(-28), Offered: at(-20), Start: at(-1)}, server.Form{Source: from[1], Offer: "Full time, days.", Trainer: "Jules Exampleton"}, late("i9_2", "mask", "hepatitis", "signins"), ""},

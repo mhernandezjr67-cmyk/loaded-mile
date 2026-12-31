@@ -143,7 +143,16 @@ func (s *Server) SaveSettings(ctx context.Context, agency, who string, base int,
 		}
 		if o.OwnID == "" {
 			o.OwnID = newID("OWN")
-		} else if len(o.OwnID) > 40 || strings.ContainsAny(o.OwnID, "|/ :") {
+			if o.Since == "" { // who is here already is not late with it
+				o.Since = s.today().Format(isoDay)
+			}
+		}
+		if o.Since != "" {
+			if _, err := s.day(o.Since); err != nil {
+				return err
+			}
+		}
+		if len(o.OwnID) > 40 || strings.ContainsAny(o.OwnID, "|/ :") {
 			return no(400, "bad_step", "A step's ID is not right.")
 		}
 	}
